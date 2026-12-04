@@ -2,6 +2,7 @@ package com.aurora.client.hud;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.BlockOverlayFeature;
+import com.aurora.client.render.ShapeSurface;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
@@ -13,49 +14,43 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
 
+import java.util.Arrays;
+
 /**
- * Renders the translucent face fill AND optionally the outline over the
- * targeted block. The outline event selects the state; drawing runs after
- * translucent features, once 26.2's terrain and feature passes are present.
+ * Renders the translucent face fill and the outline over the targeted block.
+ * The outline event selects the state; drawing runs after translucent
+ * features, once 26.2's terrain and feature passes are present.
  *
- * <p><b>Outline behavior:</b> the outline is drawn as clean wireframe lines
- * using {@link net.minecraft.client.renderer.rendertype.RenderTypes#lines()}
- * with per-vertex line width. This uses the GPU-side line expansion shader
- * (new in MC 1.21.11), which reliably renders thick lines on all GPUs — no
- * more thick cuboid bars or 1px GL line width caps.
+ * <p><b>Shape.</b> The outline strokes {@link VoxelShape#forAllEdges}, the
+ * creases of the whole shape as vanilla draws them, not the 12 edges of every
+ * box the shape is built from (a stair is two boxes, a lectern several). The
+ * fill covers only the shape's exterior faces ({@link ShapeSurface}), so it has
+ * no seams inside the shape and blends once where boxes overlap. Both are
+ * computed when the targeted shape changes and reused while it stays.
  *
- * <p>Vanilla's own wireframe outline is suppressed by {@code VertexRenderingMixin}
- * (rendered transparent) so only Aurora's outline is visible.
+ * <p><b>Order and depth.</b> The fill is drawn first: lines write depth, so a
+ * fill drawn after them stopped at the outline's inner edge. The outline uses
+ * the block outline's SDF type, whose depth pull grows with the line's width so
+ * the surfaces beside an edge do not hide part of a thick line at shallow
+ * angles; edges behind the block stay hidden. Vanilla's own wireframe is hidden
+ * by {@code VertexRenderingMixin}.
  *
- * <p><b>See-through mode.</b> When {@code AuroraConfig#blockOverlaySeeThrough}
- * is enabled, the outline is drawn via
- * {@link net.minecraft.client.renderer.rendertype.RenderTypes#linesTranslucent()},
- * which renders without depth testing — the outline shows through the block
- * itself for the Lunar/NoRisk style look.
- *
- * <p>The fill uses {@code RenderTypes.debugQuads()} — no diffuse shading, so
- * colors render exactly as specified.
- *
- * <p><b>Camera-relative double precision (critical fix).</b> Camera position is
- * subtracted in {@code double} precision before casting to {@code float} for
- * both outline and fill geometry, preventing float-precision jitter at large
- * world coordinates. The PoseStack is NOT pre-translated by the camera. This
- * mirrors how vanilla {@code ShapeRenderer} handles block outlines.
- *
- * <p><b>Unified epsilon.</b> Outline and fill use the same epsilon so the
- * outline bounds the fill perfectly at all corners without gaps or overrun.
+ * <p><b>Camera-relative double precision.</b> Camera position is subtracted in
+ * {@code double} before casting to {@code float}, preventing float-precision
+ * jitter at large world coordinates. The PoseStack is not pre-translated by
+ * the camera, as in vanilla {@code ShapeRenderer}.
  */
 public final class BlockOverlayRenderer {
 
-    /**
-     * Outward expansion applied to both the fill and outline geometry on every
-     * axis, in blocks. A single shared value ensures the outline bounds the
-     * fill perfectly at all corners. Kept extremely small to avoid visual
-     * overrun while still preventing z-fighting with the block surface.
-     */
-    private static final float EPSILON = 0.001f;
+    /** Outward offset of the fill's faces, in blocks, so it never z-fights with the block's own faces. */
+    private static final double FILL_INFLATE = 0.001;
 
     private BlockOutlineRenderState pendingOutline;
+
+    /** The last targeted shape and its geometry in block-local coordinates; vanilla shares shapes per block state. */
+    private VoxelShape cachedShape;
+    private double[] cachedEdges = new double[0];
+    private double[] cachedFaces = new double[0];
 
     public boolean onBeforeBlockOutline(LevelRenderContext ctx, BlockOutlineRenderState bors) {
         // In 26.2 this event collects submissions, before terrain is drawn.
@@ -92,9 +87,25 @@ public final class BlockOverlayRenderer {
         Matrix4f model = matrices.last().pose();
         Vec3 camPos = cam.position();
         double blockX = pos.getX(), blockY = pos.getY(), blockZ = pos.getZ();
+        cacheGeometry(shape);
 
         try (WorldGeometryBuffers consumers = WorldGeometryBuffers.begin()) {
-            // ---- Outline (drawn first via lines() render type) ----
+            // ---- Fill (debugQuads: no diffuse shading, colors exactly as set) ----
+            if (fa > 0f) {
+                float fr = ((fillColor >> 16) & 0xFF) / 255f;
+                float fg = ((fillColor >> 8)  & 0xFF) / 255f;
+                float fb = ( fillColor        & 0xFF) / 255f;
+                VertexConsumer quadBuf = consumers.getBuffer(
+                        net.minecraft.client.renderer.rendertype.RenderTypes.debugQuads());
+                double ox = blockX - camPos.x, oy = blockY - camPos.y, oz = blockZ - camPos.z;
+                double[] faces = cachedFaces;
+                for (int c = 0; c < faces.length; c += 3) {
+                    quadBuf.addVertex(model, (float) (ox + faces[c]), (float) (oy + faces[c + 1]),
+                            (float) (oz + faces[c + 2])).setColor(fr, fg, fb, fa);
+                }
+            }
+
+            // ---- Outline ----
             if (oa > 0f) {
                 float or = ((outColor >> 16) & 0xFF) / 255f;
                 float og = ((outColor >> 8)  & 0xFF) / 255f;
@@ -102,57 +113,42 @@ public final class BlockOverlayRenderer {
                 float widthPx = (float) Math.max(1.0, cfg.blockOverlayLineWidth);
 
                 boolean sdf = WorldLineRenderer.sdfAvailable();
-                VertexConsumer lineBuf = WorldLineRenderer.getLineBuffer(consumers, sdf);
-
-                shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
-                        WorldLineRenderer.drawBoxOutline(lineBuf, model, camPos,
-                                blockX + minX - EPSILON, blockY + minY - EPSILON, blockZ + minZ - EPSILON,
-                                blockX + maxX + EPSILON, blockY + maxY + EPSILON, blockZ + maxZ + EPSILON,
-                                or, og, ob, oa, widthPx, sdf));
-            }
-
-            // ---- Fill (drawn via debugQuads in block-local space) ----
-            if (fa > 0f) {
-                float fr = ((fillColor >> 16) & 0xFF) / 255f;
-                float fg = ((fillColor >> 8)  & 0xFF) / 255f;
-                float fb = ( fillColor        & 0xFF) / 255f;
-                VertexConsumer quadBuf = consumers.getBuffer(
-                        net.minecraft.client.renderer.rendertype.RenderTypes.debugQuads());
-
-                shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
-                        drawFilledBox(quadBuf, model,
-                                (float) (blockX + minX - camPos.x - EPSILON),
-                                (float) (blockY + minY - camPos.y - EPSILON),
-                                (float) (blockZ + minZ - camPos.z - EPSILON),
-                                (float) (blockX + maxX - camPos.x + EPSILON),
-                                (float) (blockY + maxY - camPos.y + EPSILON),
-                                (float) (blockZ + maxZ - camPos.z + EPSILON),
-                                fr, fg, fb, fa));
+                VertexConsumer lineBuf = WorldLineRenderer.getBlockOutlineBuffer(consumers, sdf);
+                double[] edges = cachedEdges;
+                for (int e = 0; e < edges.length; e += 6) {
+                    WorldLineRenderer.drawLine(lineBuf, model, camPos,
+                            blockX + edges[e],     blockY + edges[e + 1], blockZ + edges[e + 2],
+                            blockX + edges[e + 3], blockY + edges[e + 4], blockZ + edges[e + 5],
+                            or, og, ob, oa, widthPx, sdf);
+                }
             }
         }
     }
 
-    private static void drawFilledBox(VertexConsumer buf, Matrix4f m,
-                                      float x1, float y1, float z1,
-                                      float x2, float y2, float z2,
-                                      float r, float g, float b, float a) {
-        quad(buf, m, x1, y1, z2, x2, y1, z2, x2, y1, z1, x1, y1, z1, r, g, b, a);
-        quad(buf, m, x1, y2, z1, x2, y2, z1, x2, y2, z2, x1, y2, z2, r, g, b, a);
-        quad(buf, m, x1, y1, z1, x2, y1, z1, x2, y2, z1, x1, y2, z1, r, g, b, a);
-        quad(buf, m, x2, y1, z2, x1, y1, z2, x1, y2, z2, x2, y2, z2, r, g, b, a);
-        quad(buf, m, x1, y1, z2, x1, y1, z1, x1, y2, z1, x1, y2, z2, r, g, b, a);
-        quad(buf, m, x2, y1, z1, x2, y1, z2, x2, y2, z2, x2, y2, z1, r, g, b, a);
+    private void cacheGeometry(VoxelShape shape) {
+        if (shape == cachedShape) return;
+        Coords edges = new Coords();
+        shape.forAllEdges(edges::add);
+        Coords boxes = new Coords();
+        shape.forAllBoxes(boxes::add);
+        cachedEdges = Arrays.copyOf(edges.values, edges.size);
+        cachedFaces = ShapeSurface.exteriorFaces(boxes.values, boxes.size / ShapeSurface.BOX_STRIDE, FILL_INFLATE);
+        cachedShape = shape;
     }
 
-    private static void quad(VertexConsumer buf, Matrix4f m,
-                             float ax, float ay, float az,
-                             float bx, float by, float bz,
-                             float cx, float cy, float cz,
-                             float dx, float dy, float dz,
-                             float r, float g, float b, float a) {
-        buf.addVertex(m, ax, ay, az).setColor(r, g, b, a);
-        buf.addVertex(m, bx, by, bz).setColor(r, g, b, a);
-        buf.addVertex(m, cx, cy, cz).setColor(r, g, b, a);
-        buf.addVertex(m, dx, dy, dz).setColor(r, g, b, a);
+    /** Six coordinates per edge or box, as the shape reports them. */
+    private static final class Coords {
+        double[] values = new double[6 * 12];
+        int size;
+
+        void add(double x1, double y1, double z1, double x2, double y2, double z2) {
+            if (size + 6 > values.length) values = Arrays.copyOf(values, values.length * 2);
+            values[size++] = x1;
+            values[size++] = y1;
+            values[size++] = z1;
+            values[size++] = x2;
+            values[size++] = y2;
+            values[size++] = z2;
+        }
     }
 }

@@ -21,19 +21,34 @@ noperspective out vec2 linePixel;
 noperspective out vec2 lineShape;
 
 const float VIEW_SHRINK = 1.0 - (1.0 / 256.0);
-const mat4 VIEW_SCALE = mat4(
-    VIEW_SHRINK, 0.0, 0.0, 0.0,
-    0.0, VIEW_SHRINK, 0.0, 0.0,
-    0.0, 0.0, VIEW_SHRINK, 0.0,
-    0.0, 0.0, 0.0, 1.0
-);
+
+#ifdef AURORA_BLOCK_OUTLINE
+// The block outline is pulled toward the eye by this many pixel footprints for
+// each pixel it extends from its edge. A surface seen at angle a from grazing
+// comes 1 / tan(a) footprints nearer per pixel, so 4 keeps the line whole down
+// to about 14 degrees; vanilla's fixed shrink only covers thin lines.
+const float OUTLINE_PULL = 4.0;
+#endif
 
 void main() {
     float role = floor(LineWidth / 1024.0);
     float width = LineWidth - role * 1024.0;
 
-    vec4 linePosStart = ProjMat * VIEW_SCALE * ModelViewMat * vec4(Position, 1.0);
-    vec4 linePosEnd = ProjMat * VIEW_SCALE * ModelViewMat * vec4(Position + Normal, 1.0);
+    // Sub-pixel lines draw one pixel wide and fade instead of thinning away.
+    float halfWidth = max(width * 0.5, 0.5);
+    float extent = halfWidth + 1.0;
+
+    // Scaling a view-space point toward the eye leaves its projection in place
+    // and only moves its depth in front of the surface it lies on.
+    float shrink = VIEW_SHRINK;
+#ifdef AURORA_BLOCK_OUTLINE
+    float pixelAngle = 2.0 / (ProjMat[1][1] * ScreenSize.y);
+    shrink = clamp(1.0 - OUTLINE_PULL * extent * pixelAngle, 0.5, VIEW_SHRINK);
+#endif
+    vec4 viewStart = ModelViewMat * vec4(Position, 1.0);
+    vec4 viewEnd = ModelViewMat * vec4(Position + Normal, 1.0);
+    vec4 linePosStart = ProjMat * vec4(viewStart.xyz * shrink, viewStart.w);
+    vec4 linePosEnd = ProjMat * vec4(viewEnd.xyz * shrink, viewEnd.w);
 
     vec3 ndc1 = linePosStart.xyz / linePosStart.w;
     vec3 ndc2 = linePosEnd.xyz / linePosEnd.w;
@@ -44,9 +59,6 @@ void main() {
         across *= -1.0;
     }
 
-    // Sub-pixel lines draw one pixel wide and fade instead of thinning away.
-    float halfWidth = max(width * 0.5, 0.5);
-    float extent = halfWidth + 1.0;
     float side = gl_VertexID % 2 == 0 ? 1.0 : -1.0;
     float along = role > 0.5 ? extent : 0.0;
     vec2 alongDirection = role > 1.5 ? direction : -direction;

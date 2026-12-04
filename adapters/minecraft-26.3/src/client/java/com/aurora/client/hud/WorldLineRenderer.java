@@ -301,6 +301,16 @@ public final class WorldLineRenderer {
         return consumers.getBuffer(type != null ? type : RenderTypes.linesTranslucent());
     }
 
+    /**
+     * The block outline's line buffer: as {@link #getLineBuffer(WorldGeometryBuffers, boolean)}, with
+     * the outline's SDF variant, whose depth pull grows with the line's width so the
+     * surfaces beside an edge do not cut into a thick outline at shallow angles.
+     */
+    public static VertexConsumer getBlockOutlineBuffer(WorldGeometryBuffers consumers, boolean sdf) {
+        var type = sdf ? SdfLineRenderTypes.blockOutlineOrNull() : null;
+        return consumers.getBuffer(type != null ? type : RenderTypes.linesTranslucent());
+    }
+
     /** False once the SDF line shader has failed this session. */
     public static boolean sdfAvailable() {
         return SdfLineRenderTypes.linesOrNull() != null;
