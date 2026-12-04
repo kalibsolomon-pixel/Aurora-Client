@@ -19,27 +19,47 @@ final class SdfLineRenderTypes {
     private static boolean shaderUnavailable;
     /** Set once the pipeline compiled: some devices (VulkanMod) recompile on every precompile call. */
     private static boolean shaderReady;
+    private static boolean outlineUnavailable;
+    private static boolean outlineReady;
 
     /** The SDF line type, or null when its shader cannot be used this session. */
     static RenderType linesOrNull() {
         if (shaderReady) return Holder.TYPE;
         if (shaderUnavailable) return null;
-        boolean available;
-        try {
-            var compiled = RenderSystem.getCompiledPipelineNullable(Holder.PIPELINE);
-            available = compiled != null && !compiled.isClosed();
-        } catch (RuntimeException | LinkageError failure) {
+        if (!compiles(Holder.PIPELINE, "SDF line shader", "vanilla lines")) {
             shaderUnavailable = true;
-            com.aurora.client.AuroraClient.LOGGER.warn("SDF line shader failed; using vanilla lines for this session", failure);
-            return null;
-        }
-        if (!available) {
-            shaderUnavailable = true;
-            com.aurora.client.AuroraClient.LOGGER.warn("SDF line shader unavailable; using vanilla lines for this session");
             return null;
         }
         shaderReady = true;
         return Holder.TYPE;
+    }
+
+    /**
+     * The block outline's SDF type: the same shader built with {@code AURORA_BLOCK_OUTLINE},
+     * which pulls each line toward the eye by its own pixel width (see {@code sdf_lines.vsh}).
+     * Falls back to {@link #linesOrNull()} when only that variant fails.
+     */
+    static RenderType blockOutlineOrNull() {
+        RenderType lines = linesOrNull();
+        if (lines == null || outlineUnavailable) return lines;
+        if (outlineReady) return OutlineHolder.TYPE;
+        if (!compiles(OutlineHolder.PIPELINE, "SDF block outline shader", "plain SDF lines")) {
+            outlineUnavailable = true;
+            return lines;
+        }
+        outlineReady = true;
+        return OutlineHolder.TYPE;
+    }
+
+    private static boolean compiles(RenderPipeline pipeline, String name, String fallback) {
+        try {
+            var compiled = RenderSystem.getCompiledPipelineNullable(pipeline);
+            if (compiled != null && !compiled.isClosed()) return true;
+            com.aurora.client.AuroraClient.LOGGER.warn("{} unavailable; using {} for this session", name, fallback);
+        } catch (RuntimeException | LinkageError failure) {
+            com.aurora.client.AuroraClient.LOGGER.warn(name + " failed; using " + fallback + " for this session", failure);
+        }
+        return false;
     }
 
     private static final class Holder {
@@ -51,6 +71,20 @@ final class SdfLineRenderTypes {
                 .withColorTargetState(RenderPipelines.LINES_TRANSLUCENT.getColorTargetStates().get(0))
                 .build();
         static final RenderType TYPE = RenderType.create("aurora_sdf_lines", RenderSetup.builder(PIPELINE)
+                .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+                .createRenderSetup());
+    }
+
+    private static final class OutlineHolder {
+        static final RenderPipeline PIPELINE = RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
+                .withLocation(Identifier.fromNamespaceAndPath("aurora", "pipeline/sdf_block_outline"))
+                .withVertexShader(Identifier.fromNamespaceAndPath("aurora", "core/sdf_lines"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath("aurora", "core/sdf_lines"))
+                .withShaderDefine("AURORA_BLOCK_OUTLINE")
+                .withDepthStencilState(java.util.Optional.ofNullable(RenderPipelines.LINES_TRANSLUCENT.getDepthStencilState()))
+                .withColorTargetState(RenderPipelines.LINES_TRANSLUCENT.getColorTargetStates().get(0))
+                .build();
+        static final RenderType TYPE = RenderType.create("aurora_sdf_block_outline", RenderSetup.builder(PIPELINE)
                 .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
                 .createRenderSetup());
     }

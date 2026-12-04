@@ -12,9 +12,9 @@ import java.awt.Color;
  * is on, both cycle through the same hue, each preserving its configured
  * alpha so users can dial transparency independently.
  *
- * <p>Outline rendering is recolored by VertexRenderingMixin (which calls
- * {@link #currentOutlineColor()}). Fill rendering is done by
- * BlockOverlayRenderer (which calls {@link #currentFillColor()}).
+ * <p>BlockOverlayRenderer draws both the outline ({@link #currentOutlineColor()})
+ * and the fill ({@link #currentFillColor()}); VertexRenderingMixin hides
+ * vanilla's own outline while the feature is on.
  */
 public class BlockOverlayFeature implements Feature {
     public static final String ID = "block_overlay";
