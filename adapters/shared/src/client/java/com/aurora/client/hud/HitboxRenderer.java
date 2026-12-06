@@ -101,10 +101,6 @@ public final class HitboxRenderer {
             float normalWidth = (float) Math.max(0.1, cfg.hitboxLineWidth);
             float projWidth = (float) Math.max(0.1, cfg.hitboxProjectileLineWidth);
             int normalColor = cfg.hitboxColor;
-            float normalA = ((normalColor >>> 24) & 0xFF) / 255f;
-            float normalR = ((normalColor >> 16) & 0xFF) / 255f;
-            float normalG = ((normalColor >> 8)  & 0xFF) / 255f;
-            float normalB = ( normalColor        & 0xFF) / 255f;
             boolean projColorEnabled = cfg.hitboxProjectileColorEnabled;
 
             // Prefer the exact entities that survived main-world culling (vanilla, Sodium,
@@ -121,7 +117,7 @@ public final class HitboxRenderer {
                     if (!shouldDraw(entity, activeTarget, cfg)) continue;
                     if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
                     renderCandidate(buf, model, camPos, entity, activeTarget, tickDelta, cfg, sdf,
-                            normalWidth, projWidth, normalR, normalG, normalB, normalA, projColorEnabled);
+                            normalWidth, projWidth, normalColor, projColorEnabled);
                 }
             } else if (!cfg.hitboxEnabled) {
                 if (activeTarget != null && !activeTarget.isRemoved() && !activeTarget.isSpectator()
@@ -133,7 +129,7 @@ public final class HitboxRenderer {
                                     || (!activeTarget.isInvisible() && !activeTarget.isInvisibleTo(player)))) {
                         buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
                         renderCandidate(buf, model, camPos, activeTarget, activeTarget, tickDelta, cfg, sdf,
-                                normalWidth, projWidth, normalR, normalG, normalB, normalA, projColorEnabled);
+                                normalWidth, projWidth, normalColor, projColorEnabled);
                     }
                 }
             } else {
@@ -149,7 +145,7 @@ public final class HitboxRenderer {
                     if (!shouldDraw(entity, activeTarget, cfg)) continue;
                     if (buf == null) buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
                     renderCandidate(buf, model, camPos, entity, activeTarget, tickDelta, cfg, sdf,
-                            normalWidth, projWidth, normalR, normalG, normalB, normalA, projColorEnabled);
+                            normalWidth, projWidth, normalColor, projColorEnabled);
                 }
             }
         }
@@ -163,36 +159,25 @@ public final class HitboxRenderer {
                                         Entity entity, Entity activeTarget, float tickDelta,
                                         AuroraConfig cfg, boolean sdf,
                                         float normalWidth, float projWidth,
-                                        float normalR, float normalG, float normalB, float normalA,
-                                        boolean projColorEnabled) {
+                                        int normalColor, boolean projColorEnabled) {
         boolean isTarget = (entity == activeTarget);
 
-        float r, g, b, a, widthPx;
+        int color;
+        float widthPx;
         if (projColorEnabled && entity instanceof Projectile) {
-            int color = cfg.hitboxProjectileColor;
-            a = ((color >>> 24) & 0xFF) / 255f;
-            r = ((color >> 16) & 0xFF) / 255f;
-            g = ((color >> 8)  & 0xFF) / 255f;
-            b = ( color        & 0xFF) / 255f;
+            color = cfg.hitboxProjectileColor;
             widthPx = projWidth;
         } else if (isTarget) {
-            int color = cfg.hitboxTargetColor;
-            a = ((color >>> 24) & 0xFF) / 255f;
-            r = ((color >> 16) & 0xFF) / 255f;
-            g = ((color >> 8)  & 0xFF) / 255f;
-            b = ( color        & 0xFF) / 255f;
+            color = cfg.hitboxTargetColor;
             widthPx = normalWidth;
         } else {
-            r = normalR;
-            g = normalG;
-            b = normalB;
-            a = normalA;
+            color = normalColor;
             widthPx = normalWidth;
         }
         boolean drawEyeLine  = isTarget ? cfg.hitboxTargetEyeLine       : cfg.hitboxEyeLine;
         boolean drawLookLine = isTarget ? cfg.hitboxTargetLookDirection : cfg.hitboxLookDirection;
 
-        drawEntity(buf, model, camPos, entity, tickDelta, r, g, b, a,
+        drawEntity(buf, model, camPos, entity, tickDelta, color,
                 drawEyeLine, drawLookLine, cfg.hitboxLookLength, widthPx, sdf);
     }
 
@@ -205,7 +190,7 @@ public final class HitboxRenderer {
 
     private static void drawEntity(VertexConsumer buf, Matrix4f model, Vec3 camPos,
                                    Entity e, float tickDelta,
-                                   float r, float g, float b, float a,
+                                   int color,
                                    boolean eyeLine, boolean lookLine, double lookLen,
                                    float widthPx, boolean sdf) {
         // Tick-interpolated position — EXACTLY what vanilla entity rendering uses.
@@ -226,33 +211,30 @@ public final class HitboxRenderer {
             maxX = raw.maxX + dx; maxY = raw.maxY + dy; maxZ = raw.maxZ + dz;
         }
 
-        WorldLineRenderer.drawBoxOutline(buf, model, camPos, minX, minY, minZ, maxX, maxY, maxZ, r, g, b, a, widthPx, sdf);
+        WorldLineRenderer.drawBoxOutline(buf, model, camPos, minX, minY, minZ, maxX, maxY, maxZ, color, widthPx, sdf);
 
-        if (eyeLine) {
+        if (eyeLine || lookLine) {
             double eyeY = iy + e.getEyeHeight();
-            WorldLineRenderer.drawLine(buf, model, camPos, minX, eyeY, minZ, maxX, eyeY, minZ, r, g, b, a, widthPx, sdf);
-            WorldLineRenderer.drawLine(buf, model, camPos, maxX, eyeY, minZ, maxX, eyeY, maxZ, r, g, b, a, widthPx, sdf);
-            WorldLineRenderer.drawLine(buf, model, camPos, maxX, eyeY, maxZ, minX, eyeY, maxZ, r, g, b, a, widthPx, sdf);
-            WorldLineRenderer.drawLine(buf, model, camPos, minX, eyeY, maxZ, minX, eyeY, minZ, r, g, b, a, widthPx, sdf);
-        }
+            if (eyeLine) {
+                WorldLineRenderer.drawHorizontalRect(buf, model, camPos, minX, maxX, eyeY, minZ, maxZ, color, widthPx, sdf);
+            }
+            if (lookLine) {
+                float lerpYaw   = Mth.rotLerp(tickDelta, e.yRotO,   e.getYRot());
+                float lerpPitch = Mth.lerp(tickDelta, e.xRotO, e.getXRot());
+                float yawRad = -lerpYaw * Mth.DEG_TO_RAD - (float) Math.PI;
+                float pitchRad = -lerpPitch * Mth.DEG_TO_RAD;
+                float cosYaw = Mth.cos(yawRad);
+                float sinYaw = Mth.sin(yawRad);
+                float negCosPitch = -Mth.cos(pitchRad);
+                double lookX = (double) (sinYaw * negCosPitch);
+                double lookY = (double) Mth.sin(pitchRad);
+                double lookZ = (double) (cosYaw * negCosPitch);
 
-        if (lookLine) {
-            float lerpYaw   = Mth.rotLerp(tickDelta, e.yRotO,   e.getYRot());
-            float lerpPitch = Mth.lerp(tickDelta, e.xRotO, e.getXRot());
-            float yawRad = -lerpYaw * Mth.DEG_TO_RAD - (float) Math.PI;
-            float pitchRad = -lerpPitch * Mth.DEG_TO_RAD;
-            float cosYaw = Mth.cos(yawRad);
-            float sinYaw = Mth.sin(yawRad);
-            float negCosPitch = -Mth.cos(pitchRad);
-            double lookX = (double) (sinYaw * negCosPitch);
-            double lookY = (double) Mth.sin(pitchRad);
-            double lookZ = (double) (cosYaw * negCosPitch);
-
-            double eyeStartY = iy + e.getEyeHeight();
-            WorldLineRenderer.drawLine(buf, model, camPos,
-                    ix, eyeStartY, iz,
-                    ix + lookX * lookLen, eyeStartY + lookY * lookLen, iz + lookZ * lookLen,
-                    r, g, b, a, widthPx, sdf);
+                WorldLineRenderer.drawLine(buf, model, camPos,
+                        ix, eyeY, iz,
+                        ix + lookX * lookLen, eyeY + lookY * lookLen, iz + lookZ * lookLen,
+                        color, widthPx, sdf);
+            }
         }
     }
 }

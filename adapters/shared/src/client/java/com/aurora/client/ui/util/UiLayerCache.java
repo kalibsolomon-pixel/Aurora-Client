@@ -132,32 +132,56 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     /** Compatibility shading for existing themed cards/popups only; depth recipes use HSL lightVertical. */
     public void shadeVertical(int x, int y, int width, int height, int amount) {
         if (image == null || height < 2 || amount <= 0) return;
-        IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
         int left = Math.max(0, x), right = Math.min(w, x + width);
-        for (int py = Math.max(0, y); py < Math.min(h, y + height); py++) {
+        int top = Math.max(0, y), bottom = Math.min(h, y + height);
+        int span = right - left;
+        if (span <= 0 || bottom <= top) return;
+        if (scaledRow == null || scaledRow.length < span) scaledRow = new int[Math.max(w, span)];
+        int[] row = scaledRow;
+        IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
+        for (int py = top; py < bottom; py++) {
             int delta = Math.round(amount * (1f - 2f * (py - y) / (height - 1)));
-            for (int px = left; px < right; px++) {
-                int index = py * w + px, color = pixels.get(index);
+            if (delta == 0) continue;
+            int offset = py * w + left;
+            pixels.get(offset, row, 0, span);
+            boolean changed = false;
+            for (int i = 0; i < span; i++) {
+                int color = row[i];
                 if ((color >>> 24) == 0) continue;
                 int red = Math.clamp((color & 255) + delta, 0, 255);
                 int green = Math.clamp(((color >>> 8) & 255) + delta, 0, 255);
                 int blue = Math.clamp(((color >>> 16) & 255) + delta, 0, 255);
-                pixels.put(index, (color & 0xff000000) | (blue << 16) | (green << 8) | red);
+                int next = (color & 0xff000000) | (blue << 16) | (green << 8) | red;
+                if (next != color) { row[i] = next; changed = true; }
             }
+            if (changed) pixels.put(offset, row, 0, span);
         }
     }
 
     /** Light only captured face pixels; coordinates and deltas are device pixels / HSL points. */
     public void lightVertical(int x, int y, int width, int height, float top, float bottom) {
-        if (image == null || height <= 0 || top == 0 && bottom == 0) return;
+        if (image == null || height <= 0 || (top == 0 && bottom == 0)) return;
+        int left = Math.max(0, x), right = Math.min(w, x + width);
+        int topY = Math.max(0, y), bottomY = Math.min(h, y + height);
+        int span = right - left;
+        if (span <= 0 || bottomY <= topY) return;
+        if (scaledRow == null || scaledRow.length < span) scaledRow = new int[Math.max(w, span)];
+        int[] row = scaledRow;
         IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
-        var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width,height,0,1,top,bottom,
+        var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width, height, 0, 1, top, bottom,
                 com.aurora.client.theme.MaterialLighting.Profile.FLAT);
-        for (int py = Math.max(0, y); py < Math.min(h, y + height); py++) {
-            for (int px = Math.max(0, x); px < Math.min(w, x + width); px++) {
-                int index=py*w+px, argb=argbToAbgr(pixels.get(index));
-                pixels.put(index,argbToAbgr(bake.shade(argb,px-x,py-y)));
+        for (int py = topY; py < bottomY; py++) {
+            int offset = py * w + left;
+            pixels.get(offset, row, 0, span);
+            int localY = py - y;
+            boolean changed = false;
+            for (int i = 0; i < span; i++) {
+                int raw = row[i];
+                if ((raw >>> 24) == 0) continue;
+                int shaded = argbToAbgr(bake.shade(argbToAbgr(raw), left + i - x, localY));
+                if (shaded != raw) { row[i] = shaded; changed = true; }
             }
+            if (changed) pixels.put(offset, row, 0, span);
         }
     }
 
@@ -166,13 +190,27 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     public void lightFace(int x, int y, float width, float height, float radius, int scale,
                           float top, float bottom, com.aurora.client.theme.MaterialLighting.Profile profile) {
         if (image == null || width <= 0 || height <= 0) return;
+        int left = Math.max(0, x), right = Math.min(w, x + (int) Math.ceil(width));
+        int topY = Math.max(0, y), bottomY = Math.min(h, y + (int) Math.ceil(height));
+        int span = right - left;
+        if (span <= 0 || bottomY <= topY) return;
+        if (scaledRow == null || scaledRow.length < span) scaledRow = new int[Math.max(w, span)];
+        int[] row = scaledRow;
         IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
-        var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width,height,radius,scale,top,bottom,profile);
-        for (int py = Math.max(0, y); py < Math.min(h, y + (int)Math.ceil(height)); py++)
-            for (int px = Math.max(0, x); px < Math.min(w, x + (int)Math.ceil(width)); px++) {
-                int index=py*w+px, argb=argbToAbgr(pixels.get(index));
-                pixels.put(index,argbToAbgr(bake.shade(argb,px-x,py-y)));
+        var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width, height, radius, scale, top, bottom, profile);
+        for (int py = topY; py < bottomY; py++) {
+            int offset = py * w + left;
+            pixels.get(offset, row, 0, span);
+            int localY = py - y;
+            boolean changed = false;
+            for (int i = 0; i < span; i++) {
+                int raw = row[i];
+                if ((raw >>> 24) == 0) continue;
+                int shaded = argbToAbgr(bake.shade(argbToAbgr(raw), left + i - x, localY));
+                if (shaded != raw) { row[i] = shaded; changed = true; }
             }
+            if (changed) pixels.put(offset, row, 0, span);
+        }
     }
 
     /** Baked black shadow behind the lit face. Radius/offset/softness are device pixels.
@@ -182,30 +220,52 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         if (image == null) return;
         double offsetX = elevation * com.aurora.client.theme.MaterialLighting.SHADOW_X;
         double offsetY = elevation * com.aurora.client.theme.MaterialLighting.SHADOW_Y;
-        double soft=Math.max(1,softness), r=Math.clamp(radius,0,Math.min(width,height)*.5);
-        int left=Math.max(0,(int)Math.floor(x+offsetX-soft*.5));
-        int right=Math.min(w,(int)Math.ceil(x+offsetX+width+soft*.5));
-        int top=Math.max(0,(int)Math.floor(y+offsetY-soft*.5));
-        int bottom=Math.min(h,(int)Math.ceil(y+offsetY+height+soft*.5));
+        double soft = Math.max(1, softness), r = Math.clamp(radius, 0, Math.min(width, height) * .5);
+        int left = Math.max(0, (int) Math.floor(x + offsetX - soft * .5));
+        int right = Math.min(w, (int) Math.ceil(x + offsetX + width + soft * .5));
+        int top = Math.max(0, (int) Math.floor(y + offsetY - soft * .5));
+        int bottom = Math.min(h, (int) Math.ceil(y + offsetY + height + soft * .5));
         // X terms are separable; compute once, preserving the old expression order.
-        double[] qx=new double[Math.max(0,right-left)];
-        for(int px=left;px<right;px++) qx[px-left]=Math.abs(px+.5-x-offsetX-width*.5)-(width*.5-r);
+        double[] qx = new double[Math.max(0, right - left)];
+        for (int px = left; px < right; px++) qx[px - left] = Math.abs(px + .5 - x - offsetX - width * .5) - (width * .5 - r);
+        if (scaledRow == null || scaledRow.length < w) scaledRow = new int[w];
+        int[] row = scaledRow;
         IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
         for (int py = 0; py < h; py++) {
-            double qy=Math.abs(py+.5-y-offsetY-height*.5)-(height*.5-r);
-            for (int px = 0; px < w; px++) {
-                int index=py*w+px, raw=pixels.get(index);
-                if((raw>>>24)==255) continue; // Black behind an opaque pixel cannot affect it.
-                if(px<left || px>=right || py<top || py>=bottom) {
-                    // The legacy whole-image pass also canonicalized hidden RGB to transparent black.
-                    if((raw>>>24)==0 && raw!=0) pixels.put(index,0);
-                    continue;
+            int rowStart = py * w;
+            pixels.get(rowStart, row, 0, w);
+            boolean changed = false;
+            if (py < top || py >= bottom) {
+                for (int px = 0; px < w; px++) {
+                    int raw = row[px];
+                    if ((raw >>> 24) == 0 && raw != 0) { row[px] = 0; changed = true; }
                 }
-                double q=qx[px-left];
-                double distance=Math.hypot(Math.max(q,0),Math.max(qy,0))+Math.min(Math.max(q,qy),0)-r;
-                float coverage = (float) Math.max(0, Math.min(1, .5 - distance / soft));
-                pixels.put(index,argbToAbgr(com.aurora.client.theme.MaterialLighting.shadowBehind(argbToAbgr(raw), alpha * coverage)));
+            } else {
+                for (int px = 0; px < left; px++) {
+                    int raw = row[px];
+                    if ((raw >>> 24) == 0 && raw != 0) { row[px] = 0; changed = true; }
+                }
+                double qy = Math.abs(py + .5 - y - offsetY - height * .5) - (height * .5 - r);
+                double qyPos = Math.max(qy, 0);
+                for (int px = left; px < right; px++) {
+                    int raw = row[px];
+                    if ((raw >>> 24) == 255) continue; // Black behind an opaque pixel cannot affect it.
+                    double q = qx[px - left];
+                    double distance = Math.hypot(Math.max(q, 0), qyPos) + Math.min(Math.max(q, qy), 0) - r;
+                    float coverage = (float) Math.max(0, Math.min(1, .5 - distance / soft));
+                    if (coverage == 0f) {
+                        if ((raw >>> 24) == 0 && raw != 0) { row[px] = 0; changed = true; }
+                        continue;
+                    }
+                    int next = argbToAbgr(com.aurora.client.theme.MaterialLighting.shadowBehind(argbToAbgr(raw), alpha * coverage));
+                    if (next != raw) { row[px] = next; changed = true; }
+                }
+                for (int px = right; px < w; px++) {
+                    int raw = row[px];
+                    if ((raw >>> 24) == 0 && raw != 0) { row[px] = 0; changed = true; }
+                }
             }
+            if (changed) pixels.put(rowStart, row, 0, w);
         }
     }
 
@@ -472,14 +532,16 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         int srcPg = srcG * srcA;
         int srcPb = srcB * srcA;
 
+        if (scaledRow == null || scaledRow.length < span) scaledRow = new int[Math.max(w, span)];
+        int[] row = scaledRow;
         for (int y = y0; y < y3; y++) {
-            int rowBase = y * w;
-            for (int x = x0; x < x3; x++) {
-                int idx = rowBase + x;
-                int d = pixels.get(idx); // ABGR
+            int offset = y * w + x0;
+            pixels.get(offset, row, 0, span);
+            for (int i = 0; i < span; i++) {
+                int d = row[i]; // ABGR
                 int dstA = (d >>> 24) & 0xFF;
                 if (dstA == 0) {
-                    pixels.put(idx, srcAbgr);
+                    row[i] = srcAbgr;
                     continue;
                 }
                 int dstR = d & 0xFF;
@@ -488,14 +550,15 @@ public final class UiLayerCache implements RenderUtil.RectSink {
 
                 int outA = srcA + Math.round(dstA * invA / 255f);
                 if (outA == 0) {
-                    pixels.put(idx, 0);
+                    row[i] = 0;
                     continue;
                 }
                 int r = Math.min(255, Math.round((srcPr + Math.round(dstR * dstA * invA / 255f)) / (float) outA));
                 int g = Math.min(255, Math.round((srcPg + Math.round(dstG * dstA * invA / 255f)) / (float) outA));
                 int b = Math.min(255, Math.round((srcPb + Math.round(dstB * dstA * invA / 255f)) / (float) outA));
-                pixels.put(idx, (outA << 24) | (b << 16) | (g << 8) | r);
+                row[i] = (outA << 24) | (b << 16) | (g << 8) | r;
             }
+            pixels.put(offset, row, 0, span);
         }
     }
 

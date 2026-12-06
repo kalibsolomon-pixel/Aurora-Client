@@ -60,6 +60,11 @@ public final class MinimapModule extends HudModule {
     private Object entityLevel;
     private final com.aurora.client.worldmap.MarkerLabelLayout distanceLabels = new com.aurora.client.worldmap.MarkerLabelLayout();
     private final int[] cardinalX = new int[4], cardinalY = new int[4], cardinalWidth = new int[4];
+    private long cardinalStyleKey = Long.MIN_VALUE;
+    private int lastCoordX = Integer.MIN_VALUE, lastCoordY, lastCoordZ;
+    private String lastCoordText;
+    private Object lastBiomeKey;
+    private String lastBiomeText;
 
     public MinimapModule() {
         super(ID);
@@ -111,7 +116,8 @@ public final class MinimapModule extends HudModule {
         WorldMapClient engine = WorldMapClient.get();
         long revision = engine == null ? -1 : engine.terrainRevision();
         long now = System.nanoTime();
-        int physicalSize = Math.max(1, Math.min(2048, Math.round(size * MapMarkers.density(g))));
+        float mapDensity = MapMarkers.density(g);
+        int physicalSize = Math.max(1, Math.min(2048, Math.round(size * mapDensity)));
         double blocksPerTexel = zoom / (double) size;
         // One cell per block when zoomed in; one cell per texel when zoomed out.
         double cell = Math.max(1, blocksPerTexel);
@@ -169,23 +175,33 @@ public final class MinimapModule extends HudModule {
             lastPaint = now;
             previousRadius = shapeRadius;
         }
+        int blitSize = Math.round(size * mapDensity);
         MapMarkers.blitPixels(g, terrain, MapMarkers.pixelX(g, x + 1, y + 1), MapMarkers.pixelY(g, x + 1, y + 1),
-                Math.round(size * MapMarkers.density(g)), Math.round(size * MapMarkers.density(g)), -1);
+                blitSize, blitSize, -1);
         double centerX = x + 1 + size * .5, centerY = y + 1 + size * .5;
         double scale = size / (double) zoom;
         double limit = size * .5 - 6;
+        int lineH = mc.font.lineHeight;
         distanceLabels.reset();
-        if (cfg.minimapShowCompass) for (int i = 0; i < 4; i++) {
-            double angle = i * Math.PI * .5 - rotation;
-            cardinalX[i] = (int) Math.round(centerX + Math.sin(angle) * (size * .5 - 10));
-            cardinalY[i] = (int) Math.round(centerY - Math.cos(angle) * (size * .5 - 10));
-            cardinalWidth[i] = mc.font.width(CARDINALS[i]);
-            distanceLabels.reserve(cardinalX[i] - cardinalWidth[i] * .5f - 2, cardinalY[i] - 6,
-                    cardinalWidth[i] + 4, mc.font.lineHeight + 4);
+        if (cfg.minimapShowCompass) {
+            long sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+            if (sk != cardinalStyleKey) {
+                for (int i = 0; i < 4; i++) cardinalWidth[i] = mc.font.width(CARDINALS[i]);
+                cardinalStyleKey = sk;
+            }
+            for (int i = 0; i < 4; i++) {
+                double angle = i * Math.PI * .5 - rotation;
+                cardinalX[i] = (int) Math.round(centerX + Math.sin(angle) * (size * .5 - 10));
+                cardinalY[i] = (int) Math.round(centerY - Math.cos(angle) * (size * .5 - 10));
+                distanceLabels.reserve(cardinalX[i] - cardinalWidth[i] * .5f - 2, cardinalY[i] - 6,
+                        cardinalWidth[i] + 4, lineH + 4);
+            }
         }
         WaypointFeature feature = WaypointFeature.get();
         if (cfg.minimapShowWaypoints && feature != null) {
             int labels = 0;
+            String navId = feature.navigationId();
+            int guiW = g.guiWidth(), guiH = g.guiHeight();
             for (Waypoint w : feature.nearbyWaypoints()) {
                 double dx = w.x + .5 - px, dz = w.z + .5 - pz;
                 double sx = MapTransform.screenX(dx, dz, cos, sin) * scale;
@@ -193,21 +209,21 @@ public final class MinimapModule extends HudModule {
                 double clamp = MapTransform.clampScale(sx, sy, limit, cfg.minimapCircular);
                 int markerX = (int) Math.round(centerX + sx * clamp);
                 int markerY = (int) Math.round(centerY + sy * clamp);
-                MapMarkers.waypoint(g, markerX, markerY, w, w.id.equals(feature.navigationId()));
+                MapMarkers.waypoint(g, markerX, markerY, w, w.id.equals(navId));
                 if (clamp < 1 && cfg.minimapShowWaypointDistance && labels < 4) {
-                    String text = Math.round(Math.hypot(dx, dz)) + "m";
+                    String text = com.aurora.client.hud.WaypointRenderer.metersLabel((int) Math.round(Math.hypot(dx, dz)));
                     int width = mc.font.width(text);
                     int tx = (int) MapTransform.bounded(markerX - width * .5,
                             x + 8, x + size - width - 8);
                     // Keep labels towards the map interior, inside a circular mask as well.
                     int ty = markerY < centerY ? markerY + 7 : markerY - 13;
                     for (int attempt = 0; attempt < 2; attempt++) {
-                        int rowY = ty + attempt * (markerY < centerY ? 1 : -1) * (mc.font.lineHeight + 3);
+                        int rowY = ty + attempt * (markerY < centerY ? 1 : -1) * (lineH + 3);
                         if (cfg.minimapCircular && Math.hypot(tx + width * .5 - centerX, rowY + 4 - centerY) >= limit - width * .5) continue;
-                        if (!distanceLabels.place(tx + width * .5f, rowY + mc.font.lineHeight,
-                                width + 4, mc.font.lineHeight + 2, g.guiWidth(), g.guiHeight())) continue;
+                        if (!distanceLabels.place(tx + width * .5f, rowY + lineH,
+                                width + 4, lineH + 2, guiW, guiH)) continue;
                         MapMarkers.text(g, mc.font, text, distanceLabels.centerX() - width * .5f,
-                                distanceLabels.bottomY() - mc.font.lineHeight, 0xFFFFFFFF, true);
+                                distanceLabels.bottomY() - lineH, 0xFFFFFFFF, true);
                         labels++; break;
                     }
                 }
@@ -251,14 +267,21 @@ public final class MinimapModule extends HudModule {
         int textY = y + size + 4;
         if (cfg.minimapShowCoords && !com.aurora.client.util.StreamerMode.hideCoords()) {
             var pos = mc.player.blockPosition();
-            String coordinates = pos.getX() + " / " + pos.getY() + " / " + pos.getZ();
-            drawCaption(g, mc, coordinates, x, textY, cfg.minimapCoordColor);
-            textY += mc.font.lineHeight + 2;
+            int bx = pos.getX(), by = pos.getY(), bz = pos.getZ();
+            if (lastCoordText == null || bx != lastCoordX || by != lastCoordY || bz != lastCoordZ) {
+                lastCoordX = bx; lastCoordY = by; lastCoordZ = bz;
+                lastCoordText = bx + " / " + by + " / " + bz;
+            }
+            drawCaption(g, mc, lastCoordText, x, textY, cfg.minimapCoordColor);
+            textY += lineH + 2;
         }
         if (cfg.minimapShowBiome) {
-            String biome = mc.level.getBiome(mc.player.blockPosition()).unwrapKey()
-                    .map(key -> key.identifier().getPath().replace('_', ' ')).orElse("Unknown biome");
-            drawCaption(g, mc, biome, x, textY, cfg.minimapCoordColor);
+            var key = mc.level.getBiome(mc.player.blockPosition()).unwrapKey().orElse(null);
+            if (lastBiomeText == null || key != lastBiomeKey) {
+                lastBiomeKey = key;
+                lastBiomeText = key != null ? key.identifier().getPath().replace('_', ' ') : "Unknown biome";
+            }
+            drawCaption(g, mc, lastBiomeText, x, textY, cfg.minimapCoordColor);
         }
     }
 

@@ -47,6 +47,7 @@ public final class MixinHealth {
     public record Failure(String mixin, String target, Cause cause, String detail) {}
 
     private static final Map<String, Failure> FAILURES = new ConcurrentHashMap<>();
+    private static volatile boolean hasFailures;
     private static final Set<String> APPLIED = ConcurrentHashMap.newKeySet();
     private static final Map<String, String> STOOD_DOWN = new ConcurrentHashMap<>();
     private static final Set<String> TARGETS = ConcurrentHashMap.newKeySet();
@@ -58,8 +59,8 @@ public final class MixinHealth {
 
     /** True when this mixin is known not to be working. False while still unknown. */
     public static boolean failed(String mixin) {
-        // Render paths ask this many times a frame; with no failure (the normal case) skip the hash.
-        return !FAILURES.isEmpty() && FAILURES.containsKey(mixin);
+        // Render paths ask this many times a frame; with no failure (the normal case) one volatile read.
+        return hasFailures && FAILURES.containsKey(mixin);
     }
 
     /** True once Mixin reported this mixin applied to a target without error. */
@@ -101,6 +102,7 @@ public final class MixinHealth {
         // finally loads; the later, positive report wins.
         Failure f = FAILURES.get(mixin);
         if (f != null && f.cause() == Cause.NOT_APPLIED && FAILURES.remove(mixin, f)) {
+            hasFailures = !FAILURES.isEmpty();
             GENERATION.incrementAndGet();
         }
     }
@@ -112,6 +114,7 @@ public final class MixinHealth {
     static void noteFailure(String mixin, String target, Cause cause, String detail) {
         Failure next = new Failure(mixin, target, cause, detail == null ? "" : detail);
         Failure prev = FAILURES.put(mixin, next);
+        hasFailures = true;
         if (!next.equals(prev)) GENERATION.incrementAndGet();
     }
 
@@ -120,6 +123,7 @@ public final class MixinHealth {
     /** Test hook: forget everything recorded so far. */
     static void resetForTests() {
         FAILURES.clear();
+        hasFailures = false;
         APPLIED.clear();
         STOOD_DOWN.clear();
         TARGETS.clear();

@@ -40,10 +40,11 @@ public final class FeatureHealth {
     /** One thing that is not working, attributed to a mixin. */
     public record Issue(String mixin, String provides, MixinHealth.Cause cause, String detail) {}
 
-    private static long seenGeneration = -1;
-    private static Set<String> blockedGates = Set.of();
-    private static Map<String, List<Issue>> issuesByFeature = Map.of();
-    private static List<Issue> generalIssues = List.of();
+    private static volatile long seenGeneration = -1;
+    private static volatile Set<String> blockedGates = Set.of();
+    private static volatile Map<String, List<Issue>> issuesByFeature = Map.of();
+    private static volatile List<Issue> generalIssues = List.of();
+    private static volatile boolean hasRemembered;
 
     /** Gate name to the value the player had before this session forced it off. */
     private static final Map<String, Boolean> REMEMBERED = new ConcurrentHashMap<>();
@@ -138,9 +139,17 @@ public final class FeatureHealth {
      * back any gate that is no longer blocked. Cheap enough to call every
      * tick: with nothing blocked it is one comparison.
      */
-    public static synchronized void enforce(Object config) {
+    public static void enforce(Object config) {
+        if (seenGeneration == MixinHealth.generation() && blockedGates.isEmpty() && !hasRemembered) return;
+        enforceSlow(config);
+    }
+
+    private static synchronized void enforceSlow(Object config) {
         refresh();
-        if (blockedGates.isEmpty() && REMEMBERED.isEmpty()) return;
+        if (blockedGates.isEmpty() && REMEMBERED.isEmpty()) {
+            hasRemembered = false;
+            return;
+        }
         if (config == null) return;
         for (String gate : blockedGates) {
             Field f = booleanField(config, gate);
@@ -148,6 +157,7 @@ public final class FeatureHealth {
             try {
                 if (f.getBoolean(config)) {
                     REMEMBERED.put(gate, Boolean.TRUE);
+                    hasRemembered = true;
                     f.setBoolean(config, false);
                 }
             } catch (IllegalAccessException ignored) {}
@@ -161,6 +171,7 @@ public final class FeatureHealth {
             } catch (IllegalAccessException ignored) {}
             it.remove();
         }
+        hasRemembered = !REMEMBERED.isEmpty();
     }
 
     /**
@@ -183,7 +194,10 @@ public final class FeatureHealth {
      * feature reset); what was remembered for it no longer applies.
      */
     public static void forget(String fieldName) {
-        if (!REMEMBERED.isEmpty()) REMEMBERED.remove(fieldName);
+        if (!REMEMBERED.isEmpty()) {
+            REMEMBERED.remove(fieldName);
+            hasRemembered = !REMEMBERED.isEmpty();
+        }
     }
 
     private static Field booleanField(Object config, String name) {
@@ -205,6 +219,7 @@ public final class FeatureHealth {
     /** Test hook. */
     static synchronized void resetForTests() {
         REMEMBERED.clear();
+        hasRemembered = false;
         FIELD_CACHE.clear();
         fieldCacheOwner = null;
         seenGeneration = -1;

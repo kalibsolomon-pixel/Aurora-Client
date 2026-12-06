@@ -33,25 +33,37 @@ public final class IconCatalog {
         public String label() { return name.replace('_', ' '); }
     }
 
-    private static List<Icon> icons;
-    private static Map<String, Icon> byName;
+    private static volatile List<Icon> icons;
+    private static volatile Map<String, Icon> byName;
     private static String lastQuery;
     private static int lastTolerance = -1;
     private static com.aurora.client.search.SearchIndex<Icon> index;
     private static List<Icon> lastResult = List.of();
 
     /** Every icon, in the list's (alphabetical) order. Empty if the list is missing. */
-    public static synchronized List<Icon> all() {
-        if (icons == null) load();
-        return icons;
+    public static List<Icon> all() {
+        List<Icon> list = icons;
+        if (list == null) {
+            ensureLoaded();
+            list = icons;
+        }
+        return list;
     }
 
     /** The glyph for {@code name}, or {@code ""} when the name is unknown or blank. */
-    public static synchronized String glyph(String name) {
+    public static String glyph(String name) {
         if (name == null || name.isEmpty()) return "";
-        if (byName == null) load();
-        Icon icon = byName.get(name);
+        Map<String, Icon> map = byName;
+        if (map == null) {
+            ensureLoaded();
+            map = byName;
+        }
+        Icon icon = map.get(name);
         return icon == null ? "" : icon.glyph();
+    }
+
+    private static synchronized void ensureLoaded() {
+        if (byName == null) load();
     }
 
     /**

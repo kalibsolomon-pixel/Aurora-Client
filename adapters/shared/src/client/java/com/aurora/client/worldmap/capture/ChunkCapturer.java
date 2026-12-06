@@ -7,6 +7,7 @@ import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.WaterFluid;
@@ -38,6 +39,7 @@ public final class ChunkCapturer {
 
     private static final BlockPos.MutableBlockPos POS = new BlockPos.MutableBlockPos();
     private static final BlockPos.MutableBlockPos WATER_POS = new BlockPos.MutableBlockPos();
+    private static final int[] PREV_HEIGHTS = new int[16];
 
     private ChunkCapturer() {}
 
@@ -52,14 +54,27 @@ public final class ChunkCapturer {
         BlockColors colors = Minecraft.getInstance().getBlockColors();
         long now = System.currentTimeMillis();
 
+        // Fetch target chunk and north neighbor once instead of ~768 chunk map lookups.
+        LevelChunk chunk = level.hasChunk(cx, cz) ? level.getChunk(cx, cz) : null;
+        LevelChunk northChunk = level.hasChunk(cx, cz - 1) ? level.getChunk(cx, cz - 1) : null;
+        for (int x = 0; x < 16; x++) {
+            PREV_HEIGHTS[x] = surfaceHeight(northChunk, x, 15, minY);
+        }
+
         // Chunk-local origin inside the 512×512 region image.
         int px0 = (cx & (WorldMapSize.CHUNKS - 1)) << 4;
         int pz0 = (cz & (WorldMapSize.CHUNKS - 1)) << 4;
+        int baseX = cx << 4;
+        int baseZ = cz << 4;
 
         for (int z = 0; z < 16; z++) {
+            int worldZ = baseZ + z;
             for (int x = 0; x < 16; x++) {
+                int height = surfaceHeight(chunk, x, z, minY);
+                int north = PREV_HEIGHTS[x];
+                PREV_HEIGHTS[x] = height;
                 tile.image.setPixelABGR(px0 + x, pz0 + z,
-                        sampleColumn(level, (cx << 4) + x, (cz << 4) + z, minY, colors));
+                        sampleColumn(level, chunk, baseX + x, worldZ, height, north, minY, colors));
             }
         }
 
@@ -71,10 +86,11 @@ public final class ChunkCapturer {
         tile.uploadPending = true;
     }
 
-    /** Surface height via the WORLD_SURFACE heightmap; MIN_VALUE when unloaded. */
-    private static int surfaceHeight(ClientLevel level, int worldX, int worldZ, int minY) {
+    /** Surface height via the chunk's WORLD_SURFACE heightmap; MIN_VALUE when unloaded. */
+    private static int surfaceHeight(LevelChunk chunk, int localX, int localZ, int minY) {
+        if (chunk == null) return Integer.MIN_VALUE;
         try {
-            int h = level.getHeight(Heightmap.Types.WORLD_SURFACE, worldX, worldZ);
+            int h = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, localX, localZ) + 1;
             return h <= minY ? Integer.MIN_VALUE : h;
         } catch (Throwable t) {
             return Integer.MIN_VALUE;
@@ -85,17 +101,17 @@ public final class ChunkCapturer {
      * Resolve the map color for the surface block at (worldX, worldZ),
      * applying biome tint and hillshade relief. Returns an ABGR int.
      */
-    private static int sampleColumn(ClientLevel level, int worldX, int worldZ, int minY,
-                                    BlockColors colors) {
+    private static int sampleColumn(ClientLevel level, LevelChunk chunk,
+                                    int worldX, int worldZ, int height, int north,
+                                    int minY, BlockColors colors) {
         try {
-            int height = surfaceHeight(level, worldX, worldZ, minY);
             if (height == Integer.MIN_VALUE) return ABGR_UNLOADED;
 
             POS.set(worldX, height - 1, worldZ);
-            BlockState state = level.getBlockState(POS);
+            BlockState state = chunk.getBlockState(POS);
             if (state.isAir()) {
                 POS.set(worldX, height - 2, worldZ);
-                state = level.getBlockState(POS);
+                state = chunk.getBlockState(POS);
                 if (state.isAir()) return ABGR_UNLOADED;
             }
 
@@ -106,7 +122,7 @@ public final class ChunkCapturer {
                 WATER_POS.set(POS);
                 while (WATER_POS.getY() > minY && depth < 12) {
                     WATER_POS.move(0, -1, 0);
-                    if (!(level.getBlockState(WATER_POS).getFluidState().getType() instanceof WaterFluid)) break;
+                    if (!(chunk.getBlockState(WATER_POS).getFluidState().getType() instanceof WaterFluid)) break;
                     depth++;
                 }
             }
@@ -150,7 +166,6 @@ public final class ChunkCapturer {
 
             // Hillshade against the north (-Z) neighbor — fixed north-up map.
             float shade = 1.0f;
-            int north = surfaceHeight(level, worldX, worldZ - 1, minY);
             if (north != Integer.MIN_VALUE) {
                 shade = 1.0f + (height - north) * 0.075f;
                 if (shade < 0.62f) shade = 0.62f;

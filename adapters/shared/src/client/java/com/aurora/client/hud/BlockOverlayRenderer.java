@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.Arrays;
 
@@ -44,6 +45,7 @@ public final class BlockOverlayRenderer {
 
     /** Outward offset of the fill's faces, in blocks, so it never z-fights with the block's own faces. */
     private static final double FILL_INFLATE = 0.001;
+    private static final Vector3f VERTEX = new Vector3f();
 
     private BlockOutlineRenderState pendingOutline;
 
@@ -83,10 +85,10 @@ public final class BlockOverlayRenderer {
         if (mc == null || mc.level == null) return;
 
         int outColor = drawOutline ? BlockOverlayFeature.currentOutlineColor() : 0;
-        float oa = drawOutline ? ((outColor >>> 24) & 0xFF) / 255f : 0f;
+        boolean hasOutline = drawOutline && (outColor >>> 24) != 0;
         int fillColor = drawFill ? BlockOverlayFeature.currentFillColor() : 0;
-        float fa = drawFill ? ((fillColor >>> 24) & 0xFF) / 255f : 0f;
-        if (oa <= 0f && fa <= 0f) return;
+        boolean hasFill = drawFill && (fillColor >>> 24) != 0;
+        if (!hasOutline && !hasFill) return;
 
         PoseStack matrices = ctx.poseStack();
         Camera cam = com.aurora.client.adapter.NativeUi.mainCamera(mc);
@@ -99,25 +101,20 @@ public final class BlockOverlayRenderer {
         try (WorldGeometryBuffers consumers = WorldGeometryBuffers.begin(ctx)) {
             if (consumers == null) return;
             // ---- Fill (debugQuads: no diffuse shading, colors exactly as set) ----
-            if (fa > 0f) {
-                float fr = ((fillColor >> 16) & 0xFF) / 255f;
-                float fg = ((fillColor >> 8)  & 0xFF) / 255f;
-                float fb = ( fillColor        & 0xFF) / 255f;
+            if (hasFill) {
                 VertexConsumer quadBuf = consumers.getBuffer(
                         net.minecraft.client.renderer.rendertype.RenderTypes.debugQuads());
                 double ox = blockX - camPos.x, oy = blockY - camPos.y, oz = blockZ - camPos.z;
                 double[] faces = cachedFaces;
                 for (int c = 0; c < faces.length; c += 3) {
-                    quadBuf.addVertex(model, (float) (ox + faces[c]), (float) (oy + faces[c + 1]),
-                            (float) (oz + faces[c + 2])).setColor(fr, fg, fb, fa);
+                    Vector3f v = model.transformPosition(
+                            (float) (ox + faces[c]), (float) (oy + faces[c + 1]), (float) (oz + faces[c + 2]), VERTEX);
+                    quadBuf.addVertex(v.x, v.y, v.z).setColor(fillColor);
                 }
             }
 
             // ---- Outline ----
-            if (oa > 0f) {
-                float or = ((outColor >> 16) & 0xFF) / 255f;
-                float og = ((outColor >> 8)  & 0xFF) / 255f;
-                float ob = ( outColor        & 0xFF) / 255f;
+            if (hasOutline) {
                 float widthPx = (float) Math.max(1.0, cfg.blockOverlayLineWidth);
 
                 boolean sdf = WorldLineRenderer.sdfAvailable();
@@ -127,7 +124,7 @@ public final class BlockOverlayRenderer {
                     WorldLineRenderer.drawLine(lineBuf, model, camPos,
                             blockX + edges[e],     blockY + edges[e + 1], blockZ + edges[e + 2],
                             blockX + edges[e + 3], blockY + edges[e + 4], blockZ + edges[e + 5],
-                            or, og, ob, oa, widthPx, sdf);
+                            outColor, widthPx, sdf);
                 }
             }
         }

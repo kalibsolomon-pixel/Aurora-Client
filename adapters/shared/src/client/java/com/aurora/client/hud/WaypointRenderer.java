@@ -16,6 +16,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 import java.util.List;
 
@@ -49,6 +51,17 @@ public final class WaypointRenderer {
     /** Padding from screen edges when a waypoint is off-screen. */
     private static final int LABEL_EDGE_MARGIN = 24;
 
+    private static final Vector3f VERTEX = new Vector3f();
+    private static final String[] METERS_CACHE = new String[1025];
+    static {
+        for (int i = 0; i < METERS_CACHE.length; i++) METERS_CACHE[i] = i + "m";
+    }
+
+    /** Cached integer distance label ("0m".."1024m") to avoid per-frame allocations. */
+    public static String metersLabel(int meters) {
+        return meters >= 0 && meters < METERS_CACHE.length ? METERS_CACHE[meters] : meters + "m";
+    }
+
     public void renderWorld(LevelRenderContext ctx) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null || mc.player == null) return;
@@ -72,7 +85,6 @@ public final class WaypointRenderer {
 
             String curDim = mc.level.dimension().identifier().toString();
             Vec3 camPos = cam.position();
-            Font font = mc.font;
 
             AuroraConfig.WaypointDisplay mode = cfg.waypointDisplay == null
                     ? AuroraConfig.WaypointDisplay.BEAM
@@ -81,6 +93,8 @@ public final class WaypointRenderer {
                              || mode == AuroraConfig.WaypointDisplay.BOTH;
             boolean drawBlock = mode == AuroraConfig.WaypointDisplay.BLOCK
                              || mode == AuroraConfig.WaypointDisplay.BOTH;
+            float beamWidth = (float) com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointBeamWidth, .1, 1);
+            int blockRadius = com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointBlockRadius, 0, 16);
 
             int remaining = com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointWorldMarkerLimit, 1, 64);
             for (Waypoint w : list) {
@@ -89,22 +103,18 @@ public final class WaypointRenderer {
                 if (remaining-- <= 0) break;
 
                 int a = (w.color >>> 24) & 0xFF;
-                int r = (w.color >> 16)  & 0xFF;
-                int g = (w.color >> 8)   & 0xFF;
-                int b =  w.color         & 0xFF;
                 if (a == 0) a = 0xFF;
+                int rgb = w.color & 0xFFFFFF;
 
                 double beamDistance = Math.hypot(w.x + .5 - camPos.x, w.z + .5 - camPos.z);
                 float beamOpacity = beamOpacity(beamDistance);
                 if (drawBeam && beamOpacity > 0) {
+                    int beamAlpha = Math.clamp((int) (a * beamOpacity), 0, 255);
                     drawBeam(matrices, consumers, w.x + 0.5, w.z + 0.5, camPos,
-                            (float) com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointBeamWidth, .1, 1),
-                            r / 255f, g / 255f, b / 255f, (a / 255f) * beamOpacity);
+                            beamWidth, (beamAlpha << 24) | rgb);
                 }
                 if (drawBlock) {
-                    drawBlockHighlight(matrices, consumers, w, camPos,
-                            com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointBlockRadius, 0, 16),
-                            r / 255f, g / 255f, b / 255f, a / 255f);
+                    drawBlockHighlight(matrices, consumers, w, camPos, blockRadius, rgb, a);
                 }
             }
         }
@@ -141,94 +151,68 @@ public final class WaypointRenderer {
 
         String curDim = mc.level.dimension().identifier().toString();
         Vec3 camPos = cam.position();
+        Vector3fc fwd = cam.forwardVector();
+        Vector3fc left = cam.leftVector();
         Font font = mc.font;
         int sw = g.guiWidth();
         int sh = g.guiHeight();
+        double scale = com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointLabelScale, .5, 3);
+        int maxNameW = (int) Math.min(180, (sw - 16) / scale - 8);
+        int lineH = font.lineHeight;
+        float labelHeight = (float) ((lineH * 2 + 6) * scale);
+        String navId = feat.navigationId();
 
         labelLayout.reset();
         for (Waypoint w : list) {
             if (w == null) continue;
             if (w.dimension != null && !w.dimension.equals(curDim)) continue;
 
-            // Anchor at the *base* of the waypoint (just above the
-            // marker block) so the label visually sits next to the spot
-            // the player is travelling toward, regardless of whether a
-            // tall beam is drawn over it. Lifting by a few blocks keeps
-            // the label from being clipped by the block itself when
-            // viewed near-eye-level.
-            Vec3 anchor = new Vec3(w.x + 0.5, w.y + 2.2, w.z + 0.5);
+            // Behind-camera check first using dot product against camera forward:
+            // behind-camera waypoints clamp to a vertical edge without needing NDC projection.
+            double rdx = (w.x + 0.5) - camPos.x;
+            double rdy = (w.y + 2.2) - camPos.y;
+            double rdz = (w.z + 0.5) - camPos.z;
+            boolean inFront = fwd.x() * rdx + fwd.y() * rdy + fwd.z() * rdz > 0;
 
-            // Vanilla {@code GameRenderer.projectPointToScreen} returns
-            // a Vec3 in <em>NDC</em> space ({@code x, y \u2208 [-1, 1]} for
-            // points inside the frustum), <strong>not</strong> pixels.
-            // The bytecode is essentially:
-            // {@code (proj * conj(camRotation)).transformProject(point - camPos)}.
-            // We do the NDC \u2192 GUI pixel conversion below.
-            //
-            // Behind-camera detection cannot rely on the projected Z (it
-            // wraps unhelpfully when {@code w < 0}); instead use a dot
-            // product of the camera's forward vector with the world-
-            // space displacement, which is unambiguous.
-            Vec3 projected;
-            try {
-                projected = mc.gameRenderer.projectPointToScreen(anchor);
-            } catch (Throwable t) {
-                continue;
-            }
-            if (projected == null) continue;
-            if (Double.isNaN(projected.x) || Double.isNaN(projected.y)) continue;
-
-            org.joml.Vector3fc fwd = cam.forwardVector();
-            double rdx = anchor.x - camPos.x;
-            double rdy = anchor.y - camPos.y;
-            double rdz = anchor.z - camPos.z;
-            double facing = fwd.x() * rdx + fwd.y() * rdy + fwd.z() * rdz;
-            boolean inFront = facing > 0;
-
-            // NDC \u2192 GUI pixels. GUI Y axis points down (origin
-            // top-left), so the Y component is flipped relative to the
-            // OpenGL/NDC convention.
-            float screenX = (float) ((projected.x * 0.5 + 0.5) * sw);
-            float screenY = (float) ((1.0 - (projected.y * 0.5 + 0.5)) * sh);
-
-            // Slant distance for the readout, using the actual marker
-            // location (not the lifted anchor) so the number reflects
-            // what the player is travelling toward.
-            double dx = (w.x + 0.5) - camPos.x;
-            double dy = (w.y + 0.5) - camPos.y;
-            double dz = (w.z + 0.5) - camPos.z;
-            double slant = Math.sqrt(dx * dx + dy * dy + dz * dz);
-
-            String name = (w.name == null || w.name.isEmpty()) ? "Waypoint" : w.name;
-            double scale = com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointLabelScale, .5, 3);
-            name = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, name,
-                    (int) Math.min(180, (sw - 16) / scale - 8), 1);
-            String dist = (int) Math.round(slant) + "m";
-
-            // Off-screen / behind-camera handling. When the waypoint
-            // is behind the camera the NDC math wraps and produces
-            // bogus screen coordinates, so route the indicator to the
-            // appropriate vertical screen edge using the dot product
-            // against the camera's left vector — point on the player's
-            // left ⇒ indicator pinned to left edge, and vice versa.
+            float screenX;
+            float screenY;
             boolean clamped = false;
             if (!inFront) {
-                org.joml.Vector3fc left = cam.leftVector();
                 double leftDot = left.x() * rdx + left.y() * rdy + left.z() * rdz;
                 screenX = leftDot > 0 ? LABEL_EDGE_MARGIN : sw - LABEL_EDGE_MARGIN;
                 screenY = sh / 2f;
                 clamped = true;
+            } else {
+                Vec3 projected;
+                try {
+                    projected = mc.gameRenderer.projectPointToScreen(new Vec3(w.x + 0.5, w.y + 2.2, w.z + 0.5));
+                } catch (Throwable t) {
+                    continue;
+                }
+                if (projected == null || Double.isNaN(projected.x) || Double.isNaN(projected.y)) continue;
+                screenX = (float) ((projected.x * 0.5 + 0.5) * sw);
+                screenY = (float) ((1.0 - (projected.y * 0.5 + 0.5)) * sh);
             }
             if (screenX < LABEL_EDGE_MARGIN) { screenX = LABEL_EDGE_MARGIN; clamped = true; }
             if (screenX > sw - LABEL_EDGE_MARGIN) { screenX = sw - LABEL_EDGE_MARGIN; clamped = true; }
             if (screenY < LABEL_EDGE_MARGIN) { screenY = LABEL_EDGE_MARGIN; clamped = true; }
             if (screenY > sh - LABEL_EDGE_MARGIN) { screenY = sh - LABEL_EDGE_MARGIN; clamped = true; }
 
-            float labelWidth = (float) ((Math.max(font.width(name) + 12, font.width(dist)) + 8) * scale);
-            float labelHeight = (float) ((font.lineHeight * 2 + 6) * scale);
+            // Slant distance for the readout, using the actual marker location.
+            double dy = (w.y + 0.5) - camPos.y;
+            double slant = Math.sqrt(rdx * rdx + dy * dy + rdz * rdz);
+
+            String name = (w.name == null || w.name.isEmpty()) ? "Waypoint" : w.name;
+            name = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, name, maxNameW, 1);
+            String dist = metersLabel((int) Math.round(slant));
+
+            int nameW = font.width(name);
+            int distW = font.width(dist);
+            int boxW = Math.max(nameW + 12, distW) + 8;
+            float labelWidth = (float) (boxW * scale);
             if (!labelLayout.place(screenX, screenY, labelWidth, labelHeight, sw, sh)) continue;
             drawHudLabel(g, font, labelLayout.centerX(), labelLayout.bottomY(), name, dist,
-                    w, w.id.equals(feat.navigationId()), scale, clamped);
+                    nameW, distW, boxW, lineH, w, w.id.equals(navId), scale, clamped);
         }
     }
 
@@ -241,13 +225,11 @@ public final class WaypointRenderer {
     private static void drawHudLabel(GuiGraphicsExtractor g, Font font,
                                       float screenX, float screenY,
                                       String name, String dist,
+                                      int nameW, int distW, int boxW, int lineH,
                                       Waypoint waypoint, boolean selected, double scaleFactor,
                                       boolean clamped) {
         float scale = (float) Math.max(0.5, scaleFactor);
-        int nameW = font.width(name);
-        int distW = font.width(dist);
-        int boxW  = Math.max(nameW + 12, distW) + 8;
-        int boxH  = font.lineHeight * 2 + 6;
+        int boxH  = lineH * 2 + 6;
 
         g.pose().pushMatrix();
         g.pose().translate(screenX, screenY);
@@ -258,7 +240,7 @@ public final class WaypointRenderer {
         MapMarkers.waypoint(g, 8, 8, waypoint, selected);
         int textColor = 0xFF000000 | (waypoint.color & 0xFFFFFF);
         MapMarkers.text(g, font, name, (boxW + 12 - nameW) * .5f, 3, textColor, false);
-        MapMarkers.text(g, font, dist, (boxW - distW) * .5f, 3 + font.lineHeight, 0xFFCCCCCC, false);
+        MapMarkers.text(g, font, dist, (boxW - distW) * .5f, 3 + lineH, 0xFFCCCCCC, false);
         if (clamped) {
             float gui = Minecraft.getInstance().getWindow().getGuiScale();
             float em = 8 * MapMarkers.density(g) / gui;
@@ -281,8 +263,7 @@ public final class WaypointRenderer {
      */
     private static void drawBeam(PoseStack matrices, WorldGeometryBuffers consumers,
                                   double centerX, double centerZ, Vec3 camPos,
-                                  float width,
-                                  float r, float g, float b, float a) {
+                                  float width, int argb) {
         matrices.pushPose();
         matrices.translate(centerX - camPos.x, -camPos.y, centerZ - camPos.z);
         Matrix4f m = matrices.last().pose();
@@ -296,19 +277,24 @@ public final class WaypointRenderer {
         VertexConsumer buf = consumers.getBuffer(RenderTypes.debugQuads());
 
         // +X face
-        quad(buf, m, x2, y1, z1, x2, y1, z2, x2, y2, z2, x2, y2, z1, r, g, b, a);
-        quad(buf, m, x2, y2, z1, x2, y2, z2, x2, y1, z2, x2, y1, z1, r, g, b, a);
+        quad(buf, m, x2, y1, z1, x2, y1, z2, x2, y2, z2, x2, y2, z1, argb);
+        quad(buf, m, x2, y2, z1, x2, y2, z2, x2, y1, z2, x2, y1, z1, argb);
         // -X face
-        quad(buf, m, x1, y1, z2, x1, y1, z1, x1, y2, z1, x1, y2, z2, r, g, b, a);
-        quad(buf, m, x1, y2, z2, x1, y2, z1, x1, y1, z1, x1, y1, z2, r, g, b, a);
+        quad(buf, m, x1, y1, z2, x1, y1, z1, x1, y2, z1, x1, y2, z2, argb);
+        quad(buf, m, x1, y2, z2, x1, y2, z1, x1, y1, z1, x1, y1, z2, argb);
         // +Z face
-        quad(buf, m, x2, y1, z2, x1, y1, z2, x1, y2, z2, x2, y2, z2, r, g, b, a);
-        quad(buf, m, x2, y2, z2, x1, y2, z2, x1, y1, z2, x2, y1, z2, r, g, b, a);
+        quad(buf, m, x2, y1, z2, x1, y1, z2, x1, y2, z2, x2, y2, z2, argb);
+        quad(buf, m, x2, y2, z2, x1, y2, z2, x1, y1, z2, x2, y1, z2, argb);
         // -Z face
-        quad(buf, m, x1, y1, z1, x2, y1, z1, x2, y2, z1, x1, y2, z1, r, g, b, a);
-        quad(buf, m, x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1, r, g, b, a);
+        quad(buf, m, x1, y1, z1, x2, y1, z1, x2, y2, z1, x1, y2, z1, argb);
+        quad(buf, m, x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1, argb);
 
         matrices.popPose();
+    }
+
+    private static void emitQuadVertex(VertexConsumer buf, Matrix4f m, float x, float y, float z, int argb) {
+        Vector3f v = m.transformPosition(x, y, z, VERTEX);
+        buf.addVertex(v.x, v.y, v.z).setColor(argb);
     }
 
     private static void quad(VertexConsumer buf, Matrix4f m,
@@ -316,11 +302,11 @@ public final class WaypointRenderer {
                              float bx, float by, float bz,
                              float cx, float cy, float cz,
                              float dx, float dy, float dz,
-                             float r, float g, float b, float a) {
-        buf.addVertex(m, ax, ay, az).setColor(r, g, b, a);
-        buf.addVertex(m, bx, by, bz).setColor(r, g, b, a);
-        buf.addVertex(m, cx, cy, cz).setColor(r, g, b, a);
-        buf.addVertex(m, dx, dy, dz).setColor(r, g, b, a);
+                             int argb) {
+        emitQuadVertex(buf, m, ax, ay, az, argb);
+        emitQuadVertex(buf, m, bx, by, bz, argb);
+        emitQuadVertex(buf, m, cx, cy, cz, argb);
+        emitQuadVertex(buf, m, dx, dy, dz, argb);
     }
 
     // ===== Block highlight =====
@@ -347,7 +333,7 @@ public final class WaypointRenderer {
      */
     private static void drawBlockHighlight(PoseStack matrices, WorldGeometryBuffers consumers,
                                             Waypoint w, Vec3 camPos, int radius,
-                                            float r, float g, float b, float a) {
+                                            int rgb, int a) {
         matrices.pushPose();
         Matrix4f m = matrices.last().pose();
 
@@ -364,16 +350,17 @@ public final class WaypointRenderer {
 
         // Fill — half-opacity tint, all six faces, double-wound so the
         // highlight reads from inside the block too.
-        float fa = a * 0.35f;
-        cubeFaces(buf, m, x1, y1, z1, x2, y2, z2, r, g, b, fa, true);
+        int fillArgb = (Math.clamp((int) (a * 0.35f), 0, 255) << 24) | rgb;
+        cubeFaces(buf, m, x1, y1, z1, x2, y2, z2, fillArgb, true);
 
         // Aurora's shared GPU-expanded lines retain a two-device-pixel stroke
         // at any distance; camera subtraction stays in double precision.
+        int lineArgb = (Math.min(255, a + 38) << 24) | rgb;
         WorldLineRenderer.drawBoxOutline(WorldLineRenderer.getOccludedLineBuffer(consumers), m, camPos,
                 w.x - radius - (double) HIGHLIGHT_EPSILON, w.y - (double) HIGHLIGHT_EPSILON,
                 w.z - radius - (double) HIGHLIGHT_EPSILON,
                 w.x + radius + 1d + HIGHLIGHT_EPSILON, w.y + 1d + HIGHLIGHT_EPSILON,
-                w.z + radius + 1d + HIGHLIGHT_EPSILON, r, g, b, Math.min(1, a + .15f), 2);
+                w.z + radius + 1d + HIGHLIGHT_EPSILON, lineArgb, 2, false);
 
         matrices.popPose();
     }
@@ -382,25 +369,24 @@ public final class WaypointRenderer {
     private static void cubeFaces(VertexConsumer buf, Matrix4f m,
                                    float x1, float y1, float z1,
                                    float x2, float y2, float z2,
-                                   float r, float g, float b, float a,
-                                   boolean doubleWind) {
+                                   int argb, boolean doubleWind) {
         // -Y / +Y
-        quad(buf, m, x1, y1, z2, x2, y1, z2, x2, y1, z1, x1, y1, z1, r, g, b, a);
-        quad(buf, m, x1, y2, z1, x2, y2, z1, x2, y2, z2, x1, y2, z2, r, g, b, a);
+        quad(buf, m, x1, y1, z2, x2, y1, z2, x2, y1, z1, x1, y1, z1, argb);
+        quad(buf, m, x1, y2, z1, x2, y2, z1, x2, y2, z2, x1, y2, z2, argb);
         // -Z / +Z
-        quad(buf, m, x1, y1, z1, x2, y1, z1, x2, y2, z1, x1, y2, z1, r, g, b, a);
-        quad(buf, m, x2, y1, z2, x1, y1, z2, x1, y2, z2, x2, y2, z2, r, g, b, a);
+        quad(buf, m, x1, y1, z1, x2, y1, z1, x2, y2, z1, x1, y2, z1, argb);
+        quad(buf, m, x2, y1, z2, x1, y1, z2, x1, y2, z2, x2, y2, z2, argb);
         // -X / +X
-        quad(buf, m, x1, y1, z2, x1, y1, z1, x1, y2, z1, x1, y2, z2, r, g, b, a);
-        quad(buf, m, x2, y1, z1, x2, y1, z2, x2, y2, z2, x2, y2, z1, r, g, b, a);
+        quad(buf, m, x1, y1, z2, x1, y1, z1, x1, y2, z1, x1, y2, z2, argb);
+        quad(buf, m, x2, y1, z1, x2, y1, z2, x2, y2, z2, x2, y2, z1, argb);
         if (doubleWind) {
             // Reverse winding for inside-out visibility.
-            quad(buf, m, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2, r, g, b, a);
-            quad(buf, m, x1, y2, z2, x2, y2, z2, x2, y2, z1, x1, y2, z1, r, g, b, a);
-            quad(buf, m, x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1, r, g, b, a);
-            quad(buf, m, x2, y2, z2, x1, y2, z2, x1, y1, z2, x2, y1, z2, r, g, b, a);
-            quad(buf, m, x1, y2, z2, x1, y2, z1, x1, y1, z1, x1, y1, z2, r, g, b, a);
-            quad(buf, m, x2, y2, z1, x2, y2, z2, x2, y1, z2, x2, y1, z1, r, g, b, a);
+            quad(buf, m, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2, argb);
+            quad(buf, m, x1, y2, z2, x2, y2, z2, x2, y2, z1, x1, y2, z1, argb);
+            quad(buf, m, x1, y2, z1, x2, y2, z1, x2, y1, z1, x1, y1, z1, argb);
+            quad(buf, m, x2, y2, z2, x1, y2, z2, x1, y1, z2, x2, y1, z2, argb);
+            quad(buf, m, x1, y2, z2, x1, y2, z1, x1, y1, z1, x1, y1, z2, argb);
+            quad(buf, m, x2, y2, z1, x2, y2, z2, x2, y1, z2, x2, y1, z1, argb);
         }
     }
 
