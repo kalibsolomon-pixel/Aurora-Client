@@ -1171,10 +1171,14 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // The sidebar IS a container (depressed glass / flat SURFACE-token
         // panel — same token either way), so the tabs dissolve into
         // surfaceColor(SURFACE): the exact color the panel body already has
-        // at the clip boundary in both the glass and fallback looks.
-        ScrollFade.drawTop(g, panelX, panelW, clipTop, ScrollFade.FADE_PX,
+        // at the clip boundary in both the glass and fallback looks. The
+        // fades span only the tab column (tabs + scrollbar gutter), inside
+        // the frame's bevel band, so the panel border stays continuous.
+        int fadeX = panelX + 4;
+        int fadeW = panelW - 8;
+        ScrollFade.drawTop(g, fadeX, fadeW, clipTop, ScrollFade.FADE_PX,
                 sidebarScroll.current(), ThemeManager.color(ThemeToken.SURFACE));
-        ScrollFade.drawBottom(g, panelX, panelW, clipBot, ScrollFade.FADE_PX,
+        ScrollFade.drawBottom(g, fadeX, fadeW, clipBot, ScrollFade.FADE_PX,
                 sidebarMaxScroll() - sidebarScroll.current(), ThemeManager.color(ThemeToken.SURFACE));
 
         // Sidebar scroll indicator (only if content overflows) — painted
