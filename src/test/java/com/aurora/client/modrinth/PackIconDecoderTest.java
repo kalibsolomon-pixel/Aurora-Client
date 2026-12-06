@@ -39,4 +39,26 @@ class PackIconDecoderTest {
         ImageIO.write(new BufferedImage(1025, 1, BufferedImage.TYPE_INT_ARGB), "PNG", oversized);
         assertThrows(IOException.class, () -> PackIconDecoder.png(oversized.toByteArray()));
     }
+
+    @Test void webpRejectsMalformedTruncatedAndOversizedContainers() {
+        assertFalse(WebPDecoder.isWebP(null));
+        assertFalse(WebPDecoder.isWebP(new byte[]{1, 2, 3}));
+        assertThrows(IOException.class, () -> WebPDecoder.decode(new byte[]{'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P'}, 1024));
+        // VP8X declaring canvas 2048x16 (> maxDimension 1024) must fail before allocating pixel buffers.
+        byte[] oversizedVp8x = {
+                'R', 'I', 'F', 'F', 22, 0, 0, 0, 'W', 'E', 'B', 'P',
+                'V', 'P', '8', 'X', 10, 0, 0, 0,
+                0, 0, 0, 0,
+                (byte) 0xFF, 0x07, 0x00, // width - 1 = 2047 -> 2048
+                0x0F, 0x00, 0x00         // height - 1 = 15 -> 16
+        };
+        assertTrue(WebPDecoder.isWebP(oversizedVp8x));
+        assertThrows(IOException.class, () -> WebPDecoder.decode(oversizedVp8x, 1024));
+        // Truncated VP8L signature.
+        byte[] badVp8l = {
+                'R', 'I', 'F', 'F', 14, 0, 0, 0, 'W', 'E', 'B', 'P',
+                'V', 'P', '8', 'L', 2, 0, 0, 0, 0x2F, 0x00
+        };
+        assertThrows(IOException.class, () -> WebPDecoder.decode(badVp8l, 1024));
+    }
 }

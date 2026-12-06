@@ -86,11 +86,9 @@ class TextScopeSourceContractTest {
         String client = SourceTree.read("AuroraClient.java");
         assertTrue(client.contains("setDrawingHud(true)"),
                 "AuroraClient must mark its HUD layers (waypoint labels, alerts)");
-        for (String adapter : ADAPTERS) {
-            String serverList = read(Path.of(adapter, "src/client/java/com/aurora/client/mixin/MultiplayerServerListWidgetMixin.java"));
-            assertTrue(serverList.contains("setDrawingHud(true)"),
-                    adapter + " must keep its latency label out of window scoping");
-        }
+        String serverList = SourceTree.read("screen/ServerListPingOverlay.java");
+        assertTrue(serverList.contains("setDrawingHud(true)"),
+                "ServerListPingOverlay must keep its latency label out of window scoping");
     }
 
     @Test void windowSetupAndResizeMeasureInsideTheScope() throws Exception {

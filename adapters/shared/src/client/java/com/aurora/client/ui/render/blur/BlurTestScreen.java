@@ -93,7 +93,7 @@ public class BlurTestScreen extends Screen {
     // SOLID/STRIPES controls are rendered into this dedicated FBO each
     // frame and handed to the renderer as a CaptureSource. The batched
     // fills are still drawn for the eye; this FBO is what the blur samples.
-    private final PortableBlurRenderer.SyntheticBackdrop portableBackdrop = new PortableBlurRenderer.SyntheticBackdrop();
+    private final BlurTestBackdrop backdrop = new BlurTestBackdrop();
 
     // ---- Controlled-motion experiment (2026-09-09 shimmer investigation) ----
     // slide=<float device px/frame> scrolls the synthetic STRIPES pattern
@@ -333,7 +333,7 @@ public class BlurTestScreen extends Screen {
             blurRadius = Math.min(64f, blurRadius + 4f);
             return true;
         }
-        if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_MINUS || keyCode == org.lwjgl.sdl.SDLScancode.SDL_SCANCODE_KP_MINUS) {
+        if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_MINUS || com.aurora.client.adapter.NativeKeyboard.isKpMinus(keyCode)) {
             blurRadius = Math.max(0f, blurRadius - 4f);
             return true;
         }
@@ -483,7 +483,7 @@ public class BlurTestScreen extends Screen {
         if (changed) ThemeManager.reload();
         // Release the synthetic backdrop target (the panel renderer owns
         // its own objects).
-        portableBackdrop.close();
+        backdrop.close();
         super.removed();
     }
 
@@ -494,10 +494,7 @@ public class BlurTestScreen extends Screen {
      * {@link #drawBackdrop} fills so the eye and the blur sample agree.
      */
     private BlurPanelRenderer.CaptureSource renderSyntheticBackdrop() {
-        var main = com.aurora.client.adapter.NativeUi.mainTarget(Minecraft.getInstance());
-        return portableBackdrop.render(main.width, main.height,
-                patternScale > 0 ? patternScale : (float) Minecraft.getInstance().getWindow().getGuiScale(),
-                mode == Backdrop.STRIPES, slideAccum, slideDetailAmp);
+        return backdrop.render(mode == Backdrop.STRIPES, patternScale, slideAccum, slideDetailAmp);
     }
 
     private void drawBackdrop(GuiGraphicsExtractor g) {
