@@ -124,9 +124,15 @@ def build(src_dir):
     options = subset.Options()
     options.layout_features = []
     options.hinting = False
-    options.drop_tables += ["GSUB", "GPOS", "GDEF", "kern", "STAT", "DSIG", "MVAR", "HVAR", "avar", "fvar", "gvar"]
+    options.drop_tables += ["GSUB", "GPOS", "GDEF", "kern", "STAT", "DSIG", "MVAR"]
     options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
     options.notdef_outline = True
+    static_options = subset.Options()
+    static_options.layout_features = []
+    static_options.hinting = False
+    static_options.drop_tables += ["GSUB", "GPOS", "GDEF", "kern", "STAT", "DSIG", "MVAR", "HVAR", "avar", "fvar", "gvar"]
+    static_options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
+    static_options.notdef_outline = True
     keep = unicodes()
     total = 0
 
@@ -143,27 +149,43 @@ def build(src_dir):
         for src, is_italic in ((upright, False), (italic, True)):
             if src is None:
                 continue
-            for weight, wght in WEIGHTS.items():
-                if src.startswith("static:"):
+            if src.startswith("static:"):
+                for weight, wght in WEIGHTS.items():
                     name = STATIC_NAMES[weight]
                     if is_italic:
                         name = "Italic" if weight == "regular" else name + "Italic"
                     font = TTFont(src_dir / folder / f"{src[len('static:'):]}-{name}.ttf")
-                else:
-                    font = TTFont(src_dir / folder / src)
-                    axes = {a.axisTag: a.defaultValue for a in font["fvar"].axes}
-                    axes["wght"] = wght
-                    font = instancer.instantiateVariableFont(font, axes, updateFontNames=False)
+                    sub = subset.Subsetter(static_options)
+                    sub.populate(unicodes=keep)
+                    sub.subset(font)
+                    out_name = f"{stem}-{weight}{'-italic' if is_italic else ''}.ttf"
+                    font.save(FONT_DIR / out_name)
+                    total += (FONT_DIR / out_name).stat().st_size
+                    provider_id = f"{provider}_{weight}{'_italic' if is_italic else ''}"
+                    for suffix, size in PROVIDER_SIZES.items():
+                        write_provider(FONT_DIR / f"{provider_id}{suffix}.json", out_name, size)
+                    print(f"{out_name}: {(FONT_DIR / out_name).stat().st_size // 1024} KiB")
+            else:
+                # Ship one subsetted wght-only variable font per upright/italic;
+                # VariableFontAxis maps the per-weight provider paths to it and sets
+                # FreeType's wght design coordinate at face-open time.
+                for weight in WEIGHTS:
+                    (FONT_DIR / f"{stem}-{weight}{'-italic' if is_italic else ''}.ttf").unlink(missing_ok=True)
+                font = TTFont(src_dir / folder / src)
                 sub = subset.Subsetter(options)
                 sub.populate(unicodes=keep)
                 sub.subset(font)
-                out_name = f"{stem}-{weight}{'-italic' if is_italic else ''}.ttf"
+                axes = {a.axisTag: (400, 700) if a.axisTag == "wght" else a.defaultValue for a in font["fvar"].axes}
+                font = instancer.instantiateVariableFont(font, axes, updateFontNames=False)
+                out_name = f"{stem}-variable{'-italic' if is_italic else ''}.ttf"
                 font.save(FONT_DIR / out_name)
                 total += (FONT_DIR / out_name).stat().st_size
-                provider_id = f"{provider}_{weight}{'_italic' if is_italic else ''}"
-                for suffix, size in PROVIDER_SIZES.items():
-                    write_provider(FONT_DIR / f"{provider_id}{suffix}.json", out_name, size)
                 print(f"{out_name}: {(FONT_DIR / out_name).stat().st_size // 1024} KiB")
+                for weight in WEIGHTS:
+                    virtual_ttf = f"{stem}-{weight}{'-italic' if is_italic else ''}.ttf"
+                    provider_id = f"{provider}_{weight}{'_italic' if is_italic else ''}"
+                    for suffix, size in PROVIDER_SIZES.items():
+                        write_provider(FONT_DIR / f"{provider_id}{suffix}.json", virtual_ttf, size)
     print(f"total {total / 1024 / 1024:.2f} MiB")
 
 

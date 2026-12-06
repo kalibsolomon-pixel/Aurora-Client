@@ -1,7 +1,7 @@
 // Small Minecraft-free interfaces shared by core and the active adapter.
 plugins { id 'java-library' }
 java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
-tasks.withType(JavaCompile).configureEach { options.release = 21; options.encoding = 'UTF-8' }
+tasks.withType(JavaCompile).configureEach { options.release = 21; options.encoding = 'UTF-8'; options.debugOptions.debugLevel = 'source,lines' }
 
 // Dependency isolation is a build contract, checked in the owning project.
 tasks.register('verifyLayering') {
