@@ -1,10 +1,30 @@
 package com.aurora.client.adapter;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 
-/** Version-owned GUI access; shared screens keep one behavior implementation. */
+import java.util.List;
+import java.util.function.Consumer;
+
+/** Version-owned GUI and world-render access; shared code keeps one behavior implementation. */
 public final class NativeUi {
     private NativeUi() {}
     public static Screen screen(Minecraft client) { return client.gui.screen(); }
@@ -17,6 +37,54 @@ public final class NativeUi {
     /** Opens a folder or file in the system's file manager (26.3 moved it to Blaze3D). */
     public static void openPath(java.nio.file.Path path) { com.mojang.blaze3d.Blaze3D.openPath(path); }
     public static net.minecraft.client.gui.components.ChatComponent chat(Minecraft client) { return client.gui.hud.getChat(); }
+    public static boolean isHudHidden(Minecraft client) { return client.gui.hud.isHidden(); }
+    public static Camera mainCamera(Minecraft client) { return client.gameRenderer.mainCamera(); }
+    public static boolean deferredBlockOverlay() { return true; }
+
+    public static String gpuBackend() {
+        return RenderSystem.getDevice().getDeviceInfo().backendName();
+    }
+
+    public static String gpuRenderer() {
+        return RenderSystem.getDevice().getDeviceInfo().name();
+    }
+
+    public static String gpuInfo() {
+        var info = RenderSystem.getDevice().getDeviceInfo();
+        return info.name() + " (" + info.driverInfo() + ")";
+    }
+
+    public static void addSystemToast(Minecraft mc, Component title, Component message) {
+        SystemToast.add(mc.gui.toastManager(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION, title, message);
+    }
+
+    public static List<BakedQuad> layerQuads(ItemStackRenderState.LayerRenderState layer) {
+        if (!(layer instanceof com.aurora.client.mixin.ItemLayerQuadsAccessor accessor)) return null;
+        return accessor.aurora$quads().all();
+    }
+
+    public static int invulnerableTime(Entity entity) { return entity.getInvulnerableTime(); }
+    public static void setInvulnerableTime(LivingEntity entity, int ticks) { entity.setInvulnerableTime(ticks); }
+
+    public static void submitModelPart(SubmitNodeCollector collector, ModelPart part, PoseStack poseStack,
+                                       RenderType type, int packedLight, int packedOverlay,
+                                       TextureAtlasSprite sprite, int color, int seed) {
+        collector.submitModelPart(part, poseStack, type, packedLight, packedOverlay, sprite, color, seed);
+    }
+
+    public static void submitNameTag(SubmitNodeCollector collector, PoseStack matrices, Vec3 offset,
+                                     Component label, boolean seeThrough, int color,
+                                     double distanceToCameraSq, CameraRenderState camera) {
+        collector.submitNameTag(matrices, offset, 0, label, seeThrough, color, camera);
+    }
+
+    public static void registerWorldOverlay(Consumer<LevelRenderContext> body) {
+        LevelRenderEvents.END_MAIN.register(ctx -> {
+            long t = com.aurora.client.diagnostics.AuroraCost.begin();
+            try { body.accept(ctx); } finally { com.aurora.client.diagnostics.AuroraCost.end(t); }
+        });
+    }
+
     /** Reads {@code pack.png} bytes from a resource pack, or null when absent. */
     public static byte[] readPackIconPng(net.minecraft.server.packs.repository.Pack pack) {
         try (var res = pack.openMetadata()) {

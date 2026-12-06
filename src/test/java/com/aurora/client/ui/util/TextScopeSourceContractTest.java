@@ -83,10 +83,10 @@ class TextScopeSourceContractTest {
         String tabPing = SourceTree.read("mixin/PlayerListHudMixin.java");
         assertTrue(tabPing.contains("setDrawingHud(true)"), "the tab-list ping is HUD text");
 
+        String client = SourceTree.read("AuroraClient.java");
+        assertTrue(client.contains("setDrawingHud(true)"),
+                "AuroraClient must mark its HUD layers (waypoint labels, alerts)");
         for (String adapter : ADAPTERS) {
-            String client = read(Path.of(adapter, "src/client/java/com/aurora/client/AuroraClient.java"));
-            assertTrue(client.contains("setDrawingHud(true)"),
-                    adapter + " must mark its HUD layers (waypoint labels, alerts)");
             String serverList = read(Path.of(adapter, "src/client/java/com/aurora/client/mixin/MultiplayerServerListWidgetMixin.java"));
             assertTrue(serverList.contains("setDrawingHud(true)"),
                     adapter + " must keep its latency label out of window scoping");
