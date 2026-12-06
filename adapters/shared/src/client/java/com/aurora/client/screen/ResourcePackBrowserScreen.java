@@ -132,7 +132,11 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     /** Right gutter inside the frame: the frame room, the 4 px scrollbar
      *  track and its gap from the cards. */
     private static final int RIGHT_PAD      = com.aurora.client.ui.util.UiDensity.FRAME_EDGE + 4 + com.aurora.client.ui.util.UiDensity.SCROLLBAR_GAP;
-    private static final int LIST_TOP       = TOP_BAR_H + 4;
+    /** The result-count line sits in its own row between the search bar and
+     *  the grid; the grid's clip starts below it so scrolled cards never
+     *  run under the count. */
+    private static final int COUNT_Y        = TOP_BAR_H - 4;
+    private static final int LIST_TOP       = TOP_BAR_H + 10;
     private static final int LIST_BOTTOM_PAD = com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
     private static final int THUMB_SIZE     = 48;
     private static final int THUMB_PAD      = 10;
@@ -815,7 +819,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         if (count > 0) {
             String countText = count + " pack" + (count == 1 ? "" : "s");
             g.text(this.font, Component.literal(countText),
-                    gridLeft(), TOP_BAR_H - 3, AuroraTheme.TEXT_SECONDARY, false);
+                    gridLeft(), COUNT_Y, AuroraTheme.TEXT_SECONDARY, false);
         }
 
         // ---- Grid region ----
@@ -928,9 +932,9 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
      * re-apply the clips after the dim.
      */
     private void paintGlassPass(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        int panelH = this.height - TOP_BAR_H - 16;
-        int panelY = TOP_BAR_H;
-        int panelW = SIDEBAR_W - SIDEBAR_PAD * 2;
+        int panelH = sidebarBottom() - sidebarTop();
+        int panelY = sidebarTop();
+        int panelW = sidebarPanelW();
         int panelX = SIDEBAR_PAD;
         paintActiveTabPass(g, mouseX, mouseY, panelX, panelY, panelW, panelH);
         paintCardButtonsPass(g);
@@ -959,11 +963,11 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     private void paintActiveTabPass(GuiGraphicsExtractor g, int mouseX, int mouseY,
                                     int panelX, int panelY, int panelW, int panelH) {
         activeTabGlass = false;
-        int clipTop = panelY + 26;
-        int clipBot = panelY + panelH - 6;
+        int clipTop = sidebarClipTop();
+        int clipBot = sidebarClipBot();
         int tabY = clipTop - (int) sidebarScroll.current();
         int tabX = panelX + 4;
-        int tabW = panelW - 8;
+        int tabW = sidebarTabW();
         for (int i = 0; i < CATEGORIES.length; i++) {
             CategoryTab tab = CATEGORIES[i];
             if (tab.section == Section.HEADER) {
@@ -1035,9 +1039,9 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     }
 
     private void renderSidebar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        int panelH = this.height - TOP_BAR_H - 16;
-        int panelY = TOP_BAR_H;
-        int panelW = SIDEBAR_W - SIDEBAR_PAD * 2;
+        int panelH = sidebarBottom() - sidebarTop();
+        int panelY = sidebarTop();
+        int panelW = sidebarPanelW();
         int panelX = SIDEBAR_PAD;
 
         // Sidebar panel: an embedded bevel frame inside the window.
@@ -1050,14 +1054,14 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 panelX + 10, panelY + 10, AuroraTheme.TEXT_SECONDARY, false);
 
         // Clip tabs to the sidebar body so they can scroll cleanly.
-        int clipTop = panelY + 26;
-        int clipBot = panelY + panelH - 6;
+        int clipTop = sidebarClipTop();
+        int clipBot = sidebarClipBot();
         g.enableScissor(panelX, clipTop, panelX + panelW, clipBot);
 
         // Tabs
         int tabY = clipTop - (int) sidebarScroll.current();
         int tabX = panelX + 4;
-        int tabW = panelW - 8;
+        int tabW = sidebarTabW();
 
         // Also render the sidebar scrollbar if the tabs overflow.
         for (int i = 0; i < CATEGORIES.length; i++) {
@@ -1170,6 +1174,8 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // at the clip boundary in both the glass and fallback looks.
         ScrollFade.drawTop(g, panelX, panelW, clipTop, ScrollFade.FADE_PX,
                 sidebarScroll.current(), ThemeManager.color(ThemeToken.SURFACE));
+        ScrollFade.drawBottom(g, panelX, panelW, clipBot, ScrollFade.FADE_PX,
+                sidebarMaxScroll() - sidebarScroll.current(), ThemeManager.color(ThemeToken.SURFACE));
 
         // Sidebar scroll indicator (only if content overflows) — painted
         // exactly as before R2; SmoothScroll supplies geometry/drag state.
@@ -1179,7 +1185,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             int trackH = clipBot - clipTop;
             double thumbH = sidebarScroll.thumbHeight(trackH, sbMax, 24);
             int thumbY = trackTop + (int) ((trackH - thumbH) * sidebarScroll.ratio(sbMax));
-            int trackX = panelX + panelW - 5;
+            int trackX = sidebarTrackX();
             boolean sHover = mouseX >= trackX - 2 && mouseX <= trackX + 5
                     && mouseY >= thumbY && mouseY <= thumbY + thumbH;
             int col = (sHover || sidebarScroll.isDragging()) ? AuroraAnim.scaleAlpha(AuroraTheme.TEXT_PRIMARY, 0.55f)
@@ -1642,12 +1648,10 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // the action; the click is consumed either way (an already-selected
         // hit is the silent no-op; a release through would reach nothing
         // else in the sidebar). Header rows are not controls and never hit.
-        int panelY = TOP_BAR_H;
-        int panelH = this.height - TOP_BAR_H - 16;
-        int clipTop = panelY + 26;
-        int clipBot = panelY + panelH - 6;
+        int clipTop = sidebarClipTop();
+        int clipBot = sidebarClipBot();
         int tabX = SIDEBAR_PAD + 4;
-        int tabW = (SIDEBAR_W - SIDEBAR_PAD * 2) - 8;
+        int tabW = sidebarTabW();
         int tabY = clipTop - (int) sidebarScroll.current();
         for (int i = 0; i < CATEGORIES.length; i++) {
             CategoryTab tab = CATEGORIES[i];
@@ -1674,7 +1678,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             int trackH = clipBot - clipTop;
             double thumbH = sidebarScroll.thumbHeight(trackH, sbMax, 24);
             int thumbY = trackTop + (int) ((trackH - thumbH) * sidebarScroll.ratio(sbMax));
-            int trackX = SIDEBAR_PAD + (SIDEBAR_W - SIDEBAR_PAD * 2) - 5;
+            int trackX = sidebarTrackX();
             if (mouseX >= trackX - 2 && mouseX <= trackX + 5
                     && mouseY >= thumbY - 4 && mouseY <= thumbY + thumbH + 4) {
                 sidebarScroll.beginThumbDrag(thumbH / 2.0);
@@ -1847,8 +1851,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         for (CategoryTab tab : CATEGORIES) {
             contentH += tab.section == Section.HEADER ? HEADER_H : TAB_H + TAB_GAP;
         }
-        int panelH = this.height - TOP_BAR_H - 16;
-        int visibleH = panelH - 26 - 6; // header area + bottom pad
+        int visibleH = sidebarClipBot() - sidebarClipTop();
         return Math.max(0, contentH - visibleH);
     }
 
@@ -1910,10 +1913,8 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             double mouseY = ev.y();
             double sbMax = sidebarMaxScroll();
             if (sbMax <= 0) return true;
-            int panelY = TOP_BAR_H;
-            int panelH = this.height - TOP_BAR_H - 16;
-            int trackTop = panelY + 26;
-            int trackH = panelH - 26 - 6;
+            int trackTop = sidebarClipTop();
+            int trackH = sidebarClipBot() - trackTop;
             if (trackH - sidebarScroll.thumbHeight(trackH, sbMax, 24) <= 0) return true;
             sidebarScroll.dragThumb(mouseY, trackTop, trackH, sbMax, 24, true);
             return true;
@@ -2015,6 +2016,39 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
      *  the grid outside the window on both sides). */
     private int gridLeft() {
         return SIDEBAR_W + 12;
+    }
+
+    // ---- Sidebar geometry (one source for render, glass pass and input) ----
+    // The panel's top lines up with the search field and its bottom with the
+    // grid's fold, so both columns share one top and one bottom edge.
+    private static int sidebarTop() {
+        return com.aurora.client.ui.util.UiDensity.headerTop(com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H);
+    }
+
+    private int sidebarBottom() {
+        return this.height - LIST_BOTTOM_PAD;
+    }
+
+    private static int sidebarPanelW() {
+        return SIDEBAR_W - SIDEBAR_PAD * 2;
+    }
+
+    /** Tabs leave a gutter on the right for the sidebar scrollbar, so the
+     *  thumb never paints over a tab's edge. */
+    private static int sidebarTabW() {
+        return sidebarPanelW() - 8 - 6;
+    }
+
+    private static int sidebarTrackX() {
+        return SIDEBAR_PAD + sidebarPanelW() - 7;
+    }
+
+    private static int sidebarClipTop() {
+        return sidebarTop() + 26;
+    }
+
+    private int sidebarClipBot() {
+        return sidebarBottom() - 6;
     }
 
     /** Scrollbar track X — inside the window's right gutter (the old
