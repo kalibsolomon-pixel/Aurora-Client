@@ -27,6 +27,21 @@ public final class MaterialLighting {
         Profile(double height, boolean specular) { this.height = height; this.specular = specular; }
     }
 
+    /**
+     * Tiered ceramic glaze (owner, 2026-12-07), in lightness points. Neutral raised controls are
+     * satin: only a crisp lip on the edges that face the light. Emphasis faces (primary actions,
+     * enabled feature cards, knobs) are glazed: the lip, a soft sheen pooled toward the light and
+     * a faint bounce on the bottom edge. Pressed and inset faces carry none.
+     */
+    public record Glaze(double lip, double sheen, double bounce) {
+        public static final Glaze NONE = new Glaze(0, 0, 0), SATIN = new Glaze(7, 0, 0),
+                CERAMIC = new Glaze(10, 8, 4);
+        public boolean none() { return lip == 0 && sheen == 0 && bounce == 0; }
+    }
+
+    /** Sheen pool centre as a share of the width (toward the upper-left light), radii as shares of the face. */
+    static final double SHEEN_X = .38, SHEEN_RX = .75, SHEEN_RY = .62;
+
     /** Rounded-box SDF in device pixels, negative inside; radius zero is an exact box. */
     public static double distance(double x, double y, double width, double height, double radius) {
         double r = Math.clamp(radius, 0, Math.min(width, height) * .5);
@@ -104,12 +119,52 @@ public final class MaterialLighting {
         return RIM_GAIN * rim * (diffuse < 0 ? diffuse * shade : diffuse) + SPEC_GAIN * spec * specular;
     }
 
+    /**
+     * Glaze lightness at a pixel centre, device units. The lip and bounce are a 1 GUI-half-px line
+     * (at least one device px) fading over the next one, weighted by how squarely the edge faces
+     * the light (lip) or the floor (bounce); the sheen is a smoothstep pool that is down to about a
+     * tenth of its peak at the face's vertical middle, so centred labels keep their contrast.
+     */
+    public static double glazeDelta(double x, double y, double width, double height, double radius,
+                                    int scale, Glaze glaze) {
+        if (glaze.none()) return 0;
+        double r = Math.clamp(radius, 0, Math.min(width, height) * .5);
+        double dx = x - width * .5, dy = y - height * .5;
+        double qx = Math.abs(dx) - (width * .5 - r), qy = Math.abs(dy) - (height * .5 - r);
+        double ox = Math.max(qx, 0), oy = Math.max(qy, 0), len = Math.hypot(ox, oy);
+        double inside = -(len + Math.min(Math.max(qx, qy), 0) - r);
+        double delta = 0, line = Math.max(1, Math.round(scale * .5));
+        if (inside < 2 * line) {
+            double gx, gy;
+            if (len > 0) { gx = Math.copySign(ox / len, dx); gy = Math.copySign(oy / len, dy); }
+            else if (qx > qy) { gx = Math.signum(dx); gy = 0; }
+            else { gx = 0; gy = Math.signum(dy); }
+            double edge = inside <= line ? 1 : 1 - (inside - line) / line;
+            double facing = -(gx * SHADOW_X + gy * SHADOW_Y);
+            if (facing > 0) delta += glaze.lip * edge * facing;
+            else if (gy > 0) delta += glaze.bounce * edge * gy;
+        }
+        if (glaze.sheen != 0) {
+            double ex = (x - width * SHEEN_X) / (width * SHEEN_RX), ey = y / (height * SHEEN_RY);
+            double e = Math.sqrt(ex * ex + ey * ey);
+            if (e < 1) { double s = 1 - e; delta += glaze.sheen * s * s * (3 - 2 * s); }
+        }
+        return delta;
+    }
+
     /** Baked face lightness; alpha/AA, hue and saturation pass through unchanged. */
     public static int face(int argb, int column, int row, float width, float height, float radius,
                            int scale, float top, float bottom, Profile profile) {
+        return face(argb, column, row, width, height, radius, scale, top, bottom, profile, Glaze.NONE);
+    }
+
+    public static int face(int argb, int column, int row, float width, float height, float radius,
+                           int scale, float top, float bottom, Profile profile, Glaze glaze) {
         if ((argb >>> 24) == 0) return argb;
         float delta = verticalDelta(row, height, top, bottom)
                 + (float) curvatureDelta(column + .5, row + .5, width, height, radius, scale, profile);
+        if (!glaze.none())
+            delta += (float) glazeDelta(column + .5, row + .5, width, height, radius, scale, glaze);
         return lightness(argb, delta);
     }
 
@@ -124,6 +179,7 @@ public final class MaterialLighting {
         private final float width, height, radius, top, bottom;
         private final int scale;
         private final Profile profile;
+        private final Glaze glaze;
         private final double r, band, straightInset;
         private int row = Integer.MIN_VALUE, rgb = -1, plateauRgb = -1, plateauColor;
         private int lastRgb=-1,lastColor;
@@ -135,8 +191,13 @@ public final class MaterialLighting {
 
         public FaceBake(float width, float height, float radius, int scale,
                         float top, float bottom, Profile profile) {
+            this(width,height,radius,scale,top,bottom,profile,Glaze.NONE);
+        }
+
+        public FaceBake(float width, float height, float radius, int scale,
+                        float top, float bottom, Profile profile, Glaze glaze) {
             this.width=width; this.height=height; this.radius=radius; this.scale=scale;
-            this.top=top; this.bottom=bottom; this.profile=profile;
+            this.top=top; this.bottom=bottom; this.profile=profile; this.glaze=glaze;
             r=Math.clamp(radius, 0, Math.min(width, height)*.5);
             band=bevelWidth(r,scale,profile,Math.min(width,height));
             straightInset=Math.max(r,band);
@@ -163,7 +224,8 @@ public final class MaterialLighting {
                     rowRim=(float)curvatureDelta(width*.5,cy,width,height,radius,scale,profile);
                 else rowRim=0;
             }
-            boolean plateau=profile==Profile.FLAT || column+.5>=left && column+.5<=right;
+            // A glazed face varies across its plateau too, so it never takes the per-row plateau shortcut.
+            boolean plateau=glaze.none() && (profile==Profile.FLAT || column+.5>=left && column+.5<=right);
             int source=argb & 0xffffff;
             if (plateau && source==plateauRgb) return (argb & 0xff000000) | plateauColor;
             float rim=0;
@@ -173,6 +235,7 @@ public final class MaterialLighting {
                 else rim=(float)curvatureDelta(column+.5,y+.5,width,height,radius,scale,profile);
             }
             float delta=ramp+rim;
+            if(!glaze.none()) delta+=(float)glazeDelta(column+.5,y+.5,width,height,radius,scale,glaze);
             if (delta==0) return argb;
             if(source==lastRgb && delta==lastDelta) return (argb & 0xff000000) | lastColor;
             if (source!=rgb) {
