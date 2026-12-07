@@ -4,7 +4,12 @@
 # against bad commits.
 
 name: build
-on: [pull_request, push]
+# Pushes build only on master: a PR branch is already built by its pull_request run, and the
+# duplicate push run doubled the parallel downloads that drew Maven Central 429s (2026-12-07).
+on:
+  pull_request:
+  push:
+    branches: [master]
 
 jobs:
   build:
@@ -23,6 +28,10 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+      # Cache Gradle's dependencies between runs: three parallel lines downloading everything
+      # from Maven Central drew 429 Too Many Requests (2026-12-07).
+      - name: setup gradle with dependency cache
+        uses: gradle/actions/setup-gradle@v6
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
       - name: test release tools and portable defaults
