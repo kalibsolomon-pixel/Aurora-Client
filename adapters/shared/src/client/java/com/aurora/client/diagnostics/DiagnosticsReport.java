@@ -44,6 +44,19 @@ public final class DiagnosticsReport {
         if (started) toast(mc, "Measuring for 5 seconds", "The diagnostics report is copied when it finishes.");
     }
 
+    /** Copies a diagnostics snapshot immediately (without a 5 s benchmark), for title-screen crash notices. */
+    public static boolean copyNow() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null) return false;
+            mc.keyboardHandler.setClipboard(build(null));
+            return true;
+        } catch (Throwable t) {
+            AuroraClient.LOGGER.error("Could not copy immediate diagnostics report", t);
+            return false;
+        }
+    }
+
     /**
      * {@code -Daurora.diagnostics.log=true}: three seconds after a world is
      * joined with no screen open, run the benchmark and write the report to the log instead

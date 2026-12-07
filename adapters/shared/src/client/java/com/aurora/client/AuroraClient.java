@@ -33,6 +33,8 @@ public class AuroraClient implements ClientModInitializer {
         com.aurora.client.launcher.LauncherActivityIntegration.initialize();
 
         AuroraConfig.load();
+        com.aurora.client.health.CrashQuarantine.load();
+        com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get());
 
         // Load + apply the active profile (or create the default one on first
         // run). MUST happen after AuroraConfig.load() (reads activeProfile)
@@ -63,6 +65,8 @@ public class AuroraClient implements ClientModInitializer {
         // after the boot-time profile load, so starting the game never rewrites them.
         ProfileManager.getInstance().setControlsBridge(new com.aurora.client.util.VanillaControlsBridge());
         com.aurora.client.config.profile.ServerProfileSwitcher.register();
+        com.aurora.client.ui.component.RecoveryToastOverlay.register();
+        com.aurora.client.ui.component.CrashNoticeOverlay.register();
 
         // Better Hitreg (Jass's BetterHitreg, integrated; only the custom
         // client-side hitreg remains): sets Hitreg.client first, then
@@ -233,6 +237,7 @@ public class AuroraClient implements ClientModInitializer {
             // will not wait for on exit â€” same rationale as saveBlocking().
             ProfileManager.getInstance().saveCurrentBlocking();
             AuroraConfig.saveBlocking();
+            com.aurora.client.health.CrashQuarantine.flushPending(AuroraConfig.SHUTDOWN_FLUSH_MS);
         }, "Aurora-ConfigSave"));
 
         LOGGER.info("Aurora Client ready.");
