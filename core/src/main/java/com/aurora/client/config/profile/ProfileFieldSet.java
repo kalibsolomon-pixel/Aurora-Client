@@ -60,7 +60,8 @@ public final class ProfileFieldSet {
      * Better Hitreg parts other than its custom delay; 3.8.1, 2026-11-22: Smooth Camera;
      * 3.9.0: Lava Clarity's fire switch; 3.10.0, 2026-11-23: frame pacer, GUI FPS cap,
      * low latency, VSync override, and adaptive render sleeping; 2026-12-07: the Modrinth
-     * browser's switch, with its feature card).
+     * browser's switch, with its feature card; Hit Color's flash styles, pulse rate and health
+     * gradient).
      * Profiles saved before still carry them; restore skips them quietly, because nothing
      * is wrong with such a profile. Any other unknown field still logs a warning. The
      * reload overlay, title fade, and unfocused FPS switches were perf* fields, which
@@ -72,6 +73,7 @@ public final class ProfileFieldSet {
             "fightStatsPlaytimeSeconds", "fightStatsTotalFights",
             "frameCapFps", "framePacerLowCpuMode", "framePacerParkThresholdMicros",
             "framePacerSpinThresholdMicros", "framePacingStrategy", "guiFpsLimit",
+            "hitColorHealthGradient", "hitColorMode", "hitColorPulseRate",
             "hitregAlertDelays",
             "hitregAlertGhosts", "hitregAlertInconsistencies", "hitregColorCrossFar",
             "hitregColorCrossFarWithHitbox", "hitregColorCrossNear",

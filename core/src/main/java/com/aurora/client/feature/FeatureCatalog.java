@@ -614,7 +614,7 @@ public final class FeatureCatalog {
         featureGates("crosshair", "crosshairEnabled");
         featureGates("hitbox", "hitboxEnabled", "hitboxTargetEnabled");
         featureGates("better_hitreg", "hitregEnabled");
-        featureGates("hit_color", "hitColorEnabled", "hitColorHealthGradient", "hitColorTintArmor", "hitColorTintArmorTrims");
+        featureGates("hit_color", "hitColorEnabled", "hitColorTintArmor", "hitColorTintArmorTrims");
         featureGates("glint_color", "glintColorEnabled", "glintColorAlternative");
         featureGates("info_module", "infoEnabled");
         featureGates("cps", "cpsEnabled");
