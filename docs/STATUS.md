@@ -267,6 +267,19 @@ tiered linear-filtered title-screen Aurora logos (PR #122) ([notes](releases/REL
 All fourteen rows passed with six reports each; judged runs 0.038–0.109 ms mean and at most
 0.202 ms p95, zero fills and glass ([evidence](releases/evidence/3.10.0-parity.json)).
 
+3.11.0 follows: Block Overlay edge tracing (PR #124), 28% smaller JARs with faster hot paths
+(PR #125), Pulsar reduced to reach, aim and jump resets (PR #127), five-page Settings and a compact
+Crosshair page (PR #128, #129, #140), Hit Color flash length (PR #130), the config safety net and
+crash attribution (PR #132, #133), shared list states, Ctrl+F, faster tooltips and full setting
+descriptions (PR #134, #135), motion tokens, springs and genie transitions (PR #136, #139), keyboard
+navigation and the overflow sweep (PR #137, #138), tiered ceramic glaze and full-strength accent icons
+(PR #141, #142), the re-proportioned pack manager without the browser card (PR #126, #143), drag to
+reorder for packs and servers (PR #145), and release fixes for Full Bright's saved gamma, CI caching
+and opaque title-screen notices (PR #144, #146) ([notes](releases/RELEASE_NOTES_3.11.0.md)). Crash
+attribution and the safety net were checked live in a disposable 26.3 client with a forced crash and a
+corrupted config. All fourteen rows passed with six reports each; judged runs 0.030–0.095 ms mean and
+at most 0.172 ms p95, zero fills and glass ([evidence](releases/evidence/3.11.0-parity.json)).
+
 Window frames now use a cached, content-clipped bevel with one fixed strength, a little lighter than the former Subtle level (the Window Bevel setting and its levels were retired on 2026-11-18). Below full opacity the rim stays as clear as the window and the glass pass bends the backdrop across the frame band. Since 2026-11-18 every window keeps a 10 px frame room, so the band is never squeezed by content (it may take up to 6 px) and content keeps a 4 px gap from it (DESIGN_LANGUAGE "Frame room").
 
 ## Acceptance and contributor readiness

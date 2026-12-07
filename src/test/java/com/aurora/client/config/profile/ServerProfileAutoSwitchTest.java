@@ -215,6 +215,13 @@ class ServerProfileAutoSwitchTest {
             assertEquals(oldName, manager.currentProfile(), "active profile remains unchanged");
             assertEquals(oldName, AuroraConfig.get().activeProfile, "config activeProfile pointer stays intact");
 
+            // Let the failed write settle completely before lifting the fault: the writer
+            // completes the outcome before it clears its in-flight state, and CI (2026-12-07)
+            // twice saw the retry report failure on that boundary.
+            assertTrue(faultWriter.flush(5000), "failed rename settles");
+            assertTrue(manager.listProfileNames().contains(oldName), "old name still listed before retry");
+            assertFalse(manager.listProfileNames().contains(newName), "new name not listed before retry");
+
             // Lift the fault, retry rename, flush, and reload from disk
             blockNew.set(false);
             Boolean succeeded = manager.renameAsync(oldName, newName).join();
