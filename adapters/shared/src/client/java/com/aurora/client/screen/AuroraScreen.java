@@ -1456,6 +1456,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 // visibility: any non-empty intersection is available).
                 control.setBounds((int) cx, (int) cy, (int) cw, (int) ch);
                 control.setAvailable(true);
+                control.setScrollFocusTarget(true);
                 control.updatePointer(mouseX, mouseY);
             }
             boolean on = tileOn(m);
@@ -2421,6 +2422,65 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             searchField.setValue("");
             return true;
         }
+        // Modules grid/list keyboard navigation: Down from search enters the first tile;
+        // arrows step across the grid/list and auto-scroll; Shift+Enter opens detail settings.
+        if (selectedCategory == 0 && laidOutModules != null && !laidOutModules.isEmpty()) {
+            int key = _kev.key();
+            if (key == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN
+                    && searchField != null && searchField.isFocused()) {
+                Module first = laidOutModules.get(0);
+                SemanticActionControl target = tileControls.get(first.id);
+                if (target != null) {
+                    searchField.setFocused(false);
+                    target.setAvailable(true);
+                    target.setScrollFocusTarget(true);
+                    this.setFocused(target);
+                    revealModuleIndex(0);
+                    return true;
+                }
+            }
+            if (this.getFocused() instanceof SemanticActionControl focusedTile) {
+                int tileIdx = moduleIndexOfControl(focusedTile);
+                if (tileIdx >= 0) {
+                    if ((key == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN
+                            || key == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER)
+                            && _kev.hasShiftDown()) {
+                        Module m = laidOutModules.get(tileIdx);
+                        FeatureMetadata fm = findMeta(m.id);
+                        if (isSettingsResult(m)) {
+                            MinecraftSemanticFeedback.INSTANCE.play(SemanticSound.ACTIVATION);
+                            openSettingsResult(m);
+                            return true;
+                        } else if (fm != null && fm.hasDetail() && this.minecraft != null) {
+                            MinecraftSemanticFeedback.INSTANCE.play(SemanticSound.ACTIVATION);
+                            openDetail(m);
+                            return true;
+                        }
+                    }
+                    int dx = key == com.mojang.blaze3d.platform.InputConstants.KEY_LEFT ? -1
+                            : key == com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT ? 1 : 0;
+                    int dy = key == com.mojang.blaze3d.platform.InputConstants.KEY_UP ? -1
+                            : key == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN ? 1 : 0;
+                    if (dx != 0 || dy != 0) {
+                        int cols = gridLayout ? gridColumns() : 1;
+                        if (gridLayout || dy != 0) {
+                            int next = com.aurora.client.ui.util.GridNav.step(tileIdx, laidOutModules.size(), cols, dx, dy);
+                            if (next >= 0 && next != tileIdx) {
+                                Module targetMod = laidOutModules.get(next);
+                                SemanticActionControl targetCtrl = tileControls.get(targetMod.id);
+                                if (targetCtrl != null) {
+                                    targetCtrl.setAvailable(true);
+                                    targetCtrl.setScrollFocusTarget(true);
+                                    this.setFocused(targetCtrl);
+                                    revealModuleIndex(next);
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         FeatureSetting focused = FeatureSetting.getFocused();
         if (focused != null && focusedSettingVisible && focused.onKeyPress(_kev)) return true;
         // C-3 roving interceptor — BEFORE super (Screen.keyPressed reaches the
@@ -2430,11 +2490,34 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // never follows — Enter/Space/click stay the only selection paths.
         var before = this.getFocused();
         boolean handled = SemanticControlGroup.rove(before, _kev, this::setFocused) || super.keyPressed(_kev);
-        if (selectedCategory == 1 && com.aurora.client.ui.interaction.FocusReveal.navigation(_kev)) {
-            com.aurora.client.ui.interaction.FocusReveal.afterNavigation(before, getFocused(), scrolls[1],
-                    settingsLayout, layoutScroll());
+        if (com.aurora.client.ui.interaction.FocusReveal.navigation(_kev)) {
+            if (selectedCategory == 1) {
+                com.aurora.client.ui.interaction.FocusReveal.afterNavigation(before, getFocused(), scrolls[1],
+                        settingsLayout, layoutScroll());
+            } else {
+                com.aurora.client.ui.interaction.FocusReveal.afterNavigation(before, getFocused(), scrolls[0],
+                        modulesLayout, layoutScroll());
+            }
         }
         return handled;
+    }
+
+    private int moduleIndexOfControl(SemanticActionControl control) {
+        if (laidOutModules == null) return -1;
+        for (int i = 0; i < laidOutModules.size(); i++) {
+            if (tileControls.get(laidOutModules.get(i).id) == control) return i;
+        }
+        return -1;
+    }
+
+    private void revealModuleIndex(int index) {
+        if (index < 0 || index >= modulesLayout.size()) return;
+        var box = modulesLayout.at(index);
+        double maxScroll = modulesLayout.maxScroll();
+        double target = modulesLayout.reveal(box.top(), box.top() + box.height(),
+                scrolls[0].target(), com.aurora.client.ui.interaction.FocusReveal.MARGIN);
+        if (AuroraConfig.get().reducedMotion) scrolls[0].set(target);
+        else if (target != scrolls[0].target()) scrolls[0].retarget(target, maxScroll);
     }
 
     @Override

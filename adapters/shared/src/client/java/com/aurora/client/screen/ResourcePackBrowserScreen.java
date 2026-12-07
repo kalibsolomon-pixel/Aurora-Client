@@ -1980,16 +1980,38 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent _kev) {
-        // ESC closes the detail modal first, then the screen.
-        if (_kev.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && detailOpenT > 0f) {
+        int key = _kev.key();
+        // ESC unwinds one level: close detail modal -> clear non-empty search -> unfocus search -> close screen.
+        if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && detailOpenT > 0f) {
             closeDetail();
             return true;
         }
+        if (detailOpenT <= 0f && key == com.mojang.blaze3d.platform.InputConstants.KEY_F
+                && _kev.hasControlDown() && searchField != null) {
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            return true;
+        }
+        if (detailOpenT <= 0f && key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE
+                && searchField != null && !searchField.getValue().isEmpty()) {
+            searchField.setValue("");
+            searchField.setFocused(false);
+            return true;
+        }
         if (searchField != null && searchField.isFocused()) {
-            int key = _kev.key();
             if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
                 searchField.setFocused(false);
                 return true;
+            }
+            if (key == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN && !semanticControls.isEmpty()) {
+                for (SemanticActionControl ctrl : semanticControls) {
+                    if (ctrl.canReceiveFocus()) {
+                        searchField.setFocused(false);
+                        this.setFocused(ctrl);
+                        return true;
+                    }
+                }
             }
             if (searchField.keyPressed(_kev)) return true;
         }

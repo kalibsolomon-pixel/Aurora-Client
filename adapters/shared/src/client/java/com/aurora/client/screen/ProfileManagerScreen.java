@@ -914,9 +914,20 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
             }
             if (createField.keyPressed(_kev)) return true;
         }
+        if (key == InputConstants.KEY_F && _kev.hasControlDown() && searchField != null) {
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            return true;
+        }
+        if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
+            searchField.setValue("");
+            searchField.setFocused(false);
+            return true;
+        }
         if (searchField != null && searchField.isFocused()) {
-            if (key == InputConstants.KEY_ESCAPE && !searchField.getValue().isEmpty()) {
-                searchField.setValue("");
+            if (key == InputConstants.KEY_ESCAPE) {
+                searchField.setFocused(false);
                 return true;
             }
             if (key != InputConstants.KEY_ESCAPE && searchField.keyPressed(_kev)) {

@@ -78,14 +78,15 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     private static final int LIST_GAP = 30;
     private static final int FOOTER_H = 33;
     private static final int SEARCH_W = 200;
-    private static final int SEARCH_H = 15;
+    private static final int SEARCH_H = UiDensity.TOOL;
     private static final int BUTTON_GAP = 8;
     private static final Identifier MENU_LIST_BACKGROUND =
             Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
     private static final Identifier INWORLD_MENU_LIST_BACKGROUND =
             Identifier.withDefaultNamespace("textures/gui/inworld_menu_list_background.png");
     private static final int ACTION_BTN = 18;
-    private static final int SCROLLBAR_W = 4;
+    private static final int SCROLLBAR_W = UiDensity.SCROLLBAR_W;
+    private static final int SCROLLBAR_GAP = UiDensity.SCROLLBAR_GAP;
 
     private static final String ICON_FOLDER = "\uE2C7";
     private static final String ICON_UP = "\uE5D8";
@@ -755,12 +756,12 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             }
 
             // 2. Left pane (Available folders & packs)
-            if (mx >= leftX && mx <= leftX + leftW - SCROLLBAR_W - 2 && my >= listTop && my <= listTop + listH) {
+            if (mx >= leftX && mx <= leftX + leftW - SCROLLBAR_W - SCROLLBAR_GAP && my >= listTop && my <= listTop + listH) {
                 if (handleLeftClick(mx, my)) return true;
             }
 
             // 3. Right pane (Selected packs: up / down / remove)
-            if (mx >= rightX && mx <= rightX + rightW - SCROLLBAR_W - 2 && my >= listTop && my <= listTop + listH) {
+            if (mx >= rightX && mx <= rightX + rightW - SCROLLBAR_W - SCROLLBAR_GAP && my >= listTop && my <= listTop + listH) {
                 if (handleRightClick(mx, my)) return true;
             }
         }
@@ -811,7 +812,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     private boolean handleRightClick(double mx, double my) {
         int scrollOff = (int) Math.round(rightScroll.current());
-        int cardW = rightW - SCROLLBAR_W - 4;
+        int cardW = rightW - SCROLLBAR_W - SCROLLBAR_GAP;
         PackFolderTree.VisibleRange visible = PackFolderTree.visibleRange(
                 selectedEntries.size(), 0, ROW_H, ROW_GAP, scrollOff, listH);
         for (int i = visible.first(); i < visible.lastExclusive(); i++) {
@@ -863,6 +864,12 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             commitAndClose();
             return true;
         }
+        if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            return true;
+        }
         if (key == InputConstants.KEY_BACKSPACE && (searchField == null || !searchField.isFocused())
                 && !currentFolder.isEmpty()) {
             pendingFocusKey = "left:first";
@@ -881,12 +888,34 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         }
 
         GuiEventListener before = this.getFocused();
-        // Horizontal roving between Move Up / Move Down / Remove within a selected pack row.
+        // Horizontal navigation:
+        // - In the left pane, Right jumps to the first selected pack in the right pane.
+        // - In the right pane, Left/Right rove Move Up / Move Down / Remove, and Left from
+        //   the leftmost enabled action jumps back to the left pane.
+        if (key == InputConstants.KEY_RIGHT && before instanceof SemanticActionControl currentCtrl
+                && leftControlTop.containsKey(currentCtrl)) {
+            SemanticActionControl firstRight = focusKeys.get("right:first");
+            if (firstRight != null && firstRight.canReceiveFocus()) {
+                this.setFocused(firstRight);
+                revealFocusedControl(firstRight);
+                return true;
+            }
+        }
         if ((key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT)
-                && before instanceof SemanticActionControl currentCtrl
-                && roveSelectedRowHorizontal(currentCtrl, key == InputConstants.KEY_RIGHT ? 1 : -1)) {
-            revealFocusedControl(this.getFocused());
-            return true;
+                && before instanceof SemanticActionControl currentCtrl) {
+            int dir = key == InputConstants.KEY_RIGHT ? 1 : -1;
+            if (roveSelectedRowHorizontal(currentCtrl, dir)) {
+                revealFocusedControl(this.getFocused());
+                return true;
+            }
+            if (dir < 0 && rightControlTop.containsKey(currentCtrl)) {
+                SemanticActionControl firstLeft = focusKeys.get("left:first");
+                if (firstLeft != null && firstLeft.canReceiveFocus()) {
+                    this.setFocused(firstLeft);
+                    revealFocusedControl(firstLeft);
+                    return true;
+                }
+            }
         }
 
         boolean handled = SemanticControlGroup.rove(before, event, this::setFocused)
@@ -906,7 +935,9 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             }
             if (idx < 0) continue;
             for (int step = 1; step < actions.length; step++) {
-                SemanticActionControl candidate = actions[Math.floorMod(idx + step * delta, actions.length)];
+                int nextIdx = idx + step * delta;
+                if (nextIdx < 0 || nextIdx >= actions.length) return false;
+                SemanticActionControl candidate = actions[nextIdx];
                 if (candidate != null && candidate.canReceiveFocus()) {
                     this.setFocused(candidate);
                     return true;
@@ -945,16 +976,19 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
         int accent = MaterialSurface.color(ThemeToken.ACCENT);
 
-        // Title, centred like vanilla's.
-        String headerTitle = AuroraFontRenderer.ellipsize(this.font, "Resource Packs", this.width - 16, 0);
-        ctx.text(this.font, headerTitle, (this.width - this.font.width(headerTitle)) / 2, titleY, 0xFFFFFFFF, true);
+        // Title in Aurora's TITLE role, centred in vanilla's header band (non-shadowed).
+        String headerTitle = AuroraFontRenderer.ellipsizeRole(this.font, "Resource Packs",
+                this.width - 16, AuroraFontRenderer.Role.TITLE);
+        Component titleRole = AuroraFontRenderer.role(headerTitle, AuroraFontRenderer.Role.TITLE);
+        ctx.text(this.font, titleRole, (this.width - this.font.width(titleRole)) / 2, titleY, onBg, false);
 
         // Left heading: clickable breadcrumbs with the folder's counts; right heading: the selection.
         renderLeftHeading(ctx, mouseX, mouseY, onBg, secondary, accent);
-        int headingY = AuroraFontRenderer.textY(this.font, crumbY, crumbH);
-        String rightHeading = "Selected (" + selectedEntries.size() + ")";
-        ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, rightHeading, rightW, 0),
-                rightX, headingY, secondary, false);
+        int headingY = AuroraFontRenderer.roleTextY(this.font, crumbY, crumbH, AuroraFontRenderer.Role.HEADING);
+        String rightHeading = AuroraFontRenderer.ellipsizeRole(this.font,
+                "Selected (" + selectedEntries.size() + ")", rightW, AuroraFontRenderer.Role.HEADING);
+        ctx.text(this.font, AuroraFontRenderer.role(rightHeading, AuroraFontRenderer.Role.HEADING),
+                rightX, headingY, onBg, false);
 
         // Left & Right lists
         renderLeftPane(ctx, mouseX, mouseY, onBg, secondary, accent);
@@ -980,13 +1014,15 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         crumbHits.clear();
         if (currentView == null) return;
         int textY = AuroraFontRenderer.textY(this.font, crumbY, crumbH);
-        int headingRight = leftX + leftW - SCROLLBAR_W - 4;
+        int headingY = AuroraFontRenderer.roleTextY(this.font, crumbY, crumbH, AuroraFontRenderer.Role.HEADING);
+        int headingRight = leftX + leftW - SCROLLBAR_W - SCROLLBAR_GAP;
         int packs = currentView.packs().size();
         if (currentView.searching()) {
             // Search spans every folder; Escape clears it. The crumb controls sit out this frame.
-            String heading = "Matches in all folders (" + packs + ")";
-            ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, heading, headingRight - leftX, 0),
-                    leftX, textY, secondary, false);
+            String heading = AuroraFontRenderer.ellipsizeRole(this.font,
+                    "Matches in all folders (" + packs + ")", headingRight - leftX, AuroraFontRenderer.Role.HEADING);
+            ctx.text(this.font, AuroraFontRenderer.role(heading, AuroraFontRenderer.Role.HEADING),
+                    leftX, headingY, onBg, false);
             return;
         }
 
@@ -1008,8 +1044,11 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             boolean isLast = i == crumbs.size() - 1;
             int remaining = maxRight - x - 10;
             if (remaining <= 20) break;
-            String label = AuroraFontRenderer.ellipsize(this.font, crumb.label(), Math.min(remaining, 140), 0);
-            int w = this.font.width(label) + 10;
+            String label = isLast
+                    ? AuroraFontRenderer.ellipsizeRole(this.font, crumb.label(), Math.min(remaining, 140), AuroraFontRenderer.Role.HEADING)
+                    : AuroraFontRenderer.ellipsize(this.font, crumb.label(), Math.min(remaining, 140), 0);
+            Component rendered = isLast ? AuroraFontRenderer.role(label, AuroraFontRenderer.Role.HEADING) : Component.literal(label);
+            int w = this.font.width(rendered) + 10;
             SemanticActionControl ctrl = i < crumbControls.size() ? crumbControls.get(i) : null;
             if (ctrl != null) {
                 ctrl.setBounds(x, crumbY, w, crumbH);
@@ -1018,14 +1057,16 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             }
             boolean focused = ctrl != null && ctrl.isFocused();
             boolean hovered = inBox(mouseX, mouseY, x, crumbY, w, crumbH);
-            if ((hovered || focused) && !isLast) {
-                RenderUtil.drawRoundedRectAA(ctx, x, crumbY, w, crumbH, AuroraTheme.RADIUS_SMALL,
-                        ThemeManager.withAlpha(accent, 42));
+            // Focus is carried by the canonical hairline, never by a tint fill (design language §8 / glass rule 9).
+            if (hovered && !isLast) {
+                MaterialSurface.peerHover(ctx, x, crumbY, w, crumbH, AuroraTheme.RADIUS_SMALL, 1f);
             }
             if (focused) {
-                RenderUtil.drawRoundedOutlineAA(ctx, x, crumbY, w, crumbH, AuroraTheme.RADIUS_SMALL, 1f, accent);
+                RenderUtil.drawRoundedOutlineAA(ctx, x, crumbY, w, crumbH, AuroraTheme.RADIUS_SMALL, 1f,
+                        ThemeManager.withAlpha(accent, 0x99));
             }
-            ctx.text(this.font, label, x + 5, textY, isLast ? onBg : (hovered || focused ? accent : secondary), false);
+            ctx.text(this.font, rendered, x + 5, isLast ? headingY : textY,
+                    isLast ? onBg : (hovered ? onBg : secondary), false);
             crumbHits.add(new CrumbHit(x, crumbY, w, crumbH, crumb.path()));
             x += w;
             if (!isLast) {
@@ -1038,7 +1079,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     private void renderLeftPane(GuiGraphicsExtractor ctx, int mouseX, int mouseY,
                                 int onBg, int secondary, int accent) {
-        int cardW = leftW - SCROLLBAR_W - 4;
+        int cardW = leftW - SCROLLBAR_W - SCROLLBAR_GAP;
         if (cardW <= 0 || listH <= 0) return; // no room: an empty scissor would crash the frame
         int maxScroll = Math.max(0, leftContentHeight() - listH);
         int scrollOff = (int) Math.round(leftScroll.current());
@@ -1126,18 +1167,18 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
         if (maxScroll > 0) {
             int sbX = leftX + leftW - SCROLLBAR_W;
-            ScrollbarChrome.track(ctx, sbX, listTop, listH, ThemeToken.ON_OVERLAY);
+            ScrollbarChrome.track(ctx, sbX, listTop, listH, ThemeToken.ON_BACKGROUND);
             int guiScale = this.minecraft != null ? this.minecraft.getWindow().getGuiScale() : 2;
             ScrollbarChrome.draw(ctx, sbX,
                     ScrollbarChrome.thumb(leftScroll, listTop, listH, maxScroll, 24.0, guiScale),
                     inBox(mouseX, mouseY, sbX - 4, listTop, SCROLLBAR_W + 8, listH),
-                    ThemeToken.ON_OVERLAY);
+                    ThemeToken.ON_BACKGROUND);
         }
     }
 
     private void renderRightPane(GuiGraphicsExtractor ctx, int mouseX, int mouseY,
                                  int onBg, int secondary, int accent) {
-        int cardW = rightW - SCROLLBAR_W - 4;
+        int cardW = rightW - SCROLLBAR_W - SCROLLBAR_GAP;
         if (cardW <= 0 || listH <= 0) return;
         int maxScroll = Math.max(0, rightContentHeight() - listH);
         int scrollOff = (int) Math.round(rightScroll.current());
@@ -1165,12 +1206,12 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
         if (maxScroll > 0) {
             int sbX = rightX + rightW - SCROLLBAR_W;
-            ScrollbarChrome.track(ctx, sbX, listTop, listH, ThemeToken.ON_OVERLAY);
+            ScrollbarChrome.track(ctx, sbX, listTop, listH, ThemeToken.ON_BACKGROUND);
             int guiScale = this.minecraft != null ? this.minecraft.getWindow().getGuiScale() : 2;
             ScrollbarChrome.draw(ctx, sbX,
                     ScrollbarChrome.thumb(rightScroll, listTop, listH, maxScroll, 24.0, guiScale),
                     inBox(mouseX, mouseY, sbX - 4, listTop, SCROLLBAR_W + 8, listH),
-                    ThemeToken.ON_OVERLAY);
+                    ThemeToken.ON_BACKGROUND);
         }
     }
 
@@ -1178,9 +1219,11 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                                String iconGlyph, String name, String countText,
                                boolean hover, boolean focused, int onBg, int secondary, int accent, boolean showChevron) {
         float r = AuroraTheme.RADIUS_SMALL;
-        MaterialSurface.selection(ctx, x, y, w, FOLDER_ROW_H, r, focused, hover ? 1f : 0f);
+        // Focus uses the canonical 1 px accent hairline only — never tinting the row surface.
+        MaterialSurface.selection(ctx, x, y, w, FOLDER_ROW_H, r, false, hover ? 1f : 0f);
         if (focused) {
-            RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, FOLDER_ROW_H, r, 1f, accent);
+            RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, FOLDER_ROW_H, r, 1f,
+                    ThemeManager.withAlpha(accent, 0x99));
         }
         MaterialIconRenderer.drawIcon(ctx, this.font, iconGlyph,
                 x + 15f, y + FOLDER_ROW_H / 2f, 14f, showChevron ? accent : secondary);
@@ -1205,9 +1248,11 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                                       PackFolderTree.PackItem item, PackSelectionModel.Entry entry,
                                       boolean hover, boolean focused, int onBg, int secondary, int accent) {
         float r = AuroraTheme.RADIUS_SMALL;
-        MaterialSurface.selection(ctx, x, y, w, ROW_H, r, focused, hover ? 1f : 0f);
+        // Focus uses the canonical 1 px accent hairline only — never tinting the row surface.
+        MaterialSurface.selection(ctx, x, y, w, ROW_H, r, false, hover ? 1f : 0f);
         if (focused) {
-            RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, ROW_H, r, 1f, accent);
+            RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, ROW_H, r, 1f,
+                    ThemeManager.withAlpha(accent, 0x99));
         }
 
         int iconX = x + 6;
@@ -1219,34 +1264,31 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         int textX = iconX + ICON_SIZE + 8;
         int textMax = Math.max(24, addX - textX - 6);
 
+        int lineY = AuroraFontRenderer.blockY(this.font, y, ROW_H, 2);
         String title = AuroraFontRenderer.ellipsize(this.font, item.title(), textMax, 0);
-        ctx.text(this.font, title, textX, y + 7, onBg, false);
+        ctx.text(this.font, title, textX, lineY, onBg, false);
 
         String sub = buildSubtitle(item.folderPath(), item.description(),
                 entry != null ? entry.getCompatibility() : PackCompatibility.COMPATIBLE,
                 currentView != null && currentView.searching());
         int subColor = entry != null && !entry.getCompatibility().isCompatible()
-                ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING) : secondary;
+                ? ThemeManager.color(ThemeToken.STATUS_WARNING) : secondary;
         ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, sub, textMax, 0),
-                textX, y + 20, subColor, false);
+                textX, lineY + AuroraFontRenderer.linePitch(this.font), subColor, false);
 
         if (entry != null && entry.canSelect()) {
-            boolean active = hover || focused;
-            int btnFill = active ? ThemeManager.withAlpha(accent, 75) : ThemeManager.withAlpha(onBg, 22);
-            RenderUtil.drawRoundedRectAA(ctx, addX, addY, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL, btnFill);
+            MaterialSurface.control(ctx, addX, addY, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL,
+                    false, false, false, hover ? 1f : 0f, 0f);
             MaterialIconRenderer.drawIcon(ctx, this.font, ICON_ADD,
-                    addX + ACTION_BTN / 2f, addY + ACTION_BTN / 2f, 12f, active ? accent : onBg);
+                    addX + ACTION_BTN / 2f, addY + ACTION_BTN / 2f, 12f, hover ? accent : onBg);
         }
     }
 
     private void drawSelectedPackRow(GuiGraphicsExtractor ctx, int x, int y, int w,
                                      PackSelectionModel.Entry entry, SelectedRowControls rowCtrls,
                                      boolean hover, int mouseX, int mouseY, int onBg, int secondary, int accent) {
-        boolean rowFocused = rowCtrls != null && ((rowCtrls.up() != null && rowCtrls.up().isFocused())
-                || (rowCtrls.down() != null && rowCtrls.down().isFocused())
-                || (rowCtrls.remove() != null && rowCtrls.remove().isFocused()));
         float r = AuroraTheme.RADIUS_SMALL;
-        MaterialSurface.selection(ctx, x, y, w, ROW_H, r, rowFocused, hover ? 0.8f : 0f);
+        MaterialSurface.selection(ctx, x, y, w, ROW_H, r, false, hover ? 0.8f : 0f);
 
         int iconX = x + 6;
         int iconY = y + (ROW_H - ICON_SIZE) / 2;
@@ -1262,15 +1304,16 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         int textX = iconX + ICON_SIZE + 8;
         int textMax = Math.max(24, controlsLeft - textX - 6);
 
+        int lineY = AuroraFontRenderer.blockY(this.font, y, ROW_H, 2);
         String title = AuroraFontRenderer.ellipsize(this.font, entry.getTitle().getString(), textMax, 0);
-        ctx.text(this.font, title, textX, y + 7, onBg, false);
+        ctx.text(this.font, title, textX, lineY, onBg, false);
 
         String folder = PackFolderTree.folderOfPackId(entry.getId());
         String sub = buildSubtitle(folder, entry.getDescription().getString(), entry.getCompatibility(), !folder.isEmpty());
         int subColor = !entry.getCompatibility().isCompatible()
-                ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING) : secondary;
+                ? ThemeManager.color(ThemeToken.STATUS_WARNING) : secondary;
         ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, sub, textMax, 0),
-                textX, y + 20, subColor, false);
+                textX, lineY + AuroraFontRenderer.linePitch(this.font), subColor, false);
 
         if (hasControls) {
             if (entry.canMoveUp()) {
@@ -1308,7 +1351,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                     removeCtrl.setAvailable(true);
                     removeCtrl.updatePointer(mouseX, mouseY);
                 }
-                int danger = ThemeManager.color(ThemeToken.SEMANTIC_ERROR);
+                int danger = ThemeManager.color(ThemeToken.STATUS_ERROR);
                 boolean remHover = inBox(mouseX, mouseY, removeX, btnY, ACTION_BTN, ACTION_BTN);
                 boolean remFocus = removeCtrl != null && removeCtrl.isFocused();
                 drawMiniAction(ctx, removeX, btnY, ICON_CLOSE, remHover, remFocus, onBg, danger);
@@ -1323,13 +1366,15 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     private void drawMiniAction(GuiGraphicsExtractor ctx, int x, int y, String glyph,
                                 boolean hovered, boolean focused, int onBg, int activeColor) {
-        int bg = (hovered || focused) ? ThemeManager.withAlpha(activeColor, 65) : ThemeManager.withAlpha(onBg, 18);
-        RenderUtil.drawRoundedRectAA(ctx, x, y, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL, bg);
+        // Unified raised cached face; hover lifts icon color, focus draws the canonical 1 px hairline (never tint).
+        MaterialSurface.control(ctx, x, y, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL,
+                false, false, false, hovered ? 1f : 0f, 0f);
         if (focused) {
-            RenderUtil.drawRoundedOutlineAA(ctx, x, y, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL, 1f, activeColor);
+            RenderUtil.drawRoundedOutlineAA(ctx, x, y, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL, 1f,
+                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
         }
         MaterialIconRenderer.drawIcon(ctx, this.font, glyph,
-                x + ACTION_BTN / 2f, y + ACTION_BTN / 2f, 11f, (hovered || focused) ? activeColor : onBg);
+                x + ACTION_BTN / 2f, y + ACTION_BTN / 2f, 11f, hovered ? activeColor : onBg);
     }
 
     private void drawPackIcon(GuiGraphicsExtractor ctx, String packId, int x, int y, int size, int secondary) {
