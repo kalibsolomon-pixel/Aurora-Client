@@ -398,9 +398,24 @@ public class AuroraFontRenderer {
     public static String applyCase(String text) {
         AuroraConfig.TextCase textCase = activeCase();
         if (textCase == AuroraConfig.TextCase.NORMAL || text == null || text.isEmpty()) return text;
-        StringBuilder sb = new StringBuilder(text.length());
-        text.codePoints().forEach(cp -> sb.appendCodePoint(mapCase(cp, textCase)));
-        return sb.toString();
+        boolean upper = textCase == AuroraConfig.TextCase.UPPER;
+        int len = text.length();
+        StringBuilder sb = null;
+        for (int i = 0; i < len; ) {
+            int cp = text.codePointAt(i);
+            int mapped = upper ? Character.toUpperCase(cp) : Character.toLowerCase(cp);
+            if (sb == null) {
+                if (mapped != cp) {
+                    sb = new StringBuilder(len);
+                    sb.append(text, 0, i);
+                    sb.appendCodePoint(mapped);
+                }
+            } else {
+                sb.appendCodePoint(mapped);
+            }
+            i += Character.charCount(cp);
+        }
+        return sb == null ? text : sb.toString();
     }
 
     /**
@@ -516,10 +531,22 @@ public class AuroraFontRenderer {
      */
     public static FormattedCharSequence withCustomFont(FormattedCharSequence sequence, net.minecraft.network.chat.Style style) {
         AuroraConfig.TextCase textCase = activeCase();
+        if (textCase == AuroraConfig.TextCase.NORMAL) {
+            return visitor -> sequence.accept(new net.minecraft.util.FormattedCharSink() {
+                private net.minecraft.network.chat.Style lastSource = null;
+                private net.minecraft.network.chat.Style lastSwapped = null;
+
+                @Override
+                public boolean accept(int index, net.minecraft.network.chat.Style charStyle, int codePoint) {
+                    if (charStyle != lastSource) {
+                        lastSource = charStyle;
+                        lastSwapped = charStyle.getFont() == DEFAULT_FONT ? style.applyTo(charStyle) : charStyle;
+                    }
+                    return visitor.accept(index, lastSwapped, codePoint);
+                }
+            });
+        }
         return visitor -> sequence.accept(new net.minecraft.util.FormattedCharSink() {
-            // Consecutive characters of one segment share the same Style
-            // instance, so a single-slot identity cache keeps the swap at one
-            // Style allocation per styled segment instead of per character.
             private net.minecraft.network.chat.Style lastSource = null;
             private net.minecraft.network.chat.Style lastSwapped = null;
 
@@ -527,12 +554,7 @@ public class AuroraFontRenderer {
             public boolean accept(int index, net.minecraft.network.chat.Style charStyle, int codePoint) {
                 if (charStyle != lastSource) {
                     lastSource = charStyle;
-                    // The active style sets only the font and the Text
-                    // options' flags (italic, underline); applyTo keeps the
-                    // character's own colour and other attributes.
-                    lastSwapped = charStyle.getFont() == DEFAULT_FONT
-                            ? style.applyTo(charStyle)
-                            : charStyle;
+                    lastSwapped = charStyle.getFont() == DEFAULT_FONT ? style.applyTo(charStyle) : charStyle;
                 }
                 return visitor.accept(index, lastSwapped,
                         lastSwapped == charStyle ? codePoint : mapCase(codePoint, textCase));

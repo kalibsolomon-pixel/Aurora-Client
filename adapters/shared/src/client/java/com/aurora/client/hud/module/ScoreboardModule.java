@@ -71,6 +71,8 @@ public final class ScoreboardModule extends HudModule {
     private int titleWidth;
     private int nameColumnWidth;   // widest "name(: score)" cell, plus 4px padding
     private int spacerWidth;
+    private long sampleStyleKey = Long.MIN_VALUE;
+    private int cachedSampleWidth;
 
     /** Placeholders for the HUD editor when no sidebar objective is live. */
     private static final Component[] SAMPLE_NAMES = {
@@ -144,12 +146,17 @@ public final class ScoreboardModule extends HudModule {
     }
 
     private int sampleWidth() {
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        if (sk == sampleStyleKey) return cachedSampleWidth;
         Minecraft mc = Minecraft.getInstance();
+        int spacer = mc.font.width(COLUMN_SPACER);
         int width = mc.font.width("Scoreboard");
         for (int i = 0; i < SAMPLE_NAMES.length; i++) {
             int scoreWidth = mc.font.width(Integer.toString(SAMPLE_SCORES[i]));
-            width = Math.max(width, mc.font.width(SAMPLE_NAMES[i]) + (scoreWidth > 0 ? mc.font.width(COLUMN_SPACER) + scoreWidth : 0));
+            width = Math.max(width, mc.font.width(SAMPLE_NAMES[i]) + (scoreWidth > 0 ? spacer + scoreWidth : 0));
         }
+        cachedSampleWidth = width;
+        sampleStyleKey = sk;
         return width;
     }
 
@@ -208,12 +215,13 @@ public final class ScoreboardModule extends HudModule {
         g.pose().translate(x, y);
         g.pose().scale(s, s);
         int contentWidth = dataWidth() + 4;
-        g.text(mc.font, title, (contentWidth - titleWidth) / 2, 0, aurora$textColor(), false);
+        int textColor = aurora$textColor();
+        g.text(mc.font, title, (contentWidth - titleWidth) / 2, 0, textColor, false);
         for (int i = 0; i < rows; i++) {
             int rowY = 10 + i * 9;
-            g.text(mc.font, names[i], 2, rowY, aurora$textColor(), false);
+            g.text(mc.font, names[i], 2, rowY, textColor, false);
             if (scoreWidths[i] > 0) {
-                g.text(mc.font, scores[i], contentWidth - 2 - scoreWidths[i], rowY, aurora$textColor(), false);
+                g.text(mc.font, scores[i], contentWidth - 2 - scoreWidths[i], rowY, textColor, false);
             }
         }
         g.pose().popMatrix();
@@ -225,12 +233,13 @@ public final class ScoreboardModule extends HudModule {
         g.pose().scale(s, s);
         Component sampleTitle = Component.literal("Scoreboard");
         int contentWidth = sampleWidth() + 4;
-        g.text(mc.font, sampleTitle, (contentWidth - mc.font.width(sampleTitle)) / 2, 0, aurora$textColor(), false);
+        int textColor = aurora$textColor();
+        g.text(mc.font, sampleTitle, (contentWidth - mc.font.width(sampleTitle)) / 2, 0, textColor, false);
         for (int i = 0; i < SAMPLE_NAMES.length; i++) {
             int rowY = 10 + i * 9;
-            g.text(mc.font, SAMPLE_NAMES[i], 2, rowY, aurora$textColor(), false);
+            g.text(mc.font, SAMPLE_NAMES[i], 2, rowY, textColor, false);
             String score = Integer.toString(SAMPLE_SCORES[i]);
-            g.text(mc.font, score, contentWidth - 2 - mc.font.width(score), rowY, aurora$textColor(), false);
+            g.text(mc.font, score, contentWidth - 2 - mc.font.width(score), rowY, textColor, false);
         }
         g.pose().popMatrix();
     }

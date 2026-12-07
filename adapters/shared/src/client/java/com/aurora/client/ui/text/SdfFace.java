@@ -9,13 +9,15 @@ import java.io.IOException;
 final class SdfFace implements AutoCloseable {
     private final ResourceManager resources;
     private final Identifier file;
+    private final int weight;
     private final SdfAtlas atlas;
     private final Int2ObjectOpenHashMap<SdfAtlas.Cell> cells = new Int2ObjectOpenHashMap<>();
     private SdfStrike strike;
 
     SdfFace(ResourceManager resources, Identifier file, SdfAtlas atlas) {
         this.resources = resources;
-        this.file = file.withPrefix("font/");
+        this.weight = com.aurora.client.ui.util.VariableFontAxis.weightFor(file);
+        this.file = com.aurora.client.ui.util.VariableFontAxis.resolveResource(file.withPrefix("font/"));
         this.atlas = atlas;
     }
 
@@ -25,7 +27,7 @@ final class SdfFace implements AutoCloseable {
         if (cells.containsKey(codePoint)) return cells.get(codePoint);
         if (strike == null) {
             try (var input = resources.open(file)) {
-                strike = SdfStrike.open(input);
+                strike = SdfStrike.open(input, weight);
             }
         }
         SdfStrike.Bitmap bitmap = strike.render(codePoint);

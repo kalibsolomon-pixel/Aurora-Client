@@ -100,19 +100,15 @@ class ReachPrecisionTest {
 
   @Test
   void everyAdapterMeasuresFromTheTickPick() throws Exception {
-    for (String version : new String[] {"26.1", "26.2", "26.3"}) {
-      String src =
-          Files.readString(
-              Path.of(
-                  "adapters/minecraft-" + version
-                      + "/src/client/java/dev/phenomena/combat/tracking/ClientCapture.java"));
-      assertTrue(src.contains("PulsarReach.measure("), version);
-      assertTrue(src.contains("player.getEyePosition(1)"), version);
-      assertTrue(src.contains("hit.getEntity() == target"), version);
-      assertTrue(src.contains("PulsarReach.CREATIVE_MODE"), version);
-      assertFalse(src.contains("getEyePosition(partial)"), version + " measures interpolated eye");
-      assertFalse(src.contains("getPosition(partial)"), version + " measures interpolated box");
-    }
+    String src =
+        Files.readString(
+            Path.of("adapters/shared/src/client/java/dev/phenomena/combat/tracking/ClientCapture.java"));
+    assertTrue(src.contains("PulsarReach.measure("));
+    assertTrue(src.contains("player.getEyePosition(1)"));
+    assertTrue(src.contains("hit.getEntity() == target"));
+    assertTrue(src.contains("PulsarReach.CREATIVE_MODE"));
+    assertFalse(src.contains("getEyePosition(partial)"), "measures interpolated eye");
+    assertFalse(src.contains("getPosition(partial)"), "measures interpolated box");
   }
 
   private static Attack creative(double reach) {

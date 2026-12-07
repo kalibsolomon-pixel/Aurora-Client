@@ -95,14 +95,11 @@ class PerfFollowupsTest {
                 "CrosshairRenderer must not raycast through walls");
         assertTrue(crosshair.contains("client.crosshairPickEntity"));
 
-        for (String line : new String[]{"26.1", "26.2", "26.3"}) {
-            String hitbox = Files.readString(Path.of("adapters/minecraft-" + line
-                    + "/src/client/java/com/aurora/client/hud/HitboxRenderer.java")).replace("\r\n", "\n");
-            assertFalse(hitbox.contains("ProjectileUtil.getEntityHitResult"),
-                    line + " HitboxRenderer must not raycast through walls");
-            assertTrue(hitbox.contains("client.crosshairPickEntity"), line);
-            assertTrue(hitbox.contains("HitboxVisibleEntities.hasSnapshot()"), line);
-        }
+        String hitbox = SourceTree.read("hud/HitboxRenderer.java");
+        assertFalse(hitbox.contains("ProjectileUtil.getEntityHitResult"),
+                "HitboxRenderer must not raycast through walls");
+        assertTrue(hitbox.contains("client.crosshairPickEntity"));
+        assertTrue(hitbox.contains("HitboxVisibleEntities.hasSnapshot()"));
     }
 
     @Test

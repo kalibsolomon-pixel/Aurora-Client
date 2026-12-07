@@ -33,7 +33,9 @@ class TextOptionsTest {
                         assertTrue(Files.exists(json), id);
                         String file = JsonParser.parseString(Files.readString(json)).getAsJsonObject()
                                 .getAsJsonArray("providers").get(0).getAsJsonObject().get("file").getAsString();
-                        assertTrue(Files.exists(FONTS.resolve(file.substring("aurora:".length()))), id + " -> " + file);
+                        String resolved = com.aurora.client.ui.util.VariableFontAxis.resolveResource(
+                                net.minecraft.resources.Identifier.parse(file)).getPath();
+                        assertTrue(Files.exists(FONTS.resolve(resolved)), id + " -> " + file + " (resolved: " + resolved + ")");
                     }
                 }
             }

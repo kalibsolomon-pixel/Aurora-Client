@@ -27,9 +27,9 @@ public final class SearchMatcher {
     /** The highest typo tolerance the setting offers. */
     public static final int MAX_TOLERANCE = 3;
 
-    private static final Pattern SEPARATORS = Pattern.compile("[\\s_\\-/.]+");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final String[] NO_WORDS = new String[0];
+    private static final ThreadLocal<int[][]> DP_SCRATCH = ThreadLocal.withInitial(() -> new int[3][64]);
 
     /** A normalized query: its full text and its words, with the tolerance it was made for. */
     public record Query(String text, String[] words, int tolerance) {
@@ -50,16 +50,49 @@ public final class SearchMatcher {
         if (raw == null || raw.isEmpty()) return "";
         String s = raw.toLowerCase(Locale.ROOT);
         if (!isAscii(s)) s = MARKS.matcher(Normalizer.normalize(s, Normalizer.Form.NFD)).replaceAll("");
-        return SEPARATORS.matcher(s).replaceAll(" ").trim();
+        int len = s.length();
+        StringBuilder sb = new StringBuilder(len);
+        boolean inSep = true;
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (isSeparator(c)) {
+                if (!inSep) {
+                    sb.append(' ');
+                    inSep = true;
+                }
+            } else {
+                sb.append(c);
+                inSep = false;
+            }
+        }
+        int end = sb.length();
+        if (end > 0 && sb.charAt(end - 1) == ' ') sb.setLength(end - 1);
+        return sb.toString();
+    }
+
+    private static boolean isSeparator(char c) {
+        return c == ' ' || c == '_' || c == '-' || c == '/' || c == '.' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || Character.isWhitespace(c);
     }
 
     private static boolean isAscii(String s) {
-        for (int i = 0; i < s.length(); i++) if (s.charAt(i) > 0x7F) return false;
+        for (int i = 0, n = s.length(); i < n; i++) if (s.charAt(i) > 0x7F) return false;
         return true;
     }
 
     private static String[] words(String normalized) {
-        return normalized.isEmpty() ? NO_WORDS : normalized.split(" ");
+        if (normalized.isEmpty()) return NO_WORDS;
+        int firstSpace = normalized.indexOf(' ');
+        if (firstSpace < 0) return new String[] { normalized };
+        int count = 2;
+        for (int i = firstSpace + 1; (i = normalized.indexOf(' ', i)) >= 0; i++) count++;
+        String[] out = new String[count];
+        int idx = 0, start = 0;
+        for (int sp = firstSpace; sp >= 0; sp = normalized.indexOf(' ', start)) {
+            out[idx++] = normalized.substring(start, sp);
+            start = sp + 1;
+        }
+        out[idx] = normalized.substring(start);
+        return out;
     }
 
     public static Query query(String raw, int tolerance) {
@@ -119,9 +152,9 @@ public final class SearchMatcher {
         if (allowed == 0) return -1;
         for (String tw : target.words()) {
             // Whole word, or the start of a longer word (a typo while still typing it).
-            int d = distance(word, tw, allowed);
+            int d = distance(word, tw, tw.length(), allowed);
             if (tw.length() > word.length()) {
-                d = Math.min(d, distance(word, tw.substring(0, word.length()), allowed));
+                d = Math.min(d, distance(word, tw, word.length(), allowed));
             }
             if (d <= allowed) best = Math.max(best, 40 - 10 * d);
         }
@@ -133,9 +166,20 @@ public final class SearchMatcher {
      * {@code max + 1} as soon as it is certain to exceed {@code max}.
      */
     static int distance(String a, String b, int max) {
-        int n = a.length(), m = b.length();
+        return distance(a, b, b.length(), max);
+    }
+
+    private static int distance(String a, String b, int m, int max) {
+        int n = a.length();
         if (Math.abs(n - m) > max) return max + 1;
-        int[] prev2 = new int[m + 1], prev = new int[m + 1], cur = new int[m + 1];
+        int[][] scratch = DP_SCRATCH.get();
+        if (scratch[0].length <= m) {
+            int cap = Math.max(m + 1, scratch[0].length * 2);
+            scratch[0] = new int[cap];
+            scratch[1] = new int[cap];
+            scratch[2] = new int[cap];
+        }
+        int[] prev2 = scratch[0], prev = scratch[1], cur = scratch[2];
         for (int j = 0; j <= m; j++) prev[j] = j;
         for (int i = 1; i <= n; i++) {
             cur[0] = i;

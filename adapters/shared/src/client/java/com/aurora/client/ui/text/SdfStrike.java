@@ -24,6 +24,10 @@ final class SdfStrike implements AutoCloseable {
     }
 
     static SdfStrike open(InputStream input) throws IOException {
+        return open(input, 0);
+    }
+
+    static SdfStrike open(InputStream input, int weight) throws IOException {
         ByteBuffer memory = TextureUtil.readResource(input);
         FT_Face face = null;
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -34,6 +38,7 @@ final class SdfStrike implements AutoCloseable {
                 face = FT_Face.create(pointer.get(0));
                 FreeTypeUtil.assertError(FreeType.FT_Select_Charmap(face, FreeType.FT_ENCODING_UNICODE),
                         "Selecting SDF charmap");
+                if (weight > 0) com.aurora.client.ui.util.VariableFontAxis.applyWeight(face, weight);
                 ByteBuffer spread = stack.malloc(Integer.BYTES).putInt(0, SdfTextMath.SPREAD);
                 FreeTypeUtil.assertError(FreeType.FT_Property_Set(FreeTypeUtil.getLibrary(), "bsdf", "spread", spread),
                         "Setting bitmap SDF spread");

@@ -21,7 +21,14 @@ class SdfGlyphTest {
     private static final int ASCII_END = 126;
 
     private static Path font(String name) {
-        return SourceTree.resolve(SourceTree.ADAPTER + "/src/client/resources/assets/aurora/font/" + name + ".ttf");
+        String resolved = com.aurora.client.ui.util.VariableFontAxis.resolveResource(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", name + ".ttf")).getPath();
+        return SourceTree.resolve(SourceTree.ADAPTER + "/src/client/resources/assets/aurora/font/" + resolved);
+    }
+
+    private static int weight(String name) {
+        return com.aurora.client.ui.util.VariableFontAxis.weightFor(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", name + ".ttf"));
     }
 
     @Test void printableAsciiUsesTheExactRasterMetricsAtAllRoleSizes() throws Exception {
@@ -33,6 +40,7 @@ class SdfGlyphTest {
                     var pointer = stack.mallocPointer(1);
                     synchronized (FreeTypeUtil.LIBRARY_LOCK) {
                         assertEquals(0, FreeType.FT_New_Memory_Face(FreeTypeUtil.getLibrary(), memory, 0, pointer));
+                        com.aurora.client.ui.util.VariableFontAxis.applyWeight(FT_Face.create(pointer.get(0)), weight(face));
                     }
                     try (var raster = new TrueTypeGlyphProvider(memory, FT_Face.create(pointer.get(0)), size, scale, 0, 0, "")) {
                         var sdf = new SdfGlyphProvider(raster, null);
@@ -58,7 +66,7 @@ class SdfGlyphTest {
         long[] times = new long[samples];
         try (var input = Files.newInputStream(font("inter-medium"))) {
             long start = System.nanoTime();
-            try (var strike = SdfStrike.open(input)) {
+            try (var strike = SdfStrike.open(input, weight("inter-medium"))) {
                 long open = System.nanoTime() - start;
                 assertNull(strike.render(ASCII_START));
                 for (int index = 0; index < samples; index++) {

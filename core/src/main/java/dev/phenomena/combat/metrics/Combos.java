@@ -64,24 +64,55 @@ public final class Combos {
       int longestUnansweredLocal,
       int longestUnansweredOpponent) {
     public List<Streak> combos(Side side) {
-      return streaks.stream().filter(s -> s.side() == side && s.combo()).toList();
+      List<Streak> out = new ArrayList<>();
+      for (int i = 0, n = streaks.size(); i < n; i++) {
+        Streak s = streaks.get(i);
+        if (s.side() == side && s.combo()) out.add(s);
+      }
+      return List.copyOf(out);
     }
 
     public int longest(Side side) {
-      return streaks.stream()
-          .filter(s -> s.side() == side)
-          .mapToInt(Streak::length)
-          .max()
-          .orElse(0);
+      int max = 0;
+      for (int i = 0, n = streaks.size(); i < n; i++) {
+        Streak s = streaks.get(i);
+        if (s.side() == side && s.length() > max) max = s.length();
+      }
+      return max;
     }
 
     public int comboHits(Side side) {
-      return combos(side).stream().mapToInt(Streak::length).sum();
+      int sum = 0;
+      for (int i = 0, n = streaks.size(); i < n; i++) {
+        Streak s = streaks.get(i);
+        if (s.side() == side && s.combo()) sum += s.length();
+      }
+      return sum;
     }
 
     public double averageCombo(Side side) {
-      return combos(side).stream().mapToInt(Streak::length).average().orElse(Double.NaN);
+      int sum = 0, count = 0;
+      for (int i = 0, n = streaks.size(); i < n; i++) {
+        Streak s = streaks.get(i);
+        if (s.side() == side && s.combo()) {
+          sum += s.length();
+          count++;
+        }
+      }
+      return count == 0 ? Double.NaN : (double) sum / count;
     }
+  }
+
+  private static final long[] EMPTY_LONGS = new long[0];
+
+  private static long[] distinctSorted(long[] raw, int count) {
+    if (count == 0) return EMPTY_LONGS;
+    Arrays.sort(raw, 0, count);
+    int out = 1;
+    for (int i = 1; i < count; i++) {
+      if (raw[i] != raw[out - 1]) raw[out++] = raw[i];
+    }
+    return out == raw.length ? raw : Arrays.copyOf(raw, out);
   }
 
   private Combos() {}
@@ -107,27 +138,41 @@ public final class Combos {
       double gapSeconds,
       List<MatchEvidence.Round> rounds,
       List<dev.phenomena.combat.tracking.CombatExchange.Interval> intervals) {
-    long[] roundStarts =
-        rounds.stream().mapToLong(MatchEvidence.Round::startNanos).distinct().sorted().toArray();
-    long[] roundEnds =
-        rounds.stream()
-            .filter(r -> r.endNanos() != null)
-            .mapToLong(MatchEvidence.Round::endNanos)
-            .distinct()
-            .sorted()
-            .toArray();
-    long[] exchangeStarts =
-        intervals.stream()
-            .mapToLong(dev.phenomena.combat.tracking.CombatExchange.Interval::startNanos)
-            .distinct()
-            .sorted()
-            .toArray();
-    long[] exchangeEnds =
-        intervals.stream()
-            .mapToLong(dev.phenomena.combat.tracking.CombatExchange.Interval::endNanos)
-            .distinct()
-            .sorted()
-            .toArray();
+    long[] roundStarts;
+    long[] roundEnds;
+    if (rounds.isEmpty()) {
+      roundStarts = EMPTY_LONGS;
+      roundEnds = EMPTY_LONGS;
+    } else {
+      int rn = rounds.size();
+      long[] rs = new long[rn];
+      long[] re = new long[rn];
+      int reCount = 0;
+      for (int i = 0; i < rn; i++) {
+        var r = rounds.get(i);
+        rs[i] = r.startNanos();
+        if (r.endNanos() != null) re[reCount++] = r.endNanos();
+      }
+      roundStarts = distinctSorted(rs, rn);
+      roundEnds = distinctSorted(re, reCount);
+    }
+    long[] exchangeStarts;
+    long[] exchangeEnds;
+    if (intervals.isEmpty()) {
+      exchangeStarts = EMPTY_LONGS;
+      exchangeEnds = EMPTY_LONGS;
+    } else {
+      int in = intervals.size();
+      long[] es = new long[in];
+      long[] ee = new long[in];
+      for (int i = 0; i < in; i++) {
+        var iv = intervals.get(i);
+        es[i] = iv.startNanos();
+        ee[i] = iv.endNanos();
+      }
+      exchangeStarts = distinctSorted(es, in);
+      exchangeEnds = distinctSorted(ee, in);
+    }
     List<Mark> raw = new ArrayList<>(evaluations.size() + 16);
     for (var ev : evaluations) {
       if (!ev.hit()) continue;

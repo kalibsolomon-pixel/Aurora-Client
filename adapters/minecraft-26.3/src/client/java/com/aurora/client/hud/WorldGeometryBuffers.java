@@ -22,7 +22,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     private StagedVertexBuffer.Draw[] draws = new StagedVertexBuffer.Draw[4];
     private int used;
 
-    static WorldGeometryBuffers begin() {
+    static WorldGeometryBuffers begin(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext ctx) {
         if (instance == null) instance = new WorldGeometryBuffers();
         return instance;
     }

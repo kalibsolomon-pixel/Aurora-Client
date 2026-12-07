@@ -107,10 +107,8 @@ class KeyComboTest {
         assertTrue(sync.contains("VanillaKeyCombos.setModifiers(mapping, KeyCombo.modifiers(binding));"));
         assertTrue(sync.contains("return VanillaKeyCombos.binding(mapping);"),
                 "the mirror compares whole bindings (a raw encoded int must never reach a GLFW lookup)");
-        for (String v : new String[]{"26.1", "26.2", "26.3"}) {
-            String keystrokes = Files.readString(Path.of("adapters/minecraft-" + v + "/src/client/java/com/aurora/client/hud/module/KeystrokesModule.java"));
-            assertFalse(keystrokes.contains("AuroraKey.isDown(boxed)"), v + ": display keys show the physical key");
-        }
+        String keystrokes = SourceTree.read("hud/module/KeystrokesModule.java");
+        assertFalse(keystrokes.contains("AuroraKey.isDown(boxed)"), "display keys show the physical key");
         assertTrue(SourceTree.read("screen/setting/KeybindSetting.java").contains("Integer done = capture.press("));
     }
 }

@@ -130,12 +130,11 @@ class VanillaHudLayoutTest {
             assertTrue(manifest.contains("\"VanillaHudOverlayMixin\""), v + " manifest");
             assertTrue(manifest.contains("\"VanillaToastMixin\""), v + " manifest");
 
-            String client = Files.readString(Path.of("adapters/minecraft-" + v + "/src/client/java/com/aurora/client/AuroraClient.java"));
-            assertTrue(client.contains("VanillaHudModule.registerAll(moduleManager);"), v + " AuroraClient registration");
-
             String overlayMixin = Files.readString(Path.of("adapters/minecraft-" + v + "/src/client/java/com/aurora/client/mixin/VanillaHudOverlayMixin.java"));
             assertTrue(overlayMixin.contains("extractOverlayMessage") && overlayMixin.contains("extractTitle"), v + " overlay mixin");
         }
+        String client = SourceTree.read("AuroraClient.java");
+        assertTrue(client.contains("VanillaHudModule.registerAll(moduleManager);"), "AuroraClient registration");
         String toastMixin = SourceTree.read("mixin/VanillaToastMixin.java");
         assertTrue(toastMixin.contains("ToastManager$ToastInstance"));
         assertTrue(toastMixin.contains("vanillaHudEnabled"));
