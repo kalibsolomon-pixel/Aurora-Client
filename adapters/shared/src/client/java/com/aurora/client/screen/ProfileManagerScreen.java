@@ -871,7 +871,9 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         if (!name.equals(ProfileManager.getInstance().currentProfile())) {
             commitEditors();
             if (ProfileManager.getInstance().switchTo(name)) {
-                flash("Switched to " + name);
+                if (com.aurora.client.config.ConfigRecoveryNotices.isEmpty()) {
+                    flash("Switched to " + name);
+                }
             }
             return true;
         }
