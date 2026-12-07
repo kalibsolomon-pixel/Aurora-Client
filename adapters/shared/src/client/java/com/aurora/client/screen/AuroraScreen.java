@@ -992,6 +992,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             settingsLayout.place(entry, entry.id, mainX(), measuredContent.y + offset,
                     measuredContent.width, header + (entry.settingsDetailOnly ? SETTINGS_HINT_H : 0), true);
             offset += header;
+            // A heading with its summary is a whole row too, so a page can rest
+            // with the next entry's heading at the fold instead of a blank band.
+            overflow |= offset > measuredContent.height;
+            if (!overflow) fit = offset;
             if (entry.settingsDetailOnly) {
                 offset += SETTINGS_HINT_H;
                 overflow |= offset > measuredContent.height;

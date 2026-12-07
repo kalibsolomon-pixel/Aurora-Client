@@ -1108,7 +1108,7 @@ Grid screens are an exemption from list-specific layout, not a separate design l
 A scrolling body ends on a row boundary at rest (2026-11-14), so no row is cut through its
 text before the user scrolls. A detail window's body band ends on the last whole row that
 fits inside the fixed frame (`FeatureDetailScreen.fitFrame`); the main window's Settings viewport trims its band
-to the last whole row (`AuroraScreen.contentViewport`), and the scissor, hit tests, scroll
+to the last whole row or entry heading (`AuroraScreen.contentViewport`), and the scissor, hit tests, scroll
 extent and scrollbar all read that one band. Partial rows still appear while scrolling.
 
 ### 13.1 Top-edge fade

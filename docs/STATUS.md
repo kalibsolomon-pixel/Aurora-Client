@@ -13,6 +13,8 @@ Ephemera 1.0.0 compatibility & optimization pass adds categorized Ephemera rende
 
 The Crosshair page is shorter since 2026-12-06 (`ui/crosshair-detail-compact`): two open sections, Crosshair and Indicators, each indicator's rows shown only while its switch is on, and short related settings paired in one row with `PairSetting` (Thickness | Gap, Color | Vanilla Blending, Attack Indicator | its size, Reach Indicator | its color, Indicator Thickness | Gap). Each half keeps its own reset, tooltip, keyboard focus, narration and search reveal; a window too narrow for whole-word labels stacks the halves.
 
+Aurora's Settings tab has five sub-tabs since 2026-12-06: General (Aurora Keys, Search, Per-Sound Volume, Server List, Streamer Mode), Appearance, World & HUD, Performance and Tools (Screenshots, Resource Packs, Support). Audio & Keys and Privacy are gone. Gradient Dithering, Smooth Fog and Custom Title now use Enabled rows like every other entry, and a page at rest may end on the next entry's heading. Checked in a disposable 26.3 dev client at 1280x720 and 854x480 (GUI scale 2), factory theme.
+
 Pulsar measures only reach, aim (placement, accuracy and misses) and jump resets since 2026-12-06 (`feat/pulsar-simplify`). Combos, dominance, weapon timing, critical hits, sprint resets, shield punish, health pacing, audio feedback and chat summaries were removed from capture, analytics, settings, the dashboard and the offline report; the crit-animation packet hook went with them. Server match detection, manual sessions, history, reports, recovery and diagnostics are unchanged, and older recordings and settings files still load. The accuracy pass below is historical.
 
 Pulsar accuracy pass fixes inclusive exchange/round end-boundary combo splitting (`Combos`), prevents live same-tick trade combo inflation (`CombatEngine`), pairs knockback `VELOCITY` packets across `[tick - 1, tick + 1]` without double-claiming and with strongest-impulse tie-breaking (`FightAnalytics`), aligns combo sprint-reset attribution with post-fight `Combos` streaks, and exposes fact-backed **Combo Rating** and **Jump-Reset / Knockback Control Rating** (`CombatBreakdown.ComboProfile` & `KnockbackControl`) across the in-game dashboard (`FlowPage`, `DefensePage`) and offline HTML reports (`ReportExporter`).
@@ -78,12 +80,12 @@ Local Weather (vanilla-equivalent, off by default), Custom Skies (sky presets/co
 toggles, star brightness, void dark-disc hiding), first-person Fire Overlay height/opacity/hide,
 and Hurt Camera toggle/strength across 26.1.2, 26.2, and 26.3.
 
-Per-Sound Volume (Settings → Audio & Keys, cosmetic, 0–100% attenuation only) lets players lower or mute
+Per-Sound Volume (Settings → General, cosmetic, 0–100% attenuation only) lets players lower or mute
 individual Minecraft sounds through a searchable mixer with customized, recently played, and
 common-sound lists across 26.1.2, 26.2, and 26.3, strictly clamped to 0–100% so sounds can never
 be amplified above vanilla.
 
-Streamer Mode (Settings → Privacy, off by default, local display-only privacy masking under Display
+Streamer Mode (Settings → General, off by default, local display-only privacy masking under Display
 Settings) masks your username (with a custom alias across title screen, tab list, chat, and
 nametag), replaces your own skin with the default Steve skin, masks server addresses on Direct
 Connection, Edit Server, ConnectScreen, raw-IP server list entries and chat, hides coordinates on

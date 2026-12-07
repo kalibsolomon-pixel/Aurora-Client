@@ -1,6 +1,6 @@
 # Aurora Client: settings and features tree
 
-A map of everything a player can see, turn on or change in Aurora, as of 2026-11-12, including the Settings sub-tabs (reorganized 2026-11-23). Written to be edited and handed back.
+A map of everything a player can see, turn on or change in Aurora, as of 2026-11-12, including the Settings sub-tabs (reorganized 2026-12-06). Written to be edited and handed back.
 
 ## How to edit this file
 
@@ -34,7 +34,7 @@ These run without a setting of their own, or are part of how Aurora works rather
 - **Map refresh on block change**: keeps the minimap and world map current when blocks change. `{always:mapBlockRefresh}`
 - **Aurora Launcher activity report**: only when started by Aurora Launcher; tells the launcher which world or server you are in so it can show Discord status. The mod itself has no Discord code. `{always:launcherBridge}`
 - **Playtime tracking**: counts time in worlds for the Info HUD's Playtime row, whether or not the row is shown. `{always:playtime}`
-- **Diagnostics report**: produced on demand from Settings → General → Support → Copy Diagnostics. Nothing is sent anywhere. `{always:diagnostics}`
+- **Diagnostics report**: produced on demand from Settings → Tools → Support → Copy Diagnostics. Nothing is sent anywhere. `{always:diagnostics}`
 
 ---
 
@@ -86,7 +86,7 @@ Other things drawn on the HUD that are not movable modules:
 ### 4.1 Screen layout
 
 - **Features** tab (named Mods until 2026-11-14): the feature cards. `{ui:tabMods}`
-- **Settings** tab: global settings on four pages, chosen from sub-tabs across the top (see 4.3). `{ui:tabSettings}`
+- **Settings** tab: global settings on five pages, chosen from sub-tabs across the top (see 4.3). `{ui:tabSettings}`
 - **Profiles** button: opens the profile manager (an action, not a tab). `{ui:profiles}`
 - **Search features and settings…** field (Features tab): finds features by name, by the settings inside them and by description, and Settings-tab entries too, best match first, within the Search Typo Tolerance. A result found through a setting names it on a second line; clicking that line (or right-clicking the card) opens the feature scrolled to the setting, outlined for a moment. A Settings entry opens on its page. Typing on the Settings tab starts a search. Escape clears the query first, then closes the menu. `{ui:search}`
 - **List / Grid** layout buttons (Features tab) · default Grid. `{moduleGridView}`
@@ -463,28 +463,46 @@ Install resource packs from Modrinth.
 #### Display Settings: split `{card:miscellaneous}`
 No longer a card or a feature. Until 2026-11-23 it was one catalog feature holding Frame Pacing (since removed — handled by Ephemera), Decoupled Input, Tab List, Nametags, Per-Sound Volume, Streamer Mode and Server List; each remaining feature (`{card:decoupled_input}` … `{card:server_list}`) now has its own fair-play class, health note and reset, shown as an entry on a Settings sub-tab (4.3). Each keeps its own Enabled toggle in its rows.
 
-### 4.3 Settings tab: six sub-tabs across the top
+### 4.3 Settings tab: five sub-tabs across the top
 
-The tab shows one page at a time, chosen from the sub-tabs in the row above the content (where the Modules tab has its layout buttons and search). Each page keeps its own scroll position. On a page, each entry is a header followed by its rows; only Theme and Custom Title have a switch in the header. When a feature's mixin is not working this session, its warning replaces the entry's one-line summary.
+The tab shows one page at a time, chosen from the sub-tabs in the row above the content (where the Modules tab has its layout buttons and search). Each page keeps its own scroll position. On a page, each entry is a header followed by its rows. Every on/off switch is an **Enabled** row under the header, never a switch in the header (one control language per page; reorganized 2026-12-06). When a feature's mixin is not working this session, its warning replaces the entry's one-line summary. At rest a page ends on a whole row or an entry heading, never through a row.
 
 Simple config-backed setting rows here and on module detail pages show a small reset icon after their label only when the value differs from its factory default. Hover or keyboard narration names the setting and its displayed default. Click, Enter or Space restores that one value immediately and saves; it needs no confirmation. Value/control columns stay fixed and long modified labels ellipsize. Whole-feature Reset still requires a second press. Actions, previews, lists, per-item editors and the Keystrokes HUD layout Scale row have no individual reset. Keybind labels also show their descriptions on hover.
 
 ```
  Settings
- ┌────────────┬─────────────┬─────────────┬──────────────┬─────────┬───────┐
- │ Appearance │ World & HUD │ Performance │ Audio & Keys │ Privacy │ Tools │
- └────────────┴─────────────┴─────────────┴──────────────┴─────────┴───────┘
+ ┌─────────┬────────────┬─────────────┬─────────────┬───────┐
+ │ General │ Appearance │ World & HUD │ Performance │ Tools │
+ └─────────┴────────────┴─────────────┴─────────────┴───────┘
 ```
+
+#### Sub-tab: General `{subtab:general}`
+
+Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Server List until 2026-12-06).
+
+- *Aurora Keys*
+  - **HUD Editor Key**: key · Right Shift. Also in vanilla Controls. `{hudEditorKey}`
+  - >> Optional later: a read-only list of every Aurora keybind with links to its feature (section 5). `{new}`
+- *Search*
+  - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
+  - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · typos a search word may have; words of 3 letters or fewer always match exactly, 4–6 letters allow at most 1. Applies to every search field. Global. `{searchTypoTolerance}`
+- *Per-Sound Volume* `{card:sound_volumes}`
+  - **Enabled**: toggle · on; **Open Sound Volume Mixer…**: button; **Reset All Sound Overrides**: button. `{soundVolumesEnabled}`
+- *Server List* `{card:server_list}`
+  - **Enabled**: toggle · on · reorder the Multiplayer list by dragging. `{serverListDragReorder}`
+- *Streamer Mode* `{card:streamer_mode}`
+  - **Enabled**: toggle · off; **Hide Own Name**, **Own Alias**, **Hide Own Skin**, **Hide Server Address**, **Hide Coordinates**, **Hide Opponent Names**, **Opponent Nametag**, **Number Opponents**, **Custom Opponent Color**, **Opponent Tag Color**. `{streamerModeEnabled}`
 
 #### Sub-tab: Appearance `{subtab:appearance}`
 
-- *Theme* · header toggle on (off = fixed factory palette instead of your colors) `{card:theme}`
+- *Theme* `{card:theme}`
+  - **Enabled**: toggle · on (off = fixed factory palette instead of your colors). `{themeEnabled}`
   - **Accent Color**: swatch grid + picker · indigo (#5C6BC0), the logo's family. `{theme.accent}`
   - **Background Color**: swatch grid + picker · graphite (#16171D). `{theme.background}`
-  - *Surfaces* (the three sliders grouped under one caption)
+  - *Surfaces* (the sliders grouped under one caption)
     - **Background Opacity**: slider 0–100% · 42% (new installs; was 33%) · the tint's density only. `{theme.backgroundOpacity}`
     - **Blur Radius**: slider Off–32 px (GUI pixels) · 12 px (new installs; was 9) · how blurred the backdrop behind glass is. `{theme.blurRadius}`
-- *Text & Fonts* · no toggle `{card:text_fonts}` · font, weight, modifiers and case apply wherever the Text Renderer does
+- *Text & Fonts* · no switch `{card:text_fonts}` · font, weight, modifiers and case apply wherever the Text Renderer does
   - **Text Renderer**: dropdown Off / Aurora UI Only / All Text · All Text · Aurora UI Only styles text on Aurora's own windows (Pulsar's dashboard included), never the in-game HUD or vanilla screens; All Text adds the HUD and every vanilla string. `{textRendererMode}`
   - **Font**: dropdown Inter / JetBrains Mono / Roboto / Poppins / Oswald / Nunito / Quicksand / Fira Sans / SansSerif · Fira Sans. Inter Italic is now Inter with Italic on (migrated). `{activeFont}`
   - **Weight**: dropdown Regular / Medium / SemiBold / Bold · Medium · real font files; Quicksand has one weight. `{textWeight}`
@@ -492,17 +510,19 @@ Simple config-backed setting rows here and on module detail pages show a small r
   - **Case**: segmented Aa / AA / aa · Aa. `{textCase}`
   - **HUD Text Shadow**: segmented Off / Normal / Full · Normal (Off before 2026-11-14) · in-world HUD only (Normal = Minecraft's drop shadow, Full = outline); menus never shadow text. `{textHudShadow}`
   - **Preview**: one sample line in the current options, with the HUD shadow.
-
+- *Custom Title* `{card:custom_title}`
+  - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
 - *Motion*
   - **Reduced Motion**: toggle · off · skips overlay fades and makes keyboard focus scrolling instant. `{reducedMotion}`
-- *Custom Title* · header toggle on · Aurora's title screen and themed vanilla menus; applies the next time you return to the main menu. `{card:custom_title}`
 
 #### Sub-tab: World & HUD `{subtab:world}`
 
 Builds advertising Ephemera world shader ownership show one *World Visuals* entry that opens Ephemera's Visuals tab instead of the two entries below.
 
-- *Gradient Dithering* · header toggle on `{card:gradient_dither}`
-- *Smooth Fog* · header toggle off `{card:smooth_fog}`
+- *Gradient Dithering* `{card:gradient_dither}`
+  - **Enabled**: toggle · on. `{gradientDither}`
+- *Smooth Fog* `{card:smooth_fog}`
+  - **Enabled**: toggle · off. `{smoothFog}`
 - *Tab List* `{card:tab_list}`
   - **Hide Server Header** / **Hide Server Footer** / **Hide Player Heads** / **Highlight Own Row**: toggles · off. `{tabListHideHeader}` `{tabListHideFooter}` `{tabListHideHeads}` `{tabListHighlightSelf}`
   - **Custom Background**: toggle · off; **Background Opacity**: slider · 50%. `{tabListCustomBackground}` `{tabListBgOpacity}`
@@ -524,30 +544,12 @@ Machine settings below (ADR 0009): kept out of profiles and out of the defaults 
 - *Maps*
   - **Cap Minimap Redraws**: toggle · on. `{perfMinimapRefreshCap}`
 
-#### Sub-tab: Audio & Keys `{subtab:audio_keys}`
-
-- *Per-Sound Volume* `{card:sound_volumes}`
-  - **Per-Sound Volume**: toggle · on; **Open Sound Volume Mixer…**: button; **Reset All Sound Overrides**: button. `{soundVolumesEnabled}`
-- *Aurora Keys*
-  - **HUD Editor Key**: key · Right Shift. Also in vanilla Controls. `{hudEditorKey}`
-  - >> Optional later: a read-only list of every Aurora keybind with links to its feature (section 5). `{new}`
-
-#### Sub-tab: Privacy `{subtab:privacy}`
-
-- *Streamer Mode* `{card:streamer_mode}`
-  - **Enabled**: toggle · off; **Hide Own Name**, **Own Alias**, **Hide Own Skin**, **Hide Server Address**, **Hide Coordinates**, **Hide Opponent Names**, **Opponent Nametag**, **Number Opponents**, **Custom Opponent Color**, **Opponent Tag Color**. `{streamerModeEnabled}`
-
 #### Sub-tab: Tools `{subtab:tools}`
 
 - *Screenshots*
   - **Open Screenshot Manager**: link · browse, search, rename, copy, crop and delete screenshots. `{action:openScreenshots}`
 - *Resource Packs*
   - **Resource Pack Folders**: toggle · on; **Open Pack Manager…**: button. `{resourcepackFoldersEnabled}`
-- *Server List* `{card:server_list}`
-  - **Enabled**: toggle · on · reorder the Multiplayer list by dragging. `{serverListDragReorder}`
-- *Search*
-  - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
-  - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · typos a search word may have; words of 3 letters or fewer always match exactly, 4–6 letters allow at most 1. Applies to every search field. Global. `{searchTypoTolerance}`
 - *Support*
   - **Copy Diagnostics**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`
   - >> Optional later: an "About" line (version, Minecraft line). `{new}`
@@ -586,7 +588,7 @@ All are also listed in vanilla Options → Controls under Aurora. Defaults are f
 | Free Look (hold) `{freeLookKey}` | X | Free Look |
 | Toggle Sprint `{toggleSprintKey}` | Left Ctrl | Sprint & Sneak |
 | Toggle Sneak `{toggleSneakKey}` | unbound | Sprint & Sneak |
-| HUD Editor `{hudEditorKey}` | Right Shift | Settings → Controls → Aurora Keys |
+| HUD Editor `{hudEditorKey}` | Right Shift | Settings → General → Aurora Keys |
 | Hitbox toggle `{hitboxToggleKey}` | B | Hitbox |
 | Totem reset `{totemResetKey}` | K | Totem Pop Counter |
 | Waypoint drop `{waypointDropKey}` | unbound | Waypoints |
@@ -619,7 +621,7 @@ Listed so you can decide whether any should get a control, or be removed.
 - **Key defaults disagree with their descriptions.** The Hitbox Toggle Key and Totem Reset Counter Key rows say "Defaults to unbound", but a fresh install binds them to B and K.
 - **"Reset to default" in vanilla Controls uses different keys** from a fresh install for Free Look (V vs X), Toggle Sprint (J vs Left Ctrl), Toggle Sneak (K vs unbound) and World Map (M vs Y).
 - ~~**The Alerts card text mentions low hunger**; there is no hunger alert.~~ *(Done: the card text no longer mentions hunger.)*
-- ~~**The HUD Editor key has no row in Aurora.**~~ *(Done: Settings → Controls → Aurora Keys.)*
+- ~~**The HUD Editor key has no row in Aurora.**~~ *(Done: Settings → General → Aurora Keys.)*
 - **Some features have one card toggle covering several hidden switches** (Pack Tweaks, Alerts, Hitbox, Ping, Health Indicators). Turning the card on switches every part on, including parts that ship off. *(Display Settings had this too; its combined switch is gone.)*
 - ~~**Display Settings is a "for now" grouping**: five unrelated sections plus Support.~~ *(Done: split across Display, Controls and General.)*
 - **Keystrokes Scale** is the only HUD size that has a slider; every other HUD is sized only by dragging in the HUD Editor.
