@@ -66,7 +66,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
     private int nameWidth() { return Math.max(48, listWidth() - 2 * ROW_INSET - SWATCH_W - BTN_COPY_W - BTN_COLOR_W - BTN_DEL_W - 4 * CONTROL_GAP); }
     private static final int COORDS_W     = 0;
     private static final int BTN_COPY_W   = 46;
-    private static final int BTN_COLOR_W  = 46;
+    private static final int BTN_COLOR_W  = 48;
     private static final int BTN_DEL_W    = 54;
     private static final int CONTROL_GAP  = 6;
     private static final int ROW_INSET    = 10;
@@ -165,7 +165,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
                 () -> { commitEditors(); currentDimensionOnly = !currentDimensionOnly; invalidateRows(); rebuildWidgets(); })
                 .icon(IconCatalog.glyph("public")));
         ButtonWidget groupChip = addRenderableWidget(ButtonWidget.semantic(left + 2 * (cell + 6), filterY, cell, searchH,
-                Component.literal(font.plainSubstrByWidth(group.isEmpty() ? "All groups" : group, cell - 8)),
+                Component.literal(group.isEmpty() ? "All groups" : group),
                 "Cycles waypoint groups. Edit a waypoint to assign its group.", () -> {
                     commitEditors();
                     java.util.TreeSet<String> groups = new java.util.TreeSet<>(); groups.add("");

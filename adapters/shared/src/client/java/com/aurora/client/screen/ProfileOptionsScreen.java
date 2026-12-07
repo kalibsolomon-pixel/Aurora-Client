@@ -43,7 +43,10 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
 
     private static final int ROW_H = UiDensity.HEADER_BUTTON_H;
     private static final int LABEL_W = 68;
-    private static final int ICON_WELL = 48;
+    private static final int ICON_WELL_FULL = 48;
+    private static final int ICON_WELL_COMPACT = 36;
+    private int iconWell = ICON_WELL_FULL;
+    private int doneX;
 
     private final Screen parent;
     private String name;
@@ -85,15 +88,27 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         panelX = frame.x(); panelY = frame.y(); panelW = frame.width(); panelH = frame.height();
         colW = Math.min(panelW - 2 * UiDensity.TITLE_X, 340);
         colX = panelX + (panelW - colW) / 2;
-        iconRowY = panelY + UiDensity.HEADER + 10;
-        nameRowY = iconRowY + ICON_WELL + 12;
-        hotkeyRowY = nameRowY + ROW_H + 10;
-        serversRowY = hotkeyRowY + ROW_H + 10;
-        int actionsY = serversRowY + ROW_H + 22;
+        boolean compact = panelH < 260;
+        iconWell = compact ? ICON_WELL_COMPACT : ICON_WELL_FULL;
+        int topGap = compact ? 6 : 10;
+        int iconGap = compact ? 8 : 12;
+        int rowGap = compact ? 8 : 10;
+        int actionsGap = compact ? 18 : 22;
+        iconRowY = panelY + UiDensity.HEADER + topGap;
+        nameRowY = iconRowY + iconWell + iconGap;
+        hotkeyRowY = nameRowY + ROW_H + rowGap;
+        serversRowY = hotkeyRowY + ROW_H + rowGap;
+        int actionsY = serversRowY + ROW_H + actionsGap;
         int fieldX = colX + LABEL_W, fieldW = colW - LABEL_W;
 
-        this.addRenderableWidget(ButtonWidget.semantic(colX + ICON_WELL + 14, iconRowY + 4,
-                colW - ICON_WELL - 14, ROW_H, Component.literal("Change icon"),
+        int bh = UiDensity.HEADER_BUTTON_H, bw = UiDensity.HEADER_BUTTON_W;
+        doneX = panelX + panelW - UiDensity.FRAME_EDGE - bw;
+        this.addRenderableWidget(ButtonWidget.semantic(doneX, panelY + UiDensity.headerTop(bh), bw, bh,
+                Component.literal("Done"), "Saves the name and returns.", this::done)
+                .glassStyle(Button.GlassStyle.STAINED).primary(true));
+
+        this.addRenderableWidget(ButtonWidget.semantic(colX + iconWell + 14, iconRowY + Math.max(0, (iconWell - ROW_H) / 2 - 4),
+                colW - iconWell - 14, ROW_H, Component.literal("Change icon"),
                 "Opens the icon browser.", this::openIconPicker).glassBackground(true));
 
         nameField = new EditBox(this.font, fieldX, nameRowY, fieldW, ROW_H, Component.literal("Name"));
@@ -119,7 +134,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         boolean hasLiveServer = currentServer != null && currentServer.ip != null && !currentServer.ip.isBlank();
         liveServerIp = hasLiveServer ? currentServer.ip : null;
         int currentBtnW = hasLiveServer
-                ? Math.min(Math.max(88, this.font.width("Bind current server") + 16), fieldW / 2)
+                ? Math.min(Math.max(94, this.font.width("Bind current server") + 22), Math.max(94, fieldW / 2))
                 : 0;
         int serversFieldW = hasLiveServer ? fieldW - currentBtnW - 6 : fieldW;
         String existingServers = com.aurora.client.config.profile.ServerPatternMatcher.formatPatterns(
@@ -161,10 +176,6 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
             deleteBtnArmed = deleteConfirm.isArmed();
         }
 
-        int bh = UiDensity.HEADER_BUTTON_H, bw = UiDensity.HEADER_BUTTON_W;
-        this.addRenderableWidget(ButtonWidget.semantic(panelX + panelW - UiDensity.FRAME_EDGE - bw, panelY + panelH - UiDensity.FRAME_EDGE - bh, bw, bh,
-                Component.literal("Done"), "Saves the name and returns.", this::done)
-                .glassStyle(Button.GlassStyle.STAINED).primary(true));
         if (firstInit) {
             firstInit = false;
             windowMotion.beginOpen(System.nanoTime());
@@ -399,19 +410,21 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
 
         int onBackground = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
-        String fittedTitle = AuroraFontRenderer.ellipsizeRole(this.font, name, Math.max(0, panelW - 2 * UiDensity.TITLE_X), AuroraFontRenderer.Role.TITLE);
+        int titleX = panelX + UiDensity.TITLE_X;
+        String fittedTitle = AuroraFontRenderer.ellipsizeRole(this.font, name, Math.max(0, doneX - titleX - 8), AuroraFontRenderer.Role.TITLE);
         ctx.text(this.font, AuroraFontRenderer.role(fittedTitle, AuroraFontRenderer.Role.TITLE),
-                panelX + UiDensity.TITLE_X, AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE), onBackground, false);
+                titleX, AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE), onBackground, false);
 
         // The icon in a well, its name under the Change icon button.
         float small = AuroraTheme.RADIUS_SMALL;
-        MaterialSurface.selection(ctx, colX, iconRowY, ICON_WELL, ICON_WELL, small, false, 0);
+        MaterialSurface.selection(ctx, colX, iconRowY, iconWell, iconWell, small, false, 0);
         String icon = ProfileManager.getInstance().icon(name);
         MaterialIconRenderer.drawIcon(ctx, this.font, ProfileManagerScreen.profileGlyph(icon),
-                colX + ICON_WELL / 2f, iconRowY + ICON_WELL / 2f, 28f, ThemeManager.color(ThemeToken.ACCENT));
+                colX + iconWell / 2f, iconRowY + iconWell / 2f, iconWell >= ICON_WELL_FULL ? 28f : 22f, ThemeManager.color(ThemeToken.ACCENT));
         String iconName = IconCatalog.glyph(icon).isEmpty() ? "Default" : icon.replace('_', ' ');
-        ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, iconName, colW - ICON_WELL - 14, 0),
-                colX + ICON_WELL + 14, iconRowY + 4 + ROW_H + 6, secondary, false);
+        int changeBtnY = iconRowY + Math.max(0, (iconWell - ROW_H) / 2 - 4);
+        ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, iconName, colW - iconWell - 14, 0),
+                colX + iconWell + 14, changeBtnY + ROW_H + 4, secondary, false);
 
         ctx.text(this.font, "Name", colX, AuroraFontRenderer.textY(this.font, nameRowY, ROW_H), secondary, false);
         ctx.text(this.font, "Hotkey", colX, AuroraFontRenderer.textY(this.font, hotkeyRowY, ROW_H), secondary, false);

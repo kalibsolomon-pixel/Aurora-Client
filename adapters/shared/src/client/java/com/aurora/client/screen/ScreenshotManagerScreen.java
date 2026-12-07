@@ -72,6 +72,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     // Frame geometry
     private int panelX, panelY, panelW, panelH;
     private int bodyX, bodyY, bodyW, bodyH;
+    private int headerRightLimit, detailTitleX;
 
     // Widgets
     private EditBox searchField;
@@ -124,7 +125,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
     private void buildGridWidgets(int headerBtnY, int bh, int doneX, int doneW) {
         int folderW = Math.max(76, this.font.width("Open folder") + 22);
-        this.addRenderableWidget(ButtonWidget.semantic(doneX - folderW - 6, headerBtnY, folderW, bh,
+        int folderX = doneX - folderW - 6;
+        headerRightLimit = folderX - 8;
+        this.addRenderableWidget(ButtonWidget.semantic(folderX, headerBtnY, folderW, bh,
                 Component.literal("Open folder"),
                 "Opens Minecraft's screenshots folder in your file manager.",
                 this::openScreenshotsFolder).glassBackground(true));
@@ -154,7 +157,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void buildDetailWidgets(int headerBtnY, int bh, int doneX, int doneW) {
-        int backW = Math.max(60, this.font.width("Back") + 22);
+        int backW = Math.max(54, this.font.width("Back") + 22);
+        detailTitleX = panelX + UiDensity.TITLE_X + backW + 8;
+        headerRightLimit = doneX - 8;
         this.addRenderableWidget(ButtonWidget.semantic(panelX + UiDensity.TITLE_X, headerBtnY, backW, bh,
                 Component.literal("Back"), "Returns to the screenshots grid.", this::leaveDetail)
                 .glassBackground(true));
@@ -177,38 +182,70 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int actionY = panelY + panelH - UiDensity.FRAME_EDGE - bh;
         int gap = 6;
         int count = cropMode ? 5 : 4;
-        int btnW = (bodyW - gap * (count - 1)) / count;
+        String cropLabel = cropMode ? "Cancel crop" : "Crop";
+        String saveLabel = savingCrop ? "Saving..." : "Save crop";
+        String delLabel = deleteConfirm.isArmed() ? "Confirm delete" : "Delete";
+        // Size bottom action buttons from their natural label widths (+ 22 px padding so Button
+        // never ellipsizes), distributing leftover slack evenly across the row.
+        int[] nat = cropMode
+                ? new int[]{
+                        Math.max(44, this.font.width("Copy") + 22),
+                        Math.max(64, this.font.width(cropLabel) + 22),
+                        Math.max(60, this.font.width(saveLabel) + 22),
+                        Math.max(44, this.font.width("Open") + 22),
+                        Math.max(68, this.font.width("Confirm delete") + 22)
+                }
+                : new int[]{
+                        Math.max(48, this.font.width("Copy") + 22),
+                        Math.max(48, this.font.width(cropLabel) + 22),
+                        Math.max(48, this.font.width("Open") + 22),
+                        Math.max(68, this.font.width("Confirm delete") + 22)
+                };
+        int avail = Math.max(count * 36, bodyW - gap * (count - 1));
+        int natSum = 0;
+        for (int n : nat) natSum += n;
+        int[] widths = new int[count];
+        int used = 0;
+        for (int i = 0; i < count; i++) {
+            widths[i] = i == count - 1
+                    ? Math.max(36, avail - used)
+                    : (natSum <= avail
+                            ? nat[i] + (avail - natSum) / count
+                            : Math.max(36, (int) Math.floor(nat[i] * (avail / (double) natSum))));
+            used += widths[i];
+        }
         int bx = bodyX;
+        int slot = 0;
 
-        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, btnW, bh,
+        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
                 Component.literal("Copy"), "Copies this screenshot image to your system clipboard.", this::copySelected)
                 .glassBackground(true));
-        bx += btnW + gap;
+        bx += widths[slot++] + gap;
 
-        cropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, btnW, bh,
-                Component.literal(cropMode ? "Cancel crop" : "Crop"),
+        cropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
+                Component.literal(cropLabel),
                 "Drag on the preview image to select a region and save a cropped copy.",
                 this::toggleCropMode).glassBackground(true));
-        bx += btnW + gap;
+        bx += widths[slot++] + gap;
 
         saveCropBtn = null;
         if (cropMode) {
-            saveCropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, btnW, bh,
-                    Component.literal(savingCrop ? "Saving..." : "Save crop"),
+            saveCropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
+                    Component.literal(saveLabel),
                     "Saves the selected region as a new PNG file alongside the original.",
                     this::saveCrop).glassStyle(Button.GlassStyle.STAINED).primary(true));
             saveCropBtn.active = !savingCrop;
-            bx += btnW + gap;
+            bx += widths[slot++] + gap;
         }
 
-        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, btnW, bh,
+        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
                 Component.literal("Open"), "Opens this screenshot in your system image viewer.",
                 () -> { if (selected != null) NativeUi.openPath(selected.path()); })
                 .glassBackground(true));
-        bx += btnW + gap;
+        bx += widths[slot++] + gap;
 
-        deleteBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, bodyX + bodyW - bx, bh,
-                Component.literal(deleteConfirm.isArmed() ? "Confirm delete" : "Delete"),
+        deleteBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, Math.max(36, bodyX + bodyW - bx), bh,
+                Component.literal(delLabel),
                 "Deletes this screenshot permanently. Press again to confirm.",
                 this::deleteSelected).destructive(true));
         deleteBtnArmed = deleteConfirm.isArmed();
@@ -557,17 +594,19 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int muted = ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED);
 
         if (selected == null) {
-            String title = "Screenshots (" + allEntries.size() + ")";
+            int titleX = panelX + UiDensity.TITLE_X;
+            String title = AuroraFontRenderer.ellipsizeRole(this.font, "Screenshots (" + allEntries.size() + ")",
+                    Math.max(40, headerRightLimit - titleX), AuroraFontRenderer.Role.TITLE);
             ctx.text(this.font, AuroraFontRenderer.role(title, AuroraFontRenderer.Role.TITLE),
-                    panelX + UiDensity.TITLE_X,
+                    titleX,
                     AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
                     onBg, false);
             renderGrid(ctx, mouseX, mouseY, onBg, muted);
         } else {
             String title = AuroraFontRenderer.ellipsizeRole(this.font, selected.displayName(),
-                    Math.max(40, panelW - 220), AuroraFontRenderer.Role.TITLE);
+                    Math.max(40, headerRightLimit - detailTitleX), AuroraFontRenderer.Role.TITLE);
             ctx.text(this.font, AuroraFontRenderer.role(title, AuroraFontRenderer.Role.TITLE),
-                    panelX + UiDensity.TITLE_X + 76,
+                    detailTitleX,
                     AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
                     onBg, false);
             renderDetailPreview(ctx, secondary, muted);
