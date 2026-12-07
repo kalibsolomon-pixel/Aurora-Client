@@ -143,14 +143,18 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         return rowControls;
     }
 
+    /** Plural noun used in the no-results state ({@code No <things> match “<query>”}). */
+    protected String emptyStateThings() { return "items"; }
+
     @Override
     public int baseHeight() {
         recomputeFiltered();
         int h = SEARCH_H;
+        if (filtered.isEmpty()) return h + com.aurora.client.ui.component.ListStateView.COMPACT_HEIGHT;
         for (T row : filtered) {
             h += row.height() + ROW_GAP;
         }
-        if (!filtered.isEmpty()) h -= ROW_GAP; // no trailing gap
+        h -= ROW_GAP; // no trailing gap
         return h;
     }
 
@@ -183,6 +187,16 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         recomputeFiltered();
 
         if (!isHeaderPinned()) renderFixedHeader(ctx, x, y, width, mouseX, mouseY);
+
+        if (filtered.isEmpty()) {
+            var band = FeatureSetting.hostBand();
+            int stateY = Math.max(y + SEARCH_H, band.y);
+            int stateH = Math.max(com.aurora.client.ui.component.ListStateView.COMPACT_HEIGHT, band.yEnd() - stateY);
+            com.aurora.client.ui.component.ListStateView.render(ctx, Minecraft.getInstance().font,
+                    x, stateY, width, stateH,
+                    com.aurora.client.ui.component.ListStateView.noResults(emptyStateThings(), searchField.getValue()));
+            return;
+        }
 
         // 2. Filtered rows. The container's bottom is computed ONCE —
         // calling baseHeight() inside the loop would re-sum every row's
