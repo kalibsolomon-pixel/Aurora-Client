@@ -520,6 +520,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
      * screen).
      */
     private ButtonWidget doneBtn;
+    private ButtonWidget retryBtn;
 
     /**
      * Whether the sidebar's depressed glass panel engaged this frame. Set by
@@ -606,6 +607,17 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 "Close this screen and return.",
                 this::onClose).glassBackground(true);
         this.addRenderableWidget(doneBtn);
+
+        int retryW = Math.max(76, this.font.width("Retry") + 38);
+        retryBtn = ButtonWidget.semantic(0, 0, retryW, 20,
+                Component.literal("Retry"),
+                "Retry loading resource packs from Modrinth.",
+                () -> submitSearch(pendingQuery, activeCategory))
+                .glassStyle(Button.GlassStyle.STAINED).primary(true);
+        retryBtn.icon(com.aurora.client.screen.IconCatalog.glyph("refresh"));
+        retryBtn.visible = false;
+        retryBtn.active = false;
+        this.addRenderableWidget(retryBtn);
 
         // Custom-painted semantic controls (card/modal install buttons, the
         // modal Close) join the vanilla child/narratable lifecycle without
@@ -784,6 +796,22 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         if (doneBtn != null) doneBtn.active = !modalInteractive;
         if (searchField != null) searchField.active = !modalInteractive;
 
+        List<ModrinthProject> list = results;
+        int gridLeft = gridLeft();
+        int gridW = Math.max(1, this.width - gridLeft - com.aurora.client.ui.util.UiDensity.FRAME_EDGE);
+        int listBottom = this.height - LIST_BOTTOM_PAD;
+        int listH = Math.max(1, listBottom - LIST_TOP);
+        com.aurora.client.ui.component.ListStateView.Spec stateSpec = resolveListState(list);
+        boolean showRetry = stateSpec != null && stateSpec.kind() == com.aurora.client.ui.component.ListStateView.Kind.ERROR;
+        if (retryBtn != null) {
+            retryBtn.visible = showRetry;
+            retryBtn.active = showRetry && !modalInteractive;
+            if (showRetry) {
+                com.aurora.client.ui.component.ListStateView.layoutAction(
+                        this.font, gridLeft, LIST_TOP, gridW, listH, stateSpec, retryBtn);
+            }
+        }
+
         // ---- 1. Glass pass — every surface BEFORE the dim (§6 convention 6 ----
         // structural; this screen completed the mod-wide rollout 2026-09-10).
         // The sidebar panel (a DEPRESSED container with the SURFACE-token
@@ -830,9 +858,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         }
 
         // ---- Grid region ----
-        int gridLeft = gridLeft();
         int cols = columns();
-        int listBottom = this.height - LIST_BOTTOM_PAD;
 
         g.enableScissor(gridLeft - 4, LIST_TOP - 2,
                 gridLeft + cols * (cardW() + CARD_GAP) - CARD_GAP + 4, listBottom);
@@ -842,22 +868,9 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             g.pose().translate(0f, -gridOverscroll);
         }
 
-        List<ModrinthProject> list = results;
-        if (loading && list.isEmpty()) {
-            renderSpinner(g, this.width / 2, LIST_TOP + 24, spinnerAngle);
-            AuroraFontRenderer.drawCentered(g, this.font, Component.literal("Loading…"),
-                    this.width / 2, LIST_TOP + 44, AuroraTheme.TEXT_SECONDARY);
-        } else if (loadError != null && list.isEmpty()) {
-            AuroraFontRenderer.drawCentered(g, this.font,
-                    Component.literal("Couldn't reach Modrinth: " + loadError),
-                    this.width / 2, LIST_TOP + 20, AuroraTheme.SEMANTIC_ERROR);
-            AuroraFontRenderer.drawCentered(g, this.font, Component.literal("Check your connection and retry."),
-                    this.width / 2, LIST_TOP + 34, AuroraTheme.TEXT_SECONDARY);
-        } else if (list.isEmpty()) {
-            String msg = pendingQuery.isEmpty() ? "No packs in this category." :
-                    "No packs matched \"" + pendingQuery + "\".";
-            AuroraFontRenderer.drawCentered(g, this.font, Component.literal(msg),
-                    this.width / 2, LIST_TOP + 20, AuroraTheme.TEXT_SECONDARY);
+        if (stateSpec != null) {
+            com.aurora.client.ui.component.ListStateView.render(
+                    g, this.font, gridLeft, LIST_TOP, gridW, listH, stateSpec, showRetry ? retryBtn : null);
         }
 
         // Viewport culling: compute the first/last visible row from the
@@ -956,6 +969,26 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         paintCardButtonsPass(g);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(g);
         if (doneBtn != null) doneBtn.renderGlassPass(g);
+        if (retryBtn != null && retryBtn.visible) retryBtn.renderGlassPass(g);
+    }
+
+    private com.aurora.client.ui.component.ListStateView.Spec resolveListState(List<ModrinthProject> list) {
+        if (loading && list.isEmpty()) {
+            return com.aurora.client.ui.component.ListStateView.loading("packs");
+        }
+        if (loadError != null && list.isEmpty()) {
+            return com.aurora.client.ui.component.ListStateView.error(
+                    "Couldn't reach Modrinth", "Check your connection and try again");
+        }
+        if (list.isEmpty()) {
+            if (pendingQuery.isEmpty()) {
+                return com.aurora.client.ui.component.ListStateView.empty(
+                        com.aurora.client.screen.IconCatalog.glyph("inventory_2"),
+                        "No packs in this category", "Try another category or search Modrinth");
+            }
+            return com.aurora.client.ui.component.ListStateView.noResults("packs", pendingQuery);
+        }
+        return null;
     }
 
     /**

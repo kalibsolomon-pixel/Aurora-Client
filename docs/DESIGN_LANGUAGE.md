@@ -216,10 +216,10 @@ World-space text and non-bundled fallback glyphs retain the bitmap path.
 |---|---|
 | Screen title | Primary, `TITLE` role (§4.1), uniquely placed in the title band. |
 | Window identity | "AURORA", text only (owner ruling 2026-10-06), in the `TITLE` role at the top left of the main window. |
-| Feature description | Secondary, body size, at most two whole-word lines under a detail screen's title; the catalog's one-sentence summary. |
-| Attached subtitle/attribution | Muted (warning when it reports a broken mixin), body size, after the description. |
-| Settings group heading | Primary, `HEADING` role (§4.1). |
-| Settings group summary | Secondary, one line directly under the heading (`FeatureMetadata.pageSummary`), ellipsized to the column. It says what the group is for; row details stay in tooltips. |
+| Feature description | Secondary, body size, one ellipsized line under a detail screen's title with the full description shown on hover (2026-12-06). |
+| Attached subtitle/attribution | Muted (warning when it reports a broken mixin or crash quarantine), body size, after the description. |
+| Settings group heading | Primary, `HEADING` role (§4.1); hovering or keyboard-focusing the heading shows the group hint (`FeatureMetadata.pageSummary`) as a tooltip without adding an icon or underline (2026-12-06). |
+| Settings group summary | Inline only when reporting an active mixin/health warning; healthy group hints live on the heading tooltip so pages stay compact. |
 | Section header | Muted, generally uppercase, more space above than below. |
 | Setting label | Primary, left-aligned to the section content column. |
 | Value/subtitle line | Secondary, beneath the label only when it exposes otherwise hidden state. |
@@ -656,11 +656,14 @@ Preferred easing and performance principles:
 - Animations only transform poses (`GuiGraphicsExtractor.pose()`) and cached-layer alpha —
   never invalidate `UiLayerCache` or re-rasterize textures per frame because something is moving.
 - Interruption/reversal continues smoothly from current progress rather than restarting or snapping.
+- Tooltips use a 500 ms initial dwell (2026-12-06) and 200 ms fade, with immediate hand-off while a
+  tooltip is still visible or fading, and open on keyboard focus as well as pointer hover.
 - **Single Reduced Motion switch:** General → Interface → Reduced Motion (`reducedMotion`, off
-  by default) snaps all springs, window/overlay transitions, tab/page slides, list stagger/reflow,
-  height expansion, rubber-band overscroll, hover transitions, tooltip fades, and keyboard reveal
-  targets to their settled endpoints immediately. Pulsar also honours its own motion preference.
-  Sound and animation must not be the sole confirmation of an operation.
+  by default) keeps the tooltip dwell while removing fades, and snaps all springs, window/overlay
+  transitions, tab/page slides, list stagger/reflow, height expansion, rubber-band overscroll,
+  hover transitions, and keyboard reveal targets to their settled endpoints immediately. Pulsar
+  also honours its own motion preference. Sound and animation must not be the sole confirmation of
+  an operation.
 
 ## 10. Sound
 

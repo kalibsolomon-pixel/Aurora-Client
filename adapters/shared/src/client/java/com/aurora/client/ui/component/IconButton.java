@@ -60,6 +60,7 @@ public class IconButton extends AbstractButton {
     @Override
     protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         if (isHovered()) TooltipPresenter.offer(this, getMessage().getString(), getX(), getY(), getWidth(), getHeight());
+        else if (isFocused() && this.active) TooltipPresenter.offerFocused(this, getMessage().getString(), getX(), getY(), getWidth(), getHeight());
         float t = hover.update(this.active && isHovered() ? 1 : 0, System.nanoTime(), AuroraConfig.get().reducedMotion);
         float x = getX(), y = getY(), w = getWidth(), h = getHeight();
         float r = AuroraTheme.RADIUS_SMALL;

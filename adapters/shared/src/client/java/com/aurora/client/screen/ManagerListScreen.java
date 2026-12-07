@@ -267,7 +267,16 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
     /** Optional secondary line under the empty-state headline (which then takes the heading role). */
     protected Component emptyHint() { return null; }
 
-    private static final int EMPTY_ICON = 32; // was 24: the glyph anchors the headline under it
+    /**
+     * Full empty/no-results specification rendered by {@link com.aurora.client.ui.component.ListStateView}.
+     * Subclasses with search filters override this to return {@link com.aurora.client.ui.component.ListStateView#noResults}.
+     */
+    protected com.aurora.client.ui.component.ListStateView.Spec emptyStateSpec() {
+        String msg = emptyMessage().getString();
+        if (msg.isEmpty()) return null;
+        Component hint = emptyHint();
+        return com.aurora.client.ui.component.ListStateView.empty(emptyIcon(), msg, hint == null ? null : hint.getString());
+    }
 
     /** Rows painted above the list (the Profile screen's inline create row). */
     protected int leadingRowCount() { return 0; }
@@ -443,8 +452,6 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         return emptyActionBtn != null && rows.isEmpty() && emptyHint() != null;
     }
 
-    private static final int EMPTY_ACTION_GAP = 14;
-
     /** The screen's name in the header's leading slot (title role); null keeps the action button there. */
     protected String headerTitle() { return null; }
 
@@ -512,7 +519,16 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         if (toolbarActionBtn != null) toolbarActionBtn.setY(toolbarY());
         if (doneBtn != null) doneBtn.setY(toolbarY());
         boolean emptyAction = emptyActionShown(rows);
-        if (emptyActionBtn != null) { emptyActionBtn.visible = emptyAction; emptyActionBtn.active = emptyAction; }
+        com.aurora.client.ui.component.ListStateView.Spec emptySpec = rows.isEmpty() ? emptyStateSpec() : null;
+        if (emptyActionBtn != null) {
+            emptyActionBtn.visible = emptyAction;
+            emptyActionBtn.active = emptyAction;
+            if (emptyAction && emptySpec != null) {
+                com.aurora.client.ui.component.ListStateView.layoutAction(this.font,
+                        listX, listClipTop(), listWidth(), listClipBottom() - listClipTop(),
+                        emptySpec, emptyActionBtn);
+            }
+        }
         if (toolbarActionBtn != null && emptyActionBtn != null) {
             toolbarActionBtn.visible = !emptyAction;
             toolbarActionBtn.active = !emptyAction;
@@ -591,39 +607,10 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
             ctx.pose().pushMatrix();
             ctx.pose().translate(0f, -overscroll);
         }
-        if (rows.isEmpty()) {
-            // Empty state centered in the list well rather than pinned to its corner.
-            // Icon, headline and hint as one centred group (UI polish 2026-11-14); a screen
-            // without an icon or hint keeps the single secondary line.
-            String icon = emptyIcon();
-            Component hint = emptyHint();
-            int cx = listX + listWidth() / 2;
-            boolean action = emptyActionShown(rows);
-            int groupH = (icon == null ? 0 : EMPTY_ICON + 8) + this.font.lineHeight + (hint == null ? 0 : 4 + this.font.lineHeight)
-                    + (action ? EMPTY_ACTION_GAP + emptyActionBtn.getHeight() : 0);
-            int y = (listClipTop() + listClipBottom()) / 2 - groupH / 2;
-            if (action) {
-                emptyActionBtn.setX(cx - emptyActionBtn.getWidth() / 2);
-                emptyActionBtn.setY(y + groupH - emptyActionBtn.getHeight());
-            }
-            if (icon != null) {
-                com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, this.font, icon, cx, y + EMPTY_ICON / 2f, EMPTY_ICON,
-                        ThemeManager.color(ThemeToken.MATERIAL_TEXT_SECONDARY));
-                y += EMPTY_ICON + 8;
-            }
-            String empty = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(this.font,
-                    emptyMessage().getString(), listWidth() - 16, 0);
-            if (hint == null) {
-                com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(ctx, this.font, empty, cx, y,
-                        ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY));
-            } else {
-                Component headline = com.aurora.client.ui.util.AuroraFontRenderer.role(empty, com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
-                com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(ctx, this.font, headline, cx, y,
-                        MaterialSurface.color(ThemeToken.ON_BACKGROUND));
-                com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(ctx, this.font,
-                        com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(this.font, hint.getString(), listWidth() - 16, 0),
-                        cx, y + this.font.lineHeight + 4, ThemeManager.color(ThemeToken.MATERIAL_TEXT_SECONDARY));
-            }
+        if (rows.isEmpty() && emptySpec != null) {
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font,
+                    listX, listClipTop(), listWidth(), listClipBottom() - listClipTop(),
+                    emptySpec, emptyAction ? emptyActionBtn : null);
         }
 
         for (int l = 0; l < lead; l++) {
