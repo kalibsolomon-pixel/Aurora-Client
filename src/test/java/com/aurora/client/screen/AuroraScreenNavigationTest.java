@@ -414,7 +414,7 @@ class AuroraScreenNavigationTest {
         for (String site : new String[]{
                 "if (control != null && control.isFocused() && !sel) {",
                 "if (profilesControl != null && profilesControl.isFocused())",
-                "if (control != null && control.isFocused()) {\n                RenderUtil.drawRoundedOutlineAA(g, cx, cy, cw, ch, tileRadius",
+                "if (!backdropRender && control != null && control.isFocused()) {\n                RenderUtil.drawRoundedOutlineAA(g, cx, cy, cw, ch, tileRadius",
                 "if (nav.isFocused())"}) {
             assertTrue(src.contains(site), "focus site missing: " + site);
         }
@@ -428,7 +428,7 @@ class AuroraScreenNavigationTest {
         // otherwise) — hidden tiles are not focusable, actionable, narrated,
         // or hoverable.
         String modules = bodyOf(src, "private void renderModulesLive(");
-        int cull = modules.indexOf("if (bounds == null) continue;");
+        int cull = modules.indexOf("!backdropRender && cardBounds(i) != null");
         // C-5 added the layout pair's availability mark ABOVE the tile walk
         // (Modules-tab chrome) — the tile re-mark is the one that must follow
         // the viewport cull.

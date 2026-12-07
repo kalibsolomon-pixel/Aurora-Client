@@ -1618,14 +1618,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             // hidden half (render truth == hover truth, C-1). The target is
             // the POINTER only (C-2b): the enabled state below is the
             // persistent channel and never pins the animator.
-            boolean hover = !backdropRender && modulesLayout.contains(bounds, mouseX, mouseY, scrollY);
+            boolean hover = !backdropRender && modulesLayout.contains(bounds, mouseX, mouseY, layoutScroll());
             float hoverT = MaterialSurface.unified() ? pilotHover(m.id, hover) : tileHover(m.id).update(hover);
             SemanticActionControl control = tileControls.get(m.id);
             if (control == null && isSettingsResult(m)) control = tileControl(m);
-            if (control != null && !backdropRender) {
-                // The walk only reaches tiles that intersect the viewport,
-                // so this re-mark IS the ClipBand truth (C-2 partial
-                // visibility: any non-empty intersection is available).
+            if (control != null && !backdropRender && cardBounds(i) != null) {
+                // The walk culls on the animated rect, which may still be gliding
+                // in; availability follows the layout slot's viewport cull
+                // (cardBounds is null once the slot is scrolled out), so this
+                // re-mark IS the ClipBand truth (C-2 partial visibility: any
+                // non-empty intersection is available).
                 control.setBounds((int) cx, (int) cy, (int) cw, (int) ch);
                 control.setAvailable(true);
                 control.setScrollFocusTarget(true);

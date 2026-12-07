@@ -13,7 +13,9 @@ class DepthPassContractTest {
 
     @Test void moduleStateIsOpaqueElevationAndHoverNeverAddsAnOutline() throws Exception {
         String screen=read("screen/AuroraScreen.java"), material=read("ui/component/MaterialSurface.java");
-        assertTrue(screen.contains("MaterialSurface.module(g,cx,cy,cw,ch,tileRadius,on,hoverT)"));
+        // The settled face is drawn at its slot size and pose-scaled to the morphing rect.
+        assertTrue(screen.contains("MaterialSurface.module(g, cx, cy, bw, bh, tileRadius, on, hoverT)"));
+        assertTrue(screen.contains("WindowPose.pushRect(g, cx, cy, bw, bh, cx, cy, cw, ch)"));
         assertFalse(screen.contains("TILE_EDGE_REST"));
         assertTrue(screen.contains("Math.max(hoverT, control != null && control.isFocused() ? 1f : 0f)"),
                 "settings chevrons stay hover/focus-only");
