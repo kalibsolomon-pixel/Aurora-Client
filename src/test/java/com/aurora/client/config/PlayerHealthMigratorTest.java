@@ -50,10 +50,14 @@ class PlayerHealthMigratorTest {
 
     @Test void loadingAnOldConfigFileRunsTheMigration(@TempDir Path dir) throws Exception {
         ConfigDirectory.set(dir);
-        Files.writeString(dir.resolve("aurora.json"), "{\"playerHealthIndicators\": true}");
-        AuroraConfig.load();
-        assertTrue(AuroraConfig.get().playerHealthIndicators);
-        assertTrue(AuroraConfig.get().playerHealthShowPlayers);
-        assertFalse(new AuroraConfig().playerHealthShowPlayers, "a fresh install has it off");
+        try {
+            Files.writeString(dir.resolve("aurora.json"), "{\"playerHealthIndicators\": true}");
+            AuroraConfig.load();
+            assertTrue(AuroraConfig.get().playerHealthIndicators);
+            assertTrue(AuroraConfig.get().playerHealthShowPlayers);
+            assertFalse(new AuroraConfig().playerHealthShowPlayers, "a fresh install has it off");
+        } finally {
+            assertTrue(AuroraConfig.flushPending(5000));
+        }
     }
 }
