@@ -69,12 +69,16 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     public static boolean consumeVanillaBypass() { return VANILLA_BYPASS.getAndSet(false); }
 
     /** Vanilla's pack row height; folders are a step shorter. */
-    private static final int ROW_H = 36;
-    private static final int FOLDER_ROW_H = 28;
+    private static final int ROW_H = 40;
+    private static final int FOLDER_ROW_H = 30;
     private static final int ROW_GAP = 4;
-    private static final int ICON_SIZE = 28;
+    private static final int ICON_SIZE = 32;
     /** Vanilla's pack screen geometry: list width, the gap between the lists, the footer band. */
     private static final int LIST_W = 200;
+    /** Columns grow with the screen up to this width, spanning about {@link #LIST_SPAN} of it
+     * (owner, 2026-12-07: vanilla's fixed 200 px left most of a wide screen empty). */
+    private static final int LIST_MAX_W = 320;
+    private static final float LIST_SPAN = .62f;
     private static final int LIST_GAP = 30;
     private static final int FOOTER_H = 33;
     private static final int SEARCH_W = 200;
@@ -84,7 +88,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
     private static final Identifier INWORLD_MENU_LIST_BACKGROUND =
             Identifier.withDefaultNamespace("textures/gui/inworld_menu_list_background.png");
-    private static final int ACTION_BTN = 18;
+    private static final int ACTION_BTN = 20;
     private static final int SCROLLBAR_W = UiDensity.SCROLLBAR_W;
     private static final int SCROLLBAR_GAP = UiDensity.SCROLLBAR_GAP;
 
@@ -566,7 +570,9 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     protected void init() {
         semanticHost.beginRebuild();
         int centerX = this.width / 2;
-        int listW = Math.max(1, Math.min(LIST_W, (this.width - LIST_GAP - 2 * 8) / 2));
+        int room = Math.max(1, (this.width - LIST_GAP - 2 * 8) / 2);
+        int preferred = Math.round((this.width * LIST_SPAN - LIST_GAP) / 2);
+        int listW = Math.max(Math.min(LIST_W, room), Math.min(Math.min(LIST_MAX_W, room), preferred));
         leftW = listW;
         rightW = listW;
         leftX = centerX - LIST_GAP / 2 - listW;
@@ -574,7 +580,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
         // Header: the title, then the search field under it, both centred.
         titleY = 6;
-        searchW = Math.min(SEARCH_W, this.width - 16);
+        // The search spans both columns, so header, lists and footer share one width.
+        searchW = Math.min(Math.max(SEARCH_W, 2 * listW + LIST_GAP), this.width - 16);
         searchH = SEARCH_H;
         searchX = centerX - searchW / 2;
         searchY = titleY + this.font.lineHeight + 5;
@@ -609,7 +616,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     private void layoutFooter(int y) {
         List<FooterButton> buttons = new ArrayList<>(5);
-        if (AuroraConfig.get().resourcepackBrowserEnabled) {
+        {
             buttons.add(new FooterButton("Modrinth", "Modrinth", "Browse and install resource packs from Modrinth.",
                     () -> NativeUi.setScreen(this.minecraft, new ResourcePackBrowserScreen(this)), true));
         }
@@ -633,10 +640,16 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                 }
             }
         }
-        int x = (this.width - footerWidth(buttons, compact)) / 2;
+        // One width for every button, stretched to span the two columns when there is room
+        // (owner, 2026-12-07): equal buttons under equal columns read as one block.
+        int count = Math.max(1, buttons.size());
+        int gaps = BUTTON_GAP * (count - 1);
+        int each = Math.max(footerButtonWidth(buttons, compact),
+                (Math.min(room, leftW + LIST_GAP + rightW) - gaps) / count);
+        int x = (this.width - (each * count + gaps)) / 2;
         for (FooterButton b : buttons) {
             String label = compact ? b.shortLabel() : b.label();
-            int w = buttonWidth(label);
+            int w = each;
             ButtonWidget widget = ButtonWidget.semantic(x, y, w, UiDensity.HEADER_BUTTON_H,
                     Component.literal(label), b.tooltip(), b.action());
             if (b.label().equals("Done")) widget.primary(true);
@@ -650,10 +663,16 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         return Math.max(46, this.font.width(label) + 22);
     }
 
+    /** Every footer button takes the widest label's width. */
+    private int footerButtonWidth(List<FooterButton> buttons, boolean compact) {
+        int widest = 0;
+        for (FooterButton b : buttons) widest = Math.max(widest, buttonWidth(compact ? b.shortLabel() : b.label()));
+        return widest;
+    }
+
     private int footerWidth(List<FooterButton> buttons, boolean compact) {
-        int total = 0;
-        for (FooterButton b : buttons) total += buttonWidth(compact ? b.shortLabel() : b.label());
-        return total + BUTTON_GAP * Math.max(0, buttons.size() - 1);
+        return footerButtonWidth(buttons, compact) * buttons.size()
+                + BUTTON_GAP * Math.max(0, buttons.size() - 1);
     }
 
     /** The longest search hint that fits {@code maxW}; the field's text inset and icon take the rest. */
@@ -1288,7 +1307,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                                      PackSelectionModel.Entry entry, SelectedRowControls rowCtrls,
                                      boolean hover, int mouseX, int mouseY, int onBg, int secondary, int accent) {
         float r = AuroraTheme.RADIUS_SMALL;
-        MaterialSurface.selection(ctx, x, y, w, ROW_H, r, false, hover ? 0.8f : 0f);
+        // A selected pack is on, so it wears the enabled feature card's glazed face (owner, 2026-12-07).
+        MaterialSurface.module(ctx, x, y, w, ROW_H, r, true, hover ? 0.8f : 0f);
 
         int iconX = x + 6;
         int iconY = y + (ROW_H - ICON_SIZE) / 2;

@@ -263,7 +263,6 @@ public final class FeatureCatalog {
         module("scoreboard", "Scoreboard HUD", "Replaces the vanilla scoreboard sidebar with a HUD module you can move, resize and restyle. Off in a fresh install, so existing installs keep vanilla's sidebar.");
         module("vanilla_hud", "Vanilla HUD", "Move, scale or hide vanilla's boss bar, action bar, titles, subtitles, toasts and advancement pop-ups from the HUD editor.");
         module("world_map", "World Map", "A full-screen, pannable world map of your explored terrain.");
-        module("resourcepack_browser", "Resourcepack Browser", "Browse and install community resource packs directly from Modrinth. Search, preview, and one-click install straight into your resourcepacks folder.");
         module("chat", "Chat", "Compact duplicate messages, local timestamps, in-chat search, click-to-copy, player chat heads, chat peek keybind, and per-server chat history.");
         module("media_controls", "Media Controls", "Control desktop media playback with in-game keybinds and show a Now Playing HUD overlay (Windows).");
 
@@ -271,6 +270,10 @@ public final class FeatureCatalog {
 
         // ---- Settings tab, in display order ----
         setting("custom_title", "Custom Title");
+        // No card or page entry since 2026-12-07 (owner): the pack manager and its Modrinth
+        // browser are reached from Options -> Resource Packs and Settings -> Tools. The
+        // feature still owns the folder mixins, their health notes and crash attribution.
+        setting("resourcepack_browser", "Resource Pack Manager");
         setting("text_fonts", "Text & Fonts");
         setting("theme", "Theme");
         // Display Settings ("miscellaneous") was one feature holding these
@@ -330,7 +333,7 @@ public final class FeatureCatalog {
         classify("scoreboard", FairPlay.VANILLA_INFORMATION, "Replaces the vanilla scoreboard sidebar with a movable, resizable module that shows the same rows and scores as vanilla. Off in a fresh install.", "scoreboardEnabled");
         classify("vanilla_hud", FairPlay.VANILLA_INFORMATION, "Moves, scales or hides vanilla's boss bar, action bar, titles, subtitles, toasts and advancement pop-ups without adding new information. Off in a fresh install.", "vanillaHudEnabled");
         classify("world_map", FairPlay.VANILLA_INFORMATION, "A full-screen map of terrain you have already visited.");
-        classify("resourcepack_browser", FairPlay.COSMETIC, "Downloads resource packs from Modrinth.");
+        classify("resourcepack_browser", FairPlay.COSMETIC, "Organizes resource packs into folders and downloads them from Modrinth.");
         classify("chat", FairPlay.VANILLA_INFORMATION, "Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets.", "chatEnabled");
         classify("media_controls", FairPlay.COSMETIC, "Controls local desktop media playback and displays the currently playing track locally.");
         classify("decoupled_input", FairPlay.LOCAL_TIMING, "Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged.");
@@ -635,7 +638,7 @@ public final class FeatureCatalog {
         featureGates("scoreboard", "scoreboardEnabled");
         featureGates("vanilla_hud", "vanillaHudEnabled");
         featureGates("world_map", "worldMapEnabled");
-        featureGates("resourcepack_browser", "resourcepackBrowserEnabled", "resourcepackFoldersEnabled");
+        featureGates("resourcepack_browser", "resourcepackFoldersEnabled");
         featureGates("chat", "chatEnabled");
         featureGates("media_controls", "mediaControlsEnabled", "mediaNowPlayingHudEnabled");
         featureGates("pulsar", "pulsarEnabled");
