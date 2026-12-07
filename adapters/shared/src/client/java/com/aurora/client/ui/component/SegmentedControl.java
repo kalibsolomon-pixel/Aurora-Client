@@ -1,6 +1,7 @@
 package com.aurora.client.ui.component;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
@@ -9,6 +10,8 @@ import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.ui.interaction.SemanticControlGroup;
 import com.aurora.client.ui.interaction.SemanticSound;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.DampedSpring;
+import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.TimedTransition;
 import com.aurora.client.ui.util.CubicBezier;
@@ -77,6 +80,11 @@ public class SegmentedControl extends Widget {
     /** Canonical hover animators — pointer-only, one per segment, long-lived (C-5). */
     private final HoverAnim[] segmentHovers;
     private final TimedTransition[] pilotHovers;
+    /** Sliding selected-pill springs in pick-one mode (relative to track X so scrolling never lags). */
+    private final DampedSpring pillRelX = new DampedSpring(Motion.SPRING_SEGMENT, 0f);
+    private final DampedSpring pillW = new DampedSpring(Motion.SPRING_SEGMENT, 0f);
+    private boolean pillPrimed;
+    private float lastTrackW = -1f;
 
     /** C-5: one semantic control per segment — materialized only when a host asks. */
     private SemanticActionControl[] segmentControls;
@@ -124,7 +132,7 @@ public class SegmentedControl extends Widget {
         this.pilotHovers=new TimedTransition[options.length];
         for (int i = 0; i < options.length; i++) {
             this.segmentHovers[i] = HoverAnim.symmetric(HOVER_MS);
-            this.pilotHovers[i]=new TimedTransition(120,CubicBezier.EASE,0);
+            this.pilotHovers[i] = new TimedTransition(Motion.MICRO_MS, CubicBezier.EASE, 0);
         }
     }
 
@@ -230,9 +238,37 @@ public class SegmentedControl extends Widget {
             }
         }
 
-        // Pick-one segments share one inset well. Independent toggles remain separate raised chips.
-        if(MaterialSurface.unified() && toggledOn==null)
+        // Pick-one segments share one inset well with a spring-gliding selected pill.
+        // Independent toggles remain separate raised chips.
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        if(MaterialSurface.unified() && toggledOn==null) {
             MaterialSurface.inset(g,x,y,w,trackH,radius,disabled);
+            int selIdx = selectedIndex.getAsInt();
+            if (selIdx >= 0 && selIdx < options.length) {
+                float targetRelX = segStart(selIdx, x, w) - x + 1f;
+                float targetW = segWidth(selIdx, x, w) - 2f;
+                if (!pillPrimed || reduced || Math.abs(w - lastTrackW) > 0.5f) {
+                    pillPrimed = true;
+                    lastTrackW = w;
+                    pillRelX.snap(targetRelX);
+                    pillW.snap(targetW);
+                    pillRelX.update(targetRelX, now, true);
+                    pillW.update(targetW, now, true);
+                } else {
+                    pillRelX.update(targetRelX, now, false);
+                    pillW.update(targetW, now, false);
+                }
+                int selSx = segStart(selIdx, x, w);
+                int selSw = segWidth(selIdx, x, w);
+                float selHover = pilotHovers[selIdx].update(
+                        !disabled && inBounds(mouseX, mouseY, selSx, y, selSw, trackH) ? 1 : 0, now, reduced);
+                float px = x + Math.max(1f, Math.min(w - pillW.value() - 1f, pillRelX.value()));
+                float pw = Math.max(2f, pillW.value());
+                MaterialSurface.control(g,px,y+1,pw,trackH-2,
+                        Math.max(0,radius-1),true,disabled,false,selHover,0);
+            }
+        }
 
         for (int i = 0; i < options.length; i++) {
             int sx = segStart(i, x, w);
@@ -247,8 +283,8 @@ public class SegmentedControl extends Widget {
             // selection read.
             float hoverT = segmentHovers[i].update(
                     !disabled && inBounds(mouseX, mouseY, sx, y, sw, trackH));
-            if(MaterialSurface.unified()) hoverT=pilotHovers[i].update(
-                    !disabled && inBounds(mouseX,mouseY,sx,y,sw,trackH) ? 1 : 0,System.nanoTime());
+            if (MaterialSurface.unified()) hoverT = pilotHovers[i].update(
+                    !disabled && inBounds(mouseX, mouseY, sx, y, sw, trackH) ? 1 : 0, now, reduced);
 
             // Semantic sync (the EnumSetting discipline): bounds + pointer
             // mirror the painted segment each frame; the hairline reads the
@@ -262,9 +298,7 @@ public class SegmentedControl extends Widget {
 
             if(MaterialSurface.unified()) {
                 if(toggledOn!=null) MaterialSurface.control(g,sx,y,sw,trackH,radius,isSelected,disabled,false,hoverT,0);
-                else if(isSelected) MaterialSurface.control(g,sx+1,y+1,sw-2,trackH-2,
-                        Math.max(0,radius-1),true,disabled,false,hoverT,0);
-                else if(!disabled) MaterialSurface.peerHover(g,sx+1,y+1,sw-2,trackH-2,Math.max(0,radius-1),hoverT);
+                else if(!isSelected && !disabled) MaterialSurface.peerHover(g,sx+1,y+1,sw-2,trackH-2,Math.max(0,radius-1),hoverT);
             } else if (!glassOk && isSelected) {
                 RenderUtil.drawRoundedRectAA(g, sx, y, sw, trackH, radius,
                         MaterialSurface.color(ThemeToken.ACCENT));

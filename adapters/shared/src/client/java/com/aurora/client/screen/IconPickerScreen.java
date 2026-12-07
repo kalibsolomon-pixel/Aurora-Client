@@ -1,5 +1,6 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.setting.FeatureSetting;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -9,9 +10,11 @@ import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ScrollbarChrome;
 import com.aurora.client.ui.component.ThemedScreen;
+import com.aurora.client.ui.component.WindowPose;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.UiDensity;
+import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.SmoothScroll;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.util.AuroraTheme;
@@ -54,7 +57,9 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
     private int gridX, gridY, gridW, gridH, cols;
     private int footerY;
     private EditBox searchField;
-    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion();
+    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
+    private final WindowMotion windowMotion = new WindowMotion();
+    private boolean firstInit = true;
     private String lastQuery = "";
     private int titleCount = -1, titleWidth = -1;
     private String titleText = "";
@@ -94,10 +99,14 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         int applyX = panelX + panelW - UiDensity.FRAME_EDGE - btnW;
         this.addRenderableWidget(ButtonWidget.semantic(applyX - 6 - btnW, footerY, btnW, bh,
                 Component.literal("Cancel"), "Discards the choice and returns.",
-                () -> com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent)).glassBackground(true));
+                this::onClose).glassBackground(true));
         this.addRenderableWidget(ButtonWidget.semantic(applyX, footerY, btnW, bh,
                 Component.literal("Apply"), "Uses the selected icon and returns.", this::apply)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
+        if (firstInit) {
+            firstInit = false;
+            windowMotion.beginOpen(System.nanoTime());
+        }
         if (!selected.isEmpty()) scrollToSelected();
     }
 
@@ -123,12 +132,14 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
 
     private void apply() {
         onApply.accept(selected);
-        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () ->
+                com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent));
     }
 
     @Override
     public void onClose() {
-        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () ->
+                com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent));
     }
 
     @Override
@@ -143,7 +154,11 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         GlassSurface.beginGlassPass();
         GlassSurface.container(ctx, panelX, panelY, panelW, panelH, radius);
         GlassSurface.overlayDim(ctx, this.width, this.height);
-        MaterialSurface.parent(ctx, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius));
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        float winP = windowMotion.progress(System.nanoTime(), reduced);
+        boolean winPosed = WindowPose.push(ctx, panelX + panelW / 2f, panelY + panelH / 2f, winP);
+        try {
+        MaterialSurface.parent(ctx, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius), winP);
 
         String query = searchField.getValue();
         if (!query.equals(lastQuery)) {
@@ -152,6 +167,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         }
         List<IconCatalog.Icon> icons = results();
         double maxScroll = maxScroll(icons.size());
+        scroll.reducedMotion(reduced);
         scroll.advance(maxScroll);
 
         int onBackground = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
@@ -168,6 +184,11 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         String hovered = null;
         int hoverX = 0, hoverY = 0;
         ctx.enableScissor(gridX - 2, gridY, gridX + gridW + 2, gridY + gridH);
+        float overscroll = scroll.overscrollOffset();
+        if (overscroll != 0f) {
+            ctx.pose().pushMatrix();
+            ctx.pose().translate(0f, -overscroll);
+        }
         for (int row = Math.max(0, firstRow); row <= lastRow; row++) {
             int cy = gridY + (int) Math.round(row * STEP - offset);
             for (int col = 0; col < cols; col++) {
@@ -193,6 +214,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
                 }
             }
         }
+        if (overscroll != 0f) ctx.pose().popMatrix();
         ctx.disableScissor();
         if (icons.isEmpty()) {
             com.aurora.client.ui.component.ListStateView.render(ctx, this.font, gridX, gridY, gridW, gridH,
@@ -226,6 +248,9 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         FeatureSetting.hoverTooltip(hovered, hovered, hovered == null ? -1000 : hoverX, hoverY, CELL, CELL,
                 mouseX, mouseY);
         FeatureSetting.drawPendingTooltip(ctx, panelX, panelY, panelW, panelH);
+        } finally {
+            if (winPosed) ctx.pose().popMatrix();
+        }
     }
 
     /** The header title with the result count, rebuilt only when the count or width changes. */

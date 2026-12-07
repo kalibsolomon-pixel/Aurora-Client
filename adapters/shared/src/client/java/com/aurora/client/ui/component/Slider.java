@@ -1,7 +1,10 @@
 package com.aurora.client.ui.component;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
+import com.aurora.client.ui.util.DampedSpring;
+import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.TimedTransition;
 import com.aurora.client.ui.util.CubicBezier;
@@ -77,7 +80,9 @@ public class Slider extends Widget {
     /** Opt-in focus paint (the row owns the focus lifecycle); never set => zero new pixels. */
     private boolean focusedVisual = false;
     private HoverAnim hoverAnim = new HoverAnim(140L);
-    private final TimedTransition pilotHover=new TimedTransition(120,CubicBezier.EASE,0);
+    private final TimedTransition pilotHover = new TimedTransition(Motion.MICRO_MS, CubicBezier.EASE, 0);
+    private final DampedSpring valueSpring = new DampedSpring(Motion.SPRING_SLIDER, 0f);
+    private boolean springPrimed;
 
     public Slider(DoubleSupplier getter, DoubleConsumer setter, double min, double max, double step) {
         this.getter = getter;
@@ -161,12 +166,23 @@ public class Slider extends Widget {
         // Dragging keeps the hover channel alive outside the bounds — the
         // pointer owning an active manipulation must not lose feedback
         // because it crossed a geometry edge (pre-existing, deliberate).
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
         boolean hovered = !disabled && (dragging || inBounds(mouseX, mouseY, x - 4, ty - 6, w + 8, TRACK_H + 12));
-        float hT = MaterialSurface.unified() ? pilotHover.update(hovered ? 1 : 0,System.nanoTime())
+        float hT = MaterialSurface.unified() ? pilotHover.update(hovered ? 1 : 0, now, reduced)
                 : hoverAnim.update(hovered);
 
-        float t = (float) ((getter.getAsDouble() - min) / (max - min));
-        t = Math.max(0f, Math.min(1f, t));
+        float targetT = (float) ((getter.getAsDouble() - min) / (max - min));
+        targetT = Math.max(0f, Math.min(1f, targetT));
+        float t;
+        if (!springPrimed || dragging || reduced) {
+            springPrimed = true;
+            valueSpring.snap(targetT);
+            valueSpring.update(targetT, now, true);
+            t = targetT;
+        } else {
+            t = Math.max(0f, Math.min(1f, valueSpring.update(targetT, now, false)));
+        }
         float filledW = w * t;
         if (filledW > 0) {
             // A flat accent fill (owner decision 2026-11-14): the former AccentGradient showed only

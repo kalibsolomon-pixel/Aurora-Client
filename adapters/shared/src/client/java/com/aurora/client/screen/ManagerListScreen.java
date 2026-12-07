@@ -1,5 +1,6 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -10,11 +11,14 @@ import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.ScrollbarChrome;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.component.Toast;
+import com.aurora.client.ui.component.WindowPose;
 import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.ui.interaction.SemanticControlHost;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.ListMotion;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.UiLayerCache;
+import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.ScrollFade;
 import com.aurora.client.util.SmoothScroll;
 import com.aurora.client.util.AuroraTheme;
@@ -120,7 +124,12 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
      * List scrolling (R2 Part C): τ = 60 ms easing, wheel step 30, and the
      * draggable hover-responsive thumb both manager screens adopted together.
      */
-    protected final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion();
+    protected final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
+    private final WindowMotion windowMotion = new WindowMotion();
+    private final ListMotion listMotion = new ListMotion();
+    private final float[] reflowScratch = new float[2];
+    private final java.util.Set<Object> liveReflowKeys = new java.util.HashSet<>();
+    private boolean firstInit = true;
 
     protected EditBox nameField;
     private String editingRowId;
@@ -421,6 +430,14 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         // on FeatureDetailScreen do the same). A rebuildWidgets (resize)
         // cleared the lists; every registered control re-adds here.
         semanticHost.finishRebuild();
+        if (firstInit) {
+            firstInit = false;
+            long now = System.nanoTime();
+            windowMotion.beginOpen(now);
+            listMotion.beginStagger(now);
+        } else {
+            listMotion.clearReflow();
+        }
     }
 
     /**
@@ -492,6 +509,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         double maxScroll = rowsLayout.maxScroll();
         // Easing step before either pass, so the glass pass and the content
         // pass below both read the same this-frame position.
+        scroll.reducedMotion(AuroraConfig.get().reducedMotion);
         scroll.advance(maxScroll);
         // Row-widget cache hygiene runs before either pass so both see the
         // same button instances.
@@ -560,7 +578,13 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
 
         // ---- 2. Dim — end of the glass pass (token-driven; dark in both modes by design) ----
         GlassSurface.overlayDim(ctx, this.width, this.height);
-        MaterialSurface.parent(ctx, windowX(), windowTop(), windowWidth(), windowHeight(), frameRadius, MaterialSurface.frameInset(frameRadius));
+
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        float winP = windowMotion.progress(now, reduced);
+        boolean winPosed = WindowPose.push(ctx, windowX() + windowWidth() / 2f, windowTop() + windowHeight() / 2f, winP);
+        try {
+        MaterialSurface.parent(ctx, windowX(), windowTop(), windowWidth(), windowHeight(), frameRadius, MaterialSurface.frameInset(frameRadius), winP);
 
 
 
@@ -578,6 +602,11 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         }
 
         ctx.enableScissor(band.x - 4, band.y, band.xEnd() + 4, band.yEnd());
+        float overscroll = scroll.overscrollOffset();
+        if (overscroll != 0f) {
+            ctx.pose().pushMatrix();
+            ctx.pose().translate(0f, -overscroll);
+        }
         if (rows.isEmpty() && emptySpec != null) {
             com.aurora.client.ui.component.ListStateView.render(ctx, this.font,
                     listX, listClipTop(), listWidth(), listClipBottom() - listClipTop(),
@@ -588,11 +617,23 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
             int y = cellY(l);
             if (rowsLayout.visible(rowsLayout.at(l), layoutScroll())) paintLeadingRow(ctx, cellX(listX, l), y, cw, l, mouseX, mouseY);
         }
+        liveReflowKeys.clear();
         for (int i = 0; i < rows.size(); i++) {
+            T row = rows.get(i);
+            String rid = rowLayoutId(row);
+            liveReflowKeys.add(rid);
+            var box = rowsLayout.at(lead + i);
             int y = cellY(lead + i);
-            if (rowsLayout.visible(rowsLayout.at(lead + i), layoutScroll())) paintRow(ctx, cellX(listX, lead + i), y, cw, rows.get(i), i, mouseX, mouseY);
+            if (rowsLayout.visible(box, layoutScroll())) {
+                listMotion.reflowDelta(rid, box.x(), box.top(), now, reduced, reflowScratch);
+                float staggerY = listMotion.staggerOffsetY(i, now, reduced);
+                paintRow(ctx, cellX(listX, lead + i) + Math.round(reflowScratch[0]),
+                        y + Math.round(reflowScratch[1] + staggerY), cw, row, i, mouseX, mouseY);
+            }
         }
+        listMotion.retainReflowKeys(liveReflowKeys);
 
+        if (overscroll != 0f) ctx.pose().popMatrix();
         ctx.disableScissor();
 
         // Design language §8 — top-edge scroll fade: rows fade into the
@@ -619,6 +660,9 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         paintTail(ctx, mouseX, mouseY, delta, rows, listX);
         semanticHost.finishAvailabilitySweep();
         com.aurora.client.ui.component.TooltipPresenter.draw(ctx, windowX(), windowTop(), windowWidth(), windowHeight());
+        } finally {
+            if (winPosed) ctx.pose().popMatrix();
+        }
 
         logFramePerf(rows.size());
     }
@@ -1192,7 +1236,9 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
     public void onClose() {
         commitEditors();
         saveOnClose();
-        if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () -> {
+            if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        });
     }
 
     @Override

@@ -632,36 +632,38 @@ actions last) still applies.
 
 ## 9. Motion
 
-Aurora uses a small semantic vocabulary:
+Aurora resolves all motion durations, displacements, and spring parameters from a single core
+token registry (`com.aurora.client.ui.util.Motion`) so screens and controls never scatter raw
+timing literals:
 
-| Category | Purpose | Baseline |
+| Category | Purpose | Token / Baseline |
 |---|---|---|
-| Micro interaction | Hover and compact state response | 120–150 ms; canonical hover is 140 ms. |
-| Press | Immediate accepted-input response | Approximately 90 ms where compression fits. |
-| Recovery/state settling | Return from press or settle a discrete state | Approximately 150–200 ms, restrained overshoot only where physical. |
-| Structural transition | Anchored dropdown or colour editor | 120 ms open, 90 ms close; ease-out, opacity and 96–100% scale. |
-| Continuous manipulation | Slider drag, scrolling, toggle interpolation | Direct manipulation or smooth convergence, not staged decoration. |
+| Micro interaction | Hover and compact state response | `Motion.MICRO_MS` = **140 ms** (unified across all controls and screens). |
+| Press | Immediate accepted-input response | `Motion.PRESS_MS` = **90 ms** compression; `Motion.RECOVERY_MS` = **180 ms** spring recovery (`SPRING_PRESS`). |
+| Spring controls | Toggle knob, slider jump/step, segmented pill, press recovery | Analytic `DampedSpring` (`SPRING_TOGGLE`, `SPRING_SLIDER`, `SPRING_SEGMENT`, `SPRING_PRESS`). Direct slider dragging tracks 1:1 with zero lag; clicks/steps glide smoothly. |
+| Window entry & exit | Main windows, detail screens, managers, dialogs, pack browser | `WindowMotion`: **180 ms** open (`0.96 -> 1.0` scale + fade, ease-out) and **120 ms** close (`1.0 -> 0.96` + fade, ease-in). Glass stays at its native screen rect and never scales; chrome and content animate via pose transform and cached-texture alpha only. |
+| Floating overlays | Anchored dropdowns, colour editor, pack detail modal | `OverlayMotion`: **120 ms** open, **90 ms** close (`Motion.OVERLAY_OPEN_MS` / `OVERLAY_CLOSE_MS`), ease-out, opacity and `0.96 -> 1.0` scale. |
+| Tab & page transitions | Mods ↔ Settings, Settings sub-pages | `PageTransition`: **160 ms** ease-out directional horizontal slide (`±8 px`) via pose translate on already-cached layers. |
+| List stagger & reflow | Initial card/row entrance and search/filter reflow | `ListMotion`: first **8** visible items enter **20 ms** apart over **180 ms** (items ≥ 8 appear immediately); search/layout reflow glides surviving items between unscrolled layout slots via `SPRING_REFLOW`. |
+| Height expansion | Collapsible `SectionHeaderSetting` groups | **160 ms** (`Motion.EXPAND_MS`) ease-out height expand/collapse. |
+| Continuous scroll & rubber-band | Wheel scrolling and boundary feedback | `SmoothScroll` bounded glide plus subtle critically damped rubber-band overscroll (`SPRING_OVERSCROLL`, capped at **18 px**) applied as a pure pose translate inside the content scissor. |
 
-Preferred easing principles:
+Preferred easing and performance principles:
 
-- Ease-out communicates immediate response and quick settling.
-- Ease-in-out is appropriate for reversible structural movement.
-- Overshoot is reserved for small physical recovery and must remain subtle.
-- Interruption/reversal should continue from current progress rather than restart or snap.
-- Frame-rate-independent time is required; fixed per-frame deltas are not acceptable.
-
-Use existing `AuroraAnim` capabilities where they fit. The design language does not require a
-new animation framework.
-
-Window entry and exit stay immediate. A window-wide pose or fade would need to preserve
-stationary input, clip geometry and glass sampling across the capture and above-dim passes.
-Only floating overlays animate their local pose; settled text draws without a transform.
-
-Tooltips use a 500 ms initial dwell (2026-12-06) and 200 ms fade, with immediate hand-off while a
-tooltip is still visible or fading, and open on keyboard focus as well as pointer hover. General → Interface → Reduced Motion (off by default)
-keeps the dwell but removes the fade, snaps overlays to their endpoints and jumps to the
-keyboard reveal target. Pulsar also honours its own motion preference. Sound and animation
-must not be the sole confirmation of an operation.
+- Frame-rate-independent time is required everywhere; `DampedSpring` integrates the exact
+  closed-form damped harmonic oscillator so 60, 120, 240, and 360 Hz trajectories match
+  identically and settled springs short-circuit with zero math.
+- Animations only transform poses (`GuiGraphicsExtractor.pose()`) and cached-layer alpha —
+  never invalidate `UiLayerCache` or re-rasterize textures per frame because something is moving.
+- Interruption/reversal continues smoothly from current progress rather than restarting or snapping.
+- Tooltips use a 500 ms initial dwell (2026-12-06) and 200 ms fade, with immediate hand-off while a
+  tooltip is still visible or fading, and open on keyboard focus as well as pointer hover.
+- **Single Reduced Motion switch:** General → Interface → Reduced Motion (`reducedMotion`, off
+  by default) keeps the tooltip dwell while removing fades, and snaps all springs, window/overlay
+  transitions, tab/page slides, list stagger/reflow, height expansion, rubber-band overscroll,
+  hover transitions, and keyboard reveal targets to their settled endpoints immediately. Pulsar
+  also honours its own motion preference. Sound and animation must not be the sole confirmation of
+  an operation.
 
 ## 10. Sound
 

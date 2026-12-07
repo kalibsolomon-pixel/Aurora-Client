@@ -123,7 +123,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     private int guideWidth = -1;
     /** The instruction pill's visibility: fades out while the cursor is over it. */
     private final com.aurora.client.ui.util.TimedTransition guideFade =
-            new com.aurora.client.ui.util.TimedTransition(120, com.aurora.client.ui.util.CubicBezier.EASE, 1);
+            new com.aurora.client.ui.util.TimedTransition(com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 1);
     private int guideStyle = -1;
 
     @Override

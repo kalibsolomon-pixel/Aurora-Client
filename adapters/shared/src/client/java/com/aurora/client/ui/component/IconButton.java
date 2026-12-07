@@ -1,10 +1,12 @@
 package com.aurora.client.ui.component;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.AuroraBrand;
 import com.aurora.client.ui.util.CubicBezier;
 import com.aurora.client.ui.util.MaterialIconRenderer;
+import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.TimedTransition;
 import com.aurora.client.util.AuroraAnim;
@@ -31,7 +33,7 @@ public class IconButton extends AbstractButton {
     private final Supplier<String> glyph;
     private final boolean brand;
     private final Runnable onPress;
-    private final TimedTransition hover = new TimedTransition(120, CubicBezier.EASE);
+    private final TimedTransition hover = new TimedTransition(Motion.MICRO_MS, CubicBezier.EASE);
 
     private IconButton(int x, int y, int size, Component name, Supplier<String> glyph, boolean brand, Runnable onPress) {
         super(x, y, size, size, name);
@@ -59,7 +61,7 @@ public class IconButton extends AbstractButton {
     protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         if (isHovered()) TooltipPresenter.offer(this, getMessage().getString(), getX(), getY(), getWidth(), getHeight());
         else if (isFocused() && this.active) TooltipPresenter.offerFocused(this, getMessage().getString(), getX(), getY(), getWidth(), getHeight());
-        float t = (float) hover.update(this.active && isHovered() ? 1 : 0, System.nanoTime());
+        float t = hover.update(this.active && isHovered() ? 1 : 0, System.nanoTime(), AuroraConfig.get().reducedMotion);
         float x = getX(), y = getY(), w = getWidth(), h = getHeight();
         float r = AuroraTheme.RADIUS_SMALL;
         MaterialSurface.control(g, x, y, w, h, r, false, !this.active, false, t, 0f);

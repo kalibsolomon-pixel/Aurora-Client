@@ -103,9 +103,29 @@ public final class SmoothScroll {
     private double snapEpsilon = 0.25;
     private boolean boundedMotion;
     private double motionFrom, motionStartMs;
+    /** Opt-in subtle rubber-band overscroll when wheeling past 0 or maxScroll (design language §9). */
+    private boolean rubberBand;
+    private boolean reducedMotion;
+    private final com.aurora.client.ui.util.DampedSpring overscroll =
+            new com.aurora.client.ui.util.DampedSpring(com.aurora.client.ui.util.Motion.SPRING_OVERSCROLL, 0f);
 
     /** Finite 90 ms wheel glide: all layers share one position and settle exactly. */
     public SmoothScroll boundedMotion() { boundedMotion = true; return this; }
+
+    /** Enables subtle rubber-band stretch when scrolling past 0 or {@code maxScroll}. */
+    public SmoothScroll rubberBand() { rubberBand = true; return this; }
+
+    /** Updates the reduced-motion flag (snaps overscroll to 0 immediately when true). */
+    public SmoothScroll reducedMotion(boolean reduced) {
+        this.reducedMotion = reduced;
+        if (reduced) overscroll.snap(0f);
+        return this;
+    }
+
+    /** Current rubber-band overscroll offset in GUI px (negative past top, positive past bottom, 0 at rest). */
+    public float overscrollOffset() {
+        return rubberBand && !reducedMotion ? overscroll.value() : 0f;
+    }
 
     /** Thumb drag state; grabOffsetY = cursor Y minus thumb top when the drag began. */
     private boolean dragging = false;
@@ -142,6 +162,7 @@ public final class SmoothScroll {
     public void set(double v) {
         current = target = v;
         motionFrom = v;
+        overscroll.snap(0f);
     }
 
     /**
@@ -152,6 +173,7 @@ public final class SmoothScroll {
      */
     public void resetClock() {
         lastTickMs = 0.0;
+        overscroll.resetClock();
     }
 
     /**
@@ -194,12 +216,23 @@ public final class SmoothScroll {
         if (target < 0) target = 0;
         if (target > maxScroll) target = maxScroll;
 
+        if (rubberBand) {
+            long nowNs = Math.round(nowMs * 1_000_000.0);
+            if (dragging || reducedMotion) overscroll.snap(0f);
+            else overscroll.update(0f, nowNs, false);
+        }
+
         if (boundedMotion) {
             if (dragging) { motionFrom = current = target; motionStartMs = nowMs-90; return current; }
             if (motionStartMs == 0) motionStartMs = nowMs;
-            double t = Math.max(0, Math.min(1, (nowMs - motionStartMs) / 90.0));
+            double t = reducedMotion ? 1.0 : Math.max(0, Math.min(1, (nowMs - motionStartMs) / 90.0));
             double eased = 1 - Math.pow(1-t, 3);
             current = Math.max(0, Math.min(maxScroll, motionFrom + (target-motionFrom)*eased));
+            return current;
+        }
+
+        if (reducedMotion) {
+            current = target;
             return current;
         }
 
@@ -222,7 +255,22 @@ public final class SmoothScroll {
      * @return the new {@link #target()}
      */
     public double wheel(double vertical, double step, double maxScroll) {
-        return retarget(target - vertical * step, maxScroll);
+        double raw = target - vertical * step;
+        if (rubberBand && !reducedMotion && !dragging) {
+            double excess = 0.0;
+            if (raw < 0.0) excess = raw;
+            else if (raw > maxScroll) excess = raw - maxScroll;
+            if (excess != 0.0) {
+                float maxPx = com.aurora.client.ui.util.Motion.OVERSCROLL_MAX_PX;
+                float currentOs = overscroll.value();
+                float room = Math.max(0f, maxPx - Math.abs(currentOs));
+                // Asymptotic resistance: each wheel notch stretches softly without ever exceeding OVERSCROLL_MAX_PX.
+                float pull = (float) (Math.signum(excess) * Math.min(room, Math.abs(excess) * 0.25 * (room / maxPx)));
+                long nowNs = lastTickMs > 0.0 ? Math.round(lastTickMs * 1_000_000.0) : System.nanoTime();
+                overscroll.displace(pull, nowNs);
+            }
+        }
+        return retarget(raw, maxScroll);
     }
 
     public double retarget(double position, double maxScroll) {
