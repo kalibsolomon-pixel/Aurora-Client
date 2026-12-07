@@ -4,7 +4,12 @@
 # against bad commits.
 
 name: build
-on: [pull_request, push]
+# Pushes build only on master: a PR branch is already built by its pull_request run, and the
+# duplicate push run doubled the parallel downloads that drew Maven Central 429s (2026-12-07).
+on:
+  pull_request:
+  push:
+    branches: [master]
 
 jobs:
   build:
