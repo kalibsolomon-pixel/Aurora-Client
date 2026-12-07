@@ -21,8 +21,10 @@ import net.minecraft.network.chat.Component;
 public final class Toast {
 
     private static final long FADE_TAIL_MS = 250L;
-    private static final int BASE_ALPHA = 220;
-    private static final int BG_ALPHA = 160;
+    // Opaque while it holds (2026-12-07): over the title screen, with no world behind it, the
+    // translucent pill let the menu's buttons show through its text.
+    private static final int BASE_ALPHA = 255;
+    private static final int BG_ALPHA = 255;
 
     private String text;
     private long untilMs;
@@ -51,6 +53,8 @@ public final class Toast {
         int tx = (screenW - tw) / 2;
         int ty = screenH - 32;
         RenderUtil.drawRoundedRectAA(g, tx, ty, tw, 18, radius, bgColor);
+        RenderUtil.drawRoundedOutlineAA(g, tx, ty, tw, 18, radius, 1f,
+                ThemeManager.withAlpha(ThemeManager.color(ThemeToken.MATERIAL_BORDER_STRONG), alpha));
         AuroraFontRenderer.drawCentered(g, font, Component.literal(display), screenW / 2, ty + 5, textColor);
     }
 }
