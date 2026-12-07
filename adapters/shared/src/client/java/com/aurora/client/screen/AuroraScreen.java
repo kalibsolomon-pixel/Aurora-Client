@@ -184,17 +184,17 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     private static int settingX(float boxX) { return (int) boxX - SETTING_PAD; }
     private static int settingW(float boxW) { return (int) boxW + 2 * SETTING_PAD; }
 
-    /** A settings group's heading row plus its summary line, the height every walk advances by. */
+    /** A settings group's heading row plus any active health warning line (group hints moved to heading tooltips, Q34c). */
     private int headerBlockH(FeatureMetadata m) {
-        return SETTINGS_HEADER_H + (m.pageSummary == null || m.pageSummary.isEmpty() ? SETTINGS_SUMMARY_GAP : SUMMARY_H + SETTINGS_SUMMARY_GAP);
+        boolean warning = com.aurora.client.health.FeatureHealth.headlineFor(m.id) != null;
+        return SETTINGS_HEADER_H + (warning ? SUMMARY_H + SETTINGS_SUMMARY_GAP : SETTINGS_SUMMARY_GAP);
     }
 
-    /** The summary fitted to the content column (the shared ellipsize memo caches it). */
+    /** Active mixin-health warning shown inline under a group heading; healthy group hints live on heading tooltips. */
     private String pageSummaryLine(FeatureMetadata m, Font tr) {
-        if (m.pageSummary == null || m.pageSummary.isEmpty()) return null;
-        // A feature whose mixin is not working says so in place of its summary (2026-11-23).
         String broken = com.aurora.client.health.FeatureHealth.headlineFor(m.id);
-        return com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, broken != null ? broken : m.pageSummary, contentWidth() - 8, 1);
+        if (broken == null) return null;
+        return com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, broken, contentWidth() - 8, 1);
     }
 
     /** Gap between inline rows inside an entry. */
@@ -1230,8 +1230,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             if (railNavigation()) {
                 MaterialIconRenderer.drawIcon(g, tr, com.aurora.client.screen.IconCatalog.glyph(RAIL_ICONS[i]),
                         catX + navW() / 2f, catY + TAB_H / 2f, 13f, txt);
-                if (hover && control != null) com.aurora.client.ui.component.TooltipPresenter.offer(control,
-                        cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
+                if (control != null) {
+                    if (hover) com.aurora.client.ui.component.TooltipPresenter.offer(control,
+                            cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
+                    else if (control.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(control,
+                            cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
+                }
             } else {
                 g.text(tr, cats[i], (int) (catX + 8), AuroraFontRenderer.textY(tr, catY, TAB_H), txt, false);
             }
@@ -1278,8 +1282,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         if (railNavigation()) {
             MaterialIconRenderer.drawIcon(g, tr, com.aurora.client.screen.IconCatalog.glyph(RAIL_ICONS[2]),
                     profX + navW() / 2f, profY + TAB_H / 2f, 13f, profText);
-            if (pHover && profilesControl != null) com.aurora.client.ui.component.TooltipPresenter.offer(profilesControl,
-                    "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
+            if (profilesControl != null) {
+                if (pHover) com.aurora.client.ui.component.TooltipPresenter.offer(profilesControl,
+                        "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
+                else if (profilesControl.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(profilesControl,
+                        "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
+            }
         } else {
             g.text(tr, "Profiles", (int) (profX + 8), AuroraFontRenderer.textY(tr, profY, TAB_H), profText, false);
         }
@@ -1331,9 +1339,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 control.setBounds((int) lx, (int) btnY, (int) btnSize, (int) btnSize);
                 control.setAvailable(true);
                 control.updatePointer(mouseX, mouseY);
-                // Icon-only: name it on hover, as the title screen's icon buttons do.
+                // Icon-only: name it on hover and keyboard focus, as the title screen's icon buttons do.
+                String layoutTip = i == 0 ? "List view" : "Grid view";
                 if (hover) com.aurora.client.ui.component.TooltipPresenter.offer(control,
-                        i == 0 ? "List view" : "Grid view", (int) lx, (int) btnY, (int) btnSize, (int) btnSize);
+                        layoutTip, (int) lx, (int) btnY, (int) btnSize, (int) btnSize);
+                else if (control.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(control,
+                        layoutTip, (int) lx, (int) btnY, (int) btnSize, (int) btnSize);
             }
             drawLayoutButton(g, lx, btnY, btnSize, (i == 1) == gridLayout, hoverT,
                     control != null && control.isFocused(), i == 0, layoutGlass[i]);
@@ -1572,8 +1583,18 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                         && Widget.inBounds(mouseX, mouseY, mx + 4, y, contentWidth() - 4 - 42, headerH);
                 float navT = m.hasDetail() ? (MaterialSurface.unified() ? pilotHover(pilotHeaderHovers,m.id,navHover) : headerHover(m.id).update(navHover)) : 0f;
                 // Group heading in the heading role, so a group reads apart from its own rows.
-                g.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.role(m.displayName, com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING),
+                Component headingComp = com.aurora.client.ui.util.AuroraFontRenderer.role(m.displayName, com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
+                g.text(tr, headingComp,
                         (int) (mx + 4), AuroraFontRenderer.roleTextY(tr, y, SETTINGS_HEADER_H, com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING), MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+                if (m.pageSummary != null && !m.pageSummary.isEmpty()) {
+                    int tipW = Math.min(contentWidth() - 46, Math.max(tr.width(headingComp) + 4, m.hasDetail() ? contentWidth() - 46 : 0));
+                    if (vp.contains(mouseX, mouseY)
+                            && com.aurora.client.ui.component.TooltipPresenter.hit((int) (mx + 4), (int) y, tipW, headerH, mouseX, mouseY)) {
+                        com.aurora.client.ui.component.TooltipPresenter.offer(m, m.pageSummary, (int) (mx + 4), (int) y, tipW, headerH);
+                    } else if ((headerNav != null && headerNav.isFocused()) || (headerToggle != null && headerToggle.isFocused())) {
+                        com.aurora.client.ui.component.TooltipPresenter.offerFocused(m, m.pageSummary, (int) (mx + 4), (int) y, tipW, headerH);
+                    }
+                }
                 // Detail-screen affordance: a header click opens the entry's
                 // detail screen (the Settings tab's counterpart of the
                 // Modules tab's right-click-to-detail) — the chevron marks
@@ -2288,6 +2309,20 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent _kev) {
+        // Ctrl+F focuses search from either tab; from Settings it switches to
+        // Mods with the search field focused (Q8).
+        if (_kev.key() == com.mojang.blaze3d.platform.InputConstants.KEY_F
+                && _kev.hasControlDownWithQuirk()
+                && !FeatureSetting.hasActiveCapture()
+                && searchField != null) {
+            if (selectedCategory != 0) selectCategory(0);
+            searchField.visible = true;
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            searchField.setHighlightPos(0);
+            return true;
+        }
         for (FeatureMetadata metadata : allPageEntries)
             for (FeatureSetting setting : metadata.settings)
                 if (setting.resetKeyPressed(this.getFocused(), _kev)) return true;

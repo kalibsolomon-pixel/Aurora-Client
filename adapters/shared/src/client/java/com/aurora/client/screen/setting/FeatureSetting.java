@@ -173,6 +173,8 @@ public abstract class FeatureSetting {
         }
         if (labelHovered) TooltipPresenter.offer(tooltipKey(), currentDescription(), textX, textTop - 1,
                 box.width(), textY - textTop + 2);
+        else if (!isDisabled() && isSettingFocused()) TooltipPresenter.offerFocused(tooltipKey(), currentDescription(),
+                textX, textTop - 1, box.width(), textY - textTop + 2);
         if (resetRoom && isModified() && !compactRow.lines().isEmpty()) {
             // The action follows the label's last line, in the room withResetRoom left it.
             ensureResetAction();
@@ -189,6 +191,14 @@ public abstract class FeatureSetting {
 
     private static boolean hoveredLabelPixel(int x, int y, Font font, String text, int mouseX, int mouseY) {
         return hostBand().contains(mouseX, mouseY) && TooltipPresenter.hit(x, y - 1, font.width(text), font.lineHeight + 2, mouseX, mouseY);
+    }
+
+    /** True when any interactive control owned by this setting holds keyboard focus (Q35). */
+    protected boolean isSettingFocused() {
+        for (var c : interactionControls()) {
+            if (c != null && c.isFocused()) return true;
+        }
+        return false;
     }
 
 
@@ -290,6 +300,9 @@ public abstract class FeatureSetting {
         int ty = AuroraFontRenderer.textY(font, y, height);
         ctx.text(font, resetFitted, x, ty, color, false);
         trackLabelHover(tooltipKey(), rowDescription, x, ty, resetFittedWidth, font.lineHeight, mouseX, mouseY, disabled);
+        if (!disabled && isSettingFocused()) {
+            TooltipPresenter.offerFocused(tooltipKey(), currentDescription(), x, ty - 1, resetFittedWidth, font.lineHeight + 2);
+        }
         var hit = resetLayout.action();
         resetAction.paint(ctx, font, x + hit.x(), y + hit.y(), hit.width(), hit.height(), mouseX, mouseY);
         trackLabelHover(resetTooltip, resetTooltipSupplier, x + hit.x(), y + hit.y(), hit.width(), hit.height(), mouseX, mouseY, disabled);

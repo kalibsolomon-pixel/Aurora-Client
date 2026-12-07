@@ -1,9 +1,11 @@
 # Aurora Client status
 
-Updated 2026-11-22. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-06. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
 ## Structure and integration
+
+UX shortcuts, tooltips & descriptions (`ui/shortcuts-and-tooltips`, 2026-12-06): added `Ctrl+F` search focus in `AuroraScreen` (switching Settings → Mods with the search field focused and selected), upgraded `ProfileOptionsScreen`'s live-server shortcut to `"Bind current server"` with hover/focus tooltip, cut `TooltipPresenter.DWELL_MS` from 1500 ms to 500 ms with keyboard-focus tooltip support (`offerFocused`), compacted `FeatureDetailScreen`'s header description to one line with the full description on hover, moved Settings-page group hints (`pageSummary`) to heading tooltips (keeping active health warnings inline), added hover/focus tooltips to all icon-only actions (including `ResourcePackManagerScreen`'s mini reorder/remove buttons), added descriptions to all remaining settings in `FeatureRegistry`, and added `SettingDescriptionsAndTooltipsTest` to enforce zero undocumented settings.
 
 Codebase size and runtime optimization pass (`perf/codebase-size-and-speed`) deduplicated 30+ versioned adapter classes and mixins into `adapters/shared` (cutting versioned adapter code by ~70%, ~18.3k net lines removed across the repository), replaced 36 static font weight files with 9 subsetted `wght`-axis variable TTFs rendered via LWJGL FreeType (`VariableFontAxis`, `TrueTypeProviderDefinitionMixin`, `SdfFace`/`SdfStrike`), replaced the 6 bundled TwelveMonkeys WebP JARs with a zero-dependency pure-Java VP8/VP8L/VP8X+ALPH decoder (`WebPDecoder`), stripped local-variable bytecode debug tables (`-g:source,lines`) while preserving full file/line stack traces (cutting built mod JARs from ~5.88 MiB to ~4.23 MiB across 26.1.2, 26.2, and 26.3), and optimized hot paths across font hooks (`FontHook`, `AuroraFontRenderer`), lock-free health/icon/search lookups (`MixinHealth`, `FeatureHealth`, `IconCatalog`, `SearchMatcher`), world/HUD rendering (`WorldLineRenderer`, `HitboxRenderer`, `BlockOverlayRenderer`, `WaypointRenderer`, `MinimapModule`, `ScoreboardModule`), `ChunkCapturer`, `UiLayerCache` bulk pixel row transfers, and `Combos`.
 

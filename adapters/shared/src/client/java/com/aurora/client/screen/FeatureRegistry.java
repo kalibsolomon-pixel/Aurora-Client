@@ -85,10 +85,14 @@ public final class FeatureRegistry {
                 () -> cfg.pulsarEnabled, v -> cfg.pulsarEnabled = v,
                 List.of(mappingAction("Open Pulsar", "Review recordings, analytics and capture settings.", screen ->
                                 com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(), new dev.phenomena.gui.screens.PhenomenaScreen(screen))),
-                        new KeybindSetting("Dashboard key", () -> cfg.pulsarKey, v -> cfg.pulsarKey = v).resetDefault(() -> defaults.pulsarKey).keyId("key.aurora.pulsar"),
-                        new BooleanSetting("Automatic capture", () -> cfg.pulsarSettings.tracking, v -> cfg.pulsarSettings.tracking = v).resetDefault(() -> defaults.pulsarSettings.tracking),
-                        new BooleanSetting("Record finished fights", () -> cfg.pulsarSettings.recording, v -> cfg.pulsarSettings.recording = v).resetDefault(() -> defaults.pulsarSettings.recording),
-                        new BooleanSetting("Anonymize reports", () -> cfg.pulsarSettings.anonymizeExports, v -> cfg.pulsarSettings.anonymizeExports = v).resetDefault(() -> defaults.pulsarSettings.anonymizeExports)));
+                        new KeybindSetting("Dashboard key", () -> cfg.pulsarKey, v -> cfg.pulsarKey = v).resetDefault(() -> defaults.pulsarKey).keyId("key.aurora.pulsar")
+                                .description("Opens the Pulsar combat analytics dashboard. Press ESC or Backspace while rebinding to clear it."),
+                        new BooleanSetting("Automatic capture", () -> cfg.pulsarSettings.tracking, v -> cfg.pulsarSettings.tracking = v).resetDefault(() -> defaults.pulsarSettings.tracking)
+                                .description("Automatically tracks PvP fights while Pulsar is enabled without needing manual start/stop."),
+                        new BooleanSetting("Record finished fights", () -> cfg.pulsarSettings.recording, v -> cfg.pulsarSettings.recording = v).resetDefault(() -> defaults.pulsarSettings.recording)
+                                .description("Saves completed combat sessions to local Pulsar history so you can review and export reports later."),
+                        new BooleanSetting("Anonymize reports", () -> cfg.pulsarSettings.anonymizeExports, v -> cfg.pulsarSettings.anonymizeExports = v).resetDefault(() -> defaults.pulsarSettings.anonymizeExports)
+                                .description("Replaces player names with generic labels when exporting offline HTML reports.")));
 
 
         addWithSettings("world_map",
@@ -100,7 +104,8 @@ public final class FeatureRegistry {
                                 com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(), new com.aurora.client.worldmap.screen.WorldMapScreen()))
                                 .disabled(() -> net.minecraft.client.Minecraft.getInstance().level == null || !cfg.worldMapEnabled),
                         new BooleanSetting("Waypoint Names", () -> cfg.worldMapShowWaypointNames,
-                                v -> cfg.worldMapShowWaypointNames = v).resetDefault("worldMapShowWaypointNames", () -> defaults.worldMapShowWaypointNames),
+                                v -> cfg.worldMapShowWaypointNames = v).resetDefault("worldMapShowWaypointNames", () -> defaults.worldMapShowWaypointNames)
+                                .description("Displays waypoint name labels next to markers on the fullscreen world map."),
                         new SectionHeaderSetting("Capture & Caching"),
                         new KeybindSetting("Open Key",
                                 () -> cfg.worldMapKey, v -> cfg.worldMapKey = v).resetDefault(() -> defaults.worldMapKey).keyId("key.aurora.world_map")
@@ -261,16 +266,20 @@ public final class FeatureRegistry {
                         new ColorSetting("Custom Sky Color",
                                 () -> cfg.customSkyColor,
                                 v -> cfg.customSkyColor = v).resetDefault(() -> defaults.customSkyColor)
-                                .disabled(() -> cfg.customSkyMode != AuroraConfig.CustomSkyMode.CUSTOM_COLOR),
+                                .disabled(() -> cfg.customSkyMode != AuroraConfig.CustomSkyMode.CUSTOM_COLOR)
+                                .description("The solid sky dome color used when Sky Style is set to Custom Color."),
                         new BooleanSetting("Show Sun",
                                 () -> cfg.customSkyShowSun,
-                                v -> cfg.customSkyShowSun = v).resetDefault("customSkyShowSun", () -> defaults.customSkyShowSun),
+                                v -> cfg.customSkyShowSun = v).resetDefault("customSkyShowSun", () -> defaults.customSkyShowSun)
+                                .description("Shows or hides the sun in the sky."),
                         new BooleanSetting("Show Moon",
                                 () -> cfg.customSkyShowMoon,
-                                v -> cfg.customSkyShowMoon = v).resetDefault("customSkyShowMoon", () -> defaults.customSkyShowMoon),
+                                v -> cfg.customSkyShowMoon = v).resetDefault("customSkyShowMoon", () -> defaults.customSkyShowMoon)
+                                .description("Shows or hides the moon in the sky."),
                         new BooleanSetting("Show Stars",
                                 () -> cfg.customSkyShowStars,
-                                v -> cfg.customSkyShowStars = v).resetDefault("customSkyShowStars", () -> defaults.customSkyShowStars),
+                                v -> cfg.customSkyShowStars = v).resetDefault("customSkyShowStars", () -> defaults.customSkyShowStars)
+                                .description("Shows or hides the starfield at night."),
                         SliderSetting.of("Star Brightness",
                                 () -> cfg.customSkyStarBrightness,
                                 v -> cfg.customSkyStarBrightness = v, 0.0, 3.0).resetDefault(() -> defaults.customSkyStarBrightness)
@@ -409,10 +418,12 @@ public final class FeatureRegistry {
                                 .disabled(() -> !cfg.playerHealthHudEnabled),
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.playerHealthHudBgMode, v -> cfg.playerHealthHudBgMode = v).resetDefault(() -> defaults.playerHealthHudBgMode)
-                                .disabled(() -> !cfg.playerHealthHudEnabled),
+                                .disabled(() -> !cfg.playerHealthHudEnabled)
+                                .description("Backdrop style behind the Health HUD readout (None or Solid color)."),
                         new ColorSetting("Background Color (when SOLID)",
                                 () -> cfg.playerHealthHudBgColor, v -> cfg.playerHealthHudBgColor = v).resetDefault(() -> defaults.playerHealthHudBgColor)
                                 .disabled(() -> !cfg.playerHealthHudEnabled || cfg.playerHealthHudBgMode != AuroraConfig.HudBackground.SOLID)
+                                .description("Fill color and opacity of the Health HUD panel when Background is set to Solid.")
                 ));
 
         addWithSettings("free_look",
@@ -443,7 +454,8 @@ public final class FeatureRegistry {
                                 .description("Draws a colored wireframe around the targeted block's edges. This is the clearest, lowest-clutter way to highlight your target without obscuring its texture."),
                         new ColorSetting("Outline Color",
                                 () -> cfg.blockOverlayOutlineColor,
-                                v -> cfg.blockOverlayOutlineColor = v).resetDefault(() -> defaults.blockOverlayOutlineColor),
+                                v -> cfg.blockOverlayOutlineColor = v).resetDefault(() -> defaults.blockOverlayOutlineColor)
+                                .description("Color and opacity of the block selection outline."),
                         SliderSetting.of("Outline Width",
                                 () -> cfg.blockOverlayLineWidth,
                                 v -> cfg.blockOverlayLineWidth = v, 1.0, 6.0).resetDefault(() -> defaults.blockOverlayLineWidth)
@@ -454,7 +466,8 @@ public final class FeatureRegistry {
                                 .description("Tints the whole targeted block with a translucent color. More eye-catching than the outline alone, but it partially hides the block's texture. Combine with the outline or use on its own."),
                         new ColorSetting("Fill Color",
                                 () -> cfg.blockOverlayFillColor,
-                                v -> cfg.blockOverlayFillColor = v).resetDefault(() -> defaults.blockOverlayFillColor),
+                                v -> cfg.blockOverlayFillColor = v).resetDefault(() -> defaults.blockOverlayFillColor)
+                                .description("Color and opacity used to fill the targeted block's exterior faces."),
                         new EnumSetting<>("Color Mode", AuroraConfig.BlockOverlayMode.class,
                                 () -> cfg.blockOverlayMode, v -> cfg.blockOverlayMode = v).resetDefault(() -> defaults.blockOverlayMode)
                                 .glassButton(true) // glass pilot: block_overlay detail screen
@@ -479,7 +492,8 @@ public final class FeatureRegistry {
                                 .description("Press once to start sneaking, again to stop."),
                         new BooleanSetting("Show Status HUD",
                                 () -> cfg.toggleSprintSneakHudEnabled,
-                                v -> cfg.toggleSprintSneakHudEnabled = v).resetDefault("toggleSprintSneakHudEnabled", () -> defaults.toggleSprintSneakHudEnabled),
+                                v -> cfg.toggleSprintSneakHudEnabled = v).resetDefault("toggleSprintSneakHudEnabled", () -> defaults.toggleSprintSneakHudEnabled)
+                                .description("Shows an on-screen HUD readout of your active sprint and sneak toggle states."),
                         new EnumSetting<>("HUD Display Mode",
                                 AuroraConfig.ToggleSprintDisplayMode.class,
                                 () -> cfg.toggleSprintSneakDisplayMode,
@@ -491,9 +505,11 @@ public final class FeatureRegistry {
                                 })
                                 .description("Controls how the toggle status appears on the HUD."),
                         new EnumSetting<>("HUD Background", FLAT_BACKGROUNDS,
-                                () -> cfg.sprintHudBgMode, v -> cfg.sprintHudBgMode = v).resetDefault(() -> defaults.sprintHudBgMode),
+                                () -> cfg.sprintHudBgMode, v -> cfg.sprintHudBgMode = v).resetDefault(() -> defaults.sprintHudBgMode)
+                                .description("Backdrop style behind the Sprint & Sneak HUD readout."),
                         new ColorSetting("HUD Background Color (when SOLID)",
                                 () -> cfg.sprintHudBgColor, v -> cfg.sprintHudBgColor = v).resetDefault(() -> defaults.sprintHudBgColor)
+                                .description("Fill color and opacity of the Sprint & Sneak HUD panel when Background is Solid.")
                 ),
                 List.of("toggleSprintSneak", "toggleSprintKey", "toggleSneakKey", "sprintHud"));
 
@@ -548,9 +564,11 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Armor Module Background",
                                 new AuroraConfig.HudBackground[] {
                                         AuroraConfig.HudBackground.NONE, AuroraConfig.HudBackground.SOLID },
-                                () -> cfg.armorAlertBgMode, v -> cfg.armorAlertBgMode = v).resetDefault(() -> defaults.armorAlertBgMode),
+                                () -> cfg.armorAlertBgMode, v -> cfg.armorAlertBgMode = v).resetDefault(() -> defaults.armorAlertBgMode)
+                                .description("Backdrop style behind the Armor Alert HUD module."),
                         new ColorSetting("Armor Module Background Color (when SOLID)",
-                                () -> cfg.armorAlertBgColor, v -> cfg.armorAlertBgColor = v).resetDefault(() -> defaults.armorAlertBgColor),
+                                () -> cfg.armorAlertBgColor, v -> cfg.armorAlertBgColor = v).resetDefault(() -> defaults.armorAlertBgColor)
+                                .description("Fill color and opacity of the Armor Alert HUD panel when Background is Solid."),
                         new ColorSetting("Armor Module Text Color", () -> cfg.armorAlertTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.armorAlertTextColor, v -> cfg.armorAlertTextColor = v).resetDefault(() -> cfg.armorAlertTextColor, () -> defaults.armorAlertTextColor, () -> defaults.armorAlertTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.armorAlertTextColor)
                                 .description("Text color for the armor alert module only. Reset restores its default color."),
                         new BooleanSetting("Effect Alert Module",
@@ -560,9 +578,11 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Effect Module Background",
                                 new AuroraConfig.HudBackground[] {
                                         AuroraConfig.HudBackground.NONE, AuroraConfig.HudBackground.SOLID },
-                                () -> cfg.effectExpiryBgMode, v -> cfg.effectExpiryBgMode = v).resetDefault(() -> defaults.effectExpiryBgMode),
+                                () -> cfg.effectExpiryBgMode, v -> cfg.effectExpiryBgMode = v).resetDefault(() -> defaults.effectExpiryBgMode)
+                                .description("Backdrop style behind the Potion Alert HUD module."),
                         new ColorSetting("Effect Module Background Color (when SOLID)",
-                                () -> cfg.effectExpiryBgColor, v -> cfg.effectExpiryBgColor = v).resetDefault(() -> defaults.effectExpiryBgColor),
+                                () -> cfg.effectExpiryBgColor, v -> cfg.effectExpiryBgColor = v).resetDefault(() -> defaults.effectExpiryBgColor)
+                                .description("Fill color and opacity of the Potion Alert HUD panel when Background is Solid."),
                         new ColorSetting("Effect Module Text Color", () -> cfg.effectExpiryTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.effectExpiryTextColor, v -> cfg.effectExpiryTextColor = v).resetDefault(() -> cfg.effectExpiryTextColor, () -> defaults.effectExpiryTextColor, () -> defaults.effectExpiryTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.effectExpiryTextColor)
                                 .description("Text color for the effect alert module only. Reset restores its default color."),
 
@@ -606,7 +626,8 @@ public final class FeatureRegistry {
                                         .description("Center opening for dots and crosses; breaks the sides of circles and squares.")
                                         .visibleWhen(() -> cfg.crosshairStyle != AuroraConfig.CrosshairStyle.CUSTOM)),
                         new PairSetting(
-                                new ColorSetting("Color", () -> cfg.crosshairColor, v -> cfg.crosshairColor = v).resetDefault(() -> defaults.crosshairColor),
+                                new ColorSetting("Color", () -> cfg.crosshairColor, v -> cfg.crosshairColor = v).resetDefault(() -> defaults.crosshairColor)
+                                        .description("Tint and opacity of the custom crosshair."),
                                 new BooleanSetting("Vanilla Blending",
                                         () -> cfg.crosshairVanillaBlend, v -> cfg.crosshairVanillaBlend = v).resetDefault("crosshairVanillaBlend", () -> defaults.crosshairVanillaBlend)
                                         .description("Blends the crosshair like vanilla's: it inverts the colors behind it, so it stays visible on light and dark backgrounds. Looks most like vanilla in white.")),
@@ -633,20 +654,25 @@ public final class FeatureRegistry {
                                         .description("Swaps the crosshair for a second shape while an attackable entity is within reach. Its color, style and size appear while it is on."),
                                 new ColorSetting("Indicator Color",
                                         () -> cfg.crosshairIndicatorColor, v -> cfg.crosshairIndicatorColor = v).resetDefault(() -> defaults.crosshairIndicatorColor)
-                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled)),
+                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
+                                        .description("Crosshair tint used when a target is within melee reach.")),
                         new EnumSetting<>("Indicator Style", AuroraConfig.CrosshairStyle.class,
                                 () -> cfg.crosshairIndicatorStyle, v -> cfg.crosshairIndicatorStyle = v).resetDefault(() -> defaults.crosshairIndicatorStyle)
-                                .visibleWhen(() -> cfg.crosshairIndicatorEnabled),
+                                .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
+                                .description("Crosshair shape used while a target is within melee reach."),
                         SliderSetting.ofInt("Indicator Size",
                                 () -> cfg.crosshairIndicatorSize, v -> cfg.crosshairIndicatorSize = v, 1, 20).resetDefault(() -> defaults.crosshairIndicatorSize)
-                                .visibleWhen(() -> cfg.crosshairIndicatorEnabled),
+                                .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
+                                .description("Size of the reach-indicator crosshair."),
                         new PairSetting(
                                 SliderSetting.ofInt("Indicator Thickness",
                                         () -> cfg.crosshairIndicatorThickness, v -> cfg.crosshairIndicatorThickness = v, 1, 6).resetDefault(() -> defaults.crosshairIndicatorThickness)
-                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM),
+                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
+                                        .description("Line thickness of the reach-indicator crosshair."),
                                 SliderSetting.ofInt("Indicator Gap",
                                         () -> cfg.crosshairIndicatorGap, v -> cfg.crosshairIndicatorGap = v, 0, 10).resetDefault(() -> defaults.crosshairIndicatorGap)
-                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)),
+                                        .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
+                                        .description("Center gap of the reach-indicator crosshair.")),
                         new PixelCanvasSetting("Indicator Custom Canvas",
                                 () -> cfg.crosshairIndicatorCustomPixels, v -> cfg.crosshairIndicatorCustomPixels = v,
                                 () -> cfg.crosshairIndicatorCustomWidth, v -> cfg.crosshairIndicatorCustomWidth = v,
@@ -680,24 +706,28 @@ public final class FeatureRegistry {
                                 v -> cfg.hitboxLineWidth = v, 0.1, 6.0).resetDefault(() -> defaults.hitboxLineWidth)
                                 .description("Thickness of the hitbox outline in screen pixels. Uses a GPU-side line expansion shader, so lines render cleanly at any width on all GPUs."),
                         new ColorSetting("Hitbox Color",
-                                () -> cfg.hitboxColor, v -> cfg.hitboxColor = v).resetDefault(() -> defaults.hitboxColor),
+                                () -> cfg.hitboxColor, v -> cfg.hitboxColor = v).resetDefault(() -> defaults.hitboxColor)
+                                .description("Color and opacity of entity bounding boxes."),
 
                         new SectionHeaderSetting("Projectiles"),
                         new BooleanSetting("Separate Projectile Color",
                                 () -> cfg.hitboxProjectileColorEnabled, v -> cfg.hitboxProjectileColorEnabled = v).resetDefault("hitboxProjectileColorEnabled", () -> defaults.hitboxProjectileColorEnabled)
                                 .description("Toggle a separate color specifically for projectile hitboxes (arrows, fireballs, etc.)."),
                         new ColorSetting("Projectile Color",
-                                () -> cfg.hitboxProjectileColor, v -> cfg.hitboxProjectileColor = v).resetDefault(() -> defaults.hitboxProjectileColor),
+                                () -> cfg.hitboxProjectileColor, v -> cfg.hitboxProjectileColor = v).resetDefault(() -> defaults.hitboxProjectileColor)
+                                .description("Color used for projectile hitboxes when separate projectile coloring is enabled."),
                         SliderSetting.of("Projectile Line Width",
                                 () -> cfg.hitboxProjectileLineWidth,
-                                v -> cfg.hitboxProjectileLineWidth = v, 0.1, 6.0).resetDefault(() -> defaults.hitboxProjectileLineWidth),
+                                v -> cfg.hitboxProjectileLineWidth = v, 0.1, 6.0).resetDefault(() -> defaults.hitboxProjectileLineWidth)
+                                .description("Line thickness of projectile hitboxes."),
 
                         new SectionHeaderSetting("Targeted Entity"),
                         new BooleanSetting("Targeted Eye-Level Line",
                                 () -> cfg.hitboxTargetEyeLine, v -> cfg.hitboxTargetEyeLine = v).resetDefault("hitboxTargetEyeLine", () -> defaults.hitboxTargetEyeLine)
                                 .description("Uses the targeted-entity color/width for the entity you're currently aiming at."),
                         new BooleanSetting("Targeted Look Direction",
-                                () -> cfg.hitboxTargetLookDirection, v -> cfg.hitboxTargetLookDirection = v).resetDefault("hitboxTargetLookDirection", () -> defaults.hitboxTargetLookDirection),
+                                () -> cfg.hitboxTargetLookDirection, v -> cfg.hitboxTargetLookDirection = v).resetDefault("hitboxTargetLookDirection", () -> defaults.hitboxTargetLookDirection)
+                                .description("Draws the facing look-vector line on the entity currently under your crosshair."),
                         new ColorSetting("Targeted Color",
                                 () -> cfg.hitboxTargetColor, v -> cfg.hitboxTargetColor = v).resetDefault(() -> defaults.hitboxTargetColor)
                                 .description("Color used for the entity you're currently aiming at, to make it stand out.")
@@ -768,7 +798,8 @@ public final class FeatureRegistry {
                         // Loose dropdown categories (owner ruling 2026-10-30): the
                         // flat toggle list became four collapsible groups.
                         new SectionHeaderSetting("Performance"),
-                        new BooleanSetting("Show FPS", () -> cfg.showFps, v -> cfg.showFps = v).resetDefault("showFps", () -> defaults.showFps),
+                        new BooleanSetting("Show FPS", () -> cfg.showFps, v -> cfg.showFps = v).resetDefault("showFps", () -> defaults.showFps)
+                                .description("Displays your current frames per second on the Info HUD."),
                         new BooleanSetting("Show Frame Time",
                                 () -> cfg.infoShowFrameTime, v -> cfg.infoShowFrameTime = v).resetDefault("infoShowFrameTime", () -> defaults.infoShowFrameTime)
                                 .description("Average milliseconds per frame, derived from the FPS counter. Lower is smoother; watch for spikes that indicate stutter even when average FPS looks fine."),
@@ -782,23 +813,32 @@ public final class FeatureRegistry {
                                 () -> cfg.infoShowCps, v -> cfg.infoShowCps = v).resetDefault("infoShowCps", () -> defaults.infoShowCps)
                                 .description("Left/right mouse clicks per second over the last second — handy for monitoring click speed without a separate CPS overlay."),
                         new SectionHeaderSetting("Position"),
-                        new BooleanSetting("Show Coords", () -> cfg.showCoords, v -> cfg.showCoords = v).resetDefault("showCoords", () -> defaults.showCoords),
+                        new BooleanSetting("Show Coords", () -> cfg.showCoords, v -> cfg.showCoords = v).resetDefault("showCoords", () -> defaults.showCoords)
+                                .description("Displays your current X, Y, Z block coordinates on the Info HUD."),
                         new BooleanSetting("Show Facing",
-                                () -> cfg.infoShowFacing, v -> cfg.infoShowFacing = v).resetDefault("infoShowFacing", () -> defaults.infoShowFacing),
+                                () -> cfg.infoShowFacing, v -> cfg.infoShowFacing = v).resetDefault("infoShowFacing", () -> defaults.infoShowFacing)
+                                .description("Displays your compass facing direction and axis (+/-X, +/-Z)."),
                         new BooleanSetting("Show In-chunk Position",
-                                () -> cfg.infoShowChunkLocal, v -> cfg.infoShowChunkLocal = v).resetDefault("infoShowChunkLocal", () -> defaults.infoShowChunkLocal),
+                                () -> cfg.infoShowChunkLocal, v -> cfg.infoShowChunkLocal = v).resetDefault("infoShowChunkLocal", () -> defaults.infoShowChunkLocal)
+                                .description("Displays your 0-15 block offset within the current chunk."),
                         new BooleanSetting("Show Chunk Coords",
-                                () -> cfg.infoShowChunkCoords, v -> cfg.infoShowChunkCoords = v).resetDefault("infoShowChunkCoords", () -> defaults.infoShowChunkCoords),
+                                () -> cfg.infoShowChunkCoords, v -> cfg.infoShowChunkCoords = v).resetDefault("infoShowChunkCoords", () -> defaults.infoShowChunkCoords)
+                                .description("Displays the chunk coordinates you are currently standing in."),
                         new BooleanSetting("Show Y vs Sea Level",
-                                () -> cfg.infoShowYRelSea, v -> cfg.infoShowYRelSea = v).resetDefault("infoShowYRelSea", () -> defaults.infoShowYRelSea),
+                                () -> cfg.infoShowYRelSea, v -> cfg.infoShowYRelSea = v).resetDefault("infoShowYRelSea", () -> defaults.infoShowYRelSea)
+                                .description("Displays your height relative to Overworld sea level (Y=63)."),
                         new SectionHeaderSetting("World"),
-                        new BooleanSetting("Show Time", () -> cfg.showTime, v -> cfg.showTime = v).resetDefault("showTime", () -> defaults.showTime),
+                        new BooleanSetting("Show Time", () -> cfg.showTime, v -> cfg.showTime = v).resetDefault("showTime", () -> defaults.showTime)
+                                .description("Displays the current in-game world time of day."),
                         new BooleanSetting("Show Biome",
-                                () -> cfg.infoShowBiome, v -> cfg.infoShowBiome = v).resetDefault("infoShowBiome", () -> defaults.infoShowBiome),
+                                () -> cfg.infoShowBiome, v -> cfg.infoShowBiome = v).resetDefault("infoShowBiome", () -> defaults.infoShowBiome)
+                                .description("Displays the name of the biome at your current position."),
                         new BooleanSetting("Show Dimension",
-                                () -> cfg.infoShowDimension, v -> cfg.infoShowDimension = v).resetDefault("infoShowDimension", () -> defaults.infoShowDimension),
+                                () -> cfg.infoShowDimension, v -> cfg.infoShowDimension = v).resetDefault("infoShowDimension", () -> defaults.infoShowDimension)
+                                .description("Displays the dimension you are currently in (Overworld, Nether, End)."),
                         new BooleanSetting("Show Light Level",
-                                () -> cfg.infoShowLightAtFeet, v -> cfg.infoShowLightAtFeet = v).resetDefault("infoShowLightAtFeet", () -> defaults.infoShowLightAtFeet),
+                                () -> cfg.infoShowLightAtFeet, v -> cfg.infoShowLightAtFeet = v).resetDefault("infoShowLightAtFeet", () -> defaults.infoShowLightAtFeet)
+                                .description("Displays the block and sky light levels at your feet."),
                         new SectionHeaderSetting("Playtime"),
                         new BooleanSetting("Show Playtime",
                                 () -> cfg.infoShowPlaytime, v -> cfg.infoShowPlaytime = v).resetDefault("infoShowPlaytime", () -> defaults.infoShowPlaytime)
@@ -816,9 +856,11 @@ public final class FeatureRegistry {
                         new ColorSetting("Text Color", () -> cfg.cpsTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.cpsTextColor, v -> cfg.cpsTextColor = v).resetDefault(() -> cfg.cpsTextColor, () -> defaults.cpsTextColor, () -> defaults.cpsTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.cpsTextColor)
                                 .description("Text color for this HUD only. Reset restores its default color."),
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
-                                () -> cfg.cpsBgMode, v -> cfg.cpsBgMode = v).resetDefault(() -> defaults.cpsBgMode),
+                                () -> cfg.cpsBgMode, v -> cfg.cpsBgMode = v).resetDefault(() -> defaults.cpsBgMode)
+                                .description("Backdrop style behind the CPS HUD counter."),
                         new ColorSetting("Background Color (when SOLID)",
                                 () -> cfg.cpsBgColor, v -> cfg.cpsBgColor = v).resetDefault(() -> defaults.cpsBgColor)
+                                .description("Fill color and opacity of the CPS HUD panel when Background is Solid.")
                 ));
 
         addWithSettings("armor_hud",
@@ -830,13 +872,16 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Durability Format",
                                 AuroraConfig.ArmorDurabilityFormat.class,
                                 () -> cfg.armorDurabilityFormat,
-                                v -> cfg.armorDurabilityFormat = v).resetDefault(() -> defaults.armorDurabilityFormat),
+                                v -> cfg.armorDurabilityFormat = v).resetDefault(() -> defaults.armorDurabilityFormat)
+                                .description("How remaining armor durability is shown (percentage, remaining uses, or hidden)."),
                         new BooleanSetting("Show Durability Bars",
                                 () -> cfg.armorShowDurabilityBars,
-                                v -> cfg.armorShowDurabilityBars = v).resetDefault("armorShowDurabilityBars", () -> defaults.armorShowDurabilityBars),
+                                v -> cfg.armorShowDurabilityBars = v).resetDefault("armorShowDurabilityBars", () -> defaults.armorShowDurabilityBars)
+                                .description("Draws Minecraft's colored durability bars across each piece in the Armor HUD."),
                         new BooleanSetting("Horizontal Layout",
                                 () -> cfg.armorHorizontal,
-                                v -> cfg.armorHorizontal = v).resetDefault("armorHorizontal", () -> defaults.armorHorizontal),
+                                v -> cfg.armorHorizontal = v).resetDefault("armorHorizontal", () -> defaults.armorHorizontal)
+                                .description("Arranges armor slots side-by-side horizontally instead of stacked vertically."),
                         new BooleanSetting("Show Main Hand",
                                 () -> cfg.armorHudShowMainHand,
                                 v -> cfg.armorHudShowMainHand = v).resetDefault("armorHudShowMainHand", () -> defaults.armorHudShowMainHand)
@@ -854,6 +899,7 @@ public final class FeatureRegistry {
                                 }),
                         new ColorSetting("Background Color (when SOLID)",
                                 () -> cfg.armorHudBgColor, v -> cfg.armorHudBgColor = v).resetDefault(() -> defaults.armorHudBgColor)
+                                .description("Fill color and opacity of the Armor HUD panel when Background is Solid.")
                 ),
                 List.of("armorHud", "armorHorizontal", "armorShowDurabilityBars", "armorDurabilityFormat"));
 
@@ -870,7 +916,8 @@ public final class FeatureRegistry {
                                 }),
                         new ColorSetting("Background Color (when SOLID)",
                                 () -> cfg.inventoryHudBgColor, v -> cfg.inventoryHudBgColor = v).resetDefault(() -> defaults.inventoryHudBgColor)
-                                .disabled(() -> cfg.inventoryHudBgMode != AuroraConfig.HudBackground.SOLID),
+                                .disabled(() -> cfg.inventoryHudBgMode != AuroraConfig.HudBackground.SOLID)
+                                .description("Fill color and opacity of the Inventory HUD panel when Background is Solid."),
                         new BooleanSetting("Compact Mode",
                                 () -> cfg.inventoryHudCompact, v -> cfg.inventoryHudCompact = v).resetDefault("inventoryHudCompact", () -> defaults.inventoryHudCompact)
                                 .description("Packs only occupied items into a tight grid instead of keeping the fixed 9×3 slot positions."),
@@ -898,9 +945,11 @@ public final class FeatureRegistry {
                         new ColorSetting("Text Color", () -> cfg.reachDisplayTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.reachDisplayTextColor, v -> cfg.reachDisplayTextColor = v).resetDefault(() -> cfg.reachDisplayTextColor, () -> defaults.reachDisplayTextColor, () -> defaults.reachDisplayTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.reachDisplayTextColor)
                                 .description("Text color for this HUD only. Reset restores its default color."),
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
-                                () -> cfg.reachBgMode, v -> cfg.reachBgMode = v).resetDefault(() -> defaults.reachBgMode),
+                                () -> cfg.reachBgMode, v -> cfg.reachBgMode = v).resetDefault(() -> defaults.reachBgMode)
+                                .description("Backdrop style behind the Reach Display HUD readout."),
                         new ColorSetting("Background Color (when SOLID)",
                                 () -> cfg.reachBgColor, v -> cfg.reachBgColor = v).resetDefault(() -> defaults.reachBgColor)
+                                .description("Fill color and opacity of the Reach Display panel when Background is Solid.")
                 ),
                 List.of("reach"));
 
@@ -911,7 +960,8 @@ public final class FeatureRegistry {
                         new ColorSetting("Text Color", () -> cfg.potionHudTextColor == null ? 0xFFFFFFFF : cfg.potionHudTextColor, v -> cfg.potionHudTextColor = v).resetDefault(() -> cfg.potionHudTextColor, () -> defaults.potionHudTextColor, () -> defaults.potionHudTextColor == null ? 0xFFFFFFFF : defaults.potionHudTextColor)
                                 .description("Text color for this HUD only. Reset restores its default color."),
                         new EnumSetting<>("Background", AuroraConfig.HudBackground.class,
-                                () -> cfg.potionBgMode, v -> cfg.potionBgMode = v).resetDefault(() -> defaults.potionBgMode),
+                                () -> cfg.potionBgMode, v -> cfg.potionBgMode = v).resetDefault(() -> defaults.potionBgMode)
+                                .description("Backdrop style behind active status effects (None, Solid color, or Vanilla effect frame)."),
                         new SegmentedSetting<>("Vanilla Layout", AuroraConfig.PotionVanillaLayout.class,
                                 () -> cfg.potionVanillaLayout, v -> { cfg.potionVanillaLayout = v; AuroraConfig.save(); },
                                 AuroraConfig.PotionVanillaLayout::getLabel).resetDefault(() -> defaults.potionVanillaLayout)
@@ -922,6 +972,7 @@ public final class FeatureRegistry {
                                 .description("The list grows from the screen edge toward the centre. After this many effects it starts a new line beside it (a new row when Condensed), so it never runs too far or off the screen."),
                         new ColorSetting("Background Color (when SOLID)",
                                 () -> cfg.potionBgColor, v -> cfg.potionBgColor = v).resetDefault(() -> defaults.potionBgColor)
+                                .description("Fill color and opacity of the Potion HUD panel when Background is Solid.")
                 ),
                 List.of("potion"));
 
@@ -933,10 +984,12 @@ public final class FeatureRegistry {
                         new ColorSetting("Text Color", () -> cfg.pingHudTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.pingHudTextColor, v -> cfg.pingHudTextColor = v).resetDefault(() -> cfg.pingHudTextColor, () -> defaults.pingHudTextColor, () -> defaults.pingHudTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.pingHudTextColor)
                                 .description("Text color for the ping HUD. Until you pick one it follows your latency: green, yellow, then red. Reset restores that."),
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
-                                () -> cfg.pingHudBgMode, v -> cfg.pingHudBgMode = v).resetDefault(() -> defaults.pingHudBgMode),
+                                () -> cfg.pingHudBgMode, v -> cfg.pingHudBgMode = v).resetDefault(() -> defaults.pingHudBgMode)
+                                .description("Backdrop style behind the Ping HUD readout."),
                         new ColorSetting("Background Color (when SOLID)",
                                 () -> cfg.pingHudBgColor, v -> cfg.pingHudBgColor = v).resetDefault(() -> defaults.pingHudBgColor)
-                                .disabled(() -> cfg.pingHudBgMode != AuroraConfig.HudBackground.SOLID),
+                                .disabled(() -> cfg.pingHudBgMode != AuroraConfig.HudBackground.SOLID)
+                                .description("Fill color and opacity of the Ping HUD panel when Background is Solid."),
                         new BooleanSetting("Show Ping HUD",
                                 () -> cfg.pingHudEnabled,
                                 v -> cfg.pingHudEnabled = v).resetDefault("pingHudEnabled", () -> defaults.pingHudEnabled)
@@ -975,7 +1028,8 @@ public final class FeatureRegistry {
                                 () -> cfg.totemShowOthers, v -> cfg.totemShowOthers = v).resetDefault("totemShowOthers", () -> defaults.totemShowOthers)
                                 .description("Adds extra HUD lines for nearby players' pop counts."),
                         SliderSetting.ofInt("Top N Others",
-                                () -> cfg.totemTopOthers, v -> cfg.totemTopOthers = v, 1, 10).resetDefault(() -> defaults.totemTopOthers),
+                                () -> cfg.totemTopOthers, v -> cfg.totemTopOthers = v, 1, 10).resetDefault(() -> defaults.totemTopOthers)
+                                .description("Maximum number of other players shown on the Totem Pop HUD list."),
                         new BooleanSetting("Reset On Death",
                                 () -> cfg.totemResetOnDeath, v -> cfg.totemResetOnDeath = v).resetDefault("totemResetOnDeath", () -> defaults.totemResetOnDeath)
                                 .description("Resets your own counter to 0 every time you die."),
@@ -983,9 +1037,11 @@ public final class FeatureRegistry {
                                 () -> cfg.nametagTotemPopsEnabled, v -> cfg.nametagTotemPopsEnabled = v).resetDefault("nametagTotemPopsEnabled", () -> defaults.nametagTotemPopsEnabled)
                                 .description("Appends each player's pop count under their nametag."),
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
-                                () -> cfg.totemPopBgMode, v -> cfg.totemPopBgMode = v).resetDefault(() -> defaults.totemPopBgMode),
+                                () -> cfg.totemPopBgMode, v -> cfg.totemPopBgMode = v).resetDefault(() -> defaults.totemPopBgMode)
+                                .description("Backdrop style behind the Totem Pop Counter HUD."),
                         new ColorSetting("Background Color (when SOLID)",
-                                () -> cfg.totemPopBgColor, v -> cfg.totemPopBgColor = v).resetDefault(() -> defaults.totemPopBgColor),
+                                () -> cfg.totemPopBgColor, v -> cfg.totemPopBgColor = v).resetDefault(() -> defaults.totemPopBgColor)
+                                .description("Fill color and opacity of the Totem Pop HUD panel when Background is Solid."),
                         // §7.3: destructive actions go last, never interleaved with
                         // adjustable settings. Deliberately NO new section here,
                         // unlike Stats/Hitreg: this screen is a single flat 8-row
@@ -1001,6 +1057,7 @@ public final class FeatureRegistry {
                                             com.aurora.client.feature.impl.TotemPopFeature.get();
                                     if (f != null) f.resetAll();
                                 })
+                                .description("Clears all tracked totem pop counters for the current session immediately.")
                 ),
                 List.of("totemPop", "totemShowOthers", "totemTopOthers", "totemReset", "nametagTotemPops"));
 
@@ -1040,7 +1097,8 @@ public final class FeatureRegistry {
                                     if (mc != null) {
                                         com.aurora.client.adapter.NativeUi.setScreen(mc, new WaypointManagerScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
                                     }
-                                }),
+                                })
+                                .description("Opens the Waypoint Manager to view, edit, group, or delete saved waypoints."),
                         ButtonSetting.semantic("Drop at Player Position", "Drop",
                                 () -> {
                                     com.aurora.client.feature.impl.WaypointFeature feat =
@@ -1060,7 +1118,8 @@ public final class FeatureRegistry {
                                 () -> cfg.waypointDisplay, v -> cfg.waypointDisplay = v).resetDefault(() -> defaults.waypointDisplay)
                                 .description("BEAM = beacon column. BLOCK = highlight the exact block(s). BOTH = both."),
                         SliderSetting.of("Beam Width",
-                                () -> cfg.waypointBeamWidth, v -> cfg.waypointBeamWidth = v, 0.1, 1.0).resetDefault(() -> defaults.waypointBeamWidth),
+                                () -> cfg.waypointBeamWidth, v -> cfg.waypointBeamWidth = v, 0.1, 1.0).resetDefault(() -> defaults.waypointBeamWidth)
+                                .description("Width of vertical waypoint beacon beams in world space."),
                         SliderSetting.ofInt("Block Highlight Radius",
                                 () -> cfg.waypointBlockRadius, v -> cfg.waypointBlockRadius = v, 0, 4).resetDefault(() -> defaults.waypointBlockRadius)
                                 .description("Widens the floor slab on the horizontal plane only — the highlight is always one block tall. 0 = single block, 1 = 3×3 slab, etc. Only used when display style includes BLOCK."),
@@ -1068,7 +1127,8 @@ public final class FeatureRegistry {
                                 () -> cfg.waypointShowLabel, v -> cfg.waypointShowLabel = v).resetDefault("waypointShowLabel", () -> defaults.waypointShowLabel)
                                 .description("Billboarded name + distance above the beam."),
                         SliderSetting.of("Label Scale",
-                                () -> cfg.waypointLabelScale, v -> cfg.waypointLabelScale = v, 0.5, 2.5).resetDefault(() -> defaults.waypointLabelScale),
+                                () -> cfg.waypointLabelScale, v -> cfg.waypointLabelScale = v, 0.5, 2.5).resetDefault(() -> defaults.waypointLabelScale)
+                                .description("Text scale of floating in-world waypoint name and distance labels."),
                         new BooleanSetting("Death Waypoint",
                                 () -> cfg.deathWaypointEnabled, v -> cfg.deathWaypointEnabled = v).resetDefault("deathWaypointEnabled", () -> defaults.deathWaypointEnabled)
                                 .description("Automatically drops a waypoint where you died."),
@@ -1091,6 +1151,7 @@ public final class FeatureRegistry {
                                 .description("Maximum horizontal distance for minimap and in-world markers. The world map follows its viewport."),
                         new ColorSetting("Death Waypoint Color",
                                 () -> cfg.deathWaypointColor, v -> cfg.deathWaypointColor = v).resetDefault(() -> defaults.deathWaypointColor)
+                                .description("Marker color used for automatically created death waypoints.")
                 ),
                 List.of("waypoint", "deathWaypoint"));
 
@@ -1150,7 +1211,8 @@ public final class FeatureRegistry {
                         new BooleanSetting("Show Coordinates",
                                 () -> cfg.minimapShowCoords, v -> cfg.minimapShowCoords = v).resetDefault("minimapShowCoords", () -> defaults.minimapShowCoords)
                                 .description("Shows your current X/Y/Z below the minimap."),
-                        new BooleanSetting("Show Biome", () -> cfg.minimapShowBiome, v -> cfg.minimapShowBiome = v).resetDefault("minimapShowBiome", () -> defaults.minimapShowBiome),
+                        new BooleanSetting("Show Biome", () -> cfg.minimapShowBiome, v -> cfg.minimapShowBiome = v).resetDefault("minimapShowBiome", () -> defaults.minimapShowBiome)
+                                .description("Displays your current biome name beneath the minimap."),
 
                         new SectionHeaderSetting("Zoom"),
                         SliderSetting.ofInt("Zoom (blocks across)",
@@ -1235,7 +1297,8 @@ public final class FeatureRegistry {
                 List.of(
                         new BooleanSetting("Shulker Boxes",
                                 () -> cfg.containerPreviewShulker,
-                                v -> cfg.containerPreviewShulker = v).resetDefault("containerPreviewShulker", () -> defaults.containerPreviewShulker),
+                                v -> cfg.containerPreviewShulker = v).resetDefault("containerPreviewShulker", () -> defaults.containerPreviewShulker)
+                                .description("Shows a 3x9 slot grid preview when hovering over a Shulker Box in any inventory."),
                         new BooleanSetting("Ender Chest",
                                 () -> cfg.containerPreviewEnderChest,
                                 v -> cfg.containerPreviewEnderChest = v).resetDefault("containerPreviewEnderChest", () -> defaults.containerPreviewEnderChest)
@@ -1243,6 +1306,7 @@ public final class FeatureRegistry {
                         new BooleanSetting("Show Stack Counts",
                                 () -> cfg.containerPreviewShowCounts,
                                 v -> cfg.containerPreviewShowCounts = v).resetDefault("containerPreviewShowCounts", () -> defaults.containerPreviewShowCounts)
+                                .description("Displays item stack counts on each slot inside the container preview tooltip.")
                 ));
 
         addWithSettings("item_physics",
@@ -1394,13 +1458,16 @@ public final class FeatureRegistry {
                                 .description("Maximum width of the Now Playing HUD in pixels."),
                         new EnumSetting<>("Background", AuroraConfig.HudBackground.class,
                                 () -> cfg.mediaHudBgMode, v -> cfg.mediaHudBgMode = v).resetDefault(() -> defaults.mediaHudBgMode)
-                                .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled),
+                                .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
+                                .description("Backdrop style behind the Now Playing HUD module."),
                         new ColorSetting("Background Color",
                                 () -> cfg.mediaHudBgColor, v -> cfg.mediaHudBgColor = v).resetDefault(() -> defaults.mediaHudBgColor)
-                                .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled && cfg.mediaHudBgMode == AuroraConfig.HudBackground.SOLID),
+                                .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled && cfg.mediaHudBgMode == AuroraConfig.HudBackground.SOLID)
+                                .description("Fill color and opacity of the Now Playing HUD panel when Background is Solid."),
                         new ColorSetting("Text Color",
                                 () -> cfg.mediaHudTextColor, v -> cfg.mediaHudTextColor = v).resetDefault(() -> defaults.mediaHudTextColor)
                                 .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
+                                .description("Text color of the track title and artist on the Now Playing HUD.")
                 ),
                 List.of("media"));
 
@@ -1657,9 +1724,11 @@ public final class FeatureRegistry {
                                 .noReset("HUD layout scale belongs to the HUD editor, not a plain config field")
                                 .description("Uniform size multiplier for the whole cluster. You can also drag the module's corner in the HUD editor (Right Shift) to resize."),
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
-                                () -> cfg.keystrokesBgMode, v -> cfg.keystrokesBgMode = v).resetDefault(() -> defaults.keystrokesBgMode),
+                                () -> cfg.keystrokesBgMode, v -> cfg.keystrokesBgMode = v).resetDefault(() -> defaults.keystrokesBgMode)
+                                .description("Backdrop style behind the Keystrokes HUD module."),
                         new ColorSetting("Background Color (when SOLID)",
                                 () -> cfg.keystrokesBgColor, v -> cfg.keystrokesBgColor = v).resetDefault(() -> defaults.keystrokesBgColor)
+                                .description("Fill color and opacity of the Keystrokes backdrop when Background is Solid.")
                 ));
 
         addWithSettings("chat",

@@ -52,6 +52,8 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
 
     private EditBox nameField;
     private EditBox serversField;
+    private ButtonWidget bindCurrentServerBtn;
+    private String liveServerIp;
     private ButtonWidget hotkeyBtn;
     private ButtonWidget deleteBtn;
     private boolean listening;
@@ -110,7 +112,10 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
 
         var currentServer = this.minecraft != null ? this.minecraft.getCurrentServer() : null;
         boolean hasLiveServer = currentServer != null && currentServer.ip != null && !currentServer.ip.isBlank();
-        int currentBtnW = hasLiveServer ? 64 : 0;
+        liveServerIp = hasLiveServer ? currentServer.ip : null;
+        int currentBtnW = hasLiveServer
+                ? Math.min(Math.max(88, this.font.width("Bind current server") + 16), fieldW / 2)
+                : 0;
         int serversFieldW = hasLiveServer ? fieldW - currentBtnW - 6 : fieldW;
         String existingServers = com.aurora.client.config.profile.ServerPatternMatcher.formatPatterns(
                 ProfileManager.getInstance().servers(name));
@@ -119,10 +124,11 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         serversField.setHint(Component.literal("e.g. *.hypixel.net, minemen.club"));
         serversField.setValue(existingServers);
         this.addRenderableWidget(serversField);
+        bindCurrentServerBtn = null;
         if (hasLiveServer) {
             final String liveIp = currentServer.ip;
-            this.addRenderableWidget(ButtonWidget.semantic(fieldX + serversFieldW + 6, serversRowY, currentBtnW, ROW_H,
-                    Component.literal("Current"),
+            bindCurrentServerBtn = this.addRenderableWidget(ButtonWidget.semantic(fieldX + serversFieldW + 6, serversRowY, currentBtnW, ROW_H,
+                    Component.literal("Bind current server"),
                     "Adds the currently connected server address (" + liveIp + ") to this profile's auto-switch list.",
                     () -> {
                         var list = new java.util.ArrayList<>(
@@ -429,6 +435,18 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                 com.aurora.client.screen.setting.FeatureSetting.hoverTooltip(hotkeyBtn,
                         com.aurora.client.util.KeybindConflicts.tooltip(conflicts),
                         msgX, hotkeyRowY, msgW, ROW_H + 2 + this.font.lineHeight, mouseX, mouseY);
+            }
+        }
+        if (bindCurrentServerBtn != null && liveServerIp != null) {
+            String bindTip = "Add " + liveServerIp + " to this profile's auto-switch servers";
+            if (bindCurrentServerBtn.isHovered()) {
+                com.aurora.client.ui.component.TooltipPresenter.offer(bindCurrentServerBtn, bindTip,
+                        bindCurrentServerBtn.getX(), bindCurrentServerBtn.getY(),
+                        bindCurrentServerBtn.getWidth(), bindCurrentServerBtn.getHeight());
+            } else if (bindCurrentServerBtn.isFocused()) {
+                com.aurora.client.ui.component.TooltipPresenter.offerFocused(bindCurrentServerBtn, bindTip,
+                        bindCurrentServerBtn.getX(), bindCurrentServerBtn.getY(),
+                        bindCurrentServerBtn.getWidth(), bindCurrentServerBtn.getHeight());
             }
         }
         com.aurora.client.screen.setting.FeatureSetting.drawPendingTooltip(ctx, panelX, panelY, panelW, panelH);

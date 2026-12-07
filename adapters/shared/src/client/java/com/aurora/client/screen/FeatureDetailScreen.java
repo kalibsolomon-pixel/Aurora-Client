@@ -71,21 +71,24 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
      * row label uses). Vertically it shares the Done/Reset row's band.
      */
     private static final int TITLE_Y = 16;
-    /** Title band plus the feature's description (§12.1), measured in {@link #layoutHeader}. */
+    /** Title band plus the feature's single-line summary (§12.1, Q34a), measured in {@link #layoutHeader}. */
     private int headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     private List<String> descriptionLines = List.of();
+    private String fullHeaderDescription;
     private String headerLine;
     private int bodyOffset() { return headerH + 10; }
 
-    /** Wraps the description (at most two lines, whole words) and the health/credit line. */
+    /** Fits the description to one line (full text on hover, Q34a) plus the health/credit line. */
     private void layoutHeader() {
         int width = Math.max(1, LIST_W - 2 * com.aurora.client.ui.util.UiDensity.TITLE_X);
-        // The catalog's one-sentence summary where there is one: the long registry description
-        // is written for tooltips and would push the first setting down by a paragraph.
         var catalog = com.aurora.client.feature.FeatureCatalog.feature(meta.id);
-        String text = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
-        descriptionLines = this.font == null ? List.of()
-                : com.aurora.client.ui.util.WordWrap.lines(text, width, 2, this.font::width);
+        String summary = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
+        fullHeaderDescription = (meta.description != null && !meta.description.isBlank()) ? meta.description : summary;
+        if (this.font == null || summary == null || summary.isBlank()) {
+            descriptionLines = List.of();
+        } else {
+            descriptionLines = List.of(AuroraFontRenderer.ellipsize(this.font, summary, width, 0));
+        }
         headerLine = meta.headerLine() == null || meta.headerLine().isEmpty() || this.font == null ? null
                 : AuroraFontRenderer.ellipsize(this.font, meta.headerLine(), width, 0);
         int lines = descriptionLines.size() + (headerLine == null ? 0 : 1);
@@ -739,6 +742,12 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                     this.font.lineHeight);
             for (String line : descriptionLines) {
                 ctx.text(this.font, line, titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+                int lineW = this.font.width(line);
+                if (fullHeaderDescription != null && !fullHeaderDescription.isBlank()
+                        && com.aurora.client.ui.component.TooltipPresenter.hit(titleX, lineY - 1, lineW, this.font.lineHeight + 2, mouseX, mouseY)) {
+                    com.aurora.client.ui.component.TooltipPresenter.offer(meta, fullHeaderDescription,
+                            titleX, lineY - 1, lineW, this.font.lineHeight + 2);
+                }
                 lineY += descriptionPitch();
             }
             if (headerLine != null) ctx.text(this.font, headerLine, titleX, lineY,
