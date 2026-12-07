@@ -21,8 +21,14 @@ public class FullBrightFeature implements Feature {
 
     @Override public String id() { return ID; }
 
-    private boolean wasEnabled = false;
-    private double savedGamma = 1.0;
+    // Static: OptionsGammaSaveMixin reads the player's own gamma while options.txt is written.
+    private static volatile boolean wasEnabled = false;
+    private static volatile double savedGamma = 1.0;
+
+    /** The player's own gamma while Full Bright holds it above vanilla's cap, else {@code null}. */
+    public static Double ownGamma() {
+        return wasEnabled ? Math.clamp(savedGamma, 0.0, 1.0) : null;
+    }
 
     @Override public void onRegister() {}
 
