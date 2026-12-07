@@ -51,7 +51,7 @@ class SquareModeConformanceTest {
                 "neutral tile material uses the resolved control radius");
         assertTrue(src.contains("bounds.x(), bounds.y(layoutScroll()), bounds.width(), bounds.height(), ctrlRadius, true,"),
                 "highlighted tile glass uses the resolved control radius");
-        assertTrue(src.contains("MaterialSurface.module(g,cx,cy,cw,ch,tileRadius,on,hoverT)"),
+        assertTrue(src.contains("MaterialSurface.module(g, cx, cy, bw, bh, tileRadius, on, hoverT)"),
                 "opaque depth templates share the resolved radius in the unified path");
         // Content overlays — the same derivations, not independent literals.
         assertTrue(src.contains("size, size, ctrlRadius"), "flat layout fills use the same radius");

@@ -28,10 +28,23 @@ public final class ListMotion {
     private static final class Entry {
         final DampedSpring x;
         final DampedSpring y;
+        final DampedSpring w;
+        final DampedSpring h;
+        boolean sized;
 
         Entry(float initX, float initY) {
             this.x = new DampedSpring(Motion.SPRING_REFLOW, initX);
             this.y = new DampedSpring(Motion.SPRING_REFLOW, initY);
+            this.w = new DampedSpring(Motion.SPRING_REFLOW, 0f);
+            this.h = new DampedSpring(Motion.SPRING_REFLOW, 0f);
+        }
+
+        Entry(float initX, float initY, float initW, float initH) {
+            this.x = new DampedSpring(Motion.SPRING_REFLOW, initX);
+            this.y = new DampedSpring(Motion.SPRING_REFLOW, initY);
+            this.w = new DampedSpring(Motion.SPRING_REFLOW, initW);
+            this.h = new DampedSpring(Motion.SPRING_REFLOW, initH);
+            this.sized = true;
         }
     }
 
@@ -96,6 +109,75 @@ public final class ListMotion {
         float ay = entry.y.update(targetY, nowNs, reducedMotion);
         outDelta[0] = ax - targetX;
         outDelta[1] = ay - targetY;
+    }
+
+    /**
+     * Advances 4-axis reflow springs {@code (x, y, w, h)} toward the target
+     * unscrolled layout rectangle and writes the animated rectangle into
+     * {@code outRect[0..3]} ({@code x, y, w, h}).
+     *
+     * <p>Zero per-frame allocation on steady keys. First-seen keys and
+     * {@code reducedMotion} snap directly to the target rectangle.
+     */
+    public void reflowRect(Object key, float targetX, float targetY, float targetW, float targetH,
+                           long nowNs, boolean reducedMotion, float[] outRect) {
+        Entry entry = reflow.get(key);
+        if (entry == null) {
+            entry = new Entry(targetX, targetY, targetW, targetH);
+            reflow.put(key, entry);
+            entry.x.update(targetX, nowNs, true);
+            entry.y.update(targetY, nowNs, true);
+            entry.w.update(targetW, nowNs, true);
+            entry.h.update(targetH, nowNs, true);
+            outRect[0] = targetX;
+            outRect[1] = targetY;
+            outRect[2] = targetW;
+            outRect[3] = targetH;
+            return;
+        }
+        if (!entry.sized) {
+            entry.w.snap(targetW);
+            entry.h.snap(targetH);
+            entry.w.update(targetW, nowNs, true);
+            entry.h.update(targetH, nowNs, true);
+            entry.sized = true;
+        }
+        outRect[0] = entry.x.update(targetX, nowNs, reducedMotion);
+        outRect[1] = entry.y.update(targetY, nowNs, reducedMotion);
+        outRect[2] = entry.w.update(targetW, nowNs, reducedMotion);
+        outRect[3] = entry.h.update(targetH, nowNs, reducedMotion);
+    }
+
+    /**
+     * Rebases every tracked item's unscrolled Y coordinate by {@code deltaY}
+     * (e.g. when switching between grid and list layouts anchors the scroll
+     * position to the top visible card). Visual screen positions stay continuous.
+     */
+    public void shiftY(float deltaY) {
+        if (deltaY == 0f || reflow.isEmpty()) return;
+        for (Entry entry : reflow.values()) {
+            entry.y.shift(deltaY);
+        }
+    }
+
+    /**
+     * When a tracked item's previous animated Y sits completely outside the
+     * visible band {@code [minY, maxY]} while its new target enters the band,
+     * clamps its starting Y to just past the nearer viewport edge so entering
+     * cards glide cleanly from the edge instead of streaking across the panel.
+     */
+    public void clampOffscreenOrigin(Object key, float targetY, float targetH, float minY, float maxY) {
+        Entry entry = reflow.get(key);
+        if (entry == null) return;
+        boolean targetVisible = targetY + targetH > minY && targetY < maxY;
+        if (!targetVisible) return;
+        float curY = entry.y.value();
+        float curH = entry.sized ? entry.h.value() : targetH;
+        if (curY + curH < minY - targetH) {
+            entry.y.snap(minY - targetH);
+        } else if (curY > maxY + targetH) {
+            entry.y.snap(maxY + targetH);
+        }
     }
 
     /** Snaps all tracked items to their next target on the next sample (e.g. window resize). */

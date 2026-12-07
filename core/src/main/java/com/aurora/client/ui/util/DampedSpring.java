@@ -49,6 +49,13 @@ public final class DampedSpring {
         this.settled = false;
     }
 
+    /** Offsets both current value and target together (e.g. scroll-frame rebase). */
+    public void shift(float delta) {
+        if (delta == 0f) return;
+        this.value += delta;
+        this.target += delta;
+    }
+
     /** Offsets the current value without moving the target (e.g. rubber-band pull). */
     public void displace(float deltaValue, long nowNs) {
         if (deltaValue == 0f) return;
