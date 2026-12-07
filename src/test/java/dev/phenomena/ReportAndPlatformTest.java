@@ -40,11 +40,11 @@ class ReportAndPlatformTest {
     var summary = derived.getAsJsonObject("summary");
     assertEquals(fight.statistics().hits, summary.get("hits").getAsInt());
     assertEquals(fight.statistics().accuracy(), summary.get("accuracy").getAsDouble(), 1e-9);
-    assertEquals(fight.statistics().hits, derived.getAsJsonArray("hits").size());
-    assertEquals(3, derived.getAsJsonObject("readiness").get("PERFECT").getAsInt());
-    assertTrue(derived.getAsJsonArray("momentum").size() > 10);
-    assertFalse(payload.getAsJsonArray("metrics").isEmpty());
-    // A fight without reach samples has null, not 0, average reach.
+    var analytics = dev.phenomena.analytics.FightAnalytics.of(fight);
+    assertEquals(
+        analytics.hits.size() + analytics.misses.size(), derived.getAsJsonArray("attacks").size());
+    assertTrue(derived.getAsJsonObject("aim").has("placement"));
+    // A fight without reach samples has null, not 0, mean reach.
     var none =
         new Fixtures()
             .empty(0)
@@ -57,19 +57,19 @@ class ReportAndPlatformTest {
         JsonParser.parseString(payloadJson(h2))
             .getAsJsonObject()
             .getAsJsonObject("derived")
-            .getAsJsonObject("summary");
-    assertTrue(s2.get("averageReach") == null || s2.get("averageReach").isJsonNull());
+            .getAsJsonObject("reach");
+    assertTrue(s2.get("mean") == null || s2.get("mean").isJsonNull());
   }
 
   @Test
-  void viewerIsOfflineAndHasAllTabs() throws Exception {
+  void viewerIsOfflineAndHasAllSections() throws Exception {
     String html =
         Files.readString(
             ReportExporter.export(dir, Fixtures.sample(), ReportExporter.Options.DEFAULT));
     assertTrue(html.contains("default-src 'none'"));
     assertTrue(html.contains("connect-src 'none'"));
-    for (String tab : List.of("'overview'", "'offense'", "'defense'", "'flow'", "'timeline'"))
-      assertTrue(html.contains(tab), tab);
+    for (String section : List.of("'Reach'", "'Aim'", "'Jump resets'"))
+      assertTrue(html.contains(section), section);
     String code = html.replace("http://www.w3.org/2000/svg", "");
     for (String bad :
         List.of(
@@ -111,9 +111,14 @@ class ReportAndPlatformTest {
     assertFalse(html.contains("<script>alert(1)"));
     assertFalse(html.contains("<img src=x"));
     // Escapes decode to the original text, so the viewer still shows it (via textContent).
-    var fight = JsonParser.parseString(payload).getAsJsonObject().getAsJsonObject("fight");
+    var root = JsonParser.parseString(payload).getAsJsonObject();
     assertEquals(
-        "</SCRIPT><img src=x onerror=alert(2)>\u2028&amp;", fight.get("reason").getAsString());
+        "</script><script>alert(1)</script>",
+        root.getAsJsonObject("fight").get("opponent").getAsString());
+    assertEquals("<b>name</b>", root.get("opponentLabel").getAsString());
+    assertTrue(
+        Files.readString(dir.resolve("report.json")).contains("alert(2)"),
+        "the full recording keeps the text in report.json");
     assertEquals("\\u003c/script\\u003e", ReportExporter.scriptSafe("</script>"));
   }
 

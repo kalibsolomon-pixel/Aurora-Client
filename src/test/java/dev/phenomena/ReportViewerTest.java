@@ -59,13 +59,15 @@ class ReportViewerTest {
             "id=\"meta\"",
             "id=\"coverage\"",
             "id=\"session-controls\"",
-            "role=\"tablist\"",
+            "id=\"headline\"",
             "id=\"main\"",
             "class=\"skip\"",
             "<html lang=\"en\">")) assertTrue(t.contains(id), id);
-    for (String tab : List.of("overview", "offense", "defense", "flow", "timeline"))
-      assertTrue(
-          t.contains("id=\"p-" + tab + "\" aria-labelledby=\"t-" + tab + "\""), "panel " + tab);
+    // One page: reach, aim and jump resets; no tab strip.
+    assertFalse(t.contains("role=\"tablist\""));
+    String code = script(t);
+    for (String section : List.of("'Reach'", "'Aim'", "'Jump resets'"))
+      assertTrue(code.contains("h2(main," + section), "section " + section);
     String index = Files.readString(export("s", Fixtures.sample()));
     assertFalse(index.contains(ReportExporter.PLACEHOLDER));
     assertEquals(
@@ -115,8 +117,8 @@ class ReportViewerTest {
     String code = script(t);
     assertTrue(code.contains("function cw()"));
     assertFalse(code.contains("const W=900"), "no fixed-width chart coordinate systems remain");
-    assertTrue(code.contains("requestAnimationFrame(frame)") && code.contains("if(!playing"));
     assertFalse(code.contains("setInterval"), "no unbounded timers");
+    assertFalse(code.contains("requestAnimationFrame"), "no animation loop remains");
   }
 
   @Test
@@ -131,18 +133,26 @@ class ReportViewerTest {
   }
 
   @Test
-  void roundsAndExchangesReachTheViewer() throws Exception {
-    var p = payload(export("rounds", ReportSamples.fixed(ReportSamples.multiRound(), 2)));
-    var rounds =
-        p.getAsJsonObject("fight").getAsJsonObject("matchEvidence").getAsJsonArray("rounds");
-    assertEquals(3, rounds.size());
-    for (var r : rounds) assertTrue(r.getAsJsonObject().has("startNanos"));
-    assertEquals(3, p.getAsJsonObject("derived").getAsJsonArray("combatExchanges").size());
-    var ex = payload(export("ex", ReportSamples.fixed(ReportSamples.exchanges(), 3)));
-    assertTrue(ex.getAsJsonObject("derived").getAsJsonArray("combatExchanges").size() >= 3);
-    String code = script(template());
-    assertTrue(code.contains("'Jump to round or exchange'"));
-    assertTrue(code.contains("'Match rounds'") && code.contains("'Not announced'"));
+  void everyAttemptAndJumpResetReachesTheViewer() throws Exception {
+    for (var f :
+        List.of(
+            ReportSamples.fixed(ReportSamples.multiRound(), 2),
+            ReportSamples.fixed(ReportSamples.exchanges(), 3))) {
+      var d = payload(export(f.id(), f)).getAsJsonObject("derived");
+      var s = d.getAsJsonObject("summary");
+      var a = dev.phenomena.analytics.FightAnalytics.of(f);
+      assertEquals(a.hits.size() + a.misses.size(), d.getAsJsonArray("attacks").size());
+      assertEquals(
+          s.get("accuracyDenominator").getAsInt() - s.get("hits").getAsInt(),
+          s.get("misses").getAsInt());
+      var j = d.getAsJsonObject("jumpResets");
+      assertEquals(
+          j.get("ideal").getAsInt() + j.get("attempt").getAsInt(), j.get("successful").getAsInt());
+      long attributed = a.incoming.stream().filter(i -> i.attributed()).count();
+      assertEquals(attributed, j.getAsJsonArray("hits").size());
+      if (f.events().stream().anyMatch(e -> e.kind() == dev.phenomena.combat.events.CombatEvent.Kind.JUMP))
+        assertFalse(j.getAsJsonArray("jumpTicks").isEmpty());
+    }
   }
 
   @Test
@@ -173,12 +183,7 @@ class ReportViewerTest {
     var s = payload(export("legacy", f)).getAsJsonObject("derived").getAsJsonObject("summary");
     for (String key :
         List.of(
-            "perfectReachHits",
-            "serverCrits",
-            "damageTaken",
-            "totalInputs",
-            "uniqueAttacks",
-            "combatActiveSeconds"))
+            "shieldBlocks", "combatActiveSeconds"))
       assertTrue(s.get(key) == null || s.get(key).isJsonNull(), key + " must be unavailable");
     assertFalse(s.get("contextAvailable").getAsBoolean());
     String code = script(template());
@@ -190,10 +195,9 @@ class ReportViewerTest {
   @Test
   void incompleteRecordingKeepsMissingMeasurementsNull() throws Exception {
     var d = payload(export("incomplete", ReportSamples.incomplete())).getAsJsonObject("derived");
-    var s = d.getAsJsonObject("summary");
-    for (String key : List.of("averageReach", "maxReach", "averageInterval", "intervalDeviation"))
-      assertTrue(s.get(key) == null || s.get(key).isJsonNull(), key);
     var reach = d.getAsJsonObject("reach");
+    for (String key : List.of("mean", "max", "withinPercent"))
+      assertTrue(reach.get(key) == null || reach.get(key).isJsonNull(), key);
     assertEquals(0, reach.get("eligible").getAsInt());
     assertTrue(reach.get("mean") == null || reach.get("mean").isJsonNull());
   }
@@ -250,26 +254,28 @@ class ReportViewerTest {
   }
 
   /**
-   * Format version 7 adds {@code derived.breakdown} (exchange openers, sprint-reset cadence,
-   * shield/axe punish, health & absorption pacing, takeaways and turning points).
+   * Format version 8 carries only reach, aim (placement and accuracy) and jump resets, plus the
+   * header and manual-session scopes. The full recording stays in report.json.
    */
   @Test
-  void formatVersionIncludesPvpBreakdownPayload() throws Exception {
-    assertEquals(7, ReportExporter.FORMAT_VERSION);
+  void formatVersionCarriesOnlyReachAimAndJumpResets() throws Exception {
+    assertEquals(8, ReportExporter.FORMAT_VERSION);
     var p = payload(export("breakdown", Fixtures.sample()));
-    var br = p.getAsJsonObject("derived").getAsJsonObject("breakdown");
-    assertNotNull(br, "derived.breakdown must be present");
-    for (String key :
-        List.of(
-            "health",
-            "sword",
-            "shields",
-            "exchangeSummary",
-            "exchanges",
-            "turningPoints",
-            "takeaways")) {
-      assertTrue(br.has(key), "breakdown missing " + key);
-    }
+    assertEquals(
+        Set.of(
+            "format",
+            "version",
+            "anonymized",
+            "motionIncluded",
+            "reducedMotion",
+            "opponentLabel",
+            "fight",
+            "derived"),
+        p.keySet());
+    assertEquals(
+        Set.of("schema", "resolution", "summary", "reach", "aim", "jumpResets", "attacks"),
+        p.getAsJsonObject("derived").keySet());
+    assertFalse(p.getAsJsonObject("fight").has("events"), "events stay in report.json only");
     String html = Files.readString(dir.resolve("breakdown/index.html"));
     assertTrue(html.contains("Aurora Pulsar"), "report branded as Aurora Pulsar");
     assertFalse(html.contains("Minecraft 1.21.11"), "no stale Minecraft version reference");

@@ -6,18 +6,15 @@ import dev.phenomena.config.*;
 import org.junit.jupiter.api.Test;
 
 class FoundationTest {
-
-
-
   @Test
   void invalidValuesBounded() {
     var c = new Config();
-    c.analytics.x = Double.NaN;
+    c.perfectReachTolerance = Double.NaN;
     c.retention = -1;
-    c.volume = 4;
+    c.inactivitySeconds = 400;
     c.validate();
-    assertEquals(0, c.analytics.x);
+    assertEquals(0, c.perfectReachTolerance);
     assertEquals(1, c.retention);
-    assertEquals(1, c.volume);
+    assertEquals(120, c.inactivitySeconds);
   }
 }

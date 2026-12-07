@@ -125,7 +125,7 @@ class CapturePolicyTest {
       List<FightRecord> saved = new ArrayList<>();
       RecordingController[] c = {null};
       var engine =
-          new CombatEngine(s.config, f -> c[0].automaticFinished(f), (e, g) -> {}, id -> "PlayerB");
+          new CombatEngine(s.config, f -> c[0].automaticFinished(f), id -> "PlayerB");
       c[0] =
           new RecordingController(s.config, engine, saved::add, f -> {}, m -> {}, id -> "PlayerB");
       c[0].context(host, "PlayerA", "world", ns(0), 20);
@@ -189,19 +189,6 @@ class CapturePolicyTest {
     assertEquals(FightRecord.Outcome.INTERRUPTED, s.last().outcome());
     s.chat(101, MM_WIN);
     assertEquals(1, s.out.size());
-  }
-
-  @Test
-  void combosAndExchangesCannotBridgeRapidRounds() {
-    var s = new Sim();
-    s.chat(0, MM_START).hit(1).hit(1.6).chat(2, "PlayerA won! 1 - 0");
-    s.chat(2.1, "Round 2 started!").hit(2.2).hit(2.8).chat(3.5, MM_WIN);
-    var f = s.last();
-    var analytics = dev.phenomena.analytics.FightAnalytics.of(f);
-    assertEquals(2, f.statistics().longestCombo);
-    assertEquals(2, analytics.combos.longest(dev.phenomena.combat.metrics.Combos.Side.LOCAL));
-    assertEquals(2, analytics.combos.exchanges().size());
-    assertEquals(2, analytics.combos.longestUnansweredLocal());
   }
 
   @Test
@@ -322,7 +309,7 @@ class CapturePolicyTest {
                         files.filter(p -> p.getFileName().toString().equals("index.html")).toList();
                     assertEquals(1, html.size());
                     String text = Files.readString(html.getFirst());
-                    assertTrue(text.contains("Match rounds"));
+                    assertTrue(text.contains("Jump resets"));
                     assertFalse(text.contains("PlayerA"));
                     assertFalse(text.contains("PlayerB"));
                     assertTrue(text.contains("connect-src 'none'"));

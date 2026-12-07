@@ -24,9 +24,9 @@ class ExchangeAccuracyTest {
   @Test
   void manualScopeLimitCannotSplitTwoTickGroupOrDropBoundaryInput() {
     var out = new ArrayList<FightRecord>();
-    var engine = new CombatEngine(new Config(), out::add, (e, g) -> {});
+    var engine = new CombatEngine(new Config(), out::add);
     engine.manualExchanges = true;
-    var attack = Sim.attack(3, "sword", null);
+    var attack = Sim.attack(3, "sword");
     for (long i = 0; i < 10000; i++)
       engine.accept(input(i + 1, 100 + i * 3, "local", "B", attack, ""));
     engine.accept(input(10001, 30098, "local", "B", attack, ""));
@@ -49,19 +49,7 @@ class ExchangeAccuracyTest {
     assertEquals(full.statistics().hits, summary.statistics().hits);
     assertEquals(full.statistics().uniqueAttacks, summary.statistics().uniqueAttacks);
     assertTrue(summary.statistics().attackCanonicalIds.isEmpty());
-    assertTrue(summary.statistics().combatExchanges.isEmpty());
     assertFalse(full.statistics().attackCanonicalIds.isEmpty());
-    assertFalse(full.statistics().combatExchanges.isEmpty());
-  }
-
-  @Test
-  void defensiveSoundsOutsideExchangesCannotCreateDominance() {
-    var s = new Sim("minemen.club");
-    s.chat(0, Sim.MM_START).hit(1).tick(5);
-    s.shield(5.1, "BLOCK", "local").shield(5.2, "BLOCK", "local").shield(5.3, "BLOCK", "local");
-    var a = FightAnalytics.of(s.finish(6));
-    assertTrue(Double.isNaN(a.dominance.at(5.5)));
-    assertEquals(1, a.activeExchanges.size());
   }
 
   @Test
@@ -71,7 +59,6 @@ class ExchangeAccuracyTest {
     var f = s.finish(2);
     assertEquals(1, f.statistics().hits);
     assertEquals(0, f.statistics().shieldBlocks);
-    assertEquals(0, f.statistics().shieldDisables);
     assertEquals(1, f.evaluations().size());
     assertEquals(1, FightAnalytics.of(f).hits.size());
   }
@@ -84,8 +71,8 @@ class ExchangeAccuracyTest {
     assertEquals(1, f.statistics().totalInputs);
     assertEquals(1, f.statistics().excludedSwings);
     assertEquals(0, f.statistics().attempts);
-    assertTrue(FightAnalytics.of(f).timingSamples.isEmpty());
-    assertTrue(FightAnalytics.of(f).activeExchanges.isEmpty());
+    assertTrue(FightAnalytics.of(f).misses.isEmpty());
+    assertEquals(0, FightAnalytics.of(f).combatActiveSeconds);
   }
 
   static CombatEvent input(
@@ -99,7 +86,7 @@ class ExchangeAccuracyTest {
   void inclusiveWindowKeepsRawInputsAndOneCanonical(int gap) {
     var s = new Statistics();
     var tracker = new AttackObservations(s);
-    var first = input(1, 100, "local", "B", Sim.attack(3, "sword", null), "");
+    var first = input(1, 100, "local", "B", Sim.attack(3, "sword"), "");
     tracker.observe(first);
     var duplicate = tracker.observe(input(2, 100 + gap, "local", "B", first.attack(), ""));
     assertTrue(duplicate.duplicate());
@@ -115,7 +102,7 @@ class ExchangeAccuracyTest {
   void threeTickSeparationAndAnchoredChain() {
     var stats = new Statistics();
     var t = new AttackObservations(stats);
-    var a = Sim.attack(3, "sword", null);
+    var a = Sim.attack(3, "sword");
     t.observe(input(1, 100, "local", "B", a, ""));
     t.observe(input(2, 102, "local", "B", a, ""));
     assertFalse(t.observe(input(3, 104, "local", "B", a, "")).duplicate());
@@ -128,7 +115,7 @@ class ExchangeAccuracyTest {
   void tickIndicesTakePrecedenceOverWallTime() {
     var s = new Statistics();
     var t = new AttackObservations(s);
-    var a = Sim.attack(3, "sword", null);
+    var a = Sim.attack(3, "sword");
     t.observe(input(1, 100, "local", "B", a, ""));
     var delayed =
         new CombatEvent(
@@ -140,7 +127,7 @@ class ExchangeAccuracyTest {
   void missingTicksPreserveUncertaintyWithoutMillisSubstitute() {
     var s = new Statistics();
     var t = new AttackObservations(s);
-    var a = Sim.attack(3, "sword", null);
+    var a = Sim.attack(3, "sword");
     t.observe(new CombatEvent(1, 1, Kind.ATTACK, "local", "B", Confidence.OBSERVED, a, ""));
     assertFalse(
         t.observe(new CombatEvent(2, 2, Kind.ATTACK, "local", "B", Confidence.OBSERVED, a, ""))
@@ -151,8 +138,8 @@ class ExchangeAccuracyTest {
   void differentTargetsWeaponsAndSourcesKeepRawIdentity() {
     var s = new Statistics();
     var t = new AttackObservations(s);
-    var a = input(1, 100, "local", "B", Sim.attack(3, "sword", null), "");
-    var b = input(2, 101, "local", "C", Sim.attack(3, "axe", null), "");
+    var a = input(1, 100, "local", "B", Sim.attack(3, "sword"), "");
+    var b = input(2, 101, "local", "C", Sim.attack(3, "axe"), "");
     t.observe(a);
     t.observe(b);
     assertEquals(1, s.uniqueAttacks);
@@ -167,12 +154,11 @@ class ExchangeAccuracyTest {
   }
 
   @Test
-  void duplicatesCannotInflateHitsCombosFeedbackOrReach() {
+  void duplicatesCannotInflateHitsOrReach() {
     var c = new Config();
     var out = new ArrayList<FightRecord>();
-    int[] sounds = {0};
-    var e = new CombatEngine(c, out::add, (a, g) -> sounds[0]++);
-    var a = Sim.attack(3, "sword", null);
+    var e = new CombatEngine(c, out::add);
+    var a = Sim.attack(3, "sword");
     e.accept(input(1, 100, "local", "B", a, ""));
     e.accept(input(2, 101, "local", "B", a, ""));
     e.accept(
@@ -201,12 +187,10 @@ class ExchangeAccuracyTest {
     var f = out.getFirst();
     var an = FightAnalytics.of(f);
     assertEquals(1, f.statistics().hits);
-    assertEquals(1, sounds[0]);
-    assertEquals(1, f.statistics().perfectReachHits);
+    assertEquals(1, f.statistics().reachCount);
     assertEquals(1, an.hits.size());
-    assertEquals(1, an.timingSamples.size());
     assertEquals(1, an.reach.eligible());
-    assertEquals(1, an.longestCombo());
+    assertEquals(1, an.reach.within());
     assertEquals(2, f.events().stream().filter(AttackObservations::outgoing).count());
   }
 
@@ -220,7 +204,7 @@ class ExchangeAccuracyTest {
         "local",
         Sim.B,
         Confidence.OBSERVED,
-        Sim.attack(3, "sword", null),
+        Sim.attack(3, "sword"),
         "empty-swing; aimed",
         null);
     s.attack(1.1).hurt(1.4, Sim.B);
@@ -254,18 +238,18 @@ class ExchangeAccuracyTest {
         "local",
         Sim.B,
         Confidence.OBSERVED,
-        Sim.attack(3, "sword", null),
+        Sim.attack(3, "sword"),
         "empty-swing; aimed",
         null);
     assertEquals(0, s.engine.stats().eligibleMisses);
     s.tick(1.3);
     assertEquals(1, s.engine.stats().eligibleMisses);
-    assertTrue(s.engine.combatActive());
+    assertTrue(s.engine.engaged());
     var f = s.finish(2);
     assertEquals(0, f.statistics().hits);
     assertEquals(1, f.statistics().attempts);
     assertEquals(0, f.statistics().accuracy());
-    assertEquals(1, FightAnalytics.of(f).activeExchanges.size());
+    assertTrue(FightAnalytics.of(f).combatActiveSeconds > 0);
   }
 
   @Test
@@ -275,7 +259,6 @@ class ExchangeAccuracyTest {
     for (int i = 0; i < 15; i++)
       s.emit(
           1.5 + i * .2, Kind.ATTACK, "local", null, Confidence.OBSERVED, null, "empty-swing", null);
-    assertFalse(s.engine.combatActive());
     assertTrue(s.engine.engaged());
     var f = s.finish(5);
     assertEquals(15, f.statistics().excludedSwings);
@@ -313,7 +296,6 @@ class ExchangeAccuracyTest {
     var s = new Sim("unconfigured.test");
     s.config.inactivitySeconds = 12;
     s.hit(1).unattributed(3).tick(4.02);
-    assertFalse(s.engine.combatActive());
     assertTrue(s.engine.engaged());
     s.tick(12);
     assertTrue(s.engine.engaged());
@@ -323,51 +305,14 @@ class ExchangeAccuracyTest {
   }
 
   @Test
-  void configurableExchangeTimeoutAndExactBoundary() {
+  void analyticsAccuracyMatchesFrozenStatistics() {
     var s = new Sim("minemen.club");
-    s.config.exchangeInactivitySeconds = 5;
-    s.chat(0, Sim.MM_START).hit(1).tick(5);
-    assertTrue(s.engine.combatActive());
-    s.config.exchangeInactivitySeconds = 2;
-    s.tick(5.1);
-    assertFalse(s.engine.combatActive());
-    assertEquals(1, s.engine.stats().combatExchanges.size());
-    s.hit(6);
-    var f = s.finish(7);
-    assertEquals(2, FightAnalytics.of(f).activeExchanges.size());
-    var exact = new Sim("minemen.club");
-    exact.chat(0, Sim.MM_START).hit(1).hit(4.01);
-    var intervals = FightAnalytics.of(exact.finish(5)).activeExchanges;
-    assertEquals(2, intervals.size(), "the exact three-second deadline starts a new exchange");
-    assertEquals(1, intervals.get(0).hits());
-    assertEquals(1, intervals.get(1).hits(), "the boundary attack belongs to the new interval");
-  }
-
-  @Test
-  void twoExchangesOneMatchBreakCombosAndDominance() {
-    var s = new Sim("minemen.club");
-    s.config.comboSeconds = 10;
-    s.chat(0, Sim.MM_START).hit(1).hit(1.5).tick(5);
-    assertTrue(s.engine.engaged());
-    assertFalse(s.engine.combatActive());
+    s.chat(0, Sim.MM_START).hit(1).hit(1.5).attack(3).tick(5);
     s.hit(6).hit(6.5).chat(8, Sim.MM_WIN);
-    assertEquals(1, s.out.size());
     var f = s.last();
     var a = FightAnalytics.of(f);
-    assertEquals(2, a.activeExchanges.size());
-    assertEquals(2, a.longestCombo());
-    assertTrue(Double.isNaN(a.dominance.at(5)));
-    assertEquals(4, a.activeExchanges.stream().mapToInt(FightAnalytics.ActiveExchange::hits).sum());
+    assertEquals(4, f.statistics().hits);
     assertEquals(f.statistics().accuracy(), a.accuracy());
-    assertEquals(
-        f.statistics().averageInterval(),
-        a.intervals.stream().mapToDouble(Double::doubleValue).average().orElse(0),
-        1e-9);
-    assertEquals(
-        2,
-        a.timingSamples.stream()
-            .filter(t -> t.grade() == dev.phenomena.combat.quality.AttackTiming.Grade.OPENER)
-            .count());
   }
 
   @Test
@@ -377,7 +322,6 @@ class ExchangeAccuracyTest {
     var f = s.finish(2);
     var decoded = FightStore.decode(AtomicJson.GSON.toJson(f));
     assertEquals(f.statistics().attackCanonicalIds, decoded.statistics().attackCanonicalIds);
-    assertEquals(f.statistics().combatExchanges, decoded.statistics().combatExchanges);
     var old =
         FightStore.decode(
             AtomicJson.GSON.toJson(f).replace("\"schemaVersion\": 5", "\"schemaVersion\": 4"));
@@ -385,9 +329,9 @@ class ExchangeAccuracyTest {
     var index =
         ReportExporter.export(dir.resolve("report"), decoded, ReportExporter.Options.DEFAULT);
     String html = Files.readString(index);
-    assertTrue(html.contains("combatExchanges"));
-    assertTrue(html.contains("Total swings"));
+    String json = Files.readString(index.resolveSibling("report.json"));
+    assertTrue(json.contains("attackCanonicalIds"));
+    assertTrue(html.contains("\"accuracyDenominator\""));
     assertFalse(html.contains("unconfigured.test"));
-    assertTrue(html.contains("attackCanonicalIds"));
   }
 }

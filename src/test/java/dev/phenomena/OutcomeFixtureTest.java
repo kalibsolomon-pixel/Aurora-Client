@@ -35,7 +35,7 @@ class OutcomeFixtureTest {
     List<FightRecord> out = new ArrayList<>();
     var engine =
         new CombatEngine(
-            new Config(), out::add, (e, g) -> {}, id -> "B".equals(id) ? "PlayerB" : "PlayerC");
+            new Config(), out::add, id -> "B".equals(id) ? "PlayerB" : "PlayerC");
     long[] seq = {0};
     long ms = 0;
     double combatFrom = 3, lastTerminal = -100;
@@ -96,7 +96,7 @@ class OutcomeFixtureTest {
         actor,
         target,
         kind == Kind.HURT ? Confidence.CONFIRMED : Confidence.OBSERVED,
-        kind == Kind.ATTACK ? new Attack(1, 3, .5, .5, 0, false, false, true) : null,
+        kind == Kind.ATTACK ? new Attack(3, .5, .5, 0, true) : null,
         kind == Kind.HURT ? "local-melee-source" : "",
         ms / 50);
   }

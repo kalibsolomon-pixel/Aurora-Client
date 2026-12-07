@@ -1,22 +1,20 @@
 package dev.phenomena.gui.ui;
 
 import dev.phenomena.analytics.HistoryQuery;
-import dev.phenomena.analytics.TrendMetric;
 import java.util.*;
 
 /**
  * Navigation state that survives tab switches and closing/reopening the dashboard during a
  * session. Pure data, independent of Minecraft, so tab behaviour is unit tested.
  *
- * <p>Information architecture (0.1.3): Overview, Offense, Defense, Fight Flow, History, Settings.
- * Each analysis tab has one level of contextual sections; there is no deeper navigation.
+ * <p>Information architecture: Reach, Aim, Jump Resets, History, Settings. Only Settings has
+ * sections; there is no deeper navigation.
  */
 public final class UiState {
   public enum Tab {
-    OVERVIEW("Overview"),
-    OFFENSE("Offense"),
-    DEFENSE("Defense"),
-    FLOW("Fight Flow"),
+    REACH("Reach"),
+    AIM("Aim"),
+    JUMP("Jump Resets"),
     HISTORY("History"),
     SETTINGS("Settings");
 
@@ -27,51 +25,10 @@ public final class UiState {
     }
   }
 
-  public enum OffenseSection {
-    ACCURACY("Accuracy"),
-    REACH("Reach & spacing"),
-    AIM("Aim"),
-    TIMING("Weapon timing"),
-    CRITICAL("Critical hits"),
-    SPRINT("Sprint hits");
-
-    public final String label;
-
-    OffenseSection(String label) {
-      this.label = label;
-    }
-  }
-
-  public enum DefenseSection {
-    INCOMING("Incoming hits"),
-    SHIELDS("Shields"),
-    JUMP("Jump resets"),
-    DAMAGE("Damage & knockback");
-
-    public final String label;
-
-    DefenseSection(String label) {
-      this.label = label;
-    }
-  }
-
-  public enum FlowSection {
-    COMBOS("Combos"),
-    DOMINANCE("Dominance"),
-    EXCHANGES("Exchanges");
-
-    public final String label;
-
-    FlowSection(String label) {
-      this.label = label;
-    }
-  }
-
   /** Functional settings groups; every setting appears in exactly one group. */
   public enum SettingsSection {
     CAPTURE("Capture"),
     COMBAT("Combat & thresholds"),
-    AUDIO("Audio feedback"),
     APPEARANCE("Appearance"),
     DATA("Data & exports"),
     CONTROLS("Controls & reset");
@@ -98,44 +55,17 @@ public final class UiState {
     }
   }
 
-  /** Attack outcome filter for the weapon timing chart. */
-  public enum AttemptFilter {
-    ALL("All attempts"),
-    HITS("Hits"),
-    NOT_HIT("No hit");
-
-    public final String label;
-
-    AttemptFilter(String label) {
-      this.label = label;
-    }
-  }
-
   public static final UiState SESSION = new UiState();
 
-  public Tab tab = Tab.OVERVIEW;
-  public OffenseSection offense = OffenseSection.ACCURACY;
-  public DefenseSection defense = DefenseSection.INCOMING;
-  public FlowSection flow = FlowSection.COMBOS;
+  public Tab tab = Tab.REACH;
   public SettingsSection settings = SettingsSection.CAPTURE;
   public Scope scope = Scope.LAST_25;
-  public TrendMetric trend = TrendMetric.ACCURACY;
   public HistoryQuery.OutcomeFilter outcome = HistoryQuery.OutcomeFilter.ALL;
   public HistoryQuery.Sort sort = HistoryQuery.Sort.NEWEST;
-  public boolean withHitsOnly;
   public boolean aimHeatmap;
-  public int feedbackGrade;
 
-  /** Weapon filter (registry id) for reach, timing and aim views; null shows every weapon. */
+  /** Weapon filter (registry id) for the reach and aim views; null shows every weapon. */
   public String weapon;
-
-  public AttemptFilter attempts = AttemptFilter.ALL;
-
-  /** Fight Flow focus: 0 is the newest fight with a loaded timeline in scope. */
-  public int focus;
-
-  /** Selected combo index in the focused fight, or -1. */
-  public int combo = -1;
 
   /** Selected fight in History; detail view when {@link #detail} is true. */
   public String selectedFight;
@@ -147,12 +77,9 @@ public final class UiState {
   /** Scroll key for the visible page: tab plus section or detail view. */
   public String pageKey() {
     return switch (tab) {
-      case OVERVIEW -> "overview";
-      case OFFENSE -> "offense/" + offense.name();
-      case DEFENSE -> "defense/" + defense.name();
-      case FLOW -> "flow/" + flow.name();
       case HISTORY -> detail ? "history/detail/" + selectedFight : "history/list";
       case SETTINGS -> "settings/" + settings.name();
+      default -> tab.name().toLowerCase(Locale.ROOT);
     };
   }
 
@@ -174,12 +101,6 @@ public final class UiState {
 
   public void select(Tab t) {
     tab = t;
-  }
-
-  /** Moves the Fight Flow focus; clamps to the available timelines and clears the combo. */
-  public void focus(int index, int available) {
-    focus = Math.max(0, Math.min(Math.max(0, available - 1), index));
-    combo = -1;
   }
 
   public void openFight(String id) {

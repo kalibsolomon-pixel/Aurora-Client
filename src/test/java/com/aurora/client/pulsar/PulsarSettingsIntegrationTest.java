@@ -38,55 +38,51 @@ class PulsarSettingsIntegrationTest {
         directoryField().set(null, previousDirectory);
     }
 
-    @Test void repeatedFeatureResetDoesNotShareNestedFactoryObjects() {
+    @Test void repeatedFeatureResetDoesNotShareFactoryObjects() {
         Config defaults = new AuroraConfig().pulsarSettings;
         AuroraConfig live = AuroraConfig.get();
-        live.pulsarSettings.feedback[0].volume = .91f;
-        live.pulsarSettings.analytics.x = .8;
+        live.pulsarSettings.perfectReachTarget = 2.5;
+        live.pulsarSettings.jumpWindowTicks = 9;
         AuroraConfig.resetByPrefix("pulsar");
         Config first = live.pulsarSettings;
-        assertEquals(defaults.feedback[0].volume, first.feedback[0].volume);
-        assertEquals(defaults.analytics.x, first.analytics.x);
-        first.feedback[0].volume = .99f;
-        first.analytics.x = .9;
+        assertEquals(defaults.perfectReachTarget, first.perfectReachTarget);
+        assertEquals(defaults.jumpWindowTicks, first.jumpWindowTicks);
+        first.perfectReachTarget = 2.9;
+        first.jumpWindowTicks = 1;
         AuroraConfig.resetByPrefix("pulsar");
         assertNotSame(first, live.pulsarSettings);
-        assertNotSame(first.feedback, live.pulsarSettings.feedback);
-        assertNotSame(first.feedback[0], live.pulsarSettings.feedback[0]);
-        assertNotSame(first.analytics, live.pulsarSettings.analytics);
-        assertEquals(defaults.feedback[0].volume, live.pulsarSettings.feedback[0].volume);
-        assertEquals(defaults.analytics.x, live.pulsarSettings.analytics.x);
+        assertEquals(defaults.perfectReachTarget, live.pulsarSettings.perfectReachTarget);
+        assertEquals(defaults.jumpWindowTicks, live.pulsarSettings.jumpWindowTicks);
     }
 
-    @Test void profileCaptureAndRepeatedApplyIsolateFeedbackAndHudObjects() throws Exception {
+    @Test void profileCaptureAndRepeatedApplyIsolateSettings() throws Exception {
         AuroraConfig live = AuroraConfig.get();
-        live.pulsarSettings.feedback[0].volume = .61f;
-        live.pulsarSettings.analytics.x = .31;
+        live.pulsarSettings.perfectReachTolerance = .11;
+        live.pulsarSettings.jumpWindowTicks = 6;
         Profile captured = capture();
-        live.pulsarSettings.feedback[0].volume = .98f;
-        live.pulsarSettings.analytics.x = .95;
+        live.pulsarSettings.perfectReachTolerance = .3;
+        live.pulsarSettings.jumpWindowTicks = 2;
         apply(captured);
         Config restored = live.pulsarSettings;
-        assertEquals(.61f, restored.feedback[0].volume);
-        assertEquals(.31, restored.analytics.x);
-        restored.feedback[0].volume = .77f;
-        restored.analytics.x = .88;
+        assertEquals(.11, restored.perfectReachTolerance);
+        assertEquals(6, restored.jumpWindowTicks);
+        restored.perfectReachTolerance = .2;
+        restored.jumpWindowTicks = 8;
         apply(captured);
-        assertNotSame(restored.feedback[0], live.pulsarSettings.feedback[0]);
-        assertNotSame(restored.analytics, live.pulsarSettings.analytics);
-        assertEquals(.61f, live.pulsarSettings.feedback[0].volume);
-        assertEquals(.31, live.pulsarSettings.analytics.x);
+        assertNotSame(restored, live.pulsarSettings);
+        assertEquals(.11, live.pulsarSettings.perfectReachTolerance);
+        assertEquals(6, live.pulsarSettings.jumpWindowTicks);
     }
 
     @Test void oldAndNullSettingsProfilesGetIndependentDefaults() throws Exception {
         Profile old = profile("{}");
         Config defaults = new AuroraConfig().pulsarSettings;
         apply(old);
-        AuroraConfig.get().pulsarSettings.feedback[1].pitch = 1.9f;
-        AuroraConfig.get().pulsarSettings.direction.x = .93;
+        AuroraConfig.get().pulsarSettings.retention = 7;
+        AuroraConfig.get().pulsarSettings.jumpWindowTicks = 9;
         apply(old);
-        assertEquals(defaults.feedback[1].pitch, AuroraConfig.get().pulsarSettings.feedback[1].pitch);
-        assertEquals(defaults.direction.x, AuroraConfig.get().pulsarSettings.direction.x);
+        assertEquals(defaults.retention, AuroraConfig.get().pulsarSettings.retention);
+        assertEquals(defaults.jumpWindowTicks, AuroraConfig.get().pulsarSettings.jumpWindowTicks);
         apply(profile("{\"pulsarSettings\":null}"));
         assertNotNull(AuroraConfig.get().pulsarSettings);
         assertEquals(defaults.perfectReachTarget, AuroraConfig.get().pulsarSettings.perfectReachTarget);
@@ -98,54 +94,54 @@ class PulsarSettingsIntegrationTest {
         PulsarConfigBridge.reload(stable);
         assertSame(stable, AuroraConfig.get().pulsarSettings);
         assertEquals(4.5, stable.perfectReachTarget);
-        stable.feedback[0].volume = .72f;
-        stable.analytics.x = .47;
+        stable.perfectReachTolerance = .2;
+        stable.jumpWindowTicks = 7;
         PulsarConfigBridge.reload(stable);
         assertSame(stable, AuroraConfig.get().pulsarSettings);
-        assertEquals(.72f, stable.feedback[0].volume);
-        assertEquals(.47, stable.analytics.x);
+        assertEquals(.2, stable.perfectReachTolerance);
+        assertEquals(7, stable.jumpWindowTicks);
     }
 
     @Test void profileReloadUpdatesTheStableConfigWithoutChangingCapturedProfile() throws Exception {
         Config stable = new Config();
         PulsarConfigBridge.reload(stable);
-        stable.feedback[0].pitch = 1.7f;
+        stable.jumpWindowTicks = 7;
         Profile outgoing = capture();
-        apply(profile("{\"pulsarSettings\":{\"perfectReachTarget\":4,\"feedback\":null}}"));
+        apply(profile("{\"pulsarSettings\":{\"perfectReachTarget\":4}}"));
         assertNotSame(stable, AuroraConfig.get().pulsarSettings);
         PulsarConfigBridge.reload(stable);
         assertSame(stable, AuroraConfig.get().pulsarSettings);
         assertEquals(4, stable.perfectReachTarget);
-        stable.feedback[0].pitch = .6f;
+        stable.jumpWindowTicks = 2;
         apply(outgoing);
         PulsarConfigBridge.reload(stable);
-        assertEquals(1.7f, stable.feedback[0].pitch);
+        assertEquals(7, stable.jumpWindowTicks);
     }
 
-    @Test void profileValidationRepairsNullsAndBoundsNestedValues() throws Exception {
+    @Test void profileValidationBoundsValues() throws Exception {
         apply(profile("{\"pulsarSettings\":{\"perfectReachTarget\":100,\"retention\":-1,"
-                + "\"timingToleranceTicks\":-1,\"feedback\":[null],\"soundChannel\":null,"
-                + "\"density\":null,\"analytics\":{\"x\":7,\"opacity\":-2,\"scale\":7}}}"));
+                + "\"jumpWindowTicks\":40,\"correlationMillis\":1}}"));
         Config settings = AuroraConfig.get().pulsarSettings;
         assertEquals(10, settings.perfectReachTarget);
         assertEquals(1, settings.retention);
-        assertEquals(0, settings.timingToleranceTicks);
-        assertEquals(4, settings.feedback.length);
-        for (Config.Feedback feedback : settings.feedback) assertNotNull(feedback);
-        assertEquals(Config.SoundChannel.UI, settings.soundChannel);
-        assertEquals(Config.Density.COMFORTABLE, settings.density);
-        assertEquals(1, settings.analytics.x);
-        assertEquals(.1f, settings.analytics.opacity);
-        assertEquals(2, settings.analytics.scale);
+        assertEquals(10, settings.jumpWindowTicks);
+        assertEquals(50, settings.correlationMillis);
     }
 
-    @Test void legacyNestedSchemaMigratesAndKeepsPersistentHudDormant() throws Exception {
-        apply(profile("{\"pulsarSettings\":{\"schemaVersion\":1,\"display\":\"BOTH\",\"hudOverlay\":true}}"));
+    /** Settings written before the measurement-only simplification still load unchanged. */
+    @Test void retiredSettingsInOlderSchemasAreIgnored() throws Exception {
+        apply(profile("{\"pulsarSettings\":{\"schemaVersion\":1,\"display\":\"BOTH\",\"hudOverlay\":true,"
+                + "\"perfectReachTarget\":2.8,\"sound\":false,\"perHitChat\":true,\"chatSummary\":true,"
+                + "\"timingToleranceTicks\":2,\"comboSeconds\":4,\"soundChannel\":\"MASTER\","
+                + "\"density\":\"COMPACT\",\"feedback\":[{\"color\":1,\"sound\":\"x\"}],"
+                + "\"analytics\":{\"x\":7},\"alert\":null,\"volume\":.5}}"));
         Config settings = AuroraConfig.get().pulsarSettings;
         assertEquals(Config.SCHEMA, settings.schemaVersion);
-        assertTrue(settings.chatSummary);
-        assertFalse(settings.hudOverlay);
-        assertNull(settings.display);
+        assertEquals(2.8, settings.perfectReachTarget);
+        apply(profile("{\"pulsarSettings\":{\"schemaVersion\":2,\"chatSummary\":true,"
+                + "\"exchangeInactivitySeconds\":5,\"maxStorageMb\":9,\"jumpWindowTicks\":3}}"));
+        assertEquals(Config.SCHEMA, AuroraConfig.get().pulsarSettings.schemaVersion);
+        assertEquals(3, AuroraConfig.get().pulsarSettings.jumpWindowTicks);
     }
 
     @Test void unsupportedProfileSchemaFallsBackWithoutChangingItsRecoverableInput() throws Exception {

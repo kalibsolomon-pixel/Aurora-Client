@@ -11,29 +11,28 @@ import org.junit.jupiter.api.Test;
 
 /** Navigation state, responsive layout arithmetic and configuration compatibility. */
 class InterfaceTest {
-
   @Test
   void tabSwitchingPreservesScrollAndFilters() {
     var s = new UiState();
-    s.select(Tab.OFFENSE);
-    s.offense = UiState.OffenseSection.REACH;
+    s.select(Tab.REACH);
     s.setScroll(120);
     s.select(Tab.HISTORY);
     s.outcome = dev.phenomena.analytics.HistoryQuery.OutcomeFilter.LOSS;
     s.setScroll(40);
     s.select(Tab.SETTINGS);
     assertEquals(0, s.scroll());
-    s.select(Tab.OFFENSE);
-    assertEquals(UiState.OffenseSection.REACH, s.offense);
-    assertEquals(120, s.scroll());
-    s.offense = UiState.OffenseSection.AIM;
-    assertEquals(0, s.scroll(), "each section has its own position");
-    s.select(Tab.DEFENSE);
-    s.defense = UiState.DefenseSection.SHIELDS;
-    s.setScroll(30);
-    s.select(Tab.FLOW);
+    s.settings = UiState.SettingsSection.DATA;
+    s.setScroll(25);
+    s.settings = UiState.SettingsSection.COMBAT;
+    assertEquals(0, s.scroll(), "each settings section has its own position");
+    s.select(Tab.AIM);
     assertEquals(0, s.scroll());
-    s.select(Tab.DEFENSE);
+    s.setScroll(30);
+    s.select(Tab.JUMP);
+    assertEquals(0, s.scroll());
+    s.select(Tab.REACH);
+    assertEquals(120, s.scroll());
+    s.select(Tab.AIM);
     assertEquals(30, s.scroll());
     s.select(Tab.HISTORY);
     assertEquals(40, s.scroll());
@@ -41,26 +40,13 @@ class InterfaceTest {
   }
 
   @Test
-  void informationArchitectureHasSixShallowTabs() {
+  void informationArchitectureHasFiveShallowTabs() {
     assertEquals(
-        List.of("Overview", "Offense", "Defense", "Fight Flow", "History", "Settings"),
+        List.of("Reach", "Aim", "Jump Resets", "History", "Settings"),
         java.util.Arrays.stream(Tab.values()).map(t -> t.label).toList());
-    assertEquals(6, UiState.OffenseSection.values().length);
-    assertEquals(4, UiState.DefenseSection.values().length);
-    assertEquals(3, UiState.FlowSection.values().length);
-  }
-
-  @Test
-  void flowFocusClampsAndClearsComboSelection() {
-    var s = new UiState();
-    s.combo = 2;
-    s.focus(5, 3);
-    assertEquals(2, s.focus);
-    assertEquals(-1, s.combo);
-    s.focus(-1, 3);
-    assertEquals(0, s.focus);
-    s.focus(4, 0);
-    assertEquals(0, s.focus);
+    assertEquals(
+        List.of("Capture", "Combat & thresholds", "Appearance", "Data & exports", "Controls & reset"),
+        java.util.Arrays.stream(UiState.SettingsSection.values()).map(v -> v.label).toList());
   }
 
   @Test
@@ -97,18 +83,18 @@ class InterfaceTest {
         var frame = Layout.frame(w, 240, compact);
         assertTrue(frame.x() >= 0 && frame.right() <= w, "frame inside window at " + w);
         assertTrue(frame.w() <= Layout.MAX_FRAME);
-        var tabs = Layout.segments(frame.x(), 0, frame.w(), 18, 4, 2);
+        var tabs = Layout.segments(frame.x(), 0, frame.w(), 18, Tab.values().length, 2);
         assertEquals(frame.right(), tabs.getLast().right(), "tabs span exactly the frame");
         for (int i = 1; i < tabs.size(); i++) assertTrue(tabs.get(i).x() >= tabs.get(i - 1).right());
-        // Longest tab label is about 85 px in the Minecraft font.
-        if (w >= 427) assertTrue(tabs.getFirst().w() >= 90, "tab label fits at " + w);
+        // Longest tab label ("Jump Resets") is about 60 px in the Minecraft font.
+        if (w >= 427) assertTrue(tabs.getFirst().w() >= 70, "tab label fits at " + w);
       }
     }
   }
 
   @Test
   void chipsWrapInsteadOfOverflowing() {
-    var labels = List.of("Accuracy", "Reach", "Aim", "Timing", "Critical hits", "Sprint hits", "Jump resets", "Combos");
+    var labels = List.of("Capture", "Combat & thresholds", "Appearance", "Data & exports", "Controls & reset", "All weapons", "Diamond sword");
     var rects = Layout.wrap(labels, s -> s.length() * 6, 10, 50, 280, 14, 6, 3);
     for (var r : rects) assertTrue(r.x() >= 10 && r.right() <= 290, "chip inside width");
     assertTrue(Layout.rowsHeight(rects, 50) > 14, "wrapped onto more than one row");
@@ -139,26 +125,19 @@ class InterfaceTest {
     assertEquals(600, Layout.scrollForThumb(track, 800, 900));
   }
 
-
   @Test
-  void hudOnlyAndChatModesMigrate() {
-    for (var mode : Config.Display.values()) {
-      var c = new Config();
-      c.schemaVersion = 1;
-      c.display = mode;
-      c.validate();
-      assertEquals(mode.chat(), c.chatSummary, mode.name());
-      assertFalse(c.hudOverlay);
-    }
+  void schemaOneConfigMigrates() {
+    var c = new Config();
+    c.schemaVersion = 1;
+    c.validate();
+    assertEquals(Config.SCHEMA, c.schemaVersion);
   }
-
 
   @Test
   void defaultsAreDashboardFirst() {
     var c = new Config();
-    assertFalse(c.hudOverlay);
-    assertFalse(c.chatSummary);
-    assertTrue(c.sound, "audio feedback retained");
     assertTrue(c.anonymizeExports);
+    assertEquals(3.0, c.perfectReachTarget);
+    assertEquals(4, c.jumpWindowTicks);
   }
 }

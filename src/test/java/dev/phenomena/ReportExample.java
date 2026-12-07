@@ -25,7 +25,6 @@ public final class ReportExample {
     int[] order = {0};
     java.util.function.BiConsumer<Double, Runnable> at =
         (t, r) -> steps.add(new Step(t, order[0]++, r));
-    var timing = new AttackTiming();
     String sword = "minecraft:diamond_sword",
         axe = "minecraft:diamond_axe",
         mace = "minecraft:mace";
@@ -39,7 +38,6 @@ public final class ReportExample {
     double[] reach = {
       2.95, 3.02, 3.1, 2.7, 3.04, 2.6, 2.98, 3.2, 2.99, 3.05, 2.85, 2.4, 2.55, 3.01, 2.97, 3.3
     };
-    double[] speeds = {1.6, 1.6, 1.6, 1.6, 1.6, 1, 1, 1, 1.6, 1.6, 1.6, .6, .6, 1.6, 1.6, 1.6};
     at.accept(0.0, () -> s.chat(0, Sim.MM_START));
     for (int i = 0; i < times.length; i++) {
       int n = i;
@@ -47,8 +45,6 @@ public final class ReportExample {
       at.accept(
           t,
           () -> {
-            long tick = Sim.clientTick(t);
-            double cooldown = AttackTiming.cooldownTicks(speeds[n]);
             var box = new Box(-.3, 0, 2.7, .3, 1.8, 3.3);
             var eye = new Vec(0, 1.62, 0);
             var region = MeleeAim.region(eye, box, 3.1);
@@ -60,9 +56,6 @@ public final class ReportExample {
             var m =
                 new Measurement(
                     weapons[n] + ";slot=0;attributes=0",
-                    speeds[n],
-                    cooldown,
-                    timing.attack(weapons[n], tick, cooldown, 1),
                     eye,
                     box,
                     region,
@@ -75,7 +68,7 @@ public final class ReportExample {
                 "local",
                 Sim.B,
                 Confidence.OBSERVED,
-                new Attack(1, reach[n], impact.x(), impact.y(), 0, n % 3 == 0, n == 13, true, m),
+                new Attack(reach[n], impact.x(), impact.y(), 0, true, m),
                 "synthetic melee attempt",
                 Context.target(blocking, blocking));
           });

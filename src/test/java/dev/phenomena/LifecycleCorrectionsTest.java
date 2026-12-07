@@ -28,7 +28,7 @@ class LifecycleCorrectionsTest {
     long[] ends = {3969235466900L, 4408550267900L, 4693729573400L};
     var cfg = new Config();
     var records = new ArrayList<FightRecord>();
-    var engine = new CombatEngine(cfg, records::add, (a, g) -> {});
+    var engine = new CombatEngine(cfg, records::add);
     var controller =
         new RecordingController(cfg, engine, records::add, f -> {}, s -> {}, id -> null);
     controller.context("pvphq.com", "PlayerA", "lobby", begins[caseIndex] - 1, 1);

@@ -21,7 +21,7 @@ import net.minecraft.network.chat.Component;
 /**
  * One focusable widget for a list of fight summaries. Rows outside the viewport are not drawn, row
  * text is formatted once, and no timeline is touched. Click selects, double-click or Enter opens
- * details; the optional right-hand column opens the browser report.
+ * details.
  */
 public final class FightList extends AbstractWidget {
   private record Row(FightRecord fight, String[] cells) {}
@@ -31,13 +31,13 @@ public final class FightList extends AbstractWidget {
   public static final int HEADER = 13;
   private final List<Row> rows = new ArrayList<>();
   private final Supplier<String> selected;
-  private final Consumer<String> onSelect, onOpen, onBrowser;
+  private final Consumer<String> onSelect, onOpen;
   private final BiConsumer<Integer, Integer> reveal;
   private final int rowHeight;
   private List<Column> columns = List.of();
   private boolean[] shown = new boolean[0];
   private int columnsWidth = -1, columnsStyle;
-  private static final String[] TITLES = {"Date", "Duration", "Opponent", "Result", "Hits", "Accuracy", "Reach"};
+  private static final String[] TITLES = {"Date", "Duration", "Opponent", "Result", "Accuracy", "Reach"};
 
   public FightList(
       List<FightRecord> fights,
@@ -45,17 +45,14 @@ public final class FightList extends AbstractWidget {
       Supplier<String> selected,
       Consumer<String> onSelect,
       Consumer<String> onOpen,
-      Consumer<String> onBrowser,
       BiConsumer<Integer, Integer> reveal) {
     super(0, 0, 100, HEADER + Math.max(1, fights.size()) * rowHeight, Component.literal("Recordings"));
     this.rowHeight = rowHeight;
     this.selected = selected;
     this.onSelect = onSelect;
     this.onOpen = onOpen;
-    this.onBrowser = onBrowser;
     this.reveal = reveal;
-    for (var f : fights) {
-      var s = f.statistics();
+    for (var f : fights)
       rows.add(
           new Row(
               f,
@@ -64,11 +61,9 @@ public final class FightList extends AbstractWidget {
                 Format.duration(f.durationNanos()),
                 f.manual() ? "Manual session" : Format.opponent(f.opponentLabel(), f.opponent()),
                 Format.result(f),
-                Integer.toString(s.hits),
                 Format.percent(Aggregate.trendValue(f, TrendMetric.ACCURACY)),
                 Format.meters(Aggregate.trendValue(f, TrendMetric.REACH))
               }));
-    }
   }
 
   public static int heightFor(int count, int rowHeight) {
@@ -83,14 +78,14 @@ public final class FightList extends AbstractWidget {
     columnsStyle = style;
     String[] titles = TITLES;
     String[] samples = {
-      "0000-00-00 00:00", "00m 00s", "Opponent", "Loss (confirmed)", "000", "100.0%", "0.00 m"
+      "0000-00-00 00:00", "00m 00s", "Opponent", "Loss (confirmed)", "100.0%", "0.00 m"
     };
     int[] widths = new int[titles.length];
     for (int i = 0; i < titles.length; i++)
       widths[i] = Math.max(font.width(titles[i]), font.width(samples[i])) + (i >= 4 ? 12 : 8);
     widths[2] = Math.max(widths[2], 78);
-    boolean[] right = {false, true, false, false, true, true, true};
-    int[] dropOrder = {1, 6, 0, 3};
+    boolean[] right = {false, true, false, false, true, true};
+    int[] dropOrder = {1, 5, 0, 3};
     shown = new boolean[titles.length];
     Arrays.fill(shown, true);
     int total = 0;

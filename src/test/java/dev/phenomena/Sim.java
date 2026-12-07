@@ -4,7 +4,6 @@ import dev.phenomena.combat.events.*;
 import dev.phenomena.combat.events.CombatEvent.*;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.combat.metrics.Geometry;
-import dev.phenomena.combat.quality.AttackTiming;
 import dev.phenomena.combat.quality.MeleeAim;
 import dev.phenomena.combat.tracking.*;
 import dev.phenomena.config.Config;
@@ -32,7 +31,6 @@ final class Sim {
         new CombatEngine(
             config,
             out::add,
-            (e, g) -> {},
             id -> B.equals(id) ? "PlayerB" : C.equals(id) ? "PlayerC" : "Zombie");
   }
 
@@ -59,25 +57,19 @@ final class Sim {
     return this;
   }
 
-  static Attack attack(double reach, String weapon, AttackTiming.Result timing) {
+  static Attack attack(double reach, String weapon) {
     var eye = new Geometry.Vec(0, 1.62, 0);
     var box = new Geometry.Box(-.4, 0, 2.6, .4, 1.9, 3.4);
     var region = MeleeAim.region(eye, box, 3);
     var normalized = new Geometry.Vec(.5, .7, 0);
     return new Attack(
-        1,
         reach,
         .5,
         .7,
         0,
-        false,
-        false,
         true,
         new Measurement(
             weapon + ";slot=0;attributes=0",
-            1.6,
-            12.5,
-            timing,
             eye,
             box,
             region,
@@ -92,10 +84,7 @@ final class Sim {
         "local",
         target,
         Confidence.OBSERVED,
-        attack(
-            reach,
-            "minecraft:diamond_sword",
-            new AttackTiming.Result(AttackTiming.Grade.OPENER, 0, 12.5)),
+        attack(reach, "minecraft:diamond_sword"),
         "test",
         Context.target(blocking, facing));
   }
@@ -156,6 +145,13 @@ final class Sim {
         Context.shield(type, subject, .8));
   }
 
+  /** Retired observation kinds (crit, health, teleport) as older versions recorded them. */
+  static Context retired(String subject, Double health, Double distance) {
+    return new Context(
+        null, null, null, health, health == null ? null : 0.0, null, null, null, null, null, null,
+        null, subject, null, null, distance);
+  }
+
   Sim crit(double s, String subject) {
     return emit(
         s,
@@ -165,7 +161,7 @@ final class Sim {
         Confidence.CONFIRMED,
         null,
         "crit",
-        Context.subject(subject));
+        retired(subject, null, null));
   }
 
   Sim jump(double s) {
@@ -175,7 +171,7 @@ final class Sim {
 
   Sim health(double s, double hp) {
     return emit(
-        s, Kind.HEALTH, "local", null, Confidence.OBSERVED, null, "health", Context.health(hp, 0));
+        s, Kind.HEALTH, "local", null, Confidence.OBSERVED, null, "health", retired(null, hp, null));
   }
 
   Sim velocity(double s, double vx, double vz) {
@@ -227,7 +223,7 @@ final class Sim {
         Confidence.OBSERVED,
         null,
         "teleport",
-        Context.distance(20));
+        retired(null, null, 20.0));
   }
 
   Sim chat(double s, String text) {

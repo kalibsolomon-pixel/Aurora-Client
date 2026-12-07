@@ -43,7 +43,7 @@ public final class HistoryQuery {
 
   /** Returns a new list; ties fall back to newest first for a stable presentation. */
   public static List<FightRecord> apply(
-      List<FightRecord> fights, OutcomeFilter filter, Sort sort, boolean withHitsOnly) {
+      List<FightRecord> fights, OutcomeFilter filter, Sort sort) {
     Comparator<FightRecord> newest =
         Comparator.comparingLong(FightRecord::startEpochMillis).reversed();
     Comparator<FightRecord> order =
@@ -56,8 +56,7 @@ public final class HistoryQuery {
           case DURATION -> Comparator.comparingLong(FightRecord::durationNanos).reversed();
         };
     List<FightRecord> out = new ArrayList<>();
-    for (var f : fights)
-      if (filter.accepts(f) && (!withHitsOnly || f.statistics().hits > 0)) out.add(f);
+    for (var f : fights) if (filter.accepts(f)) out.add(f);
     out.sort(order.thenComparing(newest));
     return out;
   }

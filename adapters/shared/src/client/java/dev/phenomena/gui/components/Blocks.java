@@ -99,56 +99,6 @@ public final class Blocks {
     }
   }
 
-  /** Concise fact-backed takeaway card with semantic tone accent strip. */
-  public static final class TakeawayCard implements Block {
-    private final String category, headline, detail;
-    private final List<FormattedCharSequence> detailLines;
-    private final int rule;
-
-    public TakeawayCard(String tone, String category, String headline, String detail, int width) {
-      this.category = category;
-      this.headline = headline;
-      this.detail = detail;
-      this.detailLines = TextLayout.wrap(font(), detail, Math.max(20, width - 14));
-      this.rule =
-          "POSITIVE".equals(tone)
-              ? Theme.SERIES_3
-              : "NEGATIVE".equals(tone) ? Theme.SERIES_2 : Theme.SERIES_1;
-    }
-
-    public int height() {
-      return 21 + detailLines.size() * 10 + 4;
-    }
-
-    @Override
-    public List<String> narration() {
-      return List.of(category + ": " + headline + ". " + detail);
-    }
-
-    @Override
-    public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
-      var f = font();
-      Pixel.rounded(g, x, y, w, h, Theme.radius(), Theme.INSET());
-      Pixel.rounded(g, x, y, 2.5f, h, Theme.radiusSmall(), rule);
-      String tag = category.toUpperCase(Locale.ROOT);
-      int tagW = f.width(tag);
-      g.text(f, tag, x + 8, y + 4, rule, false);
-      int hlX = x + 8 + tagW + 6;
-      int hlW = Math.max(20, w - (hlX - x) - 6);
-      g.text(
-          f,
-          com.aurora.client.ui.util.AuroraFontRenderer.role(
-              KButton.fit(f, headline, hlW),
-              com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING),
-          hlX,
-          y + 4,
-          Theme.TEXT(),
-          false);
-      for (int i = 0; i < detailLines.size(); i++)
-        g.text(f, detailLines.get(i), x + 8, y + 17 + i * 10, Theme.MUTED(), false);
-    }
-  }
-
   /** Section heading inside the content area. */
   public static final class Heading implements Block {
     private final String text, right;
@@ -535,39 +485,23 @@ public final class Blocks {
    */
   public static final class Bars implements Block {
     private final String[] labels;
-    private final int[] a, b, barColors;
-    private final String nameA, nameB;
-    private final int colorA, colorB, max;
-    private final String empty;
+    private final int[] values, colors;
+    private final String name, empty;
+    private final int max;
     @Override public List<String> narration() {
       var lines = new ArrayList<String>();
-      for (int i = 0; i < labels.length; i++) lines.add(labels[i] + ". " + nameA + ": " + a[i]
-          + (b == null ? "" : ". " + nameB + ": " + b[i]));
+      for (int i = 0; i < labels.length; i++) lines.add(labels[i] + ". " + name + ": " + values[i]);
       return lines.isEmpty() ? List.of(empty) : lines;
     }
 
-    public Bars(
-        String[] labels,
-        int[] a,
-        String nameA,
-        int colorA,
-        int[] b,
-        String nameB,
-        int colorB,
-        int[] barColors,
-        String empty) {
+    public Bars(String[] labels, int[] values, String name, int[] colors, String empty) {
       this.labels = labels;
-      this.a = a;
-      this.b = b;
-      this.nameA = nameA;
-      this.nameB = nameB;
-      this.colorA = colorA;
-      this.colorB = colorB;
-      this.barColors = barColors;
+      this.values = values;
+      this.name = name;
+      this.colors = colors;
       this.empty = empty;
       int m = 0;
-      for (int v : a) m = Math.max(m, v);
-      if (b != null) for (int v : b) m = Math.max(m, v);
+      for (int v : values) m = Math.max(m, v);
       this.max = m;
     }
 
@@ -576,48 +510,34 @@ public final class Blocks {
       var f = font();
       String top = Integer.toString(Math.max(1, max));
       int gutter = f.width(top) + 6;
-      int legendH = b != null ? 12 : 0;
-      int px = x + gutter, py = y + 4, pw = w - gutter - 2, ph = h - 18 - legendH;
+      int px = x + gutter, py = y + 4, pw = w - gutter - 2, ph = h - 18;
       Pixel.line(g, px, py + ph + .5f, px + pw, py + ph + .5f, 1, Theme.BORDER());
       g.text(f, top, px - 4 - f.width(top), py - 3, Theme.DIM(), false);
       g.text(f, "0", px - 4 - f.width("0"), py + ph - 4, Theme.DIM(), false);
       if (grid()) Pixel.line(g, px, py - .5f, px + pw, py - .5f, 1, Theme.GRID());
       int n = labels.length;
       int slot = Math.max(1, pw / Math.max(1, n));
-      int groups = b == null ? 1 : 2;
-      int bw = Math.max(1, Math.min(18 * groups, slot - 2) / groups);
+      int bw = Math.max(1, Math.min(18, slot - 2));
       if (max == 0) {
         String e = KButton.fit(f, empty, pw - 8);
         g.text(f, e, px + (pw - f.width(e)) / 2, py + ph / 2 - 4, Theme.MUTED(), false);
       }
       int labelEvery = Math.max(1, (int) Math.ceil(n / (pw / 28.0)));
       for (int i = 0; i < n; i++) {
-        int sx0 = px + i * slot + (slot - bw * groups) / 2;
-        for (int k = 0; k < groups; k++) {
-          int v = k == 0 ? a[i] : b[i];
-          int bh = max == 0 ? 0 : (int) Math.round((ph - 2) * v / (double) max);
-          int color = k == 1 ? colorB : barColors != null ? barColors[i] : colorA;
-          int bx = sx0 + k * bw;
-          if (v > 0)
-            Pixel.rounded(
-                g, bx, py + ph - bh, Math.max(1, bw - 1), Math.max(1, bh),
-                Math.min(2, (bw - 1) / 2f), color);
-          if (hover(mx, my, bx, py, bw, ph + 1))
-            tooltip(this, 2 * i + k, labels[i] + " / " + (k == 0 ? nameA : nameB) + ": " + v, bx, py, bw, ph + 1);
-        }
+        int bx = px + i * slot + (slot - bw) / 2;
+        int v = values[i];
+        int bh = max == 0 ? 0 : (int) Math.round((ph - 2) * v / (double) max);
+        if (v > 0)
+          Pixel.rounded(
+              g, bx, py + ph - bh, Math.max(1, bw - 1), Math.max(1, bh),
+              Math.min(2, (bw - 1) / 2f), colors[i]);
+        if (hover(mx, my, bx, py, bw, ph + 1))
+          tooltip(this, i, labels[i] + " / " + name + ": " + v, bx, py, bw, ph + 1);
         if (i % labelEvery == 0) {
           String l = KButton.fit(f, labels[i], slot * labelEvery - 2);
           g.text(
               f, l, px + i * slot + (slot - f.width(l)) / 2, py + ph + 4, Theme.DIM(), false);
         }
-      }
-      if (b != null) {
-        int lx = px;
-        Pixel.rounded(g, lx, py + ph + 15, 6, 6, 2, colorA);
-        g.text(f, nameA, lx + 9, py + ph + 14, Theme.MUTED(), false);
-        lx += f.width(nameA) + 20;
-        Pixel.rounded(g, lx, py + ph + 15, 6, 6, 2, colorB);
-        g.text(f, nameB, lx + 9, py + ph + 14, Theme.MUTED(), false);
       }
     }
 

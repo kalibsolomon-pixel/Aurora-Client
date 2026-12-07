@@ -31,7 +31,7 @@ class AnnouncementsTest {
   Config config = new Config();
   CombatEngine engine =
       new CombatEngine(
-          config, records::add, (e, g) -> {}, id -> id.equals("B") ? "PlayerB" : "PlayerC");
+          config, records::add, id -> id.equals("B") ? "PlayerB" : "PlayerC");
   long seq;
   static final String HOST = "minemen.net";
   static final String START =
@@ -59,7 +59,7 @@ class AnnouncementsTest {
             "local",
             target,
             Confidence.OBSERVED,
-            k == Kind.ATTACK ? new Attack(1, 3, .5, .5, 0, false, false, true) : null,
+            k == Kind.ATTACK ? new Attack(3, .5, .5, 0, true) : null,
             "",
             ms / 50));
   }

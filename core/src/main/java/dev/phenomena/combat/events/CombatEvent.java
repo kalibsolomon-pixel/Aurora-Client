@@ -58,11 +58,11 @@ public record CombatEvent(
     JUMP_RESET,
     /** Shield block or shield disable sound attributed to the local player or the opponent. */
     SHIELD,
-    /** Server critical-hit animation on the opponent (local crit) or the local player. */
+    /** Server critical-hit animation; no longer captured, kept so older recordings decode. */
     CRIT,
-    /** Local health or absorption changed during an engagement. */
+    /** Local health change; no longer captured, kept so older recordings decode. */
     HEALTH,
-    /** Large single-tick position change of the local player (teleport, pearl, arena reset). */
+    /** Large single-tick position change; no longer captured, kept so older recordings decode. */
     TELEPORT,
     /** The tracked opponent entity disappeared from the client world. */
     REMOVED
@@ -127,26 +127,6 @@ public record CombatEvent(
           null);
     }
 
-    public static Context health(double health, double absorption) {
-      return new Context(
-          null,
-          null,
-          null,
-          health,
-          absorption,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null);
-    }
-
     public static Context velocity(double vx, double vy, double vz, Boolean ground) {
       return new Context(
           null, null, null, null, null, vx, vy, vz, ground, null, null, null, null, null, null,
@@ -160,12 +140,6 @@ public record CombatEvent(
           null, distance);
     }
 
-    public static Context subject(String subject) {
-      return new Context(
-          null, null, null, null, null, null, null, null, null, null, null, null, subject, null,
-          null, null);
-    }
-
     public static Context target(boolean blocking, boolean facing) {
       return new Context(
           null, null, null, null, null, null, null, null, null, null, null, null, null, blocking,
@@ -176,12 +150,6 @@ public record CombatEvent(
       return new Context(
           null, null, null, null, null, null, null, null, true, sprinting, true, null, null, null,
           null, null);
-    }
-
-    public static Context distance(double distance) {
-      return new Context(
-          null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-          distance);
     }
   }
 
@@ -196,45 +164,30 @@ public record CombatEvent(
     return actor.equals(opponent);
   }
 
+  /**
+   * Reach and aim geometry of one local attack. Older recordings also stored cooldown, sprint
+   * and critical-condition flags; readers ignore them.
+   */
   public record Attack(
-      double cooldown,
       double reach,
       double aimX,
       double aimY,
       double aimZ,
-      boolean sprinting,
-      boolean criticalConditions,
       boolean rayContact,
       Measurement measurement) {
-    public Attack(
-        double cooldown,
-        double reach,
-        double aimX,
-        double aimY,
-        double aimZ,
-        boolean sprinting,
-        boolean criticalConditions,
-        boolean rayContact) {
-      this(cooldown, reach, aimX, aimY, aimZ, sprinting, criticalConditions, rayContact, null);
+    public Attack(double reach, double aimX, double aimY, double aimZ, boolean rayContact) {
+      this(reach, aimX, aimY, aimZ, rayContact, null);
     }
   }
 
+  /** Weapon identity and the geometry the aim grade was measured from. */
   public record Measurement(
       String weapon,
-      double attackSpeed,
-      double cooldownTicks,
-      dev.phenomena.combat.quality.AttackTiming.Result timing,
       dev.phenomena.combat.metrics.Geometry.Vec eye,
       dev.phenomena.combat.metrics.Geometry.Box box,
       dev.phenomena.combat.quality.MeleeAim.Region idealRegion,
       dev.phenomena.combat.quality.MeleeAim.Grade aimQuality,
       String mode) {
-    public Measurement {
-      // A zero/unavailable speed can occur through server attributes; never serialize Infinity.
-      if (!Double.isFinite(attackSpeed) || attackSpeed <= 0) attackSpeed = 0;
-      if (!Double.isFinite(cooldownTicks) || cooldownTicks <= 0) cooldownTicks = 0;
-    }
-
     /** Registry id without the slot/attribute identity suffix. */
     public String item() {
       return weapon == null ? "unknown" : weapon.split(";")[0];

@@ -7,7 +7,6 @@ import dev.phenomena.analytics.FightAnalytics;
 import dev.phenomena.combat.events.*;
 import dev.phenomena.combat.events.CombatEvent.*;
 import dev.phenomena.combat.metrics.Geometry;
-import dev.phenomena.combat.quality.AttackTiming;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -92,7 +91,7 @@ class ReachPrecisionTest {
         "local",
         Sim.B,
         Confidence.OBSERVED,
-        Sim.attack(4.1, "minecraft:diamond_sword", null),
+        Sim.attack(4.1, "minecraft:diamond_sword"),
         "empty-swing; plausible recent opponent",
         null);
     return s.attack(attack, Sim.B, 2.95, false, false).hurt(attack + .01, Sim.B);
@@ -112,22 +111,16 @@ class ReachPrecisionTest {
   }
 
   private static Attack creative(double reach) {
-    var a = Sim.attack(reach, "minecraft:diamond_sword", new AttackTiming.Result(AttackTiming.Grade.OPENER, 0, 12.5));
+    var a = Sim.attack(reach, "minecraft:diamond_sword");
     var m = a.measurement();
     return new Attack(
-        a.cooldown(),
         reach,
         a.aimX(),
         a.aimY(),
         a.aimZ(),
-        a.sprinting(),
-        a.criticalConditions(),
         a.rayContact(),
         new Measurement(
             m.weapon(),
-            m.attackSpeed(),
-            m.cooldownTicks(),
-            m.timing(),
             m.eye(),
             m.box(),
             m.idealRegion(),

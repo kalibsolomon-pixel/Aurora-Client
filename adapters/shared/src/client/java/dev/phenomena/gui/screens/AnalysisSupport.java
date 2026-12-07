@@ -3,12 +3,13 @@ package dev.phenomena.gui.screens;
 import dev.phenomena.PhenomenaClient;
 import dev.phenomena.analytics.*;
 import dev.phenomena.gui.DataCache;
+import dev.phenomena.gui.components.Blocks;
 import dev.phenomena.gui.components.KButton;
 import dev.phenomena.gui.ui.UiState.Scope;
 import java.util.*;
 import net.minecraft.client.gui.components.AbstractWidget;
 
-/** Shared pieces of the Offense, Defense and Fight Flow tabs. */
+/** Shared pieces of the Reach, Aim, Jump Resets and History tabs. */
 final class AnalysisSupport {
   private AnalysisSupport() {}
 
@@ -30,9 +31,27 @@ final class AnalysisSupport {
   /** Writes the empty state and returns true when no fight is in scope. */
   static boolean empty(Content c, Aggregate a) {
     if (a.fights > 0) return false;
-    c.heading("No data in scope");
-    c.text("Analytics appear after the first recording.");
+    c.heading("No recordings yet");
+    c.text(
+        "Automatic capture records supported matches and nearby combat. To choose when recording"
+            + " begins and ends, use Start recording in History or /pulsar start.");
+    c.text("Recordings stay on this computer. Open Pulsar with " + PhenomenaScreen.keyName() + " or /pulsar.");
     return true;
+  }
+
+  /** A stat card whose label and help come from the metric definitions. */
+  static Blocks.Stat stat(String key, String value, String caption) {
+    var d = MetricDefs.get(key);
+    String label = key.equals("reachError") ? "Target deviation" : d.label();
+    // The definition first; its evidence class closes the sentence rather than tagging it.
+    return new Blocks.Stat(
+        label, value, caption, d.help() + " Evidence: " + d.confidence().toLowerCase(Locale.ROOT) + ".");
+  }
+
+  /** An enum-style constant as words: OUTSIDE_WINDOW reads "Outside window". */
+  static String title(String s) {
+    String t = s.replace('_', ' ');
+    return t.charAt(0) + t.substring(1).toLowerCase(Locale.ROOT);
   }
 
   static String coverage(Aggregate a) {
@@ -157,21 +176,5 @@ final class AnalysisSupport {
   /** "1 hit", "2 hits". */
   static String hits(long n) {
     return n + (n == 1 ? " hit" : " hits");
-  }
-
-  /** Context-dependent views note that older recordings lack these observations. */
-  static void contextNote(Content c, Aggregate a, String what) {
-    int older = a.timelineFights - a.contextFights;
-    if (older > 0)
-      c.note(
-          older
-              + " of the "
-              + a.timelineFights
-              + (older == 1
-                  ? " recordings with timelines is older and has no "
-                  : " recordings with timelines are older and have no ")
-              + what
-              + (older == 1 ? ". It is" : ". They are")
-              + " shown as unavailable, not as zero.");
   }
 }

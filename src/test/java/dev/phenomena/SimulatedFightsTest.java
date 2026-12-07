@@ -9,8 +9,6 @@ import dev.phenomena.analytics.*;
 import dev.phenomena.combat.events.CombatEvent.Attribution;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.combat.fights.Resolution.Classification;
-import dev.phenomena.combat.metrics.Combos.Side;
-import dev.phenomena.combat.quality.AttackTiming;
 import dev.phenomena.sharing.ReportExporter;
 import java.nio.file.*;
 import java.util.*;
@@ -41,29 +39,15 @@ class SimulatedFightsTest {
     var p = payload(f);
     var d = p.getAsJsonObject("derived");
     var s = d.getAsJsonObject("summary");
-    assertEquals(f.statistics().hits, d.getAsJsonArray("hits").size());
     assertEquals(f.statistics().hits, s.get("hits").getAsInt());
-    var marks = d.getAsJsonObject("combos").getAsJsonArray("marks");
-    long localMarks = 0;
-    for (var m : marks)
-      if (m.getAsJsonObject().get("side").getAsString().equals("LOCAL")) localMarks++;
-    assertEquals(f.statistics().hits, localMarks, "combo timeline draws every confirmed hit");
-    int longest = 0;
-    for (var st : d.getAsJsonObject("combos").getAsJsonArray("streaks")) {
-      var o = st.getAsJsonObject();
-      if (o.get("side").getAsString().equals("LOCAL"))
-        longest = Math.max(longest, o.get("length").getAsInt());
-    }
-    assertEquals(f.statistics().longestCombo, longest);
-    assertEquals(f.statistics().longestCombo, s.get("longestCombo").getAsInt());
-    assertEquals(
-        a.dominance.values.length, d.getAsJsonObject("dominance").getAsJsonArray("values").size());
-    assertEquals(
-        a.dominance.values.length,
-        d.getAsJsonObject("dominance").get("states").getAsString().length());
+    long hitRows = 0;
+    for (var row : d.getAsJsonArray("attacks"))
+      if (row.getAsJsonObject().get("outcome").getAsString().equals("HIT")) hitRows++;
+    assertEquals(f.statistics().hits, hitRows, "attack table lists every confirmed hit");
     assertEquals(a.reach.eligible(), d.getAsJsonObject("reach").getAsJsonArray("values").size());
-    assertEquals(a.timingSamples.size(), d.getAsJsonArray("timingSamples").size());
-    assertEquals(a.incoming.size(), d.getAsJsonArray("incomingDetail").size());
+    assertEquals(
+        a.incoming.stream().filter(i -> i.attributed()).count(),
+        d.getAsJsonObject("jumpResets").getAsJsonArray("hits").size());
     assertEquals(
         f.resolution().classification().name(),
         d.getAsJsonObject("resolution").get("classification").getAsString());
@@ -80,8 +64,7 @@ class SimulatedFightsTest {
     var f = s.last();
     assertEquals(Classification.CONFIRMED_WIN, f.resolution().classification());
     assertEquals(0, f.statistics().incoming);
-    assertEquals(6, f.statistics().longestCombo);
-    assertEquals(Dominance.Availability.AVAILABLE, FightAnalytics.of(f).dominance.availability);
+    assertEquals(6, f.statistics().hits);
     consistent(f);
   }
 
@@ -95,8 +78,7 @@ class SimulatedFightsTest {
     s.chat(7, MM_LOSS);
     var f = s.last();
     assertEquals(Classification.CONFIRMED_LOSS, f.resolution().classification());
-    assertEquals(5, f.statistics().longestOpponentCombo);
-    assertTrue(FightAnalytics.of(f).dominance.share(Dominance.State.OPPONENT) > 50);
+    assertEquals(5, f.statistics().incoming);
     consistent(f);
   }
 
@@ -105,10 +87,8 @@ class SimulatedFightsTest {
     var s = new Sim("unconfigured.test");
     for (int i = 0; i < 6; i++) s.hit(1 + i).incoming(1.5 + i);
     var f = s.finish(8);
-    assertEquals(1, f.statistics().longestCombo);
-    assertEquals(0, f.statistics().comboCount);
-    var a = FightAnalytics.of(f);
-    assertTrue(a.dominance.changes >= 0);
+    assertEquals(6, f.statistics().hits);
+    assertEquals(6, f.statistics().incoming);
     consistent(f);
   }
 
@@ -118,8 +98,8 @@ class SimulatedFightsTest {
     s.hit(1).hit(1.6).hit(2.2).hit(2.8).incoming(3.2).incoming(3.8);
     var f = s.finish(5);
     var a = FightAnalytics.of(f);
-    assertEquals(4, a.longestCombo());
-    assertEquals(2, a.combos.longest(Side.OPPONENT));
+    assertEquals(4, a.hits.size());
+    assertEquals(2, a.incoming.size());
     consistent(f);
   }
 
@@ -141,8 +121,9 @@ class SimulatedFightsTest {
     s.hit(1.9).hit(2.5);
     var f = s.finish(3);
     var a = FightAnalytics.of(f);
-    assertEquals(1, a.shields.disables());
-    assertEquals(2, a.shields.hitsAfterDisable());
+    assertEquals(1, a.shieldBlocks, "a disabling block is a confirmed block");
+    assertTrue(a.attemptOutcomes.containsValue("SHIELD_DISABLE"));
+    assertEquals(100, f.statistics().accuracy(), 1e-9);
     consistent(f);
   }
 
@@ -174,20 +155,8 @@ class SimulatedFightsTest {
     var s = new Sim("unconfigured.test");
     s.hit(1, 3.04).hit(1.6, 2.4);
     var f = s.finish(3);
-    assertEquals(1, f.statistics().perfectReachHits);
     assertEquals(1, FightAnalytics.of(f).reach.within());
     consistent(f);
-  }
-
-  @Test
-  void s10WeaponSwitchDuringTiming() throws Exception {
-    var t = new AttackTiming();
-    t.attack("minecraft:diamond_sword;slot=0", 0, 12.5, 1);
-    t.held("minecraft:diamond_axe;slot=1");
-    var r = t.attack("minecraft:diamond_axe;slot=1", 13, 20, 1);
-    assertEquals(AttackTiming.Grade.OPENER, r.grade(), "a switch resets the sequence");
-    assertEquals(
-        AttackTiming.Grade.TOO_FAST, t.attack("minecraft:diamond_axe;slot=1", 25, 20, 1).grade());
   }
 
   @Test
@@ -239,8 +208,7 @@ class SimulatedFightsTest {
     }
     var f = s.finish(6);
     var a = FightAnalytics.of(f);
-    assertEquals(Dominance.Availability.INCOMPLETE, a.dominance.availability);
-    assertEquals("Unavailable", a.opponentComboAvailability());
+    assertEquals(4, a.incoming.stream().filter(i -> !i.attributed()).count());
     assertEquals(0, f.statistics().incoming);
     consistent(f);
   }
@@ -251,7 +219,7 @@ class SimulatedFightsTest {
     s.hit(1).incoming(1.5, C, Attribution.OTHER_ENTITY, true).hit(2);
     var f = s.finish(3);
     assertEquals(1, f.statistics().thirdPartyIncoming);
-    assertEquals(2, f.statistics().longestCombo, "a third party's hit is not retaliation");
+    assertEquals(0, f.statistics().incoming, "a third party's hit is not retaliation");
     consistent(f);
     var t = new Sim("unconfigured.test");
     t.hit(1).attack(2, C, 3, false, false);
@@ -263,16 +231,15 @@ class SimulatedFightsTest {
     var f = ReportExample.build().last();
     assertEquals(Classification.CONFIRMED_WIN, f.resolution().classification());
     var a = FightAnalytics.of(f);
-    assertEquals(1, a.shields.confirmedBlocks() - a.shields.disables());
-    assertEquals(1, a.shields.disables());
+    assertEquals(2, a.shieldBlocks);
+    assertEquals(2, f.statistics().shieldBlocks);
+    assertTrue(a.attemptOutcomes.containsValue("SHIELD_DISABLE"));
     assertTrue(a.incoming.stream().anyMatch(i -> i.jumpClass().equals("IDEAL_CANDIDATE")));
-    assertTrue(a.combos.marks().stream().anyMatch(dev.phenomena.combat.metrics.Combos.Mark::traded));
-    assertEquals(1, a.serverCrits);
     consistent(f);
   }
 
   @Test
-  void interpretationTextIsEscapedInsideTheReport() throws Exception {
+  void reportTextIsEscapedInsideTheReport() throws Exception {
     var s = new Sim("unconfigured.test");
     s.host = "unknown.example";
     s.hit(1);
@@ -280,6 +247,6 @@ class SimulatedFightsTest {
     var p = payload(f);
     var html = Files.readString(dir.resolve(f.id()).resolve("index.html"));
     assertFalse(html.contains("</script><"), "payload cannot close its script element");
-    assertTrue(p.getAsJsonObject("derived").getAsJsonArray("interpretations").size() >= 1);
+    assertEquals(1, p.getAsJsonObject("derived").getAsJsonObject("summary").get("hits").getAsInt());
   }
 }

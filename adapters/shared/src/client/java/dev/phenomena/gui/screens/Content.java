@@ -78,12 +78,6 @@ public final class Content {
     block(n.height(), n);
   }
 
-  public void takeaway(dev.phenomena.analytics.CombatBreakdown.Takeaway tk) {
-    var card =
-        new Blocks.TakeawayCard(tk.tone(), tk.category(), tk.headline(), tk.detail(), width);
-    block(card.height(), card);
-  }
-
   public void stats(List<Blocks.Stat> stats) {
     int max = Layout.columns(width, compact ? 96 : 104, Blocks.StatGrid.GAP, 5);
     // Prefer the widest column count whose last row holds more than one card; if every multi-column
@@ -141,7 +135,7 @@ public final class Content {
     if (control instanceof KSlider slider) slider.narrate(label);
     else if (control instanceof KToggle toggle) toggle.narrate(label);
     int desired = control instanceof KToggle ? KToggle.W : control instanceof KSlider ? 155
-        : control instanceof KTextField ? 100 : Math.max(72, Math.min(130, font.width(control.getMessage()) + 28));
+        : Math.max(72, Math.min(130, font.width(control.getMessage()) + 28));
     int controlW = Math.min(desired, width / 2);
     int labelW = Math.max(20, width - controlW - 10);
     var lines = TextLayout.wrap(font, label, labelW);
@@ -160,32 +154,6 @@ public final class Content {
     y = top + height + 2;
   }
 
-  /** Hex field plus preset swatches, kept in sync. The filter prevents invalid input (§11.12's
-   *  prevention idiom); the shared parse applies the value at 6 digits. */
-  public void color(String label, String help, IntSupplier get, IntConsumer set) {
-    var field = new KTextField(label, String.format(Locale.ROOT, "%06X", get.getAsInt() & 0xFFFFFF), 6);
-    field.setFilter(s -> s.matches("[0-9a-fA-F]{0,6}"));
-    field.setResponder(
-        v -> {
-          Integer rgb = com.aurora.client.util.HexText.parseRgb(v);
-          if (rgb != null) set.accept(rgb);
-        });
-    var swatches =
-        new ColorSwatches(
-            label + " presets",
-            get,
-            c -> {
-              set.accept(c);
-              field.setValue(String.format(Locale.ROOT, "%06X", c & 0xFFFFFF));
-            });
-    int top = y;
-    setting(label, help, field);
-    int x = Math.max(0, width - ColorSwatches.width());
-    int sy = y + 1;
-    add(swatches, x, sy, Math.min(ColorSwatches.width(), width), ColorSwatches.CELL + 4);
-    y = Math.max(y, sy + ColorSwatches.CELL + 4 + gap + 2);
-  }
-
   void add(AbstractWidget w, int x, int y, int width, int height) {
     if (w instanceof KToggle) {
       // Switches keep their intrinsic size, vertically centered on the row.
@@ -193,11 +161,6 @@ public final class Content {
       w.setHeight(KToggle.H);
       items.add(
           new Item(w, null, x + width - KToggle.W, y + (height - KToggle.H) / 2, KToggle.W, KToggle.H, 0, 0));
-    } else if (w instanceof KTextField) {
-      int pad = KTextField.PAD;
-      w.setWidth(Math.max(10, width - 2 * pad));
-      w.setHeight(14);
-      items.add(new Item(w, null, x, y, width, height, pad, (height - 14) / 2));
     } else {
       w.setWidth(width);
       w.setHeight(height);
