@@ -1,9 +1,11 @@
 # Aurora Client status
 
-Updated 2026-11-22. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-06. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
 ## Structure and integration
+
+Config & profile safety net (`feat/config-safety-net`, 2026-12-06): once per launch after a clean load and migration, `AuroraConfig` snapshots `aurora.json.last-good` and `ProfileManager` snapshots `<profile>.json.last-good` through `AtomicJsonWriter` (never overwritten on routine saves). If `aurora.json` fails to load, the unreadable input is still preserved as `aurora.json.corrupt-<uuid>.bak` and Aurora restores from `aurora.json.last-good` instead of resetting to defaults. If a profile fails to load at startup or on a switch, Aurora backs up the unreadable file and restores from its `.last-good` snapshot; when no snapshot exists, it refuses to apply the profile and keeps the current settings instead of resetting every profile-scoped field. Recovery and refusal events are logged in full and queued in `ConfigRecoveryNotices` for `RecoveryToastOverlay`, which shows them once using Aurora's transient `Toast` pill (~2.5 s visible with a 250 ms fade tail, bounded-ellipsized to screen width) across title/menu screens and the HUD.
 
 Codebase size and runtime optimization pass (`perf/codebase-size-and-speed`) deduplicated 30+ versioned adapter classes and mixins into `adapters/shared` (cutting versioned adapter code by ~70%, ~18.3k net lines removed across the repository), replaced 36 static font weight files with 9 subsetted `wght`-axis variable TTFs rendered via LWJGL FreeType (`VariableFontAxis`, `TrueTypeProviderDefinitionMixin`, `SdfFace`/`SdfStrike`), replaced the 6 bundled TwelveMonkeys WebP JARs with a zero-dependency pure-Java VP8/VP8L/VP8X+ALPH decoder (`WebPDecoder`), stripped local-variable bytecode debug tables (`-g:source,lines`) while preserving full file/line stack traces (cutting built mod JARs from ~5.88 MiB to ~4.23 MiB across 26.1.2, 26.2, and 26.3), and optimized hot paths across font hooks (`FontHook`, `AuroraFontRenderer`), lock-free health/icon/search lookups (`MixinHealth`, `FeatureHealth`, `IconCatalog`, `SearchMatcher`), world/HUD rendering (`WorldLineRenderer`, `HitboxRenderer`, `BlockOverlayRenderer`, `WaypointRenderer`, `MinimapModule`, `ScoreboardModule`), `ChunkCapturer`, `UiLayerCache` bulk pixel row transfers, and `Combos`.
 
