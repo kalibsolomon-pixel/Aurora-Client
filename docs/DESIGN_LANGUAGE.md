@@ -216,10 +216,10 @@ World-space text and non-bundled fallback glyphs retain the bitmap path.
 |---|---|
 | Screen title | Primary, `TITLE` role (§4.1), uniquely placed in the title band. |
 | Window identity | "AURORA", text only (owner ruling 2026-10-06), in the `TITLE` role at the top left of the main window. |
-| Feature description | Secondary, body size, at most two whole-word lines under a detail screen's title; the catalog's one-sentence summary. |
-| Attached subtitle/attribution | Muted (warning when it reports a broken mixin), body size, after the description. |
-| Settings group heading | Primary, `HEADING` role (§4.1). |
-| Settings group summary | Secondary, one line directly under the heading (`FeatureMetadata.pageSummary`), ellipsized to the column. It says what the group is for; row details stay in tooltips. |
+| Feature description | Secondary, body size, one ellipsized line under a detail screen's title with the full description shown on hover (2026-12-06). |
+| Attached subtitle/attribution | Muted (warning when it reports a broken mixin or crash quarantine), body size, after the description. |
+| Settings group heading | Primary, `HEADING` role (§4.1); hovering or keyboard-focusing the heading shows the group hint (`FeatureMetadata.pageSummary`) as a tooltip without adding an icon or underline (2026-12-06). |
+| Settings group summary | Inline only when reporting an active mixin/health warning; healthy group hints live on the heading tooltip so pages stay compact. |
 | Section header | Muted, generally uppercase, more space above than below. |
 | Setting label | Primary, left-aligned to the section content column. |
 | Value/subtitle line | Secondary, beneath the label only when it exposes otherwise hidden state. |
@@ -657,8 +657,8 @@ Window entry and exit stay immediate. A window-wide pose or fade would need to p
 stationary input, clip geometry and glass sampling across the capture and above-dim passes.
 Only floating overlays animate their local pose; settled text draws without a transform.
 
-Tooltips retain a 1500 ms initial dwell and 200 ms fade, with immediate hand-off while a
-tooltip is still visible or fading. General → Interface → Reduced Motion (off by default)
+Tooltips use a 500 ms initial dwell (2026-12-06) and 200 ms fade, with immediate hand-off while a
+tooltip is still visible or fading, and open on keyboard focus as well as pointer hover. General → Interface → Reduced Motion (off by default)
 keeps the dwell but removes the fade, snaps overlays to their endpoints and jumps to the
 keyboard reveal target. Pulsar also honours its own motion preference. Sound and animation
 must not be the sole confirmation of an operation.

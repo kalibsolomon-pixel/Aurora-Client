@@ -504,6 +504,8 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         boolean gearHot = pointerIn(mouseX, mouseY, gearX, gearY, GEAR, GEAR) || options.isFocused();
         if (pointerIn(mouseX, mouseY, gearX, gearY, GEAR, GEAR)) {
             com.aurora.client.ui.component.TooltipPresenter.offer(options, options.action().accessibleName().getString(), gearX, gearY, GEAR, GEAR);
+        } else if (options.isFocused()) {
+            com.aurora.client.ui.component.TooltipPresenter.offerFocused(options, options.action().accessibleName().getString(), gearX, gearY, GEAR, GEAR);
         }
         // A hover face behind the gear and a 12 em glyph (was 10): it reads as the card's one
         // settings control rather than a corner ornament (council 2026-11-18).
