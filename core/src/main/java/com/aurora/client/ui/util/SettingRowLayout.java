@@ -90,6 +90,30 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
 
     public static final int RESET_W = 18, RESET_GAP = 4;
 
+    /**
+     * Keeps room for the reset action after the label's last line, so a modified row still shows
+     * whole words (paired rows' half-width columns, 2026-12-06): when the last line and the action
+     * do not fit the label column, the label wraps at the column less the action. When that would
+     * cut a word, the label keeps its lines and the action takes a line of its own beneath them
+     * (an empty last line). A taller label grows the row the way {@link #measure} does; the
+     * control and value stay vertically centred.
+     */
+    public SettingRowLayout withResetRoom(String text, int lineHeight, TextMetrics measure) {
+        int room = RESET_W + RESET_GAP;
+        if (lines.isEmpty() || measure.width(lines.getLast()) + room <= label.width()) return this;
+        List<String> wrapped = WordWrap.lines(text, Math.max(1, label.width() - room), 2, measure);
+        if (!String.join(" ", wrapped).equals(String.join(" ", text.strip().split("(?U)\\s+")))) {
+            wrapped = new java.util.ArrayList<>(lines);
+            wrapped.add("");
+        }
+        int h = height;
+        if (wrapped.size() > 1) h = Math.max(h, Math.max(UiDensity.STACKED_ROW, wrapped.size() * (lineHeight + 1) + 4));
+        UiDensity.Rect grownValue = value.width() > 0 ? new UiDensity.Rect(value.x(), 0, value.width(), h) : value;
+        return new SettingRowLayout(h, List.copyOf(wrapped), new UiDensity.Rect(label.x(), 0, label.width(), h),
+                new UiDensity.Rect(control.x(), (h - control.height()) / 2, control.width(), control.height()),
+                grownValue, inline);
+    }
+
     public record Reset(UiDensity.Rect label, UiDensity.Rect action) {}
 
     /** Fit the label first; the icon follows its fitted text, within the original label column.

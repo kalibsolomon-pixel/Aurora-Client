@@ -1032,6 +1032,15 @@ information should not be tooltip-only.
   Nullable colour overrides return to inheritance. A single value is easy to change again,
   so this action is single-press; whole-feature Reset retains §8.7's press-again confirmation.
 - Keybind labels show the same description tooltip as other setting labels at both densities.
+- **Paired rows (2026-12-06):** two short related switches, sliders or colours may share one
+  row as halves (`PairSetting`; the Crosshair page). Each half is the ordinary row at half the
+  width: the left label keeps the row's label column, the right control ends on the row's
+  control edge, and sliders use the short track. Paired labels wrap at whole words beside room
+  reserved for the reset icon, so the icon follows the last line instead of ellipsizing the
+  label; a hidden half gives the other the whole row, and a row too narrow for whole-word labels
+  stacks the halves as two rows. Each half keeps its own reset, tooltip, focus traversal (left
+  then right), narration, drag and search reveal. Pair only settings read together; dropdowns
+  and editors keep their own rows.
 - Labels are primary and left-aligned.
 - A value/subtitle line is secondary and appears only when current state is not visible at a
   glance from the control, including state hidden behind a nested screen or a computed/live
