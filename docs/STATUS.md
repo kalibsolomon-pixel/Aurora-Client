@@ -137,7 +137,7 @@ See [Pulsar](PULSAR.md) for workflows, source provenance and storage compatibili
 Acceptance and council review are tracked in
 [the integration report](reports/2026-11-14-pulsar-integration.md).
 
-Aurora and Pulsar text fields share bounded undo/redo history; see [text-field behavior](DESIGN_LANGUAGE.md#1112-text-field). Dev-client acceptance remains pending.
+Aurora and Pulsar text fields share bounded undo/redo history; see [text-field behavior](DESIGN_LANGUAGE.md#1112-text-field).
 
 Keybind conflict warnings (`KeybindConflicts`, `KeybindConflictLookup`, `KeyBindsListEntryConflictMixin`) surface duplicate bindings across Aurora's `KeybindSetting` rows, profile hotkeys (`ProfileManagerScreen`, `ProfileOptionsScreen`), and Minecraft's vanilla Controls screen (including profile hotkeys and default-vs-default collisions involving Aurora bindings, while leaving F3 debug sub-keys and plain-vs-combo `KeyCombo` pairs distinct). Checked in a disposable 26.3 dev client at factory (0.42) and high (0.85) opacity plus 854×480 narrow viewport across Zoom, Sprint & Sneak, Pulsar, Profiles, Profile Options, and vanilla Controls.
 
@@ -267,7 +267,7 @@ tiered linear-filtered title-screen Aurora logos (PR #122) ([notes](releases/REL
 All fourteen rows passed with six reports each; judged runs 0.038–0.109 ms mean and at most
 0.202 ms p95, zero fills and glass ([evidence](releases/evidence/3.10.0-parity.json)).
 
-Window frames now use a cached, content-clipped bevel with one fixed strength, a little lighter than the former Subtle level (the Window Bevel setting and its levels were retired on 2026-11-18). Below full opacity the rim stays as clear as the window and the glass pass bends the backdrop across the frame band; glass, gem and metal were captured in the 26.3 client on OpenGL and Vulkan and await owner review. Since 2026-11-18 every window keeps a 10 px frame room, so the band is never squeezed by content (it may take up to 6 px) and content keeps a 4 px gap from it (DESIGN_LANGUAGE "Frame room").
+Window frames now use a cached, content-clipped bevel with one fixed strength, a little lighter than the former Subtle level (the Window Bevel setting and its levels were retired on 2026-11-18). Below full opacity the rim stays as clear as the window and the glass pass bends the backdrop across the frame band. Since 2026-11-18 every window keeps a 10 px frame room, so the band is never squeezed by content (it may take up to 6 px) and content keeps a 4 px gap from it (DESIGN_LANGUAGE "Frame room").
 
 ## Acceptance and contributor readiness
 
@@ -295,9 +295,8 @@ CPU fallback. Evidence and its limits are in the [step 6 report](reports/2026-11
 Caches are retained until measurement supports removing one. Step 7 (Apollo restrictions, then friends/status,
 possible NeoForge and limited optimizations) remain future work. No new gameplay
 features are included in this restructure. Apollo licensing/detection needs
-verification before implementation. Better Hitreg author-permission provenance
-and HitColor's missing repository LICENSE remain documented follow-ups; existing
-notices follow the published upstream licenses and are not new permission claims.
+verification before implementation. Third-party notices follow the published
+upstream licenses and are not new permission claims.
 
 ## Step 8: client optimizations (in progress)
 
