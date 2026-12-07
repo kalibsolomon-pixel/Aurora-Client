@@ -2,6 +2,7 @@ package com.aurora.client.config.profile;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.ConfigDirectory;
+import com.aurora.client.config.ConfigRecoveryNotices;
 import com.aurora.client.config.PlayerHealthMigrator;
 import com.aurora.client.theme.ThemeDefinition;
 import com.aurora.client.theme.ThemeMigrator;
@@ -17,8 +18,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -77,9 +80,13 @@ public class ProfileManager {
 
     public static ProfileManager getInstance() { return INSTANCE; }
 
+    /** Paths whose current unreadable on-disk content was already backed up this session. */
+    private final Set<Path> backedUpCorrupt = ConcurrentHashMap.newKeySet();
+
     /** Replaces the writer for deterministic fault-injection tests; null restores the default writer. */
     void setWriterForTest(com.aurora.client.config.AtomicJsonWriter testWriter) {
         this.writer = testWriter != null ? testWriter : DEFAULT_WRITER;
+        backedUpCorrupt.clear();
         invalidateCache();
     }
 
@@ -160,16 +167,21 @@ public class ProfileManager {
         catch (IOException e) {
             LOGGER.error("ProfileManager: could not create profiles dir", e);
         }
+        backedUpCorrupt.clear();
         // Temp files left by a crash mid-write never affect the real profile; tidy them.
-        for (String name : scanNames()) com.aurora.client.config.AtomicJsonWriter.deleteStaleTemps(pathFor(name));
+        for (String name : scanNames()) {
+            com.aurora.client.config.AtomicJsonWriter.deleteStaleTemps(pathFor(name));
+            com.aurora.client.config.AtomicJsonWriter.deleteStaleTemps(lastGoodPathFor(name));
+        }
 
         ensureDefaultProfileExists();
+        snapshotLastGoodOnLaunch();
 
         String target = AuroraConfig.get().activeProfile;
-        if (target == null || target.isEmpty() || !nameExists(target)) {
+        if (target == null || target.isEmpty() || !profileOrLastGoodExists(target)) {
             target = "default";
         }
-        applyProfileByName(target);
+        applyProfileOnStartup(target);
         invalidateCache();
     }
 
@@ -179,12 +191,39 @@ public class ProfileManager {
      * there is always a fallback.
      */
     private void ensureDefaultProfileExists() {
-        if (hasAnyProfileFile()) return;
+        if (hasAnyProfileFile() || Files.exists(lastGoodPathFor("default"))) return;
         Profile p = captureCurrent();
         p.name = "default";
         p.createdAtMs = System.currentTimeMillis();
         writeProfileFile(p);
+        writeLastGoodFile(p);
         LOGGER.info("ProfileManager: created default profile");
+    }
+
+    /**
+     * Once per launch, refresh {@code <profile>.json.last-good} for every
+     * profile whose primary JSON file parses cleanly. Unreadable profiles are
+     * skipped so their existing {@code .last-good} snapshots stay intact.
+     */
+    private void snapshotLastGoodOnLaunch() {
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(profilesDir(), "*.json")) {
+            for (Path file : ds) {
+                try {
+                    String json = Files.readString(file);
+                    String fallbackName = stripJsonExt(file.getFileName().toString());
+                    Profile parsed = parseProfile(json, fallbackName);
+                    String clean = serializeProfile(parsed);
+                    if (clean != null) {
+                        writer.submit(file.resolveSibling(file.getFileName() + ".last-good"), clean);
+                    }
+                } catch (Exception e) {
+                    LOGGER.warn("ProfileManager: skipping last-good snapshot for unreadable profile {}",
+                            file.getFileName(), e);
+                }
+            }
+        } catch (IOException e) {
+            LOGGER.error("ProfileManager: failed to scan profiles dir for last-good snapshots", e);
+        }
     }
 
     private boolean hasAnyProfileFile() {
@@ -217,7 +256,7 @@ public class ProfileManager {
 
     /** The profile's icon name ({@code IconCatalog}), or {@code ""} for the default. */
     public String icon(String name) {
-        Profile p = readProfileFile(name);
+        Profile p = readProfileReadable(name);
         return p == null || p.icon == null ? "" : p.icon;
     }
 
@@ -233,7 +272,7 @@ public class ProfileManager {
         if (cache != null) return cache;
         Map<String, Integer> out = new LinkedHashMap<>();
         for (String n : listProfileNames()) {
-            Profile p = readProfileFile(n);
+            Profile p = readProfileReadable(n);
             if (p != null && p.hotkey >= 0) out.put(n, p.hotkey);
         }
         cache = Collections.unmodifiableMap(out);
@@ -290,7 +329,7 @@ public class ProfileManager {
         if (cache != null) return cache;
         Map<String, List<String>> out = new LinkedHashMap<>();
         for (String n : listProfileNames()) {
-            Profile p = readProfileFile(n);
+            Profile p = readProfileReadable(n);
             if (p != null && p.servers != null && !p.servers.isEmpty()) {
                 List<String> norm = ServerPatternMatcher.normalizeList(p.servers);
                 if (!norm.isEmpty()) out.put(n, norm);
@@ -386,6 +425,7 @@ public class ProfileManager {
         p.name = name;
         p.createdAtMs = System.currentTimeMillis();
         writeProfileFile(p);
+        writeLastGoodFile(p);
         invalidateCache();
         return true;
     }
@@ -424,8 +464,15 @@ public class ProfileManager {
         Path oldFile = pathFor(oldName);
         Path newFile = pathFor(newName);
         Path deleteAfter = oldFile.equals(newFile) ? null : oldFile;
+        Path oldLastGood = lastGoodPathFor(oldName);
+        Path newLastGood = lastGoodPathFor(newName);
         return writer.submitAndDelete(newFile, json, deleteAfter).thenApply(ok -> {
             if (Boolean.TRUE.equals(ok)) {
+                if (deleteAfter != null) {
+                    writer.submitAndDelete(newLastGood, json, oldLastGood);
+                } else {
+                    writer.submit(newLastGood, json);
+                }
                 if (currentProfileName.equals(oldName)) {
                     currentProfileName = newName;
                     AuroraConfig.get().activeProfile = newName;
@@ -459,6 +506,8 @@ public class ProfileManager {
         // Ordered through the writer: a still-queued save for this profile can
         // no longer land after the delete and resurrect it.
         writer.delete(pathFor(name));
+        writer.delete(lastGoodPathFor(name));
+        backedUpCorrupt.remove(pathFor(name));
         if (name.equals(autoSwitchPreviousProfile)) {
             autoSwitchPreviousProfile = null;
             autoSwitchedToProfile = null;
@@ -475,13 +524,14 @@ public class ProfileManager {
      */
     public boolean duplicate(String sourceName, String newName) {
         if (ProfileNameValidator.problem(newName, listProfileNames(), null) != null) return false;
-        Profile src = readProfileFile(sourceName);
+        Profile src = readProfileReadable(sourceName);
         if (src == null) return false;
         src.name = newName;
         src.createdAtMs = System.currentTimeMillis();
         src.hotkey = -1; // one key, one profile
         src.servers = new ArrayList<>(); // avoid ambiguous duplicate server bindings
         writeProfileFile(src);
+        writeLastGoodFile(src);
         invalidateCache();
         return true;
     }
@@ -507,10 +557,28 @@ public class ProfileManager {
 
     private boolean switchToInternal(String name, boolean userInitiated) {
         if (name == null || name.equals(currentProfileName) || !nameExists(name)) return false;
+        // Validate / recover incoming profile BEFORE saving outgoing or changing
+        // live state: an unreadable profile with no last-good snapshot is
+        // refused so current settings stay completely untouched.
+        LoadedProfile loaded = loadProfileWithRecovery(name);
+        if (loaded == null) {
+            LOGGER.error("ProfileManager: refusing to apply unreadable profile '{}' with no last-good snapshot; keeping current settings", name);
+            ConfigRecoveryNotices.record("Profile '" + name + "' couldn't be read, kept current settings");
+            return false;
+        }
         // Persist outgoing state so the user doesn't lose edits.
         saveCurrent();
         // Apply incoming.
-        applyProfileByName(name);
+        applyProfile(loaded.profile);
+        currentProfileName = name;
+        if (loaded.restoredFromLastGood) {
+            writeProfileFile(loaded.profile);
+            String when = ConfigRecoveryNotices.formatTimestamp(loaded.lastGoodTime);
+            LOGGER.warn("ProfileManager: restored profile '{}' from last-good snapshot (saved {})", name, when);
+            ConfigRecoveryNotices.record("Profile '" + name + "' restored from " + when);
+        } else if (!hasLastGood(name)) {
+            writeLastGoodFile(loaded.profile);
+        }
         if (userInitiated) {
             // Any manual profile switch during a session cancels automatic
             // disconnect restoration, even if the user later switches back to
@@ -521,6 +589,7 @@ public class ProfileManager {
         // Persist the pointer.
         AuroraConfig.get().activeProfile = currentProfileName;
         AuroraConfig.save();
+        fireApplied(name);
         return true;
     }
 
@@ -714,15 +783,26 @@ public class ProfileManager {
         com.aurora.client.config.HudBackgroundPolicy.normalize(live);
     }
 
-    private void applyProfileByName(String name) {
-        Profile p = readProfileFile(name);
-        if (p == null) {
-            LOGGER.warn(
-                    "ProfileManager: profile '{}' missing; falling back to defaults only", name);
-            p = new Profile(name); // empty → live config stays at defaults after reset
+    private void applyProfileOnStartup(String name) {
+        LoadedProfile loaded = loadProfileWithRecovery(name);
+        if (loaded == null) {
+            // Refuse to apply an unreadable profile with no last-good snapshot:
+            // keep the live AuroraConfig settings (from aurora.json / its
+            // last-good copy) instead of resetting every profile-scoped field.
+            LOGGER.error("ProfileManager: startup profile '{}' couldn't be read and has no last-good snapshot; keeping current settings", name);
+            currentProfileName = name;
+            ConfigRecoveryNotices.record("Profile '" + name + "' couldn't be read, kept current settings");
+            fireApplied(name);
+            return;
         }
-        applyProfile(p);
+        applyProfile(loaded.profile);
         currentProfileName = name;
+        if (loaded.restoredFromLastGood) {
+            writeProfileFile(loaded.profile);
+            String when = ConfigRecoveryNotices.formatTimestamp(loaded.lastGoodTime);
+            LOGGER.warn("ProfileManager: restored startup profile '{}' from last-good snapshot (saved {})", name, when);
+            ConfigRecoveryNotices.record("Profile '" + name + "' restored from " + when);
+        }
         // Notify listeners (e.g. HUD module re-layout) that the live config
         // was just rewritten from this profile.
         fireApplied(name);
@@ -762,12 +842,40 @@ public class ProfileManager {
     //  File I/O
     // ------------------------------------------------------------------
 
+    private record LoadedProfile(Profile profile, boolean restoredFromLastGood, Instant lastGoodTime) {}
+
     private Path pathFor(String name) {
         return profilesDir().resolve(ProfileNameValidator.sanitize(name) + ".json");
     }
 
-    private Profile readProfileFile(String name) {
-        Path file = pathFor(name);
+    private Path lastGoodPathFor(String name) {
+        return profilesDir().resolve(ProfileNameValidator.sanitize(name) + ".json.last-good");
+    }
+
+    private boolean hasLastGood(String name) {
+        Path file = lastGoodPathFor(name);
+        String pending = writer.latest(file);
+        if (pending == com.aurora.client.config.AtomicJsonWriter.DELETED) return false;
+        return pending != null || Files.exists(file);
+    }
+
+    private boolean profileOrLastGoodExists(String name) {
+        Path primary = pathFor(name);
+        String pending = writer.latest(primary);
+        if (pending != null && pending != com.aurora.client.config.AtomicJsonWriter.DELETED) return true;
+        if (pending == null && Files.exists(primary)) return true;
+        return hasLastGood(name);
+    }
+
+    private Profile parseProfile(String json, String fallbackName) {
+        Profile p = GSON.fromJson(json, Profile.class);
+        if (p == null) throw new JsonParseException("Profile is null");
+        if (p.fields == null) p.fields = new LinkedHashMap<>();
+        if (p.name == null || p.name.isEmpty()) p.name = fallbackName;
+        return p;
+    }
+
+    private Profile readProfilePath(Path file, String name, boolean logErrors) {
         // Read-your-writes: a queued/in-flight write (or delete) is newer than
         // the disk. Reading the disk here let create→switchTo fail (the new
         // file was not written yet) and could apply a stale profile.
@@ -776,14 +884,56 @@ public class ProfileManager {
         if (pending == null && !Files.exists(file)) return null;
         try {
             String json = pending != null ? pending : Files.readString(file);
-            Profile p = GSON.fromJson(json, Profile.class);
-            if (p == null) return null;
-            if (p.fields == null) p.fields = new LinkedHashMap<>();
-            if (p.name == null || p.name.isEmpty()) p.name = name;
-            return p;
+            return parseProfile(json, name);
         } catch (IOException | JsonParseException e) {
-            LOGGER.error("ProfileManager: failed to read profile '{}'", name, e);
+            if (logErrors) LOGGER.error("ProfileManager: failed to read profile '{}' from {}", name, file.getFileName(), e);
             return null;
+        }
+    }
+
+    private Profile readProfileFile(String name) {
+        return readProfilePath(pathFor(name), name, true);
+    }
+
+    /** Read-only profile lookup (metadata like icons, hotkeys, server bindings) that falls back to {@code .last-good}. */
+    private Profile readProfileReadable(String name) {
+        Profile primary = readProfilePath(pathFor(name), name, false);
+        if (primary != null) return primary;
+        return readProfilePath(lastGoodPathFor(name), name, false);
+    }
+
+    /**
+     * Loads {@code name} for application: tries the primary {@code .json} first;
+     * if it fails or is missing, backs up any unreadable primary file and falls
+     * back to {@code .json.last-good}. Returns {@code null} when neither can be
+     * read so the caller refuses the apply and keeps current settings.
+     */
+    private LoadedProfile loadProfileWithRecovery(String name) {
+        Path primary = pathFor(name);
+        Profile direct = readProfilePath(primary, name, true);
+        if (direct != null) {
+            return new LoadedProfile(direct, false, null);
+        }
+        backupCorruptProfile(primary, name);
+        Path lastGood = lastGoodPathFor(name);
+        Profile recovered = readProfilePath(lastGood, name, true);
+        if (recovered == null) return null;
+        Instant modified = null;
+        if (Files.exists(lastGood)) {
+            try { modified = Files.getLastModifiedTime(lastGood).toInstant(); }
+            catch (IOException ignored) {}
+        }
+        return new LoadedProfile(recovered, true, modified);
+    }
+
+    private void backupCorruptProfile(Path primary, String name) {
+        if (!Files.exists(primary) || !backedUpCorrupt.add(primary)) return;
+        try {
+            Path backup = primary.resolveSibling(primary.getFileName() + ".corrupt-" + UUID.randomUUID() + ".bak");
+            Files.copy(primary, backup);
+            LOGGER.info("ProfileManager: backed up unreadable profile '{}' to {}", name, backup.getFileName());
+        } catch (IOException e) {
+            LOGGER.error("ProfileManager: failed to back up unreadable profile '{}'", name, e);
         }
     }
 
@@ -803,7 +953,16 @@ public class ProfileManager {
     private boolean writeProfileFile(Profile p) {
         String json = serializeProfile(p);
         if (json == null) return false;
-        writer.submit(pathFor(p.name), json);
+        Path target = pathFor(p.name);
+        backedUpCorrupt.remove(target);
+        writer.submit(target, json);
+        return true;
+    }
+
+    private boolean writeLastGoodFile(Profile p) {
+        String json = serializeProfile(p);
+        if (json == null) return false;
+        writer.submit(lastGoodPathFor(p.name), json);
         return true;
     }
 
@@ -818,18 +977,21 @@ public class ProfileManager {
         // one stayed listed. In this order anything absent from the snapshot
         // had already reached the disk when the directory was read.
         var pending = writer.latestAll();
-        List<String> names = new ArrayList<>();
+        Set<String> uniqueNames = new LinkedHashSet<>();
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(profilesDir(), "*.json")) {
             for (Path p : ds) {
+                String fallbackName = stripJsonExt(p.getFileName().toString());
                 try {
                     String json = Files.readString(p);
                     Profile prof = GSON.fromJson(json, Profile.class);
                     String n = (prof != null && prof.name != null && !prof.name.isEmpty())
                             ? prof.name
-                            : stripJsonExt(p.getFileName().toString());
-                    names.add(n);
+                            : fallbackName;
+                    uniqueNames.add(n);
                 } catch (Exception e) {
-                    LOGGER.warn("ProfileManager: skipping unreadable profile {}", p, e);
+                    LOGGER.warn("ProfileManager: unreadable profile {}; keeping listed for recovery/refusal", p.getFileName(), e);
+                    Profile lg = readProfilePath(p.resolveSibling(p.getFileName() + ".last-good"), fallbackName, false);
+                    uniqueNames.add(lg != null && lg.name != null && !lg.name.isEmpty() ? lg.name : fallbackName);
                 }
             }
         } catch (IOException e) {
@@ -840,13 +1002,15 @@ public class ProfileManager {
         for (var e : pending.entrySet()) {
             if (!profilesDir().equals(e.getKey().getParent())) continue;
             String fileName = e.getKey().getFileName().toString();
-            names.removeIf(n -> pathFor(n).getFileName().toString().equals(fileName));
+            if (!fileName.endsWith(".json")) continue; // ignore .json.last-good snapshots
+            uniqueNames.removeIf(n -> pathFor(n).getFileName().toString().equals(fileName));
             if (e.getValue() == com.aurora.client.config.AtomicJsonWriter.DELETED) continue;
             try {
                 Profile prof = GSON.fromJson(e.getValue(), Profile.class);
-                names.add(prof != null && prof.name != null && !prof.name.isEmpty() ? prof.name : stripJsonExt(fileName));
+                uniqueNames.add(prof != null && prof.name != null && !prof.name.isEmpty() ? prof.name : stripJsonExt(fileName));
             } catch (RuntimeException ignored) { }
         }
+        List<String> names = new ArrayList<>(uniqueNames);
         Collections.sort(names);
         return names;
     }
