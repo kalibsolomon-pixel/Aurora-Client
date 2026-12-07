@@ -2290,6 +2290,20 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return tr.plainSubstrByWidth(text, maxW - tr.width("...")) + "...";
     }
 
+    private int iconAccentIn, iconAccentFace, iconAccentOut;
+
+    /** {@link com.aurora.client.theme.UnifiedPalette#marker} against the raised face, memoized
+     * on its inputs: every enabled tile asks with the same accent each frame. */
+    private int readableIconAccent(int accent) {
+        int face = MaterialSurface.color(ThemeToken.MATERIAL_RAISED);
+        if (accent != iconAccentIn || face != iconAccentFace || iconAccentOut == 0) {
+            iconAccentIn = accent; iconAccentFace = face;
+            iconAccentOut = com.aurora.client.theme.UnifiedPalette.marker(accent, face,
+                    com.aurora.client.theme.ThemeMode.DARK);
+        }
+        return iconAccentOut;
+    }
+
     /** Render a module's icon (FeatureIcons glyph via the material-symbols font). */
     private void drawTileIcon(GuiGraphicsExtractor g, Font tr, Module m, float cx, float cy, float targetPx,
                               boolean on, boolean stainedGlass) {
@@ -2310,9 +2324,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             // 2026-11-14); a per-module accent override still applies.
             int accent = ModuleAccentColors.get(m.id);
             color = accent != 0 ? accent : MaterialSurface.color(ThemeToken.ACCENT);
-            // On the lit raised face the glyph is a quarter of the way to white, so the on icon
-            // reads as illuminated beside the off grey rather than darker (council 2026-11-18).
-            if (MaterialSurface.unified()) color = com.aurora.client.util.AuroraAnim.lerpArgb(color, color | 0x00ffffff, .25f);
+            // The chosen accent at full strength (owner, 2026-12-07: it was a quarter of the way
+            // to white, which washed vivid accents out); only one too dark to read on the raised
+            // face is lifted, in lightness alone, so its hue and saturation survive.
+            if (MaterialSurface.unified()) color = readableIconAccent(color);
         } else {
             // Off: three quarters of the way from secondary to muted text in unified windows, well
             // below the label's white so on and off part at a glance, without reading as unavailable.
