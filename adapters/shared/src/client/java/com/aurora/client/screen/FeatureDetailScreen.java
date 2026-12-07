@@ -10,9 +10,11 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.ThemedScreen;
+import com.aurora.client.ui.component.WindowPose;
 import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.ui.interaction.SemanticControlGroup;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.SmoothScroll;
 import com.aurora.client.ui.layout.ScreenLayout;
 import com.aurora.client.ui.util.ClipBand;
@@ -95,8 +97,9 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
     private final Screen parent;
     private final FeatureMetadata meta;
-    /** τ = 60 ms, snap 0.25, wheel step 30, no thumb — the screen's exact pre-R2 feel. */
-    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion();
+    /** τ = 60 ms, snap 0.25, wheel step 30, subtle rubber-band overscroll. */
+    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
+    private final WindowMotion windowMotion = new WindowMotion();
     private final ScreenLayout rowsLayout = new ScreenLayout();
     private final ScreenLayout fixedLayout = new ScreenLayout();
     private int[] rowHeights;
@@ -149,6 +152,9 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         int track = compact() ? FeatureSetting.pageTrackWidth(settings) : 0;
         FeatureSetting pinned = null;
         int popup = 0;
+        long nowNs = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        boolean sectionAnimating = false;
         for (int index = 0; index < settings.size(); index++) {
             FeatureSetting setting = settings.get(index);
             int measured = -1;
@@ -161,6 +167,21 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 setting.pinHeader(pin);
                 if (pin) pinned = setting;
                 measured = setting.height() - (pin ? setting.fixedHeaderHeight() : 0);
+                var sec = setting.section();
+                if (sec != null) {
+                    float ep = sec.expandProgress(nowNs, reduced);
+                    if (ep < 1f) {
+                        sectionAnimating = true;
+                        measured = Math.max(1, Math.round(measured * ep));
+                    }
+                }
+                if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting hdr) {
+                    int tail = hdr.collapsingTailHeight(nowNs, reduced);
+                    if (tail > 0) {
+                        sectionAnimating = true;
+                        measured += tail;
+                    }
+                }
                 for (FeatureSetting part : setting.rowParts()) {
                     if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row)
                         popup = Math.max(popup, row.popupHeight() + 30);
@@ -183,7 +204,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         double scale = this.minecraft.getWindow().getGuiScale();
         int listX = (this.width - LIST_W) / 2;
         int top = bodyTop();
-        if (!changed && layoutFontKey == fontKey && layoutWidth == LIST_W && layoutTop == top
+        if (!changed && !sectionAnimating && layoutFontKey == fontKey && layoutWidth == LIST_W && layoutTop == top
                 && layoutHeight == this.height && layoutScale == scale && layoutPinned == pinned
                 && layoutPopup == popup && rowsLayout.viewport().x == listX + ROW_LEFT) {
             FeatureSetting.setHostBand(rowsLayout.viewport());
@@ -202,6 +223,15 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             int rowHeight = rowHeights[index];
             if (rowHeight < 0) continue;
             FeatureSetting setting = settings.get(index);
+            if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting hdr && hdr.expanded()) {
+                int secSum = 0;
+                for (int k = index + 1; k < settings.size(); k++) {
+                    FeatureSetting child = settings.get(k);
+                    if (child instanceof com.aurora.client.screen.setting.SectionHeaderSetting) break;
+                    if (child.isVisible()) secSum += child.height() + ROW_GAP;
+                }
+                hdr.recordExpandedHeight(secSum);
+            }
             nextTop = rowsLayout.stack(setting, meta.id + "/" + index, listX + ROW_LEFT, nextTop,
                     LIST_W - ROW_LEFT - ROW_RIGHT, rowHeight, ROW_GAP, true);
         }
@@ -462,6 +492,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // place to (re)initialize per-open transient state.
         if (firstInit) {
             firstInit = false;
+            windowMotion.beginOpen(System.nanoTime());
             for (FeatureSetting s : meta.settings) {
                 s.onDetailScreenOpen();
             }
@@ -540,6 +571,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             pendingReveal = null;
         }
 
+        scroll.reducedMotion(AuroraConfig.get().reducedMotion);
         scroll.advance(maxScroll);
 
         // ---- One stationary container window ----
@@ -681,12 +713,22 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // on any glass body paint is reported as an ordering violation.
         GlassSurface.overlayDim(ctx, this.width, this.height);
 
+        long winNow = System.nanoTime();
+        boolean winReduced = AuroraConfig.get().reducedMotion;
+        float winP = windowMotion.progress(winNow, winReduced);
+        boolean winPosed = WindowPose.push(ctx, listX + LIST_W / 2f, windowY + windowH / 2f, winP);
+        try {
         // Stationary frame chrome sits above dim and outside the body scissor.
         MaterialSurface.parent(ctx, listX, windowY, LIST_W, windowH, frameRadius,
-                MaterialSurface.frameInset(frameRadius));
+                MaterialSurface.frameInset(frameRadius), winP);
 
         // Only the body scrolls; the frame and search header have fixed geometry.
         ctx.enableScissor(listX + ROW_LEFT, bodyTop(), listX + LIST_W - ROW_RIGHT, bodyBottom());
+        float overscroll = scroll.overscrollOffset();
+        if (overscroll != 0f) {
+            ctx.pose().pushMatrix();
+            ctx.pose().translate(0f, -overscroll);
+        }
 
         // Rows' cached shape layer — the second blit, under the boundary.
         rowCache.blitAt(ctx, rowX, rowY, rowW, rowH);
@@ -712,6 +754,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
             }
         }
+        if (overscroll != 0f) ctx.pose().popMatrix();
         ctx.disableScissor();
         if (compact()) {
             // Rows fade into the window tint at both clip edges while more content lies beyond.
@@ -795,6 +838,9 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
         // Label-hover description tooltip floats above the rows.
         FeatureSetting.drawPendingTooltip(ctx, listX, windowY, LIST_W, windowH);
+        } finally {
+            if (winPosed) ctx.pose().popMatrix();
+        }
 
         // Post-reset confirmation (the manager screens' toast): 1.5 s, bottom-center.
         resetToast.render(ctx, this.font, this.width, this.height,
@@ -999,8 +1045,10 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
     @Override
     public void onClose() {
         AuroraConfig.save();
-        closeTransientState();
-        if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () -> {
+            closeTransientState();
+            if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        });
     }
 
     /**

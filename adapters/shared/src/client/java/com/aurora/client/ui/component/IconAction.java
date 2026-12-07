@@ -72,13 +72,13 @@ public final class IconAction {
     private final java.util.function.IntSupplier hoverColor;
     private final HoverAnim hover = HoverAnim.symmetric(HOVER_MS);
     private final com.aurora.client.ui.util.TimedTransition materialHover = new com.aurora.client.ui.util.TimedTransition(
-            120,com.aurora.client.ui.util.CubicBezier.EASE,0);
+            com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 0);
     private float materialHoverT;
     private SemanticActionControl control;
     private float visualEm = MaterialIconRenderer.NATURAL_EM_GUI;
-    /** Pressed-recipe pulse (owner report 2026-11-17): armed on activation, eased like Button's. */
-    private final com.aurora.client.ui.util.TimedTransition materialPress = new com.aurora.client.ui.util.TimedTransition(
-            120,com.aurora.client.ui.util.CubicBezier.EASE,0);
+    /** Pressed-recipe pulse (owner report 2026-11-17): armed on activation, spring-recovered like Button's. */
+    private final com.aurora.client.ui.util.DampedSpring materialPress = new com.aurora.client.ui.util.DampedSpring(
+            com.aurora.client.ui.util.Motion.SPRING_PRESS, 0f);
     private boolean pressPulse;
     private float materialPressT;
 
@@ -154,7 +154,13 @@ public final class IconAction {
      */
     public void paintFace(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius) {
         if (!MaterialSurface.unified()) return;
-        materialPressT = materialPress.update(pressPulse ? 1 : 0, System.nanoTime());
+        boolean reduced = com.aurora.client.config.AuroraConfig.get().reducedMotion;
+        long now = System.nanoTime();
+        if (pressPulse && !reduced) {
+            materialPress.snap(1f);
+            materialPress.update(1f, now, true);
+        }
+        materialPressT = Math.max(0f, Math.min(1f, materialPress.update(0f, now, reduced)));
         pressPulse = false;
         MaterialSurface.control(g, x, y, w, h, radius, false, !action.enabled(), false,
                 hoverT(), materialPressT);
@@ -197,7 +203,8 @@ public final class IconAction {
         boolean target = action.enabled() && Widget.inBounds(mouseX, mouseY, x, y, w, h);
         if (target) TooltipPresenter.offer(this, action.accessibleName().getString(), x, y, w, h);
         hover.update(target);
-        if (MaterialSurface.unified()) materialHoverT=materialHover.update(target ? 1 : 0,System.nanoTime());
+        if (MaterialSurface.unified()) materialHoverT = materialHover.update(
+                target ? 1 : 0, System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
         if (control != null) {
             control.setBounds(x, y, w, h);
             control.updatePointer(mouseX, mouseY);

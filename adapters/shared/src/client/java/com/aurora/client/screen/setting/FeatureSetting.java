@@ -43,6 +43,8 @@ public abstract class FeatureSetting {
         this.section = header;
         for (FeatureSetting part : rowParts()) if (part != this) part.section(header);
     }
+    /** The collapsible section owning this row, or {@code null} when ungrouped. */
+    public final SectionHeaderSetting section() { return section; }
     /** Visible when its own condition holds and its section (if any) is expanded. */
     public final boolean isVisible() { return visibility.getAsBoolean() && (section == null || section.expanded()); }
 

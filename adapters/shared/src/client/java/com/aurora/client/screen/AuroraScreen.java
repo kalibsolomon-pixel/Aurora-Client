@@ -15,6 +15,7 @@ import com.aurora.client.ui.component.ScrollbarChrome;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.component.ToggleSwitch;
 import com.aurora.client.ui.component.Widget;
+import com.aurora.client.ui.component.WindowPose;
 import com.aurora.client.ui.render.blur.BlurPanelRenderer;
 import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
 import com.aurora.client.ui.interaction.SemanticAction;
@@ -24,11 +25,15 @@ import com.aurora.client.ui.interaction.SemanticControlHost;
 import com.aurora.client.ui.interaction.SemanticSound;
 import com.aurora.client.ui.layout.ScreenLayout;
 import com.aurora.client.ui.util.ClipBand;
+import com.aurora.client.ui.util.ListMotion;
+import com.aurora.client.ui.util.Motion;
+import com.aurora.client.ui.util.PageTransition;
 import com.aurora.client.ui.util.UiDensity;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.TimedTransition;
 import com.aurora.client.ui.util.CubicBezier;
+import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.AuroraAnim;
 import com.aurora.client.util.HoverAnim;
 import com.aurora.client.util.ScrollFade;
@@ -253,17 +258,22 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      * active tab's position advances, the inactive one stays frozen).
      */
     private final SmoothScroll[] scrolls = {
-            new SmoothScroll(60.0).boundedMotion().setSnapEpsilon(0.1),
+            new SmoothScroll(60.0).boundedMotion().rubberBand().setSnapEpsilon(0.1),
             null, // the selected Settings page's scroll (pageScrolls), set below
     };
     /** One scroll per Settings page; {@code scrolls[1]} is the selected page's, so each page keeps its position. */
     private final SmoothScroll[] pageScrolls = new SmoothScroll[pages.size()];
     {
         for (int i = 0; i < pageScrolls.length; i++) {
-            pageScrolls[i] = new SmoothScroll(60.0).boundedMotion().setSnapEpsilon(0.1);
+            pageScrolls[i] = new SmoothScroll(60.0).boundedMotion().rubberBand().setSnapEpsilon(0.1);
         }
         scrolls[1] = pageScrolls[selectedPage];
     }
+    private final WindowMotion windowMotion = new WindowMotion();
+    private final PageTransition pageTransition = new PageTransition();
+    private final ListMotion listMotion = new ListMotion();
+    private final float[] reflowScratch = new float[2];
+    private boolean firstInit = true;
     private FeatureSetting activeDragSetting = null;
 
     /**
@@ -365,8 +375,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return pilotHover(pilotHovers,id,hovered);
     }
     private float pilotHover(Map<String,TimedTransition> animators,String id,boolean hovered) {
-        return animators.computeIfAbsent(id,k->new TimedTransition(120,CubicBezier.EASE,0))
-                .update(hovered ? 1 : 0,System.nanoTime());
+        return animators.computeIfAbsent(id,k->new TimedTransition(Motion.MICRO_MS,CubicBezier.EASE,0))
+                .update(hovered ? 1 : 0, System.nanoTime(), AuroraConfig.get().reducedMotion);
     }
     private final Map<String, HoverAnim> headerHovers = new HashMap<>();
 
@@ -410,6 +420,14 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         semanticHost.beginRebuild();
         scrolls[0].resetClock();
         for (SmoothScroll s : pageScrolls) s.resetClock();
+        if (firstInit) {
+            firstInit = false;
+            long now = System.nanoTime();
+            windowMotion.beginOpen(now);
+            listMotion.beginStagger(now);
+        } else {
+            listMotion.clearReflow();
+        }
         sectionToggles.clear();
 
         for (FeatureMetadata m : allPageEntries) {
@@ -724,6 +742,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      */
     private void selectCategory(int i) {
         if (selectedCategory == i) return;
+        int dir = i > selectedCategory ? 1 : -1;
         if (i == 0) {
             // Leaving the Settings tab — notify its rows now (capture
             // families' teardown hook: the HUD Editor key row stops
@@ -735,6 +754,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             }
         }
         selectedCategory = i;
+        long now = System.nanoTime();
+        pageTransition.trigger(dir, now);
+        if (i == 0) listMotion.beginStagger(now);
         semanticHost.deactivateAll();
         focusedSettingVisible = false;
         if (i == 0) focusSearchIfInstant();
@@ -748,6 +770,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      */
     private void selectSettingsPage(int i) {
         if (selectedPage == i) return;
+        int dir = i > selectedPage ? 1 : -1;
         for (FeatureMetadata metadata : pageEntries()) {
             for (FeatureSetting setting : metadata.settings) {
                 setting.onInteractionAvailabilityChanged(false);
@@ -755,6 +778,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         }
         FeatureSetting.clearFocus();
         selectedPage = i;
+        pageTransition.trigger(dir, System.nanoTime());
         pageScrolls[i].touchClock(); // a fresh dt, not the time spent on other pages
         scrolls[1] = pageScrolls[i];
         semanticHost.deactivateAll();
@@ -861,7 +885,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     @Override
     public void onClose() {
-        if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, null);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () -> {
+            if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, null);
+        });
     }
 
     @Override
@@ -960,6 +986,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         }
         if (settingHeights.length < count) settingHeights = new int[count];
         int row = 0;
+        long nowNs = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        boolean sectionAnimating = false;
         for (int index = 0; index < entries.size(); index++) {
             FeatureMetadata entry = entries.get(index);
             if (entry.settingsDetailOnly) continue;
@@ -971,12 +1000,27 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     setting.pageTrack(track);
                     setting.measureCompact(width);
                     height = setting.height();
+                    var sec = setting.section();
+                    if (sec != null) {
+                        float ep = sec.expandProgress(nowNs, reduced);
+                        if (ep < 1f) {
+                            sectionAnimating = true;
+                            height = Math.max(1, Math.round(height * ep));
+                        }
+                    }
+                    if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting hdr) {
+                        int tail = hdr.collapsingTailHeight(nowNs, reduced);
+                        if (tail > 0) {
+                            sectionAnimating = true;
+                            height += tail;
+                        }
+                    }
                 }
                 changed |= settingHeights[row] != height;
                 settingHeights[row++] = height;
             }
         }
-        if (!changed) return;
+        if (!changed && !sectionAnimating) return;
         laidOutPage = entries;
         laidOutSettingsBand = measuredContent;
         settingsFontKey = fontKey;
@@ -1006,6 +1050,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 if (height < 0) {
                     hiddenSettingOffsets.put(setting, offset);
                     continue;
+                }
+                if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting hdr && hdr.expanded()) {
+                    int secSum = 0;
+                    for (int k = settingIndex + 1; k < entry.settings.size(); k++) {
+                        FeatureSetting child = entry.settings.get(k);
+                        if (child instanceof com.aurora.client.screen.setting.SectionHeaderSetting) break;
+                        if (child.isVisible()) secSum += child.height() + SETTINGS_ROW_GAP;
+                    }
+                    hdr.recordExpandedHeight(secSum);
                 }
                 int nextTop = settingsLayout.stack(setting, entry.id + "/" + settingIndex, mainX(),
                         measuredContent.y + offset, measuredContent.width, height, SETTINGS_ROW_GAP, true);
@@ -1058,18 +1111,26 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // on any glass body paint is reported as an ordering violation.
         GlassSurface.overlayDim(g, this.width, this.height);
 
-        // The window frame: one cached bevel blit, a content layer above the dim.
-        MaterialSurface.parent(g, boxX(), boxY(), BOX_W, BOX_H, radius, MaterialSurface.frameInset(radius));
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        float winP = windowMotion.progress(now, reduced);
+        boolean winPosed = WindowPose.push(g, boxX() + BOX_W / 2f, boxY() + BOX_H / 2f, winP);
+        try {
+            // The window frame: one cached bevel blit, a content layer above the dim.
+            MaterialSurface.parent(g, boxX(), boxY(), BOX_W, BOX_H, radius, MaterialSurface.frameInset(radius), winP);
 
-        renderLive(g, mods, mouseX, mouseY, delta);
+            renderLive(g, mods, mouseX, mouseY, delta);
 
-        // Availability has now been derived from this frame's component
-        // bounds. An off-tab/off-viewport control cannot retain vanilla
-        // focus even though its action already rejects activation.
-        semanticHost.finishAvailabilitySweep();
+            // Availability has now been derived from this frame's component
+            // bounds. An off-tab/off-viewport control cannot retain vanilla
+            // focus even though its action already rejects activation.
+            semanticHost.finishAvailabilitySweep();
 
-        super.extractRenderState(g, mouseX, mouseY, delta);
-        FeatureSetting.drawPendingTooltip(g, (int) boxX(), (int) boxY(), (int) BOX_W, (int) BOX_H);
+            super.extractRenderState(g, mouseX, mouseY, delta);
+            FeatureSetting.drawPendingTooltip(g, (int) boxX(), (int) boxY(), (int) BOX_W, (int) BOX_H);
+        } finally {
+            if (winPosed) g.pose().popMatrix();
+        }
     }
 
 
@@ -1346,6 +1407,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         searchField.extractRenderState(g, mouseX, mouseY, delta);
 
         g.enableScissor(vp.x, vp.y, vp.xEnd(), vp.yEnd());
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        float pageDx = pageTransition.offsetX(now, reduced);
+        float overscroll = scrolls[0].overscrollOffset();
+        boolean contentShifted = pageDx != 0f || overscroll != 0f;
+        if (contentShifted) {
+            g.pose().pushMatrix();
+            g.pose().translate(pageDx, -overscroll);
+        }
         // Same theme-resolved control radius the glass pass paints the tiles
         // with (C-7 — the former literal 6 equals radiusSmall's ROUND value,
         // so ROUND pixels are unchanged and SQUARE squares the tiles).
@@ -1354,7 +1424,11 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             Module m = mods.get(i);
             var bounds = cardBounds(i);
             if (bounds == null) continue;
-            float cx = bounds.x(), cy = bounds.y(layoutScroll()), cw = bounds.width(), ch = bounds.height();
+            listMotion.reflowDelta(m.id, bounds.x(), bounds.top(), now, reduced, reflowScratch);
+            float staggerY = listMotion.staggerOffsetY(i, now, reduced);
+            float cx = bounds.x() + reflowScratch[0];
+            float cy = bounds.y(layoutScroll()) + reflowScratch[1] + staggerY;
+            float cw = bounds.width(), ch = bounds.height();
             // Hover reads the VISIBLE intersection: the pointer must be on
             // a pixel the scissor actually paints. A tile scrolled past the
             // band's edge no longer lights up from a pointer resting on its
@@ -1474,6 +1548,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(g, tr, "Try a shorter or different search", cx,
                     cy + tr.lineHeight + 4, MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED));
         }
+        if (contentShifted) g.pose().popMatrix();
         g.disableScissor();
     }
 
@@ -1537,6 +1612,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         }
 
         g.enableScissor(vp.x, vp.y, vp.xEnd(), vp.yEnd());
+        long settingsNow = System.nanoTime();
+        boolean settingsReduced = AuroraConfig.get().reducedMotion;
+        float settingsPageDx = pageTransition.offsetX(settingsNow, settingsReduced);
+        float settingsOverscroll = scrolls[1].overscrollOffset();
+        boolean settingsShifted = settingsPageDx != 0f || settingsOverscroll != 0f;
+        if (settingsShifted) {
+            g.pose().pushMatrix();
+            g.pose().translate(settingsPageDx, -settingsOverscroll);
+        }
         List<FeatureMetadata> visibleEntries = pageEntries();
         for (int entryIndex = 0; entryIndex < visibleEntries.size(); entryIndex++) {
             FeatureMetadata m = visibleEntries.get(entryIndex);
@@ -1702,6 +1786,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 }
             }
         }
+        if (settingsShifted) g.pose().popMatrix();
         g.disableScissor();
     }
 
@@ -2029,7 +2114,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // frozen mid-switch, as before); the inactive instance's clock is
         // still stamped so resuming it sees a fresh dt — the behavior the
         // old single shared clock gave.
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        scrolls[1 - selectedCategory].reducedMotion(reduced);
         scrolls[1 - selectedCategory].touchClock();
+        scrolls[selectedCategory].reducedMotion(reduced);
         scrolls[selectedCategory].advance(computeMaxScroll());
     }
 

@@ -75,6 +75,11 @@ public final class MaterialSurface {
         windowFinish(g, x, y, w, h, radius, contentInset, 1, true);
     }
 
+    /** Parent finish with animated window-open/close visibility alpha (zero re-rasterization). */
+    public static void parent(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float contentInset, float visibility) {
+        windowFinish(g, x, y, w, h, radius, contentInset, visibility, true);
+    }
+
     private static final int WINDOW_PIXEL_BUDGET = 1024 * 1024;
 
     public static void embeddedFrame(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius,

@@ -1,7 +1,7 @@
 package com.aurora.client.ui.util;
 
 public final class OverlayMotion {
-    public static final int OPEN_MS = 120, CLOSE_MS = 90;
+    public static final int OPEN_MS = (int) Motion.OVERLAY_OPEN_MS, CLOSE_MS = (int) Motion.OVERLAY_CLOSE_MS;
     private static final float REST_SCALE = 1f;
     private static final float START_SCALE = .96f;
     private boolean open;

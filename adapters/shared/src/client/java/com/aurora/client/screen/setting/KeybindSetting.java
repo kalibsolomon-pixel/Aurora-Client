@@ -104,7 +104,7 @@ public class KeybindSetting extends FeatureSetting {
     private final com.aurora.client.util.KeyCombo.Capture capture = new com.aurora.client.util.KeyCombo.Capture();
     private final HoverAnim hoverAnim = HoverAnim.symmetric(140L);
     private final com.aurora.client.ui.util.TimedTransition materialHover = new com.aurora.client.ui.util.TimedTransition(
-            120,com.aurora.client.ui.util.CubicBezier.EASE,0);
+            com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 0);
     private boolean focusedVisual = false;
     private SemanticActionControl interactionControl;
 
@@ -237,7 +237,8 @@ public class KeybindSetting extends FeatureSetting {
 
         boolean hover = Widget.inBounds(mouseX, mouseY, btnX, btnY, BTN_W, BTN_H);
         float hT = hoverAnim.update(hoverTarget(hover, disabled));
-        if (MaterialSurface.unified()) hT = materialHover.update(hoverTarget(hover, disabled) ? 1 : 0,System.nanoTime());
+        if (MaterialSurface.unified()) hT = materialHover.update(hoverTarget(hover, disabled) ? 1 : 0,
+                System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
 
         if (interactionControl != null) {
             if (compactRow == null) interactionControl.setBounds(btnX, btnY, BTN_W, BTN_H); else syncCompactControl(x, y);
