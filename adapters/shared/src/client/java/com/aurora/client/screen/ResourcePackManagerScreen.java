@@ -113,6 +113,15 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     private final SmoothScroll leftScroll = new SmoothScroll(55.0).boundedMotion();
     private final SmoothScroll rightScroll = new SmoothScroll(55.0).boundedMotion();
 
+    // ---- Drag to reorder the Selected column (owner, 2026-12-07; motion in DragReorder) ----
+    private final com.aurora.client.ui.util.DragReorder packDrag = new com.aurora.client.ui.util.DragReorder();
+    /** The selected row a left press landed on; it becomes a drag past DRAG_THRESHOLD_PX. */
+    private int packDragArmed = -1;
+    private double packDragPressY;
+    private long packDragLastNs;
+    /** Auto-scroll band at the column's edges (GUI px) and its top speed (GUI px/s). */
+    private static final double DRAG_EDGE_BAND = 20.0, DRAG_EDGE_SPEED = 360.0;
+
     private EditBox searchField;
     private String searchQuery = "";
     private String currentFolder = "";
@@ -787,6 +796,69 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         return super.mouseClicked(event, doubleClick);
     }
 
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (packDragArmed >= 0 && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            if (!packDrag.dragging() && Math.abs(event.y() - packDragPressY) > com.aurora.client.ui.util.Motion.DRAG_THRESHOLD_PX)
+                beginPackDrag();
+            if (packDrag.dragging()) return true;
+        }
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        packDragArmed = -1;
+        if (packDrag.dragging()) {
+            int from = packDrag.from();
+            movePack(from, packDrag.release(System.nanoTime()));
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    private void beginPackDrag() {
+        int from = packDragArmed, count = selectedEntries.size();
+        if (from < 0 || from >= count) { packDragArmed = -1; return; }
+        int[] range = com.aurora.client.ui.util.DragReorder.range(count, from,
+                i -> selectedEntries.get(i).isFixedPosition());
+        float pointer = (float) (packDragPressY - listTop + rightScroll.current());
+        packDrag.begin(count, from, range[0], range[1], ROW_H + ROW_GAP, pointer, System.nanoTime());
+        packDragLastNs = System.nanoTime();
+    }
+
+    /** Commits a drag: the entry steps through the model, which keeps fixed packs in place. */
+    private void movePack(int from, int to) {
+        if (from == to || from < 0 || from >= selectedEntries.size()) return;
+        PackSelectionModel.Entry entry = selectedEntries.get(from);
+        for (int step = 0; step < Math.abs(to - from); step++) {
+            if (to < from ? !entry.canMoveUp() : !entry.canMoveDown()) break;
+            if (to < from) entry.moveUp(); else entry.moveDown();
+        }
+        rebuildLists();
+        if (selectedEntries.size() <= Math.max(from, to)) packDrag.reset();
+    }
+
+    /** Advances the drag each frame: pointer follow, edge auto-scroll, settling. */
+    private void stepPackDrag(int mouseY, int maxScroll) {
+        if (!packDrag.active()) return;
+        if (packDrag.cardIndex() >= selectedEntries.size()) { packDrag.reset(); return; }
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        double dt = Math.min(0.1, (now - packDragLastNs) / 1e9);
+        packDragLastNs = now;
+        if (packDrag.dragging()) {
+            double depth = mouseY < listTop + DRAG_EDGE_BAND ? mouseY - (listTop + DRAG_EDGE_BAND)
+                    : mouseY > listTop + listH - DRAG_EDGE_BAND ? mouseY - (listTop + listH - DRAG_EDGE_BAND) : 0;
+            if (depth != 0 && maxScroll > 0)
+                rightScroll.set(Math.clamp(rightScroll.current()
+                        + DRAG_EDGE_SPEED * Math.clamp(depth / DRAG_EDGE_BAND, -1, 1) * dt, 0, maxScroll));
+            packDrag.drag((float) (mouseY - listTop + rightScroll.current()), now, reduced);
+        } else {
+            packDrag.settle(now, reduced);
+        }
+    }
+
     private boolean handleLeftClick(double mx, double my) {
         if (currentView == null) return false;
         int scrollOff = (int) Math.round(leftScroll.current());
@@ -855,6 +927,11 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                     reorderSelectedPack(i, true);
                     return true;
                 }
+                // The row's body arms a drag; it starts once the pointer travels.
+                if (entry.canMoveUp() || entry.canMoveDown()) {
+                    packDragArmed = i;
+                    packDragPressY = my;
+                }
                 return true;
             }
         }
@@ -868,6 +945,11 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
+        if (key == InputConstants.KEY_ESCAPE && packDrag.dragging()) {
+            packDragArmed = -1;
+            packDrag.cancel(System.nanoTime());
+            return true;
+        }
         if (key == InputConstants.KEY_ESCAPE) {
             if (searchField != null && !searchQuery.isEmpty()) {
                 searchQuery = "";
@@ -1202,18 +1284,32 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         int maxScroll = Math.max(0, rightContentHeight() - listH);
         int scrollOff = (int) Math.round(rightScroll.current());
 
+        stepPackDrag(mouseY, maxScroll);
+        scrollOff = (int) Math.round(rightScroll.current());
+        boolean dragging = packDrag.active();
         ctx.enableScissor(rightX, listTop, rightX + rightW, listTop + listH);
         PackFolderTree.VisibleRange visible = PackFolderTree.visibleRange(
                 selectedEntries.size(), 0, ROW_H, ROW_GAP, scrollOff, listH);
+        // Parting rows can slide one pitch into view from either edge.
+        int first = dragging ? Math.max(0, visible.first() - 1) : visible.first();
+        int last = dragging ? Math.min(selectedEntries.size(), visible.lastExclusive() + 1) : visible.lastExclusive();
 
-        for (int i = visible.first(); i < visible.lastExclusive(); i++) {
+        for (int i = first; i < last; i++) {
+            if (packDrag.hides(i)) continue;
             int y = listTop + i * (ROW_H + ROW_GAP) - scrollOff;
             PackSelectionModel.Entry entry = selectedEntries.get(i);
             SelectedRowControls rowCtrls = i < selectedRowControls.size() ? selectedRowControls.get(i) : null;
-            boolean hover = inBox(mouseX, mouseY, rightX, y, cardW, ROW_H)
+            boolean hover = !dragging && inBox(mouseX, mouseY, rightX, y, cardW, ROW_H)
                     && mouseY >= listTop && mouseY <= listTop + listH;
-            drawSelectedPackRow(ctx, rightX, y, cardW, entry, rowCtrls, hover, mouseX, mouseY, onBg, secondary, accent);
+            float offset = packDrag.offset(i);
+            if (offset != 0f) { ctx.pose().pushMatrix(); ctx.pose().translate(0f, offset); }
+            try {
+                drawSelectedPackRow(ctx, rightX, y, cardW, entry, rowCtrls, hover, mouseX, mouseY, onBg, secondary, accent);
+            } finally {
+                if (offset != 0f) ctx.pose().popMatrix();
+            }
         }
+        if (dragging) drawLiftedPack(ctx, cardW, scrollOff, onBg, secondary, accent);
         if (selectedEntries.isEmpty()) {
             com.aurora.client.ui.component.ListStateView.render(ctx, this.font, rightX, listTop, cardW, listH,
                     com.aurora.client.ui.component.ListStateView.empty(
@@ -1231,6 +1327,28 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                     ScrollbarChrome.thumb(rightScroll, listTop, listH, maxScroll, 24.0, guiScale),
                     inBox(mouseX, mouseY, sbX - 4, listTop, SCROLLBAR_W + 8, listH),
                     ThemeToken.ON_BACKGROUND);
+        }
+    }
+
+    /**
+     * The dragged pack: the real row, lifted (scale and a deepening soft shadow) and lit as a
+     * hovered enabled card. Its controls stay where they are; this is only its picture.
+     */
+    private void drawLiftedPack(GuiGraphicsExtractor ctx, int cardW, int scrollOff, int onBg, int secondary, int accent) {
+        int index = packDrag.cardIndex();
+        if (index < 0 || index >= selectedEntries.size()) return;
+        float lift = Math.max(0f, packDrag.lift());
+        float top = listTop + packDrag.cardY() - scrollOff, scale = packDrag.scale();
+        ctx.pose().pushMatrix();
+        try {
+            ctx.pose().translate(rightX + cardW / 2f, top + ROW_H / 2f);
+            ctx.pose().scale(scale, scale);
+            ctx.pose().translate(-cardW / 2f, -ROW_H / 2f);
+            com.aurora.client.util.AuroraShapes.dropShadow(ctx, 0, Math.round(2 + 3 * lift), cardW, ROW_H,
+                    AuroraTheme.RADIUS_SMALL, Math.min(1f, .5f * lift));
+            drawSelectedPackRow(ctx, 0, 0, cardW, selectedEntries.get(index), null, true, -1, -1, onBg, secondary, accent);
+        } finally {
+            ctx.pose().popMatrix();
         }
     }
 

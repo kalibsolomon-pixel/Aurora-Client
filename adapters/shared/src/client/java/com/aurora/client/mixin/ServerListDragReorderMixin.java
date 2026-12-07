@@ -2,20 +2,18 @@ package com.aurora.client.mixin;
 
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
-import com.aurora.client.theme.ThemeManager;
-import com.aurora.client.theme.ThemeToken;
+import com.aurora.client.screen.ListDragHook;
 import com.aurora.client.ui.component.MaterialSurface;
-import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.DragReorder;
+import com.aurora.client.ui.util.Motion;
 import com.aurora.client.util.AuroraShapes;
 import com.aurora.client.util.AuroraTheme;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -24,30 +22,21 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 /**
- * Click-and-drag reordering for the multiplayer server list.
+ * Click-and-drag reordering for the multiplayer server list (motion rebuilt on
+ * {@link DragReorder}, owner 2026-12-07; the resource pack manager shares it).
  *
- * <p>Motion follows the premium-design rules (refined 2026-10-19):
  * <ul>
- *   <li><b>Direct manipulation</b> — the lifted card tracks the pointer 1:1,
- *       vertically only, keeping the exact point where it was grabbed (no jump
- *       to a cursor offset, no trailing lag).</li>
- *   <li><b>Lift</b> — 150 ms ease-out: the card scales to 1.02 and gains a
- *       soft shadow and the accent selection edge; its slot underneath turns
- *       into a quiet empty well.</li>
- *   <li><b>Target</b> — a single accent insertion line glides (interruptible
- *       exponential approach) to the gap the card will land in; it hides
- *       when the card would stay put.</li>
- *   <li><b>Settle</b> — on release the reorder commits immediately and the
- *       card glides into its new slot (200 ms ease-out) while scale and
- *       shadow relax. Esc cancels a drag and settles the card back home.</li>
- *   <li>Near the list's top/bottom edge the list auto-scrolls, faster the
- *       closer the pointer gets.</li>
+ *   <li><b>Lift</b>: the server's real row (icon, name, MOTD, ping) rises on a glazed card with a
+ *       soft shadow and follows the pointer 1:1, keeping the grab point.</li>
+ *   <li><b>Part</b>: the rows between its slot and the target slide apart on springs to open the
+ *       gap it will land in ({@code SelectionListDragOffsetMixin}); there is no insertion line.</li>
+ *   <li><b>Drop</b>: the reorder commits at once and the card springs into its slot while the
+ *       neighbours settle, with nothing jumping on screen. Esc springs everything home.</li>
+ *   <li>Near the list's top or bottom the list scrolls, faster the closer the pointer gets.</li>
  * </ul>
  *
- * <p>Normal clicks (no movement past the threshold) are passed through
- * untouched so selection / double-click-to-join keep working. All motion is
- * driven by {@link System#nanoTime()} (dt clamped), so it is frame-rate
- * independent.
+ * <p>A press without travel passes through untouched, so selecting and double-click-to-join keep
+ * working. Reduced Motion snaps every spring.
  */
 @Mixin(value = JoinMultiplayerScreen.class, priority = 1500)
 public abstract class ServerListDragReorderMixin extends Screen {
@@ -58,44 +47,13 @@ public abstract class ServerListDragReorderMixin extends Screen {
     @Shadow
     private ServerList servers;
 
-    // ---- Drag state ----
-    @Unique private boolean aurora$dragArmed;
-    @Unique private int aurora$dragFromIndex = -1;
-    @Unique private double aurora$dragPressY;
-    @Unique private boolean aurora$dragActive;
-    @Unique private int aurora$dragDropIndex = -1;
-    /** Pointer offset from the grabbed row's top, kept for the whole drag. */
-    @Unique private double aurora$grabDy;
+    @Unique private final DragReorder aurora$drag = new DragReorder();
+    @Unique private int aurora$armed = -1;
+    @Unique private double aurora$pressY;
+    @Unique private long aurora$lastNs;
 
-    // ---- Animation state ----
-    @Unique private int aurora$animPhase = AURORA_PHASE_NONE;
-    @Unique private long aurora$animStartNs;
-    @Unique private long aurora$lastFrameNs;
-    /** Card top (GUI px); x is always the row column. */
-    @Unique private double aurora$ghostY;
-    @Unique private double aurora$settleFromY;
-    @Unique private int aurora$settleToIndex = -1;
-    /** Lift progress 0..1 when the settle started (an early release settles from there). */
-    @Unique private double aurora$settleFromLift;
-    /** Insertion line y, eased toward its target; NaN = not shown yet. */
-    @Unique private double aurora$lineY = Double.NaN;
-    @Unique private GhostSnapshot aurora$ghost;
-
-    @Unique private static final int AURORA_PHASE_NONE = 0;
-    @Unique private static final int AURORA_PHASE_LIFT = 1;
-    @Unique private static final int AURORA_PHASE_MOVE = 2;
-    @Unique private static final int AURORA_PHASE_SETTLE = 3;
-
-    @Unique private static final double AURORA_DRAG_THRESHOLD = 4.0;
-    @Unique private static final long AURORA_LIFT_MS = 150;
-    @Unique private static final long AURORA_SETTLE_MS = 200;
-    @Unique private static final double AURORA_LIFT_SCALE = 1.02;
-    /** Insertion-line glide time constant (ms): quick, but never a teleport. */
-    @Unique private static final double AURORA_LINE_TAU_MS = 35.0;
     /** Auto-scroll band at the list's edges (GUI px) and top speed (GUI px/s). */
     @Unique private static final double AURORA_EDGE_BAND = 24.0, AURORA_EDGE_SPEED = 420.0;
-    @Unique private static final int AURORA_GHOST_PAD = 8;
-    @Unique private static final float AURORA_LINE_H = 2f;
 
     protected ServerListDragReorderMixin(Component title) {
         super(title);
@@ -103,183 +61,70 @@ public abstract class ServerListDragReorderMixin extends Screen {
 
     @Unique
     private boolean aurora$enabled() {
-        return AuroraConfig.get().serverListDragReorder;
-    }
-
-    /** Lightweight immutable snapshot of the dragged server for ghost rendering. */
-    @Unique
-    private static final class GhostSnapshot {
-        final String name;
-        final long ping;
-        final Component motd;        // may be null
-
-        GhostSnapshot(ServerData d) {
-            this.name = (d != null && d.name != null && !d.name.isBlank())
-                    ? d.name : "Server";
-            this.ping = d != null ? d.ping : 0L;
-            this.motd = d != null ? d.motd : null;
-        }
+        return AuroraConfig.get().serverListDragReorder && serverSelectionList != null && servers != null;
     }
 
     @Unique
-    private GhostSnapshot aurora$snapshot(int index) {
-        if (servers == null || index < 0 || index >= servers.size()) return null;
-        return new GhostSnapshot(servers.get(index));
-    }
-
-    // ---- Easing (fast ease-out: immediate response, quick settling) ----
-    @Unique
-    private static double aurora$easeOut(double t) {
-        double x = 1.0 - t;
-        return 1.0 - x * x * x;
-    }
-
-    @Unique
-    private static double aurora$clamp(double v, double lo, double hi) {
-        return v < lo ? lo : Math.min(v, hi);
-    }
-
-    @Unique
-    private static double aurora$lerp(double a, double b, double t) {
-        return a + (b - a) * t;
-    }
-
-    @Unique
-    private static double aurora$msSince(long startNs) {
-        return (System.nanoTime() - startNs) / 1_000_000.0;
-    }
-
-    @Unique
-    private void aurora$resetAnim() {
-        aurora$animPhase = AURORA_PHASE_NONE;
-        aurora$ghost = null;
-        aurora$settleToIndex = -1;
-        aurora$lineY = Double.NaN;
-    }
-
-    @Unique
-    private int aurora$rowHeight() {
+    private float aurora$pitch() {
+        if (servers.size() > 1) return serverSelectionList.getRowTop(1) - serverSelectionList.getRowTop(0);
         return serverSelectionList.getRowBottom(0) - serverSelectionList.getRowTop(0);
     }
 
-    // ---- Hit testing ----
     @Unique
     private int aurora$serverIndexAt(double mouseX, double mouseY) {
-        if (serverSelectionList == null || servers == null) return -1;
         if (mouseX < serverSelectionList.getX() || mouseX > serverSelectionList.getRight()) return -1;
-        int count = servers.size();
-        for (int i = 0; i < count; i++) {
+        for (int i = 0, n = servers.size(); i < n; i++) {
             if (mouseY >= serverSelectionList.getRowTop(i) && mouseY < serverSelectionList.getRowBottom(i)) return i;
         }
         return -1;
     }
 
-    /** Drop slot for the card's centre: the row it overlaps most, clamped to the list. */
-    @Unique
-    private int aurora$dropIndexFor(double cardTop) {
-        int count = servers.size();
-        if (count == 0) return -1;
-        double centre = cardTop + aurora$rowHeight() / 2.0;
-        for (int i = 0; i < count; i++) {
-            if (centre < serverSelectionList.getRowBottom(i)) return i;
-        }
-        return count - 1;
-    }
-
-    // ---- Mouse / key handlers ----
+    // ---- Input ----
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         boolean result = super.mouseClicked(event, doubleClick);
-        if (!aurora$enabled() || event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
-            return result;
+        if (aurora$enabled() && event.button() == InputConstants.MOUSE_BUTTON_LEFT && !aurora$drag.dragging()) {
+            aurora$armed = aurora$serverIndexAt(event.x(), event.y());
+            aurora$pressY = event.y();
         }
-        int idx = aurora$serverIndexAt(event.x(), event.y());
-        aurora$dragArmed = idx >= 0;
-        aurora$dragFromIndex = idx;
-        aurora$dragPressY = event.y();
-        aurora$dragActive = false;
-        aurora$dragDropIndex = idx;
         return result;
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
         boolean result = super.mouseDragged(event, deltaX, deltaY);
-        if (!aurora$enabled() || event.button() != InputConstants.MOUSE_BUTTON_LEFT || !aurora$dragArmed) {
-            return result;
-        }
-        if (!aurora$dragActive && Math.abs(event.y() - aurora$dragPressY) > AURORA_DRAG_THRESHOLD) {
-            aurora$beginLift();
+        if (!aurora$enabled() || event.button() != InputConstants.MOUSE_BUTTON_LEFT || aurora$armed < 0) return result;
+        if (!aurora$drag.dragging() && Math.abs(event.y() - aurora$pressY) > Motion.DRAG_THRESHOLD_PX
+                && aurora$armed < servers.size()) {
+            int count = servers.size();
+            float pointer = (float) (aurora$pressY - serverSelectionList.getRowTop(0));
+            aurora$drag.begin(count, aurora$armed, 0, count - 1, aurora$pitch(), pointer, System.nanoTime());
+            aurora$lastNs = System.nanoTime();
         }
         return result;
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        boolean wasActive = aurora$dragActive;
-        int from = aurora$dragFromIndex;
-        int drop = aurora$dragDropIndex;
-        aurora$dragArmed = false;
-        aurora$dragActive = false;
-        aurora$dragFromIndex = -1;
-        aurora$dragDropIndex = -1;
-
-        if (wasActive && aurora$enabled()
-                && event.button() == InputConstants.MOUSE_BUTTON_LEFT
-                && from >= 0 && servers != null && serverSelectionList != null) {
-            aurora$beginSettle(from, drop);
+        aurora$armed = -1;
+        if (aurora$drag.dragging() && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            int from = aurora$drag.from();
+            int to = aurora$drag.release(System.nanoTime());
+            if (to != from) aurora$moveServer(from, to);
             // Swallow the release so vanilla can't misread the drag as a join.
             return true;
         }
-        if (aurora$animPhase != AURORA_PHASE_SETTLE) aurora$resetAnim();
         return super.mouseReleased(event);
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (aurora$dragActive && event.key() == InputConstants.KEY_ESCAPE) {
-            // Cancel: the card glides back to where it came from, nothing moves.
-            int from = aurora$dragFromIndex;
-            aurora$dragArmed = false;
-            aurora$dragActive = false;
-            aurora$dragFromIndex = -1;
-            aurora$dragDropIndex = -1;
-            aurora$beginSettle(from, from);
+        if (aurora$drag.dragging() && event.key() == InputConstants.KEY_ESCAPE) {
+            aurora$armed = -1;
+            aurora$drag.cancel(System.nanoTime());
             return true;
         }
         return super.keyPressed(event);
-    }
-
-    // ---- Phase transitions ----
-    @Unique
-    private void aurora$beginLift() {
-        aurora$dragActive = true;
-        aurora$ghost = aurora$snapshot(aurora$dragFromIndex);
-        int rowTop = serverSelectionList != null ? serverSelectionList.getRowTop(aurora$dragFromIndex) : (int) aurora$dragPressY;
-        // The card starts exactly where the row is and keeps the grab point.
-        aurora$grabDy = aurora$dragPressY - rowTop;
-        aurora$ghostY = rowTop;
-        aurora$lineY = Double.NaN;
-        aurora$animPhase = AURORA_PHASE_LIFT;
-        aurora$animStartNs = System.nanoTime();
-        aurora$lastFrameNs = aurora$animStartNs;
-    }
-
-    @Unique
-    private void aurora$beginSettle(int from, int to) {
-        boolean moved = to >= 0 && to < servers.size() && to != from;
-        // Commit the reorder immediately so list state is correct; the card
-        // then glides into its new slot.
-        if (moved) aurora$moveServer(from, to);
-        aurora$settleToIndex = moved ? to : from;
-        aurora$settleFromLift = aurora$liftProgress();
-        if (aurora$ghost == null) {
-            aurora$ghost = aurora$snapshot(aurora$settleToIndex);
-            aurora$ghostY = serverSelectionList.getRowTop(aurora$settleToIndex);
-        }
-        aurora$settleFromY = aurora$ghostY;
-        aurora$animPhase = AURORA_PHASE_SETTLE;
-        aurora$animStartNs = System.nanoTime();
     }
 
     @Unique
@@ -293,173 +138,91 @@ public abstract class ServerListDragReorderMixin extends Screen {
             servers.save();
             serverSelectionList.updateOnlineServers(servers);
             var children = serverSelectionList.children();
-            if (to >= 0 && to < children.size()
-                    && children.get(to) instanceof ServerSelectionList.OnlineServerEntry moved) {
+            if (to < children.size() && children.get(to) instanceof ServerSelectionList.OnlineServerEntry moved) {
                 serverSelectionList.setSelected(moved);
             }
         } catch (Throwable t) {
+            aurora$drag.reset();
             AuroraClient.LOGGER.error("Aurora: failed to reorder server list", t);
         }
     }
 
-    // ---- Per-frame update (called from render) ----
+    // ---- Frame ----
     @Unique
-    private void aurora$updateAnim(double mouseY) {
+    private void aurora$step(int mouseY) {
         long now = System.nanoTime();
-        double dtMs = aurora$clamp((now - aurora$lastFrameNs) / 1_000_000.0, 0.0, 100.0);
-        aurora$lastFrameNs = now;
-
-        if (aurora$animPhase == AURORA_PHASE_LIFT || aurora$animPhase == AURORA_PHASE_MOVE) {
-            if (aurora$animPhase == AURORA_PHASE_LIFT && aurora$msSince(aurora$animStartNs) >= AURORA_LIFT_MS) {
-                aurora$animPhase = AURORA_PHASE_MOVE;
-            }
-            // Auto-scroll while the pointer sits in the list's edge bands.
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        double dt = Math.min(0.1, (now - aurora$lastNs) / 1e9);
+        aurora$lastNs = now;
+        if (aurora$drag.cardIndex() >= servers.size()) { aurora$drag.reset(); return; }
+        if (aurora$drag.dragging()) {
             double top = serverSelectionList.getY(), bottom = serverSelectionList.getBottom();
-            double depth = mouseY < top + AURORA_EDGE_BAND ? -(top + AURORA_EDGE_BAND - mouseY)
+            double depth = mouseY < top + AURORA_EDGE_BAND ? mouseY - (top + AURORA_EDGE_BAND)
                     : mouseY > bottom - AURORA_EDGE_BAND ? mouseY - (bottom - AURORA_EDGE_BAND) : 0;
-            if (depth != 0) {
-                double speed = AURORA_EDGE_SPEED * aurora$clamp(depth / AURORA_EDGE_BAND, -1, 1);
-                serverSelectionList.setScrollAmount(serverSelectionList.scrollAmount() + speed * dtMs / 1000.0);
-            }
-            // Direct manipulation: 1:1 with the pointer, clamped to the list.
-            int h = aurora$rowHeight();
-            int first = serverSelectionList.getRowTop(0), last = serverSelectionList.getRowTop(Math.max(0, servers.size() - 1));
-            aurora$ghostY = aurora$clamp(mouseY - aurora$grabDy, Math.max(first, top - h / 2.0),
-                    Math.min(last, bottom - h / 2.0));
-            aurora$dragDropIndex = aurora$dropIndexFor(aurora$ghostY);
-
-            // Insertion line: the gap the card lands in (below the target when
-            // moving down, above it when moving up), eased so it glides.
-            int from = aurora$dragFromIndex, to = aurora$dragDropIndex;
-            if (to >= 0 && to != from) {
-                double target = to > from ? serverSelectionList.getRowBottom(to) + 1 : serverSelectionList.getRowTop(to) - 2;
-                aurora$lineY = Double.isNaN(aurora$lineY) ? target
-                        : aurora$lerp(aurora$lineY, target, 1.0 - Math.exp(-dtMs / AURORA_LINE_TAU_MS));
-            } else {
-                aurora$lineY = Double.NaN;
-            }
-        } else if (aurora$animPhase == AURORA_PHASE_SETTLE) {
-            double t = aurora$clamp(aurora$msSince(aurora$animStartNs) / AURORA_SETTLE_MS, 0, 1);
-            int toY = aurora$settleToIndex >= 0 ? serverSelectionList.getRowTop(aurora$settleToIndex) : (int) aurora$settleFromY;
-            aurora$ghostY = aurora$lerp(aurora$settleFromY, toY, aurora$easeOut(t));
-            if (t >= 1.0) aurora$resetAnim();
+            if (depth != 0) serverSelectionList.setScrollAmount(serverSelectionList.scrollAmount()
+                    + AURORA_EDGE_SPEED * Math.clamp(depth / AURORA_EDGE_BAND, -1, 1) * dt);
+            aurora$drag.drag(mouseY - serverSelectionList.getRowTop(0), now, reduced);
+        } else {
+            aurora$drag.settle(now, reduced);
         }
     }
 
-    /** Lift progress 0..1: rises over the lift, holds while moving, relaxes while settling. */
-    @Unique
-    private double aurora$liftProgress() {
-        return switch (aurora$animPhase) {
-            case AURORA_PHASE_LIFT -> aurora$easeOut(aurora$clamp(aurora$msSince(aurora$animStartNs) / AURORA_LIFT_MS, 0, 1));
-            case AURORA_PHASE_MOVE -> 1.0;
-            case AURORA_PHASE_SETTLE -> aurora$settleFromLift
-                    * (1.0 - aurora$easeOut(aurora$clamp(aurora$msSince(aurora$animStartNs) / AURORA_SETTLE_MS, 0, 1)));
-            default -> 0.0;
-        };
-    }
-
-    // ---- Rendering ----
     /**
-     * Draw the drag overlay on top of vanilla's render.
-     *
-     * <p>We {@code @Override} render directly rather than {@code @Inject}ing it,
-     * because {@code JoinMultiplayerScreen} doesn't declare its own render
-     * method in 1.21.11 (it inherits {@link Screen#render}) — an
-     * {@code @Inject(method="render")} would silently no-op against the
-     * synthetic bridge.
+     * Advances the motion, lets vanilla draw the list (rows part through the list hook), then
+     * draws the floating card. {@code JoinMultiplayerScreen} declares no render of its own, so an
+     * override is the reliable hook rather than an {@code @Inject} into the inherited method.
      */
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
-        if (!aurora$enabled() || serverSelectionList == null || servers == null) {
-            return;
+        boolean active = aurora$enabled() && aurora$drag.active();
+        if (active) {
+            try {
+                aurora$step(mouseY);
+                active = aurora$drag.active();
+                if (active) ListDragHook.attach(serverSelectionList, aurora$drag,
+                        serverSelectionList.getRowTop(0), aurora$pitch(), servers.size());
+            } catch (Throwable t) {
+                aurora$drag.reset();
+                active = false;
+            }
         }
         try {
-            if (aurora$animPhase == AURORA_PHASE_NONE) return;
-            aurora$updateAnim(mouseY);
-            if (aurora$animPhase == AURORA_PHASE_NONE) return;
-
-            int accent = ThemeManager.color(ThemeToken.ACCENT_MARKER);
-            int left = serverSelectionList.getRowLeft() - 2;
-            int width = serverSelectionList.getRowWidth() + 4;
-            float radius = AuroraTheme.RADIUS_SMALL;
-            double lift = aurora$liftProgress();
-            ctx.enableScissor(serverSelectionList.getX(), serverSelectionList.getY(),
-                    serverSelectionList.getRight(), serverSelectionList.getBottom());
-            try {
-                // 1) The lifted card's slot reads as an empty well while it is away.
-                if (aurora$dragActive && aurora$dragFromIndex >= 0 && aurora$dragFromIndex < servers.size()) {
-                    int sTop = serverSelectionList.getRowTop(aurora$dragFromIndex);
-                    int sh = serverSelectionList.getRowBottom(aurora$dragFromIndex) - sTop;
-                    RenderUtil.drawRoundedRectAA(ctx, left, sTop, width, sh, radius,
-                            ThemeManager.withAlpha(ThemeManager.color(ThemeToken.MATERIAL_SUNKEN), (int) Math.round(0xC8 * lift)));
-                    RenderUtil.drawRoundedOutlineAA(ctx, left, sTop, width, sh, radius, 1,
-                            ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.BORDER), (int) Math.round(0xFF * lift)));
-                }
-                // 2) One insertion line where the card will land.
-                if (aurora$dragActive && !Double.isNaN(aurora$lineY)) {
-                    // A capsule: its radius is half its thickness.
-                    RenderUtil.drawRoundedRectAA(ctx, left + 4, (float) aurora$lineY - AURORA_LINE_H / 2f, width - 8,
-                            AURORA_LINE_H, AURORA_LINE_H / 2f, accent);
-                }
-                // 3) The card itself.
-                if (aurora$ghost != null) aurora$drawGhost(ctx, accent, left, width, radius, lift);
-            } finally {
-                ctx.disableScissor();
-            }
+            super.extractRenderState(ctx, mouseX, mouseY, delta);
+            if (active) aurora$drawCard(ctx, delta);
         } catch (Throwable ignored) {
-            // Rendering must never crash the screen.
+            // A drag overlay must never crash the screen.
+        } finally {
+            if (active) ListDragHook.detach(serverSelectionList);
         }
     }
 
+    /** The server's real row on a glazed, lifted card (scale and a deepening shadow). */
     @Unique
-    private void aurora$drawGhost(GuiGraphicsExtractor ctx, int accent, int left, int width, float radius, double lift) {
-        Minecraft client = Minecraft.getInstance();
-        if (client == null || client.font == null || aurora$ghost == null) return;
-        int h = aurora$rowHeight();
-        float y = (float) aurora$ghostY;
-        float scale = (float) aurora$lerp(1.0, AURORA_LIFT_SCALE, lift);
+    private void aurora$drawCard(GuiGraphicsExtractor ctx, float delta) {
+        int index = aurora$drag.cardIndex();
+        var children = serverSelectionList.children();
+        if (index < 0 || index >= children.size()) return;
+        var entry = children.get(index);
+        int left = serverSelectionList.getRowLeft() - 2, width = serverSelectionList.getRowWidth() + 4;
+        int h = serverSelectionList.getRowBottom(index) - serverSelectionList.getRowTop(index);
+        float top = serverSelectionList.getRowTop(0) + aurora$drag.cardY();
+        float lift = Math.max(0f, aurora$drag.lift()), scale = aurora$drag.scale();
+        int radius = AuroraTheme.RADIUS_SMALL;
 
+        ctx.enableScissor(serverSelectionList.getX(), serverSelectionList.getY(),
+                serverSelectionList.getRight(), serverSelectionList.getBottom());
         ctx.pose().pushMatrix();
-        // Scale around the card's centre (transform only; geometry stays put).
-        ctx.pose().translate(left + width / 2f, y + h / 2f);
-        ctx.pose().scale(scale, scale);
-        ctx.pose().translate(-width / 2f, -h / 2f);
-        AuroraShapes.dropShadow(ctx, 0, 3, width, h, Math.round(radius), (float) (0.55 * lift));
-        RenderUtil.drawRoundedRectAA(ctx, 0, 0, width, h, radius,
-                ThemeManager.withAlpha(ThemeManager.color(ThemeToken.MATERIAL_RAISED), 0xF4));
-        RenderUtil.drawRoundedOutlineAA(ctx, 0, 0, width, h, radius, 1,
-                com.aurora.client.util.AuroraAnim.lerpArgb(MaterialSurface.color(ThemeToken.BORDER), accent, (float) lift));
-
-        var font = client.font;
-        int nameY = AURORA_GHOST_PAD - 1;
-        ctx.text(font, Component.literal(aurora$ghost.name), AURORA_GHOST_PAD, nameY,
-                ThemeManager.color(ThemeToken.ON_BACKGROUND), false);
-
-        String pingLabel;
-        int pingColor;
-        long ping = aurora$ghost.ping;
-        if (ping == -2L) {
-            pingLabel = "..."; pingColor = 0xFFAAAAAA;
-        } else if (ping <= 0) {
-            pingLabel = "?"; pingColor = 0xFF888888;
-        } else {
-            pingLabel = ping + "ms";
-            pingColor = ping < 50 ? 0xFF55FF55 : ping < 150 ? 0xFFFFFF55 : 0xFFFF5555;
+        try {
+            ctx.pose().translate(left + width / 2f, top + h / 2f);
+            ctx.pose().scale(scale, scale);
+            // Draw in the entry's own coordinates so its content lands on the card.
+            ctx.pose().translate(-(left + width / 2f), -(entry.getY() + h / 2f));
+            AuroraShapes.dropShadow(ctx, left, entry.getY() + Math.round(2 + 3 * lift), width, h, radius, Math.min(1f, .5f * lift));
+            MaterialSurface.module(ctx, left, entry.getY(), width, h, radius, true, 1f);
+            entry.extractContent(ctx, -1, -1, false, delta);
+        } finally {
+            ctx.pose().popMatrix();
+            ctx.disableScissor();
         }
-        ctx.text(font, pingLabel, width - font.width(pingLabel) - AURORA_GHOST_PAD, nameY, pingColor, false);
-
-        if (aurora$ghost.motd != null) {
-            Component motd = aurora$ghost.motd;
-            String plain = motd.getString();
-            int maxW = width - AURORA_GHOST_PAD * 2;
-            if (font.width(plain) > maxW) {
-                plain = font.plainSubstrByWidth(plain, maxW - font.width("…")) + "…";
-                motd = Component.literal(plain).withStyle(motd.getStyle());
-            }
-            ctx.text(font, motd, AURORA_GHOST_PAD, nameY + font.lineHeight + 2,
-                    ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
-        }
-        ctx.pose().popMatrix();
     }
 }

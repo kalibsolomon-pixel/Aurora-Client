@@ -488,7 +488,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
 - *Per-Sound Volume* `{card:sound_volumes}`
   - **Enabled**: toggle · on; **Open Sound Volume Mixer…**: button; **Reset All Sound Overrides**: button. `{soundVolumesEnabled}`
 - *Server List* `{card:server_list}`
-  - **Enabled**: toggle · on · reorder the Multiplayer list by dragging. `{serverListDragReorder}`
+  - **Enabled**: toggle · on · reorder the Multiplayer list by dragging: the server's row lifts on a glazed card and the others part to open its gap (2026-12-07). `{serverListDragReorder}`
 - *Streamer Mode* `{card:streamer_mode}`
   - **Enabled**: toggle · off; **Hide Own Name**, **Own Alias**, **Hide Own Skin**, **Hide Server Address**, **Hide Coordinates**, **Hide Opponent Names**, **Opponent Nametag**, **Number Opponents**, **Custom Opponent Color**, **Opponent Tag Color**. `{streamerModeEnabled}`
 

@@ -466,6 +466,7 @@ public final class FeatureCatalog {
         mixin("AbstractButtonMixin", "Aurora styling on vanilla buttons", "custom_title").gates("customTitleScreen");
         mixin("EditBoxMixin", "Aurora styling on text fields", "custom_title").gates("customTitleScreen");
         mixin("ServerListDragReorderMixin", "drag-to-reorder in the server list", "server_list").gates("serverListDragReorder");
+        mixin("SelectionListDragOffsetMixin", "moving server rows apart while one is dragged", "server_list").gates("serverListDragReorder");
         mixin("SoundVolumeMixin", "per-sound volume attenuation (0–100%)", "sound_volumes").gates("soundVolumesEnabled");
         mixin("StreamerSkinMixin", "hiding your own skin in Streamer Mode", "streamer_mode").gates("streamerModeEnabled");
         mixin("StreamerPlayerInfoSkinMixin", "hiding your own tab-list skin in Streamer Mode", "streamer_mode").gates("streamerModeEnabled");

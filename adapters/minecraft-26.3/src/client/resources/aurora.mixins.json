@@ -87,6 +87,7 @@
     "GuiRendererGlassMixin",
     "AbstractButtonMixin",
     "EditBoxMixin",
+    "SelectionListDragOffsetMixin",
     "ServerListDragReorderMixin",
     "SoundVolumeMixin",
     "StreamerSkinMixin",
