@@ -40,7 +40,7 @@ class DepthPassContractTest {
         String segments=read("ui/component/SegmentedControl.java");
         assertTrue(segments.contains("if(MaterialSurface.unified() && toggledOn==null)"));
         assertTrue(segments.contains("MaterialSurface.inset(g,x,y,w,trackH,radius,disabled)"));
-        assertTrue(segments.contains("MaterialSurface.control(g,sx+1,y+1,sw-2,trackH-2,"));
+        assertTrue(segments.contains("MaterialSurface.control(g,px,y+1,pw,trackH-2,"));
         assertTrue(segments.contains("if(toggledOn!=null) MaterialSurface.control(g,sx,y,sw,trackH"));
         assertTrue(segments.contains("IconCatalog.glyph(\"check\")"));
         assertTrue(segments.contains("boolean checked=toggledOn!=null && selected"));

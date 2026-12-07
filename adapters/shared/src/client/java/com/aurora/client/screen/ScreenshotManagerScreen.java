@@ -589,10 +589,14 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int scrollOff = (int) Math.round(scroll.current());
 
         if (filteredEntries.isEmpty()) {
-            String msg = allEntries.isEmpty()
-                    ? "No screenshots yet — press F2 in-game to capture one."
-                    : "No screenshots match \"" + (searchField != null ? searchField.getValue().trim() : "") + "\"";
-            AuroraFontRenderer.drawCentered(ctx, this.font, msg, bodyX + bodyW / 2, bodyY + bodyH / 2 - 4, muted);
+            com.aurora.client.ui.component.ListStateView.Spec spec = allEntries.isEmpty()
+                    ? com.aurora.client.ui.component.ListStateView.empty(
+                            IconCatalog.glyph("photo_library"),
+                            "No screenshots yet",
+                            "Press F2 in-game to capture one")
+                    : com.aurora.client.ui.component.ListStateView.noResults(
+                            "screenshots", searchField != null ? searchField.getValue() : "");
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font, bodyX, bodyY, bodyW, bodyH, spec);
             return;
         }
 
@@ -648,8 +652,8 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         ScreenshotIO.LoadedTexture tex = ScreenshotIO.preview(selected);
         if (tex == null) {
             previewW = 0; previewH = 0;
-            AuroraFontRenderer.drawCentered(ctx, this.font, "Loading preview…",
-                    bodyX + bodyW / 2, bodyY + bodyH / 2 - 4, muted);
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font, bodyX, bodyY, bodyW, bodyH,
+                    com.aurora.client.ui.component.ListStateView.loading("preview"));
             return;
         }
 

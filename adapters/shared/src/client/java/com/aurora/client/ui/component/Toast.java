@@ -27,6 +27,11 @@ public final class Toast {
     private String text;
     private long untilMs;
 
+    /** {@code true} while a flashed toast is still visible. */
+    public boolean isActive() {
+        return text != null && System.currentTimeMillis() < untilMs;
+    }
+
     /** Show {@code text} for {@code durationMs}, replacing any current toast. */
     public void flash(String text, long durationMs) {
         this.text = text;
@@ -40,10 +45,12 @@ public final class Toast {
         int alpha = (int) Math.min(255, remaining > FADE_TAIL_MS ? BASE_ALPHA : remaining * BASE_ALPHA / FADE_TAIL_MS);
         int textColor = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_OVERLAY), alpha);
         int bgColor = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.OVERLAY_DIM), alpha * BG_ALPHA / 255);
-        int tw = font.width(text) + 16;
+        int maxTextW = Math.max(0, screenW - 32);
+        String display = AuroraFontRenderer.ellipsize(font, text, maxTextW, 0);
+        int tw = font.width(display) + 16;
         int tx = (screenW - tw) / 2;
         int ty = screenH - 32;
         RenderUtil.drawRoundedRectAA(g, tx, ty, tw, 18, radius, bgColor);
-        AuroraFontRenderer.drawCentered(g, font, Component.literal(text), screenW / 2, ty + 5, textColor);
+        AuroraFontRenderer.drawCentered(g, font, Component.literal(display), screenW / 2, ty + 5, textColor);
     }
 }

@@ -1,9 +1,12 @@
 package com.aurora.client.ui.component;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.Animation;
+import com.aurora.client.ui.util.DampedSpring;
+import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.CubicBezier;
 import com.aurora.client.ui.util.TimedTransition;
@@ -90,16 +93,18 @@ public class ToggleSwitch extends Widget {
     private boolean previewMode = false;
 
     private Animation slideAnim;
-    private final TimedTransition pilotSlide=new TimedTransition(120,CubicBezier.EASE);
-    private final TimedTransition pilotHover=new TimedTransition(120,CubicBezier.EASE);
+    private final DampedSpring pilotSlide = new DampedSpring(Motion.SPRING_TOGGLE, 0f);
+    private final TimedTransition pilotHover = new TimedTransition(Motion.MICRO_MS, CubicBezier.EASE);
     private boolean pilotPrimed;
 
-    /** Pack switch recipe: solid accent, cached domed thumb, square track, no pulse. */
+    /** Pack switch recipe: solid accent, cached domed thumb, square track, spring glide. */
     private void renderUnified(GuiGraphicsExtractor g,float x,float y,float w,float h,int mx,int my) {
         long now=System.nanoTime(); boolean on=getter.getAsBoolean();
-        if(!pilotPrimed) { pilotSlide.update(on ? 1 : 0,now);pilotHover.update(0,now);pilotPrimed=true; }
-        float t=(float)pilotSlide.update(on ? 1 : 0,now);
-        float hover=(float)pilotHover.update(!disabled && !previewMode && inBounds(mx,my,x,y,w,h) ? 1 : 0,now);
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        if(!pilotPrimed) { pilotSlide.snap(on ? 1f : 0f); pilotSlide.update(on ? 1f : 0f, now, true); pilotHover.snap(0, now); pilotPrimed=true; }
+        float rawT = pilotSlide.update(on ? 1f : 0f, now, reduced);
+        float t = Math.max(0f, Math.min(1f, rawT));
+        float hover = pilotHover.update(!disabled && !previewMode && inBounds(mx,my,x,y,w,h) ? 1 : 0, now, reduced);
         // OFF is a filled neutral track one step above the window's border family (UI polish
         // 2026-11-14): a sunken track with a hairline vanished into dark windows.
         int inactive=ThemeManager.color(ThemeToken.MATERIAL_BORDER_STRONG);
@@ -123,7 +128,9 @@ public class ToggleSwitch extends Widget {
         float grow=focusedVisual && !disabled ? FOCUS_GROW : 0f;
         // Whole-pixel geometry (2026-11-17): a 2 px margin and an h-4 knob keep the resting knob
         // exactly centred; the former 2.5 px margin was snapped half a pixel off by the cached face.
-        float d=h-2*KNOB_MARGIN+grow, tx=x+KNOB_MARGIN+(w-h)*t-grow/2f, ty=y+KNOB_MARGIN-grow/2f;
+        // Slight spring overshoot stays within 0.4 px of the track end so the knob never escapes the well.
+        float knobT = Math.max(-0.04f, Math.min(1.04f, rawT));
+        float d=h-2*KNOB_MARGIN+grow, tx=x+KNOB_MARGIN+(w-h)*knobT-grow/2f, ty=y+KNOB_MARGIN-grow/2f;
         int thumb=disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : 0xffffffff;
         if(previewMode) RenderUtil.drawRoundedRectAA(g,tx,ty,d,d,AuroraTheme.RADIUS,thumb);
         else MaterialSurface.knob(g,tx,ty,d,AuroraTheme.RADIUS,thumb,disabled); // shared dome

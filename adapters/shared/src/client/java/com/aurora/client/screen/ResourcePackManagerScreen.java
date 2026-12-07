@@ -1003,8 +1003,9 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                     searchX + searchW - 11f, searchY + searchH / 2f, 11f, secondary);
         }
 
-        // Toast notifications
+        // Toast notifications & icon-action tooltips
         toast.render(ctx, this.font, this.width, this.height, Math.round(AuroraTheme.RADIUS_SMALL));
+        com.aurora.client.ui.component.TooltipPresenter.draw(ctx, 0, 0, this.width, this.height);
         semanticHost.finishAvailabilitySweep();
     }
 
@@ -1151,12 +1152,15 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             }
 
             if (currentView.folders().isEmpty() && currentView.packs().isEmpty()) {
-                String emptyMsg = currentView.searching()
-                        ? "No matching resource packs."
-                        : "This folder has no unselected packs.";
-                String fitted = AuroraFontRenderer.ellipsize(this.font, emptyMsg, cardW - 12, 0);
-                // Under the ".." row when there is one, not on it.
-                ctx.text(this.font, fitted, leftX + 6, listTop + sectionOffset - scrollOff + 10, secondary, false);
+                int stateTop = listTop + sectionOffset - scrollOff;
+                int stateH = Math.max(0, listTop + listH - stateTop);
+                com.aurora.client.ui.component.ListStateView.Spec spec = currentView.searching()
+                        ? com.aurora.client.ui.component.ListStateView.noResults("resource packs", searchQuery)
+                        : com.aurora.client.ui.component.ListStateView.empty(
+                                IconCatalog.glyph("folder_open"),
+                                "No available packs here",
+                                "Drop packs into resourcepacks/ or open another folder");
+                com.aurora.client.ui.component.ListStateView.render(ctx, this.font, leftX, stateTop, cardW, stateH, spec);
             }
         }
         ctx.disableScissor();
@@ -1190,6 +1194,13 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             boolean hover = inBox(mouseX, mouseY, rightX, y, cardW, ROW_H)
                     && mouseY >= listTop && mouseY <= listTop + listH;
             drawSelectedPackRow(ctx, rightX, y, cardW, entry, rowCtrls, hover, mouseX, mouseY, onBg, secondary, accent);
+        }
+        if (selectedEntries.isEmpty()) {
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font, rightX, listTop, cardW, listH,
+                    com.aurora.client.ui.component.ListStateView.empty(
+                            IconCatalog.glyph("inventory_2"),
+                            "No selected packs",
+                            "Click a pack on the left to enable it"));
         }
         ctx.disableScissor();
 
@@ -1312,9 +1323,12 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                     upCtrl.setAvailable(true);
                     upCtrl.updatePointer(mouseX, mouseY);
                 }
-                drawMiniAction(ctx, upX, btnY, ICON_UP,
-                        inBox(mouseX, mouseY, upX, btnY, ACTION_BTN, ACTION_BTN),
-                        upCtrl != null && upCtrl.isFocused(), onBg, accent);
+                boolean upHover = inBox(mouseX, mouseY, upX, btnY, ACTION_BTN, ACTION_BTN);
+                boolean upFocus = upCtrl != null && upCtrl.isFocused();
+                drawMiniAction(ctx, upX, btnY, ICON_UP, upHover, upFocus, onBg, accent);
+                Object tipKey = upCtrl != null ? upCtrl : entry.getId() + ":up";
+                if (upHover) com.aurora.client.ui.component.TooltipPresenter.offer(tipKey, "Move up", upX, btnY, ACTION_BTN, ACTION_BTN);
+                else if (upFocus) com.aurora.client.ui.component.TooltipPresenter.offerFocused(tipKey, "Move up", upX, btnY, ACTION_BTN, ACTION_BTN);
             }
             if (entry.canMoveDown()) {
                 SemanticActionControl downCtrl = rowCtrls != null ? rowCtrls.down() : null;
@@ -1323,9 +1337,12 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                     downCtrl.setAvailable(true);
                     downCtrl.updatePointer(mouseX, mouseY);
                 }
-                drawMiniAction(ctx, downX, btnY, ICON_DOWN,
-                        inBox(mouseX, mouseY, downX, btnY, ACTION_BTN, ACTION_BTN),
-                        downCtrl != null && downCtrl.isFocused(), onBg, accent);
+                boolean downHover = inBox(mouseX, mouseY, downX, btnY, ACTION_BTN, ACTION_BTN);
+                boolean downFocus = downCtrl != null && downCtrl.isFocused();
+                drawMiniAction(ctx, downX, btnY, ICON_DOWN, downHover, downFocus, onBg, accent);
+                Object tipKey = downCtrl != null ? downCtrl : entry.getId() + ":down";
+                if (downHover) com.aurora.client.ui.component.TooltipPresenter.offer(tipKey, "Move down", downX, btnY, ACTION_BTN, ACTION_BTN);
+                else if (downFocus) com.aurora.client.ui.component.TooltipPresenter.offerFocused(tipKey, "Move down", downX, btnY, ACTION_BTN, ACTION_BTN);
             }
             if (entry.canUnselect()) {
                 SemanticActionControl removeCtrl = rowCtrls != null ? rowCtrls.remove() : null;
@@ -1335,9 +1352,12 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                     removeCtrl.updatePointer(mouseX, mouseY);
                 }
                 int danger = ThemeManager.color(ThemeToken.STATUS_ERROR);
-                drawMiniAction(ctx, removeX, btnY, ICON_CLOSE,
-                        inBox(mouseX, mouseY, removeX, btnY, ACTION_BTN, ACTION_BTN),
-                        removeCtrl != null && removeCtrl.isFocused(), onBg, danger);
+                boolean remHover = inBox(mouseX, mouseY, removeX, btnY, ACTION_BTN, ACTION_BTN);
+                boolean remFocus = removeCtrl != null && removeCtrl.isFocused();
+                drawMiniAction(ctx, removeX, btnY, ICON_CLOSE, remHover, remFocus, onBg, danger);
+                Object tipKey = removeCtrl != null ? removeCtrl : entry.getId() + ":remove";
+                if (remHover) com.aurora.client.ui.component.TooltipPresenter.offer(tipKey, "Remove pack", removeX, btnY, ACTION_BTN, ACTION_BTN);
+                else if (remFocus) com.aurora.client.ui.component.TooltipPresenter.offerFocused(tipKey, "Remove pack", removeX, btnY, ACTION_BTN, ACTION_BTN);
             }
         } else {
             ctx.text(this.font, "Required", x + w - 46, AuroraFontRenderer.textY(this.font, y, ROW_H), secondary, false);

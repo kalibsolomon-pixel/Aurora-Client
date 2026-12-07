@@ -1,11 +1,14 @@
 package com.aurora.client.ui.component;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.render.blur.BlurPanelRenderer;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.DampedSpring;
 import com.aurora.client.ui.util.MaterialIconRenderer;
+import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.CubicBezier;
 import com.aurora.client.ui.util.TimedTransition;
@@ -101,8 +104,8 @@ public class Button extends Widget {
     private final HoverAnim hoverAnim = HoverAnim.symmetric(HOVER_MS);
 
     private long pressDownStartMs = -1L;
-    private final TimedTransition pilotHover = new TimedTransition(120,CubicBezier.EASE);
-    private final TimedTransition pilotPress = new TimedTransition(120,CubicBezier.EASE);
+    private final TimedTransition pilotHover = new TimedTransition(Motion.MICRO_MS, CubicBezier.EASE);
+    private final DampedSpring pilotPress = new DampedSpring(Motion.SPRING_PRESS, 0f);
     private boolean pilotMotionPrimed;
     private boolean pointerHeld;
 
@@ -115,10 +118,11 @@ public class Button extends Widget {
 
     private void renderUnified(GuiGraphicsExtractor g,float x,float y,float w,float h,int mx,int my) {
         long now=System.nanoTime();
-        if(!pilotMotionPrimed) { pilotHover.update(0,now); pilotPress.update(0,now); pilotMotionPrimed=true; }
-        float hover=(float)pilotHover.update(!disabled && inBounds(mx,my,x,y,w,h) ? 1 : 0,now);
-        boolean pulse=System.currentTimeMillis()-pressDownStartMs < 120 && pressDownStartMs>=0;
-        float press=(float)pilotPress.update(!disabled && (pointerHeld || pulse) ? 1 : 0,now);
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        if(!pilotMotionPrimed) { pilotHover.snap(0, now); pilotPress.snap(0f); pilotPress.update(0f, now, true); pilotMotionPrimed=true; }
+        float hover = pilotHover.update(!disabled && inBounds(mx,my,x,y,w,h) ? 1 : 0, now, reduced);
+        boolean pulse = pressDownStartMs >= 0 && System.currentTimeMillis() - pressDownStartMs < Motion.PRESS_MS;
+        float press = Math.max(0f, Math.min(1f, pilotPress.update(!disabled && (pointerHeld || pulse) ? 1f : 0f, now, reduced)));
         float r=AuroraTheme.RADIUS_SMALL;
         if(glassPassFrame != GlassSurface.frame() && !disabled && theming != Theming.GHOST) {
             GlassSurface.beginAboveDim();

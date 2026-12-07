@@ -58,6 +58,9 @@ public class SectionHeaderSetting extends FeatureSetting {
     /** True while the state is the automatic default (the player has not toggled it). */
     private boolean defaulted;
     private final HoverAnim hover = HoverAnim.symmetric(140);
+    private final com.aurora.client.ui.util.TimedTransition expandAnim = new com.aurora.client.ui.util.TimedTransition(
+            com.aurora.client.ui.util.Motion.EXPAND_MS, com.aurora.client.ui.util.CubicBezier.EASE_OUT, 1);
+    private int lastExpandedHeight;
     private final SemanticActionControl interactionControl;
 
     public SectionHeaderSetting(String label) {
@@ -84,6 +87,7 @@ public class SectionHeaderSetting extends FeatureSetting {
                 h.key = ownerId + "/" + h.label;
                 h.defaulted = !COLLAPSED.containsKey(h.key);
                 h.collapsed = COLLAPSED.getOrDefault(h.key, sections >= COLLAPSE_FROM && index > 0);
+                h.expandAnim.snap(h.collapsed ? 0 : 1, System.nanoTime());
                 h.section(null);
                 current = h;
                 index++;
@@ -125,7 +129,11 @@ public class SectionHeaderSetting extends FeatureSetting {
         boolean any = false;
         for (FeatureSetting s : settings) {
             if (!(s instanceof SectionHeaderSetting h)) continue;
-            if (h.defaulted) { h.collapsed = !expandAll && sections >= COLLAPSE_FROM && index > 0; any = true; }
+            if (h.defaulted) {
+                h.collapsed = !expandAll && sections >= COLLAPSE_FROM && index > 0;
+                h.expandAnim.snap(h.collapsed ? 0 : 1, System.nanoTime());
+                any = true;
+            }
             index++;
         }
         return any;
@@ -134,8 +142,26 @@ public class SectionHeaderSetting extends FeatureSetting {
     public void toggle() {
         collapsed = !collapsed;
         defaulted = false;
+        expandAnim.update(collapsed ? 0 : 1, System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
         // Spacing of the following captions depends on this state; owners re-mark every frame.
         if (key != null) COLLAPSED.put(key, collapsed);
+    }
+
+    /** Animated expand progress in {@code [0, 1]} over {@link com.aurora.client.ui.util.Motion#EXPAND_MS} (snaps under reduced motion). */
+    public float expandProgress(long nowNs, boolean reduced) {
+        return expandAnim.update(collapsed ? 0 : 1, nowNs, reduced);
+    }
+
+    /** Records the full measured height of this section's visible rows so collapsing animates smoothly shut. */
+    public void recordExpandedHeight(int height) {
+        if (!collapsed && height >= 0) this.lastExpandedHeight = height;
+    }
+
+    /** Remaining animated tail height while collapsing ({@code 0} when expanded, settled, or under reduced motion). */
+    public int collapsingTailHeight(long nowNs, boolean reduced) {
+        if (!collapsed || lastExpandedHeight <= 0) return 0;
+        float p = expandProgress(nowNs, reduced);
+        return p <= 0f ? 0 : Math.round(lastExpandedHeight * p);
     }
 
     private int gapAbove() { return leading ? 0 : SECTION_GAP_ABOVE; }

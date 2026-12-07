@@ -1,0 +1,81 @@
+package com.aurora.client.ui.util;
+
+/**
+ * Single registry of Aurora's UI motion tokens (design language §9).
+ *
+ * <p>All hover, press, spring, window, tab/page, list stagger/reflow,
+ * rubber-band scroll, and height-expansion timings resolve here rather than
+ * scattering numeric literals across screens and controls.
+ *
+ * <p>Core-only (ADR 0003): no Minecraft, Fabric, LWJGL, Mixin, or Log4j imports.
+ */
+public final class Motion {
+
+    private Motion() {}
+
+    /** Canonical micro-interaction duration (hover enter/exit, compact state transitions). */
+    public static final long MICRO_MS = 140L;
+    /** Immediate accepted-input compression duration. */
+    public static final long PRESS_MS = 90L;
+    /** Mechanical recovery duration after press. */
+    public static final long RECOVERY_MS = 180L;
+
+    /** Window entry/exit durations and scale floor (glass stays at native rect; chrome/content scale). */
+    public static final long WINDOW_OPEN_MS = 180L;
+    public static final long WINDOW_CLOSE_MS = 120L;
+    public static final float WINDOW_SCALE_FROM = 0.96f;
+
+    /** Anchored floating overlay (dropdown / colour editor) entry/exit durations. */
+    public static final long OVERLAY_OPEN_MS = 120L;
+    public static final long OVERLAY_CLOSE_MS = 90L;
+
+    /** Tab and page directional slide + fade transition. */
+    public static final long PAGE_MS = 160L;
+    public static final float PAGE_SLIDE_PX = 8f;
+
+    /** Smooth height expansion/collapse for sections and expandable containers. */
+    public static final long EXPAND_MS = 160L;
+
+    /** List entrance stagger: first {@link #STAGGER_MAX_ITEMS} items enter {@link #STAGGER_STEP_MS} apart. */
+    public static final long STAGGER_STEP_MS = 20L;
+    public static final int STAGGER_MAX_ITEMS = 8;
+    public static final long STAGGER_ITEM_MS = 180L;
+    public static final float STAGGER_SLIDE_PX = 6f;
+
+    /** Search / layout reflow reference duration. */
+    public static final long REFLOW_MS = 180L;
+
+    /** Maximum subtle rubber-band overscroll displacement in GUI pixels. */
+    public static final float OVERSCROLL_MAX_PX = 18f;
+
+    /**
+     * Parameters for a unit-mass damped harmonic oscillator ({@link DampedSpring}).
+     *
+     * @param stiffness       spring constant {@code k} (natural frequency {@code ω = sqrt(k)})
+     * @param damping         damping coefficient {@code c} (damping ratio {@code ζ = c / (2 * sqrt(k))})
+     * @param positionEpsilon distance threshold below which the spring snaps to target
+     * @param velocityEpsilon speed threshold below which the spring snaps to rest
+     */
+    public record SpringSpec(float stiffness, float damping, float positionEpsilon, float velocityEpsilon) {
+        public double naturalFrequency() {
+            return Math.sqrt(stiffness);
+        }
+
+        public double dampingRatio() {
+            return damping / (2.0 * Math.sqrt(stiffness));
+        }
+    }
+
+    /** Crisp tactile toggle thumb glide (~1.5% overshoot, settles ~180 ms). */
+    public static final SpringSpec SPRING_TOGGLE = new SpringSpec(460f, 34f, 0.001f, 0.005f);
+    /** Snappy button press recovery. */
+    public static final SpringSpec SPRING_PRESS = new SpringSpec(520f, 34f, 0.0005f, 0.005f);
+    /** Smooth near-critically-damped slider thumb jump/step glide. */
+    public static final SpringSpec SPRING_SLIDER = new SpringSpec(420f, 36f, 0.0005f, 0.005f);
+    /** Sliding selected pill in segmented controls. */
+    public static final SpringSpec SPRING_SEGMENT = new SpringSpec(440f, 35f, 0.001f, 0.005f);
+    /** Critically damped rubber-band overscroll return (zero rebound bounce past 0). */
+    public static final SpringSpec SPRING_OVERSCROLL = new SpringSpec(320f, 36f, 0.05f, 0.5f);
+    /** Card/row position glide on search filter or layout reflow. */
+    public static final SpringSpec SPRING_REFLOW = new SpringSpec(340f, 34f, 0.1f, 0.5f);
+}

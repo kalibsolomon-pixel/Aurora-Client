@@ -1,5 +1,6 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.config.profile.ProfileNameValidator;
 import com.aurora.client.theme.ThemeManager;
@@ -9,10 +10,12 @@ import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
+import com.aurora.client.ui.component.WindowPose;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.FieldMessage;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.UiDensity;
+import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.AuroraKey;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.util.AuroraTheme;
@@ -52,6 +55,8 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
 
     private EditBox nameField;
     private EditBox serversField;
+    private ButtonWidget bindCurrentServerBtn;
+    private String liveServerIp;
     private ButtonWidget hotkeyBtn;
     private ButtonWidget deleteBtn;
     private boolean listening;
@@ -65,6 +70,8 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     private final com.aurora.client.ui.interaction.ArmedAction deleteConfirm = new com.aurora.client.ui.interaction.ArmedAction();
     /** The label state {@link #syncDeleteButton} last applied (change detection only). */
     private boolean deleteBtnArmed;
+    private final WindowMotion windowMotion = new WindowMotion();
+    private boolean firstInit = true;
 
     public ProfileOptionsScreen(Screen parent, String name) {
         super(Component.literal("Profile options"));
@@ -110,7 +117,10 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
 
         var currentServer = this.minecraft != null ? this.minecraft.getCurrentServer() : null;
         boolean hasLiveServer = currentServer != null && currentServer.ip != null && !currentServer.ip.isBlank();
-        int currentBtnW = hasLiveServer ? 64 : 0;
+        liveServerIp = hasLiveServer ? currentServer.ip : null;
+        int currentBtnW = hasLiveServer
+                ? Math.min(Math.max(88, this.font.width("Bind current server") + 16), fieldW / 2)
+                : 0;
         int serversFieldW = hasLiveServer ? fieldW - currentBtnW - 6 : fieldW;
         String existingServers = com.aurora.client.config.profile.ServerPatternMatcher.formatPatterns(
                 ProfileManager.getInstance().servers(name));
@@ -119,10 +129,11 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         serversField.setHint(Component.literal("e.g. *.hypixel.net, minemen.club"));
         serversField.setValue(existingServers);
         this.addRenderableWidget(serversField);
+        bindCurrentServerBtn = null;
         if (hasLiveServer) {
             final String liveIp = currentServer.ip;
-            this.addRenderableWidget(ButtonWidget.semantic(fieldX + serversFieldW + 6, serversRowY, currentBtnW, ROW_H,
-                    Component.literal("Current"),
+            bindCurrentServerBtn = this.addRenderableWidget(ButtonWidget.semantic(fieldX + serversFieldW + 6, serversRowY, currentBtnW, ROW_H,
+                    Component.literal("Bind current server"),
                     "Adds the currently connected server address (" + liveIp + ") to this profile's auto-switch list.",
                     () -> {
                         var list = new java.util.ArrayList<>(
@@ -154,6 +165,10 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         this.addRenderableWidget(ButtonWidget.semantic(panelX + panelW - UiDensity.FRAME_EDGE - bw, panelY + panelH - UiDensity.FRAME_EDGE - bh, bw, bh,
                 Component.literal("Done"), "Saves the name and returns.", this::done)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
+        if (firstInit) {
+            firstInit = false;
+            windowMotion.beginOpen(System.nanoTime());
+        }
     }
 
     private String hotkeyLabel() {
@@ -238,7 +253,8 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     /** Returns to the Profiles grid, with a toast there when there is news. */
     private void close(String notice) {
         if (notice != null && parent instanceof ProfileManagerScreen profiles) profiles.notice(notice);
-        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () ->
+                com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent));
     }
 
     /**
@@ -376,7 +392,10 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         GlassSurface.beginGlassPass();
         GlassSurface.container(ctx, panelX, panelY, panelW, panelH, radius);
         GlassSurface.overlayDim(ctx, this.width, this.height);
-        MaterialSurface.parent(ctx, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius));
+        float winP = windowMotion.progress(System.nanoTime(), AuroraConfig.get().reducedMotion);
+        boolean winPosed = WindowPose.push(ctx, panelX + panelW / 2f, panelY + panelH / 2f, winP);
+        try {
+        MaterialSurface.parent(ctx, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius), winP);
 
         int onBackground = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
@@ -431,7 +450,22 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                         msgX, hotkeyRowY, msgW, ROW_H + 2 + this.font.lineHeight, mouseX, mouseY);
             }
         }
+        if (bindCurrentServerBtn != null && liveServerIp != null) {
+            String bindTip = "Add " + liveServerIp + " to this profile's auto-switch servers";
+            if (bindCurrentServerBtn.isHovered()) {
+                com.aurora.client.ui.component.TooltipPresenter.offer(bindCurrentServerBtn, bindTip,
+                        bindCurrentServerBtn.getX(), bindCurrentServerBtn.getY(),
+                        bindCurrentServerBtn.getWidth(), bindCurrentServerBtn.getHeight());
+            } else if (bindCurrentServerBtn.isFocused()) {
+                com.aurora.client.ui.component.TooltipPresenter.offerFocused(bindCurrentServerBtn, bindTip,
+                        bindCurrentServerBtn.getX(), bindCurrentServerBtn.getY(),
+                        bindCurrentServerBtn.getWidth(), bindCurrentServerBtn.getHeight());
+            }
+        }
         com.aurora.client.screen.setting.FeatureSetting.drawPendingTooltip(ctx, panelX, panelY, panelW, panelH);
+        } finally {
+            if (winPosed) ctx.pose().popMatrix();
+        }
     }
 
     @Override

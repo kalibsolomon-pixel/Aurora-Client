@@ -242,10 +242,11 @@ public final class SoundVolumeSetting extends FeatureSetting {
     public int baseHeight() {
         rebuildIfNeeded();
         int h = SEARCH_H;
+        if (rows.isEmpty()) return h + com.aurora.client.ui.component.ListStateView.COMPACT_HEIGHT;
         for (FeatureSetting row : rows) {
             h += row.height() + ROW_GAP;
         }
-        if (!rows.isEmpty()) h -= ROW_GAP;
+        h -= ROW_GAP;
         return h;
     }
 
@@ -255,9 +256,17 @@ public final class SoundVolumeSetting extends FeatureSetting {
     public void render(GuiGraphicsExtractor ctx, int x, int y, int width, int mouseX, int mouseY) {
         rebuildIfNeeded();
         if (!isHeaderPinned()) renderFixedHeader(ctx, x, y, width, mouseX, mouseY);
+        var band = FeatureSetting.hostBand();
+        if (rows.isEmpty()) {
+            int stateY = Math.max(y + SEARCH_H, band.y);
+            int stateH = Math.max(com.aurora.client.ui.component.ListStateView.COMPACT_HEIGHT, band.yEnd() - stateY);
+            com.aurora.client.ui.component.ListStateView.render(ctx, Minecraft.getInstance().font,
+                    x, stateY, width, stateH,
+                    com.aurora.client.ui.component.ListStateView.noResults("sounds", searchField.getValue()));
+            return;
+        }
         int contentBottom = y + baseHeight();
         int currentY = y + SEARCH_H;
-        var band = FeatureSetting.hostBand();
         for (FeatureSetting row : rows) {
             int h = row.height();
             if (currentY + h > band.y && currentY < Math.min(contentBottom, band.yEnd())) {
