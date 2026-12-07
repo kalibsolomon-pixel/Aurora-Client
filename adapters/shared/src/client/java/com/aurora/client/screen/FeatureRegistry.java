@@ -1305,9 +1305,14 @@ addWithSettings("hitbox",
                 // Field names share no common camelCase prefix, so reset them explicitly.
                 List.of("fixHeldItemSeams", "heldItemInflation"));
 
-        add("custom_title",
+        addWithSettings("custom_title",
                 "Replaces Minecraft's default main menu with Aurora's title screen — your logo, buttons, player model and account over a softly animated gradient — and themes the buttons and search field on the world-select and multiplayer screens, including In-Game Account Switcher's account button when that mod is installed. Purely cosmetic; turn it off to restore the vanilla look on all of them. The main menu changes the next time you return to it; the other screens change at once.",
-                () -> cfg.customTitleScreen, v -> cfg.customTitleScreen = v);
+                () -> cfg.customTitleScreen, v -> cfg.customTitleScreen = v,
+                List.of(new BooleanSetting("Enabled", () -> cfg.customTitleScreen, v -> cfg.customTitleScreen = v)
+                        .resetDefault("customTitleScreen", () -> defaults.customTitleScreen)
+                        .description("Aurora's title screen and themed world-select and multiplayer screens. The main menu changes the next time you return to it.")),
+                List.of("customTitleScreen"))
+                .noSettingsToggle(true).pageGroup(true);
 
         addWithSettings("resourcepack_browser",
                 "Browse and install community resource packs directly from Modrinth — no browser, no manual file dropping. Search by name, preview the top results with thumbnails and download counts, then one-click install straight into your resourcepacks folder. Installed packs still need to be enabled in Options → Resource Packs, just like any manually-added pack.",
@@ -1765,7 +1770,7 @@ addWithSettings("hitbox",
                 .valueFormatter(v -> String.format(java.util.Locale.ROOT, "%.2fx", v))
                 .description("Uniform size multiplier for floating entity and player nametags.");
 
-        FeatureSetting soundVolumesEnabled = new BooleanSetting("Per-Sound Volume",
+        FeatureSetting soundVolumesEnabled = new BooleanSetting("Enabled",
                 () -> cfg.soundVolumesEnabled, v -> cfg.soundVolumesEnabled = v).resetDefault("soundVolumesEnabled", () -> defaults.soundVolumesEnabled)
                 .description("Enables per-sound volume attenuation (0–100% only; sounds can be lowered or muted, never boosted above vanilla).");
         FeatureMetadata soundMixerMeta = new FeatureMetadata(
@@ -1939,13 +1944,25 @@ addWithSettings("hitbox",
                 List.of(debugEntryCache, minimapRefreshCap),
                 List.of("perf"));
 
-        add("gradient_dither",
+        // Settings-tab switches are Enabled rows, like every other page entry
+        // (council 2026-11-18: one control language per page), not header toggles.
+        addWithSettings("gradient_dither",
                 "Smooths the color bands in skies, sunsets, fog, underwater views, clouds and dark scenes by adding a fine, fixed pattern of less than one color step. Average colors are unchanged, and menus and the HUD are never touched. Turns itself off while an Iris shader pack is active.",
-                () -> cfg.gradientDither, v -> cfg.gradientDither = v);
+                () -> cfg.gradientDither, v -> cfg.gradientDither = v,
+                List.of(new BooleanSetting("Enabled", () -> cfg.gradientDither, v -> cfg.gradientDither = v)
+                        .resetDefault("gradientDither", () -> defaults.gradientDither)
+                        .description("Adds a fine, fixed pattern of less than one color step that hides banding in skies, fog and dark scenes. Off while an Iris shader pack is active.")),
+                List.of("gradientDither"))
+                .noSettingsToggle(true).pageGroup(true);
 
-        add("smooth_fog",
+        addWithSettings("smooth_fog",
                 "Replaces Minecraft's linear distance fog with a smooth S-curve over the exact same start and end distances, softening harsh fog edges on terrain, sky, clouds and entities. Composes with Gradient Dithering and turns itself off while an Iris shader pack is active.",
-                () -> cfg.smoothFog, v -> cfg.smoothFog = v);
+                () -> cfg.smoothFog, v -> cfg.smoothFog = v,
+                List.of(new BooleanSetting("Enabled", () -> cfg.smoothFog, v -> cfg.smoothFog = v)
+                        .resetDefault("smoothFog", () -> defaults.smoothFog)
+                        .description("Fades distance fog in along a smooth curve over the same start and end distances. Off while an Iris shader pack is active.")),
+                List.of("smoothFog"))
+                .noSettingsToggle(true).pageGroup(true);
 
         // The Settings tab's pages, built from the features registered above.
         SettingsPages.build(new SettingsPages.FeatureRows(debugEntryCache, minimapRefreshCap));

@@ -81,11 +81,21 @@ class AuroraScreenNavigationTest {
                 "twelve Settings-tab features (custom_title, text_fonts, theme, the six remaining former Display Settings"
                         + " features, performance, gradient_dither, smooth_fog)");
         // The tab draws pages, not one entry per feature; SettingsPages builds them (2026-11-23).
-        assertTrue(read(PAGES).contains("PAGES.add(new Page(\"Appearance\""));
+        // Five pages since 2026-12-06, General first.
+        String pages = read(PAGES);
+        assertTrue(pages.indexOf("PAGES.add(new Page(\"General\"") < pages.indexOf("PAGES.add(new Page(\"Appearance\""));
+        for (String label : new String[] {"World & HUD", "Performance", "Tools"})
+            assertTrue(pages.contains("PAGES.add(new Page(\"" + label + "\""), label);
+        assertFalse(pages.contains("new Page(\"Privacy\"") || pages.contains("new Page(\"Audio & Keys\""));
         assertTrue(registry.contains("SettingsPages.build("));
-        // custom_title is registered without settings (grouping chrome, no
-        // navigation zone) — the 4-arg add() leaves its settings empty.
-        assertTrue(registry.contains(" add(\"custom_title\""));
+        // Every Settings-tab switch is an Enabled row (one control language
+        // per page); custom_title has no navigation zone (pageGroup).
+        for (String id : new String[] {"custom_title", "gradient_dither", "smooth_fog"}) {
+            int at = registry.indexOf("addWithSettings(\"" + id + "\"");
+            assertTrue(at >= 0, id);
+            int end = registry.indexOf(".pageGroup(true);", at);
+            assertTrue(end > at && registry.substring(at, end).contains("new BooleanSetting(\"Enabled\""), id);
+        }
     }
 
     @Test
