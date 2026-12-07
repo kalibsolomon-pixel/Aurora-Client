@@ -68,7 +68,7 @@ public final class ReportSamples {
         "local",
         Sim.B,
         Confidence.OBSERVED,
-        Sim.attack(3.3, "minecraft:diamond_sword", null),
+        Sim.attack(3.3, "minecraft:diamond_sword"),
         "empty-swing; aimed near opponent",
         null);
     s.hit(1.5).attack(1.55).hit(2).hit(2.6).incoming(3.0).hit(3.4).tick(9.1);

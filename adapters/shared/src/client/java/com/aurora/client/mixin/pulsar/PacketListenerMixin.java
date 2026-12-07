@@ -13,7 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Read-only observations at the TAIL of vanilla handlers, after the main-thread dispatch guard. No
  * packet is cancelled, delayed or modified. Every handler here is low frequency except sound, which
- * returns after two identity comparisons unless a shield sound arrives during an engagement.
+ * returns after two identity comparisons unless a shield sound arrives during an engagement. Shield
+ * sounds confirm blocked attacks (accuracy); velocity feeds the experimental jump-reset effect.
  */
 @Mixin(ClientPacketListener.class)
 public abstract class PacketListenerMixin {
@@ -39,12 +40,6 @@ public abstract class PacketListenerMixin {
   private void aurora$pulsar$sound(ClientboundSoundPacket p, CallbackInfo ci) {
     if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
     ClientCapture.sound(p);
-  }
-
-  @Inject(method = "handleAnimate", at = @At("TAIL"))
-  private void aurora$pulsar$animate(ClientboundAnimatePacket p, CallbackInfo ci) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
-    ClientCapture.animate(p);
   }
 
   @Inject(method = "handlePlayerCombatKill", at = @At("TAIL"))

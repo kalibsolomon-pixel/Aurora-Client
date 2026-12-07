@@ -1,11 +1,9 @@
 package dev.phenomena.analytics;
 
-/** Per-fight trend metrics shared by the Overview chart and documentation. */
+/** Per-fight trend metrics shared by the History chart and documentation. */
 public enum TrendMetric {
   ACCURACY("Accuracy", "%", 0, 100),
-  REACH("Average reach", "m", 0, 6),
-  CRITICAL("Critical-hit rate", "%", 0, 100),
-  TIMING("Hit interval", "s", 0, Double.NaN);
+  REACH("Average reach", "m", 0, 6);
 
   public final String label, unit;
 
@@ -23,8 +21,6 @@ public enum TrendMetric {
     return switch (this) {
       case ACCURACY -> "Accuracy";
       case REACH -> "Reach";
-      case CRITICAL -> "Crit rate";
-      case TIMING -> "Timing";
     };
   }
 }

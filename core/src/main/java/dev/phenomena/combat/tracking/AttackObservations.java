@@ -180,48 +180,8 @@ public final class AttackObservations {
       if (id == null || id != e.sequence()) continue;
       var sample = byId.get(s.attackSamples.get(id));
       var canonical = sample == null ? e : canonical(e, sample);
-      result.add(withTiming(canonical, s.attackTimings.get(id)));
+      result.add(canonical);
     }
     return List.copyOf(result);
-  }
-
-  public static CombatEvent withTiming(
-      CombatEvent e, dev.phenomena.combat.quality.AttackTiming.Result timing) {
-    var a = e.attack();
-    if (a == null || a.measurement() == null || timing == null) return e;
-    var m = a.measurement();
-    var measurement =
-        new CombatEvent.Measurement(
-            m.weapon(),
-            m.attackSpeed(),
-            m.cooldownTicks(),
-            timing,
-            m.eye(),
-            m.box(),
-            m.idealRegion(),
-            m.aimQuality(),
-            m.mode());
-    var attack =
-        new CombatEvent.Attack(
-            a.cooldown(),
-            a.reach(),
-            a.aimX(),
-            a.aimY(),
-            a.aimZ(),
-            a.sprinting(),
-            a.criticalConditions(),
-            a.rayContact(),
-            measurement);
-    return new CombatEvent(
-        e.sequence(),
-        e.nanoTime(),
-        e.kind(),
-        e.actor(),
-        e.target(),
-        e.confidence(),
-        attack,
-        e.detail(),
-        e.clientTick(),
-        e.context());
   }
 }

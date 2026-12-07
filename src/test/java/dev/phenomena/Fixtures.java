@@ -22,9 +22,10 @@ final class Fixtures {
   }
 
   Fixtures(String label) {
-    engine = new CombatEngine(config, out::add, (e, g) -> {}, id -> label);
+    engine = new CombatEngine(config, out::add, id -> label);
   }
 
+  /** Cooldown, sprint and critical flags are no longer measured; call sites keep them as labels. */
   static Attack attack(
       double cooldown,
       double reach,
@@ -33,7 +34,7 @@ final class Fixtures {
       boolean sprint,
       boolean crit,
       boolean contact) {
-    return new Attack(cooldown, reach, ax, ay, contact ? .0 : -1, sprint, crit, contact);
+    return new Attack(reach, ax, ay, contact ? .0 : -1, contact);
   }
 
   Fixtures attackAt(double seconds, Attack a) {

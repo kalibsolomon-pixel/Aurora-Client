@@ -7,7 +7,6 @@ import dev.phenomena.combat.fights.FightRecord.Outcome;
 import dev.phenomena.combat.fights.Resolution.Classification;
 import dev.phenomena.combat.fights.Resolution.Scope;
 import dev.phenomena.combat.fights.Resolution.Source;
-import dev.phenomena.combat.metrics.Combos;
 import dev.phenomena.combat.metrics.Statistics;
 import dev.phenomena.combat.quality.*;
 import dev.phenomena.config.Config;
@@ -53,7 +52,6 @@ public final class CombatEngine {
 
   private final Config config;
   private final Consumer<FightRecord> recorder;
-  private final BiConsumer<CombatEvent, HitQuality.Grade> feedback;
   private final Function<String, String> labeler;
   private final ArrayList<CombatEvent> events = new ArrayList<>();
   private final ArrayDeque<CombatEvent> jumpWindow = new ArrayDeque<>();
@@ -64,49 +62,10 @@ public final class CombatEngine {
   private FightRecord.Policy policy;
   private Statistics stats = new Statistics();
   private AttackObservations attacks;
-  private CombatExchange combatExchange;
-  private final AttackTiming canonicalTiming = new AttackTiming();
-
-  public boolean combatActive() {
-    return combatExchange != null && combatExchange.active();
-  }
-
-  public void heldWeapon(String key) {
-    canonicalTiming.held(key);
-  }
-
-  private void advanceExchange(long now) {
-    if (combatExchange == null) return;
-    combatExchange.timeout(config.exchangeInactivitySeconds);
-    stats.exchangeTimeoutSeconds = config.exchangeInactivitySeconds;
-    if (combatExchange.advance(now)) resetMeasurement();
-    stats.combatExchanges = combatExchange.closedIntervals();
-  }
-
-  private void resetMeasurement() {
-    stats.currentCombo = 0;
-    stats.momentum = 0;
-    // Literal attack-time hit intervals retain the existing whole-fight definition;
-    // weapon readiness timing below is independently segmented at the exchange boundary.
-    canonicalTiming.reset();
-  }
-
-  private void interaction(long now) {
-    advanceExchange(now);
-    if (combatExchange.interact(now)) resetMeasurement();
-    stats.combatExchanges = combatExchange.closedIntervals();
-  }
-
-  private void closeExchange(long now, String reason) {
-    if (combatExchange == null) return;
-    combatExchange.close(now, reason);
-    stats.combatExchanges = combatExchange.snapshot(now);
-    resetMeasurement();
-  }
 
   private String opponent, opponentLabel;
   private Long lastConfirmedTick, lastIncomingTick;
-  private long start, lastActivity, lastSequence = -1, lastTime = -1, startEpoch, lastHitNanos = -1;
+  private long start, lastActivity, lastSequence = -1, lastTime = -1, startEpoch;
   private State state = State.IDLE;
   private boolean opponentGone;
   public boolean manualExchanges;
@@ -148,8 +107,6 @@ public final class CombatEngine {
   }
 
   public FightRecord checkpoint(long now) {
-    advanceExchange(now);
-    stats.combatExchanges = combatExchange.snapshot(now);
     return new FightRecord(
         FightRecord.SCHEMA,
         UUID.randomUUID().toString(),
@@ -217,22 +174,15 @@ public final class CombatEngine {
   private long queuedAt;
   private final LinkedHashMap<String, Long> announcements = new LinkedHashMap<>();
 
-  public CombatEngine(
-      Config c,
-      Consumer<FightRecord> recorder,
-      BiConsumer<CombatEvent, HitQuality.Grade> feedback) {
-    this(c, recorder, feedback, id -> null);
+  public CombatEngine(Config c, Consumer<FightRecord> recorder) {
+    this(c, recorder, id -> null);
   }
 
   /** The labeler resolves a display label (entity type or player name) for a new opponent. */
   public CombatEngine(
-      Config c,
-      Consumer<FightRecord> recorder,
-      BiConsumer<CombatEvent, HitQuality.Grade> feedback,
-      Function<String, String> labeler) {
+      Config c, Consumer<FightRecord> recorder, Function<String, String> labeler) {
     this.config = c;
     this.recorder = recorder;
-    this.feedback = feedback;
     this.labeler = labeler;
   }
 
@@ -722,12 +672,6 @@ public final class CombatEngine {
     return stats;
   }
 
-  public boolean perfectReachEligible(Attack attack) {
-    return policy != null
-        && PerfectReach.eligible(
-            attack, policy.perfectReachTarget(), policy.perfectReachTolerance());
-  }
-
   public String opponent() {
     return opponent;
   }
@@ -808,7 +752,6 @@ public final class CombatEngine {
         begin(e.actor(), e.nanoTime());
       else return;
     }
-    advanceExchange(e.nanoTime());
     if (configuredMatch && opponentLabel == null) {
       String id =
           e.kind() == Kind.ATTACK ? e.target() : e.kind() == Kind.DAMAGE_IN ? e.actor() : null;
@@ -865,7 +808,7 @@ public final class CombatEngine {
       begin(e.target(), e.nanoTime());
     }
     if (e.kind() == Kind.HURT && !Objects.equals(e.target(), opponent)) return;
-    if ((e.kind() == Kind.REMOVED || e.kind() == Kind.CRIT)
+    if (e.kind() == Kind.REMOVED
         && e.target() != null
         && !"local".equals(e.target())
         && !Objects.equals(e.target(), opponent)) return;
@@ -877,8 +820,7 @@ public final class CombatEngine {
     if (events.size() >= 9000
         && (e.kind() == Kind.MOTION
             || e.kind() == Kind.JUMP_INPUT
-            || e.kind() == Kind.VELOCITY
-            || e.kind() == Kind.HEALTH)) return;
+            || e.kind() == Kind.VELOCITY)) return;
     if (events.size() >= 10000 && manualExchanges) {
       // A manual parent owns these nested scopes. Never split an outgoing two-tick group,
       // drop its boundary input, or cut off a still-pending bounded confirmation window.
@@ -934,22 +876,7 @@ public final class CombatEngine {
     expirePending(e.nanoTime());
     switch (e.kind()) {
       case ATTACK -> {
-        boolean empty = AttackObservations.empty(e);
         if (e.attack().rayContact()) stats.contacts++;
-        interaction(e.nanoTime());
-        var measurement = e.attack().measurement();
-        if (measurement != null && e.clientTick() != null) {
-          var timing =
-              canonicalTiming.attack(
-                  measurement.weapon(),
-                  e.clientTick(),
-                  measurement.cooldownTicks(),
-                  config.timingToleranceTicks);
-          stats.attackTimings.put(e.sequence(), timing);
-          e = AttackObservations.withTiming(e, timing);
-        }
-        if (!empty && e.context() != null && Boolean.TRUE.equals(e.context().targetBlocking()))
-          stats.attacksIntoShield++;
         if (e.attack() != null) {
           long attackId = e.sequence();
           pending.removeIf(p -> p.sequence() == attackId);
@@ -962,9 +889,8 @@ public final class CombatEngine {
       case HURT -> confirm(e);
       case DAMAGE_IN -> {
         if (e.attributedTo(opponent)) {
-          interaction(e.nanoTime());
           lastIncomingTick = e.clientTick();
-          stats.incoming(e.nanoTime());
+          stats.incoming++;
           updateJumpCandidates();
           lastActivity = e.nanoTime();
           state = State.ENGAGED;
@@ -972,17 +898,6 @@ public final class CombatEngine {
         else stats.unattributedIncoming++;
       }
       case SHIELD -> shield(e);
-      case CRIT -> {
-        String subject = e.context() == null ? null : e.context().subject();
-        if ("opponent".equals(subject)) {
-          boolean recentHit =
-              lastConfirmedTick != null
-                  && e.clientTick() != null
-                  && Math.abs(e.clientTick() - lastConfirmedTick) <= 1;
-          if (recentHit || !pending.isEmpty()) stats.serverCrits++;
-        } else if ("local".equals(subject)) stats.opponentCrits++;
-      }
-      case HEALTH -> {}
       case REMOVED -> {
         if (Objects.equals(e.target(), opponent)) opponentGone = true;
       }
@@ -1059,7 +974,6 @@ public final class CombatEngine {
     if (match == null) return;
     pending.remove(match);
     lastConfirmedTick = e.clientTick();
-    interaction(e.nanoTime());
     var old =
         "SHIELD_BLOCK".equals(stats.attackClassifications.get(match.sequence()))
             ? evaluations.stream()
@@ -1067,37 +981,14 @@ public final class CombatEngine {
                 .findFirst()
                 .orElse(null)
             : null;
-    if (old != null) {
-      evaluations.remove(old);
-      if (FightRecord.Evaluation.SHIELD_DISABLE.equals(old.result())) stats.shieldDisables--;
-    }
+    if (old != null) evaluations.remove(old);
     attacks.classify(match.sequence(), AttackObservations.Classification.HIT);
-    boolean sameTickTrade =
-        e.clientTick() != null && Objects.equals(lastIncomingTick, e.clientTick());
-    stats.hit(match.attack(), match.nanoTime(), e.nanoTime(), policy.comboSeconds());
-    if (sameTickTrade) {
-      stats.currentCombo = 0;
-    }
-    if (PerfectReach.eligible(
-        match.attack(), policy.perfectReachTarget(), policy.perfectReachTolerance()))
-      stats.perfectReachHits++;
+    stats.hit(match.attack());
     lastActivity = e.nanoTime();
-    lastHitNanos = e.nanoTime();
     state = State.ENGAGED;
-    var grade =
-        match.attack().measurement() == null
-            ? HitQuality.classify(match.attack(), policy.perfectCooldown(), policy.greatCooldown())
-            : null;
     evaluations.add(
         new FightRecord.Evaluation(
-            match.sequence(),
-            e.sequence(),
-            grade,
-            Confidence.INFERRED,
-            stats.currentCombo,
-            stats.momentum,
-            FightRecord.Evaluation.HIT));
-    feedback.accept(match, grade);
+            match.sequence(), e.sequence(), Confidence.INFERRED, FightRecord.Evaluation.HIT));
   }
 
   /**
@@ -1113,27 +1004,19 @@ public final class CombatEngine {
     if ("opponent".equals(ctx.subject())) {
       CombatEvent match = matchPending(opponent);
       if (match == null) return;
-      interaction(e.nanoTime());
       attacks.classify(match.sequence(), AttackObservations.Classification.SHIELD_BLOCK);
       stats.blocked();
-      if (disable) stats.shieldDisables++;
       lastActivity = e.nanoTime();
       evaluations.add(
           new FightRecord.Evaluation(
               match.sequence(),
               e.sequence(),
-              null,
               Confidence.INFERRED,
-              0,
-              stats.momentum,
               disable
                   ? FightRecord.Evaluation.SHIELD_DISABLE
                   : FightRecord.Evaluation.SHIELD_BLOCK));
     } else if ("local".equals(ctx.subject())) {
-      // Sound locality does not identify an attacker. Keep defensive evidence without
-      // opening/extending an offensive exchange on this signal alone.
-      if (disable) stats.localShieldDisabled++;
-      else stats.localShieldBlocks++;
+      // Sound locality does not identify an attacker; it only keeps the engagement alive.
       lastActivity = e.nanoTime();
     }
   }
@@ -1174,9 +1057,6 @@ public final class CombatEngine {
     startEpoch = System.currentTimeMillis();
     stats = new Statistics();
     attacks = new AttackObservations(stats);
-    combatExchange = new CombatExchange(config.exchangeInactivitySeconds);
-    stats.exchangeTimeoutSeconds = config.exchangeInactivitySeconds;
-    canonicalTiming.reset();
     events.clear();
     for (var e : prelude) if (time - e.nanoTime() <= 250_000_000L) events.add(e);
     prelude.clear();
@@ -1190,7 +1070,6 @@ public final class CombatEngine {
     evaluations.clear();
     policy = FightRecord.Policy.of(config);
     pending.clear();
-    lastHitNanos = -1;
     lastConfirmedTick = null;
     lastIncomingTick = null;
     state = State.ENGAGED;
@@ -1198,10 +1077,7 @@ public final class CombatEngine {
 
   public void tick(long now) {
     if (!engaged()) return;
-    advanceExchange(now);
     expirePending(now);
-    if (stats.lastHit > 0 && now - stats.lastHit > policy.comboSeconds() * 1e9)
-      stats.currentCombo = 0;
     if (configuredMatch && !manualExchanges) {
       if (!config.tracking) finish(now, Outcome.INTERRUPTED, "Automatic capture disabled");
       else if (queuedStart != null && now - queuedAt >= 2_000_000_000L) {
@@ -1311,9 +1187,6 @@ public final class CombatEngine {
       }
       return;
     }
-    advanceExchange(now);
-    closeExchange(now, "RECORDING_END");
-    stats.currentCombo = 0;
     expirePending(Long.MAX_VALUE);
     stats.jumpCandidates =
         (int)
@@ -1323,20 +1196,6 @@ public final class CombatEngine {
                         j.grade() == JumpResets.Grade.IDEAL_CANDIDATE
                             || j.grade() == JumpResets.Grade.ATTEMPT_CANDIDATE)
                 .count();
-    var combos =
-        Combos.analyze(
-            AttackObservations.canonicalEvents(events, stats),
-            evaluations,
-            opponent,
-            policy.comboSeconds(),
-            configuredMatch ? configuredRounds(now) : List.of(),
-            stats.combatExchanges);
-    stats.longestCombo = combos.longest(Combos.Side.LOCAL);
-    stats.comboCount = combos.combos(Combos.Side.LOCAL).size();
-    stats.comboHits = combos.comboHits(Combos.Side.LOCAL);
-    stats.longestOpponentCombo = combos.longest(Combos.Side.OPPONENT);
-    stats.longestUnanswered = combos.longestUnansweredLocal();
-    stats.damageTaken = damageTaken();
     var resolution =
         new Resolution(
             c.classification(),
@@ -1544,10 +1403,8 @@ public final class CombatEngine {
                 m.rule(),
                 Confidence.CONFIRMED));
         roundClosed = true;
-        closeExchange(now, "ROUND_BOUNDARY");
-        // Reset exchange correlation across rounds; retained hits keep their original IDs.
+        // Reset attack correlation across rounds; retained hits keep their original IDs.
         pending.clear();
-        stats.currentCombo = 0;
         jumpWindow.clear();
       }
       decision = "Accepted round result; whole match remains active";
@@ -1569,7 +1426,6 @@ public final class CombatEngine {
   }
 
   private void openConfiguredRound(int number, long now) {
-    closeExchange(now, "ROUND_BOUNDARY");
     if (!rounds.isEmpty() && !roundClosed) {
       var r = rounds.getLast();
       rounds.set(
@@ -1584,7 +1440,6 @@ public final class CombatEngine {
     else captureLimitation = "Round metadata limit reached; later round outcomes omitted";
     pending.clear();
     lastIncomingTick = lastConfirmedTick = null;
-    stats.currentCombo = 0;
   }
 
   private List<MatchEvidence.Round> configuredRounds(long now) {
@@ -1597,19 +1452,5 @@ public final class CombatEngine {
               r.number(), r.startNanos(), now, r.outcome(), r.rule(), r.confidence()));
     }
     return List.copyOf(copy);
-  }
-
-  /** Observed decreases of local health plus absorption during the recording. */
-  private double damageTaken() {
-    double total = 0;
-    Double previous = null;
-    for (var e : events) {
-      if (e.kind() != Kind.HEALTH || e.context() == null || e.context().health() == null) continue;
-      double v =
-          e.context().health() + (e.context().absorption() == null ? 0 : e.context().absorption());
-      if (previous != null && v < previous) total += previous - v;
-      previous = v;
-    }
-    return total;
   }
 }

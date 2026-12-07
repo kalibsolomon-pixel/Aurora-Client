@@ -84,10 +84,9 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     super(Component.literal("Pulsar"));
     this.parent = parent;
     PhenomenaClient.ensureReady();
-    pages.put(Tab.OVERVIEW, new OverviewPage(this));
-    pages.put(Tab.OFFENSE, new OffensePage(this));
-    pages.put(Tab.DEFENSE, new DefensePage(this));
-    pages.put(Tab.FLOW, new FlowPage(this));
+    pages.put(Tab.REACH, new ReachPage(this));
+    pages.put(Tab.AIM, new AimPage(this));
+    pages.put(Tab.JUMP, new JumpPage(this));
     pages.put(Tab.HISTORY, new HistoryPage(this));
     pages.put(Tab.SETTINGS, new SettingsPage(this));
   }
@@ -214,8 +213,6 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   private static String idOf(GuiEventListener l) {
     if (l instanceof KButton b) return "b:" + b.id;
     if (l instanceof KSlider s) return "s:" + s.id;
-    if (l instanceof KTextField t) return "t:" + t.id;
-    if (l instanceof ColorSwatches c) return "c:" + c.id;
     if (l instanceof FightList) return "list";
     if (l instanceof ReadableBlock b) return "read:" + b.getMessage().getString();
     return null;
@@ -422,8 +419,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
             InputConstants.KEY_2,
             InputConstants.KEY_3,
             InputConstants.KEY_4,
-            InputConstants.KEY_5,
-            InputConstants.KEY_6 -> {
+            InputConstants.KEY_5 -> {
           selectTab(Tab.values()[e.key() - InputConstants.KEY_1]);
           return true;
         }

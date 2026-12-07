@@ -168,15 +168,8 @@ public final class ParityProbe implements ClientModInitializer {
             case "pulsar" -> {
                 var state = dev.phenomena.gui.ui.UiState.SESSION;
                 if (args.length > 1) state.tab = dev.phenomena.gui.ui.UiState.Tab.valueOf(args[1]);
-                if (args.length > 2) {
-                    switch (state.tab) {
-                        case SETTINGS -> state.settings = dev.phenomena.gui.ui.UiState.SettingsSection.valueOf(args[2]);
-                        case OFFENSE -> state.offense = dev.phenomena.gui.ui.UiState.OffenseSection.valueOf(args[2]);
-                        case DEFENSE -> state.defense = dev.phenomena.gui.ui.UiState.DefenseSection.valueOf(args[2]);
-                        case FLOW -> state.flow = dev.phenomena.gui.ui.UiState.FlowSection.valueOf(args[2]);
-                        default -> {}
-                    }
-                }
+                if (args.length > 2 && state.tab == dev.phenomena.gui.ui.UiState.Tab.SETTINGS)
+                    state.settings = dev.phenomena.gui.ui.UiState.SettingsSection.valueOf(args[2]);
                 dev.phenomena.PhenomenaClient.openDashboard(null);
             }
             case "pulsar-enable" -> config.pulsarEnabled = Boolean.parseBoolean(args[1]);
@@ -189,7 +182,6 @@ public final class ParityProbe implements ClientModInitializer {
                 dev.phenomena.gui.ui.UiState.SESSION.openFight(fight.id());
                 dev.phenomena.PhenomenaClient.openDashboard(null);
             }
-            case "pulsar-focus" -> dev.phenomena.gui.ui.UiState.SESSION.focus = Integer.parseInt(args[1]);
             case "pulsar-list" -> {
                 dev.phenomena.gui.ui.UiState.SESSION.closeDetail();
                 dev.phenomena.gui.ui.UiState.SESSION.tab = dev.phenomena.gui.ui.UiState.Tab.HISTORY;

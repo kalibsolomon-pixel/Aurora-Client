@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.phenomena.combat.events.*;
 import dev.phenomena.combat.events.CombatEvent.*;
 import dev.phenomena.combat.fights.*;
-import dev.phenomena.combat.metrics.*;
-import dev.phenomena.combat.quality.*;
 import dev.phenomena.combat.tracking.*;
 import dev.phenomena.config.Config;
 import java.util.*;
@@ -17,13 +15,13 @@ class CombatTest {
   CombatEngine engine;
   List<FightRecord> records;
   long seq;
-  final Attack attack = new Attack(1, 2.7, .5, .6, 0, true, true, true);
+  final Attack attack = new Attack(2.7, .5, .6, 0, true);
 
   @BeforeEach
   void setup() {
     c = new Config();
     records = new ArrayList<>();
-    engine = new CombatEngine(c, records::add, (a, g) -> {});
+    engine = new CombatEngine(c, records::add);
   }
 
   CombatEvent event(
@@ -61,7 +59,6 @@ class CombatTest {
     hit(120);
     assertEquals(1, engine.stats().hits);
     assertEquals(0, engine.stats().uncertain);
-    assertEquals(1, engine.stats().criticalConditions);
   }
 
   @Test
@@ -95,19 +92,6 @@ class CombatTest {
     engine.accept(
         event(20, Kind.HURT, "local", "other", Confidence.CONFIRMED, null, "local-melee-source"));
     assertEquals(0, engine.stats().hits);
-  }
-
-  @Test
-  void combosAndRetaliation() {
-    attack(1);
-    hit(50);
-    attack(700);
-    hit(750);
-    assertEquals(2, engine.stats().longestCombo);
-    engine.accept(event(800, Kind.DAMAGE_IN, "opponent", "local", Confidence.CONFIRMED, null, ""));
-    assertEquals(0, engine.stats().currentCombo);
-    assertEquals(2, engine.stats().longestCombo);
-    assertEquals(.699, engine.stats().averageInterval(), 1e-9);
   }
 
   @Test
@@ -151,14 +135,6 @@ class CombatTest {
   }
 
   @Test
-  void qualityTransparent() {
-    assertEquals(HitQuality.Grade.PERFECT, HitQuality.classify(attack, c));
-    assertEquals(
-        HitQuality.Grade.POOR,
-        HitQuality.classify(new Attack(.1, 3, 0, 0, 0, false, false, true), c));
-  }
-
-  @Test
   void snapshotNotChangedByNextFight() {
     attack(1);
     hit(20);
@@ -178,8 +154,7 @@ class CombatTest {
   @Test
   void zeroDenominatorsSafe() {
     assertEquals(0, engine.stats().accuracy());
-    assertEquals(0, engine.stats().averageInterval());
-    assertEquals(0, engine.stats().intervalDeviation());
+    assertEquals(0, engine.stats().averageReach());
   }
 
   @Test
@@ -209,17 +184,9 @@ class CombatTest {
     c.correlationMillis = 50;
     hit(200);
     assertEquals(1, engine.stats().hits);
-    c.comboSeconds = .5;
     attack(700);
-    hit(750);
-    assertEquals(2, engine.stats().longestCombo);
-  }
-
-  @Test
-  void momentumDecays() {
-    attack(1);
-    hit(10);
-    assertTrue(engine.stats().momentumAt(3_000_000_000L) < engine.stats().momentum);
+    hit(900);
+    assertEquals(2, engine.stats().hits, "the live 50 ms window does not apply to this fight");
   }
 
   @Test
@@ -233,14 +200,5 @@ class CombatTest {
     assertFalse(engine.engaged());
     assertEquals(10000, records.getFirst().events().size());
     assertEquals(FightRecord.Outcome.INTERRUPTED, records.getFirst().outcome());
-  }
-
-  @Test
-  void delayedConfirmationDoesNotBackdateMomentum() {
-    attack(1);
-    engine.accept(event(50, Kind.DAMAGE_IN, "opponent", "local", Confidence.CONFIRMED, null, ""));
-    hit(100);
-    assertEquals(100_000_000L, engine.stats().momentumAt);
-    assertEquals(-.25 * Math.exp(-.05 / 3) + .2, engine.stats().momentum, 1e-9);
   }
 }

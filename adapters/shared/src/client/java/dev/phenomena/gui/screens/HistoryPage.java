@@ -1,7 +1,7 @@
 package dev.phenomena.gui.screens;
 
 import static dev.phenomena.analytics.Format.*;
-import static dev.phenomena.gui.screens.OverviewPage.stat;
+import static dev.phenomena.gui.screens.AnalysisSupport.*;
 
 import dev.phenomena.PhenomenaClient;
 import dev.phenomena.analytics.*;
@@ -12,16 +12,18 @@ import dev.phenomena.gui.components.*;
 import dev.phenomena.gui.components.Blocks.*;
 import dev.phenomena.gui.theme.Theme;
 import dev.phenomena.platform.SafePaths;
+import dev.phenomena.recording.RecordingCommands;
 import java.util.*;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 
 /**
- * Local recording management. The list works on in-memory summaries; a fight's full timeline is
- * loaded from disk only when its details are opened.
+ * Manual recording controls and local recording management. The list works on in-memory
+ * summaries; a fight's full timeline is loaded from disk only when its details are opened.
  */
 final class HistoryPage implements PhenomenaScreen.Page {
+  private static final int ROW_H = 24;
   private final PhenomenaScreen s;
-  private boolean showEvidence;
 
   HistoryPage(PhenomenaScreen s) {
     this.s = s;
@@ -41,9 +43,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
 
   @Override
   public String context() {
-    if (s.state.detail) return null;
-    int n = PhenomenaClient.history.size();
-    return n + (n == 1 ? " recording" : " recordings");
+    return s.state.detail ? null : recordings(PhenomenaClient.history.size());
   }
 
   @Override
@@ -82,81 +82,80 @@ final class HistoryPage implements PhenomenaScreen.Page {
     if (s.state.detail && f != null) detail(c, f);
     else {
       s.state.closeDetail();
+      recording(c);
       list(c);
     }
   }
 
-  private void folders(Content c, KButton... extra) {
-    var buttons = new ArrayList<net.minecraft.client.gui.components.AbstractWidget>();
-    buttons.add(
+  /** Live recording status, manual Start/End recording, and the two managed folders. */
+  private void recording(Content c) {
+    c.block(12, (g, x, y, w, h, mx, my) -> {
+      var r = PhenomenaClient.recording;
+      String status = !com.aurora.client.config.AuroraConfig.get().pulsarEnabled
+          ? "Capture is off. Enable Pulsar in Features."
+          : r.manual() ? "Manual session / " + duration(r.duration(dev.phenomena.combat.tracking.ClientCapture.now()))
+          : PhenomenaClient.engine.engaged() ? "Automatic capture active" : "Ready for your next fight";
+      var font = Minecraft.getInstance().font;
+      g.text(font, KButton.fit(font, status, w), x, y, Theme.MUTED(), false);
+    });
+    boolean manual = PhenomenaClient.recording.manual();
+    c.row(
         new KButton(
-                "Recordings folder", () -> FightActions.openFolder(SafePaths.Managed.FIGHTS))
-            .tooltip("phenomena/fights in the Minecraft game directory")
+                "Start recording",
+                // The action available now carries the accent.
+                manual ? KButton.Style.NORMAL : KButton.Style.PRIMARY,
+                () -> {
+                  RecordingCommands.start();
+                  s.rebuild();
+                })
+            .enabled(com.aurora.client.config.AuroraConfig.get().pulsarEnabled
+                && Minecraft.getInstance().level != null && !manual)
+            .content(),
+        new KButton(
+                "End recording",
+                manual ? KButton.Style.PRIMARY : KButton.Style.NORMAL,
+                () -> {
+                  RecordingCommands.end();
+                  s.rebuild();
+                })
+            .enabled(manual)
             .content());
-    buttons.add(
+    c.row(
+        new KButton("Recordings folder", () -> FightActions.openFolder(SafePaths.Managed.FIGHTS))
+            .tooltip("phenomena/fights in the Minecraft game directory")
+            .content(),
         new KButton("Exports folder", () -> FightActions.openFolder(SafePaths.Managed.EXPORTS))
             .tooltip("phenomena/exports in the Minecraft game directory")
             .content());
-    buttons.addAll(Arrays.asList(extra));
-    c.row(buttons.toArray(net.minecraft.client.gui.components.AbstractWidget[]::new));
   }
 
   private void list(Content c) {
     if (PhenomenaClient.history.isEmpty()) {
-      c.space(24);
       c.heading("No recordings yet");
-      c.text("Finished fights and manual sessions appear here. Each recording has detailed analytics and an offline report.");
-      c.widget(new KButton("Open overview", () -> s.selectTab(dev.phenomena.gui.ui.UiState.Tab.OVERVIEW)).content(), 16);
+      c.text(
+          "Finished fights and manual sessions appear here, each with its reach, aim and jump"
+              + " resets and an offline report.");
       return;
     }
-    var fights =
-        HistoryQuery.apply(
-            PhenomenaClient.history, s.state.outcome, s.state.sort, s.state.withHitsOnly);
+    var fights = HistoryQuery.apply(PhenomenaClient.history, s.state.outcome, s.state.sort);
     if (s.state.selectedFight != null
         && fights.stream().noneMatch(x -> x.id().equals(s.state.selectedFight)))
       s.state.selectedFight = null;
-    var sel = selected();
-    boolean has = sel != null;
+    boolean has = selected() != null;
+    c.heading("Recordings", "select a row");
     c.row(
         new KButton("Details", () -> open(s.state.selectedFight)).enabled(has).content(),
-        new KButton(
-                "View report",
-                KButton.Style.NORMAL,
-                () -> FightActions.viewInBrowser(selected()))
+        new KButton("View report", () -> FightActions.viewInBrowser(selected()))
             .enabled(has)
             .content(),
-        new KButton("Export", () -> FightActions.export(selected()))
-            .enabled(has)
-            .tooltip(
-                PhenomenaClient.config.anonymizeExports
-                    ? "Anonymized copy in phenomena/exports"
-                    : "Copy in phenomena/exports (not anonymized)")
-            .content(),
+        exportButton(has),
         new KButton("Delete", KButton.Style.DANGER, () -> confirmDelete(selected()))
             .enabled(has)
             .content());
-    folders(
-        c,
-        new KButton(
-                "hits-only",
-                // A filled filter like the outcome and sort buttons; its label states the value.
-                KButton.Style.NORMAL,
-                () -> "Hits only: " + (s.state.withHitsOnly ? "On" : "Off"),
-                () -> {
-                  s.state.withHitsOnly = !s.state.withHitsOnly;
-                  s.rebuild();
-                })
-            .tooltip("Toggle: hide recordings without confirmed hits")
-            .content());
-    if (PhenomenaClient.history.isEmpty()) {
-      c.note("No local recordings yet. Finished fights are saved to phenomena/fights.");
-      return;
-    }
-    int rowH = 24;
     c.widget(
         new FightList(
             fights,
-            rowH,
+            ROW_H,
             () -> s.state.selectedFight,
             id -> {
               boolean changed = !id.equals(s.state.selectedFight);
@@ -164,13 +163,21 @@ final class HistoryPage implements PhenomenaScreen.Page {
               if (changed) s.rebuild(); // enables the selection toolbar
             },
             this::open,
-            null, // no per-row action column; the toolbar owns contextual actions
             s::reveal),
-        FightList.heightFor(fights.size(), rowH));
+        FightList.heightFor(fights.size(), ROW_H));
     c.text(
         fights.size()
-            + " shown. Click a row to select it; click again or press Enter for details. The"
-            + " toolbar above acts on the selected recording.");
+            + " shown. Click a row to select it; click again or press Enter for details.");
+  }
+
+  private KButton exportButton(boolean enabled) {
+    return new KButton("Export", () -> FightActions.export(selected()))
+        .enabled(enabled)
+        .tooltip(
+            PhenomenaClient.config.anonymizeExports
+                ? "Anonymized copy in phenomena/exports"
+                : "Copy in phenomena/exports (not anonymized)")
+        .content();
   }
 
   private void open(String id) {
@@ -186,7 +193,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
         "Delete the recording from "
             + dateTime(f.startEpochMillis())
             + " ("
-            + AnalysisSupport.hits(f.statistics().hits)
+            + hits(f.statistics().hits)
             + ")? Its file is removed from the recordings folder. Exported reports are not"
             + " affected.",
         "Delete",
@@ -204,151 +211,51 @@ final class HistoryPage implements PhenomenaScreen.Page {
     c.row(
         new KButton("View report", KButton.Style.PRIMARY, () -> FightActions.viewInBrowser(f))
             .content(),
-        new KButton("Export", () -> FightActions.export(f)).content(),
+        exportButton(true),
         new KButton("Delete", KButton.Style.DANGER, () -> confirmDelete(f)).content());
-    var r = f.resolution();
     c.heading(
-        AnalysisSupport.resultLabel(f) + " / " + duration(f.durationNanos()),
+        resultLabel(f) + " / " + duration(f.durationNanos()),
         f.manual() ? "Manual session" : opponent(f.opponentLabel(), f.opponent()));
-    c.text(AnalysisSupport.provenance(r));
-    c.widget(new KButton(showEvidence ? "Hide result evidence" : "Show result evidence", () -> {
-      showEvidence = !showEvidence;
-      s.rebuild();
-    }).content(), 14);
-    if (showEvidence) {
-    if (r.evidenceIndex() != null && r.evidenceIndex() < f.matchEvidence().entries().size()) {
-      var e = f.matchEvidence().entries().get(r.evidenceIndex());
-      c.text("Establishing announcement: " + e.rule() + ": " + e.text());
-    }
-    for (var n : r.notes()) c.text("Note: " + n);
-    if (PhenomenaClient.autoReports != null) c.text(PhenomenaClient.autoReports.availability(f.id()));
-    for (var evidence : f.matchEvidence().entries())
-      c.text(
-          evidence.kind()
-              + " / "
-              + evidence.origin()
-              + " / "
-              + (evidence.accepted() ? "accepted" : "not authoritative")
-              + ": "
-              + evidence.text());
-    c.text(f.reason() == null ? "" : "Ended: " + f.reason() + ".");
-    }
+    c.text(provenance(f.resolution()));
     c.stats(
         List.of(
             stat(
                 "accuracy",
                 percent(Aggregate.trendValue(f, TrendMetric.ACCURACY)),
                 st.hits + " / " + st.accuracyDenominator()),
-            stat("emptyMisses", Integer.toString(st.emptyMisses), st.uncertain + " uncertain"),
             stat(
                 "averageReach",
                 meters(Aggregate.trendValue(f, TrendMetric.REACH)),
                 "max " + meters(st.reachCount == 0 ? Double.NaN : st.maxReach)),
-            stat(
-                "criticalRate",
-                percent(Aggregate.trendValue(f, TrendMetric.CRITICAL)),
-                AnalysisSupport.hits(st.criticalConditions)),
-            stat(
-                "sprintRate",
-                percent(100 * Aggregate.ratio(st.sprintHits, st.hits)),
-                AnalysisSupport.hits(st.sprintHits)),
-            stat(
-                "averageInterval",
-                seconds(Aggregate.trendValue(f, TrendMetric.TIMING)),
-                "SD " + seconds(st.intervalCount == 0 ? Double.NaN : st.intervalDeviation())),
-            stat("longestCombo", Integer.toString(st.longestCombo), st.comboCount + " combos"),
-            stat(
-                "incoming",
-                Integer.toString(st.incoming),
-                st.unattributedIncoming + " unattributed"),
-            stat(
-                "shieldBlocks",
-                Integer.toString(st.shieldBlocks),
-                st.attacksIntoShield + " into shields"),
             stat("jumpCandidates", Integer.toString(st.jumpCandidates), "success not measured")));
 
     var full = DataCache.full(f.id());
     if (full == null) {
-      if (DataCache.loading(f.id())) c.note("Loading timeline from disk...");
-      else {
+      if (!DataCache.loading(f.id()))
         DataCache.requestTimeline(
             f.id(),
             () -> {
               if (s.state.detail && f.id().equals(s.state.selectedFight)) s.rebuild();
             });
-        c.note(
-            DataCache.loading(f.id())
-                ? "Loading timeline from disk..."
-                : "Timeline unavailable for this recording.");
-      }
+      c.note(
+          DataCache.loading(f.id())
+              ? "Loading timeline from disk..."
+              : "Timeline unavailable for this recording.");
       return;
     }
     var a = DataCache.analytics(full);
-    var br = a.breakdown;
-    if (!br.takeaways.isEmpty()) {
-      c.heading("Key takeaways", "derived from recorded events");
-      for (var tk : br.takeaways) c.takeaway(tk);
-    }
-    if (!full.manual()) {
-      c.heading("PvP breakdown", "openers, sprint resets, shields and health");
-      c.stats(
-          List.of(
-              stat(
-                  "firstHitRate",
-                  percent(br.exchangeSummary.firstHitRate()),
-                  br.exchangeSummary.openedByYou()
-                      + " / "
-                      + br.exchangeSummary.contested()
-                      + " openers"),
-              stat(
-                  "sprintResetRate",
-                  percent(br.sword.sprintResetRate()),
-                  br.sword.sprintResets()
-                      + " / "
-                      + br.sword.sprintResetOpportunities()
-                      + " follow-ups"),
-              stat(
-                  "disableConversionRate",
-                  percent(br.shields.disableConversionRate()),
-                  br.shields.disablesConverted()
-                      + " / "
-                      + br.shields.disablesInflicted()
-                      + " disables"),
-              stat(
-                  "totalHealing",
-                  br.health.trace().isEmpty() ? NONE : number(br.health.totalHealing(), 1) + " HP",
-                  br.health.burstHeals() == 1
-                      ? "1 burst heal"
-                      : br.health.burstHeals() + " burst heals")));
-    }
-    if (full.manual()) {
-      c.heading("Manual session");
-      c.text(
-          full.session().participants().size()
-              + " participants / "
-              + full.session().exchanges().size()
-              + " exchanges / "
-              + full.session().termination());
-      c.note(
-          "Open the browser report to filter by participant or exchange. Session-wide dominance is"
-              + " unavailable.");
-    }
-    if (!br.health.trace().isEmpty()) {
-      c.heading("Health & absorption", "lost " + number(br.health.totalDamageTaken(), 1) + " HP");
-      c.block(
-          FlowCharts.HealthTimeline.height(c.compact),
-          new FlowCharts.HealthTimeline(a.duration, br.health, a.incomingTimes));
-    }
-    var cfg = PhenomenaClient.config;
     c.heading("Reach per hit", "seconds into the recording");
-    double[] hx = a.hits.stream().mapToDouble(FightAnalytics.Hit::time).toArray();
-    double[] hy = a.hits.stream().mapToDouble(FightAnalytics.Hit::reach).toArray();
     var est = a.misses.stream().filter(m -> m.geometry() && m.estimatedReach() >= 0).toList();
     c.block(
         c.chartHeight(),
         new Chart(
             List.of(
-                new Series("Hit distance", hx, hy, Theme.SERIES_1, Mark.POINTS),
+                new Series(
+                    "Hit distance",
+                    a.hits.stream().mapToDouble(FightAnalytics.Hit::time).toArray(),
+                    a.hits.stream().mapToDouble(FightAnalytics.Hit::reach).toArray(),
+                    Theme.SERIES_1,
+                    Mark.POINTS),
                 new Series(
                     "Estimated, no hit",
                     est.stream().mapToDouble(FightAnalytics.Miss::time).toArray(),
@@ -360,56 +267,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
             "m",
             "s",
             null,
-            cfg.chartGrid,
+            grid(),
             true,
             "No reach samples"));
-    c.heading("Encounter dominance", a.dominance.availability.label);
-    c.block(FlowCharts.DominanceChart.height(c.compact), FlowPage.chart(a));
-    c.heading("Combo timeline", "x = combo length");
-    c.block(FlowCharts.ComboTimeline.height(), FlowPage.timeline(a, -1));
-    c.heading("Interpretation");
-    for (var line : Interpretation.of(a)) c.text(line);
-
-    c.heading("Event timeline", full.events().size() + " events / monotonic time");
-    long base =
-        full.matchEvidence().timelineStartNanos() != null
-            ? full.matchEvidence().timelineStartNanos()
-            : full.events().isEmpty() ? 0 : full.events().getFirst().nanoTime();
-    Set<Long> hits = new HashSet<>();
-    for (var h : a.hits) hits.add(h.attackSequence());
-    List<String[]> rows = new ArrayList<>();
-    for (var e : full.events()) {
-      if (e.kind() == dev.phenomena.combat.events.CombatEvent.Kind.MOTION) continue;
-      String what = e.kind().name();
-      String detail;
-      boolean empty = e.detail() != null && e.detail().startsWith("empty-swing");
-      if (e.attack() != null)
-        detail =
-            (hits.contains(e.sequence()) ? "hit, " : empty ? "empty swing, " : "no report, ")
-                + meters(e.attack().reach())
-                + ", cooldown "
-                + number(e.attack().cooldown(), 2)
-                + (e.attack().sprinting() ? ", sprint" : "");
-      else detail = e.detail() == null ? "" : e.detail();
-      rows.add(
-          new String[] {
-            number((e.nanoTime() - base) / 1e9, 2) + " s",
-            what,
-            title(e.confidence().name()),
-            detail
-          });
-    }
-    c.block(
-        Table.height(rows.size()),
-        new Table(
-            new String[] {"Time", "Event", "Confidence", "Detail"},
-            new float[] {1, 1.3f, 1.3f, 4},
-            new boolean[] {true, false, false, false},
-            rows));
-    c.text(a.motionSamples + " motion samples are kept in the recording and the browser report.");
-  }
-
-  private static String title(String s) {
-    return s.charAt(0) + s.substring(1).toLowerCase(Locale.ROOT);
   }
 }

@@ -11,7 +11,6 @@ import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
 import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -19,25 +18,21 @@ import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.*;
 
 /**
- * Reads Minecraft state on the client thread and turns it into immutable observations. All hooks
- * are read-only. Packet observations are low frequency (damage, sound, animation, death, title);
- * per-tick work is a few field reads during an engagement.
+ * Reads Minecraft state on the client thread and turns it into immutable reach, aim, accuracy,
+ * jump-reset and match observations. All hooks are read-only. Packet observations are low frequency
+ * (damage, sound, death, title); per-tick work is a few field reads during an engagement.
  */
 public final class ClientCapture {
   private static Entity trackedTarget;
   private static net.minecraft.client.multiplayer.ClientLevel lastLevel;
   private static long sequence, clientTick;
-  private static final AttackTiming TIMING = new AttackTiming();
   private static boolean jumpHeld, jumpConsumed;
-  private static boolean connected, wasGround, sprinting, localDeathReported;
-  private static double lastHealth = -1, lastAbsorption = -1;
-  private static Vec3 lastPosition;
+  private static boolean connected, localDeathReported;
   private static String deadTarget, removedTarget;
   private static Item cachedWeaponItem;
   private static int cachedWeaponSlot = -1, cachedWeaponAttrHash;
@@ -64,25 +59,13 @@ public final class ClientCapture {
     clientTick++;
     var mc = Minecraft.getInstance();
     if (mc.player == null) {
-      TIMING.reset();
       jumpHeld = false;
       jumpConsumed = false;
       return;
     }
-    String weapon = weaponKey(mc.player);
-    TIMING.held(weapon);
-    if (PhenomenaClient.engine != null) PhenomenaClient.engine.heldWeapon(weapon);
+    // One actual jump per press: a held key must not report every landing as a new jump.
     boolean down = mc.options.keyJump.isDown();
-    if (down && !jumpHeld) {
-      jumpConsumed = false;
-      emit(
-          Kind.JUMP_INPUT,
-          "local",
-          null,
-          Confidence.OBSERVED,
-          null,
-          "jump pressed; ground=" + mc.player.onGround());
-    }
+    if (down && !jumpHeld) jumpConsumed = false;
     if (!down) jumpConsumed = false;
     jumpHeld = down;
   }
@@ -324,17 +307,6 @@ public final class ClientCapture {
     var measured = PulsarReach.measure(origin, ray, box, range, picked);
     var contact = measured.contact();
     var normalized = contact.map(box::normalize).orElse(new Geometry.Vec(-1, -1, -1));
-    double cooldown = player.getAttackStrengthScale(.5f);
-    boolean crit =
-        CriticalConditions.eligible(
-            cooldown,
-            player.fallDistance,
-            player.onGround(),
-            player.onClimbable(),
-            player.isInWater(),
-            player.isMobilityRestricted(),
-            player.isPassenger(),
-            player.isSprinting());
     double reach = measured.distance();
     var region = MeleeAim.region(origin, box, range);
     boolean visibleContact = contact.isPresent();
@@ -353,14 +325,6 @@ public final class ClientCapture {
               || eye.distanceTo(block.getLocation()) + .001 >= reach;
     }
     String weapon = weaponKey(player);
-    double speed = player.getAttributeValue(Attributes.ATTACK_SPEED);
-    double duration = player.getCurrentItemAttackStrengthDelay();
-    if (!PhenomenaClient.engine.engaged()
-        || PhenomenaClient.engine.state() == CombatEngine.State.ENDING
-        || !Objects.equals(target.getUUID().toString(), PhenomenaClient.engine.opponent()))
-      TIMING.reset();
-    var timing =
-        TIMING.attack(weapon, clientTick, duration, PhenomenaClient.config.timingToleranceTicks);
     boolean blocking = target instanceof LivingEntity le && le.isBlocking();
     boolean facing = false;
     if (blocking) {
@@ -375,19 +339,13 @@ public final class ClientCapture {
         target.getUUID().toString(),
         Confidence.OBSERVED,
         new Attack(
-            cooldown,
             reach,
             normalized.x(),
             normalized.y(),
             normalized.z(),
-            player.isSprinting(),
-            crit,
             visibleContact,
             new Measurement(
                 weapon,
-                speed,
-                duration,
-                timing,
                 origin,
                 box,
                 region,
@@ -396,8 +354,7 @@ public final class ClientCapture {
         (empty ? "empty-swing; plausible recent opponent; " : "")
             + (picked != null ? "eye-to-attack-pick-contact" : "eye-to-client-target-box")
             + "; margin="
-            + target.getPickRadius()
-            + "; critical conditions observed",
+            + target.getPickRadius(),
         Context.target(blocking, facing));
   }
 
@@ -494,31 +451,6 @@ public final class ClientCapture {
         Context.shield(block ? "BLOCK" : "DISABLE", opp < local ? "opponent" : "local", nearest));
   }
 
-  /** Server critical-hit animation (action 4) on the opponent or the local player. */
-  public static void animate(ClientboundAnimatePacket packet) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
-    var mc = Minecraft.getInstance();
-    var engine = PhenomenaClient.engine;
-    if (mc.player == null
-        || mc.level == null
-        || engine == null
-        || !engine.engaged()
-        || packet.getAction() != ClientboundAnimatePacket.CRITICAL_HIT) return;
-    var entity = mc.level.getEntity(packet.getId());
-    if (entity == null) return;
-    boolean local = entity == mc.player;
-    String id = local ? "local" : entity.getUUID().toString();
-    if (!local && !id.equals(engine.opponent())) return;
-    emit(
-        Kind.CRIT,
-        null,
-        id,
-        Confidence.CONFIRMED,
-        null,
-        "server critical-hit animation",
-        Context.subject(local ? "local" : "opponent"));
-  }
-
   /** Death-screen packet the server sends to the dying local player. */
   public static void combatKill(ClientboundPlayerCombatKillPacket packet) {
     if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
@@ -557,7 +489,6 @@ public final class ClientCapture {
       removedTarget = null;
       trackedTarget = null;
       lastLevel = null;
-      lastPosition = null;
       PhenomenaClient.recording.tick(now(), clientTick);
       return;
     }
@@ -573,52 +504,20 @@ public final class ClientCapture {
       trackedTarget = null;
       deadTarget = null;
       removedTarget = null;
-      lastPosition = null;
     }
     PhenomenaClient.recording.context(
         host(mc), playerName(mc.player), currentWorld(), now(), clientTick);
     lastLevel = mc.level;
-    if (!connected) {
-      wasGround = mc.player.onGround();
-      sprinting = mc.player.isSprinting();
-      connected = true;
-    }
+    connected = true;
     if (PhenomenaClient.config.tracking || PhenomenaClient.recording.manual()) {
       var engine = PhenomenaClient.engine;
-      if (sprinting != mc.player.isSprinting()) {
-        sprinting = mc.player.isSprinting();
-        emit(Kind.SPRINT, "local", null, Confidence.OBSERVED, null, Boolean.toString(sprinting));
-      }
-      boolean ground = mc.player.onGround();
-      wasGround = ground;
       if (mc.player.isDeadOrDying()) {
         if (!localDeathReported)
           emit(Kind.DEATH, null, "local", Confidence.OBSERVED, null, "local death");
         localDeathReported = true;
       } else localDeathReported = false;
-      var position = mc.player.position();
       if (engine.engaged()) {
-        double health = mc.player.getHealth(), absorption = mc.player.getAbsorptionAmount();
-        if (health != lastHealth || absorption != lastAbsorption)
-          emit(
-              Kind.HEALTH,
-              "local",
-              null,
-              Confidence.OBSERVED,
-              null,
-              "client health",
-              Context.health(health, absorption));
-        lastHealth = health;
-        lastAbsorption = absorption;
-        if (lastPosition != null && lastPosition.distanceTo(position) > 8)
-          emit(
-              Kind.TELEPORT,
-              "local",
-              null,
-              Confidence.OBSERVED,
-              null,
-              "single-tick position change",
-              Context.distance(lastPosition.distanceTo(position)));
+        // Post-knockback movement for the experimental jump-reset effect.
         if (mc.player.tickCount % 2 == 0) {
           var motion = mc.player.getDeltaMovement();
           emit(
@@ -627,7 +526,14 @@ public final class ClientCapture {
               null,
               Confidence.OBSERVED,
               null,
-              "vx=" + motion.x + ";vy=" + motion.y + ";vz=" + motion.z + ";ground=" + ground);
+              "vx="
+                  + motion.x
+                  + ";vy="
+                  + motion.y
+                  + ";vz="
+                  + motion.z
+                  + ";ground="
+                  + mc.player.onGround());
         }
         String opponent = engine.opponent();
         boolean isOpponent =
@@ -657,11 +563,7 @@ public final class ClientCapture {
               null,
               "opponent entity removed from client world: " + trackedTarget.getRemovalReason());
         }
-      } else {
-        lastHealth = -1;
-        lastAbsorption = -1;
       }
-      lastPosition = position;
     }
     PhenomenaClient.recording.tick(now(), clientTick);
   }
@@ -671,9 +573,7 @@ public final class ClientCapture {
     connected = false;
     lastLevel = null;
     trackedTarget = null;
-    lastPosition = null;
     deadTarget = removedTarget = null;
-    lastHealth = lastAbsorption = -1;
     cachedWeaponItem = null;
     cachedWeaponSlot = -1;
     cachedWeaponKey = null;
@@ -681,8 +581,7 @@ public final class ClientCapture {
     cachedWorldKey = null;
     cachedPlayer = null;
     cachedPlayerName = null;
-    jumpHeld = jumpConsumed = localDeathReported = wasGround = sprinting = false;
-    TIMING.reset();
+    jumpHeld = jumpConsumed = localDeathReported = false;
     LABELS.clear();
   }
 
@@ -692,7 +591,5 @@ public final class ClientCapture {
     connected = false;
     lastLevel = null;
     trackedTarget = null;
-    lastPosition = null;
-    TIMING.reset();
   }
 }

@@ -8,7 +8,6 @@ import com.aurora.client.util.AuroraKey;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.combat.tracking.*;
 import dev.phenomena.config.Config;
-import dev.phenomena.feedback.FeedbackController;
 import dev.phenomena.gui.screens.PhenomenaScreen;
 import dev.phenomena.recording.*;
 import dev.phenomena.recording.storage.*;
@@ -203,10 +202,7 @@ public final class PhenomenaClient {
   private static void installEngine() {
     engine =
         new CombatEngine(
-            config,
-            fight -> recording.automaticFinished(fight),
-            FeedbackController::hit,
-            ClientCapture::label);
+            config, fight -> recording.automaticFinished(fight), ClientCapture::label);
     recording =
         new RecordingController(
             config,
@@ -279,7 +275,10 @@ public final class PhenomenaClient {
         .execute(
             () -> {
               status = message;
-              FeedbackController.chat(Component.literal("[Pulsar] " + message));
+              // Local chat delivery also carries disabled-feature guidance, without enabling capture.
+              var mc = Minecraft.getInstance();
+              if (mc.player != null)
+                NativeUi.chat(mc).addClientSystemMessage(Component.literal("[Pulsar] " + message));
             });
   }
 
@@ -294,14 +293,6 @@ public final class PhenomenaClient {
     historyChanged();
     diagnostics.outcome(fight);
     if (fight.manual() || config.recording) autoReports.finalized(fight, reportOptions());
-    if (config.chatSummary && !fight.manual())
-      notice(
-          fight.resolution().classification().label
-              + " / "
-              + fight.statistics().hits
-              + (fight.statistics().hits == 1 ? " hit / " : " hits / ")
-              + fight.statistics().attempts
-              + (fight.statistics().attempts == 1 ? " attack" : " attacks"));
   }
 
   public static ReportExporter.Options reportOptions() {

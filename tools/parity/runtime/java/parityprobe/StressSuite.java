@@ -891,7 +891,7 @@ public final class StressSuite {
             }
         });
 
-        // 7. Pulsar (PhenomenaScreen) — all 6 tabs!
+        // 7. Pulsar (PhenomenaScreen) — all 5 tabs!
         enqueue(mc -> {
             AuroraConfig.get().pulsarEnabled = true;
             dev.phenomena.PhenomenaClient.openDashboard(null);
@@ -909,7 +909,7 @@ public final class StressSuite {
                     fail(tag + ": PhenomenaScreen failed on tab " + tab);
                 } else {
                     checkSemanticGeometry(s, tag + ":PhenomenaScreen:" + tab);
-                    if (tab == dev.phenomena.gui.ui.UiState.Tab.OVERVIEW) {
+                    if (tab == dev.phenomena.gui.ui.UiState.Tab.REACH) {
                         grab(mc, "stress-" + tag + "-pulsar");
                     }
                 }

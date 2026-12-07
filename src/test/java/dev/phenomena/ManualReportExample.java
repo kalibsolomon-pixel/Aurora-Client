@@ -20,7 +20,6 @@ public final class ManualReportExample {
         new CombatEngine(
             config,
             f -> ref[0].automaticFinished(f),
-            (e, g) -> {},
             id -> "B".equals(id) ? "PlayerB" : "PlayerC");
     var c =
         new RecordingController(
@@ -70,7 +69,7 @@ public final class ManualReportExample {
               "local",
               "C",
               dev.phenomena.combat.events.Confidence.OBSERVED,
-              Sim.attack(2.9, "minecraft:diamond_axe", null),
+              Sim.attack(2.9, "minecraft:diamond_axe"),
               "synthetic",
               Sim.clientTick(t)));
       c.accept(

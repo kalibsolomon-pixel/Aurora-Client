@@ -2,87 +2,21 @@ package dev.phenomena;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.phenomena.analytics.CombatBreakdown;
 import dev.phenomena.analytics.FightAnalytics;
 import dev.phenomena.combat.events.CombatEvent;
 import dev.phenomena.combat.events.CombatEvent.*;
 import dev.phenomena.combat.events.Confidence;
 import dev.phenomena.combat.fights.FightRecord;
-import dev.phenomena.combat.fights.MatchEvidence;
-import dev.phenomena.combat.metrics.Combos;
 import dev.phenomena.combat.metrics.Statistics;
-import dev.phenomena.combat.quality.HitQuality;
-import dev.phenomena.combat.tracking.CombatEngine;
-import dev.phenomena.combat.tracking.CombatExchange;
 import dev.phenomena.config.Config;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * Verifies the Pulsar accuracy pass: inclusive exchange/round boundary handling in {@link Combos},
- * same-tick trade suppression in live {@link CombatEngine}, unclaimed {@code [tick - 1, tick + 1]}
- * knockback pairing in {@link FightAnalytics}, and {@link CombatBreakdown.ComboProfile} / {@link
- * CombatBreakdown.KnockbackControl} ratings.
+ * Verifies the Pulsar accuracy pass: unclaimed {@code [tick - 1, tick + 1]} knockback pairing and
+ * jump-reset classification of incoming hits in {@link FightAnalytics}.
  */
 class PulsarAccuracyPassTest {
-
-  private static CombatEvent hitEv(long seq, long nanos, long tick) {
-    return new CombatEvent(
-        seq,
-        nanos,
-        Kind.HURT,
-        "local",
-        "opp",
-        Confidence.CONFIRMED,
-        null,
-        "local-melee-source",
-        tick);
-  }
-
-  private static FightRecord.Evaluation hitEval(long seq, int liveCombo) {
-    return new FightRecord.Evaluation(
-        seq, seq, HitQuality.Grade.PERFECT, Confidence.CONFIRMED, liveCombo, 0.2, "HIT");
-  }
-
-  @Test
-  void exchangeAndRoundEndTimestampsDoNotSplitFinalHitFromCombo() {
-    long sec = 1_000_000_000L;
-    List<CombatEvent> events =
-        List.of(
-            hitEv(1, 1 * sec, 20),
-            hitEv(2, (long) (1.5 * sec), 30),
-            hitEv(3, 2 * sec, 40));
-    List<FightRecord.Evaluation> evals =
-        List.of(hitEval(1, 1), hitEval(2, 2), hitEval(3, 3));
-
-    // Exchange closes right on hit 3's exact timestamp (2.0s), and round closes at 2.0s.
-    var intervals = List.of(new CombatExchange.Interval(1 * sec, 2 * sec, "RECORDING_END"));
-    var rounds = List.of(new MatchEvidence.Round(1, 0L, 2 * sec, FightRecord.Outcome.WIN, "KILLED", Confidence.OBSERVED));
-
-    var res = Combos.analyze(events, evals, "opp", 3.0, rounds, intervals);
-    assertEquals(1, res.exchanges().size(), "final hit at endNanos stays in the same exchange");
-    assertEquals(3, res.longest(Combos.Side.LOCAL), "3-hit combo must not split at endNanos");
-    assertEquals(1, res.combos(Combos.Side.LOCAL).size());
-
-    // A second exchange starting strictly after endNanos still splits cleanly.
-    List<CombatEvent> twoExEvents =
-        List.of(
-            hitEv(1, 1 * sec, 20),
-            hitEv(2, (long) (1.5 * sec), 30),
-            hitEv(3, 2 * sec, 40),
-            hitEv(4, (long) (2.5 * sec), 50));
-    List<FightRecord.Evaluation> twoExEvals =
-        List.of(hitEval(1, 1), hitEval(2, 2), hitEval(3, 3), hitEval(4, 1));
-    var twoIntervals =
-        List.of(
-            new CombatExchange.Interval(1 * sec, 2 * sec, "INACTIVITY"),
-            new CombatExchange.Interval((long) (2.5 * sec), 3 * sec, "RECORDING_END"));
-    var splitRes = Combos.analyze(twoExEvents, twoExEvals, "opp", 3.0, List.of(), twoIntervals);
-    assertEquals(2, splitRes.exchanges().size());
-    assertEquals(3, splitRes.exchanges().get(0).localHits());
-    assertEquals(1, splitRes.exchanges().get(1).localHits());
-  }
-
   @Test
   void knockbackPairsAcrossTickMinusOneToPlusOneWithoutDoubleClaiming() {
     long sec = 1_000_000_000L;
@@ -190,56 +124,7 @@ class PulsarAccuracyPassTest {
   }
 
   @Test
-  void sameTickTradeDoesNotInflateLiveCombo() {
-    var out = new ArrayList<FightRecord>();
-    var engine = new CombatEngine(new Config(), out::add, (e, g) -> {});
-    var atk = Sim.attack(2.8, "sword", null);
-
-    // Incoming attributed damage on tick 50, followed by local hit confirmation on the same tick 50.
-    engine.accept(
-        new CombatEvent(
-            1,
-            2_500_000_000L,
-            Kind.ATTACK,
-            "local",
-            "opp",
-            Confidence.OBSERVED,
-            atk,
-            "",
-            49L));
-    engine.accept(
-        new CombatEvent(
-            2,
-            2_550_000_000L,
-            Kind.DAMAGE_IN,
-            "opp",
-            "local",
-            Confidence.CONFIRMED,
-            null,
-            "in",
-            50L,
-            Context.incoming(Attribution.OPPONENT_DIRECT, "player", true, true, false, true)));
-    engine.accept(
-        new CombatEvent(
-            3,
-            2_555_000_000L,
-            Kind.HURT,
-            "local",
-            "opp",
-            Confidence.CONFIRMED,
-            null,
-            "local-melee-source",
-            50L));
-
-    assertEquals(0, engine.stats().currentCombo, "same-tick trade must leave live combo at 0");
-    engine.finish(3_000_000_000L, FightRecord.Outcome.UNKNOWN, "done");
-    var a = FightAnalytics.of(out.getFirst());
-    assertEquals(1, a.breakdown.comboProfile.sameTickTrades());
-    assertEquals(0, a.breakdown.comboProfile.localCombos());
-  }
-
-  @Test
-  void knockbackControlRatingAndEarlyLateBiasAndSpeedReduction() {
+  void jumpResetClassesAndEarlyOffset() {
     var s = new Sim("unconfigured.test");
     s.hit(.2);
     // 2 ideal same-tick resets with reduced post-hit speed (0.18), 1 early (-2t) with reduced speed (0.20),
@@ -250,18 +135,17 @@ class PulsarAccuracyPassTest {
     s.incoming(4.0).velocity(4.01, .45, 0).motion(4.15, .40, 0);
     s.incoming(5.0).velocity(5.01, .45, 0).motion(5.15, .40, 0);
 
-    var a = FightAnalytics.of(s.finish(6.5));
-    var kb = a.breakdown.knockbackControl;
-    assertEquals(5, kb.eligibleHits());
-    assertEquals(2, kb.idealResets());
-    assertEquals(1, kb.attemptResets());
-    assertEquals(1, kb.earlyAttempts());
-    assertEquals(0, kb.lateAttempts());
-    assertEquals(2, kb.noJump());
-    assertEquals(60.0, kb.timingRatePct(), 1e-6);
-    assertTrue(Double.isFinite(kb.speedReductionPct()) && kb.speedReductionPct() > 50.0,
-        "candidate speed (~0.187) vs no-jump speed (0.40) should yield >50% speed reduction");
-    assertTrue(Double.isFinite(kb.rating()) && kb.rating() >= 65.0 && kb.rating() <= 100.0,
-        "strong timing + >50% speed reduction should rate >= 65/100");
+    var f = s.finish(6.5);
+    var a = FightAnalytics.of(f);
+    var hits = a.incoming.stream().filter(FightAnalytics.Incoming::attributed).toList();
+    assertEquals(5, hits.size());
+    assertEquals(2, hits.stream().filter(i -> i.jumpClass().equals("IDEAL_CANDIDATE")).count());
+    assertEquals(1, hits.stream().filter(i -> i.jumpClass().equals("ATTEMPT_CANDIDATE")).count());
+    assertEquals(2, hits.stream().filter(i -> i.jumpClass().equals("NO_JUMP")).count());
+    assertEquals(-2L, hits.get(2).jumpOffsetTicks(), "the early jump is two ticks before");
+    assertEquals(3, f.statistics().jumpCandidates);
+    assertEquals(.45, hits.get(0).knockback(), 1e-9);
+    assertEquals(.18, hits.get(0).speedAfter(), 1e-9);
+    assertNull(a.jumpEffect, "two no-jump hits are too few for the experimental comparison");
   }
 }

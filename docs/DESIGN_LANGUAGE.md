@@ -957,8 +957,7 @@ Non-unified screens keep the raised-glass / flat-fill contract.
   idiom — then there is nothing to reject, and no message is needed.
 - **Input/accessibility:** preserve selection, cursor position, standard editing keys,
   narration, label/purpose, and value. Numeric commit/revert behavior must be explicit.
-- **Editing history:** Aurora-owned `EditBox` fields, including Pulsar's `KTextField`
-  subclass, support Ctrl+Z undo and Ctrl+Shift+Z / Ctrl+Y redo (the platform's editing
+- **Editing history:** Aurora-owned `EditBox` fields support Ctrl+Z undo and Ctrl+Shift+Z / Ctrl+Y redo (the platform's editing
   modifier on macOS). This follows the themed-field takeover and `customTitleScreen` gate.
   Each field retains at most 100 edits. Consecutive typed word characters coalesce until
   whitespace/punctuation, a caret/selection/focus change, deletion, clipboard action, or

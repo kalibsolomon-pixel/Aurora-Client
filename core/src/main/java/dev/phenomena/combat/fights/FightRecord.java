@@ -2,7 +2,6 @@ package dev.phenomena.combat.fights;
 
 import dev.phenomena.combat.events.*;
 import dev.phenomena.combat.metrics.Statistics;
-import dev.phenomena.combat.quality.HitQuality.Grade;
 import dev.phenomena.config.Config;
 import java.util.List;
 
@@ -141,54 +140,26 @@ public record FightRecord(
     UNKNOWN
   }
 
+  /**
+   * Frozen measurement policy of one recording. Recordings before 0.1.6 stored only correlation and
+   * since-retired combo/timing thresholds; their reach target and jump window take the defaults.
+   */
   public record Policy(
       double correlationMillis,
-      double comboSeconds,
-      double jumpWindowMillis,
-      double perfectCooldown,
-      double greatCooldown,
       double perfectReachTarget,
       double perfectReachTolerance,
-      double timingToleranceTicks,
       int jumpWindowTicks) {
-    public Policy(
-        double correlationMillis,
-        double comboSeconds,
-        double jumpWindowMillis,
-        double perfectCooldown,
-        double greatCooldown) {
-      this(
-          correlationMillis,
-          comboSeconds,
-          jumpWindowMillis,
-          perfectCooldown,
-          greatCooldown,
-          3,
-          .06,
-          1,
-          4);
-    }
-
     public Policy {
       if (perfectReachTarget <= 0) {
         perfectReachTarget = 3;
         perfectReachTolerance = .06;
-        timingToleranceTicks = 1;
         jumpWindowTicks = 4;
       }
     }
 
     public static Policy of(Config c) {
       return new Policy(
-          c.correlationMillis,
-          c.comboSeconds,
-          c.jumpWindowMillis,
-          c.perfectCooldown,
-          c.greatCooldown,
-          c.perfectReachTarget,
-          c.perfectReachTolerance,
-          c.timingToleranceTicks,
-          c.jumpWindowTicks);
+          c.correlationMillis, c.perfectReachTarget, c.perfectReachTolerance, c.jumpWindowTicks);
     }
   }
 
@@ -198,26 +169,10 @@ public record FightRecord(
    * confirmed, and SHIELD_DISABLE when the block also disabled the shield.
    */
   public record Evaluation(
-      long attackSequence,
-      long evidenceSequence,
-      Grade readiness,
-      Confidence confidence,
-      int combo,
-      double momentum,
-      String result) {
+      long attackSequence, long evidenceSequence, Confidence confidence, String result) {
     public static final String HIT = "HIT",
         SHIELD_BLOCK = "SHIELD_BLOCK",
         SHIELD_DISABLE = "SHIELD_DISABLE";
-
-    public Evaluation(
-        long attackSequence,
-        long evidenceSequence,
-        Grade readiness,
-        Confidence confidence,
-        int combo,
-        double momentum) {
-      this(attackSequence, evidenceSequence, readiness, confidence, combo, momentum, null);
-    }
 
     public boolean hit() {
       return result == null || HIT.equals(result);

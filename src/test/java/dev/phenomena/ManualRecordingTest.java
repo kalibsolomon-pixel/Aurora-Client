@@ -26,7 +26,6 @@ class ManualRecordingTest {
       new CombatEngine(
           config,
           f -> controller.automaticFinished(f),
-          (e, g) -> {},
           id -> "B".equals(id) ? "PlayerB" : "C".equals(id) ? "PlayerC" : null);
   long seq;
 
@@ -70,7 +69,7 @@ class ManualRecordingTest {
 
   void hit(double t, String who) {
     emit(
-        t, Kind.ATTACK, "local", who, Sim.attack(3, "minecraft:diamond_sword", null), "test", null);
+        t, Kind.ATTACK, "local", who, Sim.attack(3, "minecraft:diamond_sword"), "test", null);
     emit(t + .01, Kind.HURT, "local", who, null, "local-melee-source", null);
   }
 
@@ -117,23 +116,19 @@ class ManualRecordingTest {
   }
 
   @Test
-  void manualSessionsNeverClaimUnattributedDamage() {
-    // A manual session tracks no opponent; the overview must say that, not invent damage evidence.
+  void emptyManualSessionHasNoResultAndNoSamples() {
     start();
     var emptyFight = end(3);
     assertEquals(Resolution.Source.MANUAL, emptyFight.resolution().source(), "the player ended it");
     assertEquals("No result", dev.phenomena.analytics.Format.result(emptyFight), "not a missing value");
-    var empty = dev.phenomena.analytics.Interpretation.of(dev.phenomena.analytics.FightAnalytics.of(emptyFight));
-    assertTrue(empty.contains("No combat was recorded in this manual session."), empty.toString());
-    assertTrue(empty.stream().noneMatch(line -> line.contains("could not be attributed")), empty.toString());
-    assertTrue(empty.stream().noneMatch(line -> line.contains("dominance")), "nothing to add: " + empty);
+    var empty = dev.phenomena.analytics.FightAnalytics.of(emptyFight);
+    assertTrue(empty.hits.isEmpty() && empty.misses.isEmpty() && empty.incoming.isEmpty());
+    assertTrue(Double.isNaN(empty.accuracy()));
     start();
     hit(1, "B");
-    var fought = dev.phenomena.analytics.Interpretation.of(dev.phenomena.analytics.FightAnalytics.of(end(4)));
-    assertTrue(
-        fought.contains("Manual sessions have no tracked opponent, so opponent combos are unavailable."),
-        fought.toString());
-    assertTrue(fought.stream().noneMatch(line -> line.contains("could not be attributed")), fought.toString());
+    var fought = dev.phenomena.analytics.FightAnalytics.of(end(4));
+    assertEquals(1, fought.hits.size());
+    assertEquals(100, fought.accuracy());
   }
 
   @Test
@@ -173,11 +168,9 @@ class ManualRecordingTest {
     assertEquals(2, f.session().participants().size());
     assertEquals(2, f.session().exchanges().size());
     assertEquals(4, f.statistics().hits);
-    assertEquals(2, f.statistics().longestCombo);
     assertEquals(8, f.events().size());
     assertEquals(4, f.evaluations().size());
-    assertTrue(dev.phenomena.analytics.FightAnalytics.of(f).combos.marks().isEmpty());
-    assertEquals(0, dev.phenomena.analytics.FightAnalytics.of(f).dominance.activeSeconds);
+    assertEquals(4, dev.phenomena.analytics.FightAnalytics.of(f).hits.size());
   }
 
   @Test
