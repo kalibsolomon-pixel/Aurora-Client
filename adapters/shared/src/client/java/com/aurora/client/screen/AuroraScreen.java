@@ -1646,7 +1646,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                         for (SemanticActionControl control : hostedSettingControls.getOrDefault(s, List.of()))
                             semanticHost.setAvailable(control, false);
                         s.onInteractionAvailabilityChanged(false);
-                        if (s == FeatureSetting.getFocused()) focusedSettingVisible = false;
+                        if (FeatureSetting.getFocused() != null && FeatureSetting.getFocused().row() == s) focusedSettingVisible = false;
                         continue;
                     }
                     y = box.y(layoutScroll());
@@ -1679,7 +1679,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     // Editor key row on the Controls page) cancel on false.
                     s.onInteractionAvailabilityChanged(
                             controls.isEmpty() ? visible : anyControlAvailable);
-                    if (s == FeatureSetting.getFocused()) {
+                    if (FeatureSetting.getFocused() != null && FeatureSetting.getFocused().row() == s) {
                         focusedSettingVisible = visible;
                     }
                 }
@@ -1691,12 +1691,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // two text_fonts dropdowns expanded invisibly — clicks "did nothing"
         // and blind clicks could silently rewrite the config).
         for (FeatureMetadata m : pageEntries()) {
-            for (FeatureSetting s : m.settings) {
-                if (s instanceof com.aurora.client.screen.setting.EnumSetting<?> row
-                        && s.isVisible() && row.popupVisible()) {
-                    row.renderFloatingOverlay(g, mouseX, mouseY);
+            for (FeatureSetting setting : m.settings) {
+                if (!setting.isVisible()) continue;
+                for (FeatureSetting s : setting.rowParts()) {
+                    if (s instanceof com.aurora.client.screen.setting.EnumSetting<?> row
+                            && s.isVisible() && row.popupVisible()) {
+                        row.renderFloatingOverlay(g, mouseX, mouseY);
+                    }
+                    if (s instanceof com.aurora.client.screen.setting.ColorSetting row && s.isVisible()) row.renderFloatingEditor(g);
                 }
-                if (s instanceof com.aurora.client.screen.setting.ColorSetting row && s.isVisible()) row.renderFloatingEditor(g);
             }
         }
         g.disableScissor();
@@ -1876,8 +1879,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                                        Module m, FeatureMetadata fm) {
         var entry = builder.entry(m).field(m.name, 3, null).field(m.description, 1, null);
         if (fm == null) return;
-        for (FeatureSetting setting : fm.settings) {
-            String label = setting.label;
+        for (FeatureSetting setting : fm.settings) for (FeatureSetting part : setting.rowParts()) {
+            String label = part.label;
             if (label != null && !label.isBlank()) entry.field(label, 2, label);
         }
     }
@@ -1899,10 +1902,11 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return -1;
     }
 
-    /** The first setting in {@code fm} labelled {@code label}, or null. */
+    /** The row in {@code fm} showing the first setting labelled {@code label} (a paired half's pair), or null. */
     private static FeatureSetting settingNamed(FeatureMetadata fm, String label) {
         if (fm == null || label == null) return null;
-        for (FeatureSetting setting : fm.settings) if (label.equals(setting.label)) return setting;
+        for (FeatureSetting setting : fm.settings)
+            for (FeatureSetting part : setting.rowParts()) if (label.equals(part.label)) return setting;
         return null;
     }
 
@@ -2061,10 +2065,11 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     || owner instanceof com.aurora.client.screen.setting.ColorSetting) {
                 if (selectedCategory == 1 && contentViewport().contains(mouseX, mouseY)
                         && button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
-                    var box = settingsLayout.bounds(owner);
-                    if (box != null && owner.mouseClicked(mouseX, mouseY, button, settingX(box.x()),
+                    FeatureSetting row = owner.row();
+                    var box = settingsLayout.bounds(row);
+                    if (box != null && row.mouseClicked(mouseX, mouseY, button, settingX(box.x()),
                             (int) box.y(layoutScroll()), settingW(box.width()))) {
-                        if (owner instanceof com.aurora.client.screen.setting.ColorSetting) activeDragSetting = owner;
+                        if (owner instanceof com.aurora.client.screen.setting.ColorSetting) activeDragSetting = row;
                         return true;
                     }
                 }
@@ -2216,7 +2221,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 }
                 if (handled) {
                     activeDragSetting = setting;
-                    if (FeatureSetting.getFocused() == setting) focusedSettingVisible = true;
+                    if (FeatureSetting.getFocused() != null && FeatureSetting.getFocused().row() == setting) focusedSettingVisible = true;
                     semanticHost.focusAt(mouseX, mouseY);
                     return true;
                 }

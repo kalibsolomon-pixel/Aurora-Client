@@ -39,9 +39,31 @@ public abstract class FeatureSetting {
     }
     /** The collapsible caption this row belongs to (null when ungrouped). */
     private SectionHeaderSetting section;
-    final void section(SectionHeaderSetting header) { this.section = header; }
+    final void section(SectionHeaderSetting header) {
+        this.section = header;
+        for (FeatureSetting part : rowParts()) if (part != this) part.section(header);
+    }
     /** Visible when its own condition holds and its section (if any) is expanded. */
     public final boolean isVisible() { return visibility.getAsBoolean() && (section == null || section.expanded()); }
+
+    /** The {@link PairSetting} this setting is a half of; null for a row of its own. */
+    private FeatureSetting pairRow;
+    /** A paired half wraps its label beside room for the reset action ({@code SettingRowLayout.withResetRoom}). */
+    private boolean resetRoom;
+    private final List<FeatureSetting> selfParts = List.of(this);
+    final void pairIn(FeatureSetting row) {
+        if (pairRow != null) throw new IllegalStateException(label + " is already paired");
+        pairRow = row;
+        resetRoom = true;
+        compactRow = null;
+    }
+    /** The host row that lays this setting out: its pair when it is a half, else itself. */
+    public final FeatureSetting row() { return pairRow == null ? this : pairRow; }
+    /**
+     * The settings this row presents: itself, or a pair's two halves. Search, reveal and floating
+     * editors walk these so a half keeps its own label, reset, popup and narration.
+     */
+    public List<FeatureSetting> rowParts() { return selfParts; }
 
     /** Detail hosts measure simple rows before height, paint and input walks; custom editors retain their own geometry. */
     protected com.aurora.client.ui.util.SettingRowLayout compactRow;
@@ -65,6 +87,12 @@ public abstract class FeatureSetting {
     /** Hosts set the page's track length before measuring; a change re-measures the row. */
     public final void pageTrack(int width) {
         if (width != pageTrackW) { pageTrackW = width; compactRow = null; }
+    }
+    /** The track length the page gave this row; 0 when it was given none. */
+    protected final int pageTrackLength() { return pageTrackW; }
+    /** Whether the measured label left its reset action a line of its own ({@code SettingRowLayout.withResetRoom}). */
+    final boolean labelCrowded() {
+        return compactRow != null && !compactRow.lines().isEmpty() && compactRow.lines().getLast().isEmpty();
     }
 
     public static long compactMeasurementKey() {
@@ -93,6 +121,7 @@ public abstract class FeatureSetting {
                 : com.aurora.client.ui.util.SettingRowLayout.TRACK_W;
         compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, label, width, font.lineHeight, font::width, trackW);
         if (subH > 0) compactRow = compactRow.withSubtitle(subH, font.lineHeight);
+        if (resetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(label, font.lineHeight, font::width);
         compactWidth = width;
         compactFontKey = key;
         compactSubtitleH = subH;
@@ -127,7 +156,7 @@ public abstract class FeatureSetting {
                 com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND_MUTED),
                 com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND_SECONDARY), .5f);
         var box = compactRow.label();
-        if (isModified()) {
+        if (isModified() && !resetRoom) {
             renderResetLabel(ctx, label, x + box.x(), y + box.y(), box.width(),
                     box.height() - valueLineHeight(font), color, mouseX, mouseY, isDisabled());
             drawValueLine(ctx, x + box.x(), AuroraFontRenderer.blockY(font, y + box.y(), box.height(), 2) + AuroraFontRenderer.linePitch(font), isDisabled());
@@ -144,6 +173,17 @@ public abstract class FeatureSetting {
         }
         if (labelHovered) TooltipPresenter.offer(tooltipKey(), currentDescription(), textX, textTop - 1,
                 box.width(), textY - textTop + 2);
+        if (resetRoom && isModified() && !compactRow.lines().isEmpty()) {
+            // The action follows the label's last line, in the room withResetRoom left it.
+            ensureResetAction();
+            int size = com.aurora.client.ui.util.SettingRowLayout.RESET_W;
+            int lastY = textY - AuroraFontRenderer.linePitch(font);
+            String last = compactRow.lines().getLast();
+            int ax = last.isEmpty() ? textX : textX + font.width(last) + com.aurora.client.ui.util.SettingRowLayout.RESET_GAP;
+            int ay = lastY - AuroraFontRenderer.textY(font, 0, size);
+            resetAction.paint(ctx, font, ax, ay, size, size, mouseX, mouseY);
+            trackLabelHover(resetTooltip, resetTooltipSupplier, ax, ay, size, size, mouseX, mouseY, isDisabled());
+        }
         drawValueLine(ctx, x + box.x(), textY, isDisabled());
     }
 
@@ -177,7 +217,7 @@ public abstract class FeatureSetting {
     public final boolean isModified() { return hasResetDefault() && differsFromDefault.getAsBoolean(); }
 
     /** Hidden resets leave traversal and narration together, without rebuilding the host's children. */
-    public final boolean controlVisible(com.aurora.client.ui.interaction.SemanticActionControl control) {
+    public boolean controlVisible(com.aurora.client.ui.interaction.SemanticActionControl control) {
         return resetAction == null || control != resetAction.interactionControl() || isModified();
     }
 
@@ -223,7 +263,7 @@ public abstract class FeatureSetting {
     }
 
     /** A reset's selection key precedes stale slider/editor focus; active key capture still owns input. */
-    public final boolean resetKeyPressed(Object focused, net.minecraft.client.input.KeyEvent event) {
+    public boolean resetKeyPressed(Object focused, net.minecraft.client.input.KeyEvent event) {
         return !hasActiveCapture() && event.isSelection() && resetAction != null
                 && focused == resetAction.interactionControl() && resetAction.interactionControl().keyPressed(event);
     }

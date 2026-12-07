@@ -161,17 +161,19 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 setting.pinHeader(pin);
                 if (pin) pinned = setting;
                 measured = setting.height() - (pin ? setting.fixedHeaderHeight() : 0);
-                if (setting instanceof com.aurora.client.screen.setting.EnumSetting<?> row)
-                    popup = Math.max(popup, row.popupHeight() + 30);
-                if (setting instanceof com.aurora.client.screen.setting.ColorSetting)
-                    popup = Math.max(popup, com.aurora.client.screen.setting.ColorSetting.editorHeight());
+                for (FeatureSetting part : setting.rowParts()) {
+                    if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row)
+                        popup = Math.max(popup, row.popupHeight() + 30);
+                    if (part instanceof com.aurora.client.screen.setting.ColorSetting)
+                        popup = Math.max(popup, com.aurora.client.screen.setting.ColorSetting.editorHeight());
+                }
             } else if (rowHeights[index] >= 0) {
                 for (SemanticActionControl control : setting.controlsWithReset()) {
                     control.setAvailable(false);
                     if (this.getFocused() == control) this.setFocused(null);
                 }
                 setting.onInteractionAvailabilityChanged(false);
-                if (FeatureSetting.getFocused() == setting) FeatureSetting.clearFocus();
+                if (FeatureSetting.getFocused() != null && FeatureSetting.getFocused().row() == setting) FeatureSetting.clearFocus();
                 if (activeDragSetting == setting) activeDragSetting = null;
             }
             changed |= measured != rowHeights[index];
@@ -321,9 +323,9 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
     private long revealStartMs;
     private static final long REVEAL_MS = 1600L;
 
-    /** Scrolls {@code setting} into view and briefly outlines it (see {@link #pendingReveal}). Returns this screen. */
+    /** Scrolls {@code setting} (or the paired row holding it) into view and briefly outlines it (see {@link #pendingReveal}). Returns this screen. */
     public FeatureDetailScreen reveal(FeatureSetting setting) {
-        if (setting != null && meta.settings.contains(setting)) pendingReveal = setting;
+        if (setting != null && meta.settings.contains(setting.row())) pendingReveal = setting.row();
         return this;
     }
 
@@ -703,9 +705,12 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
         if (compact()) for (FeatureSetting setting : meta.settings) {
             if (!setting.isVisible()) continue;
-            if (setting instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
-                row.renderFloatingOverlay(ctx, mouseX, mouseY);
-            if (setting instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
+            for (FeatureSetting part : setting.rowParts()) {
+                if (!part.isVisible()) continue;
+                if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
+                    row.renderFloatingOverlay(ctx, mouseX, mouseY);
+                if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
+            }
         }
         ctx.disableScissor();
         if (compact()) {
@@ -833,10 +838,12 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             if (owner instanceof com.aurora.client.screen.setting.EnumSetting<?>
                     || owner instanceof com.aurora.client.screen.setting.ColorSetting) {
                 if (FeatureSetting.hostBand().contains(mouseX, mouseY) && button == InputConstants.MOUSE_BUTTON_LEFT) {
-                    var box = rowsLayout.bounds(owner);
-                    if (box != null && owner.mouseClicked(mouseX, mouseY, button, settingX(listX),
-                            settingY(owner, (int) box.y(layoutScroll())), settingW())) {
-                        if (owner instanceof com.aurora.client.screen.setting.ColorSetting) activeDragSetting = owner;
+                    // A paired half is laid out by its pair, which hands the press to the open half.
+                    FeatureSetting row = owner.row();
+                    var box = rowsLayout.bounds(row);
+                    if (box != null && row.mouseClicked(mouseX, mouseY, button, settingX(listX),
+                            settingY(row, (int) box.y(layoutScroll())), settingW())) {
+                        if (owner instanceof com.aurora.client.screen.setting.ColorSetting) activeDragSetting = row;
                         return true;
                     }
                 }
