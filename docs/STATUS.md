@@ -1,9 +1,11 @@
 # Aurora Client status
 
-Updated 2026-11-22. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-06. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
 ## Structure and integration
+
+Shared list states (`ui/shared-list-states`, 2026-12-06): extracted `ManagerListScreen`'s centered empty state into a reusable `ListStateView` component (`EMPTY`, `NO_RESULTS`, `LOADING`, `ERROR` variants) backed by `ListStateText` wording helpers (`No <things> match “<query>”` with curly quotes and a short hint, `…` for loading, no trailing periods on titles). Adopted across `ManagerListScreen`, `ProfileManagerScreen`, `WaypointManagerScreen`, `ResourcePackBrowserScreen` (with an inline **Retry** button on full-screen Modrinth load failures while keeping action failures as toasts), `ResourcePackManagerScreen` (both panes), `ScreenshotManagerScreen` (grid + preview loader), `AuroraScreen`, `IconPickerScreen`, `SoundVolumeSetting` (sound mixer no-results), and `SearchListSetting` / `ParticleConfigSetting`.
 
 Codebase size and runtime optimization pass (`perf/codebase-size-and-speed`) deduplicated 30+ versioned adapter classes and mixins into `adapters/shared` (cutting versioned adapter code by ~70%, ~18.3k net lines removed across the repository), replaced 36 static font weight files with 9 subsetted `wght`-axis variable TTFs rendered via LWJGL FreeType (`VariableFontAxis`, `TrueTypeProviderDefinitionMixin`, `SdfFace`/`SdfStrike`), replaced the 6 bundled TwelveMonkeys WebP JARs with a zero-dependency pure-Java VP8/VP8L/VP8X+ALPH decoder (`WebPDecoder`), stripped local-variable bytecode debug tables (`-g:source,lines`) while preserving full file/line stack traces (cutting built mod JARs from ~5.88 MiB to ~4.23 MiB across 26.1.2, 26.2, and 26.3), and optimized hot paths across font hooks (`FontHook`, `AuroraFontRenderer`), lock-free health/icon/search lookups (`MixinHealth`, `FeatureHealth`, `IconCatalog`, `SearchMatcher`), world/HUD rendering (`WorldLineRenderer`, `HitboxRenderer`, `BlockOverlayRenderer`, `WaypointRenderer`, `MinimapModule`, `ScoreboardModule`), `ChunkCapturer`, `UiLayerCache` bulk pixel row transfers, and `Combos`.
 

@@ -1110,12 +1110,15 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             }
 
             if (currentView.folders().isEmpty() && currentView.packs().isEmpty()) {
-                String emptyMsg = currentView.searching()
-                        ? "No matching resource packs."
-                        : "This folder has no unselected packs.";
-                String fitted = AuroraFontRenderer.ellipsize(this.font, emptyMsg, cardW - 12, 0);
-                // Under the ".." row when there is one, not on it.
-                ctx.text(this.font, fitted, leftX + 6, listTop + sectionOffset - scrollOff + 10, secondary, false);
+                int stateTop = listTop + sectionOffset - scrollOff;
+                int stateH = Math.max(0, listTop + listH - stateTop);
+                com.aurora.client.ui.component.ListStateView.Spec spec = currentView.searching()
+                        ? com.aurora.client.ui.component.ListStateView.noResults("resource packs", searchQuery)
+                        : com.aurora.client.ui.component.ListStateView.empty(
+                                IconCatalog.glyph("folder_open"),
+                                "No available packs here",
+                                "Drop packs into resourcepacks/ or open another folder");
+                com.aurora.client.ui.component.ListStateView.render(ctx, this.font, leftX, stateTop, cardW, stateH, spec);
             }
         }
         ctx.disableScissor();
@@ -1149,6 +1152,13 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             boolean hover = inBox(mouseX, mouseY, rightX, y, cardW, ROW_H)
                     && mouseY >= listTop && mouseY <= listTop + listH;
             drawSelectedPackRow(ctx, rightX, y, cardW, entry, rowCtrls, hover, mouseX, mouseY, onBg, secondary, accent);
+        }
+        if (selectedEntries.isEmpty()) {
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font, rightX, listTop, cardW, listH,
+                    com.aurora.client.ui.component.ListStateView.empty(
+                            IconCatalog.glyph("inventory_2"),
+                            "No selected packs",
+                            "Click a pack on the left to enable it"));
         }
         ctx.disableScissor();
 

@@ -235,13 +235,28 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
     }
 
     @Override protected Component emptyMessage() {
-        return Component.literal(filtering() ? "No waypoints match the current search and filters." : "No waypoints yet");
+        return Component.literal(filtering()
+                ? com.aurora.client.ui.util.ListStateText.noResultsTitle("waypoints", query)
+                : "No waypoints yet");
     }
 
     @Override protected String emptyIcon() { return filtering() ? null : FeatureIcons.get("waypoints"); }
 
     @Override protected Component emptyHint() {
-        return filtering() ? null : Component.literal("Drop one at your position, or right-click the world map.");
+        return filtering() ? null : Component.literal("Drop one at your position, or right-click the world map");
+    }
+
+    @Override protected com.aurora.client.ui.component.ListStateView.Spec emptyStateSpec() {
+        if (filtering()) {
+            String hint = (!query.isEmpty() && group.isEmpty() && !currentDimensionOnly)
+                    ? com.aurora.client.ui.util.ListStateText.noResultsHint()
+                    : (query.isEmpty() ? "Try clearing the active group or dimension filter"
+                            : "Try a different search or clear filters");
+            return com.aurora.client.ui.component.ListStateView.noResults("waypoints", query, hint);
+        }
+        return com.aurora.client.ui.component.ListStateView.empty(
+                FeatureIcons.get("waypoints"), "No waypoints yet",
+                "Drop one at your position, or right-click the world map");
     }
 
     private boolean filtering() { return !query.isEmpty() || !group.isEmpty() || currentDimensionOnly; }

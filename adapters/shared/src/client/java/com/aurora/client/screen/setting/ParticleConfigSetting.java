@@ -35,6 +35,9 @@ public class ParticleConfigSetting extends SearchListSetting<ParticleRowSetting>
      * Water"), through the shared matcher.
      */
     @Override
+    protected String emptyStateThings() { return "particles"; }
+
+    @Override
     protected boolean matches(ParticleRowSetting row, com.aurora.client.search.SearchMatcher.Query query) {
         return com.aurora.client.search.SearchMatcher.matches(query, row.label, row.particleId());
     }
