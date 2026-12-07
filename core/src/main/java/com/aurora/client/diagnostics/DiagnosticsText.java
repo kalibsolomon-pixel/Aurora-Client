@@ -1,6 +1,8 @@
 package com.aurora.client.diagnostics;
 
 import com.aurora.client.feature.FeatureCatalog;
+import com.aurora.client.health.CrashAttribution;
+import com.aurora.client.health.CrashQuarantine;
 import com.aurora.client.health.FeatureHealth;
 import com.aurora.client.health.MixinHealth;
 
@@ -60,9 +62,11 @@ public final class DiagnosticsText {
                     ? "\n" + com.aurora.client.health.MixinAudit.summary(total, standDowns.size()) + "\n"
                     : "\nNo Aurora mixin has failed so far (startup check not finished).\n");
             appendStandDowns(out, standDowns);
+            appendQuarantined(out);
             return;
         }
         appendStandDowns(out, standDowns);
+        appendQuarantined(out);
         List<String> features = FeatureHealth.affectedFeatures();
         out.append("\nFeatures not fully working (").append(features.size()).append(")\n");
         for (String id : features) {
@@ -85,6 +89,21 @@ public final class DiagnosticsText {
         if (standDowns.isEmpty()) return;
         out.append("\nMixins standing down (").append(standDowns.size()).append(")\n");
         for (var e : standDowns.entrySet()) out.append("- ").append(e.getKey()).append(": ").append(e.getValue()).append('\n');
+    }
+
+    private static void appendQuarantined(StringBuilder out) {
+        var ids = CrashQuarantine.quarantinedFeatures();
+        if (ids.isEmpty()) return;
+        out.append("\nCrash-quarantined features (").append(ids.size()).append(")\n");
+        for (String id : ids) {
+            FeatureCatalog.Feature f = FeatureCatalog.feature(id);
+            CrashQuarantine.QuarantineEntry entry = CrashQuarantine.quarantineEntry(id);
+            out.append("- ").append(f != null ? f.name() : id);
+            if (entry != null) {
+                out.append(": ").append(CrashAttribution.formatWhy(entry.exceptionName(), entry.hookReason()));
+            }
+            out.append('\n');
+        }
     }
 
     private static void appendBenchmark(StringBuilder out, Environment env, FrameBenchmark.Stats stats) {
