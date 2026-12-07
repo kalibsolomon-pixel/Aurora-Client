@@ -58,6 +58,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
     private String lastQuery = "";
     private int titleCount = -1, titleWidth = -1;
     private String titleText = "";
+    private boolean keyboardFocusGrid = false;
 
     public IconPickerScreen(Screen parent, String title, String initialIcon, Consumer<String> onApply) {
         super(Component.literal(title));
@@ -186,6 +187,10 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
                 if (isSelected || hot) {
                     MaterialSurface.selection(ctx, cx, cy, CELL, CELL, small, isSelected, hot ? 1f : 0f);
                 }
+                if (keyboardFocusGrid && isSelected) {
+                    com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx, cx, cy, CELL, CELL, small, 1f,
+                            ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
+                }
                 int ink = isSelected ? ThemeManager.color(ThemeToken.ACCENT) : onBackground;
                 if (!MaterialIconRenderer.drawIconBudgeted(ctx, this.font, icon.glyph(),
                         cx + CELL / 2f, cy + CELL / 2f, ICON_EM, ink)) {
@@ -255,6 +260,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            keyboardFocusGrid = false;
             IconCatalog.Icon icon = iconAt(event.x(), event.y());
             if (icon != null) {
                 boolean again = icon.name().equals(selected);
@@ -275,6 +281,47 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
+        if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            keyboardFocusGrid = false;
+            return true;
+        }
+        // Escape unwinds one level: clear non-empty search first, then close screen.
+        if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
+            searchField.setValue("");
+            keyboardFocusGrid = false;
+            return true;
+        }
+        // Arrow-key navigation across the icon grid (Up/Down work even while search is focused;
+        // Left/Right work once focus leaves the search field so text cursor editing stays intact).
+        boolean searchFocused = searchField != null && searchField.isFocused();
+        int dx = !searchFocused && key == InputConstants.KEY_LEFT ? -1
+                : !searchFocused && key == InputConstants.KEY_RIGHT ? 1 : 0;
+        int dy = key == InputConstants.KEY_UP ? -1
+                : key == InputConstants.KEY_DOWN ? 1 : 0;
+        if (dx != 0 || dy != 0) {
+            List<IconCatalog.Icon> icons = results();
+            if (!icons.isEmpty()) {
+                int currentIdx = -1;
+                for (int i = 0; i < icons.size(); i++) {
+                    if (icons.get(i).name().equals(selected)) { currentIdx = i; break; }
+                }
+                int nextIdx = com.aurora.client.ui.util.GridNav.step(currentIdx, icons.size(), cols, dx, dy);
+                if (nextIdx >= 0) {
+                    if (searchFocused) searchField.setFocused(false);
+                    selected = icons.get(nextIdx).name();
+                    keyboardFocusGrid = true;
+                    double max = maxScroll(icons.size());
+                    double target = com.aurora.client.ui.util.GridNav.revealItem(
+                            nextIdx, cols, CELL, GAP, scroll.target(), max, gridH, 8);
+                    if (com.aurora.client.config.AuroraConfig.get().reducedMotion) scroll.set(target);
+                    else if (target != scroll.target()) scroll.retarget(target, max);
+                    return true;
+                }
+            }
+        }
         if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) && !selected.isEmpty()) {
             // Enter accepts the selection only while it is VISIBLE in the
             // current results: typing a query can filter the selected icon

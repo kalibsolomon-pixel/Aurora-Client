@@ -58,6 +58,8 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private List<ScreenshotIndex.Entry> allEntries = List.of();
     private List<ScreenshotIndex.Entry> filteredEntries = List.of();
     private String lastFilterQuery = null;
+    /** Keyboard-focused grid card index (-1 = none). */
+    private int focusedGridIndex = -1;
 
     // Detail mode state (null = grid view)
     private ScreenshotIndex.Entry selected;
@@ -242,6 +244,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         if (q.equals(lastFilterQuery)) return;
         lastFilterQuery = q;
         filteredEntries = ScreenshotIndex.filter(allEntries, q);
+        if (focusedGridIndex >= filteredEntries.size()) {
+            focusedGridIndex = filteredEntries.isEmpty() ? -1 : filteredEntries.size() - 1;
+        }
     }
 
     private void openDetail(ScreenshotIndex.Entry entry) {
@@ -397,10 +402,15 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
-        if (renameField != null && renameField.isFocused()
-                && (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER)) {
-            commitRename();
-            return true;
+        if (renameField != null && renameField.isFocused()) {
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
+                commitRename();
+                return true;
+            }
+            if (key == InputConstants.KEY_ESCAPE) {
+                renameField.setFocused(false);
+                return true;
+            }
         }
         if (deleteConfirm.isArmed() && key == InputConstants.KEY_ESCAPE) {
             deleteConfirm.disarm();
@@ -410,6 +420,48 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         if (cropMode && key == InputConstants.KEY_ESCAPE) {
             toggleCropMode();
             return true;
+        }
+        // Grid view shortcuts, Escape unwinding (clear search first), and arrow navigation.
+        if (selected == null) {
+            if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
+                this.setFocused(searchField);
+                searchField.setFocused(true);
+                searchField.moveCursorToEnd(false);
+                focusedGridIndex = -1;
+                return true;
+            }
+            if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
+                searchField.setValue("");
+                searchField.setFocused(false);
+                return true;
+            }
+            boolean searchFocused = searchField != null && searchField.isFocused();
+            int dx = !searchFocused && key == InputConstants.KEY_LEFT ? -1
+                    : !searchFocused && key == InputConstants.KEY_RIGHT ? 1 : 0;
+            int dy = key == InputConstants.KEY_UP ? -1
+                    : key == InputConstants.KEY_DOWN ? 1 : 0;
+            if ((dx != 0 || dy != 0) && !filteredEntries.isEmpty()
+                    && (searchFocused || focusedGridIndex >= 0 || this.getFocused() == null)) {
+                int cols = columns();
+                int next = com.aurora.client.ui.util.GridNav.step(focusedGridIndex, filteredEntries.size(), cols, dx, dy);
+                if (next >= 0) {
+                    if (searchFocused) searchField.setFocused(false);
+                    this.setFocused(null);
+                    focusedGridIndex = next;
+                    int max = Math.max(0, totalGridHeight() - bodyH);
+                    double target = com.aurora.client.ui.util.GridNav.revealItem(
+                            next, cols, CARD_H, CARD_GAP, scroll.target(), max, bodyH, 8);
+                    if (com.aurora.client.config.AuroraConfig.get().reducedMotion) scroll.set(target);
+                    else if (target != scroll.target()) scroll.retarget(target, max);
+                    return true;
+                }
+            }
+            if (focusedGridIndex >= 0 && focusedGridIndex < filteredEntries.size() && !searchFocused
+                    && (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
+                    || key == InputConstants.KEY_SPACE)) {
+                openDetail(filteredEntries.get(focusedGridIndex));
+                return true;
+            }
         }
         return super.keyPressed(event);
     }
@@ -433,6 +485,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         if (super.mouseClicked(event, doubleClick)) return true;
 
         if (selected == null) {
+            focusedGridIndex = -1;
             if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
                     && event.x() >= bodyX && event.x() < bodyX + bodyW
                     && event.y() >= bodyY && event.y() < bodyY + bodyH) {
@@ -557,6 +610,10 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             boolean hot = mouseX >= cx && mouseX < cx + cw && mouseY >= cy && mouseY < cy + CARD_H
                     && mouseY >= bodyY && mouseY < bodyY + bodyH;
             MaterialSurface.selection(ctx, cx, cy, cw, CARD_H, small, false, hot ? 1f : 0f);
+            if (i == focusedGridIndex) {
+                RenderUtil.drawRoundedOutlineAA(ctx, cx, cy, cw, CARD_H, small, 1f,
+                        ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
+            }
 
             int tx = cx + 4, ty = cy + 4, tw = cw - 8, th = CARD_THUMB_H - 6;
             ScreenshotIO.LoadedTexture thumb = ScreenshotIO.thumbnail(entry);
