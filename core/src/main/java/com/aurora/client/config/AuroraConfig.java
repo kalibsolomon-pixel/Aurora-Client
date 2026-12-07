@@ -505,18 +505,10 @@ public class AuroraConfig {
 
     public boolean fixHeldItemSeams = true;
     public double heldItemInflation = 1.001; // 1.0 = no fix, 1.005 = strong fix
-    /** How the hurt overlay is drawn on rows 0-7 of the overlay texture. */
-    public HitColorMode hitColorMode = HitColorMode.FLAT;
-    /**
-     * Whether the health-gradient flash may reflect the hurt entity's actual
-     * health. An information advantage (ADR 0007), so it ships off and the
-     * gradient otherwise falls back to the flat color.
-     */
-    public boolean hitColorHealthGradient = false;
-    /** Pulse oscillation in cycles per second. Requires the pulse mode. */
-    public double hitColorPulseRate = 1.0;
     public boolean hitColorEnabled = false;
     public int hitColor = 0x66FF0000; // ARGB: ~40% red, similar to vanilla flash
+    /** Ticks the hurt flash shows after a hit, 1..10; vanilla's full flash is 10. */
+    public int hitColorFlashTicks = 10;
     public boolean hitColorTintArmor = true; // also tint armor when an entity is hurt
     /** Optional hurt overlay on the separate armor-trim pass. Requires Tint Armor. */
     public boolean hitColorTintArmorTrims = false;
@@ -761,30 +753,6 @@ public class AuroraConfig {
     public boolean potionHudEnabled = true;
 
     public enum HudBackground { NONE, @com.google.gson.annotations.SerializedName(value = "SOLID", alternate = {"AURORA"}) SOLID, VANILLA }
-
-    /** Rendering style for the Hit Color hurt flash. VANILLA keeps the vanilla red flash. */
-    public enum HitColorMode {
-        /** No flash at all (the overlay texture's red rows are blanked). */
-        VANILLA,
-        /** Constant tint from the Hit Color picker. */
-        FLAT,
-        /** Time-based alpha pulse, synchronized for all hurt entities. */
-        PULSE,
-        /** Per-entity tint driven by the entity's health. */
-        HEALTH_GRADIENT,
-        /** Deterministic rainbow hue cycle over time. */
-        RAINBOW;
-
-        public String toString() {
-            return switch (this) {
-                case VANILLA -> "Vanilla flash";
-                case FLAT -> "Flat tint";
-                case PULSE -> "Pulse";
-                case HEALTH_GRADIENT -> "Health gradient";
-                case RAINBOW -> "Rainbow";
-            };
-        }
-    }
 
     // ---- Totem tweaks ----
     public boolean totemTweaksEnabled = false;

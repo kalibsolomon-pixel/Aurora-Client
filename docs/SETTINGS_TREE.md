@@ -241,6 +241,7 @@ Plays your hit feedback after a latency you choose. Original project by Jass.
 #### Hit Color · on `{card:hit_color}`
 Recolors the damage flash.
 - **Flash Color**: color · red, 40%. `{hitColor}`
+- **Flash Length (ticks)**: slider · 10 (1–10). `{hitColorFlashTicks}`
 - **Tint Armor**: toggle · on. `{hitColorTintArmor}`
 - **Tint Armor Trims**: toggle · on · needs Tint Armor. `{hitColorTintArmorTrims}`
 

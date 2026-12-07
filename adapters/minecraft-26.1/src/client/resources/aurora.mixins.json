@@ -34,7 +34,7 @@
     "MinecraftClientRenderMixin",
     "MixinOverlayTexture",
     "EquipmentLayerRendererMixin",
-    "HitColorOverlayRefreshMixin",
+    "HitColorFlashLengthMixin",
     "ReloadableTextureMixin",
     "GlintRenderTypesMixin",
     "GlintBufferSourceMixin",

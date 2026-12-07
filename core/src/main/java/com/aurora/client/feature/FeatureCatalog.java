@@ -311,7 +311,7 @@ public final class FeatureCatalog {
         classify("crosshair", FairPlay.COSMETIC, "Replaces the crosshair's shape and color.");
         classify("hitbox", FairPlay.VANILLA_INFORMATION, "Draws the hitboxes of the entities the game draws, as vanilla's F3+B does, with custom colors.");
         classify("better_hitreg", FairPlay.LOCAL_TIMING, "Plays your hit's sound, hurt animation and particles on your screen after a delay you choose instead of waiting for the server's copy. It does not change what the game sends for movement or combat, or when, and it sends nothing of its own. The feature is off in a fresh install.", "hitregEnabled");
-        classify("hit_color", FairPlay.COSMETIC, "Recolors the flash on an entity that takes damage. A flash that follows the hurt entity's health is an information advantage and ships off.", "hitColorHealthGradient");
+        classify("hit_color", FairPlay.COSMETIC, "Recolors the flash on an entity that takes damage and sets how long it shows.");
         classify("glint_color", FairPlay.COSMETIC, "Recolors the enchantment glint.");
         classify("info_module", FairPlay.VANILLA_INFORMATION, "Shows FPS, coordinates, time, biome and similar readouts that the F3 screen also has.");
         classify("cps", FairPlay.VANILLA_INFORMATION, "Counts your own clicks.");
@@ -381,7 +381,7 @@ public final class FeatureCatalog {
         mixin("MixinOverlayTexture", "recoloring the hurt flash", "hit_color").gates("hitColorEnabled");
         mixin("EquipmentLayerRendererMixin", "tinting armor and trims with the hit color", "hit_color")
                 .gates("hitColorTintArmor", "hitColorTintArmorTrims");
-        mixin("HitColorOverlayRefreshMixin", "per-frame pulse and rainbow refresh and gradient row selection", "hit_color").gates("hitColorEnabled");
+        mixin("HitColorFlashLengthMixin", "the hurt flash length", "hit_color").gates("hitColorEnabled");
         mixin("ReloadableTextureMixin", "recoloring the enchantment glint", "glint_color").gates("glintColorEnabled");
         mixin("GlintRenderTypesMixin", "Alternative Glint", "glint_color").gates("glintColorAlternative");
         mixin("pulsar.MinecraftMixin", "Pulsar empty-swing observations", "pulsar").gates("pulsarEnabled");
@@ -408,8 +408,8 @@ public final class FeatureCatalog {
                 .gates("nametagStyleCustomBackground");
         mixin("NameTagShadowMixin", "drop shadow on nametag text", "nametags")
                 .gates("nametagStyleTextShadow");
-        mixin("LivingEntityRendererExtractMixin", "entity health labels and hit-color health capture", "player_health", "hit_color")
-                .gates("playerHealthIndicators", "hitColorHealthGradient");
+        mixin("LivingEntityRendererExtractMixin", "entity health labels", "player_health")
+                .gates("playerHealthIndicators");
         mixin("LavaClarityMixin", "lava clarity", "pack_tweaks").gates("lavaClarityEnabled");
         mixin("LavaOverlayMixin", "hiding and adjusting the first-person fire and lava overlay", "pack_tweaks")
                 .gates("fireOverlayHide");
@@ -614,7 +614,7 @@ public final class FeatureCatalog {
         featureGates("crosshair", "crosshairEnabled");
         featureGates("hitbox", "hitboxEnabled", "hitboxTargetEnabled");
         featureGates("better_hitreg", "hitregEnabled");
-        featureGates("hit_color", "hitColorEnabled", "hitColorHealthGradient", "hitColorTintArmor", "hitColorTintArmorTrims");
+        featureGates("hit_color", "hitColorEnabled", "hitColorTintArmor", "hitColorTintArmorTrims");
         featureGates("glint_color", "glintColorEnabled", "glintColorAlternative");
         featureGates("info_module", "infoEnabled");
         featureGates("cps", "cpsEnabled");
