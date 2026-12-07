@@ -410,15 +410,15 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 ThemeManager.withAlpha(accent, Math.round((accent >>> 24) * fade)));
     }
 
-    /** Features with a dedicated destination skip the generic settings wrapper. */
+    /** A feature card's destination: its detail screen. The Modrinth browser, the one feature that
+     * opened its own screen instead, lost its card on 2026-12-07. */
     public static Screen destination(Screen parent, FeatureMetadata meta) {
         return destination(parent, meta, null);
     }
 
     /** Anchored overload: launches detail screens with a macOS Genie transition from {@code anchor}. */
     public static Screen destination(Screen parent, FeatureMetadata meta, GenieTransition.Rect anchor) {
-        return "resourcepack_browser".equals(meta.id) && AuroraConfig.get().resourcepackBrowserEnabled
-                ? new ResourcePackBrowserScreen(parent) : new FeatureDetailScreen(parent, meta, anchor);
+        return new FeatureDetailScreen(parent, meta, anchor);
     }
 
     @Override

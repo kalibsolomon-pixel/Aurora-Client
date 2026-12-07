@@ -43,7 +43,7 @@ class OwnerCorrectionTest {
         assertTrue(main.contains("button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT"));
         assertTrue(main.contains("FeatureDetailScreen.destination(this, fm, anchorRectFor(m.id))"));
         String detail = source("screen/FeatureDetailScreen.java");
-        assertTrue(detail.contains("new ResourcePackBrowserScreen(parent)"));
+        assertFalse(detail.contains("new ResourcePackBrowserScreen(parent)"), "the browser has no card to redirect from");
         assertTrue(detail.contains("new FeatureDetailScreen(parent, meta, anchor)"));
     }
     @Test void sharedDetailsUseMeasuredLeftLabelsAndNestedItemSlidersUseActualHeights() throws Exception {
