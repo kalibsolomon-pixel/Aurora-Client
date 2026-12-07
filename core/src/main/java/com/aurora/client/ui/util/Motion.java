@@ -82,4 +82,16 @@ public final class Motion {
     public static final SpringSpec SPRING_OVERSCROLL = new SpringSpec(320f, 36f, 0.05f, 0.5f);
     /** Critically damped card/row rect glide on search filter or grid↔list reflow (zero overshoot). */
     public static final SpringSpec SPRING_REFLOW = new SpringSpec(380f, 39f, 0.1f, 0.5f);
+
+    // ---- Drag to reorder (DragReorder: resource packs and the server list, 2026-12-07) ----
+    /** The lifted card's rise and relax: brisk, with a hint of give as it lands (~4% overshoot). */
+    public static final SpringSpec SPRING_LIFT = new SpringSpec(480f, 31f, 0.001f, 0.005f);
+    /** Neighbours parting for the dragged card: quick and nearly critically damped. */
+    public static final SpringSpec SPRING_PART = new SpringSpec(520f, 42f, 0.05f, 0.5f);
+    /** The dropped card gliding into its slot, settling just past it and back. */
+    public static final SpringSpec SPRING_DROP = new SpringSpec(440f, 35f, 0.05f, 0.5f);
+    /** Lifted card scale at full lift. */
+    public static final float DRAG_LIFT_SCALE = 1.03f;
+    /** Pointer travel (GUI px) before a press on a row becomes a drag. */
+    public static final float DRAG_THRESHOLD_PX = 4f;
 }
