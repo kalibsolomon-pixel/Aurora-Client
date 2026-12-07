@@ -104,8 +104,8 @@ class RolloutStatesTest {
             String src = new String(java.nio.file.Files.readAllBytes(SourceTree.resolve(
                     SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java")));
             int count = src.split("new EnumSetting<>", -1).length - 1;
-            assertEquals(34, count,
-                    "production EnumSetting construction sites (inventory drift guard; 36→34 UI FPS Limit and Frame Pacer Strategy removed 2026-11-23)");
+            assertEquals(33, count,
+                    "production EnumSetting construction sites (inventory drift guard; 36→34 UI FPS Limit and Frame Pacer Strategy removed 2026-11-23, 34→33 Hit Color Flash Style removed 2026-12-06)");
         } catch (java.io.IOException e) {
             fail("FeatureRegistry.java not readable from the test working dir: " + e.getMessage());
         }
