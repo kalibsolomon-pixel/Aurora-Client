@@ -107,7 +107,11 @@ public final class CrashNoticeOverlay {
             ctx.fill(0, 0, screen.width, screen.height, scrim);
 
             int radius = Math.round(AuroraTheme.RADIUS_LARGE);
-            // Opaque flat overlay surface on title screen (no world loaded, glass rule 5).
+            // The window face tints with WINDOW_FILL, whose alpha is Background Opacity, and with no
+            // world loaded there is no glass behind it (rule 5): an opaque panel goes underneath so
+            // the menu never shows through the notice (3.11.0 release check, 2026-12-07).
+            RenderUtil.drawRoundedRectAA(ctx, layout.x(), layout.y(), layout.w(), layout.h(), radius,
+                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.MATERIAL_PANEL), 255));
             MaterialSurface.overlayFace(ctx, layout.x(), layout.y(), layout.w(), layout.h(), radius, PAD, 1f);
 
             Font font = mc.font;
@@ -143,26 +147,15 @@ public final class CrashNoticeOverlay {
 
     private static void drawButton(GuiGraphicsExtractor ctx, Font font, ActionButton btn,
                                    boolean hovered, boolean focused, int radius) {
-        int bg;
-        int fg;
-        if (!btn.enabled()) {
-            bg = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.SURFACE), 110);
-            fg = MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED);
-        } else if (btn.primary()) {
-            bg = ThemeManager.color(ThemeToken.ACCENT);
-            fg = ThemeManager.color(ThemeToken.ON_ACCENT);
-        } else {
-            bg = ThemeManager.color(ThemeToken.SURFACE_VARIANT);
-            fg = MaterialSurface.color(ThemeToken.ON_SURFACE);
-        }
-        RenderUtil.drawRoundedRectAA(ctx, btn.x(), btn.y(), btn.w(), btn.h(), radius, bg);
-        // Focus & hover carried by ring/outline rather than tint change (glass rule 9).
-        int outline = focused
-                ? ThemeManager.color(ThemeToken.ACCENT)
-                : hovered
-                    ? ThemeManager.color(ThemeToken.BORDER_ACCENT_HOVER)
-                    : ThemeManager.color(ThemeToken.BORDER);
-        RenderUtil.drawRoundedOutlineAA(ctx, btn.x(), btn.y(), btn.w(), btn.h(), radius, focused ? 1.5f : 1f, outline);
+        // The shared opaque control faces (raised, glazed primary), like every other Aurora button.
+        MaterialSurface.control(ctx, btn.x(), btn.y(), btn.w(), btn.h(), radius,
+                false, !btn.enabled(), btn.primary(), hovered ? 1f : 0f, 0f);
+        int fg = !btn.enabled() ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED)
+                : btn.primary() ? ThemeManager.color(ThemeToken.ON_ACTION)
+                : ThemeManager.color(ThemeToken.MATERIAL_TEXT);
+        // Keyboard focus is the accent ring (glass rule 9), never a tint.
+        if (focused) RenderUtil.drawRoundedOutlineAA(ctx, btn.x() - 2, btn.y() - 2, btn.w() + 4, btn.h() + 4,
+                MaterialSurface.outsetRadius(radius, 2), 1f, ThemeManager.color(ThemeToken.ACCENT));
         int textY = AuroraFontRenderer.textY(font, btn.y(), btn.h());
         AuroraFontRenderer.drawCentered(ctx, font, Component.literal(btn.label()),
                 btn.x() + btn.w() / 2, textY, fg);
