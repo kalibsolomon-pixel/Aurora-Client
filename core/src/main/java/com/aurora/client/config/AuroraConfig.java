@@ -1480,15 +1480,9 @@ public class AuroraConfig {
      */
     public int worldMapCacheRegions = 64;
 
-    // ---- Resourcepack Browser ----
-    /**
-     * Master toggle for the in-game Modrinth resource-pack browser. The
-     * browser itself is opened from its settings panel — this toggle only
-     * controls whether the module card appears in the grid, mirroring how
-     * other pure-UI features (e.g. container preview) expose an enable bit.
-     */
-    public boolean resourcepackBrowserEnabled = true;
-
+    // ---- Resource Pack Manager ----
+    // The Modrinth browser's own switch (resourcepackBrowserEnabled) was retired on 2026-12-07
+    // with its feature card; the browser now opens only from the manager's footer.
     /**
      * Enables folder-aware resource pack discovery and Aurora's folder-aware
      * Resource Pack Manager in Options → Resource Packs.

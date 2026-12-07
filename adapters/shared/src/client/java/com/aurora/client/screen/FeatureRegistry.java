@@ -1387,20 +1387,11 @@ public final class FeatureRegistry {
                 List.of("customTitleScreen"))
                 .noSettingsToggle(true).pageGroup(true);
 
-        addWithSettings("resourcepack_browser",
-                "Browse and install community resource packs directly from Modrinth — no browser, no manual file dropping. Search by name, preview the top results with thumbnails and download counts, then one-click install straight into your resourcepacks folder. Installed packs still need to be enabled in Options → Resource Packs, just like any manually-added pack.",
-                () -> cfg.resourcepackBrowserEnabled, v -> cfg.resourcepackBrowserEnabled = v,
-                List.of(
-                        ButtonSetting.semantic("Open Browser…",
-                                () -> {
-                                    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                                    if (mc != null) {
-                                        com.aurora.client.adapter.NativeUi.setScreen(mc, new ResourcePackBrowserScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
-                                    }
-                                })
-                                .disabled(() -> !cfg.resourcepackBrowserEnabled)
-                                .description("Opens the Modrinth resource-pack browser. Search, preview, and install packs straight into your game.")
-                ));
+        // Unlisted (2026-12-07): the manager opens from Options -> Resource Packs and Settings -> Tools,
+        // and its Modrinth browser only from the manager's footer.
+        add("resourcepack_browser",
+                "Aurora's folder-aware resource pack manager and its Modrinth browser.",
+                () -> cfg.resourcepackFoldersEnabled, v -> cfg.resourcepackFoldersEnabled = v);
 
         addWithSettings("media_controls",
                 "Control desktop music and media players directly from Minecraft using cross-platform keybinds, and optionally show a live Now Playing HUD overlay on Windows.",

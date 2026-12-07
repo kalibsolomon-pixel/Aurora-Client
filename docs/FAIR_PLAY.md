@@ -78,7 +78,7 @@ Changing a default does not change an existing install: a player who already had
 | Scoreboard HUD | Vanilla equivalent | Replaces the vanilla scoreboard sidebar with a movable, resizable module that shows the same rows and scores as vanilla. Off in a fresh install. |
 | Vanilla HUD | Vanilla equivalent | Moves, scales or hides vanilla's boss bar, action bar, titles, subtitles, toasts and advancement pop-ups without adding new information. Off in a fresh install. |
 | World Map | Vanilla equivalent | A full-screen map of terrain you have already visited. |
-| Resourcepack Browser | Cosmetic | Downloads resource packs from Modrinth. |
+| Resource Pack Manager | Cosmetic | Organizes resource packs into folders and downloads them from Modrinth. |
 | Chat | Vanilla equivalent | Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets. |
 | Media Controls | Cosmetic | Controls local desktop media playback and displays the currently playing track locally. |
 | Decoupled Input | Local timing | Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged. |

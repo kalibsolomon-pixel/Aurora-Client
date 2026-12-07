@@ -59,7 +59,8 @@ public final class ProfileFieldSet {
      * Fields Aurora has removed (3.5.1, 2026-11-15: entity movement smoothing and the
      * Better Hitreg parts other than its custom delay; 3.8.1, 2026-11-22: Smooth Camera;
      * 3.9.0: Lava Clarity's fire switch; 3.10.0, 2026-11-23: frame pacer, GUI FPS cap,
-     * low latency, VSync override, and adaptive render sleeping).
+     * low latency, VSync override, and adaptive render sleeping; 2026-12-07: the Modrinth
+     * browser's switch, with its feature card).
      * Profiles saved before still carry them; restore skips them quietly, because nothing
      * is wrong with such a profile. Any other unknown field still logs a warning. The
      * reload overlay, title fade, and unfocused FPS switches were perf* fields, which
@@ -83,7 +84,7 @@ public final class ProfileFieldSet {
             "hitregMuffleAmount", "hitregScoreLeftKey", "hitregScoreResetKey",
             "hitregScoreRightKey", "hitregScoreSendKey", "hitregSettingsKey",
             "hitregSharpenAmount", "hitregSwitchHandKey", "hitregTrackFights", "hitregVoidWorld",
-            "lavaHideOverlay", "lowLatencyRender",
+            "lavaHideOverlay", "lowLatencyRender", "resourcepackBrowserEnabled",
             "smoothCamera", "smoothCameraStrength", "smoothFramePacer"
     );
 
