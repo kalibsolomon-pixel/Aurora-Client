@@ -8,6 +8,7 @@ import com.aurora.client.util.AuroraShapes;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.Minecraft;
+import com.aurora.client.theme.MaterialLighting.Glaze;
 import com.aurora.client.theme.MaterialLighting.Profile;
 import com.aurora.client.theme.UnifiedPalette;
 import com.aurora.client.theme.WindowBevel;
@@ -73,6 +74,11 @@ public final class MaterialSurface {
     /** Parent finish, after the dim and before content, including when glass capture declined. */
     public static void parent(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float contentInset) {
         windowFinish(g, x, y, w, h, radius, contentInset, 1, true);
+    }
+
+    /** Parent finish with animated window-open/close visibility alpha (zero re-rasterization). */
+    public static void parent(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float contentInset, float visibility) {
+        windowFinish(g, x, y, w, h, radius, contentInset, visibility, true);
     }
 
     private static final int WINDOW_PIXEL_BUDGET = 1024 * 1024;
@@ -145,6 +151,14 @@ public final class MaterialSurface {
         Light(float top,float bottom,Profile profile,float elevation,float shadowAlpha) {
             this.top=top;this.bottom=bottom;this.profile=profile;
             this.elevation=elevation;this.shadowAlpha=shadowAlpha;
+        }
+        /** Tiered ceramic (owner, 2026-12-07): emphasis faces are glazed, neutral raised faces satin. */
+        Glaze glaze() {
+            return switch(this) {
+                case PRIMARY,PRIMARY_LIGHT,MODULE_ON,MODULE_ON_HOVER,KNOB -> Glaze.CERAMIC;
+                case RAISED,HOVER,OVERLAY -> Glaze.SATIN;
+                default -> Glaze.NONE;
+            };
         }
     }
 
@@ -350,7 +364,7 @@ public final class MaterialSurface {
                         cache.shadeVertical(pad*scale,pad*scale,width*scale,height*scale,3);
                     if (light != Light.FLAT)
                         cache.lightFace(pad*scale,pad*scale,w*scale,h*scale,radius*scale,scale,
-                                light.top,light.bottom,light.profile);
+                                light.top,light.bottom,light.profile,light.glaze());
                 }
 
                 if(kind==2 || kind==102 || border!=0 && light!=Light.FLAT) {

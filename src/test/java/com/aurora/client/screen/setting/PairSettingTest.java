@@ -108,4 +108,25 @@ class PairSettingTest {
         assertTrue(detail.contains("FeatureSetting row = owner.row();"), "an open half's popup is routed through its pair");
         assertTrue(detail.contains("if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);"));
     }
+
+    @Test void hidingPartnerKeepsVisibleHalfInItsColumnSoTogglesStayAligned() {
+        var left = toggle();
+        var right = slider();
+        var pair = new PairSetting(left, right);
+        int rowX = 24;
+        int rowW = 420;
+        int halfW = PairSetting.half(rowW);
+
+        assertEquals(halfW, pair.widthOf(rowW));
+        assertEquals(rowX, pair.xOf(left, rowX, rowW));
+        assertEquals(rowX + rowW - halfW, pair.xOf(right, rowX, rowW));
+        assertSame(left, pair.partAt(rowX + 40, 10, rowX, 0, rowW));
+        assertSame(right, pair.partAt(rowX + rowW - 40, 10, rowX, 0, rowW));
+
+        showSize.set(false);
+        assertEquals(halfW, pair.widthOf(rowW), "lone switch keeps half-column width so it aligns with neighboring pairs");
+        assertEquals(rowX, pair.xOf(left, rowX, rowW));
+        assertSame(left, pair.partAt(rowX + 40, 10, rowX, 0, rowW));
+        assertNull(pair.partAt(rowX + rowW - 40, 10, rowX, 0, rowW), "empty right column ignores clicks while partner is hidden");
+    }
 }

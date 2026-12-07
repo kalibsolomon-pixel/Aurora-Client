@@ -311,9 +311,11 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
      * screen's old 64 ms (decided: only observable below ~15 fps) and its
      * nanoTime clock replaces currentTimeMillis (established unobservable).
      */
-    private final SmoothScroll gridScroll = new SmoothScroll(80.0).boundedMotion();
+    private final SmoothScroll gridScroll = new SmoothScroll(80.0).boundedMotion().rubberBand();
     /** Sidebar scroll — same glide; wheel step 28, thumb min 24. */
-    private final SmoothScroll sidebarScroll = new SmoothScroll(80.0).boundedMotion();
+    private final SmoothScroll sidebarScroll = new SmoothScroll(80.0).boundedMotion().rubberBand();
+    private final com.aurora.client.ui.util.WindowMotion windowMotion = new com.aurora.client.ui.util.WindowMotion();
+    private boolean firstInit = true;
 
     // ---- Canonical hover state (keyed by stable identity: "tab:"+index,
     // "card:"+projectId) ----
@@ -335,8 +337,9 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
     private float materialHover(String key, boolean target) {
         if (!MaterialSurface.unified()) return hoverAnim(key).update(target);
-        return materialHovers.computeIfAbsent(key,k -> new com.aurora.client.ui.util.TimedTransition(
-                120,com.aurora.client.ui.util.CubicBezier.EASE,0)).update(target ? 1 : 0,System.nanoTime());
+        return materialHovers.computeIfAbsent(key, k -> new com.aurora.client.ui.util.TimedTransition(
+                com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 0))
+                .update(target ? 1 : 0, System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
     }
 
     private HoverAnim hoverAnim(String key) {
@@ -348,6 +351,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
     // ---- Pack detail modal ----
     private ModrinthProject detailProject = null;
+    private final com.aurora.client.ui.util.OverlayMotion detailMotion = new com.aurora.client.ui.util.OverlayMotion();
     private float detailOpenT = 0f;       // 0..1 open animation
     private boolean detailOpenTarget = false;
     /** Modal Close button — shared glass Button painter, laid out per frame. */
@@ -516,6 +520,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
      * screen).
      */
     private ButtonWidget doneBtn;
+    private ButtonWidget retryBtn;
 
     /**
      * Whether the sidebar's depressed glass panel engaged this frame. Set by
@@ -603,6 +608,17 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 this::onClose).glassBackground(true);
         this.addRenderableWidget(doneBtn);
 
+        int retryW = Math.max(76, this.font.width("Retry") + 38);
+        retryBtn = ButtonWidget.semantic(0, 0, retryW, 20,
+                Component.literal("Retry"),
+                "Retry loading resource packs from Modrinth.",
+                () -> submitSearch(pendingQuery, activeCategory))
+                .glassStyle(Button.GlassStyle.STAINED).primary(true);
+        retryBtn.icon(com.aurora.client.screen.IconCatalog.glyph("refresh"));
+        retryBtn.visible = false;
+        retryBtn.active = false;
+        this.addRenderableWidget(retryBtn);
+
         // Custom-painted semantic controls (card/modal install buttons, the
         // modal Close) join the vanilla child/narratable lifecycle without
         // joining its render list. A rebuildWidgets (resize) cleared the
@@ -616,6 +632,10 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
         // Focus the search field immediately so typing works without a click.
         this.setInitialFocus(searchField);
+        if (firstInit) {
+            firstInit = false;
+            windowMotion.beginOpen(System.nanoTime());
+        }
 
         // Kick off an initial empty-query feed so the screen isn't blank.
         if (results.isEmpty() && !loading) {
@@ -681,17 +701,6 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
         // Spinner advance.
         spinnerAngle = (spinnerAngle + 18f) % 360f;
-
-        // Detail modal open/close easing.
-        float detailTarget = detailOpenTarget ? 1f : 0f;
-        if (detailOpenT != detailTarget) {
-            float dir = detailTarget > detailOpenT ? 1f : -1f;
-            detailOpenT += dir * (1f / 8f); // ~8 ticks = 400ms open/close
-            detailOpenT = AuroraAnim.clamp01(detailOpenT);
-            if (detailOpenT == 0f && !detailOpenTarget) {
-                detailProject = null; // fully closed — drop reference
-            }
-        }
     }
 
     private static String cacheKey(String query, String category) {
@@ -752,6 +761,13 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // at the 20 Hz tick rate. Eased in render(), not tick(), for exactly
         // that reason. The component also re-clamps each target against the
         // current maxScroll every frame (window resizes shrinking the grid).
+        long now = System.nanoTime();
+        boolean reduced = com.aurora.client.config.AuroraConfig.get().reducedMotion;
+        detailOpenT = detailMotion.progress(now, reduced);
+        if (detailOpenT <= 0f && !detailOpenTarget) detailProject = null;
+
+        gridScroll.reducedMotion(reduced);
+        sidebarScroll.reducedMotion(reduced);
         gridScroll.advance(maxScroll());
         sidebarScroll.advance(sidebarMaxScroll());
 
@@ -780,6 +796,22 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         if (doneBtn != null) doneBtn.active = !modalInteractive;
         if (searchField != null) searchField.active = !modalInteractive;
 
+        List<ModrinthProject> list = results;
+        int gridLeft = gridLeft();
+        int gridW = Math.max(1, this.width - gridLeft - com.aurora.client.ui.util.UiDensity.FRAME_EDGE);
+        int listBottom = this.height - LIST_BOTTOM_PAD;
+        int listH = Math.max(1, listBottom - LIST_TOP);
+        com.aurora.client.ui.component.ListStateView.Spec stateSpec = resolveListState(list);
+        boolean showRetry = stateSpec != null && stateSpec.kind() == com.aurora.client.ui.component.ListStateView.Kind.ERROR;
+        if (retryBtn != null) {
+            retryBtn.visible = showRetry;
+            retryBtn.active = showRetry && !modalInteractive;
+            if (showRetry) {
+                com.aurora.client.ui.component.ListStateView.layoutAction(
+                        this.font, gridLeft, LIST_TOP, gridW, listH, stateSpec, retryBtn);
+            }
+        }
+
         // ---- 1. Glass pass — every surface BEFORE the dim (§6 convention 6 ----
         // structural; this screen completed the mod-wide rollout 2026-09-10).
         // The sidebar panel (a DEPRESSED container with the SURFACE-token
@@ -803,7 +835,10 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         screenSpace(g, () -> { GlassSurface.overlayDim(g, fullW, fullH,
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.OVERLAY_DIM), 0x55)); return null; });
 
-        MaterialSurface.parent(g,0,0,this.width,this.height,AuroraTheme.RADIUS_LARGE,MaterialSurface.frameInset(AuroraTheme.RADIUS_LARGE));
+        float winP = windowMotion.progress(now, reduced);
+        boolean winPosed = com.aurora.client.ui.component.WindowPose.push(g, this.width / 2f, this.height / 2f, winP);
+        try {
+        MaterialSurface.parent(g,0,0,this.width,this.height,AuroraTheme.RADIUS_LARGE,MaterialSurface.frameInset(AuroraTheme.RADIUS_LARGE), winP);
 
         // ---- 3. Content ----
         // ---- Sidebar ----
@@ -823,29 +858,19 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         }
 
         // ---- Grid region ----
-        int gridLeft = gridLeft();
         int cols = columns();
-        int listBottom = this.height - LIST_BOTTOM_PAD;
 
         g.enableScissor(gridLeft - 4, LIST_TOP - 2,
                 gridLeft + cols * (cardW() + CARD_GAP) - CARD_GAP + 4, listBottom);
+        float gridOverscroll = gridScroll.overscrollOffset();
+        if (gridOverscroll != 0f) {
+            g.pose().pushMatrix();
+            g.pose().translate(0f, -gridOverscroll);
+        }
 
-        List<ModrinthProject> list = results;
-        if (loading && list.isEmpty()) {
-            renderSpinner(g, this.width / 2, LIST_TOP + 24, spinnerAngle);
-            AuroraFontRenderer.drawCentered(g, this.font, Component.literal("Loading…"),
-                    this.width / 2, LIST_TOP + 44, AuroraTheme.TEXT_SECONDARY);
-        } else if (loadError != null && list.isEmpty()) {
-            AuroraFontRenderer.drawCentered(g, this.font,
-                    Component.literal("Couldn't reach Modrinth: " + loadError),
-                    this.width / 2, LIST_TOP + 20, AuroraTheme.SEMANTIC_ERROR);
-            AuroraFontRenderer.drawCentered(g, this.font, Component.literal("Check your connection and retry."),
-                    this.width / 2, LIST_TOP + 34, AuroraTheme.TEXT_SECONDARY);
-        } else if (list.isEmpty()) {
-            String msg = pendingQuery.isEmpty() ? "No packs in this category." :
-                    "No packs matched \"" + pendingQuery + "\".";
-            AuroraFontRenderer.drawCentered(g, this.font, Component.literal(msg),
-                    this.width / 2, LIST_TOP + 20, AuroraTheme.TEXT_SECONDARY);
+        if (stateSpec != null) {
+            com.aurora.client.ui.component.ListStateView.render(
+                    g, this.font, gridLeft, LIST_TOP, gridW, listH, stateSpec, showRetry ? retryBtn : null);
         }
 
         // Viewport culling: compute the first/last visible row from the
@@ -859,6 +884,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         forEachVisibleCard(list, cols, gridLeft, listBottom, (p, x, y) ->
                 renderCard(g, p, x, y, mouseX, mouseY));
 
+        if (gridOverscroll != 0f) g.pose().popMatrix();
         g.disableScissor();
 
         // Design language §8 — top-edge scroll fade for the card grid. The
@@ -893,6 +919,9 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // Detail modal (drawn last so it overlays everything).
         if (detailProject != null || detailOpenT > 0f) {
             renderDetailModal(g, mouseX, mouseY);
+        }
+        } finally {
+            if (winPosed) g.pose().popMatrix();
         }
     }
 
@@ -940,6 +969,26 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         paintCardButtonsPass(g);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(g);
         if (doneBtn != null) doneBtn.renderGlassPass(g);
+        if (retryBtn != null && retryBtn.visible) retryBtn.renderGlassPass(g);
+    }
+
+    private com.aurora.client.ui.component.ListStateView.Spec resolveListState(List<ModrinthProject> list) {
+        if (loading && list.isEmpty()) {
+            return com.aurora.client.ui.component.ListStateView.loading("packs");
+        }
+        if (loadError != null && list.isEmpty()) {
+            return com.aurora.client.ui.component.ListStateView.error(
+                    "Couldn't reach Modrinth", "Check your connection and try again");
+        }
+        if (list.isEmpty()) {
+            if (pendingQuery.isEmpty()) {
+                return com.aurora.client.ui.component.ListStateView.empty(
+                        com.aurora.client.screen.IconCatalog.glyph("inventory_2"),
+                        "No packs in this category", "Try another category or search Modrinth");
+            }
+            return com.aurora.client.ui.component.ListStateView.noResults("packs", pendingQuery);
+        }
+        return null;
     }
 
     /**
@@ -1810,6 +1859,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     private void openDetail(ModrinthProject p) {
         detailProject = p;
         detailOpenTarget = true;
+        detailMotion.setOpen(true, System.nanoTime());
         // Focus containment (design language §13.3, keyboard side): the modal
         // is about to cover the screen, so nothing obscured may keep keyboard
         // focus (a focused search field would silently swallow typing). Focus
@@ -1825,6 +1875,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
     private void closeDetail() {
         detailOpenTarget = false;
+        detailMotion.setOpen(false, System.nanoTime());
         // A closing modal's controls become unavailable; a covered or hidden
         // control must not remain meaningfully focused (§16).
         if (this.getFocused() instanceof SemanticActionControl) this.setFocused(null);
@@ -1929,16 +1980,38 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent _kev) {
-        // ESC closes the detail modal first, then the screen.
-        if (_kev.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && detailOpenT > 0f) {
+        int key = _kev.key();
+        // ESC unwinds one level: close detail modal -> clear non-empty search -> unfocus search -> close screen.
+        if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && detailOpenT > 0f) {
             closeDetail();
             return true;
         }
+        if (detailOpenT <= 0f && key == com.mojang.blaze3d.platform.InputConstants.KEY_F
+                && _kev.hasControlDown() && searchField != null) {
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            return true;
+        }
+        if (detailOpenT <= 0f && key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE
+                && searchField != null && !searchField.getValue().isEmpty()) {
+            searchField.setValue("");
+            searchField.setFocused(false);
+            return true;
+        }
         if (searchField != null && searchField.isFocused()) {
-            int key = _kev.key();
             if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
                 searchField.setFocused(false);
                 return true;
+            }
+            if (key == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN && !semanticControls.isEmpty()) {
+                for (SemanticActionControl ctrl : semanticControls) {
+                    if (ctrl.canReceiveFocus()) {
+                        searchField.setFocused(false);
+                        this.setFocused(ctrl);
+                        return true;
+                    }
+                }
             }
             if (searchField.keyPressed(_kev)) return true;
         }
@@ -2132,7 +2205,9 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // inside the cache, so re-opening the browser is instant instead of
         // re-downloading every icon. Earlier versions called clear() here,
         // which made every re-open pay the full network cost again.
-        if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        windowMotion.beginClose(System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion, () -> {
+            if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        });
     }
 
     @Override

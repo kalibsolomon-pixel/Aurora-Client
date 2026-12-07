@@ -831,40 +831,19 @@ public final class StressSuite {
             }
         });
 
-        // 4. ResourcePackManagerScreen (test BOTH resourcepackBrowserEnabled=true AND false!)
-        enqueue(mc -> {
-            AuroraConfig.get().resourcepackBrowserEnabled = true;
-            NativeUi.setScreen(mc, ResourcePackManagerScreen.open(null));
-        });
+        // 4. ResourcePackManagerScreen: its footer is the Modrinth browser's only entry point.
+        enqueue(mc -> NativeUi.setScreen(mc, ResourcePackManagerScreen.open(null)));
         enqueueWait(2);
         enqueue(mc -> {
             var s = NativeUi.screen(mc);
-            checkSemanticGeometry(s, tag + ":ResourcePackManagerScreen:browserOn");
+            checkSemanticGeometry(s, tag + ":ResourcePackManagerScreen");
             grab(mc, "stress-" + tag + "-pack-manager");
             boolean hasModrinth = s.children().stream()
                     .anyMatch(c -> c instanceof AbstractWidget b && b.visible && b.getMessage().getString().equals("Modrinth"));
-            // At narrow widths (panelW < 360), Modrinth button hides cleanly; at s1/s2 width>=540 it should show!
+            // At narrow widths the optional Modrinth button drops out cleanly; from 500 it must show.
             if (s.width >= 500 && !hasModrinth) {
-                fail(tag + ": ResourcePackManagerScreen missing Modrinth button when resourcepackBrowserEnabled=true (width=" + s.width + ")");
+                fail(tag + ": ResourcePackManagerScreen missing its Modrinth button (width=" + s.width + ")");
             }
-            // Now toggle OFF and verify Modrinth button is hidden AND FeatureDetailScreen.destination respects it!
-            AuroraConfig.get().resourcepackBrowserEnabled = false;
-            var rpMeta = FeatureRegistry.modules().stream().filter(m -> m.id.equals("resourcepack_browser")).findFirst().orElseThrow();
-            var destOff = FeatureDetailScreen.destination(null, rpMeta);
-            if (destOff instanceof ResourcePackBrowserScreen) {
-                fail(tag + ": FeatureDetailScreen.destination opened ResourcePackBrowserScreen even when resourcepackBrowserEnabled=false!");
-            }
-            NativeUi.setScreen(mc, ResourcePackManagerScreen.open(null));
-        });
-        enqueueWait(2);
-        enqueue(mc -> {
-            var s = NativeUi.screen(mc);
-            boolean hasModrinth = s.children().stream()
-                    .anyMatch(c -> c instanceof AbstractWidget b && b.visible && b.getMessage().getString().equals("Modrinth"));
-            if (hasModrinth) {
-                fail(tag + ": ResourcePackManagerScreen still showed Modrinth button when resourcepackBrowserEnabled=false!");
-            }
-            AuroraConfig.get().resourcepackBrowserEnabled = true;
             NativeUi.setScreen(mc, new ResourcePackBrowserScreen(null));
         });
         enqueueWait(2);

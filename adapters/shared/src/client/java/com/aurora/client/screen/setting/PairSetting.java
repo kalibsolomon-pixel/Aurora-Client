@@ -18,9 +18,11 @@ import java.util.List;
  * order, slider focus for arrow keys and the wheel, drags, disabled state and the colour editor.
  * The left half's label starts where every row's label does and the right half's control ends
  * where every row's control does; {@link #COLUMN_GAP} separates the two half-rows. Sliders in a
- * half use the short track. A half whose condition hides it gives the other the whole row; with
- * both hidden the row is hidden. When the row is too narrow for a half's label to wrap in whole
- * words beside its reset action (a small window), the halves stack as two ordinary rows.
+ * half use the short track. When the pair fits side by side, a visible half keeps its own
+ * half-column even while its partner is hidden, so switches stay vertically aligned with
+ * neighboring pairs and do not jump horizontally when toggled; with both hidden the row is hidden.
+ * When the row is too narrow for a half's label to wrap in whole words beside its reset action
+ * (a small window), the halves stack as two ordinary rows.
  */
 public class PairSetting extends FeatureSetting {
     /** Between the halves' row boxes; their pads make the visible gap 8 + this + 12 px. */
@@ -61,10 +63,10 @@ public class PairSetting extends FeatureSetting {
     private boolean stacked;
 
     private boolean both() { return first.isVisible() && second.isVisible(); }
-    private boolean sideBySide() { return both() && !stacked; }
-    private static int half(int width) { return Math.max(1, (width - COLUMN_GAP) / 2); }
-    private int widthOf(int width) { return sideBySide() ? half(width) : width; }
-    private int xOf(FeatureSetting part, int x, int width) {
+    private boolean sideBySide() { return !stacked; }
+    static int half(int width) { return Math.max(1, (width - COLUMN_GAP) / 2); }
+    int widthOf(int width) { return sideBySide() ? half(width) : width; }
+    int xOf(FeatureSetting part, int x, int width) {
         return part == second && sideBySide() ? x + width - half(width) : x;
     }
     /** Side by side, halves of different heights centre on the row; stacked, the second follows the first. */
@@ -74,10 +76,13 @@ public class PairSetting extends FeatureSetting {
         return y + (baseHeight() - part.height()) / 2;
     }
     /** The half under the pointer: side by side, the boundary is the middle of the column gap. */
-    private FeatureSetting partAt(double mouseX, double mouseY, int x, int y, int width) {
+    FeatureSetting partAt(double mouseX, double mouseY, int x, int y, int width) {
+        if (sideBySide()) {
+            FeatureSetting candidate = mouseX < x + half(width) + COLUMN_GAP / 2.0 ? first : second;
+            return candidate.isVisible() ? candidate : null;
+        }
         if (!both()) return first.isVisible() ? first : second.isVisible() ? second : null;
-        if (stacked) return mouseY < y + first.height() + UiDensity.ROW_GAP / 2.0 ? first : second;
-        return mouseX < x + half(width) + COLUMN_GAP / 2.0 ? first : second;
+        return mouseY < y + first.height() + UiDensity.ROW_GAP / 2.0 ? first : second;
     }
 
     /** The width and font the stacking decision was made for; it is re-made only when they change. */
@@ -87,7 +92,7 @@ public class PairSetting extends FeatureSetting {
     @Override
     protected void measureCompactChildren(int width) {
         long key = compactMeasurementKey();
-        if (both() && (width != decidedWidth || key != decidedKey)) {
+        if (width != decidedWidth || key != decidedKey) {
             decidedWidth = width;
             decidedKey = key;
             stacked = false;

@@ -2,7 +2,9 @@ package com.aurora.client.health;
 
 import com.aurora.client.compat.EphemeraOwnership;
 import net.fabricmc.loader.api.FabricLoader;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixins;
@@ -81,9 +83,12 @@ public final class AuroraMixinPlugin implements IMixinConfigPlugin {
         String name = MixinHealth.shortName(mixinClassName);
         MixinHealth.noteApplied(name);
         // Injection points are checked here, not by Mixin's require (see InjectionCheck).
+        ClassNode mixinNode;
         List<String> unmatched;
         try {
-            unmatched = InjectionCheck.unmatched(targetClass, mixinInfo.getClassNode(0));
+            mixinNode = mixinInfo.getClassNode(0);
+            registerHandlers(targetClassName, targetClass, mixinClassName, name, mixinNode);
+            unmatched = InjectionCheck.unmatched(targetClass, mixinNode);
         } catch (Throwable t) {
             LOGGER.warn("Could not check the injection points of {}", name, t);
             return;
@@ -94,5 +99,51 @@ public final class AuroraMixinPlugin implements IMixinConfigPlugin {
                     name, targetClassName, detail);
             MixinHealth.noteFailure(name, targetClassName, MixinHealth.Cause.APPLY_FAILED, detail);
         }
+    }
+
+    private static final String MIXIN_MERGED_DESC = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
+
+    private static void registerHandlers(String targetClassName, ClassNode targetClass,
+                                         String mixinClassName, String shortName, ClassNode mixinNode) {
+        if (targetClass == null || targetClass.methods == null) return;
+        String dottedMixin = mixinClassName.replace('/', '.');
+        Set<String> mixinMethodNames = new HashSet<>();
+        if (mixinNode != null && mixinNode.methods != null) {
+            for (MethodNode m : mixinNode.methods) {
+                if (m.name != null && !"<init>".equals(m.name) && !"<clinit>".equals(m.name)) {
+                    mixinMethodNames.add(m.name);
+                }
+            }
+        }
+        for (MethodNode m : targetClass.methods) {
+            if (m.name == null) continue;
+            if (mergedFromMixin(m, dottedMixin)) {
+                MixinHealth.noteHandler(targetClassName, m.name, shortName);
+            } else if (m.name.contains("$aurora$") && MixinHealth.mixinForHandler(targetClassName, m.name) == null) {
+                int lastDollar = m.name.lastIndexOf('$');
+                String tail = lastDollar >= 0 ? m.name.substring(lastDollar + 1) : m.name;
+                if (mixinMethodNames.contains(tail) || mixinMethodNames.contains("aurora$" + tail)) {
+                    MixinHealth.noteHandler(targetClassName, m.name, shortName);
+                }
+            }
+        }
+    }
+
+    private static boolean mergedFromMixin(MethodNode method, String dottedMixin) {
+        return hasMixinMerged(method.visibleAnnotations, dottedMixin)
+                || hasMixinMerged(method.invisibleAnnotations, dottedMixin);
+    }
+
+    private static boolean hasMixinMerged(List<AnnotationNode> annotations, String dottedMixin) {
+        if (annotations == null) return false;
+        for (AnnotationNode ann : annotations) {
+            if (!MIXIN_MERGED_DESC.equals(ann.desc) || ann.values == null) continue;
+            for (int i = 0; i + 1 < ann.values.size(); i += 2) {
+                if ("mixin".equals(ann.values.get(i)) && dottedMixin.equals(ann.values.get(i + 1))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

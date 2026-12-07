@@ -32,14 +32,24 @@ public final class UnifiedPalette {
         // A base already in the action band may equal strong. Preserve the base,
         // but keep the primary role visibly distinct with a small HSL step.
         int neutral = mode == ThemeMode.LIGHT ? PaletteEngine.derive(base,mode)[ThemeToken.SURFACE_VARIANT.ordinal()] : 0xff1d1f27;
+        int marker = marker(base, neutral, mode);
+        return new AccentRoles(base, strong, hover, pressed, foreground,
+                (base & 0xffffff) | 0x24000000, marker, (marker & 0xffffff) | 0x8c000000);
+    }
+
+    /**
+     * The colour itself whenever it reads at 3:1 on {@code neutral}; otherwise it steps away from
+     * the neutral in HSL lightness only, so hue and saturation (its vibrancy) are kept.
+     */
+    public static int marker(int color, int neutral, ThemeMode mode) {
+        int marker = 0xff000000 | color;
+        double[] hsl = toHsl(marker);
         double markerLight = hsl[2];
-        int marker = base;
         for (int i = 0; contrast(marker, neutral) < 3 && i < 100; i++) {
             markerLight = clamp(markerLight + (mode == ThemeMode.LIGHT ? -.01 : .01), .02, .98);
             marker = rgb(hsl[0], hsl[1], markerLight);
         }
-        return new AccentRoles(base, strong, hover, pressed, foreground,
-                (base & 0xffffff) | 0x24000000, marker, (marker & 0xffffff) | 0x8c000000);
+        return marker;
     }
 
     static void populate(int[] c, int accent, ThemeMode mode) {

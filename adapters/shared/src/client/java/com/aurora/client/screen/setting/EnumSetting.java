@@ -158,7 +158,7 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
     /** §8.3 canonical hover — symmetric 140 ms, pointer-only target. */
     private final HoverAnim hoverAnim = HoverAnim.symmetric(140L);
     private final com.aurora.client.ui.util.TimedTransition materialHover = new com.aurora.client.ui.util.TimedTransition(
-            120,com.aurora.client.ui.util.CubicBezier.EASE,0);
+            com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 0);
     /** Mirrored from the semantic control's vanilla focus each frame. */
     private boolean focusedVisual = false;
     /** Lazy — created when a host asks {@link #interactionControl()} for it. */
@@ -328,7 +328,8 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         // Canonical mode drives the animator from the POINTER only; legacy
         // keeps the shipped pin-at-1-while-expanded target.
         float hT = hoverAnim.update(hoverTarget(hover, disabled));
-        if (MaterialSurface.unified()) hT = materialHover.update(hoverTarget(hover, disabled) ? 1 : 0,System.nanoTime());
+        if (MaterialSurface.unified()) hT = materialHover.update(hoverTarget(hover, disabled) ? 1 : 0,
+                System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
 
         // Mirror the semantic control's geometry, pointer, and vanilla focus
         // into this row every frame (the BooleanSetting sync discipline) — a

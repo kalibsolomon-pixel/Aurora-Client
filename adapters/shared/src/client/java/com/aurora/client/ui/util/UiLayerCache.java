@@ -189,6 +189,14 @@ public final class UiLayerCache implements RenderUtil.RectSink {
      * Geometry is the face's own device-space rectangle, including fractional knob sizes. */
     public void lightFace(int x, int y, float width, float height, float radius, int scale,
                           float top, float bottom, com.aurora.client.theme.MaterialLighting.Profile profile) {
+        lightFace(x, y, width, height, radius, scale, top, bottom, profile,
+                com.aurora.client.theme.MaterialLighting.Glaze.NONE);
+    }
+
+    /** As above, with the face's ceramic glaze tier baked in the same pass. */
+    public void lightFace(int x, int y, float width, float height, float radius, int scale,
+                          float top, float bottom, com.aurora.client.theme.MaterialLighting.Profile profile,
+                          com.aurora.client.theme.MaterialLighting.Glaze glaze) {
         if (image == null || width <= 0 || height <= 0) return;
         int left = Math.max(0, x), right = Math.min(w, x + (int) Math.ceil(width));
         int topY = Math.max(0, y), bottomY = Math.min(h, y + (int) Math.ceil(height));
@@ -197,7 +205,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         if (scaledRow == null || scaledRow.length < span) scaledRow = new int[Math.max(w, span)];
         int[] row = scaledRow;
         IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
-        var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width, height, radius, scale, top, bottom, profile);
+        var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width, height, radius, scale, top, bottom, profile, glaze);
         for (int py = topY; py < bottomY; py++) {
             int offset = py * w + left;
             pixels.get(offset, row, 0, span);

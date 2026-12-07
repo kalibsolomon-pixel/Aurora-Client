@@ -105,6 +105,21 @@ public final class FeatureCatalog {
 
     private static final Map<String, Feature> FEATURES = new LinkedHashMap<>();
     private static final Map<String, MixinBinding> MIXINS = new LinkedHashMap<>();
+    private static final Map<String, List<String>> FEATURE_GATES = new LinkedHashMap<>();
+
+    /**
+     * All boolean {@code AuroraConfig} gate fields owned exclusively by
+     * {@code featureId} (used by crash quarantine so disabling one feature
+     * turns off all of its switches without touching another feature).
+     */
+    public static List<String> gatesForFeature(String featureId) {
+        return FEATURE_GATES.getOrDefault(featureId, List.of());
+    }
+
+    private static void featureGates(String id, String... gates) {
+        require(id);
+        FEATURE_GATES.put(id, List.of(gates));
+    }
 
     /** Every feature: the Modules grid in card order, then the Settings tab in display order. */
     public static List<Feature> features() {
@@ -248,7 +263,6 @@ public final class FeatureCatalog {
         module("scoreboard", "Scoreboard HUD", "Replaces the vanilla scoreboard sidebar with a HUD module you can move, resize and restyle. Off in a fresh install, so existing installs keep vanilla's sidebar.");
         module("vanilla_hud", "Vanilla HUD", "Move, scale or hide vanilla's boss bar, action bar, titles, subtitles, toasts and advancement pop-ups from the HUD editor.");
         module("world_map", "World Map", "A full-screen, pannable world map of your explored terrain.");
-        module("resourcepack_browser", "Resourcepack Browser", "Browse and install community resource packs directly from Modrinth. Search, preview, and one-click install straight into your resourcepacks folder.");
         module("chat", "Chat", "Compact duplicate messages, local timestamps, in-chat search, click-to-copy, player chat heads, chat peek keybind, and per-server chat history.");
         module("media_controls", "Media Controls", "Control desktop media playback with in-game keybinds and show a Now Playing HUD overlay (Windows).");
 
@@ -256,6 +270,10 @@ public final class FeatureCatalog {
 
         // ---- Settings tab, in display order ----
         setting("custom_title", "Custom Title");
+        // No card or page entry since 2026-12-07 (owner): the pack manager and its Modrinth
+        // browser are reached from Options -> Resource Packs and Settings -> Tools. The
+        // feature still owns the folder mixins, their health notes and crash attribution.
+        setting("resourcepack_browser", "Resource Pack Manager");
         setting("text_fonts", "Text & Fonts");
         setting("theme", "Theme");
         // Display Settings ("miscellaneous") was one feature holding these
@@ -315,7 +333,7 @@ public final class FeatureCatalog {
         classify("scoreboard", FairPlay.VANILLA_INFORMATION, "Replaces the vanilla scoreboard sidebar with a movable, resizable module that shows the same rows and scores as vanilla. Off in a fresh install.", "scoreboardEnabled");
         classify("vanilla_hud", FairPlay.VANILLA_INFORMATION, "Moves, scales or hides vanilla's boss bar, action bar, titles, subtitles, toasts and advancement pop-ups without adding new information. Off in a fresh install.", "vanillaHudEnabled");
         classify("world_map", FairPlay.VANILLA_INFORMATION, "A full-screen map of terrain you have already visited.");
-        classify("resourcepack_browser", FairPlay.COSMETIC, "Downloads resource packs from Modrinth.");
+        classify("resourcepack_browser", FairPlay.COSMETIC, "Organizes resource packs into folders and downloads them from Modrinth.");
         classify("chat", FairPlay.VANILLA_INFORMATION, "Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets.", "chatEnabled");
         classify("media_controls", FairPlay.COSMETIC, "Controls local desktop media playback and displays the currently playing track locally.");
         classify("decoupled_input", FairPlay.LOCAL_TIMING, "Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged.");
@@ -576,5 +594,70 @@ public final class FeatureCatalog {
             // than none, so any failure turns the entire feature off.
             mixin("hitreg." + hitreg, "Better Hitreg", "better_hitreg").gates("hitregEnabled");
         }
+        mixin("CrashReportMixin", "attributing Aurora crashes and quarantining crashing features");
+
+        // ---- Feature-level boolean gates (owned exclusively by each feature for crash quarantine) ----
+        featureGates("zoom", "zoomEnabled");
+        featureGates("full_bright", "fullBright");
+        featureGates("no_fog", "noFogEnabled");
+        featureGates("pack_tweaks", "totemTweaksEnabled", "shieldTweaksEnabled", "shieldStatusEnabled",
+                "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled",
+                "customSkyHideVoid", "fireOverlayHide", "hurtCamEnabled");
+        featureGates("player_health", "playerHealthIndicators", "playerHealthHudEnabled",
+                "playerHealthShowPlayers", "playerHealthOnlyAttacked");
+        featureGates("free_look", "freeLookEnabled");
+        featureGates("saturation_bar", "saturationBarEnabled");
+        featureGates("block_overlay", "blockOverlayEnabled");
+        featureGates("toggle_sprint_sneak", "toggleSprintSneakEnabled", "toggleSprintSneakHudEnabled");
+        featureGates("alerts", "armorAlertEnabled", "toolDurabilityAlertEnabled", "effectExpiryAlertEnabled",
+                "armorAlertHudEnabled", "effectExpiryHudEnabled");
+        featureGates("crosshair", "crosshairEnabled");
+        featureGates("hitbox", "hitboxEnabled", "hitboxTargetEnabled");
+        featureGates("better_hitreg", "hitregEnabled");
+        featureGates("hit_color", "hitColorEnabled", "hitColorHealthGradient", "hitColorTintArmor", "hitColorTintArmorTrims");
+        featureGates("glint_color", "glintColorEnabled", "glintColorAlternative");
+        featureGates("info_module", "infoEnabled");
+        featureGates("cps", "cpsEnabled");
+        featureGates("armor_hud", "armorHudEnabled");
+        featureGates("inventory_hud", "inventoryHudEnabled");
+        featureGates("reach_display", "reachEnabled");
+        featureGates("potion_hud", "potionHudEnabled");
+        featureGates("ping", "pingHudEnabled", "tabPingEnabled", "nametagPingEnabled");
+        featureGates("totem_pop", "totemPopEnabled", "totemShowOthers", "nametagTotemPopsEnabled");
+        featureGates("waypoints", "waypointsEnabled");
+        featureGates("container_preview", "containerPreviewEnabled");
+        featureGates("item_physics", "itemPhysicsEnabled");
+        featureGates("particles", "particleControlsEnabled");
+        featureGates("item_scale", "itemScaleEnabled");
+        featureGates("held_item_seams", "fixHeldItemSeams");
+        featureGates("animations", "smoothAnimationsEnabled", "damageTiltEnabled", "animBlockHitSwing",
+                "animNoUseDip", "animNoCooldownDip", "animRetroBackwardsWalk", "animClassicSneak",
+                "hotbarBounceEnabled", "idleSwayEnabled");
+        featureGates("keystrokes", "keystrokesEnabled");
+        featureGates("minimap", "minimapEnabled");
+        featureGates("scoreboard", "scoreboardEnabled");
+        featureGates("vanilla_hud", "vanillaHudEnabled");
+        featureGates("world_map", "worldMapEnabled");
+        featureGates("resourcepack_browser", "resourcepackFoldersEnabled");
+        featureGates("chat", "chatEnabled");
+        featureGates("media_controls", "mediaControlsEnabled", "mediaNowPlayingHudEnabled");
+        featureGates("pulsar", "pulsarEnabled");
+        featureGates("custom_title", "customTitleScreen");
+        featureGates("text_fonts");
+        featureGates("theme", "themeEnabled");
+        featureGates("decoupled_input", "inputSamplingDecoupled");
+        featureGates("tab_list", "tabListHideHeader", "tabListHideFooter", "tabListHideHeads",
+                "tabListHighlightSelf", "tabListCustomBackground");
+        featureGates("nametags", "nametagStyleShowSelf", "nametagStyleTextShadow", "nametagStyleCustomBackground");
+        featureGates("sound_volumes", "soundVolumesEnabled");
+        featureGates("streamer_mode", "streamerModeEnabled");
+        featureGates("server_list", "serverListDragReorder");
+        featureGates("performance", "perfSkipLevelLoadDelay", "perfEntityOcclusion", "perfNoProfileWait",
+                "perfSoundListenerThrottle", "perfDebugEntryCache", "perfMergeTextDecorations",
+                "perfDeferAuroraFonts", "perfGuiItemBaking", "perfGuiGlintBaking", "perfGuiFlatFaces",
+                "perfGlDispatch", "perfFreeSpriteMipmaps", "perfGuiLayering", "perfLeftToRightText",
+                "perfMinimapRefreshCap");
+        featureGates("gradient_dither", "gradientDither");
+        featureGates("smooth_fog", "smoothFog");
     }
 }

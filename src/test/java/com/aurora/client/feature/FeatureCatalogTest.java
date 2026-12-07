@@ -89,6 +89,18 @@ class FeatureCatalogTest {
                 assertFalse(Modifier.isStatic(f.getModifiers()), gate + " must be an instance field");
             }
         }
+        for (FeatureCatalog.Feature feature : FeatureCatalog.features()) {
+            for (String gate : FeatureCatalog.gatesForFeature(feature.id())) {
+                Field f;
+                try {
+                    f = AuroraConfig.class.getField(gate);
+                } catch (NoSuchFieldException e) {
+                    throw new AssertionError(feature.id() + " feature gate '" + gate + "' is not an AuroraConfig field");
+                }
+                assertEquals(boolean.class, f.getType(), feature.id() + " gate '" + gate + "' must be a boolean");
+                assertFalse(Modifier.isStatic(f.getModifiers()), gate + " must be an instance field");
+            }
+        }
     }
 
     @Test void theRegistryRegistersExactlyTheCatalogFeatures() throws Exception {
@@ -221,9 +233,10 @@ class FeatureCatalogTest {
         }
         // Display Settings left the grid for the Settings tab's pages (2026-11-12).
         // Vanilla HUD, Inventory HUD, Chat Suite, and Media Controls joined the Modules grid (2026-11-21/22).
-        assertEquals(39, FeatureCatalog.featuresOn(FeatureCatalog.Tab.MODULES).size());
+        // The Resourcepack Browser card became the unlisted Resource Pack Manager (2026-12-07).
+        assertEquals(38, FeatureCatalog.featuresOn(FeatureCatalog.Tab.MODULES).size());
         // Gradient Dithering and Smooth Fog joined the Display page (2026-11-20/21); Display Settings
         // split into its features (2026-11-23), and frame_pacing + interface were removed.
-        assertEquals(12, FeatureCatalog.featuresOn(FeatureCatalog.Tab.SETTINGS).size());
+        assertEquals(13, FeatureCatalog.featuresOn(FeatureCatalog.Tab.SETTINGS).size());
     }
 }

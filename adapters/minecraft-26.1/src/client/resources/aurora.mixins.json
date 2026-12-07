@@ -150,7 +150,8 @@
     "hitreg.EntityAccessor",
     "hitreg.NetworkMixin",
     "hitreg.PlayerMixin",
-    "hitreg.ServerMixin"
+    "hitreg.ServerMixin",
+    "CrashReportMixin"
   ],
   "injectors": {
     "defaultRequire": 0

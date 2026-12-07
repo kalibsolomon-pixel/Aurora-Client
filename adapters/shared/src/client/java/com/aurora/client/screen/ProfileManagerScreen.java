@@ -334,7 +334,13 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     @Override protected Component emptyMessage() {
         // With no search the "New profile" card is the empty state.
-        return query().isEmpty() ? Component.empty() : Component.literal("No profiles match \"" + searchField.getValue().trim() + "\"");
+        return query().isEmpty() ? Component.empty()
+                : Component.literal(com.aurora.client.ui.util.ListStateText.noResultsTitle("profiles", searchField.getValue()));
+    }
+
+    @Override protected com.aurora.client.ui.component.ListStateView.Spec emptyStateSpec() {
+        return query().isEmpty() ? null
+                : com.aurora.client.ui.component.ListStateView.noResults("profiles", searchField.getValue());
     }
 
     /** The "New profile" card; hidden while a search filters the grid, unless it is being edited. */
@@ -498,6 +504,8 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         boolean gearHot = pointerIn(mouseX, mouseY, gearX, gearY, GEAR, GEAR) || options.isFocused();
         if (pointerIn(mouseX, mouseY, gearX, gearY, GEAR, GEAR)) {
             com.aurora.client.ui.component.TooltipPresenter.offer(options, options.action().accessibleName().getString(), gearX, gearY, GEAR, GEAR);
+        } else if (options.isFocused()) {
+            com.aurora.client.ui.component.TooltipPresenter.offerFocused(options, options.action().accessibleName().getString(), gearX, gearY, GEAR, GEAR);
         }
         // A hover face behind the gear and a 12 em glyph (was 10): it reads as the card's one
         // settings control rather than a corner ornament (council 2026-11-18).
@@ -871,7 +879,9 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         if (!name.equals(ProfileManager.getInstance().currentProfile())) {
             commitEditors();
             if (ProfileManager.getInstance().switchTo(name)) {
-                flash("Switched to " + name);
+                if (com.aurora.client.config.ConfigRecoveryNotices.isEmpty()) {
+                    flash("Switched to " + name);
+                }
             }
             return true;
         }
@@ -904,9 +914,20 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
             }
             if (createField.keyPressed(_kev)) return true;
         }
+        if (key == InputConstants.KEY_F && _kev.hasControlDown() && searchField != null) {
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            return true;
+        }
+        if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
+            searchField.setValue("");
+            searchField.setFocused(false);
+            return true;
+        }
         if (searchField != null && searchField.isFocused()) {
-            if (key == InputConstants.KEY_ESCAPE && !searchField.getValue().isEmpty()) {
-                searchField.setValue("");
+            if (key == InputConstants.KEY_ESCAPE) {
+                searchField.setFocused(false);
                 return true;
             }
             if (key != InputConstants.KEY_ESCAPE && searchField.keyPressed(_kev)) {

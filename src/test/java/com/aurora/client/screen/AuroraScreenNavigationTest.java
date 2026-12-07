@@ -70,16 +70,16 @@ class AuroraScreenNavigationTest {
         assertTrue(src.contains("for (Module m : ModuleManager.getInstance().getModules()) {\n            tileControls.put(m.id, tileControl(m));"));
         // ModuleManager derives its cards from FeatureCatalog (ADR 0004).
         assertTrue(modules.contains("FeatureCatalog.featuresOn(FeatureCatalog.Tab.MODULES)"));
-        assertEquals(39, com.aurora.client.feature.FeatureCatalog.featuresOn(com.aurora.client.feature.FeatureCatalog.Tab.MODULES).size(),
+        assertEquals(38, com.aurora.client.feature.FeatureCatalog.featuresOn(com.aurora.client.feature.FeatureCatalog.Tab.MODULES).size(),
                 "the grid's tile inventory (FeatureCatalog)");
         // Settings headers: navigation only for entries with a detail screen;
         // header toggles only for entries that have a switch (Theme, Custom
         // Title — page groups and Text & Fonts have none).
         assertTrue(src.contains("if (metadata.hasDetail()) {\n                headerNavControls.put(metadata.id, headerNavControl(metadata));\n            }"));
         assertTrue(src.contains("if (!metadata.noSettingsToggle) {\n                headerToggleControls.put(metadata.id, headerToggleControl(metadata));\n            }"));
-        assertEquals(12, com.aurora.client.feature.FeatureCatalog.featuresOn(com.aurora.client.feature.FeatureCatalog.Tab.SETTINGS).size(),
-                "twelve Settings-tab features (custom_title, text_fonts, theme, the six remaining former Display Settings"
-                        + " features, performance, gradient_dither, smooth_fog)");
+        assertEquals(13, com.aurora.client.feature.FeatureCatalog.featuresOn(com.aurora.client.feature.FeatureCatalog.Tab.SETTINGS).size(),
+                "thirteen Settings-tab features (custom_title, the unlisted resourcepack_browser, text_fonts, theme, the six"
+                        + " remaining former Display Settings features, performance, gradient_dither, smooth_fog)");
         // The tab draws pages, not one entry per feature; SettingsPages builds them (2026-11-23).
         // Five pages since 2026-12-06, General first.
         String pages = read(PAGES);
@@ -414,7 +414,7 @@ class AuroraScreenNavigationTest {
         for (String site : new String[]{
                 "if (control != null && control.isFocused() && !sel) {",
                 "if (profilesControl != null && profilesControl.isFocused())",
-                "if (control != null && control.isFocused()) {\n                RenderUtil.drawRoundedOutlineAA(g, cx, cy, cw, ch, tileRadius",
+                "if (!backdropRender && control != null && control.isFocused()) {\n                RenderUtil.drawRoundedOutlineAA(g, cx, cy, cw, ch, tileRadius",
                 "if (nav.isFocused())"}) {
             assertTrue(src.contains(site), "focus site missing: " + site);
         }
@@ -428,7 +428,7 @@ class AuroraScreenNavigationTest {
         // otherwise) — hidden tiles are not focusable, actionable, narrated,
         // or hoverable.
         String modules = bodyOf(src, "private void renderModulesLive(");
-        int cull = modules.indexOf("if (bounds == null) continue;");
+        int cull = modules.indexOf("!backdropRender && cardBounds(i) != null");
         // C-5 added the layout pair's availability mark ABOVE the tile walk
         // (Modules-tab chrome) — the tile re-mark is the one that must follow
         // the viewport cull.

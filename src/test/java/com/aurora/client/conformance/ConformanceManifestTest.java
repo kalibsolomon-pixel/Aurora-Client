@@ -289,10 +289,11 @@ class ConformanceManifestTest {
         int hosted = 4 + 10 + 1 + 8 + 1 + 1 + 2 + 1;
         int pages = 4;                                      // Appearance, Display, Controls, General
         int screenOwned = 2 + 1 + 2 + pages + modules + 0 + 2; // tabs, profiles, layout, sub-tabs, tiles, nav, toggles
-        assertEquals(39, modules, "FeatureCatalog module tile count");
+        // The Resourcepack Browser card left the grid on 2026-12-07.
+        assertEquals(38, modules, "FeatureCatalog module tile count");
         assertEquals(28, hosted, "component-owned hosted controls");
-        assertEquals(50, screenOwned, "screen-owned chrome controls");
-        assertEquals(78, hosted + screenOwned, "AuroraScreen total semantic controls");
+        assertEquals(49, screenOwned, "screen-owned chrome controls");
+        assertEquals(77, hosted + screenOwned, "AuroraScreen total semantic controls");
 
         String src = read(SRC + "screen/AuroraScreen.java");
         assertEquals(8, countOccurrences(src, "semanticHost.register("),
@@ -314,10 +315,10 @@ class ConformanceManifestTest {
     // ------------------------------------------------------------------
 
     @Test
-    void tooltipContractStaysFrozenAt1500DwellAnd200SymmetricFade() throws IOException {
+    void tooltipContractStaysFrozenAt500DwellAnd200SymmetricFade() throws IOException {
         String src = read(SRC + "ui/component/TooltipPresenter.java");
-        assertTrue(src.contains("DWELL_MS = 1500"),
-                "the 1500 ms dwell is the frozen contract");
+        assertTrue(src.contains("DWELL_MS = 500"),
+                "the 500 ms dwell is the owner-approved contract (2026-12-06, Q33)");
         assertTrue(src.contains("HoverAnim.symmetric(FADE_MS")
                         && src.contains("FADE_MS = 200"),
                 "the tooltip fade stays the deliberate symmetric 200 ms supplemental family");

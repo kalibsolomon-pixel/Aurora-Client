@@ -58,6 +58,8 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private List<ScreenshotIndex.Entry> allEntries = List.of();
     private List<ScreenshotIndex.Entry> filteredEntries = List.of();
     private String lastFilterQuery = null;
+    /** Keyboard-focused grid card index (-1 = none). */
+    private int focusedGridIndex = -1;
 
     // Detail mode state (null = grid view)
     private ScreenshotIndex.Entry selected;
@@ -70,6 +72,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     // Frame geometry
     private int panelX, panelY, panelW, panelH;
     private int bodyX, bodyY, bodyW, bodyH;
+    private int headerRightLimit, detailTitleX;
 
     // Widgets
     private EditBox searchField;
@@ -122,7 +125,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
     private void buildGridWidgets(int headerBtnY, int bh, int doneX, int doneW) {
         int folderW = Math.max(76, this.font.width("Open folder") + 22);
-        this.addRenderableWidget(ButtonWidget.semantic(doneX - folderW - 6, headerBtnY, folderW, bh,
+        int folderX = doneX - folderW - 6;
+        headerRightLimit = folderX - 8;
+        this.addRenderableWidget(ButtonWidget.semantic(folderX, headerBtnY, folderW, bh,
                 Component.literal("Open folder"),
                 "Opens Minecraft's screenshots folder in your file manager.",
                 this::openScreenshotsFolder).glassBackground(true));
@@ -152,7 +157,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void buildDetailWidgets(int headerBtnY, int bh, int doneX, int doneW) {
-        int backW = Math.max(60, this.font.width("Back") + 22);
+        int backW = Math.max(54, this.font.width("Back") + 22);
+        detailTitleX = panelX + UiDensity.TITLE_X + backW + 8;
+        headerRightLimit = doneX - 8;
         this.addRenderableWidget(ButtonWidget.semantic(panelX + UiDensity.TITLE_X, headerBtnY, backW, bh,
                 Component.literal("Back"), "Returns to the screenshots grid.", this::leaveDetail)
                 .glassBackground(true));
@@ -175,38 +182,70 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int actionY = panelY + panelH - UiDensity.FRAME_EDGE - bh;
         int gap = 6;
         int count = cropMode ? 5 : 4;
-        int btnW = (bodyW - gap * (count - 1)) / count;
+        String cropLabel = cropMode ? "Cancel crop" : "Crop";
+        String saveLabel = savingCrop ? "Saving..." : "Save crop";
+        String delLabel = deleteConfirm.isArmed() ? "Confirm delete" : "Delete";
+        // Size bottom action buttons from their natural label widths (+ 22 px padding so Button
+        // never ellipsizes), distributing leftover slack evenly across the row.
+        int[] nat = cropMode
+                ? new int[]{
+                        Math.max(44, this.font.width("Copy") + 22),
+                        Math.max(64, this.font.width(cropLabel) + 22),
+                        Math.max(60, this.font.width(saveLabel) + 22),
+                        Math.max(44, this.font.width("Open") + 22),
+                        Math.max(68, this.font.width("Confirm delete") + 22)
+                }
+                : new int[]{
+                        Math.max(48, this.font.width("Copy") + 22),
+                        Math.max(48, this.font.width(cropLabel) + 22),
+                        Math.max(48, this.font.width("Open") + 22),
+                        Math.max(68, this.font.width("Confirm delete") + 22)
+                };
+        int avail = Math.max(count * 36, bodyW - gap * (count - 1));
+        int natSum = 0;
+        for (int n : nat) natSum += n;
+        int[] widths = new int[count];
+        int used = 0;
+        for (int i = 0; i < count; i++) {
+            widths[i] = i == count - 1
+                    ? Math.max(36, avail - used)
+                    : (natSum <= avail
+                            ? nat[i] + (avail - natSum) / count
+                            : Math.max(36, (int) Math.floor(nat[i] * (avail / (double) natSum))));
+            used += widths[i];
+        }
         int bx = bodyX;
+        int slot = 0;
 
-        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, btnW, bh,
+        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
                 Component.literal("Copy"), "Copies this screenshot image to your system clipboard.", this::copySelected)
                 .glassBackground(true));
-        bx += btnW + gap;
+        bx += widths[slot++] + gap;
 
-        cropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, btnW, bh,
-                Component.literal(cropMode ? "Cancel crop" : "Crop"),
+        cropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
+                Component.literal(cropLabel),
                 "Drag on the preview image to select a region and save a cropped copy.",
                 this::toggleCropMode).glassBackground(true));
-        bx += btnW + gap;
+        bx += widths[slot++] + gap;
 
         saveCropBtn = null;
         if (cropMode) {
-            saveCropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, btnW, bh,
-                    Component.literal(savingCrop ? "Saving..." : "Save crop"),
+            saveCropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
+                    Component.literal(saveLabel),
                     "Saves the selected region as a new PNG file alongside the original.",
                     this::saveCrop).glassStyle(Button.GlassStyle.STAINED).primary(true));
             saveCropBtn.active = !savingCrop;
-            bx += btnW + gap;
+            bx += widths[slot++] + gap;
         }
 
-        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, btnW, bh,
+        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
                 Component.literal("Open"), "Opens this screenshot in your system image viewer.",
                 () -> { if (selected != null) NativeUi.openPath(selected.path()); })
                 .glassBackground(true));
-        bx += btnW + gap;
+        bx += widths[slot++] + gap;
 
-        deleteBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, bodyX + bodyW - bx, bh,
-                Component.literal(deleteConfirm.isArmed() ? "Confirm delete" : "Delete"),
+        deleteBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, Math.max(36, bodyX + bodyW - bx), bh,
+                Component.literal(delLabel),
                 "Deletes this screenshot permanently. Press again to confirm.",
                 this::deleteSelected).destructive(true));
         deleteBtnArmed = deleteConfirm.isArmed();
@@ -242,6 +281,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         if (q.equals(lastFilterQuery)) return;
         lastFilterQuery = q;
         filteredEntries = ScreenshotIndex.filter(allEntries, q);
+        if (focusedGridIndex >= filteredEntries.size()) {
+            focusedGridIndex = filteredEntries.isEmpty() ? -1 : filteredEntries.size() - 1;
+        }
     }
 
     private void openDetail(ScreenshotIndex.Entry entry) {
@@ -397,10 +439,15 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
-        if (renameField != null && renameField.isFocused()
-                && (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER)) {
-            commitRename();
-            return true;
+        if (renameField != null && renameField.isFocused()) {
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
+                commitRename();
+                return true;
+            }
+            if (key == InputConstants.KEY_ESCAPE) {
+                renameField.setFocused(false);
+                return true;
+            }
         }
         if (deleteConfirm.isArmed() && key == InputConstants.KEY_ESCAPE) {
             deleteConfirm.disarm();
@@ -410,6 +457,48 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         if (cropMode && key == InputConstants.KEY_ESCAPE) {
             toggleCropMode();
             return true;
+        }
+        // Grid view shortcuts, Escape unwinding (clear search first), and arrow navigation.
+        if (selected == null) {
+            if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
+                this.setFocused(searchField);
+                searchField.setFocused(true);
+                searchField.moveCursorToEnd(false);
+                focusedGridIndex = -1;
+                return true;
+            }
+            if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
+                searchField.setValue("");
+                searchField.setFocused(false);
+                return true;
+            }
+            boolean searchFocused = searchField != null && searchField.isFocused();
+            int dx = !searchFocused && key == InputConstants.KEY_LEFT ? -1
+                    : !searchFocused && key == InputConstants.KEY_RIGHT ? 1 : 0;
+            int dy = key == InputConstants.KEY_UP ? -1
+                    : key == InputConstants.KEY_DOWN ? 1 : 0;
+            if ((dx != 0 || dy != 0) && !filteredEntries.isEmpty()
+                    && (searchFocused || focusedGridIndex >= 0 || this.getFocused() == null)) {
+                int cols = columns();
+                int next = com.aurora.client.ui.util.GridNav.step(focusedGridIndex, filteredEntries.size(), cols, dx, dy);
+                if (next >= 0) {
+                    if (searchFocused) searchField.setFocused(false);
+                    this.setFocused(null);
+                    focusedGridIndex = next;
+                    int max = Math.max(0, totalGridHeight() - bodyH);
+                    double target = com.aurora.client.ui.util.GridNav.revealItem(
+                            next, cols, CARD_H, CARD_GAP, scroll.target(), max, bodyH, 8);
+                    if (com.aurora.client.config.AuroraConfig.get().reducedMotion) scroll.set(target);
+                    else if (target != scroll.target()) scroll.retarget(target, max);
+                    return true;
+                }
+            }
+            if (focusedGridIndex >= 0 && focusedGridIndex < filteredEntries.size() && !searchFocused
+                    && (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
+                    || key == InputConstants.KEY_SPACE)) {
+                openDetail(filteredEntries.get(focusedGridIndex));
+                return true;
+            }
         }
         return super.keyPressed(event);
     }
@@ -433,6 +522,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         if (super.mouseClicked(event, doubleClick)) return true;
 
         if (selected == null) {
+            focusedGridIndex = -1;
             if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
                     && event.x() >= bodyX && event.x() < bodyX + bodyW
                     && event.y() >= bodyY && event.y() < bodyY + bodyH) {
@@ -504,17 +594,19 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int muted = ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED);
 
         if (selected == null) {
-            String title = "Screenshots (" + allEntries.size() + ")";
+            int titleX = panelX + UiDensity.TITLE_X;
+            String title = AuroraFontRenderer.ellipsizeRole(this.font, "Screenshots (" + allEntries.size() + ")",
+                    Math.max(40, headerRightLimit - titleX), AuroraFontRenderer.Role.TITLE);
             ctx.text(this.font, AuroraFontRenderer.role(title, AuroraFontRenderer.Role.TITLE),
-                    panelX + UiDensity.TITLE_X,
+                    titleX,
                     AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
                     onBg, false);
             renderGrid(ctx, mouseX, mouseY, onBg, muted);
         } else {
             String title = AuroraFontRenderer.ellipsizeRole(this.font, selected.displayName(),
-                    Math.max(40, panelW - 220), AuroraFontRenderer.Role.TITLE);
+                    Math.max(40, headerRightLimit - detailTitleX), AuroraFontRenderer.Role.TITLE);
             ctx.text(this.font, AuroraFontRenderer.role(title, AuroraFontRenderer.Role.TITLE),
-                    panelX + UiDensity.TITLE_X + 76,
+                    detailTitleX,
                     AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
                     onBg, false);
             renderDetailPreview(ctx, secondary, muted);
@@ -536,10 +628,14 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int scrollOff = (int) Math.round(scroll.current());
 
         if (filteredEntries.isEmpty()) {
-            String msg = allEntries.isEmpty()
-                    ? "No screenshots yet — press F2 in-game to capture one."
-                    : "No screenshots match \"" + (searchField != null ? searchField.getValue().trim() : "") + "\"";
-            AuroraFontRenderer.drawCentered(ctx, this.font, msg, bodyX + bodyW / 2, bodyY + bodyH / 2 - 4, muted);
+            com.aurora.client.ui.component.ListStateView.Spec spec = allEntries.isEmpty()
+                    ? com.aurora.client.ui.component.ListStateView.empty(
+                            IconCatalog.glyph("photo_library"),
+                            "No screenshots yet",
+                            "Press F2 in-game to capture one")
+                    : com.aurora.client.ui.component.ListStateView.noResults(
+                            "screenshots", searchField != null ? searchField.getValue() : "");
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font, bodyX, bodyY, bodyW, bodyH, spec);
             return;
         }
 
@@ -557,6 +653,10 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             boolean hot = mouseX >= cx && mouseX < cx + cw && mouseY >= cy && mouseY < cy + CARD_H
                     && mouseY >= bodyY && mouseY < bodyY + bodyH;
             MaterialSurface.selection(ctx, cx, cy, cw, CARD_H, small, false, hot ? 1f : 0f);
+            if (i == focusedGridIndex) {
+                RenderUtil.drawRoundedOutlineAA(ctx, cx, cy, cw, CARD_H, small, 1f,
+                        ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
+            }
 
             int tx = cx + 4, ty = cy + 4, tw = cw - 8, th = CARD_THUMB_H - 6;
             ScreenshotIO.LoadedTexture thumb = ScreenshotIO.thumbnail(entry);
@@ -591,8 +691,8 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         ScreenshotIO.LoadedTexture tex = ScreenshotIO.preview(selected);
         if (tex == null) {
             previewW = 0; previewH = 0;
-            AuroraFontRenderer.drawCentered(ctx, this.font, "Loading preview…",
-                    bodyX + bodyW / 2, bodyY + bodyH / 2 - 4, muted);
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font, bodyX, bodyY, bodyW, bodyH,
+                    com.aurora.client.ui.component.ListStateView.loading("preview"));
             return;
         }
 

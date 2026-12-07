@@ -10,9 +10,13 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.ThemedScreen;
+import com.aurora.client.ui.component.WindowPose;
 import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.ui.interaction.SemanticControlGroup;
+import com.aurora.client.ui.util.GenieTransition;
+import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.SmoothScroll;
 import com.aurora.client.ui.layout.ScreenLayout;
 import com.aurora.client.ui.util.ClipBand;
@@ -71,32 +75,50 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
      * row label uses). Vertically it shares the Done/Reset row's band.
      */
     private static final int TITLE_Y = 16;
-    /** Title band plus the feature's description (§12.1), measured in {@link #layoutHeader}. */
+    /** Title band plus the feature's single-line summary (§12.1, Q34a), measured in {@link #layoutHeader}. */
     private int headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     private List<String> descriptionLines = List.of();
+    private String fullHeaderDescription;
     private String headerLine;
+    private boolean quarantinedHeader;
+    private int quarantineBtnW;
+    private static final int QUARANTINE_BTN_H = 16;
+    private ButtonWidget quarantineBtn;
     private int bodyOffset() { return headerH + 10; }
 
-    /** Wraps the description (at most two lines, whole words) and the health/credit line. */
+    /** Fits the description to one line (full text on hover, Q34a) plus the health/credit line. */
     private void layoutHeader() {
         int width = Math.max(1, LIST_W - 2 * com.aurora.client.ui.util.UiDensity.TITLE_X);
-        // The catalog's one-sentence summary where there is one: the long registry description
-        // is written for tooltips and would push the first setting down by a paragraph.
         var catalog = com.aurora.client.feature.FeatureCatalog.feature(meta.id);
-        String text = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
-        descriptionLines = this.font == null ? List.of()
-                : com.aurora.client.ui.util.WordWrap.lines(text, width, 2, this.font::width);
+        String summary = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
+        fullHeaderDescription = (meta.description != null && !meta.description.isBlank()) ? meta.description : summary;
+        if (this.font == null || summary == null || summary.isBlank()) {
+            descriptionLines = List.of();
+        } else {
+            descriptionLines = List.of(AuroraFontRenderer.ellipsize(this.font, summary, width, 0));
+        }
+        quarantinedHeader = com.aurora.client.health.CrashQuarantine.isQuarantined(meta.id);
+        quarantineBtnW = (quarantinedHeader && this.font != null)
+                ? Math.min(Math.max(66, this.font.width("Turn back on") + 14), Math.max(66, width / 2))
+                : 0;
+        int headerLineW = quarantinedHeader ? Math.max(1, width - quarantineBtnW - 8) : width;
         headerLine = meta.headerLine() == null || meta.headerLine().isEmpty() || this.font == null ? null
-                : AuroraFontRenderer.ellipsize(this.font, meta.headerLine(), width, 0);
-        int lines = descriptionLines.size() + (headerLine == null ? 0 : 1);
-        headerH = com.aurora.client.ui.util.UiDensity.HEADER + (lines == 0 ? 0 : 4 + lines * descriptionPitch());
+                : AuroraFontRenderer.ellipsize(this.font, meta.headerLine(), headerLineW, 0);
+        int extraRowH = quarantinedHeader
+                ? Math.max(descriptionPitch(), QUARANTINE_BTN_H + 2)
+                : (headerLine == null ? 0 : descriptionPitch());
+        int bodyLinesH = descriptionLines.size() * descriptionPitch() + extraRowH;
+        headerH = com.aurora.client.ui.util.UiDensity.HEADER + (bodyLinesH == 0 ? 0 : 4 + bodyLinesH);
     }
     private int descriptionPitch() { return AuroraFontRenderer.linePitch(this.font); }
 
     private final Screen parent;
     private final FeatureMetadata meta;
-    /** τ = 60 ms, snap 0.25, wheel step 30, no thumb — the screen's exact pre-R2 feel. */
-    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion();
+    /** τ = 60 ms, snap 0.25, wheel step 30, subtle rubber-band overscroll. */
+    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
+    private final WindowMotion windowMotion;
+    private GenieTransition.Rect genieAnchor;
+    private final GenieTransition.Pose geniePose = new GenieTransition.Pose();
     private final ScreenLayout rowsLayout = new ScreenLayout();
     private final ScreenLayout fixedLayout = new ScreenLayout();
     private int[] rowHeights;
@@ -149,6 +171,9 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         int track = compact() ? FeatureSetting.pageTrackWidth(settings) : 0;
         FeatureSetting pinned = null;
         int popup = 0;
+        long nowNs = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        boolean sectionAnimating = false;
         for (int index = 0; index < settings.size(); index++) {
             FeatureSetting setting = settings.get(index);
             int measured = -1;
@@ -161,6 +186,21 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 setting.pinHeader(pin);
                 if (pin) pinned = setting;
                 measured = setting.height() - (pin ? setting.fixedHeaderHeight() : 0);
+                var sec = setting.section();
+                if (sec != null) {
+                    float ep = sec.expandProgress(nowNs, reduced);
+                    if (ep < 1f) {
+                        sectionAnimating = true;
+                        measured = Math.max(1, Math.round(measured * ep));
+                    }
+                }
+                if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting hdr) {
+                    int tail = hdr.collapsingTailHeight(nowNs, reduced);
+                    if (tail > 0) {
+                        sectionAnimating = true;
+                        measured += tail;
+                    }
+                }
                 for (FeatureSetting part : setting.rowParts()) {
                     if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row)
                         popup = Math.max(popup, row.popupHeight() + 30);
@@ -183,7 +223,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         double scale = this.minecraft.getWindow().getGuiScale();
         int listX = (this.width - LIST_W) / 2;
         int top = bodyTop();
-        if (!changed && layoutFontKey == fontKey && layoutWidth == LIST_W && layoutTop == top
+        if (!changed && !sectionAnimating && layoutFontKey == fontKey && layoutWidth == LIST_W && layoutTop == top
                 && layoutHeight == this.height && layoutScale == scale && layoutPinned == pinned
                 && layoutPopup == popup && rowsLayout.viewport().x == listX + ROW_LEFT) {
             FeatureSetting.setHostBand(rowsLayout.viewport());
@@ -202,6 +242,15 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             int rowHeight = rowHeights[index];
             if (rowHeight < 0) continue;
             FeatureSetting setting = settings.get(index);
+            if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting hdr && hdr.expanded()) {
+                int secSum = 0;
+                for (int k = index + 1; k < settings.size(); k++) {
+                    FeatureSetting child = settings.get(k);
+                    if (child instanceof com.aurora.client.screen.setting.SectionHeaderSetting) break;
+                    if (child.isVisible()) secSum += child.height() + ROW_GAP;
+                }
+                hdr.recordExpandedHeight(secSum);
+            }
             nextTop = rowsLayout.stack(setting, meta.id + "/" + index, listX + ROW_LEFT, nextTop,
                     LIST_W - ROW_LEFT - ROW_RIGHT, rowHeight, ROW_GAP, true);
         }
@@ -308,9 +357,17 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
     private boolean transientStateClosed = false;
 
     public FeatureDetailScreen(Screen parent, FeatureMetadata meta) {
+        this(parent, meta, null);
+    }
+
+    public FeatureDetailScreen(Screen parent, FeatureMetadata meta, GenieTransition.Rect anchor) {
         super(Component.literal(meta.displayName));
         this.parent = parent;
         this.meta = meta;
+        this.genieAnchor = anchor;
+        this.windowMotion = (anchor != null && anchor.isValid())
+                ? new WindowMotion(Motion.GENIE_OPEN_MS, Motion.GENIE_CLOSE_MS)
+                : new WindowMotion();
     }
 
     /**
@@ -353,10 +410,15 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 ThemeManager.withAlpha(accent, Math.round((accent >>> 24) * fade)));
     }
 
-    /** Features with a dedicated destination skip the generic settings wrapper. */
+    /** A feature card's destination: its detail screen. The Modrinth browser, the one feature that
+     * opened its own screen instead, lost its card on 2026-12-07. */
     public static Screen destination(Screen parent, FeatureMetadata meta) {
-        return "resourcepack_browser".equals(meta.id) && AuroraConfig.get().resourcepackBrowserEnabled
-                ? new ResourcePackBrowserScreen(parent) : new FeatureDetailScreen(parent, meta);
+        return destination(parent, meta, null);
+    }
+
+    /** Anchored overload: launches detail screens with a macOS Genie transition from {@code anchor}. */
+    public static Screen destination(Screen parent, FeatureMetadata meta, GenieTransition.Rect anchor) {
+        return new FeatureDetailScreen(parent, meta, anchor);
     }
 
     @Override
@@ -440,6 +502,27 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             resetBtn.setHeight(bh);
             resetBtn.setY(doneBtn.getY());
             placeReset();
+            if (quarantinedHeader) {
+                int qRowY = compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER + 4
+                        + descriptionLines.size() * descriptionPitch();
+                int qBtnX = compactFrame.x() + LIST_W - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - quarantineBtnW;
+                this.quarantineBtn = ButtonWidget.semantic(
+                        qBtnX, qRowY, quarantineBtnW, QUARANTINE_BTN_H,
+                        Component.literal("Turn back on"),
+                        "Remove crash quarantine and turn this feature back on.",
+                        () -> {
+                            com.aurora.client.health.CrashQuarantine.unquarantine(meta.id, AuroraConfig.get());
+                            if (!meta.isEnabled()) {
+                                meta.setEnabled(true);
+                                AuroraConfig.save();
+                            }
+                            resetToast.flash("Turned " + meta.displayName + " back on", 1800L);
+                            this.rebuildWidgets();
+                        }).glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true);
+                this.addRenderableWidget(this.quarantineBtn);
+            } else {
+                this.quarantineBtn = null;
+            }
         }
         resetBtnArmed = resetConfirm.isArmed();
         registeredSettingControls.clear();
@@ -462,6 +545,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // place to (re)initialize per-open transient state.
         if (firstInit) {
             firstInit = false;
+            windowMotion.beginOpen(System.nanoTime());
             for (FeatureSetting s : meta.settings) {
                 s.onDetailScreenOpen();
             }
@@ -540,6 +624,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             pendingReveal = null;
         }
 
+        scroll.reducedMotion(AuroraConfig.get().reducedMotion);
         scroll.advance(maxScroll);
 
         // ---- One stationary container window ----
@@ -548,6 +633,24 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
         int windowY = compact() ? compactFrame.y() : TOP_PAD - WINDOW_PAD_TOP;
         int windowH = compact() ? compactFrame.height() : bodyBottom() - windowY + WINDOW_PAD_BOTTOM;
+
+        long winNow = System.nanoTime();
+        boolean winReduced = AuroraConfig.get().reducedMotion;
+        GenieTransition.Rect targetRect = new GenieTransition.Rect(listX, windowY, LIST_W, windowH);
+        boolean useGenie = genieAnchor != null && genieAnchor.isValid() && !winReduced;
+        float winP = useGenie ? windowMotion.linearProgress(winNow, false) : windowMotion.progress(winNow, winReduced);
+        boolean genieActive = useGenie && winP < 1f;
+        if (genieActive) {
+            if (parent instanceof AuroraScreen auroraParent
+                    && (auroraParent.width != this.width || auroraParent.height != this.height)) {
+                auroraParent.resize(this.width, this.height);
+                GenieTransition.Rect updated = auroraParent.anchorRectFor(meta.id);
+                if (updated != null && updated.isValid()) genieAnchor = updated;
+            }
+            GenieTransition.evaluate(windowMotion.isOpening(), winP, genieAnchor, targetRect, geniePose);
+        } else {
+            geniePose.setRest(targetRect);
+        }
 
         // ---- 1. Glass pass — every glass surface paints BEFORE the dim ----
         // (§6 convention 6, structural: the ManagerListScreen skeleton.) The
@@ -563,8 +666,32 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // suppression, tiny/clipped panel, failure), the unified material's
         // cached face stays the same. Legacy chrome includes that fallback.
         GlassSurface.beginGlassPass();
+        if (genieActive && parent instanceof AuroraScreen auroraParent) {
+            auroraParent.renderBackdropGlass(ctx, geniePose.backdropDepth);
+        }
         float frameRadius = AuroraTheme.RADIUS;
-        GlassSurface.container(ctx, listX, windowY, LIST_W, windowH, frameRadius);
+        if (MaterialSurface.unified()) {
+            if (genieActive) {
+                if (geniePose.frameAlpha > 0.02f) {
+                    boolean gp = WindowPose.pushRect(ctx, listX, windowY, LIST_W, windowH,
+                            geniePose.x, geniePose.y, geniePose.w, geniePose.h);
+                    try {
+                        GlassSurface.container(ctx, listX, windowY, LIST_W, windowH, frameRadius);
+                    } finally {
+                        if (gp) ctx.pose().popMatrix();
+                    }
+                }
+            } else {
+                boolean gp = WindowPose.push(ctx, listX + LIST_W / 2f, windowY + windowH / 2f, winP);
+                try {
+                    GlassSurface.container(ctx, listX, windowY, LIST_W, windowH, frameRadius);
+                } finally {
+                    if (gp) ctx.pose().popMatrix();
+                }
+            }
+        } else {
+            GlassSurface.container(ctx, listX, windowY, LIST_W, windowH, frameRadius);
+        }
 
         // ---- Static-layer caches: window chrome + rows' cacheable shapes ----
         // TWO caches, not one: the rows' shape layer is blitted under the
@@ -681,12 +808,35 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // on any glass body paint is reported as an ordering violation.
         GlassSurface.overlayDim(ctx, this.width, this.height);
 
+        if (genieActive && parent instanceof AuroraScreen auroraParent) {
+            auroraParent.renderBackdropContent(ctx, delta, geniePose.backdropDepth, meta.id);
+            int veilAlpha = Math.round(geniePose.backdropDepth * 0.24f * 255f);
+            if (veilAlpha > 0) {
+                ctx.fill(0, 0, this.width, this.height, veilAlpha << 24);
+            }
+        }
+
+        boolean winPosed = genieActive
+                ? WindowPose.pushRect(ctx, listX, windowY, LIST_W, windowH,
+                        geniePose.x, geniePose.y, geniePose.w, geniePose.h)
+                : WindowPose.push(ctx, listX + LIST_W / 2f, windowY + windowH / 2f, winP);
+        try {
+        float frameVisibility = genieActive ? geniePose.frameAlpha : winP;
         // Stationary frame chrome sits above dim and outside the body scissor.
         MaterialSurface.parent(ctx, listX, windowY, LIST_W, windowH, frameRadius,
-                MaterialSurface.frameInset(frameRadius));
+                MaterialSurface.frameInset(frameRadius), frameVisibility);
 
+        boolean drawBody = !genieActive || geniePose.contentAlpha > 0.06f;
+        int effMouseX = genieActive ? -10000 : mouseX;
+        int effMouseY = genieActive ? -10000 : mouseY;
+        if (drawBody) {
         // Only the body scrolls; the frame and search header have fixed geometry.
         ctx.enableScissor(listX + ROW_LEFT, bodyTop(), listX + LIST_W - ROW_RIGHT, bodyBottom());
+        float overscroll = scroll.overscrollOffset();
+        if (overscroll != 0f) {
+            ctx.pose().pushMatrix();
+            ctx.pose().translate(0f, -overscroll);
+        }
 
         // Rows' cached shape layer — the second blit, under the boundary.
         rowCache.blitAt(ctx, rowX, rowY, rowW, rowH);
@@ -698,7 +848,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             int y = (int) box.y(layoutScroll());
             int h = (int) box.height();
             if (rowsLayout.visible(box, layoutScroll())) {
-                s.renderOverlay(ctx, settingX(listX), settingY(s, y), settingW(), mouseX, mouseY);
+                s.renderOverlay(ctx, settingX(listX), settingY(s, y), settingW(), effMouseX, effMouseY);
                 if (s == revealed) paintReveal(ctx, listX + ROW_LEFT, y, LIST_W - ROW_LEFT - ROW_RIGHT, h);
             }
         }
@@ -708,10 +858,11 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             for (FeatureSetting part : setting.rowParts()) {
                 if (!part.isVisible()) continue;
                 if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
-                    row.renderFloatingOverlay(ctx, mouseX, mouseY);
+                    row.renderFloatingOverlay(ctx, effMouseX, effMouseY);
                 if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
             }
         }
+        if (overscroll != 0f) ctx.pose().popMatrix();
         ctx.disableScissor();
         if (compact()) {
             // Rows fade into the window tint at both clip edges while more content lies beyond.
@@ -739,11 +890,22 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                     this.font.lineHeight);
             for (String line : descriptionLines) {
                 ctx.text(this.font, line, titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+                int lineW = this.font.width(line);
+                if (fullHeaderDescription != null && !fullHeaderDescription.isBlank()
+                        && com.aurora.client.ui.component.TooltipPresenter.hit(titleX, lineY - 1, lineW, this.font.lineHeight + 2, effMouseX, effMouseY)) {
+                    com.aurora.client.ui.component.TooltipPresenter.offer(meta, fullHeaderDescription,
+                            titleX, lineY - 1, lineW, this.font.lineHeight + 2);
+                }
                 lineY += descriptionPitch();
             }
-            if (headerLine != null) ctx.text(this.font, headerLine, titleX, lineY,
-                    com.aurora.client.health.FeatureHealth.headlineFor(meta.id) != null
-                            ? ThemeManager.color(ThemeToken.STATUS_WARNING) : MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
+            if (headerLine != null) {
+                int headerLineY = (quarantinedHeader && quarantineBtn != null)
+                        ? AuroraFontRenderer.textY(this.font, quarantineBtn.getY(), QUARANTINE_BTN_H)
+                        : lineY;
+                ctx.text(this.font, headerLine, titleX, headerLineY,
+                        com.aurora.client.health.FeatureHealth.headlineFor(meta.id) != null
+                                ? ThemeManager.color(ThemeToken.STATUS_WARNING) : MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
+            }
             int ruleY = compactFrame.y() + headerH + 5;
             ctx.fill(titleX, ruleY, listX + LIST_W - ROW_RIGHT, ruleY + 1,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18));
@@ -757,7 +919,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         }
 
         if (fixedHeaderSetting != null)
-            fixedHeaderSetting.renderFixedHeader(ctx, settingX(listX), (int) fixedLayout.at(0).top(), settingW(), mouseX, mouseY);
+            fixedHeaderSetting.renderFixedHeader(ctx, settingX(listX), (int) fixedLayout.at(0).top(), settingW(), effMouseX, effMouseY);
 
         // Reconcile nested controls against their final painted bounds. Hidden rows
         // cannot retain keyboard availability; the pinned Add control owns its header.
@@ -776,25 +938,14 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         }
 
         // Children: Done button.
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
-
-        // Design language §1 — screen title + attached subtitle. One title
-        // per detail screen: the feature's name, full-strength
-        // ON_OVERLAY, left-aligned above the window at the content
-        // column's text margin. The spec believed this title already
-        // existed ("no change to its existing token or position") — it
-        // never did; the TITLE_* constants this implements were reserved
-        // in the initial commit and never drawn, so the first clause (one
-        // title per screen) is the evident intent being implemented. The
-        // optional credit line (FeatureMetadata.subtitle) is ATTACHED
-        // directly beneath the title in subdued ON_OVERLAY, no extra
-        // margin — replacing the old placement vertically centered on the
-        // Done row. "Smaller" collapses to the app's single 9px type size;
-        // Aurora has no large/bold text idiom and inventing one (pose-
-        // scaled glyphs) would violate the no-new-visual-style constraint.
+        super.extractRenderState(ctx, effMouseX, effMouseY, delta);
 
         // Label-hover description tooltip floats above the rows.
-        FeatureSetting.drawPendingTooltip(ctx, listX, windowY, LIST_W, windowH);
+        if (!genieActive) FeatureSetting.drawPendingTooltip(ctx, listX, windowY, LIST_W, windowH);
+        }
+        } finally {
+            if (winPosed) ctx.pose().popMatrix();
+        }
 
         // Post-reset confirmation (the manager screens' toast): 1.5 s, bottom-center.
         resetToast.render(ctx, this.font, this.width, this.height,
@@ -824,6 +975,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent _ev, boolean _doubleClicked) {
+        if (windowMotion.isClosing()) return true;
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
         // A canonical capture owner (Keybind or KeyList) owns the next
         // pointer event as a cancellation gesture. Consume it before
@@ -910,6 +1062,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
     @Override
     public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent _ev, double dx, double dy) {
+        if (windowMotion.isClosing()) return true;
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
         if (compact() && scroll.isDragging()) {
             refreshLayout();
@@ -953,6 +1106,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent _kev) {
+        if (windowMotion.isClosing()) return true;
         for (FeatureSetting setting : meta.settings)
             if (setting.resetKeyPressed(this.getFocused(), _kev)) return true;
         FeatureSetting focused = FeatureSetting.getFocused();
@@ -999,8 +1153,19 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
     @Override
     public void onClose() {
         AuroraConfig.save();
-        closeTransientState();
-        if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        if (parent instanceof AuroraScreen auroraParent) {
+            if (auroraParent.width != this.width || auroraParent.height != this.height) {
+                auroraParent.resize(this.width, this.height);
+            }
+            GenieTransition.Rect liveAnchor = auroraParent.anchorRectFor(meta.id);
+            if (liveAnchor != null && liveAnchor.isValid()) {
+                this.genieAnchor = liveAnchor;
+            }
+        }
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () -> {
+            closeTransientState();
+            if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        });
     }
 
     /**

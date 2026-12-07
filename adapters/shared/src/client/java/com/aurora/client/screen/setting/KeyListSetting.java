@@ -116,7 +116,7 @@ public class KeyListSetting extends FeatureSetting {
     private int lastX, lastY, lastW = 240;
     private final HoverAnim hoverAnim = HoverAnim.symmetric(140L);
     private final com.aurora.client.ui.util.TimedTransition materialHover = new com.aurora.client.ui.util.TimedTransition(
-            120,com.aurora.client.ui.util.CubicBezier.EASE,0);
+            com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 0);
     private SemanticActionControl interactionControl;
 
     // ---- C-4 rollout: the chips' semantic adapter (painter stays exempt) ----
@@ -285,7 +285,8 @@ public class KeyListSetting extends FeatureSetting {
         int addX = add[0], addY = add[1], addW = add[2];
         boolean addHover = Widget.inBounds(mouseX, mouseY, addX, addY, addW, ADD_H);
         float hT = hoverAnim.update(addHover && !disabled);
-        if (MaterialSurface.unified()) hT = materialHover.update(addHover && !disabled ? 1 : 0,System.nanoTime());
+        if (MaterialSurface.unified()) hT = materialHover.update(addHover && !disabled ? 1 : 0,
+                System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
 
         if (interactionControl != null) {
             interactionControl.setBounds(addX, addY, addW, ADD_H);

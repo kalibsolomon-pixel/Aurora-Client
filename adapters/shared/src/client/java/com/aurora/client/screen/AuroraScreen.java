@@ -15,6 +15,7 @@ import com.aurora.client.ui.component.ScrollbarChrome;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.component.ToggleSwitch;
 import com.aurora.client.ui.component.Widget;
+import com.aurora.client.ui.component.WindowPose;
 import com.aurora.client.ui.render.blur.BlurPanelRenderer;
 import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
 import com.aurora.client.ui.interaction.SemanticAction;
@@ -24,11 +25,17 @@ import com.aurora.client.ui.interaction.SemanticControlHost;
 import com.aurora.client.ui.interaction.SemanticSound;
 import com.aurora.client.ui.layout.ScreenLayout;
 import com.aurora.client.ui.util.ClipBand;
+import com.aurora.client.ui.util.DampedSpring;
+import com.aurora.client.ui.util.GenieTransition;
+import com.aurora.client.ui.util.ListMotion;
+import com.aurora.client.ui.util.Motion;
+import com.aurora.client.ui.util.PageTransition;
 import com.aurora.client.ui.util.UiDensity;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.TimedTransition;
 import com.aurora.client.ui.util.CubicBezier;
+import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.AuroraAnim;
 import com.aurora.client.util.HoverAnim;
 import com.aurora.client.util.ScrollFade;
@@ -184,17 +191,17 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     private static int settingX(float boxX) { return (int) boxX - SETTING_PAD; }
     private static int settingW(float boxW) { return (int) boxW + 2 * SETTING_PAD; }
 
-    /** A settings group's heading row plus its summary line, the height every walk advances by. */
+    /** A settings group's heading row plus any active health warning line (group hints moved to heading tooltips, Q34c). */
     private int headerBlockH(FeatureMetadata m) {
-        return SETTINGS_HEADER_H + (m.pageSummary == null || m.pageSummary.isEmpty() ? SETTINGS_SUMMARY_GAP : SUMMARY_H + SETTINGS_SUMMARY_GAP);
+        boolean warning = com.aurora.client.health.FeatureHealth.headlineFor(m.id) != null;
+        return SETTINGS_HEADER_H + (warning ? SUMMARY_H + SETTINGS_SUMMARY_GAP : SETTINGS_SUMMARY_GAP);
     }
 
-    /** The summary fitted to the content column (the shared ellipsize memo caches it). */
+    /** Active mixin-health warning shown inline under a group heading; healthy group hints live on heading tooltips. */
     private String pageSummaryLine(FeatureMetadata m, Font tr) {
-        if (m.pageSummary == null || m.pageSummary.isEmpty()) return null;
-        // A feature whose mixin is not working says so in place of its summary (2026-11-23).
         String broken = com.aurora.client.health.FeatureHealth.headlineFor(m.id);
-        return com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, broken != null ? broken : m.pageSummary, contentWidth() - 8, 1);
+        if (broken == null) return null;
+        return com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, broken, contentWidth() - 8, 1);
     }
 
     /** Gap between inline rows inside an entry. */
@@ -253,17 +260,30 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      * active tab's position advances, the inactive one stays frozen).
      */
     private final SmoothScroll[] scrolls = {
-            new SmoothScroll(60.0).boundedMotion().setSnapEpsilon(0.1),
+            new SmoothScroll(60.0).boundedMotion().rubberBand().setSnapEpsilon(0.1),
             null, // the selected Settings page's scroll (pageScrolls), set below
     };
     /** One scroll per Settings page; {@code scrolls[1]} is the selected page's, so each page keeps its position. */
     private final SmoothScroll[] pageScrolls = new SmoothScroll[pages.size()];
     {
         for (int i = 0; i < pageScrolls.length; i++) {
-            pageScrolls[i] = new SmoothScroll(60.0).boundedMotion().setSnapEpsilon(0.1);
+            pageScrolls[i] = new SmoothScroll(60.0).boundedMotion().rubberBand().setSnapEpsilon(0.1);
         }
         scrolls[1] = pageScrolls[selectedPage];
     }
+    private final WindowMotion windowMotion = new WindowMotion();
+    private final PageTransition pageTransition = new PageTransition();
+    private final ListMotion listMotion = new ListMotion();
+    private final DampedSpring layoutMorph = new DampedSpring(Motion.SPRING_REFLOW, gridLayout ? 1f : 0f);
+    private final float[] cardAnimScratch = new float[4];
+    private float[] cardAnimRects = new float[0];
+    private String pendingScrollAnchorId = null;
+    private float pendingScrollAnchorOffset = 0f;
+    private boolean pendingReflowClamp = false;
+    private boolean backdropRender = false;
+    private String genieLiftedFeatureId = null;
+    private float genieLiftedDepth = 0f;
+    private boolean firstInit = true;
     private FeatureSetting activeDragSetting = null;
 
     /**
@@ -365,8 +385,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return pilotHover(pilotHovers,id,hovered);
     }
     private float pilotHover(Map<String,TimedTransition> animators,String id,boolean hovered) {
-        return animators.computeIfAbsent(id,k->new TimedTransition(120,CubicBezier.EASE,0))
-                .update(hovered ? 1 : 0,System.nanoTime());
+        return animators.computeIfAbsent(id,k->new TimedTransition(Motion.MICRO_MS,CubicBezier.EASE,0))
+                .update(hovered ? 1 : 0, System.nanoTime(), AuroraConfig.get().reducedMotion);
     }
     private final Map<String, HoverAnim> headerHovers = new HashMap<>();
 
@@ -410,6 +430,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         semanticHost.beginRebuild();
         scrolls[0].resetClock();
         for (SmoothScroll s : pageScrolls) s.resetClock();
+        if (firstInit) {
+            firstInit = false;
+            long now = System.nanoTime();
+            windowMotion.beginOpen(now);
+            layoutMorph.snap(gridLayout ? 1f : 0f);
+        } else {
+            listMotion.clearReflow();
+            layoutMorph.snap(gridLayout ? 1f : 0f);
+        }
         sectionToggles.clear();
 
         for (FeatureMetadata m : allPageEntries) {
@@ -434,7 +463,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         }
         // A re-init (window resize) keeps the query the results are filtered by.
         searchField.setValue(searchQuery);
-        searchField.setResponder(s -> this.searchQuery = s);
+        searchField.setResponder(s -> {
+            if (!s.equals(this.searchQuery)) {
+                this.searchQuery = s;
+                this.pendingReflowClamp = true;
+            }
+        });
         // Explicit traversal position: the vanilla search field is first.
         // It is visible/focusable on Modules and hidden on Settings.
         this.addWidget(searchField);
@@ -577,7 +611,21 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     if (gridLayout == grid) return; // reactivating the active layout: silent consumed no-op
                     MinecraftSemanticFeedback.INSTANCE
                             .play(SemanticSound.ACTIVATION);
+                    ClipBand vp = contentViewport();
+                    double curScroll = layoutScroll();
+                    pendingScrollAnchorId = null;
+                    pendingScrollAnchorOffset = 0f;
+                    for (int idx = 0; idx < laidOutModules.size(); idx++) {
+                        var b = modulesLayout.at(idx);
+                        float sy = b.y(curScroll);
+                        if (sy + b.height() > vp.y + 4) {
+                            pendingScrollAnchorId = laidOutModules.get(idx).id;
+                            pendingScrollAnchorOffset = Math.max(0f, sy - vp.y);
+                            break;
+                        }
+                    }
                     gridLayout = grid;
+                    pendingReflowClamp = true;
                     AuroraConfig.get().moduleGridView = grid;
                     AuroraConfig.save();
                 },
@@ -673,7 +721,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 () -> true,
                 () -> {
                     if (this.minecraft != null) {
-                        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, FeatureDetailScreen.destination(this, m));
+                        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft,
+                                FeatureDetailScreen.destination(this, m, anchorRectFor(m.id)));
                     }
                 }),
                 MinecraftSemanticFeedback.INSTANCE,
@@ -724,6 +773,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      */
     private void selectCategory(int i) {
         if (selectedCategory == i) return;
+        int dir = i > selectedCategory ? 1 : -1;
         if (i == 0) {
             // Leaving the Settings tab — notify its rows now (capture
             // families' teardown hook: the HUD Editor key row stops
@@ -735,6 +785,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             }
         }
         selectedCategory = i;
+        long now = System.nanoTime();
+        pageTransition.trigger(dir, now);
         semanticHost.deactivateAll();
         focusedSettingVisible = false;
         if (i == 0) focusSearchIfInstant();
@@ -748,6 +800,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      */
     private void selectSettingsPage(int i) {
         if (selectedPage == i) return;
+        int dir = i > selectedPage ? 1 : -1;
         for (FeatureMetadata metadata : pageEntries()) {
             for (FeatureSetting setting : metadata.settings) {
                 setting.onInteractionAvailabilityChanged(false);
@@ -755,6 +808,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         }
         FeatureSetting.clearFocus();
         selectedPage = i;
+        pageTransition.trigger(dir, System.nanoTime());
         pageScrolls[i].touchClock(); // a fresh dt, not the time spent on other pages
         scrolls[1] = pageScrolls[i];
         semanticHost.deactivateAll();
@@ -861,7 +915,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     @Override
     public void onClose() {
-        if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, null);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () -> {
+            if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, null);
+        });
     }
 
     @Override
@@ -942,6 +998,31 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             modulesLayout.cell(module, module.id, index, columns, left, measuredContent.y, width, height, colGap, rowGap);
         }
         modulesLayout.finish(measuredContent, UiDensity.extent((modules.size() + columns - 1) / columns, height, rowGap));
+        if (pendingScrollAnchorId != null) {
+            for (int index = 0; index < modules.size(); index++) {
+                if (pendingScrollAnchorId.equals(modules.get(index).id)) {
+                    var anchored = modulesLayout.at(index);
+                    double oldScroll = scrolls[0].current();
+                    double maxScroll = modulesLayout.maxScroll();
+                    double newScroll = Math.max(0.0, Math.min(maxScroll,
+                            anchored.top() - measuredContent.y - pendingScrollAnchorOffset));
+                    scrolls[0].set(newScroll);
+                    listMotion.shiftY((float) (newScroll - oldScroll));
+                    break;
+                }
+            }
+            pendingScrollAnchorId = null;
+            pendingScrollAnchorOffset = 0f;
+        }
+        if (pendingReflowClamp) {
+            float minY = (float) scrolls[0].current() + measuredContent.y;
+            float maxY = minY + measuredContent.height;
+            for (int index = 0; index < modules.size(); index++) {
+                var box = modulesLayout.at(index);
+                listMotion.clampOffscreenOrigin(modules.get(index).id, box.top(), box.height(), minY, maxY);
+            }
+            pendingReflowClamp = false;
+        }
     }
 
     private void arrangeSettings() {
@@ -960,6 +1041,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         }
         if (settingHeights.length < count) settingHeights = new int[count];
         int row = 0;
+        long nowNs = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        boolean sectionAnimating = false;
         for (int index = 0; index < entries.size(); index++) {
             FeatureMetadata entry = entries.get(index);
             if (entry.settingsDetailOnly) continue;
@@ -971,12 +1055,27 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     setting.pageTrack(track);
                     setting.measureCompact(width);
                     height = setting.height();
+                    var sec = setting.section();
+                    if (sec != null) {
+                        float ep = sec.expandProgress(nowNs, reduced);
+                        if (ep < 1f) {
+                            sectionAnimating = true;
+                            height = Math.max(1, Math.round(height * ep));
+                        }
+                    }
+                    if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting hdr) {
+                        int tail = hdr.collapsingTailHeight(nowNs, reduced);
+                        if (tail > 0) {
+                            sectionAnimating = true;
+                            height += tail;
+                        }
+                    }
                 }
                 changed |= settingHeights[row] != height;
                 settingHeights[row++] = height;
             }
         }
-        if (!changed) return;
+        if (!changed && !sectionAnimating) return;
         laidOutPage = entries;
         laidOutSettingsBand = measuredContent;
         settingsFontKey = fontKey;
@@ -1007,6 +1106,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     hiddenSettingOffsets.put(setting, offset);
                     continue;
                 }
+                if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting hdr && hdr.expanded()) {
+                    int secSum = 0;
+                    for (int k = settingIndex + 1; k < entry.settings.size(); k++) {
+                        FeatureSetting child = entry.settings.get(k);
+                        if (child instanceof com.aurora.client.screen.setting.SectionHeaderSetting) break;
+                        if (child.isVisible()) secSum += child.height() + SETTINGS_ROW_GAP;
+                    }
+                    hdr.recordExpandedHeight(secSum);
+                }
                 int nextTop = settingsLayout.stack(setting, entry.id + "/" + settingIndex, mainX(),
                         measuredContent.y + offset, measuredContent.width, height, SETTINGS_ROW_GAP, true);
                 overflow |= offset + height > measuredContent.height;
@@ -1035,6 +1143,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // against the same clip the scissor, cull, and hit-tests use.
         FeatureSetting.setHostBand(contentViewport());
 
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        float winP = windowMotion.progress(now, reduced);
+
         // ---- 1. Glass pass — every glass surface paints BEFORE the dim ----
         // (§6 convention 6, structural: the ManagerListScreen skeleton, and
         // the last of the big screens to adopt it — 2026-09-10.) The window
@@ -1046,7 +1158,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // suppression, failure), the bevel frame keeps the same cached face.
         GlassSurface.beginGlassPass();
         float radius = AuroraTheme.RADIUS;
-        GlassSurface.container(g, boxX(), boxY(), BOX_W, BOX_H, radius);
+        if (MaterialSurface.unified()) {
+            boolean gp = WindowPose.push(g, boxX() + BOX_W / 2f, boxY() + BOX_H / 2f, winP);
+            try {
+                GlassSurface.container(g, boxX(), boxY(), BOX_W, BOX_H, radius);
+            } finally {
+                if (gp) g.pose().popMatrix();
+            }
+        } else {
+            GlassSurface.container(g, boxX(), boxY(), BOX_W, BOX_H, radius);
+        }
 
         // Chrome + tab materials. Tiles and the Settings tab's inline rows
         // paint under the tracked scissor so their deferred rims keep the list clip.
@@ -1058,18 +1179,103 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // on any glass body paint is reported as an ordering violation.
         GlassSurface.overlayDim(g, this.width, this.height);
 
-        // The window frame: one cached bevel blit, a content layer above the dim.
-        MaterialSurface.parent(g, boxX(), boxY(), BOX_W, BOX_H, radius, MaterialSurface.frameInset(radius));
+        boolean winPosed = WindowPose.push(g, boxX() + BOX_W / 2f, boxY() + BOX_H / 2f, winP);
+        try {
+            // The window frame: one cached bevel blit, a content layer above the dim.
+            MaterialSurface.parent(g, boxX(), boxY(), BOX_W, BOX_H, radius, MaterialSurface.frameInset(radius), winP);
 
-        renderLive(g, mods, mouseX, mouseY, delta);
+            renderLive(g, mods, mouseX, mouseY, delta);
 
-        // Availability has now been derived from this frame's component
-        // bounds. An off-tab/off-viewport control cannot retain vanilla
-        // focus even though its action already rejects activation.
-        semanticHost.finishAvailabilitySweep();
+            // Availability has now been derived from this frame's component
+            // bounds. An off-tab/off-viewport control cannot retain vanilla
+            // focus even though its action already rejects activation.
+            semanticHost.finishAvailabilitySweep();
 
-        super.extractRenderState(g, mouseX, mouseY, delta);
-        FeatureSetting.drawPendingTooltip(g, (int) boxX(), (int) boxY(), (int) BOX_W, (int) BOX_H);
+            super.extractRenderState(g, mouseX, mouseY, delta);
+            FeatureSetting.drawPendingTooltip(g, (int) boxX(), (int) boxY(), (int) BOX_W, (int) BOX_H);
+        } finally {
+            if (winPosed) g.pose().popMatrix();
+        }
+    }
+
+    /**
+     * Live screen-space rectangle of the module card or settings header for
+     * {@code featureId}, used as the macOS Genie maximize/minimize anchor by
+     * {@link FeatureDetailScreen}. Returns {@code null} when not visible.
+     */
+    GenieTransition.Rect anchorRectFor(String featureId) {
+        if (featureId == null || this.minecraft == null) return null;
+        refreshContentLayout();
+        ClipBand vp = contentViewport();
+        if (selectedCategory == 0) {
+            double scrollY = layoutScroll();
+            for (int i = 0; i < laidOutModules.size(); i++) {
+                if (!featureId.equals(laidOutModules.get(i).id)) continue;
+                float cx, cy, cw, ch;
+                int base = i * 4;
+                if (base + 3 < cardAnimRects.length && cardAnimRects[base + 2] > 1f && cardAnimRects[base + 3] > 1f) {
+                    cx = cardAnimRects[base];
+                    cy = cardAnimRects[base + 1];
+                    cw = cardAnimRects[base + 2];
+                    ch = cardAnimRects[base + 3];
+                } else {
+                    var box = modulesLayout.at(i);
+                    cx = box.x();
+                    cy = box.y(scrollY);
+                    cw = box.width();
+                    ch = box.height();
+                }
+                if (cy + ch <= vp.y || cy >= vp.yEnd()) return null;
+                float clampedTop = Math.max(vp.y, cy);
+                float clampedBottom = Math.min(vp.yEnd(), cy + ch);
+                if (clampedBottom - clampedTop < 8f) return null;
+                return new GenieTransition.Rect(cx, clampedTop, cw, clampedBottom - clampedTop);
+            }
+            return null;
+        }
+        FeatureMetadata fm = findMeta(featureId);
+        if (fm == null) return null;
+        var box = settingsLayout.bounds(fm);
+        if (box == null) return null;
+        float sy = box.y(layoutScroll());
+        if (sy + box.height() <= vp.y || sy >= vp.yEnd()) return null;
+        return new GenieTransition.Rect(box.x(), sy, box.width(), box.height());
+    }
+
+    /** Paints this window's receding glass container inside a child screen's single glass pass. */
+    void renderBackdropGlass(GuiGraphicsExtractor g, float depth) {
+        if (this.minecraft == null || !MaterialSurface.unified()) return;
+        refreshContentLayout();
+        float radius = AuroraTheme.RADIUS;
+        float recede = GenieTransition.parentRecedeScale(depth);
+        boolean posed = WindowPose.pushScale(g, boxX() + BOX_W / 2f, boxY() + BOX_H / 2f, recede);
+        try {
+            GlassSurface.container(g, boxX(), boxY(), BOX_W, BOX_H, radius);
+        } finally {
+            if (posed) g.pose().popMatrix();
+        }
+    }
+
+    /** Paints this screen receding passively underneath an opening/closing Genie detail screen. */
+    void renderBackdropContent(GuiGraphicsExtractor g, float delta, float depth, String liftedFeatureId) {
+        if (this.minecraft == null) return;
+        refreshContentLayout();
+        float radius = AuroraTheme.RADIUS;
+        float recede = GenieTransition.parentRecedeScale(depth);
+        List<Module> mods = selectedCategory == 0 ? laidOutModules : List.of();
+        backdropRender = true;
+        genieLiftedFeatureId = liftedFeatureId;
+        genieLiftedDepth = depth;
+        boolean posed = WindowPose.pushScale(g, boxX() + BOX_W / 2f, boxY() + BOX_H / 2f, recede);
+        try {
+            MaterialSurface.parent(g, boxX(), boxY(), BOX_W, BOX_H, radius, MaterialSurface.frameInset(radius), 1f);
+            renderLive(g, mods, -10000, -10000, delta);
+        } finally {
+            if (posed) g.pose().popMatrix();
+            backdropRender = false;
+            genieLiftedFeatureId = null;
+            genieLiftedDepth = 0f;
+        }
     }
 
 
@@ -1230,8 +1436,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             if (railNavigation()) {
                 MaterialIconRenderer.drawIcon(g, tr, com.aurora.client.screen.IconCatalog.glyph(RAIL_ICONS[i]),
                         catX + navW() / 2f, catY + TAB_H / 2f, 13f, txt);
-                if (hover && control != null) com.aurora.client.ui.component.TooltipPresenter.offer(control,
-                        cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
+                if (control != null) {
+                    if (hover) com.aurora.client.ui.component.TooltipPresenter.offer(control,
+                            cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
+                    else if (!backdropRender && control.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(control,
+                            cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
+                }
             } else {
                 g.text(tr, cats[i], (int) (catX + 8), AuroraFontRenderer.textY(tr, catY, TAB_H), txt, false);
             }
@@ -1278,8 +1488,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         if (railNavigation()) {
             MaterialIconRenderer.drawIcon(g, tr, com.aurora.client.screen.IconCatalog.glyph(RAIL_ICONS[2]),
                     profX + navW() / 2f, profY + TAB_H / 2f, 13f, profText);
-            if (pHover && profilesControl != null) com.aurora.client.ui.component.TooltipPresenter.offer(profilesControl,
-                    "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
+            if (profilesControl != null) {
+                if (pHover) com.aurora.client.ui.component.TooltipPresenter.offer(profilesControl,
+                        "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
+                else if (!backdropRender && profilesControl.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(profilesControl,
+                        "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
+            }
         } else {
             g.text(tr, "Profiles", (int) (profX + 8), AuroraFontRenderer.textY(tr, profY, TAB_H), profText, false);
         }
@@ -1331,9 +1545,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 control.setBounds((int) lx, (int) btnY, (int) btnSize, (int) btnSize);
                 control.setAvailable(true);
                 control.updatePointer(mouseX, mouseY);
-                // Icon-only: name it on hover, as the title screen's icon buttons do.
+                // Icon-only: name it on hover and keyboard focus, as the title screen's icon buttons do.
+                String layoutTip = i == 0 ? "List view" : "Grid view";
                 if (hover) com.aurora.client.ui.component.TooltipPresenter.offer(control,
-                        i == 0 ? "List view" : "Grid view", (int) lx, (int) btnY, (int) btnSize, (int) btnSize);
+                        layoutTip, (int) lx, (int) btnY, (int) btnSize, (int) btnSize);
+                else if (!backdropRender && control.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(control,
+                        layoutTip, (int) lx, (int) btnY, (int) btnSize, (int) btnSize);
             }
             drawLayoutButton(g, lx, btnY, btnSize, (i == 1) == gridLayout, hoverT,
                     control != null && control.isFocused(), i == 0, layoutGlass[i]);
@@ -1346,31 +1563,74 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         searchField.extractRenderState(g, mouseX, mouseY, delta);
 
         g.enableScissor(vp.x, vp.y, vp.xEnd(), vp.yEnd());
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        float pageDx = pageTransition.offsetX(now, reduced);
+        float overscroll = scrolls[0].overscrollOffset();
+        boolean contentShifted = pageDx != 0f || overscroll != 0f;
+        if (contentShifted) {
+            g.pose().pushMatrix();
+            g.pose().translate(pageDx, -overscroll);
+        }
         // Same theme-resolved control radius the glass pass paints the tiles
         // with (C-7 — the former literal 6 equals radiusSmall's ROUND value,
         // so ROUND pixels are unchanged and SQUARE squares the tiles).
         float tileRadius = AuroraTheme.RADIUS_SMALL;
+        float morphT = layoutMorph.update(gridLayout ? 1f : 0f, now, reduced);
+        int needed = mods.size() * 4;
+        if (cardAnimRects.length < needed) cardAnimRects = new float[needed];
+        double scrollY = layoutScroll();
+        // Update all laid-out module springs every frame (<= 39 items, ~4 us) so
+        // off-screen cards never carry stale coordinates into a grid<->list or search reflow.
         for (int i = 0; i < mods.size(); i++) {
             Module m = mods.get(i);
-            var bounds = cardBounds(i);
-            if (bounds == null) continue;
-            float cx = bounds.x(), cy = bounds.y(layoutScroll()), cw = bounds.width(), ch = bounds.height();
+            var bounds = modulesLayout.at(i);
+            listMotion.reflowRect(m.id, bounds.x(), bounds.top(), bounds.width(), bounds.height(),
+                    now, reduced, cardAnimScratch);
+            int base = i * 4;
+            cardAnimRects[base] = cardAnimScratch[0];
+            cardAnimRects[base + 1] = cardAnimScratch[1] - (float) scrollY;
+            cardAnimRects[base + 2] = cardAnimScratch[2];
+            cardAnimRects[base + 3] = cardAnimScratch[3];
+        }
+        boolean morphingLayout = morphT > 0.001f && morphT < 0.999f;
+        for (int i = 0; i < mods.size(); i++) {
+            int base = i * 4;
+            float cx = cardAnimRects[base];
+            float cy = cardAnimRects[base + 1];
+            float cw = cardAnimRects[base + 2];
+            float ch = cardAnimRects[base + 3];
+            if (cy + ch <= vp.y || cy >= vp.yEnd() || cx + cw <= vp.x || cx >= vp.xEnd()) continue;
+            Module m = mods.get(i);
+            var bounds = modulesLayout.at(i);
+            float bw = bounds.width(), bh = bounds.height();
+            // When this card has lifted off the board into an opening/closing Genie detail screen,
+            // show a quiet recessed slot outline until the window tucks back into place.
+            if (genieLiftedFeatureId != null && genieLiftedFeatureId.equals(m.id) && genieLiftedDepth > 0.12f) {
+                int slotAlpha = Math.round(0x18 * genieLiftedDepth);
+                RenderUtil.drawRoundedOutlineAA(g, cx, cy, cw, ch, tileRadius, 1.0f,
+                        ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), slotAlpha));
+                continue;
+            }
             // Hover reads the VISIBLE intersection: the pointer must be on
             // a pixel the scissor actually paints. A tile scrolled past the
             // band's edge no longer lights up from a pointer resting on its
             // hidden half (render truth == hover truth, C-1). The target is
             // the POINTER only (C-2b): the enabled state below is the
             // persistent channel and never pins the animator.
-            boolean hover = modulesLayout.contains(bounds, mouseX, mouseY, layoutScroll());
-            float hoverT = MaterialSurface.unified() ? pilotHover(m.id,hover) : tileHover(m.id).update(hover);
+            boolean hover = !backdropRender && modulesLayout.contains(bounds, mouseX, mouseY, layoutScroll());
+            float hoverT = MaterialSurface.unified() ? pilotHover(m.id, hover) : tileHover(m.id).update(hover);
             SemanticActionControl control = tileControls.get(m.id);
             if (control == null && isSettingsResult(m)) control = tileControl(m);
-            if (control != null) {
-                // The walk only reaches tiles that intersect the viewport,
-                // so this re-mark IS the ClipBand truth (C-2 partial
-                // visibility: any non-empty intersection is available).
+            if (control != null && !backdropRender && cardBounds(i) != null) {
+                // The walk culls on the animated rect, which may still be gliding
+                // in; availability follows the layout slot's viewport cull
+                // (cardBounds is null once the slot is scrolled out), so this
+                // re-mark IS the ClipBand truth (C-2 partial visibility: any
+                // non-empty intersection is available).
                 control.setBounds((int) cx, (int) cy, (int) cw, (int) ch);
                 control.setAvailable(true);
+                control.setScrollFocusTarget(true);
                 control.updatePointer(mouseX, mouseY);
             }
             boolean on = tileOn(m);
@@ -1384,11 +1644,30 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             // accent-wash + bright-outline fallback instead of disappearing.
             boolean highlightedGlass = on && highlightedTileGlass(i) && !MaterialSurface.unified();
             // Feature state is elevation (owner ruling 2026-11-17), reinforced by icon colour.
-            if(MaterialSurface.unified()) {
-                MaterialSurface.module(g,cx,cy,cw,ch,tileRadius,on,hoverT);
+            // Scale the settled cached face via GPU pose during grid<->list morph (zero template churn).
+            boolean cardPosed = WindowPose.pushRect(g, cx, cy, bw, bh, cx, cy, cw, ch);
+            try {
+                if (MaterialSurface.unified()) {
+                    MaterialSurface.module(g, cx, cy, bw, bh, tileRadius, on, hoverT);
+                } else if (on && !highlightedGlass) {
+                    RenderUtil.drawRoundedRectAA(g, cx, cy, bw, bh, tileRadius,
+                            ThemeManager.surfaceColor(ThemeToken.SURFACE));
+                    RenderUtil.drawRoundedRectAA(g, cx, cy, bw, bh, tileRadius,
+                            alpha(ThemeToken.ACCENT, 0x14 / 255f));
+                    RenderUtil.drawRoundedOutlineAA(g, cx, cy, bw, bh, tileRadius, 1.0f,
+                            MaterialSurface.color(ThemeToken.ACCENT));
+                }
+                if (!MaterialSurface.unified() && hoverT > 0f) {
+                    RenderUtil.drawRoundedRectAA(g, cx, cy, bw, bh, tileRadius,
+                            alpha(ThemeToken.ON_BACKGROUND, (0x1A / 255f) * hoverT));
+                }
+            } finally {
+                if (cardPosed) g.pose().popMatrix();
+            }
+            if (MaterialSurface.unified()) {
                 // Settings cue (owner decision 2026-11-14): a muted chevron fades in while the tile
                 // is hovered or focused; clicking it opens the feature's settings, as right-click does.
-                float cue = Math.max(hoverT, control != null && control.isFocused() ? 1f : 0f);
+                float cue = backdropRender ? 0f : Math.max(hoverT, control != null && control.isFocused() ? 1f : 0f);
                 if (cue > 0f && !isSettingsResult(m)) {
                     FeatureMetadata fm = findMeta(m.id);
                     if (fm != null && fm.hasDetail()) {
@@ -1396,84 +1675,106 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                         // legible on a lit face (council 2026-11-18).
                         int muted = com.aurora.client.util.AuroraAnim.lerpArgb(MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),
                                 MaterialSurface.color(ThemeToken.ON_BACKGROUND), .5f);
+                        float chevX = cx + cw - CHEVRON_BOX - (8f + (3f - 8f) * morphT);
+                        float chevY = (cy + (ch - CHEVRON_BOX) / 2f) * (1f - morphT) + (cy + 3f) * morphT;
                         MaterialIconRenderer.drawIcon(g, tr, com.aurora.client.screen.IconCatalog.glyph("chevron_right"),
-                                chevronX(cx, cw) + CHEVRON_BOX / 2f, chevronY(cy, ch) + CHEVRON_BOX / 2f,
+                                chevX + CHEVRON_BOX / 2f, chevY + CHEVRON_BOX / 2f,
                                 CHEVRON, ThemeManager.withAlpha(muted, Math.round((muted >>> 24) * cue)));
                     }
                 }
-            }
-            else if (on && !highlightedGlass) {
-                RenderUtil.drawRoundedRectAA(g, cx, cy, cw, ch, tileRadius,
-                        ThemeManager.surfaceColor(ThemeToken.SURFACE));
-                RenderUtil.drawRoundedRectAA(g, cx, cy, cw, ch, tileRadius,
-                        alpha(ThemeToken.ACCENT, 0x14 / 255f));
-                RenderUtil.drawRoundedOutlineAA(g, cx, cy, cw, ch, tileRadius, 1.0f,
-                        MaterialSurface.color(ThemeToken.ACCENT));
-            }
-            if (!MaterialSurface.unified() && hoverT > 0f) {
-                RenderUtil.drawRoundedRectAA(g, cx, cy, cw, ch, tileRadius,
-                        alpha(ThemeToken.ON_BACKGROUND, (0x1A / 255f) * hoverT));
             }
             // Keyboard focus: the Button-family hairline — independent of
             // both the enabled stain and the hover wash. An enabled tile
             // already wears the accent edge; a second ring outside it doubled
             // the highlight, so a selected/enabled peer never takes one
             // (owner ruling 2026-10-30).
-            if (control != null && control.isFocused()) {
+            if (!backdropRender && control != null && control.isFocused()) {
                 RenderUtil.drawRoundedOutlineAA(g, cx, cy, cw, ch, tileRadius, 1.0f,
                         ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
             }
 
-            if (gridLayout) {
-                drawTileIcon(g, tr, m, cx + cw / 2f, cy + 30, 28f, on, highlightedGlass);
-                int labelWidth = Math.max(0, (int) cw - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
-                long labelVersion = ThemeManager.generation() * 65537L + labelWidth * 31L
-                        + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
-                if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
-                // A result with a second line gives its name one line.
-                int nameLinesMax = subtitle == null ? 2 : 1;
-                var lines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
-                        key -> com.aurora.client.ui.util.WordWrap.lines(m.name, labelWidth, nameLinesMax, tr::width));
-                int nameY = AuroraFontRenderer.blockY(tr, cy + ch - 29, 24, lines.size() + (subtitle == null ? 0 : 1));
-                RenderUtil.drawCenteredLines(tr, g, lines, cx + com.aurora.client.ui.util.TextAlignment.FACE_PAD, nameY, labelWidth, nameColor);
-                if (subtitle != null) {
-                    drawSubtitle(g, tr, m, subtitle, labelWidth, cx + cw / 2f, nameY + lines.size() * AuroraFontRenderer.linePitch(tr),
-                            mouseX, mouseY, cx, cw, cy + ch);
+            if (!morphingLayout) {
+                if (gridLayout) {
+                    drawTileIcon(g, tr, m, cx + cw / 2f, cy + 30, 28f, on, highlightedGlass);
+                    int labelWidth = Math.max(0, (int) cw - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
+                    long labelVersion = ThemeManager.generation() * 65537L + labelWidth * 31L
+                            + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
+                    if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
+                    // A result with a second line gives its name one line.
+                    int nameLinesMax = subtitle == null ? 2 : 1;
+                    var lines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
+                            key -> com.aurora.client.ui.util.WordWrap.lines(m.name, labelWidth, nameLinesMax, tr::width));
+                    int nameY = AuroraFontRenderer.blockY(tr, cy + ch - 29, 24, lines.size() + (subtitle == null ? 0 : 1));
+                    RenderUtil.drawCenteredLines(tr, g, lines, cx + com.aurora.client.ui.util.TextAlignment.FACE_PAD, nameY, labelWidth, nameColor);
+                    if (subtitle != null) {
+                        drawSubtitle(g, tr, m, subtitle, labelWidth, cx + cw / 2f, nameY + lines.size() * AuroraFontRenderer.linePitch(tr),
+                                mouseX, mouseY, cx, cw, cy + ch);
+                    }
+                } else {
+                    drawTileIcon(g, tr, m, cx + 20, cy + ch / 2f, 16f, on, highlightedGlass);
+                    int nameWidth = Math.max(1, (int) cw - 64);
+                    long labelVersion = ThemeManager.generation() * 65537L + nameWidth * 31L
+                            + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
+                    if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
+                    int nameLinesMax = subtitle == null ? 2 : 1;
+                    var nameLines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
+                            key -> com.aurora.client.ui.util.WordWrap.lines(m.name, nameWidth, nameLinesMax, tr::width));
+                    int textLines = nameLines.size() + (subtitle == null ? 0 : 1);
+                    // List rows read left to right: icon, name on the icon's axis, state at the end.
+                    int lineY = AuroraFontRenderer.blockY(tr, cy, ch, textLines);
+                    for (String line : nameLines) {
+                        g.text(tr, line, Math.round(cx + 38), lineY, nameColor, false);
+                        lineY += AuroraFontRenderer.linePitch(tr);
+                    }
+                    if (subtitle != null) {
+                        drawSubtitle(g, tr, m, subtitle, nameWidth, cx + 38 + nameWidth / 2f, lineY,
+                                mouseX, mouseY, cx, cw, cy + ch);
+                    }
                 }
             } else {
-                drawTileIcon(g, tr, m, cx + 20, cy + ch / 2f, 16f, on, highlightedGlass);
-                int nameWidth = Math.max(1, (int) cw - 64);
-                long labelVersion = ThemeManager.generation() * 65537L + nameWidth * 31L
-                        + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
-                if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
-                int nameLinesMax = subtitle == null ? 2 : 1;
-                var nameLines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
-                        key -> com.aurora.client.ui.util.WordWrap.lines(m.name, nameWidth, nameLinesMax, tr::width));
-                int textLines = nameLines.size() + (subtitle == null ? 0 : 1);
-                // List rows read left to right: icon, name on the icon's axis, state at the end.
-                int lineY = AuroraFontRenderer.blockY(tr, cy, ch, textLines);
-                for (String line : nameLines) {
-                    g.text(tr, line, Math.round(cx + 38), lineY, nameColor, false);
-                    lineY += AuroraFontRenderer.linePitch(tr);
-                }
-                if (subtitle != null) {
-                    drawSubtitle(g, tr, m, subtitle, nameWidth, cx + 38 + nameWidth / 2f, lineY,
-                            mouseX, mouseY, cx, cw, cy + ch);
+                // Smooth Grid <-> List cross-morph: icon glides continuously between slots;
+                // target label wraps at settled target width and fades in without mid-flight re-wrapping.
+                float iconX = (cx + 20f) * (1f - morphT) + (cx + cw / 2f) * morphT;
+                float iconY = (cy + ch / 2f) * (1f - morphT) + (cy + 30f) * morphT;
+                float iconSize = 16f + (28f - 16f) * morphT;
+                drawTileIcon(g, tr, m, iconX, iconY, iconSize, on, highlightedGlass);
+                float targetProg = gridLayout ? morphT : (1f - morphT);
+                float tAlpha = Math.max(0f, Math.min(1f, (targetProg - 0.28f) / 0.57f));
+                float labelAlpha = tAlpha * tAlpha * (3f - 2f * tAlpha);
+                if (labelAlpha > 0.04f) {
+                    int fadedName = ThemeManager.withAlpha(nameColor, Math.round((nameColor >>> 24) * labelAlpha));
+                    int nameLinesMax = subtitle == null ? 2 : 1;
+                    if (gridLayout) {
+                        int labelWidth = Math.max(0, (int) bw - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
+                        long labelVersion = ThemeManager.generation() * 65537L + labelWidth * 31L
+                                + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
+                        if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
+                        var lines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
+                                key -> com.aurora.client.ui.util.WordWrap.lines(m.name, labelWidth, nameLinesMax, tr::width));
+                        int nameY = AuroraFontRenderer.blockY(tr, cy + ch - 29, 24, lines.size());
+                        RenderUtil.drawCenteredLines(tr, g, lines, cx + (cw - labelWidth) / 2f, nameY, labelWidth, fadedName);
+                    } else {
+                        int nameWidth = Math.max(1, (int) bw - 64);
+                        long labelVersion = ThemeManager.generation() * 65537L + nameWidth * 31L
+                                + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
+                        if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
+                        var nameLines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
+                                key -> com.aurora.client.ui.util.WordWrap.lines(m.name, nameWidth, nameLinesMax, tr::width));
+                        int lineY = AuroraFontRenderer.blockY(tr, cy, ch, nameLines.size());
+                        for (String line : nameLines) {
+                            g.text(tr, line, Math.round(cx + 38), lineY, fadedName, false);
+                            lineY += AuroraFontRenderer.linePitch(tr);
+                        }
+                    }
                 }
             }
         }
         if (mods.isEmpty()) {
-            // Empty search: centered in the content well with the query echoed back,
-            // plus a secondary hint, instead of a lone line pinned to the corner.
             ClipBand well = contentViewport();
-            int cx = well.x + well.width / 2, cy = well.y + well.height / 2 - tr.lineHeight;
-            String headline = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr,
-                    "Nothing matches “" + searchQuery.trim() + "”", well.width - 16, 1);
-            com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(g, tr, headline, cx, cy,
-                    MaterialSurface.color(ThemeToken.ON_BACKGROUND));
-            com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(g, tr, "Try a shorter or different search", cx,
-                    cy + tr.lineHeight + 4, MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED));
+            com.aurora.client.ui.component.ListStateView.render(g, tr, well.x, well.y, well.width, well.height,
+                    com.aurora.client.ui.component.ListStateView.noResults("features", searchQuery));
         }
+        if (contentShifted) g.pose().popMatrix();
         g.disableScissor();
     }
 
@@ -1537,6 +1838,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         }
 
         g.enableScissor(vp.x, vp.y, vp.xEnd(), vp.yEnd());
+        long settingsNow = System.nanoTime();
+        boolean settingsReduced = AuroraConfig.get().reducedMotion;
+        float settingsPageDx = pageTransition.offsetX(settingsNow, settingsReduced);
+        float settingsOverscroll = scrolls[1].overscrollOffset();
+        boolean settingsShifted = settingsPageDx != 0f || settingsOverscroll != 0f;
+        if (settingsShifted) {
+            g.pose().pushMatrix();
+            g.pose().translate(settingsPageDx, -settingsOverscroll);
+        }
         List<FeatureMetadata> visibleEntries = pageEntries();
         for (int entryIndex = 0; entryIndex < visibleEntries.size(); entryIndex++) {
             FeatureMetadata m = visibleEntries.get(entryIndex);
@@ -1572,8 +1882,18 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                         && Widget.inBounds(mouseX, mouseY, mx + 4, y, contentWidth() - 4 - 42, headerH);
                 float navT = m.hasDetail() ? (MaterialSurface.unified() ? pilotHover(pilotHeaderHovers,m.id,navHover) : headerHover(m.id).update(navHover)) : 0f;
                 // Group heading in the heading role, so a group reads apart from its own rows.
-                g.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.role(m.displayName, com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING),
+                Component headingComp = com.aurora.client.ui.util.AuroraFontRenderer.role(m.displayName, com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
+                g.text(tr, headingComp,
                         (int) (mx + 4), AuroraFontRenderer.roleTextY(tr, y, SETTINGS_HEADER_H, com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING), MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+                if (m.pageSummary != null && !m.pageSummary.isEmpty()) {
+                    int tipW = Math.min(contentWidth() - 46, Math.max(tr.width(headingComp) + 4, m.hasDetail() ? contentWidth() - 46 : 0));
+                    if (vp.contains(mouseX, mouseY)
+                            && com.aurora.client.ui.component.TooltipPresenter.hit((int) (mx + 4), (int) y, tipW, headerH, mouseX, mouseY)) {
+                        com.aurora.client.ui.component.TooltipPresenter.offer(m, m.pageSummary, (int) (mx + 4), (int) y, tipW, headerH);
+                    } else if ((headerNav != null && headerNav.isFocused()) || (headerToggle != null && headerToggle.isFocused())) {
+                        com.aurora.client.ui.component.TooltipPresenter.offerFocused(m, m.pageSummary, (int) (mx + 4), (int) y, tipW, headerH);
+                    }
+                }
                 // Detail-screen affordance: a header click opens the entry's
                 // detail screen (the Settings tab's counterpart of the
                 // Modules tab's right-click-to-detail) — the chevron marks
@@ -1702,6 +2022,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 }
             }
         }
+        if (settingsShifted) g.pose().popMatrix();
         g.disableScissor();
     }
 
@@ -1914,7 +2235,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     private void openDetail(Module m) {
         FeatureMetadata fm = findMeta(m.id);
         if (fm == null || !fm.hasDetail() || this.minecraft == null) return;
-        Screen screen = FeatureDetailScreen.destination(this, fm);
+        Screen screen = FeatureDetailScreen.destination(this, fm, anchorRectFor(m.id));
         if (screen instanceof FeatureDetailScreen detail) detail.reveal(settingNamed(fm, resultVia.get(m.id)));
         com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, screen);
     }
@@ -1969,6 +2290,20 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return tr.plainSubstrByWidth(text, maxW - tr.width("...")) + "...";
     }
 
+    private int iconAccentIn, iconAccentFace, iconAccentOut;
+
+    /** {@link com.aurora.client.theme.UnifiedPalette#marker} against the raised face, memoized
+     * on its inputs: every enabled tile asks with the same accent each frame. */
+    private int readableIconAccent(int accent) {
+        int face = MaterialSurface.color(ThemeToken.MATERIAL_RAISED);
+        if (accent != iconAccentIn || face != iconAccentFace || iconAccentOut == 0) {
+            iconAccentIn = accent; iconAccentFace = face;
+            iconAccentOut = com.aurora.client.theme.UnifiedPalette.marker(accent, face,
+                    com.aurora.client.theme.ThemeMode.DARK);
+        }
+        return iconAccentOut;
+    }
+
     /** Render a module's icon (FeatureIcons glyph via the material-symbols font). */
     private void drawTileIcon(GuiGraphicsExtractor g, Font tr, Module m, float cx, float cy, float targetPx,
                               boolean on, boolean stainedGlass) {
@@ -1989,9 +2324,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             // 2026-11-14); a per-module accent override still applies.
             int accent = ModuleAccentColors.get(m.id);
             color = accent != 0 ? accent : MaterialSurface.color(ThemeToken.ACCENT);
-            // On the lit raised face the glyph is a quarter of the way to white, so the on icon
-            // reads as illuminated beside the off grey rather than darker (council 2026-11-18).
-            if (MaterialSurface.unified()) color = com.aurora.client.util.AuroraAnim.lerpArgb(color, color | 0x00ffffff, .25f);
+            // The chosen accent at full strength (owner, 2026-12-07: it was a quarter of the way
+            // to white, which washed vivid accents out); only one too dark to read on the raised
+            // face is lifted, in lightness alone, so its hue and saturation survive.
+            if (MaterialSurface.unified()) color = readableIconAccent(color);
         } else {
             // Off: three quarters of the way from secondary to muted text in unified windows, well
             // below the label's white so on and off part at a glance, without reading as unavailable.
@@ -2029,7 +2365,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // frozen mid-switch, as before); the inactive instance's clock is
         // still stamped so resuming it sees a fresh dt — the behavior the
         // old single shared clock gave.
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        scrolls[1 - selectedCategory].reducedMotion(reduced);
         scrolls[1 - selectedCategory].touchClock();
+        scrolls[selectedCategory].reducedMotion(reduced);
         scrolls[selectedCategory].advance(computeMaxScroll());
     }
 
@@ -2288,6 +2627,20 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent _kev) {
+        // Ctrl+F focuses search from either tab; from Settings it switches to
+        // Mods with the search field focused (Q8).
+        if (_kev.key() == com.mojang.blaze3d.platform.InputConstants.KEY_F
+                && _kev.hasControlDownWithQuirk()
+                && !FeatureSetting.hasActiveCapture()
+                && searchField != null) {
+            if (selectedCategory != 0) selectCategory(0);
+            searchField.visible = true;
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            searchField.setHighlightPos(0);
+            return true;
+        }
         for (FeatureMetadata metadata : allPageEntries)
             for (FeatureSetting setting : metadata.settings)
                 if (setting.resetKeyPressed(this.getFocused(), _kev)) return true;
@@ -2305,6 +2658,65 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             searchField.setValue("");
             return true;
         }
+        // Modules grid/list keyboard navigation: Down from search enters the first tile;
+        // arrows step across the grid/list and auto-scroll; Shift+Enter opens detail settings.
+        if (selectedCategory == 0 && laidOutModules != null && !laidOutModules.isEmpty()) {
+            int key = _kev.key();
+            if (key == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN
+                    && searchField != null && searchField.isFocused()) {
+                Module first = laidOutModules.get(0);
+                SemanticActionControl target = tileControls.get(first.id);
+                if (target != null) {
+                    searchField.setFocused(false);
+                    target.setAvailable(true);
+                    target.setScrollFocusTarget(true);
+                    this.setFocused(target);
+                    revealModuleIndex(0);
+                    return true;
+                }
+            }
+            if (this.getFocused() instanceof SemanticActionControl focusedTile) {
+                int tileIdx = moduleIndexOfControl(focusedTile);
+                if (tileIdx >= 0) {
+                    if ((key == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN
+                            || key == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER)
+                            && _kev.hasShiftDown()) {
+                        Module m = laidOutModules.get(tileIdx);
+                        FeatureMetadata fm = findMeta(m.id);
+                        if (isSettingsResult(m)) {
+                            MinecraftSemanticFeedback.INSTANCE.play(SemanticSound.ACTIVATION);
+                            openSettingsResult(m);
+                            return true;
+                        } else if (fm != null && fm.hasDetail() && this.minecraft != null) {
+                            MinecraftSemanticFeedback.INSTANCE.play(SemanticSound.ACTIVATION);
+                            openDetail(m);
+                            return true;
+                        }
+                    }
+                    int dx = key == com.mojang.blaze3d.platform.InputConstants.KEY_LEFT ? -1
+                            : key == com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT ? 1 : 0;
+                    int dy = key == com.mojang.blaze3d.platform.InputConstants.KEY_UP ? -1
+                            : key == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN ? 1 : 0;
+                    if (dx != 0 || dy != 0) {
+                        int cols = gridLayout ? gridColumns() : 1;
+                        if (gridLayout || dy != 0) {
+                            int next = com.aurora.client.ui.util.GridNav.step(tileIdx, laidOutModules.size(), cols, dx, dy);
+                            if (next >= 0 && next != tileIdx) {
+                                Module targetMod = laidOutModules.get(next);
+                                SemanticActionControl targetCtrl = tileControls.get(targetMod.id);
+                                if (targetCtrl != null) {
+                                    targetCtrl.setAvailable(true);
+                                    targetCtrl.setScrollFocusTarget(true);
+                                    this.setFocused(targetCtrl);
+                                    revealModuleIndex(next);
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         FeatureSetting focused = FeatureSetting.getFocused();
         if (focused != null && focusedSettingVisible && focused.onKeyPress(_kev)) return true;
         // C-3 roving interceptor — BEFORE super (Screen.keyPressed reaches the
@@ -2314,11 +2726,34 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // never follows — Enter/Space/click stay the only selection paths.
         var before = this.getFocused();
         boolean handled = SemanticControlGroup.rove(before, _kev, this::setFocused) || super.keyPressed(_kev);
-        if (selectedCategory == 1 && com.aurora.client.ui.interaction.FocusReveal.navigation(_kev)) {
-            com.aurora.client.ui.interaction.FocusReveal.afterNavigation(before, getFocused(), scrolls[1],
-                    settingsLayout, layoutScroll());
+        if (com.aurora.client.ui.interaction.FocusReveal.navigation(_kev)) {
+            if (selectedCategory == 1) {
+                com.aurora.client.ui.interaction.FocusReveal.afterNavigation(before, getFocused(), scrolls[1],
+                        settingsLayout, layoutScroll());
+            } else {
+                com.aurora.client.ui.interaction.FocusReveal.afterNavigation(before, getFocused(), scrolls[0],
+                        modulesLayout, layoutScroll());
+            }
         }
         return handled;
+    }
+
+    private int moduleIndexOfControl(SemanticActionControl control) {
+        if (laidOutModules == null) return -1;
+        for (int i = 0; i < laidOutModules.size(); i++) {
+            if (tileControls.get(laidOutModules.get(i).id) == control) return i;
+        }
+        return -1;
+    }
+
+    private void revealModuleIndex(int index) {
+        if (index < 0 || index >= modulesLayout.size()) return;
+        var box = modulesLayout.at(index);
+        double maxScroll = modulesLayout.maxScroll();
+        double target = modulesLayout.reveal(box.top(), box.top() + box.height(),
+                scrolls[0].target(), com.aurora.client.ui.interaction.FocusReveal.MARGIN);
+        if (AuroraConfig.get().reducedMotion) scrolls[0].set(target);
+        else if (target != scrolls[0].target()) scrolls[0].retarget(target, maxScroll);
     }
 
     @Override

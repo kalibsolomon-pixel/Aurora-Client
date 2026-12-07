@@ -383,7 +383,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
     /** The signed-in account: face, name and a chevron. Opens IAS's account list, or the read-only dropdown without IAS. */
     private final class AccountCard extends AbstractButton {
         private final com.aurora.client.ui.util.TimedTransition hover =
-                new com.aurora.client.ui.util.TimedTransition(120, com.aurora.client.ui.util.CubicBezier.EASE);
+                new com.aurora.client.ui.util.TimedTransition(com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE);
         private final Component switchTooltip = Component.translatable("aurora.title.switch_account");
         private final boolean chip;
 
@@ -407,7 +407,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
             float r = AuroraTheme.RADIUS_SMALL;
             boolean hot = isHovered() || accountOpen;
             // The raised, bevelled control face; hover blends cached state templates.
-            float hoverT = hover.update(hot ? 1 : 0, System.nanoTime());
+            float hoverT = hover.update(hot ? 1 : 0, System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
             MaterialSurface.control(g, x, y, w, h, r, false, false, false, hoverT, 0f);
             if (isFocused() && minecraft.getLastInputType().isKeyboard()) RenderUtil.drawRoundedOutlineAA(g, x - 2, y - 2, w + 4, h + 4,
                     MaterialSurface.outsetRadius(r, 2), 1, MaterialSurface.color(ThemeToken.ACCENT));

@@ -19,6 +19,16 @@ public final class TimedTransition {
         initialized=true; start=target=initial;
     }
     public float update(double next, long now) {
+        return update(next, now, false);
+    }
+    public float update(double next, long now, boolean reduced) {
+        if (reduced) {
+            initialized = true;
+            start = target = next;
+            started = now;
+            legNs = 0;
+            return (float) next;
+        }
         if (!initialized) { initialized = true; start = target = next; started = now; }
         double current = value(now);
         if (next != target) {
@@ -26,6 +36,15 @@ public final class TimedTransition {
             legNs = Math.max(1, Math.round(durationNs * Math.abs(target - start)));
         }
         return (float)value(now);
+    }
+    public void snap(double value, long now) {
+        initialized = true;
+        start = target = value;
+        started = now;
+        legNs = 0;
+    }
+    public boolean isAnimating(long now) {
+        return initialized && legNs > 0 && now - started < legNs;
     }
     public double value(long now) {
         if (legNs == 0 || now - started >= legNs) return target;

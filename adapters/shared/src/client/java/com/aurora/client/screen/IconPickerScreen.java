@@ -1,5 +1,6 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.setting.FeatureSetting;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -9,9 +10,11 @@ import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ScrollbarChrome;
 import com.aurora.client.ui.component.ThemedScreen;
+import com.aurora.client.ui.component.WindowPose;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.UiDensity;
+import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.SmoothScroll;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.util.AuroraTheme;
@@ -54,10 +57,13 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
     private int gridX, gridY, gridW, gridH, cols;
     private int footerY;
     private EditBox searchField;
-    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion();
+    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
+    private final WindowMotion windowMotion = new WindowMotion();
+    private boolean firstInit = true;
     private String lastQuery = "";
     private int titleCount = -1, titleWidth = -1;
     private String titleText = "";
+    private boolean keyboardFocusGrid = false;
 
     public IconPickerScreen(Screen parent, String title, String initialIcon, Consumer<String> onApply) {
         super(Component.literal(title));
@@ -94,10 +100,14 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         int applyX = panelX + panelW - UiDensity.FRAME_EDGE - btnW;
         this.addRenderableWidget(ButtonWidget.semantic(applyX - 6 - btnW, footerY, btnW, bh,
                 Component.literal("Cancel"), "Discards the choice and returns.",
-                () -> com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent)).glassBackground(true));
+                this::onClose).glassBackground(true));
         this.addRenderableWidget(ButtonWidget.semantic(applyX, footerY, btnW, bh,
                 Component.literal("Apply"), "Uses the selected icon and returns.", this::apply)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
+        if (firstInit) {
+            firstInit = false;
+            windowMotion.beginOpen(System.nanoTime());
+        }
         if (!selected.isEmpty()) scrollToSelected();
     }
 
@@ -123,12 +133,14 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
 
     private void apply() {
         onApply.accept(selected);
-        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () ->
+                com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent));
     }
 
     @Override
     public void onClose() {
-        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () ->
+                com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent));
     }
 
     @Override
@@ -143,7 +155,11 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         GlassSurface.beginGlassPass();
         GlassSurface.container(ctx, panelX, panelY, panelW, panelH, radius);
         GlassSurface.overlayDim(ctx, this.width, this.height);
-        MaterialSurface.parent(ctx, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius));
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        float winP = windowMotion.progress(System.nanoTime(), reduced);
+        boolean winPosed = WindowPose.push(ctx, panelX + panelW / 2f, panelY + panelH / 2f, winP);
+        try {
+        MaterialSurface.parent(ctx, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius), winP);
 
         String query = searchField.getValue();
         if (!query.equals(lastQuery)) {
@@ -152,6 +168,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         }
         List<IconCatalog.Icon> icons = results();
         double maxScroll = maxScroll(icons.size());
+        scroll.reducedMotion(reduced);
         scroll.advance(maxScroll);
 
         int onBackground = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
@@ -168,6 +185,11 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         String hovered = null;
         int hoverX = 0, hoverY = 0;
         ctx.enableScissor(gridX - 2, gridY, gridX + gridW + 2, gridY + gridH);
+        float overscroll = scroll.overscrollOffset();
+        if (overscroll != 0f) {
+            ctx.pose().pushMatrix();
+            ctx.pose().translate(0f, -overscroll);
+        }
         for (int row = Math.max(0, firstRow); row <= lastRow; row++) {
             int cy = gridY + (int) Math.round(row * STEP - offset);
             for (int col = 0; col < cols; col++) {
@@ -186,6 +208,10 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
                 if (isSelected || hot) {
                     MaterialSurface.selection(ctx, cx, cy, CELL, CELL, small, isSelected, hot ? 1f : 0f);
                 }
+                if (keyboardFocusGrid && isSelected) {
+                    com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx, cx, cy, CELL, CELL, small, 1f,
+                            ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
+                }
                 int ink = isSelected ? ThemeManager.color(ThemeToken.ACCENT) : onBackground;
                 if (!MaterialIconRenderer.drawIconBudgeted(ctx, this.font, icon.glyph(),
                         cx + CELL / 2f, cy + CELL / 2f, ICON_EM, ink)) {
@@ -193,11 +219,12 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
                 }
             }
         }
+        if (overscroll != 0f) ctx.pose().popMatrix();
         ctx.disableScissor();
         if (icons.isEmpty()) {
-            AuroraFontRenderer.drawCentered(ctx, this.font, Component.literal("No icons match"),
-                    gridX + gridW / 2, gridY + gridH / 2 - this.font.lineHeight / 2,
-                    ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY));
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font, gridX, gridY, gridW, gridH,
+                    com.aurora.client.ui.component.ListStateView.noResults(
+                            "icons", searchField != null ? searchField.getValue() : ""));
         }
         if (maxScroll > 0) {
             int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
@@ -226,6 +253,9 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         FeatureSetting.hoverTooltip(hovered, hovered, hovered == null ? -1000 : hoverX, hoverY, CELL, CELL,
                 mouseX, mouseY);
         FeatureSetting.drawPendingTooltip(ctx, panelX, panelY, panelW, panelH);
+        } finally {
+            if (winPosed) ctx.pose().popMatrix();
+        }
     }
 
     /** The header title with the result count, rebuilt only when the count or width changes. */
@@ -255,6 +285,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            keyboardFocusGrid = false;
             IconCatalog.Icon icon = iconAt(event.x(), event.y());
             if (icon != null) {
                 boolean again = icon.name().equals(selected);
@@ -275,6 +306,47 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
+        if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
+            this.setFocused(searchField);
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            keyboardFocusGrid = false;
+            return true;
+        }
+        // Escape unwinds one level: clear non-empty search first, then close screen.
+        if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
+            searchField.setValue("");
+            keyboardFocusGrid = false;
+            return true;
+        }
+        // Arrow-key navigation across the icon grid (Up/Down work even while search is focused;
+        // Left/Right work once focus leaves the search field so text cursor editing stays intact).
+        boolean searchFocused = searchField != null && searchField.isFocused();
+        int dx = !searchFocused && key == InputConstants.KEY_LEFT ? -1
+                : !searchFocused && key == InputConstants.KEY_RIGHT ? 1 : 0;
+        int dy = key == InputConstants.KEY_UP ? -1
+                : key == InputConstants.KEY_DOWN ? 1 : 0;
+        if (dx != 0 || dy != 0) {
+            List<IconCatalog.Icon> icons = results();
+            if (!icons.isEmpty()) {
+                int currentIdx = -1;
+                for (int i = 0; i < icons.size(); i++) {
+                    if (icons.get(i).name().equals(selected)) { currentIdx = i; break; }
+                }
+                int nextIdx = com.aurora.client.ui.util.GridNav.step(currentIdx, icons.size(), cols, dx, dy);
+                if (nextIdx >= 0) {
+                    if (searchFocused) searchField.setFocused(false);
+                    selected = icons.get(nextIdx).name();
+                    keyboardFocusGrid = true;
+                    double max = maxScroll(icons.size());
+                    double target = com.aurora.client.ui.util.GridNav.revealItem(
+                            nextIdx, cols, CELL, GAP, scroll.target(), max, gridH, 8);
+                    if (com.aurora.client.config.AuroraConfig.get().reducedMotion) scroll.set(target);
+                    else if (target != scroll.target()) scroll.retarget(target, max);
+                    return true;
+                }
+            }
+        }
         if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) && !selected.isEmpty()) {
             // Enter accepts the selection only while it is VISIBLE in the
             // current results: typing a query can filter the selected icon

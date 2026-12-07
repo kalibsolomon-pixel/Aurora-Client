@@ -48,8 +48,7 @@ background vertex copy) and occlusion culling. The development machine is
 CPU-bound and cannot show their gains; see the
 [world-render report](reports/2026-11-12-perf-world-render.md).
 
-Better Hitreg's author-permission provenance and HitColor's missing repository
-LICENSE remain upstream follow-ups. The current notices reproduce the licenses
-published by those projects. Preserve the vendored hitreg timing core.
+The current notices reproduce the licenses published by Better Hitreg and
+HitColor. Preserve the vendored hitreg timing core.
 
 The earlier detailed roadmap/status notes are preserved in [history](history/).

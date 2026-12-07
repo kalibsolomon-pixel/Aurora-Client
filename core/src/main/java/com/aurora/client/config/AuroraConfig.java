@@ -37,6 +37,7 @@ public class AuroraConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger("Aurora");
 
     private static Path configPath() { return ConfigDirectory.get().resolve("aurora.json"); }
+    private static Path lastGoodPath() { return ConfigDirectory.get().resolve("aurora.json.last-good"); }
 
     private static AuroraConfig INSTANCE = new AuroraConfig();
 
@@ -1447,15 +1448,9 @@ public class AuroraConfig {
      */
     public int worldMapCacheRegions = 64;
 
-    // ---- Resourcepack Browser ----
-    /**
-     * Master toggle for the in-game Modrinth resource-pack browser. The
-     * browser itself is opened from its settings panel — this toggle only
-     * controls whether the module card appears in the grid, mirroring how
-     * other pure-UI features (e.g. container preview) expose an enable bit.
-     */
-    public boolean resourcepackBrowserEnabled = true;
-
+    // ---- Resource Pack Manager ----
+    // The Modrinth browser's own switch (resourcepackBrowserEnabled) was retired on 2026-12-07
+    // with its feature card; the browser now opens only from the manager's footer.
     /**
      * Enables folder-aware resource pack discovery and Aurora's folder-aware
      * Resource Pack Manager in Options → Resource Packs.
@@ -1486,51 +1481,20 @@ public class AuroraConfig {
     public static AuroraConfig get() { return INSTANCE; }
 
     public static void load() {
+        configWritesBlocked = false;
+        Path path = configPath();
+        Path lastGood = lastGoodPath();
         try {
-            AtomicJsonWriter.deleteStaleTemps(configPath());
-            if (Files.exists(configPath())) {
-                String json = Files.readString(configPath());
-                // Theme pre-pass: fold legacy themePrimary/themeSecondary keys
-                // into the structured "theme" object and drop malformed theme
-                // members so one bad field can't take the whole config down.
-                json = ThemeMigrator.migrateConfigJson(json, LOGGER);
-                json = PlayerHealthMigrator.migrateConfigJson(json, LOGGER);
-                json = FireOverlayMigrator.migrateConfigJson(json, LOGGER);
-                json = KeybindMigrator.migrateConfigJson(json, LOGGER);
-                json = TextStyleMigrator.migrateConfigJson(json, LOGGER);
-                AuroraConfig loaded = GSON.fromJson(json, AuroraConfig.class);
-                if (loaded == null) throw new com.google.gson.JsonParseException("Config is null");
-                if (loaded != null) {
-                    try {
-                        if (loaded.pulsarSettings == null) loaded.pulsarSettings = new dev.phenomena.config.Config();
-                        loaded.pulsarSettings.validate();
-                    } catch (RuntimeException invalidPulsar) {
-                        // Preserve the complete input before any autosave replaces the bad member.
-                        // Other Aurora preferences remain usable.
-                        try {
-                            Files.copy(configPath(), configPath().resolveSibling("aurora.json.pulsar-invalid-" + java.util.UUID.randomUUID() + ".bak"));
-                        } catch (IOException backupFailure) {
-                            configWritesBlocked = true;
-                            LOGGER.error("Pulsar settings backup failed; config writes disabled to preserve input", backupFailure);
-                        }
-                        LOGGER.warn("Invalid Pulsar settings; using Pulsar defaults", invalidPulsar);
-                        loaded.pulsarSettings = new dev.phenomena.config.Config();
-                    }
-                    loadedFromExistingFile = true;
-                    if (loaded.moduleLayouts == null) loaded.moduleLayouts = new HashMap<>();
-                    if (loaded.particleVisibility == null) loaded.particleVisibility = new HashMap<>();
-                    if (loaded.particleScale == null) loaded.particleScale = new HashMap<>();
-                    if (loaded.particleColor == null) loaded.particleColor = new HashMap<>();
-                    if (loaded.itemScales == null) loaded.itemScales = new HashMap<>();
-                    if (loaded.keystrokesExtraKeys == null) loaded.keystrokesExtraKeys = new java.util.ArrayList<>();
-                    if (loaded.effectExpiryIncludedEffects == null) loaded.effectExpiryIncludedEffects = new ArrayList<>();
-                    if (loaded.effectExpiryExcludedEffects == null) loaded.effectExpiryExcludedEffects = new HashSet<>();
-                    if (loaded.theme == null) loaded.theme = ThemeDefinition.defaults();
-                    // VANILLA backgrounds are offered only where a vanilla
-                    // texture backs the module; fold everything else to SOLID.
-                    HudBackgroundPolicy.normalize(loaded);
-                    INSTANCE = loaded;
-                }
+            AtomicJsonWriter.deleteStaleTemps(path);
+            AtomicJsonWriter.deleteStaleTemps(lastGood);
+            if (Files.exists(path)) {
+                String json = Files.readString(path);
+                AuroraConfig loaded = parseConfigJson(json, true);
+                loadedFromExistingFile = true;
+                INSTANCE = loaded;
+                // Snapshot once per launch after a clean load + migration so a
+                // later corruption can restore from this file instead of defaults.
+                snapshotLastGood(lastGood, loaded);
             } else {
                 // Fresh install — record that there was NO prior data, so
                 // EffectExpiryMigrator can leave the inclusion list empty
@@ -1541,18 +1505,102 @@ public class AuroraConfig {
             }
         } catch (Exception e) {
             // IOException (disk problems) or JsonSyntaxException (corrupt
-            // file): either way fall back to the in-memory defaults -
-            // loading must never crash client init.
-            LOGGER.error("Failed to load Aurora config", e);
-            INSTANCE = new AuroraConfig();
+            // file): preserve recoverable input first, then try the last-good
+            // snapshot before falling back to defaults. Loading must never
+            // crash client init.
+            LOGGER.error("Failed to load Aurora config from {}", path, e);
             // Preserve recoverable input before later autosaves can replace it.
             try {
-                if (Files.exists(configPath())) Files.copy(configPath(),
-                        configPath().resolveSibling("aurora.json.corrupt-" + java.util.UUID.randomUUID() + ".bak"));
+                if (Files.exists(path)) {
+                    Path backup = path.resolveSibling("aurora.json.corrupt-" + java.util.UUID.randomUUID() + ".bak");
+                    Files.copy(path, backup);
+                    LOGGER.info("Backed up unreadable Aurora config to {}", backup.getFileName());
+                }
             } catch (IOException backupFailure) {
                 configWritesBlocked = true;
                 LOGGER.error("Config backup failed; config writes disabled to preserve original", backupFailure);
             }
+            if (!restoreFromLastGood(lastGood)) {
+                loadedFromExistingFile = false;
+                INSTANCE = new AuroraConfig();
+                ConfigRecoveryNotices.record("Aurora settings couldn't be read, reset to defaults");
+            }
+        }
+    }
+
+    private static AuroraConfig parseConfigJson(String json, boolean allowPulsarBackup) {
+        // Theme pre-pass: fold legacy themePrimary/themeSecondary keys
+        // into the structured "theme" object and drop malformed theme
+        // members so one bad field can't take the whole config down.
+        json = ThemeMigrator.migrateConfigJson(json, LOGGER);
+        json = PlayerHealthMigrator.migrateConfigJson(json, LOGGER);
+        json = FireOverlayMigrator.migrateConfigJson(json, LOGGER);
+        json = KeybindMigrator.migrateConfigJson(json, LOGGER);
+        json = TextStyleMigrator.migrateConfigJson(json, LOGGER);
+        AuroraConfig loaded = GSON.fromJson(json, AuroraConfig.class);
+        if (loaded == null) throw new com.google.gson.JsonParseException("Config is null");
+        try {
+            if (loaded.pulsarSettings == null) loaded.pulsarSettings = new dev.phenomena.config.Config();
+            loaded.pulsarSettings.validate();
+        } catch (RuntimeException invalidPulsar) {
+            if (allowPulsarBackup) {
+                // Preserve the complete input before any autosave replaces the bad member.
+                // Other Aurora preferences remain usable.
+                try {
+                    Files.copy(configPath(), configPath().resolveSibling("aurora.json.pulsar-invalid-" + java.util.UUID.randomUUID() + ".bak"));
+                } catch (IOException backupFailure) {
+                    configWritesBlocked = true;
+                    LOGGER.error("Pulsar settings backup failed; config writes disabled to preserve input", backupFailure);
+                }
+            }
+            LOGGER.warn("Invalid Pulsar settings; using Pulsar defaults", invalidPulsar);
+            loaded.pulsarSettings = new dev.phenomena.config.Config();
+        }
+        if (loaded.moduleLayouts == null) loaded.moduleLayouts = new HashMap<>();
+        if (loaded.particleVisibility == null) loaded.particleVisibility = new HashMap<>();
+        if (loaded.particleScale == null) loaded.particleScale = new HashMap<>();
+        if (loaded.particleColor == null) loaded.particleColor = new HashMap<>();
+        if (loaded.itemScales == null) loaded.itemScales = new HashMap<>();
+        if (loaded.keystrokesExtraKeys == null) loaded.keystrokesExtraKeys = new java.util.ArrayList<>();
+        if (loaded.effectExpiryIncludedEffects == null) loaded.effectExpiryIncludedEffects = new ArrayList<>();
+        if (loaded.effectExpiryExcludedEffects == null) loaded.effectExpiryExcludedEffects = new HashSet<>();
+        if (loaded.theme == null) loaded.theme = ThemeDefinition.defaults();
+        // VANILLA backgrounds are offered only where a vanilla
+        // texture backs the module; fold everything else to SOLID.
+        HudBackgroundPolicy.normalize(loaded);
+        return loaded;
+    }
+
+    private static void snapshotLastGood(Path lastGood, AuroraConfig loaded) {
+        try {
+            WRITER.submit(lastGood, serialize(loaded));
+        } catch (Throwable t) {
+            LOGGER.warn("Failed to queue last-good snapshot for Aurora config", t);
+        }
+    }
+
+    private static boolean restoreFromLastGood(Path lastGood) {
+        String pending = WRITER.latest(lastGood);
+        if (pending == AtomicJsonWriter.DELETED) return false;
+        if (pending == null && !Files.exists(lastGood)) return false;
+        try {
+            String json = pending != null ? pending : Files.readString(lastGood);
+            AuroraConfig restored = parseConfigJson(json, false);
+            java.time.Instant modified = null;
+            if (Files.exists(lastGood)) {
+                try { modified = Files.getLastModifiedTime(lastGood).toInstant(); }
+                catch (IOException ignored) {}
+            }
+            String when = ConfigRecoveryNotices.formatTimestamp(modified);
+            INSTANCE = restored;
+            loadedFromExistingFile = true;
+            LOGGER.warn("Restored Aurora config from {} (saved {})", lastGood.getFileName(), when);
+            ConfigRecoveryNotices.record("Aurora settings restored from " + when);
+            return true;
+        } catch (Exception e) {
+            LOGGER.error("Last-good Aurora config snapshot {} could not be read; falling back to defaults",
+                    lastGood.getFileName(), e);
+            return false;
         }
     }
 
@@ -1613,9 +1661,13 @@ public class AuroraConfig {
      * With nothing held off this is exactly {@code GSON.toJson(INSTANCE)}.
      */
     private static String serialize() {
+        return serialize(INSTANCE);
+    }
+
+    private static String serialize(AuroraConfig cfg) {
         Map<String, Boolean> kept = com.aurora.client.health.FeatureHealth.rememberedValues();
-        if (kept.isEmpty()) return GSON.toJson(INSTANCE);
-        com.google.gson.JsonObject tree = GSON.toJsonTree(INSTANCE).getAsJsonObject();
+        if (kept.isEmpty()) return GSON.toJson(cfg);
+        com.google.gson.JsonObject tree = GSON.toJsonTree(cfg).getAsJsonObject();
         for (Map.Entry<String, Boolean> e : kept.entrySet()) {
             if (tree.has(e.getKey())) tree.addProperty(e.getKey(), e.getValue());
         }
