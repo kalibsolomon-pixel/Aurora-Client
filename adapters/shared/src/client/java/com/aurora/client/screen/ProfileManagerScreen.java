@@ -334,7 +334,13 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     @Override protected Component emptyMessage() {
         // With no search the "New profile" card is the empty state.
-        return query().isEmpty() ? Component.empty() : Component.literal("No profiles match \"" + searchField.getValue().trim() + "\"");
+        return query().isEmpty() ? Component.empty()
+                : Component.literal(com.aurora.client.ui.util.ListStateText.noResultsTitle("profiles", searchField.getValue()));
+    }
+
+    @Override protected com.aurora.client.ui.component.ListStateView.Spec emptyStateSpec() {
+        return query().isEmpty() ? null
+                : com.aurora.client.ui.component.ListStateView.noResults("profiles", searchField.getValue());
     }
 
     /** The "New profile" card; hidden while a search filters the grid, unless it is being edited. */
@@ -873,7 +879,9 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         if (!name.equals(ProfileManager.getInstance().currentProfile())) {
             commitEditors();
             if (ProfileManager.getInstance().switchTo(name)) {
-                flash("Switched to " + name);
+                if (com.aurora.client.config.ConfigRecoveryNotices.isEmpty()) {
+                    flash("Switched to " + name);
+                }
             }
             return true;
         }

@@ -105,6 +105,21 @@ public final class FeatureCatalog {
 
     private static final Map<String, Feature> FEATURES = new LinkedHashMap<>();
     private static final Map<String, MixinBinding> MIXINS = new LinkedHashMap<>();
+    private static final Map<String, List<String>> FEATURE_GATES = new LinkedHashMap<>();
+
+    /**
+     * All boolean {@code AuroraConfig} gate fields owned exclusively by
+     * {@code featureId} (used by crash quarantine so disabling one feature
+     * turns off all of its switches without touching another feature).
+     */
+    public static List<String> gatesForFeature(String featureId) {
+        return FEATURE_GATES.getOrDefault(featureId, List.of());
+    }
+
+    private static void featureGates(String id, String... gates) {
+        require(id);
+        FEATURE_GATES.put(id, List.of(gates));
+    }
 
     /** Every feature: the Modules grid in card order, then the Settings tab in display order. */
     public static List<Feature> features() {
@@ -576,5 +591,70 @@ public final class FeatureCatalog {
             // than none, so any failure turns the entire feature off.
             mixin("hitreg." + hitreg, "Better Hitreg", "better_hitreg").gates("hitregEnabled");
         }
+        mixin("CrashReportMixin", "attributing Aurora crashes and quarantining crashing features");
+
+        // ---- Feature-level boolean gates (owned exclusively by each feature for crash quarantine) ----
+        featureGates("zoom", "zoomEnabled");
+        featureGates("full_bright", "fullBright");
+        featureGates("no_fog", "noFogEnabled");
+        featureGates("pack_tweaks", "totemTweaksEnabled", "shieldTweaksEnabled", "shieldStatusEnabled",
+                "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled",
+                "customSkyHideVoid", "fireOverlayHide", "hurtCamEnabled");
+        featureGates("player_health", "playerHealthIndicators", "playerHealthHudEnabled",
+                "playerHealthShowPlayers", "playerHealthOnlyAttacked");
+        featureGates("free_look", "freeLookEnabled");
+        featureGates("saturation_bar", "saturationBarEnabled");
+        featureGates("block_overlay", "blockOverlayEnabled");
+        featureGates("toggle_sprint_sneak", "toggleSprintSneakEnabled", "toggleSprintSneakHudEnabled");
+        featureGates("alerts", "armorAlertEnabled", "toolDurabilityAlertEnabled", "effectExpiryAlertEnabled",
+                "armorAlertHudEnabled", "effectExpiryHudEnabled");
+        featureGates("crosshair", "crosshairEnabled");
+        featureGates("hitbox", "hitboxEnabled", "hitboxTargetEnabled");
+        featureGates("better_hitreg", "hitregEnabled");
+        featureGates("hit_color", "hitColorEnabled", "hitColorHealthGradient", "hitColorTintArmor", "hitColorTintArmorTrims");
+        featureGates("glint_color", "glintColorEnabled", "glintColorAlternative");
+        featureGates("info_module", "infoEnabled");
+        featureGates("cps", "cpsEnabled");
+        featureGates("armor_hud", "armorHudEnabled");
+        featureGates("inventory_hud", "inventoryHudEnabled");
+        featureGates("reach_display", "reachEnabled");
+        featureGates("potion_hud", "potionHudEnabled");
+        featureGates("ping", "pingHudEnabled", "tabPingEnabled", "nametagPingEnabled");
+        featureGates("totem_pop", "totemPopEnabled", "totemShowOthers", "nametagTotemPopsEnabled");
+        featureGates("waypoints", "waypointsEnabled");
+        featureGates("container_preview", "containerPreviewEnabled");
+        featureGates("item_physics", "itemPhysicsEnabled");
+        featureGates("particles", "particleControlsEnabled");
+        featureGates("item_scale", "itemScaleEnabled");
+        featureGates("held_item_seams", "fixHeldItemSeams");
+        featureGates("animations", "smoothAnimationsEnabled", "damageTiltEnabled", "animBlockHitSwing",
+                "animNoUseDip", "animNoCooldownDip", "animRetroBackwardsWalk", "animClassicSneak",
+                "hotbarBounceEnabled", "idleSwayEnabled");
+        featureGates("keystrokes", "keystrokesEnabled");
+        featureGates("minimap", "minimapEnabled");
+        featureGates("scoreboard", "scoreboardEnabled");
+        featureGates("vanilla_hud", "vanillaHudEnabled");
+        featureGates("world_map", "worldMapEnabled");
+        featureGates("resourcepack_browser", "resourcepackBrowserEnabled", "resourcepackFoldersEnabled");
+        featureGates("chat", "chatEnabled");
+        featureGates("media_controls", "mediaControlsEnabled", "mediaNowPlayingHudEnabled");
+        featureGates("pulsar", "pulsarEnabled");
+        featureGates("custom_title", "customTitleScreen");
+        featureGates("text_fonts");
+        featureGates("theme", "themeEnabled");
+        featureGates("decoupled_input", "inputSamplingDecoupled");
+        featureGates("tab_list", "tabListHideHeader", "tabListHideFooter", "tabListHideHeads",
+                "tabListHighlightSelf", "tabListCustomBackground");
+        featureGates("nametags", "nametagStyleShowSelf", "nametagStyleTextShadow", "nametagStyleCustomBackground");
+        featureGates("sound_volumes", "soundVolumesEnabled");
+        featureGates("streamer_mode", "streamerModeEnabled");
+        featureGates("server_list", "serverListDragReorder");
+        featureGates("performance", "perfSkipLevelLoadDelay", "perfEntityOcclusion", "perfNoProfileWait",
+                "perfSoundListenerThrottle", "perfDebugEntryCache", "perfMergeTextDecorations",
+                "perfDeferAuroraFonts", "perfGuiItemBaking", "perfGuiGlintBaking", "perfGuiFlatFaces",
+                "perfGlDispatch", "perfFreeSpriteMipmaps", "perfGuiLayering", "perfLeftToRightText",
+                "perfMinimapRefreshCap");
+        featureGates("gradient_dither", "gradientDither");
+        featureGates("smooth_fog", "smoothFog");
     }
 }

@@ -89,6 +89,18 @@ class FeatureCatalogTest {
                 assertFalse(Modifier.isStatic(f.getModifiers()), gate + " must be an instance field");
             }
         }
+        for (FeatureCatalog.Feature feature : FeatureCatalog.features()) {
+            for (String gate : FeatureCatalog.gatesForFeature(feature.id())) {
+                Field f;
+                try {
+                    f = AuroraConfig.class.getField(gate);
+                } catch (NoSuchFieldException e) {
+                    throw new AssertionError(feature.id() + " feature gate '" + gate + "' is not an AuroraConfig field");
+                }
+                assertEquals(boolean.class, f.getType(), feature.id() + " gate '" + gate + "' must be a boolean");
+                assertFalse(Modifier.isStatic(f.getModifiers()), gate + " must be an instance field");
+            }
+        }
     }
 
     @Test void theRegistryRegistersExactlyTheCatalogFeatures() throws Exception {

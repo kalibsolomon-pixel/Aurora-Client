@@ -41,6 +41,7 @@ public final class FeatureHealth {
     public record Issue(String mixin, String provides, MixinHealth.Cause cause, String detail) {}
 
     private static volatile long seenGeneration = -1;
+    private static volatile long seenQuarantineGeneration = -1;
     private static volatile Set<String> blockedGates = Set.of();
     private static volatile Map<String, List<Issue>> issuesByFeature = Map.of();
     private static volatile List<Issue> generalIssues = List.of();
@@ -53,7 +54,8 @@ public final class FeatureHealth {
 
     private static synchronized void refresh() {
         long gen = MixinHealth.generation();
-        if (gen == seenGeneration) return;
+        long qGen = CrashQuarantine.generation();
+        if (gen == seenGeneration && qGen == seenQuarantineGeneration) return;
         Set<String> gates = new LinkedHashSet<>();
         Map<String, List<Issue>> byFeature = new LinkedHashMap<>();
         List<Issue> general = new ArrayList<>();
@@ -70,10 +72,14 @@ public final class FeatureHealth {
             }
             if (binding != null) gates.addAll(binding.gates());
         }
+        for (String quarantined : CrashQuarantine.quarantinedFeatures()) {
+            gates.addAll(FeatureCatalog.gatesForFeature(quarantined));
+        }
         blockedGates = gates;
         issuesByFeature = byFeature;
         generalIssues = general;
         seenGeneration = gen;
+        seenQuarantineGeneration = qGen;
     }
 
     /** True when at least one Aurora mixin is not working. */
@@ -112,6 +118,13 @@ public final class FeatureHealth {
      * Aurora could not attach to this game or mod set."
      */
     public static String noteFor(String featureId) {
+        CrashQuarantine.QuarantineEntry quarantined = CrashQuarantine.quarantineEntry(featureId);
+        if (quarantined != null) {
+            String why = CrashAttribution.formatWhy(quarantined.exceptionName(), quarantined.hookReason());
+            return why.equals("an unexpected error")
+                    ? "Turned off after a crash."
+                    : "Turned off after a crash (" + why + ").";
+        }
         List<Issue> issues = issuesFor(featureId);
         if (issues.isEmpty()) return null;
         Set<String> lost = new LinkedHashSet<>();
@@ -128,6 +141,7 @@ public final class FeatureHealth {
 
     /** The first sentence of {@link #noteFor}, for places with one short line. */
     public static String headlineFor(String featureId) {
+        if (CrashQuarantine.isQuarantined(featureId)) return "Turned off after a crash";
         String note = noteFor(featureId);
         if (note == null) return null;
         int end = note.indexOf(". ");
@@ -140,7 +154,9 @@ public final class FeatureHealth {
      * tick: with nothing blocked it is one comparison.
      */
     public static void enforce(Object config) {
-        if (seenGeneration == MixinHealth.generation() && blockedGates.isEmpty() && !hasRemembered) return;
+        if (seenGeneration == MixinHealth.generation()
+                && seenQuarantineGeneration == CrashQuarantine.generation()
+                && blockedGates.isEmpty() && !hasRemembered) return;
         enforceSlow(config);
     }
 
@@ -223,5 +239,6 @@ public final class FeatureHealth {
         FIELD_CACHE.clear();
         fieldCacheOwner = null;
         seenGeneration = -1;
+        seenQuarantineGeneration = -1;
     }
 }

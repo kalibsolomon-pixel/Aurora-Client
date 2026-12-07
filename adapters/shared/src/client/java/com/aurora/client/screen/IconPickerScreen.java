@@ -195,9 +195,9 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         }
         ctx.disableScissor();
         if (icons.isEmpty()) {
-            AuroraFontRenderer.drawCentered(ctx, this.font, Component.literal("No icons match"),
-                    gridX + gridW / 2, gridY + gridH / 2 - this.font.lineHeight / 2,
-                    ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY));
+            com.aurora.client.ui.component.ListStateView.render(ctx, this.font, gridX, gridY, gridW, gridH,
+                    com.aurora.client.ui.component.ListStateView.noResults(
+                            "icons", searchField != null ? searchField.getValue() : ""));
         }
         if (maxScroll > 0) {
             int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());

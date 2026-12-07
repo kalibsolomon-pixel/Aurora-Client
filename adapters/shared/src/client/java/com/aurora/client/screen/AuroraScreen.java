@@ -1474,16 +1474,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             }
         }
         if (mods.isEmpty()) {
-            // Empty search: centered in the content well with the query echoed back,
-            // plus a secondary hint, instead of a lone line pinned to the corner.
             ClipBand well = contentViewport();
-            int cx = well.x + well.width / 2, cy = well.y + well.height / 2 - tr.lineHeight;
-            String headline = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr,
-                    "Nothing matches “" + searchQuery.trim() + "”", well.width - 16, 1);
-            com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(g, tr, headline, cx, cy,
-                    MaterialSurface.color(ThemeToken.ON_BACKGROUND));
-            com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(g, tr, "Try a shorter or different search", cx,
-                    cy + tr.lineHeight + 4, MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED));
+            com.aurora.client.ui.component.ListStateView.render(g, tr, well.x, well.y, well.width, well.height,
+                    com.aurora.client.ui.component.ListStateView.noResults("features", searchQuery));
         }
         g.disableScissor();
     }
