@@ -369,6 +369,7 @@ public final class FeatureCatalog {
                 .gates("freeLookEnabled");
         mixin("VertexRenderingMixin", "replacing the vanilla block outline", "block_overlay").gates("blockOverlayEnabled");
         mixin("SimpleOptionMixin", "raising brightness past the vanilla limit", "full_bright").gates("fullBright");
+        mixin("OptionsGammaSaveMixin", "saving your own brightness while Full Bright is on", "full_bright").gates("fullBright");
         mixin("EntityRenderDispatcherMixin", "replacing the vanilla hitboxes", "hitbox")
                 .gates("hitboxEnabled", "hitboxTargetEnabled");
         mixin("HitboxVisibleEntitiesMixin", "matching hitboxes to visible entities", "hitbox")

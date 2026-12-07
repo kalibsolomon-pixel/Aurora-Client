@@ -25,6 +25,7 @@
     "EntityMixin",
     "CameraUpdateMixin",
     "VertexRenderingMixin",
+    "OptionsGammaSaveMixin",
     "SimpleOptionMixin",
     "EntityRenderDispatcherMixin",
     "HitboxVisibleEntitiesMixin",

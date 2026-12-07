@@ -86,6 +86,12 @@ jobs:
         with:
           java-version: '25'
           distribution: microsoft
+      # Reuse the build workflow's dependency cache (read-only here), so a release never
+      # depends on Maven Central's rate limit (429 Too Many Requests, 2026-12-07).
+      - name: Set up Gradle with the dependency cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
       - name: Build and test every supported Minecraft line from the same source
         working-directory: source
         run: python3 tools/parity.py

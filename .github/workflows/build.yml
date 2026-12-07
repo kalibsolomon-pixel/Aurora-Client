@@ -23,6 +23,10 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+      # Cache Gradle's dependencies between runs: three parallel lines downloading everything
+      # from Maven Central drew 429 Too Many Requests (2026-12-07).
+      - name: setup gradle with dependency cache
+        uses: gradle/actions/setup-gradle@v6
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
       - name: test release tools and portable defaults

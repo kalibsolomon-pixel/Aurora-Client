@@ -182,8 +182,14 @@ class AutoReportsTest {
       var f = Fixtures.sample();
       auto.finalized(f, ReportExporter.Options.DEFAULT);
       release.countDown();
-      // Drain already queued work before explicitly pumping the retained retry snapshot.
-      for (int i = 0; i < 100 && !store.await(100); i++) Thread.yield();
+      // Drain already queued work before explicitly pumping the retained retry snapshot. While the
+      // queue is still full, await's barrier is rejected and returns at once, so wait on a deadline
+      // rather than a fixed number of yields (which could finish before the worker drained anything).
+      long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+      while (!store.await(100)) {
+        assertTrue(System.nanoTime() < deadline, "storage queue never drained");
+        Thread.sleep(5);
+      }
       auto.pump();
       assertTrue(store.await(10000));
       assertEquals(f.id(), store.readOne(f.id()).id());
