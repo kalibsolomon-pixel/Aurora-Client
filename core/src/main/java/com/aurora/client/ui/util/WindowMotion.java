@@ -16,15 +16,25 @@ public final class WindowMotion {
 
     private static final float REST_SCALE = 1f;
 
+    private final long openMs;
+    private final long closeMs;
     private boolean open = true;
     private float from = 0f;
+    private float linearFrom = 0f;
     private long startedNs;
     private boolean started;
     private boolean closing;
     private boolean closeFired;
     private Runnable onClosed;
 
-    public WindowMotion() {}
+    public WindowMotion() {
+        this(Motion.WINDOW_OPEN_MS, Motion.WINDOW_CLOSE_MS);
+    }
+
+    public WindowMotion(long openMs, long closeMs) {
+        this.openMs = Math.max(1L, openMs);
+        this.closeMs = Math.max(1L, closeMs);
+    }
 
     /** Starts (or restarts) the open transition from {@code 0 -> 1}. */
     public void beginOpen(long nowNs) {
@@ -33,6 +43,7 @@ public final class WindowMotion {
         this.closeFired = false;
         this.onClosed = null;
         this.from = 0f;
+        this.linearFrom = 0f;
         this.startedNs = nowNs;
         this.started = true;
     }
@@ -48,20 +59,23 @@ public final class WindowMotion {
             closing = true;
             open = false;
             from = 0f;
+            linearFrom = 0f;
             started = true;
             closeFired = true;
             if (finishClose != null) finishClose.run();
             return;
         }
         float current = rawProgress(nowNs, false);
+        float currentLinear = rawLinearProgress(nowNs, false);
         this.closing = true;
         this.open = false;
         this.from = current;
+        this.linearFrom = currentLinear;
         this.startedNs = nowNs;
         this.started = true;
         this.onClosed = finishClose;
         this.closeFired = false;
-        if (current <= 0f) {
+        if (current <= 0f && currentLinear <= 0f) {
             fireClosed();
         }
     }
@@ -82,11 +96,28 @@ public final class WindowMotion {
         return p;
     }
 
+    /**
+     * Advances and returns the linear progress in {@code [0, 1]} for callers
+     * that apply their own multi-axis curve (such as {@link GenieTransition}).
+     * Fires the pending close callback once when a closing transition hits {@code 0}.
+     */
+    public float linearProgress(long nowNs, boolean reducedMotion) {
+        if (!started) {
+            started = true;
+            startedNs = nowNs;
+        }
+        float u = rawLinearProgress(nowNs, reducedMotion);
+        if (closing && u <= 0f) {
+            fireClosed();
+        }
+        return u;
+    }
+
     private float rawProgress(long nowNs, boolean reducedMotion) {
         float target = open ? 1f : 0f;
         if (reducedMotion || from == target) return target;
         if (!started) return from;
-        long durationMs = open ? Motion.WINDOW_OPEN_MS : Motion.WINDOW_CLOSE_MS;
+        long durationMs = open ? openMs : closeMs;
         double durationNs = durationMs * 1_000_000.0 * Math.abs(target - from);
         if (durationNs <= 0.0) return target;
         double elapsed = (nowNs - startedNs) / durationNs;
@@ -98,6 +129,21 @@ public final class WindowMotion {
                 : 1.0 - CubicBezier.EASE_OUT.at(1.0 - elapsed);
         return (float) (from + (target - from) * curve);
     }
+
+    private float rawLinearProgress(long nowNs, boolean reducedMotion) {
+        float target = open ? 1f : 0f;
+        if (reducedMotion || linearFrom == target) return target;
+        if (!started) return linearFrom;
+        long durationMs = open ? openMs : closeMs;
+        double durationNs = durationMs * 1_000_000.0 * Math.abs(target - linearFrom);
+        if (durationNs <= 0.0) return target;
+        double elapsed = (nowNs - startedNs) / durationNs;
+        if (elapsed <= 0.0) return linearFrom;
+        if (elapsed >= 1.0) return target;
+        return (float) (linearFrom + (target - linearFrom) * elapsed);
+    }
+
+    public boolean isOpening() { return open && !closing; }
 
     private void fireClosed() {
         if (closeFired) return;

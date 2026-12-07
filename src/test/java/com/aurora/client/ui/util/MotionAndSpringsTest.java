@@ -181,6 +181,97 @@ class MotionAndSpringsTest {
     }
 
     @Test
+    void listMotionReflowRectMorphsAllFourAxesWithScrollRebaseAndOffscreenClamp() {
+        ListMotion lm = new ListMotion();
+        float[] rect = new float[4];
+
+        // First sight snaps to Grid tile rect.
+        lm.reflowRect("crosshair", 140f, 300f, 110f, 70f, 0L, false, rect);
+        assertEquals(140f, rect[0], 0f);
+        assertEquals(300f, rect[1], 0f);
+        assertEquals(110f, rect[2], 0f);
+        assertEquals(70f, rect[3], 0f);
+
+        // Scroll anchor rebase shifts unscrolled Y cleanly before switching to List row.
+        lm.shiftY(-200f);
+        lm.reflowRect("crosshair", 20f, 100f, 480f, 36f, 16L * MS, false, rect);
+        assertTrue(rect[0] < 140f && rect[0] > 20f, "x glides smoothly toward list left: " + rect[0]);
+        assertEquals(100f, rect[1], 0.01f, "scroll-rebased card stays visually anchored on Y");
+        assertTrue(rect[2] > 110f && rect[2] < 480f, "width morphs smoothly instead of snapping: " + rect[2]);
+        assertTrue(rect[3] < 70f && rect[3] > 36f, "height morphs smoothly instead of snapping: " + rect[3]);
+
+        // Critically damped reflow should settle cleanly with no width overshoot past 480.
+        long t = 16L * MS;
+        for (int i = 0; i < 60; i++) {
+            t += 16L * MS;
+            lm.reflowRect("crosshair", 20f, 100f, 480f, 36f, t, false, rect);
+            assertTrue(rect[2] <= 480.5f, "critically damped reflow must not overshoot width: " + rect[2]);
+        }
+        assertEquals(480f, rect[2], 0.2f);
+        assertEquals(36f, rect[3], 0.2f);
+
+        // Far offscreen card clamped to viewport edge before entering.
+        lm.reflowRect("far-card", 20f, 1200f, 480f, 36f, t, false, rect);
+        lm.clampOffscreenOrigin("far-card", 120f, 36f, 80f, 400f);
+        lm.reflowRect("far-card", 20f, 120f, 480f, 36f, t + 16L * MS, false, rect);
+        assertTrue(rect[1] <= 440f, "entering offscreen card should start near viewport edge, not y=1200: " + rect[1]);
+    }
+
+    @Test
+    void genieTransitionFunnelsGridCardsAndUnfurlsListRows() {
+        GenieTransition.Rect target = new GenieTransition.Rect(160f, 40f, 520f, 380f);
+        GenieTransition.Rect gridCard = new GenieTransition.Rect(220f, 180f, 110f, 70f);
+        GenieTransition.Rect listRow = new GenieTransition.Rect(180f, 260f, 460f, 36f);
+        GenieTransition.Pose pose = new GenieTransition.Pose();
+
+        // Grid maximize: u=0 sits on anchor card, u=1 sits on exact target window.
+        GenieTransition.evaluate(true, 0f, gridCard, target, pose);
+        assertEquals(gridCard.x(), pose.x, 1e-3f);
+        assertEquals(gridCard.y(), pose.y, 1e-3f);
+        assertEquals(gridCard.w(), pose.w, 1e-3f);
+        assertEquals(gridCard.h(), pose.h, 1e-3f);
+        assertEquals(0f, pose.frameAlpha, 1e-5f);
+
+        // Mid-maximize on Grid: vertical expansion leads horizontal unfold.
+        GenieTransition.evaluate(true, 0.35f, gridCard, target, pose);
+        float openWidthFrac = (pose.w - gridCard.w()) / (target.w() - gridCard.w());
+        float openHeightFrac = (pose.h - gridCard.h()) / (target.h() - gridCard.h());
+        assertTrue(openHeightFrac > openWidthFrac,
+                "maximize should rise vertically ahead of width unfold: h=" + openHeightFrac + " w=" + openWidthFrac);
+
+        // Mid-minimize on Grid (macOS Genie): horizontal funnel leads vertical tuck.
+        GenieTransition.evaluate(false, 0.55f, gridCard, target, pose);
+        float closeWidthRemaining = (pose.w - gridCard.w()) / (target.w() - gridCard.w());
+        float closeHeightRemaining = (pose.h - gridCard.h()) / (target.h() - gridCard.h());
+        assertTrue(closeWidthRemaining < closeHeightRemaining,
+                "minimize should funnel width inward ahead of vertical collapse: w=" + closeWidthRemaining + " h=" + closeHeightRemaining);
+
+        // List row maximize: width aligns ahead of vertical unfurl.
+        GenieTransition.evaluate(true, 0.35f, listRow, target, pose);
+        float listWFrac = (pose.w - listRow.w()) / (target.w() - listRow.w());
+        float listHFrac = (pose.h - listRow.h()) / (target.h() - listRow.h());
+        assertTrue(listWFrac > listHFrac, "list maximize should align width quickly while unfurling height");
+
+        // Settled pose and parent recede bounds.
+        GenieTransition.evaluate(true, 1f, gridCard, target, pose);
+        assertEquals(target.x(), pose.x, 0f);
+        assertEquals(target.w(), pose.w, 0f);
+        assertEquals(1f, pose.frameAlpha, 0f);
+        assertEquals(1f, GenieTransition.parentRecedeScale(0f), 1e-6f);
+        assertTrue(GenieTransition.parentRecedeScale(1f) < 1f && GenieTransition.parentRecedeScale(1f) > 0.95f);
+
+        // Custom-duration WindowMotion linear progress + mid-open interruption.
+        WindowMotion genieMotion = new WindowMotion(Motion.GENIE_OPEN_MS, Motion.GENIE_CLOSE_MS);
+        genieMotion.beginOpen(0L);
+        assertEquals(0.5f, genieMotion.linearProgress(130L * MS, false), 1e-4f);
+        AtomicInteger closed = new AtomicInteger();
+        genieMotion.beginClose(130L * MS, false, closed::incrementAndGet);
+        assertEquals(0.5f, genieMotion.linearProgress(130L * MS, false), 1e-4f, "interrupting mid-open reverses without jump");
+        assertEquals(0f, genieMotion.linearProgress(240L * MS, false), 1e-4f);
+        assertEquals(1, closed.get());
+    }
+
+    @Test
     void smoothScrollRubberBandStretchesBoundedlyAndSnapsOnReducedMotion() {
         SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
         scroll.advance(200);

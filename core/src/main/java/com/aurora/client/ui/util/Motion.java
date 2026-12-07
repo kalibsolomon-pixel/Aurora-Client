@@ -25,6 +25,10 @@ public final class Motion {
     public static final long WINDOW_CLOSE_MS = 120L;
     public static final float WINDOW_SCALE_FROM = 0.96f;
 
+    /** macOS Genie-inspired anchored feature-detail maximize/minimize durations. */
+    public static final long GENIE_OPEN_MS = 260L;
+    public static final long GENIE_CLOSE_MS = 220L;
+
     /** Anchored floating overlay (dropdown / colour editor) entry/exit durations. */
     public static final long OVERLAY_OPEN_MS = 120L;
     public static final long OVERLAY_CLOSE_MS = 90L;
@@ -76,6 +80,6 @@ public final class Motion {
     public static final SpringSpec SPRING_SEGMENT = new SpringSpec(440f, 35f, 0.001f, 0.005f);
     /** Critically damped rubber-band overscroll return (zero rebound bounce past 0). */
     public static final SpringSpec SPRING_OVERSCROLL = new SpringSpec(320f, 36f, 0.05f, 0.5f);
-    /** Card/row position glide on search filter or layout reflow. */
-    public static final SpringSpec SPRING_REFLOW = new SpringSpec(340f, 34f, 0.1f, 0.5f);
+    /** Critically damped card/row rect glide on search filter or grid↔list reflow (zero overshoot). */
+    public static final SpringSpec SPRING_REFLOW = new SpringSpec(380f, 39f, 0.1f, 0.5f);
 }
