@@ -1587,6 +1587,9 @@ rulings it supersedes.
   an accent icon when on, a neutral grey icon when off. Supersedes the enabled-tile accent
   edge and wash. The owner confirmed icon colour as the only cue after five plateaued rounds,
   and ruled out an Enabled switch on feature detail pages; the tile or row stays the toggle.
+  The on icon is the chosen accent at full strength (owner, 2026-12-07; it used to be a
+  quarter of the way to white). Only an accent under 3:1 on the raised face is lifted, in
+  HSL lightness alone (`UnifiedPalette.marker`), so its hue and saturation survive.
 - **The sidebar's first item is "Features"** (owner decision; was "Mods"), matching the search
   field's "Search features and settings". The title screen's Mods card (Mod Menu) keeps its name.
 - **One accent selection per screen** (§11.11): the sidebar keeps it; sub-tabs mark selection
