@@ -75,6 +75,10 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
     private int headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     private List<String> descriptionLines = List.of();
     private String headerLine;
+    private boolean quarantinedHeader;
+    private int quarantineBtnW;
+    private static final int QUARANTINE_BTN_H = 16;
+    private ButtonWidget quarantineBtn;
     private int bodyOffset() { return headerH + 10; }
 
     /** Wraps the description (at most two lines, whole words) and the health/credit line. */
@@ -86,10 +90,18 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         String text = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
         descriptionLines = this.font == null ? List.of()
                 : com.aurora.client.ui.util.WordWrap.lines(text, width, 2, this.font::width);
+        quarantinedHeader = com.aurora.client.health.CrashQuarantine.isQuarantined(meta.id);
+        quarantineBtnW = (quarantinedHeader && this.font != null)
+                ? Math.min(Math.max(66, this.font.width("Turn back on") + 14), Math.max(66, width / 2))
+                : 0;
+        int headerLineW = quarantinedHeader ? Math.max(1, width - quarantineBtnW - 8) : width;
         headerLine = meta.headerLine() == null || meta.headerLine().isEmpty() || this.font == null ? null
-                : AuroraFontRenderer.ellipsize(this.font, meta.headerLine(), width, 0);
-        int lines = descriptionLines.size() + (headerLine == null ? 0 : 1);
-        headerH = com.aurora.client.ui.util.UiDensity.HEADER + (lines == 0 ? 0 : 4 + lines * descriptionPitch());
+                : AuroraFontRenderer.ellipsize(this.font, meta.headerLine(), headerLineW, 0);
+        int extraRowH = quarantinedHeader
+                ? Math.max(descriptionPitch(), QUARANTINE_BTN_H + 2)
+                : (headerLine == null ? 0 : descriptionPitch());
+        int bodyLinesH = descriptionLines.size() * descriptionPitch() + extraRowH;
+        headerH = com.aurora.client.ui.util.UiDensity.HEADER + (bodyLinesH == 0 ? 0 : 4 + bodyLinesH);
     }
     private int descriptionPitch() { return AuroraFontRenderer.linePitch(this.font); }
 
@@ -440,6 +452,27 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             resetBtn.setHeight(bh);
             resetBtn.setY(doneBtn.getY());
             placeReset();
+            if (quarantinedHeader) {
+                int qRowY = compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER + 4
+                        + descriptionLines.size() * descriptionPitch();
+                int qBtnX = compactFrame.x() + LIST_W - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - quarantineBtnW;
+                this.quarantineBtn = ButtonWidget.semantic(
+                        qBtnX, qRowY, quarantineBtnW, QUARANTINE_BTN_H,
+                        Component.literal("Turn back on"),
+                        "Remove crash quarantine and turn this feature back on.",
+                        () -> {
+                            com.aurora.client.health.CrashQuarantine.unquarantine(meta.id, AuroraConfig.get());
+                            if (!meta.isEnabled()) {
+                                meta.setEnabled(true);
+                                AuroraConfig.save();
+                            }
+                            resetToast.flash("Turned " + meta.displayName + " back on", 1800L);
+                            this.rebuildWidgets();
+                        }).glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true);
+                this.addRenderableWidget(this.quarantineBtn);
+            } else {
+                this.quarantineBtn = null;
+            }
         }
         resetBtnArmed = resetConfirm.isArmed();
         registeredSettingControls.clear();
@@ -741,9 +774,14 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 ctx.text(this.font, line, titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
                 lineY += descriptionPitch();
             }
-            if (headerLine != null) ctx.text(this.font, headerLine, titleX, lineY,
-                    com.aurora.client.health.FeatureHealth.headlineFor(meta.id) != null
-                            ? ThemeManager.color(ThemeToken.STATUS_WARNING) : MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
+            if (headerLine != null) {
+                int headerLineY = (quarantinedHeader && quarantineBtn != null)
+                        ? AuroraFontRenderer.textY(this.font, quarantineBtn.getY(), QUARANTINE_BTN_H)
+                        : lineY;
+                ctx.text(this.font, headerLine, titleX, headerLineY,
+                        com.aurora.client.health.FeatureHealth.headlineFor(meta.id) != null
+                                ? ThemeManager.color(ThemeToken.STATUS_WARNING) : MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
+            }
             int ruleY = compactFrame.y() + headerH + 5;
             ctx.fill(titleX, ruleY, listX + LIST_W - ROW_RIGHT, ruleY + 1,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18));

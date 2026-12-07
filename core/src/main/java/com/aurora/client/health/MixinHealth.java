@@ -51,6 +51,8 @@ public final class MixinHealth {
     private static final Set<String> APPLIED = ConcurrentHashMap.newKeySet();
     private static final Map<String, String> STOOD_DOWN = new ConcurrentHashMap<>();
     private static final Set<String> TARGETS = ConcurrentHashMap.newKeySet();
+    /** Target class + injected handler method name → Aurora mixin short name (for crash attribution). */
+    private static final Map<String, String> HANDLER_MIXINS = new ConcurrentHashMap<>();
     private static final AtomicLong GENERATION = new AtomicLong();
     private static volatile boolean audited;
 
@@ -92,6 +94,23 @@ public final class MixinHealth {
     /** Class names (dotted) that Aurora's mixins target. */
     public static Set<String> targets() { return Set.copyOf(TARGETS); }
 
+    /**
+     * Records an injected handler method on {@code targetClassName} as belonging
+     * to {@code mixinShortName}, called by {@code AuroraMixinPlugin.postApply}
+     * so crash stack attribution can pin mixin frames accurately even when a
+     * target class carries multiple Aurora mixins.
+     */
+    public static void noteHandler(String targetClassName, String methodName, String mixinShortName) {
+        if (targetClassName == null || methodName == null || mixinShortName == null) return;
+        HANDLER_MIXINS.put(targetClassName.replace('/', '.') + "#" + methodName, mixinShortName);
+    }
+
+    /** Returns the Aurora mixin short name that injected {@code methodName} into {@code targetClassName}, or null. */
+    public static String mixinForHandler(String targetClassName, String methodName) {
+        if (targetClassName == null || methodName == null) return null;
+        return HANDLER_MIXINS.get(targetClassName + "#" + methodName);
+    }
+
     static void addTargets(Set<String> names) {
         for (String n : names) TARGETS.add(n.replace('/', '.'));
     }
@@ -127,6 +146,7 @@ public final class MixinHealth {
         APPLIED.clear();
         STOOD_DOWN.clear();
         TARGETS.clear();
+        HANDLER_MIXINS.clear();
         audited = false;
         GENERATION.incrementAndGet();
     }
