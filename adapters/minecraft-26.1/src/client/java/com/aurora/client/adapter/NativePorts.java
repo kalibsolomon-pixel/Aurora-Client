@@ -18,7 +18,9 @@ public final class NativePorts {
             public boolean isDown(int scancode) {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc == null || mc.getWindow() == null) return false;
-                try { return InputConstants.isKeyDown(mc.getWindow(), com.aurora.client.config.KeyboardCodes.toGlfw(scancode)); }
+                int key = com.aurora.client.config.KeyboardCodes.toGlfw(scancode);
+                if (key < 0) return false;
+                try { return InputConstants.isKeyDown(mc.getWindow(), key); }
                 catch (Exception e) { return false; }
             }
             public boolean suppressed() {

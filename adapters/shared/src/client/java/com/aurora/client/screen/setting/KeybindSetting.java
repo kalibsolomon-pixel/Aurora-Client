@@ -223,6 +223,8 @@ public class KeybindSetting extends FeatureSetting {
         boolean disabled = reconcileDisabledState();
         List<String> conflicts = disabled ? List.of() : currentConflicts();
         boolean hasConflict = !conflicts.isEmpty();
+        String portability = portabilityWarning();
+        boolean hasWarning = hasConflict || portability != null;
         lastWarnW = 0;
 
         if (compactRow != null) renderCompactLabel(ctx, x, y, mouseX, mouseY, AuroraTheme.TEXT_PRIMARY);
@@ -292,7 +294,7 @@ public class KeybindSetting extends FeatureSetting {
             RenderUtil.drawRoundedOutlineAA(ctx, btnX, btnY, BTN_W, BTN_H,
                     AuroraTheme.RADIUS_SMALL, 1.0f,
                     ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0x99));
-        } else if (hasConflict && !listening && !disabled) {
+        } else if (hasWarning && !listening && !disabled) {
             RenderUtil.drawRoundedOutlineAA(ctx, btnX, btnY, BTN_W, BTN_H,
                     AuroraTheme.RADIUS_SMALL, 1.0f,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.STATUS_WARNING), 0xCC));
@@ -311,11 +313,11 @@ public class KeybindSetting extends FeatureSetting {
         int textCol = listening ? MaterialSurface.color(ThemeToken.ON_BACKGROUND) : textColor;
         int groupX = btnX + (BTN_W - labelW - glyphW) / 2;
         if (glyph) {
-            String iconGlyph = hasConflict && !disabled
+            String iconGlyph = hasWarning && !disabled
                     ? com.aurora.client.screen.IconCatalog.glyph("warning")
                     : com.aurora.client.screen.IconCatalog.glyph("keyboard");
             int iconColor = disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED)
-                    : hasConflict ? MaterialSurface.color(ThemeToken.STATUS_WARNING)
+                    : hasWarning ? MaterialSurface.color(ThemeToken.STATUS_WARNING)
                     : MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
             com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, tr,
                     iconGlyph, groupX + KEY_GLYPH / 2f, com.aurora.client.ui.util.TextAlignment.iconCenter(btnY, BTN_H), KEY_GLYPH,
@@ -326,13 +328,16 @@ public class KeybindSetting extends FeatureSetting {
                 AuroraFontRenderer.textY(tr, btnY, BTN_H),
                 textCol, false);
 
-        if (hasConflict && !listening && !disabled && hostBand().contains(mouseX, mouseY)) {
+        if (hasWarning && !listening && hostBand().contains(mouseX, mouseY)) {
             boolean warnHover = lastWarnW > 0 && Widget.inBounds(mouseX, mouseY, lastWarnX, lastWarnY, lastWarnW, lastWarnH);
             if (hover || warnHover) {
-                TooltipPresenter.offer(this, 1, KeybindConflicts.tooltip(conflicts),
+                TooltipPresenter.offer(this, 1, warningText(conflicts, portability),
                         hover ? btnX : lastWarnX, hover ? btnY : lastWarnY,
                         hover ? BTN_W : lastWarnW, hover ? BTN_H : lastWarnH);
             }
+        }
+        if (portability != null && focusedVisual && !listening && !hover) {
+            TooltipPresenter.offerFocused(this, warningText(conflicts, portability), btnX, btnY, BTN_W, BTN_H);
         }
 
         renderDescription(ctx, x, y + CONTROL_H, width);
@@ -432,9 +437,9 @@ public class KeybindSetting extends FeatureSetting {
                         if (listening) {
                             return Component.literal("Waiting for key input. Current binding: " + currentKeyName());
                         }
-                        String conflict = KeybindConflicts.tooltip(currentConflicts());
-                        return Component.literal(conflict != null
-                                ? "Bound to " + currentKeyName() + ". " + conflict
+                        String warning = warningText(currentConflicts(), portabilityWarning());
+                        return Component.literal(warning != null
+                                ? "Bound to " + currentKeyName() + ". " + warning
                                 : "Bound to " + currentKeyName());
                     },
                     () -> !isDisabled(),
@@ -501,16 +506,30 @@ public class KeybindSetting extends FeatureSetting {
         return cachedKeyName;
     }
 
+    private String portabilityWarning() {
+        return com.aurora.client.config.KeybindPortability.check(getter.getAsInt()).warning();
+    }
+
+    private static String warningText(List<String> conflicts, String portability) {
+        String conflict = KeybindConflicts.tooltip(conflicts);
+        if (portability == null) return conflict;
+        return conflict == null ? portability : portability + " " + conflict;
+    }
+
     /** Friendly name for a binding: "Ctrl + P" for a combo ({@code KeyCombo}). Falls back to the raw int. */
     public static String keyName(int binding) {
         if (binding == AuroraKey.UNBOUND) return "Unbound";
         int key = com.aurora.client.util.KeyCombo.key(binding);
         String prefix = com.aurora.client.util.KeyCombo.prefix(com.aurora.client.util.KeyCombo.modifiers(binding));
         try {
-            return prefix + com.aurora.client.adapter.NativeKeyboard.key(key).getDisplayName().getString();
+            var nativeKey = com.aurora.client.adapter.NativeKeyboard.key(key);
+            if (!nativeKey.equals(com.mojang.blaze3d.platform.InputConstants.UNKNOWN)) {
+                return prefix + nativeKey.getDisplayName().getString();
+            }
         } catch (Exception e) {
-            return prefix + "Key " + key;
+            // Keep the saved scancode visible even when the host cannot name it.
         }
+        return prefix + "Key " + key;
     }
 
     // Package-private state probes for focused tests and the runtime harness.

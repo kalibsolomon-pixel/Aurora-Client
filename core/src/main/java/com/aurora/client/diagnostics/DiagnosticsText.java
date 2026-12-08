@@ -24,6 +24,11 @@ public final class DiagnosticsText {
 
     public static String format(Environment env, List<String> mods, FrameBenchmark.Stats stats,
                                 List<String> recentErrors) {
+        return format(env, mods, stats, recentErrors, List.of());
+    }
+
+    public static String format(Environment env, List<String> mods, FrameBenchmark.Stats stats,
+                                List<String> recentErrors, List<String> keyWarnings) {
         StringBuilder out = new StringBuilder(2048);
         Runtime runtime = Runtime.getRuntime();
         out.append("Aurora Client diagnostics\n");
@@ -41,6 +46,10 @@ public final class DiagnosticsText {
 
         appendHealth(out);
         appendBenchmark(out, env, stats);
+        if (!keyWarnings.isEmpty()) {
+            out.append("\nKeybind portability\n");
+            for (String warning : keyWarnings) out.append("- ").append(warning).append('\n');
+        }
 
         out.append("\nRecent Aurora warnings and errors (").append(recentErrors.size()).append(")\n");
         if (recentErrors.isEmpty()) out.append("- none\n");

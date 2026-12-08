@@ -56,6 +56,9 @@ public final class SettingsPages {
         FeatureSetting hudEditorKey = new KeybindSetting("HUD Editor Key",
                 () -> cfg.hudEditorKey, v -> cfg.hudEditorKey = v).resetDefault(() -> defaults.hudEditorKey).keyId("key.aurora.hud_editor")
                 .description("Opens the HUD editor in game, where you move and resize HUD modules; its Aurora Settings button leads here. Also listed in Minecraft's Controls. Press ESC or Backspace while rebinding to clear it.");
+        FeatureSetting keyPortability = ButtonSetting.semantic("Key Portability", "Check",
+                com.aurora.client.util.KeybindPortabilityReport::checkAndCopy)
+                .description("Checks Aurora keys and profile hotkeys on all three supported Minecraft versions. Copies any warnings to your clipboard.");
         FeatureSetting searchInstant = new BooleanSetting("Instant Search",
                 () -> cfg.searchInstant, v -> { cfg.searchInstant = v; AuroraConfig.save(); }).resetDefault("searchInstant", () -> defaults.searchInstant)
                 .description("Focuses the search bar when the Aurora menu opens or you return to the Features tab, so you can type straight away.");
@@ -65,7 +68,7 @@ public final class SettingsPages {
                 .description("How many typos a search word can have and still find a match. Exact only finds exact matches; short words always need to be exact.");
         // General: what you set once and rarely revisit, keys first.
         PAGES.add(new Page("General", List.of(
-                group("aurora_keys", "Aurora Keys", hudEditorKey).pageSummary("Keys that open Aurora's own screens."),
+                group("aurora_keys", "Aurora Keys", hudEditorKey, keyPortability).pageSummary("Keys that open Aurora's own screens."),
                 group("search", "Search", searchInstant, searchTolerance).pageSummary("How the search bar finds features and settings."),
                 entry("sound_volumes").pageSummary("Lower or mute individual Minecraft sounds."),
                 entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."),
@@ -100,7 +103,7 @@ public final class SettingsPages {
                 group("maps", "Maps", shared.minimapRefreshCap()).pageSummary("Limits how often the minimap redraws its terrain."))));
 
         FeatureSetting openScreenshots = FeatureRegistry.mappingAction("Open Screenshot Manager",
-                "Browse, search, rename, delete, copy to clipboard, and crop Minecraft screenshots in-game.",
+                "Browse and organize Minecraft screenshots, or save cropped and redacted copies.",
                 screen -> com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(),
                         new ScreenshotManagerScreen(screen)));
         FeatureSetting resourcepackFolders = new BooleanSetting("Resource Pack Folders",
@@ -119,12 +122,16 @@ public final class SettingsPages {
         FeatureSetting copyDiagnostics = ButtonSetting.semantic("Copy Diagnostics", "Copy",
                 com.aurora.client.diagnostics.DiagnosticsReport::runAndCopy)
                 .description("Closes this menu, measures frame times for 5 seconds, then copies a text report to your clipboard: your mod list, any Aurora feature that could not start and why, the renderer, recent Aurora errors and the frame-time result. Nothing is sent anywhere; paste it where you are asking for help. It contains no account, world or server names.");
+        FeatureSetting copyDiagnosticsDiff = ButtonSetting.semantic("Copy Diagnostics Diff", "Copy",
+                com.aurora.client.diagnostics.DiagnosticsReport::copyLastDiff)
+                .description("Compares the two latest completed local diagnostics runs. Copies frame times, UI fills, and any health changes.");
         // Tools: screens Aurora adds, and the diagnostics report.
         PAGES.add(new Page("Tools", List.of(
-                group("screenshots", "Screenshots", openScreenshots).pageSummary("Browse, search, rename, copy, crop and delete screenshots."),
+                group("screenshots", "Screenshots", openScreenshots).pageSummary("Browse, crop and redact screenshots."),
                 group("resource_packs", "Resource Packs", resourcepackFolders, openPackManager)
                         .pageSummary("Organize resource packs into folders, with search and load order."),
-                group("support", "Support", copyDiagnostics).pageSummary("Collects a diagnostics report to attach to bug reports."))));
+                group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)
+                        .pageSummary("Collects a diagnostics report to attach to bug reports."))));
     }
 
     /** A registered Settings-tab feature, by id. */

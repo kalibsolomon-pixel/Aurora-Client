@@ -237,6 +237,7 @@ public class AuroraClient implements ClientModInitializer {
             ProfileManager.getInstance().saveCurrentBlocking();
             AuroraConfig.saveBlocking();
             com.aurora.client.health.CrashQuarantine.flushPending(AuroraConfig.SHUTDOWN_FLUSH_MS);
+            com.aurora.client.diagnostics.DiagnosticsReport.flushPending(AuroraConfig.SHUTDOWN_FLUSH_MS);
         }, "Aurora-ConfigSave"));
 
         LOGGER.info("Aurora Client ready.");

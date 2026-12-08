@@ -123,7 +123,21 @@ Profiles with bound servers show a globe indicator badge and are searchable by s
 Screenshot Manager (`Settings → Tools → Screenshots`) adds a themed in-game gallery for
 `screenshots/` with async thumbnail/preview decoding and deferred frame-boundary texture eviction
 (`UiLayerCache.beginFrame()`), filename search, inline rename with validation, press-again delete
-confirmation, OS clipboard image copy, and non-destructive drag-to-crop PNG export.
+confirmation, and OS clipboard image copy. Crop and Redact export a new sibling PNG.
+In Redact, drag to cover an area or use **Add mask**. Click a mask or use Page Up
+and Page Down to select it, use arrows to move it, Shift + arrows to resize it,
+and Delete or Backspace to remove it.
+
+**Settings → General → Aurora Keys → Key Portability** checks Aurora bindings and profile
+hotkeys across 26.1.2, 26.2 and 26.3. Individual Aurora keybinds show warnings when their
+scancodes lack support on a version. The diagnostics report also lists those warnings.
+Keep each version's vanilla `options.txt` with its installation so GLFW options loading
+doesn't encounter SDL-only key names.
+
+**Settings → Tools → Support** keeps the last five completed diagnostics benchmarks in
+`config/aurora-diagnostics-history.json`. **Copy Diagnostics** summarizes changes from the
+previous run. **Copy Diagnostics Diff** copies the comparison of the two most recent runs,
+including frame times, UI fills, and mixin and feature health changes.
 
 Pulsar integration adds Phenomena's analytics and recording as Aurora's 40th
 feature, off by default. Its configuration and six-tab dashboard follow Aurora's

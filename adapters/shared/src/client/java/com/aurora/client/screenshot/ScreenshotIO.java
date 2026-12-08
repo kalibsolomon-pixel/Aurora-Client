@@ -9,12 +9,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.InputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
@@ -28,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Asynchronous PNG thumbnail/preview decoding, deferred GPU texture disposal
  * (obeying rendering rule 10: textures are retired and freed at the start of
- * the next frame inside {@code beginFrame()}), non-destructive cropping, and
+ * the next frame inside {@code beginFrame()}), non-destructive cropping and redaction, and
  * OS image clipboard copy.
  */
 public final class ScreenshotIO {
@@ -238,6 +241,37 @@ public final class ScreenshotIO {
                 throw new RuntimeException(e.getMessage(), e);
             }
         }, IO_POOL);
+    }
+
+    /** Applies the preview's masks to the full-resolution PNG and exports a new sibling. */
+    public static CompletableFuture<Path> redactAsync(ScreenshotIndex.Entry source, int width, int height,
+                                                       List<ScreenshotRedaction.Rect> masks) {
+        var savedMasks = masks.stream().map(mask -> mask.clamp(width, height))
+                .filter(mask -> !mask.empty()).toList();
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                if (savedMasks.isEmpty()) throw new IOException("Add a redaction mask first");
+                checkRedactionSource(source);
+                try (InputStream in = Files.newInputStream(source.path());
+                     NativeImage raw = NativeImage.read(in)) {
+                    checkRedactionSource(source);
+                    if (raw.getWidth() != width || raw.getHeight() != height) {
+                        throw new IOException("Screenshot dimensions changed. Reopen it to refresh the preview");
+                    }
+                    ScreenshotRedaction.apply(width, height, savedMasks, raw::setPixel);
+                    return ScreenshotIndex.writeRedactedCopy(source.path(), raw::writeToFile);
+                }
+            } catch (IOException e) {
+                throw new java.util.concurrent.CompletionException(e);
+            }
+        }, IO_POOL);
+    }
+
+    private static void checkRedactionSource(ScreenshotIndex.Entry source) throws IOException {
+        var attrs = Files.readAttributes(source.path(), BasicFileAttributes.class);
+        if (attrs.size() != source.sizeBytes() || attrs.lastModifiedTime().toMillis() != source.modifiedMs()) {
+            throw new IOException("Screenshot changed. Reopen it to refresh the preview");
+        }
     }
 
     /**

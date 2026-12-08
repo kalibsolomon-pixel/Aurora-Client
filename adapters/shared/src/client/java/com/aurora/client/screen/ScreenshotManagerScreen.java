@@ -3,6 +3,7 @@ package com.aurora.client.screen;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.screenshot.ScreenshotIO;
 import com.aurora.client.screenshot.ScreenshotIndex;
+import com.aurora.client.screenshot.ScreenshotRedaction;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.Button;
@@ -31,6 +32,7 @@ import net.minecraft.network.chat.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -38,7 +40,7 @@ import java.util.concurrent.CompletableFuture;
  * In-game Screenshot Manager: browse {@code screenshots/} with async-decoded
  * thumbnails, search, inspect full previews, rename, delete (with 3 s
  * press-again confirmation), copy image to system clipboard, and perform
- * non-destructive drag-to-crop saves.
+ * non-destructive crop and redaction saves.
  */
 public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     @Override public boolean parentGlassOnly() { return true; }
@@ -68,11 +70,17 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
     // Detail mode state (null = grid view)
     private ScreenshotIndex.Entry selected;
-    private boolean cropMode;
-    private boolean draggingCrop;
-    private boolean savingCrop;
+    private enum EditMode { NONE, CROP, REDACT }
+    private EditMode editMode = EditMode.NONE;
+    private boolean draggingEdit;
+    private boolean savingEdit;
     private float cropX0, cropY0, cropX1, cropY1;
     private int previewX, previewY, previewW, previewH;
+    private int sourceW, sourceH;
+    private final List<ScreenshotRedaction.Rect> masks = new ArrayList<>();
+    private int activeMask = -1;
+    private ScreenshotRedaction.Rect draftMask;
+    private double dragStartX, dragStartY;
 
     // Frame geometry
     private int panelX, panelY, panelW, panelH;
@@ -86,7 +94,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private ButtonWidget deleteBtn;
     private boolean deleteBtnArmed;
     private ButtonWidget cropBtn;
-    private ButtonWidget saveCropBtn;
+    private ButtonWidget redactBtn;
+    private ButtonWidget addMaskBtn;
+    private ButtonWidget saveEditBtn;
 
     public ScreenshotManagerScreen(Screen parent) {
         super(Component.literal("Screenshots"));
@@ -102,6 +112,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
     @Override
     protected void init() {
+        previewW = previewH = 0;
+        draggingEdit = false;
+        draftMask = null;
         var frame = UiDensity.window(this.width, this.height);
         panelX = frame.x();
         panelY = frame.y();
@@ -159,7 +172,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         renameField = null;
         deleteBtn = null;
         cropBtn = null;
-        saveCropBtn = null;
+        redactBtn = null;
+        addMaskBtn = null;
+        saveEditBtn = null;
     }
 
     private void buildDetailWidgets(int headerBtnY, int bh, int doneX, int doneW) {
@@ -173,6 +188,21 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
                 Component.literal("Done"), "Returns to the previous screen.", this::onClose)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
 
+        int actionY = panelY + panelH - UiDensity.FRAME_EDGE - bh;
+        bodyY = panelY + UiDensity.HEADER + 8;
+        renameField = null;
+        deleteBtn = cropBtn = redactBtn = addMaskBtn = saveEditBtn = null;
+        if (editMode != EditMode.REDACT) {
+            buildRenameField(bh);
+            buildFileActions(actionY, bh);
+        } else {
+            buildRedactionActions(actionY, bh);
+        }
+        bodyH = Math.max(40, actionY - 8 - bodyY);
+        searchField = null;
+    }
+
+    private void buildRenameField(int bh) {
         int renameY = panelY + UiDensity.HEADER + 4;
         int applyW = 64;
         int fieldW = Math.max(80, bodyW - applyW - 6);
@@ -184,82 +214,74 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         this.addRenderableWidget(ButtonWidget.semantic(bodyX + fieldW + 6, renameY, applyW, bh,
                 Component.literal("Rename"), "Renames this screenshot file.", this::commitRename)
                 .glassBackground(true));
+        bodyY = renameY + bh + 12;
+    }
 
-        int actionY = panelY + panelH - UiDensity.FRAME_EDGE - bh;
+    private void buildFileActions(int y, int height) {
+        boolean cropping = editMode == EditMode.CROP;
+        String cropLabel = cropping ? "Cancel crop" : "Crop";
         int gap = 6;
-        int count = cropMode ? 5 : 4;
-        String cropLabel = cropMode ? "Cancel crop" : "Crop";
-        String saveLabel = savingCrop ? "Saving..." : "Save crop";
-        String delLabel = deleteConfirm.isArmed() ? "Confirm delete" : "Delete";
-        // Size bottom action buttons from their natural label widths (+ 22 px padding so Button
-        // never ellipsizes), distributing leftover slack evenly across the row.
-        int[] nat = cropMode
-                ? new int[]{
-                        Math.max(44, this.font.width("Copy") + 22),
-                        Math.max(64, this.font.width(cropLabel) + 22),
-                        Math.max(60, this.font.width(saveLabel) + 22),
-                        Math.max(44, this.font.width("Open") + 22),
-                        Math.max(68, this.font.width("Confirm delete") + 22)
-                }
-                : new int[]{
-                        Math.max(48, this.font.width("Copy") + 22),
-                        Math.max(48, this.font.width(cropLabel) + 22),
-                        Math.max(48, this.font.width("Open") + 22),
-                        Math.max(68, this.font.width("Confirm delete") + 22)
-                };
-        int avail = Math.max(count * 36, bodyW - gap * (count - 1));
-        int natSum = 0;
-        for (int n : nat) natSum += n;
-        int[] widths = new int[count];
-        int used = 0;
-        for (int i = 0; i < count; i++) {
-            widths[i] = i == count - 1
-                    ? Math.max(36, avail - used)
-                    : (natSum <= avail
-                            ? nat[i] + (avail - natSum) / count
-                            : Math.max(36, (int) Math.floor(nat[i] * (avail / (double) natSum))));
-            used += widths[i];
-        }
-        int bx = bodyX;
-        int slot = 0;
-
-        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
+        int[] widths = UiDensity.fitRowWidths(bodyW, gap, buttonWidth("Copy"), buttonWidth(cropLabel),
+                buttonWidth(cropping ? "Save crop" : "Redact"), buttonWidth("Open"), buttonWidth("Confirm delete"));
+        int x = bodyX;
+        this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[0], height,
                 Component.literal("Copy"), "Copies this screenshot image to your system clipboard.", this::copySelected)
                 .glassBackground(true));
-        bx += widths[slot++] + gap;
+        x += widths[0] + gap;
 
-        cropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
+        cropBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[1], height,
                 Component.literal(cropLabel),
-                "Drag on the preview image to select a region and save a cropped copy.",
-                this::toggleCropMode).glassBackground(true));
-        bx += widths[slot++] + gap;
+                cropping ? "Returns to the screenshot preview." : "Select a region to save as a cropped copy.",
+                cropping ? this::cancelEdit : () -> enterEdit(EditMode.CROP)).glassBackground(true));
+        cropBtn.active = false;
+        x += widths[1] + gap;
 
-        saveCropBtn = null;
-        if (cropMode) {
-            saveCropBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
-                    Component.literal(saveLabel),
-                    "Saves the selected region as a new PNG file alongside the original.",
-                    this::saveCrop).glassStyle(Button.GlassStyle.STAINED).primary(true));
-            saveCropBtn.active = !savingCrop;
-            bx += widths[slot++] + gap;
+        if (cropping) {
+            buildSaveAction(x, y, widths[2], height, "Save crop",
+                    "Saves the selected region as a new PNG file alongside the original.");
+        } else {
+            redactBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[2], height,
+                    Component.literal("Redact"), "Cover sensitive details with opaque masks and save a copy.",
+                    () -> enterEdit(EditMode.REDACT)).glassBackground(true));
+            redactBtn.active = false;
         }
+        x += widths[2] + gap;
 
-        this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, widths[slot], bh,
+        this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[3], height,
                 Component.literal("Open"), "Opens this screenshot in your system image viewer.",
-                () -> { if (selected != null) NativeUi.openPath(selected.path()); })
-                .glassBackground(true));
-        bx += widths[slot++] + gap;
+                () -> { if (selected != null) NativeUi.openPath(selected.path()); }).glassBackground(true));
+        x += widths[3] + gap;
 
-        deleteBtn = this.addRenderableWidget(ButtonWidget.semantic(bx, actionY, Math.max(36, bodyX + bodyW - bx), bh,
-                Component.literal(delLabel),
+        deleteBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[4], height,
+                Component.literal(deleteConfirm.isArmed() ? "Confirm delete" : "Delete"),
                 "Deletes this screenshot permanently. Press again to confirm.",
                 this::deleteSelected).destructive(true));
         deleteBtnArmed = deleteConfirm.isArmed();
-
-        bodyY = renameY + bh + 12;
-        bodyH = Math.max(40, actionY - 8 - bodyY);
-        searchField = null;
     }
+
+    private void buildRedactionActions(int y, int height) {
+        int gap = 6;
+        int[] widths = UiDensity.fitRowWidths(bodyW, gap, buttonWidth("Cancel redaction"),
+                buttonWidth("Add mask"), buttonWidth("Save redacted copy"));
+        this.addRenderableWidget(ButtonWidget.semantic(bodyX, y, widths[0], height,
+                Component.literal("Cancel redaction"), "Returns to the screenshot preview.", this::cancelEdit)
+                .glassBackground(true));
+        int x = bodyX + widths[0] + gap;
+        addMaskBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[1], height,
+                Component.literal("Add mask"), "Adds a mask at the center. Page Up and Page Down select masks.",
+                this::addCenteredMask).glassBackground(true));
+        buildSaveAction(x + widths[1] + gap, y, widths[2], height, "Save redacted copy",
+                "Saves a new PNG with the opaque masks applied.");
+    }
+
+    private void buildSaveAction(int x, int y, int width, int height, String label, String description) {
+        saveEditBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, width, height,
+                Component.literal(savingEdit ? "Saving..." : label), description,
+                this::saveEdit).glassStyle(Button.GlassStyle.STAINED).primary(true));
+        saveEditBtn.active = false;
+    }
+
+    private int buttonWidth(String label) { return Math.max(44, this.font.width(label) + 22); }
 
     private void rescanAsync(Path selectAfter) {
         Path folder = dir();
@@ -299,9 +321,8 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private void openDetail(ScreenshotIndex.Entry entry) {
         detailSession++;
         selected = entry;
-        cropMode = false;
-        draggingCrop = false;
-        savingCrop = false;
+        clearEdit();
+        previewW = previewH = 0;
         renameError = null;
         deleteConfirm.disarm();
         rebuildWidgets();
@@ -345,46 +366,70 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         });
     }
 
-    private void toggleCropMode() {
-        if (savingCrop) return;
-        cropMode = !cropMode;
-        draggingCrop = false;
-        if (cropMode) {
+    private void enterEdit(EditMode mode) {
+        if (editMode != EditMode.NONE || previewW <= 0 || previewH <= 0) return;
+        ++detailSession;
+        deleteConfirm.disarm();
+        renameError = null;
+        editMode = mode;
+        if (mode == EditMode.CROP) {
             cropX0 = 0.15f; cropY0 = 0.15f;
             cropX1 = 0.85f; cropY1 = 0.85f;
         }
         rebuildWidgets();
     }
 
-    private void saveCrop() {
-        if (selected == null || !cropMode || savingCrop || previewW <= 0 || previewH <= 0) return;
+    private void cancelEdit() {
+        if (editMode == EditMode.CROP && savingEdit) return;
+        ++detailSession;
+        clearEdit();
+        rebuildWidgets();
+    }
+
+    private void clearEdit() {
+        editMode = EditMode.NONE;
+        draggingEdit = savingEdit = false;
+        draftMask = null;
+        masks.clear();
+        activeMask = -1;
+    }
+
+    private void addCenteredMask() {
+        if (savingEdit || draggingEdit || previewW <= 0 || previewH <= 0) return;
+        activeMask = masks.size();
+        masks.add(ScreenshotRedaction.fromDrag(sourceW * 0.4, sourceH * 0.4,
+                sourceW * 0.6, sourceH * 0.6, sourceW, sourceH));
+        this.setFocused(null);
+    }
+
+    private void saveEdit() {
+        if (selected == null || editMode == EditMode.NONE || savingEdit || draggingEdit
+                || previewW <= 0 || previewH <= 0) return;
+        boolean redact = editMode == EditMode.REDACT;
+        if (redact && masks.isEmpty()) return;
+
         long session = detailSession;
-        Path src = selected.path();
-        float x0 = cropX0, y0 = cropY0, x1 = cropX1, y1 = cropY1;
-        savingCrop = true;
-        if (saveCropBtn != null) {
-            saveCropBtn.active = false;
-            saveCropBtn.setMessage(Component.literal("Saving..."));
-        }
-        ScreenshotIO.cropAsync(src, x0, y0, x1, y1).whenComplete((out, err) -> {
+        savingEdit = true;
+        saveEditBtn.active = false;
+        saveEditBtn.setMessage(Component.literal("Saving..."));
+        var export = redact
+                ? ScreenshotIO.redactAsync(selected, sourceW, sourceH, masks)
+                : ScreenshotIO.cropAsync(selected.path(), cropX0, cropY0, cropX1, cropY1);
+        export.whenComplete((out, err) -> {
             if (this.minecraft == null) return;
             this.minecraft.execute(() -> {
                 if (session != detailSession) {
                     if (err == null && !needsScan) rescanAsync(null);
                     return;
                 }
-                savingCrop = false;
                 if (err != null) {
+                    savingEdit = false;
                     Throwable cause = err instanceof java.util.concurrent.CompletionException ce && ce.getCause() != null
                             ? ce.getCause() : err;
-                    toast.flash("Crop failed: " + cause.getMessage(), 2200L);
-                    if (saveCropBtn != null) {
-                        saveCropBtn.active = true;
-                        saveCropBtn.setMessage(Component.literal("Save crop"));
-                    }
+                    toast.flash((redact ? "Redaction failed: " : "Crop failed: ") + cause.getMessage(), 2200L);
+                    saveEditBtn.setMessage(Component.literal(redact ? "Save redacted copy" : "Save crop"));
                 } else {
-                    cropMode = false;
-                    draggingCrop = false;
+                    clearEdit();
                     rebuildWidgets();
                     toast.flash("Saved " + out.getFileName(), 2000L);
                     rescanAsync(out);
@@ -449,7 +494,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         ++scanSequence;
         ++detailSession;
         scanSelection = null;
-        savingCrop = false;
+        clearEdit();
         needsScan = true;
         ScreenshotIO.retireAll();
     }
@@ -472,10 +517,11 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             syncDeleteButton();
             return true;
         }
-        if (cropMode && key == InputConstants.KEY_ESCAPE) {
-            toggleCropMode();
+        if (editMode != EditMode.NONE && key == InputConstants.KEY_ESCAPE) {
+            cancelEdit();
             return true;
         }
+        if (handleMaskKey(event)) return true;
         // Grid view shortcuts, Escape unwinding (clear search first), and arrow navigation.
         if (selected == null) {
             if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
@@ -521,6 +567,28 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         return super.keyPressed(event);
     }
 
+    private boolean handleMaskKey(KeyEvent event) {
+        if (editMode != EditMode.REDACT || savingEdit || draggingEdit || masks.isEmpty()) return false;
+        int key = event.key();
+        if (key == InputConstants.KEY_PAGEUP || key == InputConstants.KEY_PAGEDOWN) {
+            int direction = key == InputConstants.KEY_PAGEUP ? -1 : 1;
+            activeMask = activeMask < 0 ? 0 : Math.floorMod(activeMask + direction, masks.size());
+            this.setFocused(null);
+            return true;
+        }
+        if (activeMask < 0 || this.getFocused() != null) return false;
+        if (key == InputConstants.KEY_BACKSPACE || key == InputConstants.KEY_DELETE) {
+            masks.remove(activeMask);
+            activeMask = Math.min(activeMask, masks.size() - 1);
+            return true;
+        }
+        int dx = key == InputConstants.KEY_LEFT ? -1 : key == InputConstants.KEY_RIGHT ? 1 : 0;
+        int dy = key == InputConstants.KEY_UP ? -1 : key == InputConstants.KEY_DOWN ? 1 : 0;
+        if (dx == 0 && dy == 0) return false;
+        masks.set(activeMask, masks.get(activeMask).adjust(dx, dy, event.hasShiftDown(), sourceW, sourceH));
+        return true;
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         if (selected == null && mouseX >= bodyX && mouseX <= bodyX + bodyW && mouseY >= bodyY && mouseY <= bodyY + bodyH) {
@@ -557,25 +625,42 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
                     }
                 }
             }
-        } else if (cropMode && event.button() == InputConstants.MOUSE_BUTTON_LEFT && previewW > 0 && previewH > 0) {
-            if (event.x() >= previewX && event.x() <= previewX + previewW
-                    && event.y() >= previewY && event.y() <= previewY + previewH) {
-                cropX0 = (float) ((event.x() - previewX) / previewW);
-                cropY0 = (float) ((event.y() - previewY) / previewH);
-                cropX1 = cropX0;
-                cropY1 = cropY0;
-                draggingCrop = true;
-                return true;
+        } else if (editMode != EditMode.NONE && !savingEdit && event.button() == InputConstants.MOUSE_BUTTON_LEFT
+                && previewW > 0 && previewH > 0
+                && event.x() >= previewX && event.x() <= previewX + previewW
+                && event.y() >= previewY && event.y() <= previewY + previewH) {
+            this.setFocused(null);
+            dragStartX = imageX(event.x());
+            dragStartY = imageY(event.y());
+            if (editMode == EditMode.CROP) {
+                cropX0 = cropX1 = (float) (dragStartX / sourceW);
+                cropY0 = cropY1 = (float) (dragStartY / sourceH);
             }
+            draggingEdit = true;
+            return true;
         }
         return false;
     }
 
+    private double imageX(double x) { return (x - previewX) * sourceW / previewW; }
+    private double imageY(double y) { return (y - previewY) * sourceH / previewH; }
+
+    private void updateDrag(MouseButtonEvent event) {
+        double x = imageX(event.x());
+        double y = imageY(event.y());
+        if (editMode == EditMode.CROP) {
+            cropX1 = Math.clamp((float) (x / sourceW), 0f, 1f);
+            cropY1 = Math.clamp((float) (y / sourceH), 0f, 1f);
+        } else if (draftMask != null || Math.abs(x - dragStartX) >= sourceW / (double) previewW
+                || Math.abs(y - dragStartY) >= sourceH / (double) previewH) {
+            draftMask = ScreenshotRedaction.fromDrag(dragStartX, dragStartY, x, y, sourceW, sourceH);
+        }
+    }
+
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (draggingCrop && previewW > 0 && previewH > 0) {
-            cropX1 = Math.max(0f, Math.min(1f, (float) ((event.x() - previewX) / previewW)));
-            cropY1 = Math.max(0f, Math.min(1f, (float) ((event.y() - previewY) / previewH)));
+        if (draggingEdit && previewW > 0 && previewH > 0) {
+            updateDrag(event);
             return true;
         }
         return super.mouseDragged(event, dragX, dragY);
@@ -583,8 +668,23 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (draggingCrop) {
-            draggingCrop = false;
+        if (draggingEdit && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            draggingEdit = false;
+            if (previewW > 0 && previewH > 0) updateDrag(event);
+            if (editMode == EditMode.REDACT) {
+                if (draftMask == null) {
+                    activeMask = -1;
+                    for (int i = masks.size() - 1; i >= 0; i--) {
+                        if (!masks.get(i).contains(dragStartX, dragStartY)) continue;
+                        activeMask = i;
+                        break;
+                    }
+                } else if (!draftMask.empty()) {
+                    activeMask = masks.size();
+                    masks.add(draftMask);
+                }
+                draftMask = null;
+            }
             return true;
         }
         return super.mouseReleased(event);
@@ -712,8 +812,13 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
         ScreenshotIO.LoadedTexture tex = ScreenshotIO.preview(selected);
         boolean failed = tex == null && ScreenshotIO.previewFailed(selected);
-        if (cropBtn != null) cropBtn.active = !savingCrop && (cropMode || tex != null);
-        if (saveCropBtn != null) saveCropBtn.active = !savingCrop && tex != null;
+        if (cropBtn != null) cropBtn.active = !savingEdit && (editMode == EditMode.CROP || tex != null);
+        if (redactBtn != null) redactBtn.active = tex != null;
+        if (addMaskBtn != null) addMaskBtn.active = !savingEdit && !draggingEdit && tex != null;
+        if (saveEditBtn != null) {
+            saveEditBtn.active = !savingEdit && !draggingEdit && tex != null
+                    && (editMode != EditMode.REDACT || !masks.isEmpty());
+        }
         if (tex == null) {
             previewW = 0; previewH = 0;
             com.aurora.client.ui.component.ListStateView.render(ctx, this.font, bodyX, bodyY, bodyW, bodyH,
@@ -723,8 +828,11 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         }
 
         int pad = 6;
+        sourceW = tex.sourceWidth();
+        sourceH = tex.sourceHeight();
+        int infoH = editMode == EditMode.REDACT ? 25 : 14;
         int availW = Math.max(1, bodyW - pad * 2);
-        int availH = Math.max(1, bodyH - pad * 2 - 14);
+        int availH = Math.max(1, bodyH - pad * 2 - infoH);
         double scale = Math.min((double) availW / tex.width(), (double) availH / tex.height());
         previewW = Math.max(1, (int) Math.round(tex.width() * scale));
         previewH = Math.max(1, (int) Math.round(tex.height() * scale));
@@ -734,7 +842,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         ctx.blit(RenderPipelines.GUI_TEXTURED, tex.id(),
                 previewX, previewY, 0f, 0f, previewW, previewH, previewW, previewH, previewW, previewH, -1);
 
-        if (cropMode) {
+        if (editMode == EditMode.CROP) {
             int cx0 = previewX + Math.round(Math.min(cropX0, cropX1) * previewW);
             int cy0 = previewY + Math.round(Math.min(cropY0, cropY1) * previewH);
             int cx1 = previewX + Math.round(Math.max(cropX0, cropX1) * previewW);
@@ -749,13 +857,44 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             ctx.fill(cx0, Math.max(cy0, cy1 - 1), cx1, cy1, accent);
             ctx.fill(cx0, cy0, cx0 + 1, cy1, accent);
             ctx.fill(Math.max(cx0, cx1 - 1), cy0, cx1, cy1, accent);
+        } else if (editMode == EditMode.REDACT) {
+            for (int i = 0; i < masks.size(); i++) {
+                if (i != activeMask) drawMask(ctx, masks.get(i), false);
+            }
+            if (activeMask >= 0) drawMask(ctx, masks.get(activeMask), true);
+            if (draftMask != null) drawMask(ctx, draftMask, true);
         }
 
         String info = tex.sourceWidth() + "×" + tex.sourceHeight() + "  •  "
                 + ScreenshotIndex.formatSize(selected.sizeBytes())
-                + (cropMode ? "  •  Drag on image to adjust crop" : "");
-        AuroraFontRenderer.drawCentered(ctx, this.font, info,
-                bodyX + bodyW / 2, bodyY + bodyH - 13, secondary);
+                + (editMode == EditMode.CROP ? "  •  Drag on image to adjust crop" : "");
+        if (editMode == EditMode.REDACT) {
+            String hint = masks.isEmpty() ? "Drag on the image to cover sensitive details"
+                    : "Click a mask to select it. Arrows move, Shift + arrows resize, Delete removes.";
+            drawPreviewCaption(ctx, hint, bodyY + bodyH - 24, secondary);
+            info += "  •  " + masks.size() + (masks.size() == 1 ? " mask" : " masks");
+        }
+        drawPreviewCaption(ctx, info, bodyY + bodyH - 13, secondary);
+    }
+
+    private void drawPreviewCaption(GuiGraphicsExtractor ctx, String text, int y, int color) {
+        String fitted = AuroraFontRenderer.ellipsize(this.font, text, Math.max(0, bodyW - 12), 0);
+        AuroraFontRenderer.drawCentered(ctx, this.font, fitted, bodyX + bodyW / 2, y, color);
+    }
+
+    private void drawMask(GuiGraphicsExtractor ctx, ScreenshotRedaction.Rect mask, boolean active) {
+        if (mask.empty()) return;
+        int left = previewX + (int) ((double) mask.left() * previewW / sourceW);
+        int top = previewY + (int) ((double) mask.top() * previewH / sourceH);
+        int right = previewX + (int) Math.ceil((double) mask.right() * previewW / sourceW);
+        int bottom = previewY + (int) Math.ceil((double) mask.bottom() * previewH / sourceH);
+        ctx.fill(left, top, right, bottom, ScreenshotRedaction.MASK_ARGB);
+        if (!active) return;
+        int accent = MaterialSurface.color(ThemeToken.ACCENT);
+        ctx.fill(left, top, right, top + 1, accent);
+        ctx.fill(left, bottom - 1, right, bottom, accent);
+        ctx.fill(left, top, left + 1, bottom, accent);
+        ctx.fill(right - 1, top, right, bottom, accent);
     }
 
     private static void drawAspectTexture(GuiGraphicsExtractor ctx, ScreenshotIO.LoadedTexture tex,

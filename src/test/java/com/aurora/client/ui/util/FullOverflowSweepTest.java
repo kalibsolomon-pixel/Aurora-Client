@@ -161,15 +161,20 @@ class FullOverflowSweepTest {
             int serversFieldW = fieldW - bindBtnW - 6;
             assertTrue(serversFieldW >= 120, "ProfileOptions serversField too narrow at " + at + ": " + serversFieldW);
 
-            // ScreenshotManagerScreen 5-button crop bar fits cleanly inside bodyW.
+            // ScreenshotManagerScreen browsing, crop and redaction footers fit without truncating captions.
             int bodyW = panelW - 2 * UiDensity.TITLE_X;
-            int cropNeed = Math.max(44, WIDTH.width("Copy") + 22)
-                    + Math.max(64, WIDTH.width("Cancel crop") + 22)
-                    + Math.max(60, WIDTH.width("Save crop") + 22)
-                    + Math.max(44, WIDTH.width("Open") + 22)
-                    + Math.max(68, WIDTH.width("Confirm delete") + 22)
-                    + 4 * 6;
-            assertTrue(cropNeed <= bodyW + 64, "ScreenshotManager crop bar grossly overflows at " + at);
+            for (var labels : List.of(List.of("Copy", "Crop", "Redact", "Open", "Confirm delete"),
+                    List.of("Copy", "Cancel crop", "Save crop", "Open", "Confirm delete"),
+                    List.of("Cancel redaction", "Add mask", "Save redacted copy"))) {
+                int gap = 6;
+                int[] natural = labels.stream().mapToInt(label -> Math.max(44, WIDTH.width(label) + 22)).toArray();
+                int[] fitted = UiDensity.fitRowWidths(bodyW, gap, natural);
+                assertEquals(bodyW, java.util.Arrays.stream(fitted).sum() + gap * (labels.size() - 1));
+                for (int i = 0; i < labels.size(); i++) {
+                    assertTrue(fitted[i] >= WIDTH.width(labels.get(i)) + 20,
+                            "ScreenshotManager clips " + labels.get(i) + " at " + at);
+                }
+            }
 
             // ResourcePackManagerScreen two-pane layout stays positive and inside viewport.
             int listW = Math.max(1, Math.min(200, (vp[0] - 30 - 16) / 2));

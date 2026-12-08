@@ -1,18 +1,20 @@
 package com.aurora.client.diagnostics;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.ui.render.blur.BlurPanelRenderer;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.util.KeybindPortabilityReport;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The "Copy Diagnostics" action (ADR 0004): closes the open screen, measures
@@ -25,6 +27,20 @@ public final class DiagnosticsReport {
 
     private static final double WARMUP_SECONDS = 0.5;
     private static final double MEASURE_SECONDS = 5.0;
+    private static volatile DiagnosticsHistory history;
+
+    private static DiagnosticsHistory history() {
+        if (history == null) {
+            history = new DiagnosticsHistory(FabricLoader.getInstance().getConfigDir()
+                    .resolve("aurora-diagnostics-history.json"));
+        }
+        return history;
+    }
+
+    public static void flushPending(long timeoutMs) {
+        var active = history;
+        if (active != null) active.flush(timeoutMs);
+    }
 
     /** Start the benchmark; the report is copied when it finishes. Client thread. */
     public static void runAndCopy() {
@@ -35,13 +51,31 @@ public final class DiagnosticsReport {
                 BlurPanelRenderer::capturesSubmitted, stats -> {
             try {
                 Minecraft client = Minecraft.getInstance();
-                client.keyboardHandler.setClipboard(build(stats));
-                toast(client, "Aurora diagnostics copied", "Paste the report where you are asking for help.");
+                buildRun(stats, report -> {
+                    client.keyboardHandler.setClipboard(report);
+                    toast(client, "Aurora diagnostics copied", "Paste the report where you are asking for help.");
+                });
             } catch (Throwable t) {
                 AuroraClient.LOGGER.error("Could not build the diagnostics report", t);
             }
         });
         if (started) toast(mc, "Measuring for 5 seconds", "The diagnostics report is copied when it finishes.");
+    }
+
+    /** Copies a comparison of the two latest completed runs. Client thread. */
+    public static void copyLastDiff() {
+        Minecraft mc = Minecraft.getInstance();
+        history().latestComparison().whenComplete((diff, error) -> mc.execute(() -> {
+            if (error != null) {
+                AuroraClient.LOGGER.warn("Could not compare diagnostics runs", error);
+                toast(mc, "Diagnostics comparison unavailable", "Could not read the run history.");
+            } else if (diff.isEmpty()) {
+                toast(mc, "Two diagnostics runs needed", "Use Copy Diagnostics to record a run.");
+            } else {
+                mc.keyboardHandler.setClipboard(scrub(diff.get().format(Integer.MAX_VALUE)));
+                toast(mc, "Diagnostics diff copied", "Compared the two latest completed runs.");
+            }
+        }));
     }
 
     /** Copies a diagnostics snapshot immediately (without a 5 s benchmark), for title-screen crash notices. */
@@ -78,25 +112,52 @@ public final class DiagnosticsReport {
         if (ticksInWorld < 60) return;
         int run = ++logged;
         FrameBenchmark.start(0, MEASURE_SECONDS, RenderUtil::fillsSubmitted, BlurPanelRenderer::capturesSubmitted,
-                stats -> AuroraClient.LOGGER.info("[diagnostics] run {} of {}\n{}", run, LOG_RUNS, build(stats)));
+                stats -> buildRun(stats, report -> AuroraClient.LOGGER.info(
+                        "[diagnostics] run {} of {}\n{}", run, LOG_RUNS, report)));
     }
 
     /** The report for the current session. */
     public static String build(FrameBenchmark.Stats stats) {
         Minecraft mc = Minecraft.getInstance();
         FabricLoader loader = FabricLoader.getInstance();
-        DiagnosticsText.Environment env = new DiagnosticsText.Environment(
+        return format(environment(mc, loader), loader, stats);
+    }
+
+    private static void buildRun(FrameBenchmark.Stats stats, Consumer<String> deliver) {
+        Minecraft mc = Minecraft.getInstance();
+        FabricLoader loader = FabricLoader.getInstance();
+        var env = environment(mc, loader);
+        String report = format(env, loader, stats);
+        if (stats == null) {
+            deliver.accept(report);
+            return;
+        }
+        history().record(DiagnosticsSnapshot.capture(env, stats)).whenComplete((diff, error) -> mc.execute(() -> {
+            if (error != null) AuroraClient.LOGGER.warn("Could not record diagnostics history", error);
+            deliver.accept(error == null && diff.isPresent() ? report + "\n" + scrub(diff.get().format(12)) : report);
+        }));
+    }
+
+    private static String format(DiagnosticsText.Environment env, FabricLoader loader, FrameBenchmark.Stats stats) {
+        return DiagnosticsText.format(env, mods(loader), stats, RecentErrors.lines(), KeybindPortabilityReport.warnings(false));
+    }
+
+    private static String scrub(String text) {
+        return DiagnosticsText.scrub(text, System.getProperty("user.home"), System.getProperty("user.name"));
+    }
+
+    private static DiagnosticsText.Environment environment(Minecraft mc, FabricLoader loader) {
+        return new DiagnosticsText.Environment(
                 version(loader, "aurora"),
                 SharedConstants.getCurrentVersion().name(),
                 version(loader, "fabricloader"),
-                com.aurora.client.adapter.NativeUi.gpuBackend(),
+                NativeUi.gpuBackend(),
                 gpu(),
                 mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + ", GUI scale " + mc.getWindow().getGuiScale(),
                 measuredOn(mc),
-                mc.level != null && com.aurora.client.adapter.NativeUi.screen(mc) == null,
+                mc.level != null && NativeUi.screen(mc) == null,
                 settings(mc),
                 com.aurora.client.compat.EphemeraBridge.diagnosticsLine());
-        return DiagnosticsText.format(env, mods(loader), stats, RecentErrors.lines());
     }
 
     private static String version(FabricLoader loader, String id) {

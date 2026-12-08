@@ -138,13 +138,13 @@ public final class ScreenshotIndex {
         return new CropRect(x, y, x2 - x, y2 - y);
     }
 
-    /** Writer callback used by {@link #writeCroppedAtomically(Path, PathWriter)}. */
+    /** Encodes an edited image into a staging file. */
     @FunctionalInterface
     public interface PathWriter {
         void write(Path target) throws IOException;
     }
 
-    private static final Object CROP_PUBLISH_LOCK = new Object();
+    private static final Object COPY_PUBLISH_LOCK = new Object();
 
     /**
      * Writes a cropped screenshot into a unique sibling temporary file first,
@@ -154,6 +154,15 @@ public final class ScreenshotIndex {
      * a final screenshot filename.
      */
     public static Path writeCroppedAtomically(Path source, PathWriter writer) throws IOException {
+        return writeEditedCopy(source, "_crop", writer);
+    }
+
+    /** Encodes a redacted sibling PNG and publishes it under the first free filename. */
+    public static Path writeRedactedCopy(Path source, PathWriter writer) throws IOException {
+        return writeEditedCopy(source, "-redacted", writer);
+    }
+
+    private static Path writeEditedCopy(Path source, String suffix, PathWriter writer) throws IOException {
         if (source == null || writer == null) {
             throw new IllegalArgumentException("Source path and writer are required");
         }
@@ -161,40 +170,55 @@ public final class ScreenshotIndex {
         if (dir == null) {
             throw new IOException("Source screenshot has no parent directory");
         }
-        String base = stripPng(source.getFileName().toString());
-        Path temp = Files.createTempFile(dir, "." + base + "_crop_", ".tmp");
-        boolean published = false;
+        String base = stripPng(source.getFileName().toString()) + suffix;
+        Path temp = Files.createTempFile(dir, ".aurora-screenshot-", ".tmp");
         try {
             writer.write(temp);
-            synchronized (CROP_PUBLISH_LOCK) {
+            synchronized (COPY_PUBLISH_LOCK) {
                 for (int i = 1; i < 1000; i++) {
                     Path candidate = i == 1
-                            ? dir.resolve(base + "_crop.png")
-                            : dir.resolve(base + "_crop_" + i + ".png");
+                            ? dir.resolve(base + ".png")
+                            : dir.resolve(base + "_" + i + ".png");
                     try {
-                        Files.move(temp, candidate);
-                        published = true;
+                        publish(temp, candidate);
                         return candidate;
                     } catch (FileAlreadyExistsException ignored) {
                         // Claim the next suffix.
                     }
                 }
                 for (int attempt = 0; attempt < 16; attempt++) {
-                    Path candidate = dir.resolve(base + "_crop_" + System.currentTimeMillis()
+                    Path candidate = dir.resolve(base + "_" + System.currentTimeMillis()
                             + (attempt == 0 ? "" : "_" + attempt) + ".png");
                     try {
-                        Files.move(temp, candidate);
-                        published = true;
+                        publish(temp, candidate);
                         return candidate;
                     } catch (FileAlreadyExistsException ignored) {
                         // Retry with a different suffix.
                     }
                 }
-                throw new IOException("Could not allocate a unique cropped screenshot filename");
+                throw new IOException("Could not allocate a unique screenshot filename");
             }
         } finally {
-            if (!published) {
-                try { Files.deleteIfExists(temp); } catch (IOException ignored) {}
+            try { Files.deleteIfExists(temp); } catch (IOException ignored) {}
+        }
+    }
+
+    private static void publish(Path temp, Path target) throws IOException {
+        try {
+            // Publish the completed PNG in one step, with exclusive creation even across processes.
+            Files.createLink(target, temp);
+        } catch (FileAlreadyExistsException occupied) {
+            throw occupied;
+        } catch (UnsupportedOperationException | IOException linkUnavailable) {
+            // Filesystems without hard links still need an exclusive claim on the output name.
+            // Creating the stream outside the copy's try block keeps existing files safe on collision.
+            var output = Files.newOutputStream(target, java.nio.file.StandardOpenOption.CREATE_NEW,
+                    java.nio.file.StandardOpenOption.WRITE);
+            try (output) {
+                Files.copy(temp, output);
+            } catch (IOException | RuntimeException failure) {
+                try { Files.deleteIfExists(target); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
             }
         }
     }

@@ -75,6 +75,25 @@ public final class UiDensity {
         }
     }
 
+    /** Divides a control row exactly, keeping natural widths plus shared slack when they fit. */
+    public static int[] fitRowWidths(int width, int gap, int... naturalWidths) {
+        int available = Math.max(0, width - gap * (naturalWidths.length - 1));
+        int naturalTotal = 0;
+        for (int natural : naturalWidths) naturalTotal += natural;
+        int[] result = new int[naturalWidths.length];
+        int naturalSoFar = 0;
+        int end = 0;
+        for (int i = 0; i < result.length; i++) {
+            naturalSoFar += naturalWidths[i];
+            int nextEnd = naturalTotal <= available
+                    ? naturalSoFar + (i + 1) * (available - naturalTotal) / result.length
+                    : naturalSoFar * available / naturalTotal;
+            result[i] = nextEnd - end;
+            end = nextEnd;
+        }
+        return result;
+    }
+
     /** The uniform window: {@value #WINDOW_WIDTH}×{@value #WINDOW_HEIGHT}, centered, shrunk to fit. */
     // Window history: 420×272 (4-column grid) → 336×288 (3×3 grid, 2026-10-30) → 336×292 (header inset, 2026-11-18).
     public static Rect window(int width, int height) {

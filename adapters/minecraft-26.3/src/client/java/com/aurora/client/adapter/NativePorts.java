@@ -16,6 +16,8 @@ public final class NativePorts {
         FrameClock.install(() -> SDLTimer.SDL_GetTicksNS() * 1.0e-9);
         AuroraKey.install(new InputPort() {
             public boolean isDown(int scancode) {
+                if (scancode <= org.lwjgl.sdl.SDLScancode.SDL_SCANCODE_UNKNOWN
+                        || scancode >= org.lwjgl.sdl.SDLScancode.SDL_SCANCODE_COUNT) return false;
                 Minecraft mc = Minecraft.getInstance();
                 if (mc == null || mc.getWindow() == null) return false;
                 try { return InputConstants.isKeyDown(scancode); }

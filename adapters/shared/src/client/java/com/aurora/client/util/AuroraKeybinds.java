@@ -35,7 +35,7 @@ import java.util.function.ObjIntConsumer;
  *       Aurora UI — the new value is pushed back into the
  *       {@link KeyMapping}.</li>
  * </ul>
- * The per-entry {@code lastSeen} watermark prevents an oscillation
+ * Separate config and host watermarks prevent an oscillation
  * loop and disambiguates which side initiated the change.
  *
  * <h2>Category translation key</h2>
@@ -67,13 +67,15 @@ public final class AuroraKeybinds {
         final KeyMapping mapping;
         final IntSupplier getter;
         final IntConsumer setter;
-        int lastSeenScancode;
+        int lastConfigBinding;
+        int lastMappingBinding;
 
-        Entry(KeyMapping mapping, IntSupplier getter, IntConsumer setter, int lastSeenScancode) {
+        Entry(KeyMapping mapping, IntSupplier getter, IntConsumer setter, int configBinding) {
             this.mapping = mapping;
             this.getter = getter;
             this.setter = setter;
-            this.lastSeenScancode = lastSeenScancode;
+            this.lastConfigBinding = configBinding;
+            this.lastMappingBinding = currentScancode(mapping);
         }
     }
 
@@ -143,18 +145,21 @@ public final class AuroraKeybinds {
             int mappingScancode = currentScancode(e.mapping);
             int cfgScancode = e.getter.getAsInt();
 
-            if (mappingScancode != e.lastSeenScancode) {
+            if (mappingScancode != e.lastMappingBinding) {
                 // Vanilla controls screen edited the binding → push it
                 // into Aurora config. Note this also brings cfgScancode
                 // back in line on the next read.
                 e.setter.accept(mappingScancode);
-                e.lastSeenScancode = mappingScancode;
-            } else if (cfgScancode != e.lastSeenScancode) {
+                e.lastConfigBinding = mappingScancode;
+                e.lastMappingBinding = mappingScancode;
+            } else if (cfgScancode != e.lastConfigBinding) {
                 // KeybindSetting (Aurora UI) edited the config → push
                 // back into the KeyMapping so the vanilla UI shows the
                 // same value.
                 applyToMapping(e.mapping, cfgScancode);
-                e.lastSeenScancode = cfgScancode;
+                e.lastConfigBinding = cfgScancode;
+                // The host may represent a valid saved key as unbound. Keep the saved value.
+                e.lastMappingBinding = currentScancode(e.mapping);
                 anyMappingChange = true;
                 pushedFromConfig = true;
             }
