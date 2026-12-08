@@ -100,3 +100,14 @@ The full conventions and their history are §6 of the old guide; violating them 
 - Work on a branch and open a PR. The owner handles merges unless explicitly delegated; keep release verification and immutable-release safeguards. Stack dependent branches and say so in the PR.
 - When a change alters how something works, update the doc that describes it in the same change: the ADR, `docs/ROADMAP.md`, `docs/STATUS.md`, or the relevant reference in `docs/`.
 - Reference documents: [ARCHITECTURE](docs/ARCHITECTURE.md), [DESIGN_LANGUAGE](docs/DESIGN_LANGUAGE.md), [RELEASE_PROCESS](docs/RELEASE_PROCESS.md), [FAIR_PLAY](docs/FAIR_PLAY.md), [OVERHEAD_BUDGET](docs/OVERHEAD_BUDGET.md), [MOD_MATRIX](docs/MOD_MATRIX.md), [LAUNCHER_ACTIVITY_PROTOCOL](docs/LAUNCHER_ACTIVITY_PROTOCOL.md), [HITREG_INTEGRATION_CATALOG](docs/HITREG_INTEGRATION_CATALOG.md).
+
+## Describing changes for users
+
+Every pull request description and every set of release notes (including `docs/releases/RELEASE_NOTES_<version>.md`, which becomes the GitHub release) opens with a `## What's new` section. The Discord update feed (`.github/workflows/discord-release.yml`) posts it word for word, so write it for Aurora Client players, most of whom are not programmers:
+
+- 1-5 short bullets in plain English: what changed for them and why it matters, e.g. "Resource packs can now be reordered by dragging."
+- Name features as they appear to users. No file, class or function names, commit hashes, PR numbers, checksums, CI or build details.
+- Fold internal work into one bullet ("Behind-the-scenes fixes and cleanup."). If nothing changes for users, write only `No user-facing changes.` and the PR is not announced.
+- Technical detail, verification and rationale go in the sections after it.
+
+A change pushed without a PR carries the same bullets in its commit message, under a plain `What's new:` line (Git drops lines that start with `#`). Releases without their own section are announced from the PR and commit sections since the previous release.

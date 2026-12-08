@@ -1,3 +1,9 @@
+## What's new
+
+<!-- Posted to Discord as written. 1-5 plain-English bullets for players: what changed for
+them and why it matters. No code names, hashes or PR numbers. Write "No user-facing changes."
+if nothing changes for players. -->
+
 ## Problem and resulting behavior
 
 Describe the concrete trigger and what changes for the player or contributor.
