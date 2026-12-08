@@ -31,34 +31,22 @@ import java.util.Set;
  *       installs because there is no prior behavior to preserve.</li>
  * </ul>
  *
- * <p>Same shape as {@code HitregMigrator}/ThemeMigrator: never throws,
- * logs what it did, armed even on fresh installs, guarded by
- * {@link AuroraConfig#migratedEffectExpiryExclusions} (profile-excluded)
- * so it fires exactly once. Call after the active profile has been applied
- * (see the call site in {@code AuroraClient}) — applyProfile resets
- * profile-scoped fields to defaults before overlaying, so a migration run
- * any earlier would be wiped; the legacy exclusion value itself survives
- * applyProfile either from the profile (if it was captured) or from
- * aurora.json (if not), so reading the live config here sees it either
- * way. The result is saved to both aurora.json and the active profile so
- * a later profile apply cannot undo it.
+ * <p>Run before loading profiles, so a default profile created from an
+ * existing config captures the migrated list. Profiles with legacy data are
+ * migrated independently when applied, using the effect IDs supplied here.
  */
 public final class EffectExpiryMigrator {
     private EffectExpiryMigrator() {}
 
     public static void runOnce() {
+        ProfileManager.getInstance().setRegisteredEffectIds(EffectExpiryMigrator::registeredEffectIds);
         AuroraConfig cfg = AuroraConfig.get();
         if (cfg.migratedEffectExpiryExclusions) return;
         Logger log = AuroraClient.LOGGER;
         try {
             if (AuroraConfig.loadedFromDisk()) {
                 Set<String> legacy = cfg.effectExpiryExcludedEffects;
-                List<String> inclusion = new ArrayList<>();
-                for (MobEffect eff : BuiltInRegistries.MOB_EFFECT) {
-                    Identifier key = BuiltInRegistries.MOB_EFFECT.getKey(eff);
-                    if (key == null || legacy.contains(key.toString())) continue;
-                    inclusion.add(key.toString());
-                }
+                List<String> inclusion = registeredEffectIds().stream().filter(id -> !legacy.contains(id)).toList();
                 int before = cfg.effectExpiryIncludedEffects.size();
                 for (String id : inclusion) {
                     if (!cfg.effectExpiryIncludedEffects.contains(id)) {
@@ -80,10 +68,14 @@ public final class EffectExpiryMigrator {
         } catch (Throwable t) {
             log.warn("[Aurora] failed to save config after effect-expiry migration", t);
         }
-        try {
-            ProfileManager.getInstance().saveCurrent();
-        } catch (Throwable t) {
-            log.warn("[Aurora] failed to sync active profile after effect-expiry migration", t);
+    }
+
+    private static List<String> registeredEffectIds() {
+        List<String> ids = new ArrayList<>();
+        for (MobEffect effect : BuiltInRegistries.MOB_EFFECT) {
+            Identifier key = BuiltInRegistries.MOB_EFFECT.getKey(effect);
+            if (key != null) ids.add(key.toString());
         }
+        return ids;
     }
 }

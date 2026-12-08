@@ -35,15 +35,7 @@ import java.util.Map;
  */
 public final class PackIconCache {
 
-    private static final class Entry {
-        final Identifier textureId;
-        final DynamicTexture texture;
-        final int srcW;
-        final int srcH;
-        Entry(Identifier id, DynamicTexture tex, int w, int h) {
-            this.textureId = id; this.texture = tex; this.srcW = w; this.srcH = h;
-        }
-    }
+    public record Entry(Identifier textureId, DynamicTexture texture, int srcW, int srcH) {}
 
     /**
      * Session-wide LRU cache bounded by {@link #MAX_ICONS} entries.
@@ -93,14 +85,10 @@ public final class PackIconCache {
     private PackIconCache() {}
 
     /**
-     * @return the texture id for {@code url}, or {@code null} if it isn't
-     *         loaded yet (or failed to load). Call every frame; once loaded
-     *         the id is stable.
+     * @return the cached icon for {@code url}, or {@code null} if it isn't loaded.
      */
-    public static Identifier getIfLoaded(String url) {
-        if (url == null) return null;
-        Entry e = LOADED.get(url);
-        return e == null ? null : e.textureId;
+    public static Entry getIfLoaded(String url) {
+        return url == null ? null : LOADED.get(url);
     }
 
     /** Fetch the actual CDN image and normalize it off-thread; never guess a PNG filename. */
@@ -184,14 +172,12 @@ public final class PackIconCache {
         REQUESTED.clear();
     }
 
-    /** Pipeline id for blitting cached icons via {@link RenderPipelines#GUI_TEXTURED}. */
-    public static void blitIcon(net.minecraft.client.gui.GuiGraphicsExtractor g, Identifier id,
+    /** Blits an icon at its original aspect ratio. */
+    public static void blitIcon(net.minecraft.client.gui.GuiGraphicsExtractor g, Entry entry,
                                  int x, int y, int size) {
-        Entry entry = LOADED.values().stream().filter(e -> e.textureId.equals(id)).findFirst().orElse(null);
-        if (entry == null) return;
         float fit = Math.min(size / (float) entry.srcW, size / (float) entry.srcH);
         int w = Math.max(1, Math.round(entry.srcW * fit)), h = Math.max(1, Math.round(entry.srcH * fit));
-        g.blit(RenderPipelines.GUI_TEXTURED, id, x + (size - w) / 2, y + (size - h) / 2,
+        g.blit(RenderPipelines.GUI_TEXTURED, entry.textureId, x + (size - w) / 2, y + (size - h) / 2,
                 0f, 0f, w, h, entry.srcW, entry.srcH, entry.srcW, entry.srcH, 0xFFFFFFFF);
     }
 }

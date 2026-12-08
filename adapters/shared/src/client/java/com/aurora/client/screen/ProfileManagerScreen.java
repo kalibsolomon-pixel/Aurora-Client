@@ -1021,13 +1021,15 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     protected void applyRename(String oldName, String newValue) {
         // Renaming to the same name is a no-op (no manager call, no toast).
         if (newValue.equals(oldName)) return;
-        if (ProfileManager.getInstance().rename(oldName, newValue)) {
-            flash("Renamed → " + newValue);
-        } else {
-            // Unreachable through the field's own validation (renameProblem);
-            // kept for an I/O refusal, which the field could not predict.
-            flash("Could not rename to " + newValue);
-        }
+        ProfileManager.getInstance().renameAsync(oldName, newValue).thenAccept(ok -> {
+            if (Boolean.TRUE.equals(ok)) {
+                flash("Renamed → " + newValue);
+            } else {
+                // Unreachable through the field's own validation (renameProblem);
+                // kept for an I/O refusal, which the field could not predict.
+                flash("Could not rename to " + newValue);
+            }
+        });
     }
 
     @Override

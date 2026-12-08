@@ -34,7 +34,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1288,7 +1287,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // neither is template-identical across cards).
         int tx = x + THUMB_PAD;
         int ty = y + (CARD_H - THUMB_SIZE) / 2;
-        Identifier icon = PackIconCache.getIfLoaded(p.iconUrl);
+        PackIconCache.Entry icon = PackIconCache.getIfLoaded(p.iconUrl);
         if (icon != null) {
             PackIconCache.blitIcon(g, icon, tx, ty, THUMB_SIZE);
         } else {
@@ -1543,7 +1542,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // static was never theme-projected).
         RenderUtil.drawRoundedRectAA(g, mx + pad, my + pad, thumbSize, thumbSize, AuroraTheme.RADIUS_SMALL,
                 ThemeManager.color(ThemeToken.SURFACE_INSET));
-        Identifier icon = PackIconCache.getIfLoaded(p.iconUrl);
+        PackIconCache.Entry icon = PackIconCache.getIfLoaded(p.iconUrl);
         if (icon != null) {
             PackIconCache.blitIcon(g, icon, mx + pad, my + pad, thumbSize);
         } else {

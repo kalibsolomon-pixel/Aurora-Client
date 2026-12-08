@@ -1556,19 +1556,30 @@ public class AuroraConfig {
             LOGGER.warn("Invalid Pulsar settings; using Pulsar defaults", invalidPulsar);
             loaded.pulsarSettings = new dev.phenomena.config.Config();
         }
-        if (loaded.moduleLayouts == null) loaded.moduleLayouts = new HashMap<>();
-        if (loaded.particleVisibility == null) loaded.particleVisibility = new HashMap<>();
-        if (loaded.particleScale == null) loaded.particleScale = new HashMap<>();
-        if (loaded.particleColor == null) loaded.particleColor = new HashMap<>();
-        if (loaded.itemScales == null) loaded.itemScales = new HashMap<>();
-        if (loaded.keystrokesExtraKeys == null) loaded.keystrokesExtraKeys = new java.util.ArrayList<>();
-        if (loaded.effectExpiryIncludedEffects == null) loaded.effectExpiryIncludedEffects = new ArrayList<>();
-        if (loaded.effectExpiryExcludedEffects == null) loaded.effectExpiryExcludedEffects = new HashSet<>();
+        loaded.normalizeCollections();
         if (loaded.theme == null) loaded.theme = ThemeDefinition.defaults();
         // VANILLA backgrounds are offered only where a vanilla
         // texture backs the module; fold everything else to SOLID.
         HudBackgroundPolicy.normalize(loaded);
         return loaded;
+    }
+
+    /** Restores mutable empty collections where persisted data explicitly supplied null. */
+    public void normalizeCollections() {
+        if (moduleLayouts == null) moduleLayouts = new HashMap<>();
+        if (particleVisibility == null) particleVisibility = new HashMap<>();
+        if (particleScale == null) particleScale = new HashMap<>();
+        if (particleColor == null) particleColor = new HashMap<>();
+        if (itemScales == null) itemScales = new HashMap<>();
+        if (keystrokesExtraKeys == null) keystrokesExtraKeys = new ArrayList<>();
+        if (effectExpiryIncludedEffects == null) effectExpiryIncludedEffects = new ArrayList<>();
+        if (effectExpiryExcludedEffects == null) effectExpiryExcludedEffects = new HashSet<>();
+        if (waypointHiddenGroups == null) waypointHiddenGroups = new HashSet<>();
+        if (waypointNavigationByWorld == null) waypointNavigationByWorld = new HashMap<>();
+        if (waypointsByWorld == null) waypointsByWorld = new HashMap<>();
+        if (soundVolumes == null) soundVolumes = new java.util.LinkedHashMap<>();
+        if (playtimePerWorld == null) playtimePerWorld = new HashMap<>();
+        if (vanillaKeyModifiers == null) vanillaKeyModifiers = new HashMap<>();
     }
 
     private static void snapshotLastGood(Path lastGood, AuroraConfig loaded) {

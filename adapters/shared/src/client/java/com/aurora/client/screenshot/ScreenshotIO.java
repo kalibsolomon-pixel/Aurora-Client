@@ -11,6 +11,8 @@ import org.slf4j.LoggerFactory;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -18,7 +20,6 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -50,9 +51,11 @@ public final class ScreenshotIO {
     private record DecodedResult(String key, NativeImage image, int sourceW, int sourceH) {}
 
     private static final Queue<Identifier> RETIRED_IDS = new ConcurrentLinkedQueue<>();
-    private static final Queue<DecodedResult> READY_UPLOADS = new ConcurrentLinkedQueue<>();
-    private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
-    private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
+    private static final Object DECODE_LOCK = new Object();
+    private static long generation;
+    private static final Queue<DecodedResult> READY_UPLOADS = new ArrayDeque<>();
+    private static final Set<String> IN_FLIGHT = new HashSet<>();
+    private static final Set<String> FAILED = new HashSet<>();
 
     // Render-thread-only bounded LRU cache (access-ordered)
     private static final LinkedHashMap<String, LoadedTexture> CACHE = new LinkedHashMap<>(32, 0.75f, true);
@@ -79,10 +82,14 @@ public final class ScreenshotIO {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return;
         int budget = 3; // cap per-frame uploads so scrolling stays smooth
-        DecodedResult ready;
-        while (budget-- > 0 && (ready = READY_UPLOADS.poll()) != null) {
+        while (budget-- > 0) {
+            DecodedResult ready;
+            synchronized (DECODE_LOCK) {
+                ready = READY_UPLOADS.poll();
+                if (ready == null) break;
+                IN_FLIGHT.remove(ready.key());
+            }
             NativeImage img = ready.image();
-            if (img == null) continue;
             long seq = SEQ.incrementAndGet();
             Identifier texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "screenshots/" + seq);
             DynamicTexture tex = new DynamicTexture(() -> "aurora_screenshot_" + seq, img);
@@ -104,28 +111,57 @@ public final class ScreenshotIO {
         return request(entry, true);
     }
 
+    public static boolean previewFailed(ScreenshotIndex.Entry entry) {
+        synchronized (DECODE_LOCK) {
+            return FAILED.contains(textureKey(entry, true));
+        }
+    }
+
+    private static String textureKey(ScreenshotIndex.Entry entry, boolean large) {
+        return (large ? "L:" : "T:") + entry.path() + ":" + entry.modifiedMs();
+    }
+
     private static LoadedTexture request(ScreenshotIndex.Entry entry, boolean large) {
         if (entry == null) return null;
-        String key = (large ? "L:" : "T:") + entry.path() + ":" + entry.modifiedMs();
+        String key = textureKey(entry, large);
         LoadedTexture cached = CACHE.get(key);
         if (cached != null) return cached;
-        if (FAILED.contains(key) || !IN_FLIGHT.add(key)) return null;
+        long requestGeneration;
+        synchronized (DECODE_LOCK) {
+            if (FAILED.contains(key) || !IN_FLIGHT.add(key)) return null;
+            requestGeneration = generation;
+        }
 
         int maxW = large ? PREVIEW_MAX_W : THUMB_MAX_W;
         int maxH = large ? PREVIEW_MAX_H : THUMB_MAX_H;
         Path path = entry.path();
         IO_POOL.execute(() -> {
-            try (InputStream in = Files.newInputStream(path);
-                 NativeImage raw = NativeImage.read(in)) {
-                int srcW = raw.getWidth();
-                int srcH = raw.getHeight();
-                NativeImage scaled = downscale(raw, maxW, maxH);
-                READY_UPLOADS.add(new DecodedResult(key, scaled, srcW, srcH));
+            synchronized (DECODE_LOCK) {
+                if (requestGeneration != generation) return;
+            }
+            NativeImage scaled = null;
+            try {
+                int srcW, srcH;
+                try (InputStream in = Files.newInputStream(path);
+                     NativeImage raw = NativeImage.read(in)) {
+                    srcW = raw.getWidth();
+                    srcH = raw.getHeight();
+                    scaled = downscale(raw, maxW, maxH);
+                }
+                synchronized (DECODE_LOCK) {
+                    if (requestGeneration != generation) return;
+                    READY_UPLOADS.add(new DecodedResult(key, scaled, srcW, srcH));
+                    scaled = null; // ownership transferred to the upload queue
+                }
             } catch (Throwable t) {
-                FAILED.add(key);
+                synchronized (DECODE_LOCK) {
+                    if (requestGeneration != generation) return;
+                    IN_FLIGHT.remove(key);
+                    FAILED.add(key);
+                }
                 LOGGER.warn("[Screenshots] failed to decode {}: {}", path.getFileName(), t.getMessage());
             } finally {
-                IN_FLIGHT.remove(key);
+                if (scaled != null) scaled.close();
             }
         });
         return null;
@@ -137,10 +173,14 @@ public final class ScreenshotIO {
             RETIRED_IDS.add(lt.id());
         }
         CACHE.clear();
-        FAILED.clear();
-        DecodedResult pending;
-        while ((pending = READY_UPLOADS.poll()) != null) {
-            if (pending.image() != null) pending.image().close();
+        synchronized (DECODE_LOCK) {
+            generation++;
+            IN_FLIGHT.clear();
+            FAILED.clear();
+            DecodedResult pending;
+            while ((pending = READY_UPLOADS.poll()) != null) {
+                pending.image().close();
+            }
         }
     }
 
@@ -161,14 +201,19 @@ public final class ScreenshotIO {
         int dw = Math.max(1, (int) Math.round(sw * scale));
         int dh = Math.max(1, (int) Math.round(sh * scale));
         NativeImage dst = new NativeImage(NativeImage.Format.RGBA, dw, dh, false);
-        for (int y = 0; y < dh; y++) {
-            int sy = Math.min(sh - 1, (int) ((y + 0.5) * sh / dh));
-            for (int x = 0; x < dw; x++) {
-                int sx = Math.min(sw - 1, (int) ((x + 0.5) * sw / dw));
-                dst.setPixel(x, y, src.getPixel(sx, sy));
+        try {
+            for (int y = 0; y < dh; y++) {
+                int sy = Math.min(sh - 1, (int) ((y + 0.5) * sh / dh));
+                for (int x = 0; x < dw; x++) {
+                    int sx = Math.min(sw - 1, (int) ((x + 0.5) * sw / dw));
+                    dst.setPixel(x, y, src.getPixel(sx, sy));
+                }
             }
+            return dst;
+        } catch (Throwable t) {
+            dst.close();
+            throw t;
         }
-        return dst;
     }
 
     /** Crops {@code source} off-thread into a new sibling PNG and returns the output path. */

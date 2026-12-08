@@ -58,6 +58,11 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private List<ScreenshotIndex.Entry> allEntries = List.of();
     private List<ScreenshotIndex.Entry> filteredEntries = List.of();
     private String lastFilterQuery = null;
+    private boolean needsScan = true;
+    private long scanSequence;
+    private long detailSession;
+    private ScanSelection scanSelection;
+    private record ScanSelection(Path path, long detailSession) {}
     /** Keyboard-focused grid card index (-1 = none). */
     private int focusedGridIndex = -1;
 
@@ -107,7 +112,8 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         bodyX = panelX + pad;
         bodyW = panelW - pad * 2;
 
-        if (allEntries.isEmpty() && lastFilterQuery == null) {
+        if (needsScan) {
+            needsScan = false;
             rescanAsync(null);
         }
 
@@ -257,17 +263,21 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
     private void rescanAsync(Path selectAfter) {
         Path folder = dir();
+        long sequence = ++scanSequence;
+        if (selectAfter != null) scanSelection = new ScanSelection(selectAfter, detailSession);
         CompletableFuture.supplyAsync(() -> ScreenshotIndex.scan(folder)).thenAccept(list -> {
             if (this.minecraft == null) return;
             this.minecraft.execute(() -> {
+                if (sequence != scanSequence) return;
                 allEntries = list;
                 lastFilterQuery = null;
                 refreshFiltered();
-                if (selectAfter != null) {
+                ScanSelection selection = scanSelection;
+                scanSelection = null;
+                if (selection != null && selection.detailSession() == detailSession) {
                     for (ScreenshotIndex.Entry e : allEntries) {
-                        if (e.path().equals(selectAfter)) {
-                            selected = e;
-                            rebuildWidgets();
+                        if (e.path().equals(selection.path())) {
+                            openDetail(e);
                             return;
                         }
                     }
@@ -287,6 +297,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void openDetail(ScreenshotIndex.Entry entry) {
+        detailSession++;
         selected = entry;
         cropMode = false;
         draggingCrop = false;
@@ -297,13 +308,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void leaveDetail() {
-        selected = null;
-        cropMode = false;
-        draggingCrop = false;
-        savingCrop = false;
-        renameError = null;
-        deleteConfirm.disarm();
-        rebuildWidgets();
+        openDetail(null);
     }
 
     private void openScreenshotsFolder() {
@@ -323,9 +328,11 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         }
         try {
             Path renamed = ScreenshotIndex.rename(selected.path(), raw);
-            renameError = null;
+            String fileName = renamed.getFileName().toString();
+            openDetail(new ScreenshotIndex.Entry(renamed, fileName, ScreenshotIndex.stripPng(fileName),
+                    selected.modifiedMs(), selected.sizeBytes()));
             toast.flash("Renamed → " + renamed.getFileName(), 1800L);
-            rescanAsync(renamed);
+            rescanAsync(null);
         } catch (Exception e) {
             renameError = e.getMessage() != null ? e.getMessage() : "Could not rename";
         }
@@ -350,7 +357,8 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void saveCrop() {
-        if (selected == null || !cropMode || savingCrop) return;
+        if (selected == null || !cropMode || savingCrop || previewW <= 0 || previewH <= 0) return;
+        long session = detailSession;
         Path src = selected.path();
         float x0 = cropX0, y0 = cropY0, x1 = cropX1, y1 = cropY1;
         savingCrop = true;
@@ -361,6 +369,10 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         ScreenshotIO.cropAsync(src, x0, y0, x1, y1).whenComplete((out, err) -> {
             if (this.minecraft == null) return;
             this.minecraft.execute(() -> {
+                if (session != detailSession) {
+                    if (err == null && !needsScan) rescanAsync(null);
+                    return;
+                }
                 savingCrop = false;
                 if (err != null) {
                     Throwable cause = err instanceof java.util.concurrent.CompletionException ce && ce.getCause() != null
@@ -373,6 +385,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
                 } else {
                     cropMode = false;
                     draggingCrop = false;
+                    rebuildWidgets();
                     toast.flash("Saved " + out.getFileName(), 2000L);
                     rescanAsync(out);
                 }
@@ -433,6 +446,11 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     @Override
     public void removed() {
         super.removed();
+        ++scanSequence;
+        ++detailSession;
+        scanSelection = null;
+        savingCrop = false;
+        needsScan = true;
         ScreenshotIO.retireAll();
     }
 
@@ -493,7 +511,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
                     return true;
                 }
             }
-            if (focusedGridIndex >= 0 && focusedGridIndex < filteredEntries.size() && !searchFocused
+            if (focusedGridIndex >= 0 && focusedGridIndex < filteredEntries.size() && this.getFocused() == null
                     && (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
                     || key == InputConstants.KEY_SPACE)) {
                 openDetail(filteredEntries.get(focusedGridIndex));
@@ -641,19 +659,23 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
         int cols = columns();
         int cw = cardWidth();
+        int rowStride = CARD_H + CARD_GAP;
+        int firstRow = Math.max(0, Math.ceilDiv(scrollOff - CARD_H, rowStride));
+        int lastRow = (scrollOff + bodyH) / rowStride;
+        int end = Math.min(filteredEntries.size(), (lastRow + 1) * cols);
+        boolean gridFocused = this.getFocused() == null;
         float small = AuroraTheme.RADIUS_SMALL;
         ctx.enableScissor(bodyX, bodyY, bodyX + bodyW, bodyY + bodyH);
-        for (int i = 0; i < filteredEntries.size(); i++) {
+        for (int i = firstRow * cols; i < end; i++) {
             int r = i / cols, c = i % cols;
             int cx = bodyX + c * (cw + CARD_GAP);
-            int cy = bodyY + r * (CARD_H + CARD_GAP) - scrollOff;
-            if (cy + CARD_H < bodyY || cy > bodyY + bodyH) continue;
+            int cy = bodyY + r * rowStride - scrollOff;
 
             ScreenshotIndex.Entry entry = filteredEntries.get(i);
             boolean hot = mouseX >= cx && mouseX < cx + cw && mouseY >= cy && mouseY < cy + CARD_H
                     && mouseY >= bodyY && mouseY < bodyY + bodyH;
             MaterialSurface.selection(ctx, cx, cy, cw, CARD_H, small, false, hot ? 1f : 0f);
-            if (i == focusedGridIndex) {
+            if (gridFocused && i == focusedGridIndex) {
                 RenderUtil.drawRoundedOutlineAA(ctx, cx, cy, cw, CARD_H, small, 1f,
                         ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
             }
@@ -689,10 +711,14 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         RenderUtil.drawRoundedRectAA(ctx, bodyX, bodyY, bodyW, bodyH, small, ThemeManager.color(ThemeToken.SURFACE_INSET));
 
         ScreenshotIO.LoadedTexture tex = ScreenshotIO.preview(selected);
+        boolean failed = tex == null && ScreenshotIO.previewFailed(selected);
+        if (cropBtn != null) cropBtn.active = !savingCrop && (cropMode || tex != null);
+        if (saveCropBtn != null) saveCropBtn.active = !savingCrop && tex != null;
         if (tex == null) {
             previewW = 0; previewH = 0;
             com.aurora.client.ui.component.ListStateView.render(ctx, this.font, bodyX, bodyY, bodyW, bodyH,
-                    com.aurora.client.ui.component.ListStateView.loading("preview"));
+                    failed ? com.aurora.client.ui.component.ListStateView.error("Preview unavailable", null)
+                            : com.aurora.client.ui.component.ListStateView.loading("preview"));
             return;
         }
 

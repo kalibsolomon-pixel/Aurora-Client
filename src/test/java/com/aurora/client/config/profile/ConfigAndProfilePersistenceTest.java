@@ -37,6 +37,85 @@ class ConfigAndProfilePersistenceTest {
         assertEquals(6.0, AuroraConfig.get().zoomLevel, 1e-6);
     }
 
+    @Test void profileApplyNormalizesNullCollections() {
+        var manager = ProfileManager.getInstance();
+        var before = manager.captureCurrent();
+        try {
+            manager.applyProfile(GSON.fromJson("""
+                    {"name":"nulls","fields":{
+                        "effectExpiryIncludedEffects":null,
+                        "effectExpiryExcludedEffects":null,
+                        "moduleLayouts":null,
+                        "waypointsByWorld":null,
+                        "soundVolumes":null,
+                        "keystrokesExtraKeys":null
+                    }}
+                    """, Profile.class));
+            var live = AuroraConfig.get();
+            assertTrue(live.effectExpiryIncludedEffects.isEmpty());
+            assertTrue(live.effectExpiryExcludedEffects.isEmpty());
+            assertTrue(live.moduleLayouts.isEmpty());
+            assertTrue(live.waypointsByWorld.isEmpty());
+            assertTrue(live.soundVolumes.isEmpty());
+            assertTrue(live.keystrokesExtraKeys.isEmpty());
+        } finally {
+            manager.applyProfile(before);
+        }
+    }
+
+    @Test void legacyProfileMigratesEffectExpiryExclusionsAndPreservesExplicitEmptyList() {
+        var manager = ProfileManager.getInstance();
+        var before = manager.captureCurrent();
+        try {
+            manager.setRegisteredEffectIds(() -> java.util.List.of("minecraft:speed", "minecraft:strength", "minecraft:regeneration"));
+            manager.applyProfile(GSON.fromJson("""
+                    {"name":"legacy","fields":{
+                        "effectExpiryExcludedEffects":["minecraft:speed"]
+                    }}
+                    """, Profile.class));
+            assertEquals(java.util.List.of("minecraft:strength", "minecraft:regeneration"),
+                    AuroraConfig.get().effectExpiryIncludedEffects);
+
+            manager.applyProfile(GSON.fromJson("""
+                    {"name":"explicit-empty","fields":{
+                        "effectExpiryExcludedEffects":["minecraft:speed"],
+                        "effectExpiryIncludedEffects":[]
+                    }}
+                    """, Profile.class));
+            assertTrue(AuroraConfig.get().effectExpiryIncludedEffects.isEmpty(),
+                    "explicitly empty inclusion list must be preserved");
+        } finally {
+            manager.setRegisteredEffectIds(java.util.List::of);
+            manager.applyProfile(before);
+        }
+    }
+
+    @Test void renameAsyncDispatchesCompletionAndUpdatesCachedIconMetadata() throws Exception {
+        var manager = ProfileManager.getInstance();
+        String oldName = "icon-old-" + System.nanoTime();
+        String newName = "icon-new-" + System.nanoTime();
+        var dispatched = new java.util.concurrent.atomic.AtomicBoolean(false);
+        try {
+            manager.setRenameCompletionExecutor(r -> {
+                dispatched.set(true);
+                r.run();
+            });
+            assertTrue(manager.create(oldName));
+            manager.setIcon(oldName, "swords");
+            assertEquals("swords", manager.icon(oldName));
+
+            assertTrue(manager.renameAsync(oldName, newName).get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(dispatched.get(), "renameAsync must dispatch completion through configured executor");
+            assertEquals("swords", manager.icon(newName));
+            assertEquals("", manager.icon(oldName));
+        } finally {
+            manager.setRenameCompletionExecutor(Runnable::run);
+            manager.delete(oldName);
+            manager.delete(newName);
+            manager.flushPending(5000);
+        }
+    }
+
     @Test void createThenImmediateSwitchSeesTheQueuedProfileAndDeleteIsNotUndone() throws Exception {
         // Regression (2026-10-19 relaunch acceptance): create() queues the
         // file asynchronously; switchTo() used to scan the directory before

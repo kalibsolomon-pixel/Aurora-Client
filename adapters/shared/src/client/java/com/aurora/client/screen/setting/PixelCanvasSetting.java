@@ -161,8 +161,10 @@ public class PixelCanvasSetting extends FeatureSetting {
     // ---- Measured-cost warning state ----
     /** Resolution pending benchmark, or null. */
     private int[] benchPending = null;
-    /** Benchmark result (consumed on the render thread), or null. */
-    private volatile double[] benchResult = null;
+    private long benchmarkRequest;
+    private BenchmarkResult benchResult;
+    private BenchmarkResult pendingDecision;
+    private record BenchmarkResult(long request, int width, int height, double regenMs, double scanMs, double runs) {}
     /** Measured resolution awaiting the user's Apply-anyway/Cancel call. */
     private int[] warnPending = null;
     private double warnMeasuredMs = 0.0;
@@ -552,6 +554,10 @@ public class PixelCanvasSetting extends FeatureSetting {
         int cellPx = CanvasTexture.cellPxFor(w, h);
         benchPending = new int[]{w, h};
         status = null;
+        long request;
+        synchronized (this) {
+            request = ++benchmarkRequest;
+        }
         Thread t = new Thread(() -> {
             // Measured-on-this-machine components at the requested size:
             // (a) the editor's per-edit raster regen, (b) the in-game
@@ -559,39 +565,23 @@ public class PixelCanvasSetting extends FeatureSetting {
             // in decideBenchmark with the locally measured per-fill cost.
             double regenMs = CanvasTexture.measureRasterMs(w, h, cellPx, BENCH_ITERATIONS);
             double[] scan = CanvasTexture.measureHudScan(w, h, BENCH_ITERATIONS);
-            // Lifecycle guard: a benchmark that outlives its screen (closed
-            // mid-run, or finishing after a reopen) must not publish into a
-            // session that never asked for it — onDetailScreenClose clears
-            // the state under the same lock, making check+write atomic
-            // against the close.
             synchronized (this) {
-                if (!detailScreenLive) return;
-                benchResult = new double[]{w, h, regenMs, scan[0], scan[1]};
+                if (request != benchmarkRequest) return;
+                benchResult = new BenchmarkResult(request, w, h, regenMs, scan[0], scan[1]);
             }
         }, "Aurora-CanvasCostProbe");
         t.setDaemon(true);
         t.start();
     }
 
-    /** Off-thread benchmark results awaiting a decision, or null. */
-    private double[] pendingDecision = null;
-
-    /**
-     * True between {@link #onDetailScreenOpen} and {@link #onDetailScreenClose}.
-     * The benchmark thread checks it (under this instance's monitor, paired
-     * with the close-side clear) before publishing, so a run that outlives
-     * its screen — closed mid-run, or finishing after a reopen — is
-     * discarded instead of being attributed to a session that never
-     * started it.
-     */
-    private volatile boolean detailScreenLive = false;
-
     /** Render-thread handoff of the off-thread benchmark result. */
     private void consumeBenchmarkResult() {
-        double[] res = benchResult;
-        if (res == null) return;
-        benchResult = null;
-        pendingDecision = res;
+        synchronized (this) {
+            BenchmarkResult result = benchResult;
+            benchResult = null;
+            if (result == null || result.request() != benchmarkRequest) return;
+            pendingDecision = result;
+        }
         decideBenchmark();
     }
 
@@ -599,14 +589,14 @@ public class PixelCanvasSetting extends FeatureSetting {
      *  frame until the per-fill probe has finished, so the composite
      *  always prices the fill submissions with a real measurement. */
     private void decideBenchmark() {
-        double[] res = pendingDecision;
-        if (res == null) return;
+        BenchmarkResult res = pendingDecision;
+        if (res == null || res.request() != benchmarkRequest) return;
         if (measuredPerFillMs <= 0) return; // probe still pending (it runs while benchPending != null)
 
         pendingDecision = null;
-        int w = (int) res[0], h = (int) res[1];
-        double regenMs = res[2], scanMs = res[3];
-        double runs = res[4];
+        int w = res.width(), h = res.height();
+        double regenMs = res.regenMs(), scanMs = res.scanMs();
+        double runs = res.runs();
         double fillMs = runs * measuredPerFillMs;
         double totalMs = regenMs + scanMs + fillMs;
 
@@ -654,9 +644,7 @@ public class PixelCanvasSetting extends FeatureSetting {
      *  fixed, curated pattern — skips the measured-cost flow, and cancels
      *  any in-flight benchmark/warning for a manual entry. */
     private void applyVanillaDefault() {
-        benchPending = null;
-        pendingDecision = null;
-        benchResult = null;
+        invalidateBenchmark();
         setter.accept(vanillaPattern());
         widthSetter.accept(VANILLA_SIZE);
         heightSetter.accept(VANILLA_SIZE);
@@ -895,7 +883,6 @@ public class PixelCanvasSetting extends FeatureSetting {
 
     @Override
     public void onDetailScreenOpen() {
-        detailScreenLive = true;
         // Normalize legacy configs: if the dim fields don't describe the
         // pixel array (old perfect-square data), adopt the resolved dims
         // so the schema converges on first visit.
@@ -919,25 +906,24 @@ public class PixelCanvasSetting extends FeatureSetting {
         heightField.setValue(String.valueOf(d.h));
         status = null;
         warnPending = null;
-        benchPending = null;
-        benchResult = null;
+        invalidateBenchmark();
     }
 
     @Override
     public void onDetailScreenClose() {
-        // Invalidate any in-flight benchmark atomically against the
-        // thread's guarded publish (same monitor): the result is discarded,
-        // never silently consumed by the next screen session.
-        synchronized (this) {
-            detailScreenLive = false;
-            benchResult = null;
-            pendingDecision = null;
-        }
+        invalidateBenchmark();
         widthField.setFocused(false);
         heightField.setFocused(false);
         releaseFocus();
         texture.dispose();
         rasterArray = null;
+    }
+
+    private synchronized void invalidateBenchmark() {
+        benchmarkRequest++;
+        benchPending = null;
+        benchResult = null;
+        pendingDecision = null;
     }
 
     // ===== Painting =====

@@ -33,6 +33,7 @@ public class AuroraClient implements ClientModInitializer {
         com.aurora.client.launcher.LauncherActivityIntegration.initialize();
 
         AuroraConfig.load();
+        com.aurora.client.config.EffectExpiryMigrator.runOnce();
         com.aurora.client.health.CrashQuarantine.load();
         com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get());
 
@@ -51,19 +52,17 @@ public class AuroraClient implements ClientModInitializer {
         // by cfg.migratedHitregProperties so it fires exactly once.
         com.aurora.client.hitreg.settings.HitregMigrator.runOnce();
 
-        // One-time migration of the per-effect Effect-Expiry alert model:
-        // the just-shipped exclusion set becomes an inclusion list
-        // (registry minus exclusions), preserving exactly what alerted
-        // before. Runs here for the same reason as HitregMigrator above â€”
-        // after the profile apply, which would otherwise wipe the result.
-        com.aurora.client.config.EffectExpiryMigrator.runOnce();
-
         dev.phenomena.PhenomenaClient.initialize();
 
         registerAuroraKeybinds();
         // Profiles carry the game's own bindings too ("Separate controls"). Installed
         // after the boot-time profile load, so starting the game never rewrites them.
         ProfileManager.getInstance().setControlsBridge(new com.aurora.client.util.VanillaControlsBridge());
+        ProfileManager.getInstance().setRenameCompletionExecutor(task -> {
+            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+            if (client != null) client.execute(task);
+            else task.run();
+        });
         com.aurora.client.config.profile.ServerProfileSwitcher.register();
         com.aurora.client.ui.component.RecoveryToastOverlay.register();
         com.aurora.client.ui.component.CrashNoticeOverlay.register();
@@ -202,13 +201,13 @@ public class AuroraClient implements ClientModInitializer {
         }));
 
         // Hydrate module state from saved layouts (if any).
-        applyLayouts(moduleManager);
+        moduleManager.applyLayouts(AuroraConfig.get().moduleLayouts);
 
         // Refresh in-memory HUD module positions whenever a profile is
         // applied (startup load + runtime switch), because applyProfile
         // overwrites AuroraConfig.moduleLayouts but the live HudModule
         // objects hold their own copies of those fields.
-        ProfileManager.getInstance().onProfileApplied(n -> applyLayouts(moduleManager));
+        ProfileManager.getInstance().onProfileApplied(n -> moduleManager.applyLayouts(AuroraConfig.get().moduleLayouts));
 
         hudRenderer = new HudRenderer();
         HudElementRegistry.addLast(id("hud_modules"), Timed.hud(hudRenderer::render));
@@ -241,22 +240,6 @@ public class AuroraClient implements ClientModInitializer {
         }, "Aurora-ConfigSave"));
 
         LOGGER.info("Aurora Client ready.");
-    }
-
-    /** Copy saved positions onto registered modules. Unknown keys are ignored. */
-    private static void applyLayouts(HudModuleManager mgr) {
-        AuroraConfig cfg = AuroraConfig.get();
-        if (cfg.moduleLayouts == null) return;
-        for (HudModule m : mgr.all()) {
-            AuroraConfig.ModuleLayout layout = cfg.moduleLayouts.get(m.id());
-            if (layout == null) continue;
-            m.anchor  = layout.anchor;
-            m.offsetX = layout.offsetX;
-            m.offsetY = layout.offsetY;
-            m.enabled = layout.enabled;
-            m.scale   = layout.scale;
-            m.locked  = layout.locked;
-        }
     }
 
     /** Read current module fields back into the config map. */

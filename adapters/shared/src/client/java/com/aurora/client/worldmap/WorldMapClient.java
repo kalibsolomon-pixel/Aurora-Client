@@ -98,13 +98,10 @@ public final class WorldMapClient {
             int cz = mc.player.blockPosition().getZ() >> 4;
             int radius = Math.min(48, mc.options.renderDistance().get() + 1);
             // Near-first scan allows the minimap to populate before distant chunks.
-            for (int ring = 0; ring <= radius; ring++) {
-                for (int z = -ring; z <= ring; z++) for (int x = -ring; x <= ring; x++) {
-                    if (Math.max(Math.abs(x), Math.abs(z)) != ring) continue;
-                    if (mc.level.getChunkSource().hasChunk(cx + x, cz + z))
-                        wm.pending.add(ChunkPos.pack(cx + x, cz + z));
-                }
-            }
+            forEachCaptureOffset(radius, (x, z) -> {
+                if (mc.level.getChunkSource().hasChunk(cx + x, cz + z))
+                    wm.pending.add(ChunkPos.pack(cx + x, cz + z));
+            });
         }
         captureEnabled = true;
         wm.live.drain();
@@ -136,6 +133,23 @@ public final class WorldMapClient {
         }
         // When the LRU is full of dirty tiles, start durable saves before accepting more.
         if (wm.live.regions.size() >= wm.live.capacity) wm.live.saveDirty(2);
+    }
+
+    @FunctionalInterface
+    interface CaptureOffsetConsumer { void accept(int x, int z); }
+
+    /** Visits the centre, then each perimeter in row order. */
+    static void forEachCaptureOffset(int radius, CaptureOffsetConsumer consumer) {
+        if (radius < 0) return;
+        consumer.accept(0, 0);
+        for (int ring = 1; ring <= radius; ring++) {
+            for (int x = -ring; x <= ring; x++) consumer.accept(x, -ring);
+            for (int z = 1 - ring; z < ring; z++) {
+                consumer.accept(-ring, z);
+                consumer.accept(ring, z);
+            }
+            for (int x = -ring; x <= ring; x++) consumer.accept(x, ring);
+        }
     }
 
     private void retire(Context context) {

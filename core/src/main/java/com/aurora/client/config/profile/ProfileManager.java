@@ -22,7 +22,9 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Owns the lifecycle of configuration profiles.
@@ -84,10 +86,10 @@ public class ProfileManager {
     private final Set<Path> backedUpCorrupt = ConcurrentHashMap.newKeySet();
 
     /** Replaces the writer for deterministic fault-injection tests; null restores the default writer. */
-    void setWriterForTest(com.aurora.client.config.AtomicJsonWriter testWriter) {
+    synchronized void setWriterForTest(com.aurora.client.config.AtomicJsonWriter testWriter) {
         this.writer = testWriter != null ? testWriter : DEFAULT_WRITER;
         backedUpCorrupt.clear();
-        invalidateCache();
+        reloadMetadata();
     }
 
     /** Flushes pending async profile writes (tests and shutdown). */
@@ -107,6 +109,19 @@ public class ProfileManager {
     /** Cached name → server patterns for profiles that bind servers; invalidated with {@link #cachedNames}. */
     private Map<String, List<String>> cachedServers = null;
 
+    private record Metadata(String icon, int hotkey, List<String> servers) {}
+    private final Map<String, Metadata> metadata = new TreeMap<>();
+
+    private record PendingRename(String oldName, String newName, String originalJson,
+                                 CompletableFuture<Boolean> written) {}
+    private final Map<String, PendingRename> pendingRenames = new HashMap<>();
+    private volatile Executor renameCompletionExecutor = Runnable::run;
+
+    /** Dispatches runtime rename completion to the client thread. */
+    public void setRenameCompletionExecutor(Executor executor) {
+        renameCompletionExecutor = Objects.requireNonNull(executor);
+    }
+
     /** Profile active before the current per-server auto-switch (restored on disconnect). */
     private String autoSwitchPreviousProfile = null;
     /** Profile that per-server auto-switching activated; if user switches away manually, disconnect respects their choice. */
@@ -118,6 +133,13 @@ public class ProfileManager {
     /** Installs the adapter's vanilla controls bridge ({@link ControlsBridge}). */
     public void setControlsBridge(ControlsBridge bridge) {
         this.controlsBridge = bridge;
+    }
+
+    private volatile Supplier<List<String>> registeredEffectIds = List::of;
+
+    /** Supplies the adapter's effect registry for profiles written with exclusion lists. */
+    public void setRegisteredEffectIds(Supplier<List<String>> effectIds) {
+        registeredEffectIds = Objects.requireNonNull(effectIds);
     }
 
     /**
@@ -162,7 +184,7 @@ public class ProfileManager {
      *
      * <p>Must be called AFTER {@link AuroraConfig#load()}.
      */
-    public void load() {
+    public synchronized void load() {
         try { Files.createDirectories(profilesDir()); }
         catch (IOException e) {
             LOGGER.error("ProfileManager: could not create profiles dir", e);
@@ -182,7 +204,7 @@ public class ProfileManager {
             target = "default";
         }
         applyProfileOnStartup(target);
-        invalidateCache();
+        reloadMetadata();
     }
 
     /**
@@ -239,13 +261,13 @@ public class ProfileManager {
     // ------------------------------------------------------------------
 
     /** @return the display names of all profiles, sorted alphabetically. */
-    public List<String> listProfileNames() {
+    public synchronized List<String> listProfileNames() {
         if (cachedNames == null) cachedNames = scanNames();
         return new ArrayList<>(cachedNames);
     }
 
     /** @return the name of the profile currently applied to the live config. */
-    public String currentProfile() {
+    public synchronized String currentProfile() {
         return currentProfileName;
     }
 
@@ -255,9 +277,9 @@ public class ProfileManager {
     }
 
     /** The profile's icon name ({@code IconCatalog}), or {@code ""} for the default. */
-    public String icon(String name) {
-        Profile p = readProfileReadable(name);
-        return p == null || p.icon == null ? "" : p.icon;
+    public synchronized String icon(String name) {
+        Metadata entry = metadata.get(name);
+        return entry == null ? "" : entry.icon();
     }
 
     /** The profile's hotkey (a {@code KeyCombo} binding), or -1. */
@@ -267,21 +289,21 @@ public class ProfileManager {
     }
 
     /** Every profile with a hotkey: name → binding. Cached; read every tick by the hotkey poller. */
-    public Map<String, Integer> hotkeys() {
+    public synchronized Map<String, Integer> hotkeys() {
         Map<String, Integer> cache = cachedHotkeys;
         if (cache != null) return cache;
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (String n : listProfileNames()) {
-            Profile p = readProfileReadable(n);
-            if (p != null && p.hotkey >= 0) out.put(n, p.hotkey);
-        }
+        metadata.forEach((name, entry) -> {
+            if (entry.hotkey() >= 0) out.put(name, entry.hotkey());
+        });
         cache = Collections.unmodifiableMap(out);
         cachedHotkeys = cache;
         return cache;
     }
 
     /** Sets the profile's card icon. @return false if the profile is missing. */
-    public boolean setIcon(String name, String icon) {
+    public synchronized boolean setIcon(String name, String icon) {
+        if (isRenameTarget(name)) return false;
         Profile p = readProfileFile(name);
         if (p == null) return false;
         p.icon = icon == null ? "" : icon;
@@ -297,7 +319,8 @@ public class ProfileManager {
      *
      * @return false if the profile is missing.
      */
-    public boolean setHotkey(String name, int binding) {
+    public synchronized boolean setHotkey(String name, int binding) {
+        if (isRenameTarget(name)) return false;
         Profile p = readProfileFile(name);
         if (p == null) return false;
         if (binding >= 0) {
@@ -313,7 +336,6 @@ public class ProfileManager {
         }
         p.hotkey = binding < 0 ? -1 : binding;
         writeProfileFile(p);
-        cachedHotkeys = null;
         return true;
     }
 
@@ -324,29 +346,25 @@ public class ProfileManager {
     }
 
     /** Every profile with at least one bound server pattern: name → normalized patterns. */
-    public Map<String, List<String>> serverBindings() {
+    public synchronized Map<String, List<String>> serverBindings() {
         Map<String, List<String>> cache = cachedServers;
         if (cache != null) return cache;
         Map<String, List<String>> out = new LinkedHashMap<>();
-        for (String n : listProfileNames()) {
-            Profile p = readProfileReadable(n);
-            if (p != null && p.servers != null && !p.servers.isEmpty()) {
-                List<String> norm = ServerPatternMatcher.normalizeList(p.servers);
-                if (!norm.isEmpty()) out.put(n, norm);
-            }
-        }
+        metadata.forEach((name, entry) -> {
+            if (!entry.servers().isEmpty()) out.put(name, entry.servers());
+        });
         cache = Collections.unmodifiableMap(out);
         cachedServers = cache;
         return cache;
     }
 
     /** Updates the server patterns bound to {@code name}. @return false if missing. */
-    public boolean setServers(String name, List<String> patterns) {
+    public synchronized boolean setServers(String name, List<String> patterns) {
+        if (isRenameTarget(name)) return false;
         Profile p = readProfileFile(name);
         if (p == null) return false;
         p.servers = new ArrayList<>(ServerPatternMatcher.normalizeList(patterns));
         writeProfileFile(p);
-        cachedServers = null;
         return true;
     }
 
@@ -379,7 +397,7 @@ public class ProfileManager {
      *
      * @return the activated profile name, or {@code null} if no switch occurred.
      */
-    public String onServerJoin(String serverAddress) {
+    public synchronized String onServerJoin(String serverAddress) {
         String target = matchProfileForServer(serverAddress);
         if (target == null || target.equals(currentProfileName)) return null;
         String prior = autoSwitchPreviousProfile == null ? currentProfileName : autoSwitchPreviousProfile;
@@ -398,7 +416,7 @@ public class ProfileManager {
      *
      * @return the restored profile name, or {@code null} if no restore occurred.
      */
-    public String onServerDisconnect() {
+    public synchronized String onServerDisconnect() {
         String restore = autoSwitchPreviousProfile;
         String expectedActive = autoSwitchedToProfile;
         autoSwitchPreviousProfile = null;
@@ -419,8 +437,8 @@ public class ProfileManager {
      * @return {@code true} if created; {@code false} if the name already
      *         exists or is invalid.
      */
-    public boolean create(String name) {
-        if (ProfileNameValidator.problem(name, listProfileNames(), null) != null) return false;
+    public synchronized boolean create(String name) {
+        if (ProfileNameValidator.problem(name, reservedAndExistingNames(), null) != null) return false;
         Profile p = captureCurrent();
         p.name = name;
         p.createdAtMs = System.currentTimeMillis();
@@ -430,68 +448,80 @@ public class ProfileManager {
         return true;
     }
 
-    /**
-     * Rename a profile (keeping its contents). The old file is retained until
-     * the replacement has been written durably, and the active-profile pointer
-     * and auto-switch bookkeeping are updated only after the write succeeds.
-     *
-     * @return {@code true} if the rename was validated, serialized, and queued;
-     *         {@code false} if {@code oldName} is missing, {@code newName} is
-     *         taken/invalid, they are equal, or serialization fails.
-     */
+    /** Blocking rename for callers outside the client UI. Returns the durable write result. */
     public boolean rename(String oldName, String newName) {
-        CompletableFuture<Boolean> future = renameAsync(oldName, newName);
-        return !future.isDone() || Boolean.TRUE.equals(future.getNow(false));
+        PendingRename rename = beginRename(oldName, newName);
+        return rename != null && finishRename(rename, rename.written().join());
     }
 
-    /**
-     * Asynchronous rename returning the durable write outcome. Keeps the old
-     * file and active-profile pointer intact if writing the new file fails.
-     */
+    /** Renames a profile and completes once the replacement is durable and live state is updated. */
     public CompletableFuture<Boolean> renameAsync(String oldName, String newName) {
-        if (!isValidName(newName) || oldName == null || oldName.equals(newName)) {
-            return CompletableFuture.completedFuture(false);
-        }
-        if (!nameExists(oldName) || ProfileNameValidator.problem(newName, listProfileNames(), oldName) != null) {
-            return CompletableFuture.completedFuture(false);
-        }
-        Profile p = readProfileFile(oldName);
-        if (p == null) return CompletableFuture.completedFuture(false);
-        p.name = newName;
-        String json = serializeProfile(p);
-        if (json == null) return CompletableFuture.completedFuture(false);
+        PendingRename rename = beginRename(oldName, newName);
+        if (rename == null) return CompletableFuture.completedFuture(false);
+        return rename.written().thenApplyAsync(ok -> finishRename(rename, ok), renameCompletionExecutor);
+    }
 
-        Path oldFile = pathFor(oldName);
-        Path newFile = pathFor(newName);
-        Path deleteAfter = oldFile.equals(newFile) ? null : oldFile;
-        Path oldLastGood = lastGoodPathFor(oldName);
-        Path newLastGood = lastGoodPathFor(newName);
-        return writer.submitAndDelete(newFile, json, deleteAfter).thenApply(ok -> {
-            if (Boolean.TRUE.equals(ok)) {
-                if (deleteAfter != null) {
-                    writer.submitAndDelete(newLastGood, json, oldLastGood);
-                } else {
-                    writer.submit(newLastGood, json);
-                }
-                if (currentProfileName.equals(oldName)) {
-                    currentProfileName = newName;
-                    AuroraConfig.get().activeProfile = newName;
-                    AuroraConfig.save();
-                }
-                if (oldName.equals(autoSwitchPreviousProfile)) {
-                    autoSwitchPreviousProfile = newName;
-                }
-                if (oldName.equals(autoSwitchedToProfile)) {
-                    autoSwitchedToProfile = newName;
-                }
-                invalidateCache();
-                return true;
-            }
+    private synchronized PendingRename beginRename(String oldName, String newName) {
+        if (!isValidName(newName) || oldName == null || oldName.equals(newName)
+                || pendingRenames.containsKey(oldName) || !nameExists(oldName)
+                || ProfileNameValidator.problem(newName, reservedAndExistingNames(), oldName) != null) {
+            return null;
+        }
+        Profile profile = readProfileFile(oldName);
+        if (profile == null) return null;
+        profile.name = newName;
+        String json = serializeProfile(profile);
+        if (json == null) return null;
+
+        // Keep the old profile usable while the writer retries. Writes to the old
+        // name remain ordered and are carried across when the rename is published.
+        var written = writer.submitWithResult(pathFor(newName), json);
+        var rename = new PendingRename(oldName, newName, json, written);
+        pendingRenames.put(oldName, rename);
+        return rename;
+    }
+
+    private synchronized boolean finishRename(PendingRename rename, boolean ok) {
+        String oldName = rename.oldName();
+        String newName = rename.newName();
+        if (!pendingRenames.remove(oldName, rename)) return ok;
+        if (!ok) {
             LOGGER.error("ProfileManager: failed to rename profile '{}' to '{}'; keeping '{}'",
                     oldName, newName, oldName);
-            invalidateCache();
             return false;
-        });
+        }
+
+        Profile latest = readProfileFile(oldName);
+        if (latest == null) latest = parseProfile(rename.originalJson(), newName);
+        latest.name = newName;
+        String json = serializeProfile(latest);
+        if (json != null && !json.equals(rename.originalJson())) writer.submit(pathFor(newName), json);
+        writer.submitAndDelete(lastGoodPathFor(newName), json != null ? json : rename.originalJson(), lastGoodPathFor(oldName));
+        writer.delete(pathFor(oldName));
+        backedUpCorrupt.remove(pathFor(oldName));
+        backedUpCorrupt.remove(pathFor(newName));
+        metadata.remove(oldName);
+        cacheMetadata(latest);
+        invalidateCache();
+
+        if (currentProfileName.equals(oldName)) {
+            currentProfileName = newName;
+            AuroraConfig.get().activeProfile = newName;
+            AuroraConfig.save();
+        }
+        if (oldName.equals(autoSwitchPreviousProfile)) autoSwitchPreviousProfile = newName;
+        if (oldName.equals(autoSwitchedToProfile)) autoSwitchedToProfile = newName;
+        return true;
+    }
+
+    private boolean isRenameTarget(String name) {
+        return pendingRenames.values().stream().anyMatch(rename -> rename.newName().equals(name));
+    }
+
+    private List<String> reservedAndExistingNames() {
+        List<String> names = listProfileNames();
+        for (PendingRename rename : pendingRenames.values()) names.add(rename.newName());
+        return names;
     }
 
     /**
@@ -500,14 +530,15 @@ public class ProfileManager {
      *
      * @return {@code true} on success.
      */
-    public boolean delete(String name) {
-        if ("default".equals(name) || !nameExists(name)) return false;
+    public synchronized boolean delete(String name) {
+        if ("default".equals(name) || pendingRenames.containsKey(name) || !nameExists(name)) return false;
         if (currentProfileName.equals(name)) return false; // never delete active
         // Ordered through the writer: a still-queued save for this profile can
         // no longer land after the delete and resurrect it.
         writer.delete(pathFor(name));
         writer.delete(lastGoodPathFor(name));
         backedUpCorrupt.remove(pathFor(name));
+        metadata.remove(name);
         if (name.equals(autoSwitchPreviousProfile)) {
             autoSwitchPreviousProfile = null;
             autoSwitchedToProfile = null;
@@ -522,8 +553,9 @@ public class ProfileManager {
      * @return {@code true} on success; {@code false} if source is missing or
      *         the target name is taken/invalid.
      */
-    public boolean duplicate(String sourceName, String newName) {
-        if (ProfileNameValidator.problem(newName, listProfileNames(), null) != null) return false;
+    public synchronized boolean duplicate(String sourceName, String newName) {
+        if (ProfileNameValidator.problem(newName, reservedAndExistingNames(), null) != null) return false;
+        if (isRenameTarget(sourceName)) return false;
         Profile src = readProfileReadable(sourceName);
         if (src == null) return false;
         src.name = newName;
@@ -551,7 +583,7 @@ public class ProfileManager {
      * @return {@code true} on success; {@code false} if the target doesn't
      *         exist or equals the current profile.
      */
-    public boolean switchTo(String name) {
+    public synchronized boolean switchTo(String name) {
         return switchToInternal(name, true);
     }
 
@@ -599,7 +631,7 @@ public class ProfileManager {
      * config save path) — the reflection capture is on the calling thread
      * and the disk write is offloaded.
      */
-    public void saveCurrent() {
+    public synchronized void saveCurrent() {
         Profile p = captureCurrent();
         p.name = currentProfileName;
         // Preserve the stored createdAtMs and metadata if the file already exists.
@@ -624,15 +656,20 @@ public class ProfileManager {
      * {@code AuroraConfig.saveBlocking()}.
      */
     public void saveCurrentBlocking() {
-        Profile p = captureCurrent();
-        p.name = currentProfileName;
-        keepMetadata(p, readProfileFile(currentProfileName));
-        writeProfileFile(p);
-        // Through the SAME ordered writer as the async path, then a bounded
-        // wait: the old inline write raced a queued async write for the same
-        // fixed .tmp path, and that older snapshot could land afterwards.
-        if (!writer.flush(com.aurora.client.config.AuroraConfig.SHUTDOWN_FLUSH_MS))
-            LOGGER.error("ProfileManager: profile '{}' was NOT confirmed saved; the previous file is intact", p.name);
+        List<PendingRename> renames;
+        synchronized (this) {
+            renames = List.copyOf(pendingRenames.values());
+        }
+        if (!renames.isEmpty()) {
+            // At shutdown the client executor can no longer finish a queued rename.
+            writer.flush(AuroraConfig.SHUTDOWN_FLUSH_MS);
+            for (PendingRename rename : renames) {
+                if (rename.written().isDone()) finishRename(rename, rename.written().join());
+            }
+        }
+        saveCurrent();
+        if (!writer.flush(AuroraConfig.SHUTDOWN_FLUSH_MS))
+            LOGGER.error("ProfileManager: profile '{}' was NOT confirmed saved; the previous file is intact", currentProfile());
     }
 
     // ------------------------------------------------------------------
@@ -643,7 +680,7 @@ public class ProfileManager {
      * Snapshot every profile-scoped field of the live {@link AuroraConfig}
      * into a new {@link Profile}.
      */
-    Profile captureCurrent() {
+    synchronized Profile captureCurrent() {
         Profile p = new Profile();
         p.name = currentProfileName;
         AuroraConfig live = AuroraConfig.get();
@@ -690,7 +727,7 @@ public class ProfileManager {
      * no longer exist or fail to deserialize are skipped with a warning —
      * never throws. Synchronous so a runtime switch is immediately visible.
      */
-    void applyProfile(Profile p) {
+    synchronized void applyProfile(Profile p) {
         AuroraConfig live = AuroraConfig.get();
         // Pre-pass: fold legacy themePrimary/themeSecondary entries into the
         // structured "theme" object so old profiles keep their customization.
@@ -700,6 +737,7 @@ public class ProfileManager {
             com.aurora.client.config.FireOverlayMigrator.migrateProfileFields(p.fields, LOGGER);
             com.aurora.client.config.KeybindMigrator.migrateProfileFields(p.fields, LOGGER);
             com.aurora.client.config.TextStyleMigrator.migrateProfileFields(p.fields, LOGGER);
+            migrateEffectExpiry(p);
         }
         // 1. Reset all profile-scoped fields to factory defaults so any
         //    setting absent from the profile (e.g. a newly-added setting)
@@ -750,6 +788,8 @@ public class ProfileManager {
             }
         }
 
+        live.normalizeCollections();
+
         // The reset step above assigns DEFAULTS.theme by reference; give the
         // live config its own instance so profile edits can never leak into
         // the factory snapshot (or vice versa).
@@ -781,6 +821,20 @@ public class ProfileManager {
         // Profiles saved before the VANILLA-background restriction can carry
         // it for modules with no vanilla texture behind them; fold to SOLID.
         com.aurora.client.config.HudBackgroundPolicy.normalize(live);
+    }
+
+    private void migrateEffectExpiry(Profile profile) {
+        String included = "effectExpiryIncludedEffects";
+        JsonElement excluded = profile.fields.get("effectExpiryExcludedEffects");
+        if (excluded == null || profile.fields.containsKey(included)) return;
+        try {
+            String[] ids = GSON.fromJson(excluded, String[].class);
+            Set<String> exclusions = ids == null ? Set.of() : new HashSet<>(Arrays.asList(ids));
+            List<String> inclusion = registeredEffectIds.get().stream().filter(id -> !exclusions.contains(id)).toList();
+            profile.fields.put(included, GSON.toJsonTree(inclusion));
+        } catch (RuntimeException e) {
+            LOGGER.warn("ProfileManager: failed to migrate effect-expiry alerts for '{}'", profile.name, e);
+        }
     }
 
     private void applyProfileOnStartup(String name) {
@@ -956,6 +1010,7 @@ public class ProfileManager {
         Path target = pathFor(p.name);
         backedUpCorrupt.remove(target);
         writer.submit(target, json);
+        cacheMetadata(p);
         return true;
     }
 
@@ -1010,9 +1065,28 @@ public class ProfileManager {
                 uniqueNames.add(prof != null && prof.name != null && !prof.name.isEmpty() ? prof.name : stripJsonExt(fileName));
             } catch (RuntimeException ignored) { }
         }
+        uniqueNames.removeIf(this::isRenameTarget);
         List<String> names = new ArrayList<>(uniqueNames);
         Collections.sort(names);
         return names;
+    }
+
+    private void reloadMetadata() {
+        invalidateCache();
+        metadata.clear();
+        for (String name : listProfileNames()) {
+            Profile profile = readProfileReadable(name);
+            if (profile != null) cacheMetadata(profile);
+        }
+    }
+
+    private void cacheMetadata(Profile profile) {
+        Metadata entry = new Metadata(profile.icon == null ? "" : profile.icon,
+                profile.hotkey, ServerPatternMatcher.normalizeList(profile.servers));
+        if (!entry.equals(metadata.put(profile.name, entry))) {
+            cachedHotkeys = null;
+            cachedServers = null;
+        }
     }
 
     private void invalidateCache() { cachedNames = null; cachedHotkeys = null; cachedServers = null; }

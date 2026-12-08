@@ -52,6 +52,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     private String name;
     /** Refusal message under the Name field (null = the field is valid); design language §11.12. */
     private String nameError;
+    private boolean renamePending;
 
     private int panelX, panelY, panelW, panelH;
     private int colX, colW, iconRowY, nameRowY, hotkeyRowY, serversRowY;
@@ -188,19 +189,21 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     }
 
     private void openIconPicker() {
-        commitRename();
-        String profile = name;
-        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, new IconPickerScreen(this,
-                "Icon for " + profile, ProfileManager.getInstance().icon(profile),
-                icon -> ProfileManager.getInstance().setIcon(profile, icon)));
+        commitRenameAsync(false, false, () -> {
+            String profile = name;
+            com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, new IconPickerScreen(this,
+                    "Icon for " + profile, ProfileManager.getInstance().icon(profile),
+                    icon -> ProfileManager.getInstance().setIcon(profile, icon)));
+        });
     }
 
     private void duplicate() {
-        commitRename();
-        String copy = uniqueName(name + " Copy");
-        if (ProfileManager.getInstance().duplicate(name, copy)) {
-            close("Duplicated → " + copy);
-        }
+        commitRenameAsync(false, false, () -> {
+            String copy = uniqueName(name + " Copy");
+            if (ProfileManager.getInstance().duplicate(name, copy)) {
+                close("Duplicated → " + copy);
+            }
+        });
     }
 
     private void delete() {
@@ -226,29 +229,71 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     }
 
     /**
-     * Applies an edited name. A refused name never silently reverts: the
-     * message under the field says why, the user's text stays for editing and
-     * {@code false} comes back so Done keeps the screen open (design language
-     * §11.12). Validation is {@link ProfileNameValidator} — the manager's own
-     * rules, not a copy.
+     * Applies an edited name asynchronously. A refused name never silently reverts:
+     * the message under the field says why and the user's text stays for editing
+     * (design language §11.12). Validation is {@link ProfileNameValidator} — the
+     * manager's own rules, not a copy.
      */
-    private boolean commitRename() {
-        if (nameField == null) return true;
+    private void commitRenameAsync(boolean closeOnSuccess, boolean closeEvenIfInvalid, Runnable afterSuccess) {
+        if (renamePending) return;
+        if (nameField == null) {
+            if (afterSuccess != null) afterSuccess.run();
+            if (closeOnSuccess) close(null);
+            return;
+        }
         String value = nameField.getValue().trim();
         if (value.equals(name)) {
             nameField.setValue(name);
             nameError = null;
-            return true;
+            if (afterSuccess != null) afterSuccess.run();
+            if (closeOnSuccess) close(null);
+            else nameField.setFocused(false);
+            return;
         }
         String problem = ProfileNameValidator.problem(value,
                 ProfileManager.getInstance().listProfileNames(), name);
-        if (problem == null && ProfileManager.getInstance().rename(name, value)) {
-            name = value;
-            nameError = null;
-            return true;
+        if (problem != null) {
+            if (closeEvenIfInvalid) {
+                nameField.setValue(name);
+                nameError = null;
+                close(null);
+            } else {
+                nameError = problem;
+            }
+            return;
         }
-        nameError = problem != null ? problem : "Could not rename";
-        return false;
+        String before = name;
+        renamePending = true;
+        nameError = null;
+        if (closeEvenIfInvalid) {
+            // Escape unwinds immediately while letting the valid rename complete asynchronously.
+            ProfileManager.getInstance().renameAsync(before, value).thenAccept(ok -> {
+                renamePending = false;
+                if (Boolean.TRUE.equals(ok)) {
+                    name = value;
+                    if (parent instanceof ProfileManagerScreen profiles) profiles.notice("Renamed → " + value);
+                } else if (parent instanceof ProfileManagerScreen profiles) {
+                    profiles.notice("Could not rename to " + value);
+                }
+            });
+            close(null);
+            return;
+        }
+        ProfileManager.getInstance().renameAsync(before, value).thenAccept(ok -> {
+            renamePending = false;
+            if (Boolean.TRUE.equals(ok)) {
+                name = value;
+                nameError = null;
+                if (afterSuccess != null) afterSuccess.run();
+                if (closeOnSuccess) {
+                    close("Renamed → " + value);
+                } else if (nameField != null) {
+                    nameField.setFocused(false);
+                }
+            } else {
+                nameError = "Could not rename";
+            }
+        });
     }
 
     private static String uniqueName(String base) {
@@ -280,7 +325,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     }
 
     private void done() {
-        String before = name;
+        if (renamePending) return;
         if (nameField != null) {
             String candidate = nameField.getValue().trim();
             if (!candidate.equals(name)) {
@@ -295,24 +340,22 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         // Persist server bindings onto the existing profile BEFORE renaming so
         // the rename writes a single up-to-date snapshot to the new filename.
         commitServers();
-        if (!commitRename()) return;
-        close(before.equals(name) ? null : "Renamed → " + name);
+        commitRenameAsync(true, false, null);
     }
 
     /**
-     * Escape/close: a valid name is applied as before; a refused one reverts
-     * to the old name (an invalid value is never committed) and the screen
-     * still closes — Escape keeps its unwinding meaning.
+     * Escape/close: a valid name is applied asynchronously; a refused one
+     * reverts to the old name (an invalid value is never committed) and the
+     * screen still closes — Escape keeps its unwinding meaning.
      */
     @Override
     public void onClose() {
-        String before = name;
-        if (!commitRename()) {
-            nameField.setValue(name);
-            nameError = null;
-        }
         commitServers();
-        close(before.equals(name) ? null : "Renamed → " + name);
+        if (renamePending) {
+            close(null);
+            return;
+        }
+        commitRenameAsync(true, true, null);
     }
 
     @Override
@@ -327,8 +370,8 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         if (nameField != null && nameField.isFocused()
                 && (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER)) {
             // A refused name keeps focus, the typed text and the message; a
-            // valid one commits and releases the field.
-            if (commitRename()) nameField.setFocused(false);
+            // valid one commits asynchronously and releases the field on completion.
+            commitRenameAsync(false, false, null);
             return true;
         }
         if (serversField != null && serversField.isFocused()
@@ -382,7 +425,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
             syncDeleteButton();
         }
         if (nameField != null && !nameField.isMouseOver(event.x(), event.y()) && nameField.isFocused()) {
-            commitRename();
+            commitRenameAsync(false, false, null);
         }
         if (serversField != null && !serversField.isMouseOver(event.x(), event.y()) && serversField.isFocused()) {
             commitServers();

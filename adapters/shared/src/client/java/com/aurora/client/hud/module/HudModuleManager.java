@@ -1,6 +1,7 @@
 package com.aurora.client.hud.module;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.config.AuroraConfig.ModuleLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -28,6 +29,22 @@ public class HudModuleManager {
     }
 
     public HudModule get(String id) { return modules.get(id); }
+
+    public void applyLayouts(Map<String, ModuleLayout> layouts) {
+        for (HudModule module : ordered) {
+            ModuleLayout layout = layouts.get(module.id());
+            if (layout == null) {
+                module.restoreRegisteredLayout();
+                continue;
+            }
+            module.anchor = layout.anchor;
+            module.offsetX = layout.offsetX;
+            module.offsetY = layout.offsetY;
+            module.enabled = layout.enabled;
+            module.scale = layout.scale;
+            module.locked = layout.locked;
+        }
+    }
 
     /**
      * Live, unmodifiable view of registered modules in registration

@@ -74,6 +74,8 @@ public abstract class HudModule {
 
     private HudAnchor defaultAnchor;
     private int defaultOffsetX, defaultOffsetY;
+    private boolean defaultEnabled, defaultLocked;
+    private float defaultScale;
 
     /** Reset geometry only; hiding/locking a HUD must survive Reset Positions. */
     protected final boolean restoreReleaseLayout() {
@@ -92,6 +94,19 @@ public abstract class HudModule {
         defaultAnchor = anchor;
         defaultOffsetX = offsetX;
         defaultOffsetY = offsetY;
+        defaultEnabled = enabled;
+        defaultLocked = locked;
+        defaultScale = scale;
+    }
+
+    /** Restore the complete layout recorded when this module was registered. */
+    final void restoreRegisteredLayout() {
+        anchor = defaultAnchor;
+        offsetX = defaultOffsetX;
+        offsetY = defaultOffsetY;
+        enabled = defaultEnabled;
+        locked = defaultLocked;
+        scale = defaultScale;
     }
 
     public final String id() { return id; }
