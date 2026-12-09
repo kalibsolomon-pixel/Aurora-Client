@@ -189,6 +189,8 @@ semantic tokens and must not write legacy statics outside `ResolvedTheme.project
 
 Aurora uses one practical UI text size for body text. Hierarchy comes first from semantic
 color, position, spacing, alignment, and grouping, and from the two text roles in §4.1.
+The player's Text size setting (§5.4) moves body, heading and title together; it never
+introduces a size chosen by one screen.
 
 Equivalent roles must not receive arbitrary local size, shadow, weight, or color treatment.
 Material Symbol sizing is iconography, not typography.
@@ -233,7 +235,8 @@ World-space text and non-bundled fallback glyphs retain the bitmap path.
 ### 4.1 Text roles
 
 Two roles sit above body text (UI polish overhaul, 2026-11-14). Both are a heavier cut of the
-user's chosen family, never a pose-scaled glyph, and both come from
+user's chosen family, never a pose-scaled glyph (a window's uniform Menu size transform,
+§5.4, is not a per-glyph scale), and both come from
 `AuroraFontRenderer.role(text, Role)`:
 
 | Role | Cut | Use |
@@ -271,15 +274,16 @@ profile. Later saves omit those fields.
 
 ### 5.2 Compact spacing vocabulary
 
-Aurora keeps a compact Minecraft-appropriate density. Existing implementation provides the
-baseline vocabulary:
+Aurora keeps a compact Minecraft-appropriate density. `UiDensity` is the source of these
+values; inside an Aurora window they are Aurora units (§5.4), elsewhere GUI pixels:
 
-- 3–4 GUI pixels: hairline/optical separation and compact internal spacing.
-- 6 GUI pixels: common row/control adjacency.
-- 8–10 GUI pixels: ordinary content inset and component breathing room.
-- 16 GUI pixels: clear group separation and the established scroll-fade depth.
-- 18–22 GUI pixels: common compact control height.
-- 28–40 GUI pixels: common setting-row range, expanding when content wraps.
+- 3–4 units: hairline/optical separation and compact internal spacing.
+- 6 units: common row/control adjacency and the feature-grid gap.
+- 8–12 units: ordinary content inset, the header-to-body gap and the window's frame room.
+- 16 units: clear group separation and the established scroll-fade depth.
+- 18–22 units: compact control height (fields 18, header buttons 20, sidebar tabs 22).
+- 22–34 units: setting rows (simple 22, inline slider 24, stacked 34), expanding when
+  content wraps; list rows 28.
 
 These are a vocabulary, not a demand that every screen use identical dimensions. Responsive
 layout and domain density may select values within the established rhythm. New isolated
@@ -295,6 +299,37 @@ one screen.
   more content.
 - Dynamic row height is correct when labels or value lines wrap. Render, scroll extent,
   clipping, and hit testing must use the same resulting geometry.
+
+### 5.4 Menu size and text size
+
+Aurora windows have their own scale, separate from Minecraft's GUI scale (ADR 0011, owner
+decision 2026-12-08). The layout does not change with it: the 460×308 window, 80×80 feature
+tiles and sidebar keep their size in Aurora units.
+
+- **Two kinds of units.** Windowed Aurora screens (`ThemedScreen.parentGlassOnly()`) and
+  everything they draw (glass, content, tooltips, dropdowns, pickers, focus rings) use Aurora
+  units. The HUD, HUD editor, title screen, world map, resource pack manager, toasts and vanilla
+  screens use GUI units. One layout pass must never mix them.
+- **Menu size** is device pixels per Aurora unit: Auto (window height ÷ 540, nearest quarter,
+  1.5–6) or a quarter step the player picks. Changing Minecraft's GUI scale must not move or
+  resize an Aurora window.
+- **Fit before reflow.** A window that does not fit drops to the largest quarter step that
+  does, not below 1.5. The shrunk window and icon rail are used only below that.
+- **Whole numbers for bitmap text.** With the vanilla font or the bitmap fallback, Menu size
+  rounds down to a whole number so glyph pixels stay even.
+- **Snap in device pixels.** Edges, hairlines, scissors and glass sub-rectangles convert from
+  Aurora units to device pixels through the same transform as the draw. A hairline is one
+  device pixel, not one unit.
+- **Text size** (Default, Large, Largest) sets body / heading / title to 8/9/11, 9/10/12 or
+  10/11/13 Aurora units, each a generated raster. Body text must never fall below 12 device
+  pixels. Rows grow with the line height (line height + 8 at least) rather than clip.
+- **Order of compaction.** Shrink through Menu size first, then remove chrome. Text and click
+  targets are never made smaller to fit more content; a click target is at least 18 device
+  pixels.
+
+Verification of anything touching this: Menu size Auto, 1.5, 2, 2.75 and 4 with each text
+size; Minecraft GUI scale 2 and 4 to confirm the window stays put; OpenGL and Vulkan; with a
+world and without; overflow review at the smallest and largest combinations.
 
 ## 6. Iconography
 
@@ -1531,7 +1566,7 @@ Owner request: every Aurora window the same size, smaller text/controls, tighter
 less scrolling, and expandable categories for long option lists. Owner follow-up: feature
 cards keep their original 80×80 size; the window must not be oversized for the smaller UI.
 
-- **One window.** `UiDensity.window` (336×292 GUI px since the 2026-11-18 header inset, 336×288 before; shrunk to
+- **One window.** `UiDensity.window` (*superseded:* 460×308 since the 2026-11-21 proportions pass, in Aurora units since ADR 0011; 336×292 GUI px since the 2026-11-18 header inset, 336×288 before; shrunk to
   fit with a 12 px margin, 6 px on screens under 300 px tall since 2026-11-23) is
   the frame for the main screen, every feature detail screen, the Profile and Waypoint
   managers, the waypoint editor, color picker, mapping data and the resource-pack browser
