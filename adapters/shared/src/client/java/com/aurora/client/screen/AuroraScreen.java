@@ -390,6 +390,46 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     }
     private final Map<String, HoverAnim> headerHovers = new HashMap<>();
 
+    /** Sidebar item (0 Features, 1 Settings, 2 Profiles) held by the left button, or -1. */
+    private int navPressed = -1;
+    private static final String[] PILOT_NAV_PRESS = {"navPress0", "navPress1", "navPress2"};
+
+    /** Press progress of a sidebar button: the pointer holds it and is still over it. */
+    private float navPress(int index, boolean hovered) {
+        return pilotHover(PILOT_NAV_PRESS[index], navPressed == index && hovered);
+    }
+
+    /**
+     * Keyboard focus on an unselected sidebar item. A ceramic button takes the Button family's
+     * ring 2 px outside its face (an inner hairline on a raised face read like the selected
+     * edge); the legacy flat item keeps its 1 px hairline on the edge.
+     */
+    private void drawNavFocus(GuiGraphicsExtractor g, float x, float y, float radius) {
+        if (MaterialSurface.unified()) {
+            RenderUtil.drawRoundedOutlineAA(g, x - 2, y - 2, navW() + 4, TAB_H + 4,
+                    MaterialSurface.outsetRadius(radius, 2), 1, MaterialSurface.color(ThemeToken.ACCENT));
+            return;
+        }
+        RenderUtil.drawRoundedOutlineAA(g, x, y, navW(), TAB_H, radius, 1.0f,
+                ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
+    }
+
+    /**
+     * A sidebar button's label: centred on its ceramic face like every button label, fitted
+     * to the face's padded width with a bounded ellipsis; the legacy path keeps its 8 px
+     * left inset.
+     */
+    private void drawNavLabel(GuiGraphicsExtractor g, Font tr, String label, float x, float y, int color) {
+        int textY = AuroraFontRenderer.textY(tr, y, TAB_H);
+        if (!MaterialSurface.unified()) {
+            g.text(tr, label, (int) (x + 8), textY, color, false);
+            return;
+        }
+        int room = Math.max(0, (int) navW() - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
+        AuroraFontRenderer.drawCentered(g, tr, AuroraFontRenderer.ellipsize(tr, label, room, 1),
+                x + navW() / 2f, textY, color);
+    }
+
     /** The module card's hover animator (lazily created once per module, long-lived). */
     private HoverAnim tileHover(String moduleId) {
         return tileHovers.computeIfAbsent(moduleId, k -> HoverAnim.symmetric(HOVER_MS));
@@ -427,6 +467,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         BOX_W = frame.width(); BOX_H = frame.height();
         frameRect = frame;
         super.init();
+        navPressed = -1; // Profiles opens its screen on press, so its release lands there
         semanticHost.beginRebuild();
         scrolls[0].resetClock();
         for (SmoothScroll s : pageScrolls) s.resetClock();
@@ -837,7 +878,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         chromeLayout.begin(viewport);
         for (int index = 0; index < 3; index++) {
             String id = index == 2 ? "toolbar/profiles" : "toolbar/category/" + index;
-            float left = boxX() + UiDensity.FRAME_EDGE + (narrowNavigation() ? index * (navW() + 4) : 0);
+            // Profiles keeps the sidebar's group gap in the top row too, so the action never
+            // reads as a third tab beside the two tab buttons.
+            float left = boxX() + UiDensity.FRAME_EDGE + (narrowNavigation()
+                    ? index * (navW() + 4) + (index == 2 ? UiDensity.SIDEBAR_GROUP_GAP : 0) : 0);
             float top = boxY() + (narrowNavigation() ? TAB_FIRST_Y
                     : TAB_FIRST_Y + index * TAB_PITCH + (index == 2 ? UiDensity.SIDEBAR_GROUP_GAP : 0));
             chromeLayout.place(id, id, left, top, navW(), TAB_H, true);
@@ -1290,8 +1334,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return modulesLayout.visible(box, layoutScroll()) ? box : null;
     }
 
-    // Sidebar and view controls remain distinct raised objects: every peer
-    // owns neutral glass, while the selected peer owns stained glass.
+    // Legacy glass path: sidebar and view controls own neutral glass, the selected peer
+    // stained glass. Unified windows paint the sidebar as opaque ceramic buttons instead.
     private final boolean[] chipGlass = new boolean[2];
     private boolean profGlass = false;
     private final boolean[] layoutGlass = new boolean[2];
@@ -1310,8 +1354,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     /**
      * The material pass (§6 convention 6): every surface on the screen, painted
      * between {@code beginGlassPass} and {@code overlayDim} so the dim veils
-     * them like it veils the world. The window, sidebar tabs, Profiles,
-     * layout buttons, and search field own glass. Neutral tiles alone inherit
+     * them like it veils the world. The window, layout buttons and search
+     * field own glass (the sidebar tabs and Profiles too on the legacy path;
+     * unified sidebar buttons are opaque faces painted after the dim). Neutral tiles alone inherit
      * the window through {@link MaterialSurface#embeddedControl}, while enabled
      * tiles remain distinct raised stained glass: their frost, gradient and
      * glossy rim are the visual highlight. The Settings tab's inline rows
@@ -1324,14 +1369,19 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         ClipBand vp = contentViewport();
         // The parent-owned and fallback paths share the compact-control radius.
         float ctrlRadius = AuroraTheme.RADIUS_SMALL;
+        // Unified sidebar buttons are opaque ceramic faces painted after the dim (renderLive),
+        // like the module cards: the sidebar owns no glass there.
+        boolean navGlass = !MaterialSurface.unified();
         for (int i = 0; i < 2; i++) {
             float catY = navY(i);
             float catX = navX(i);
-            chipGlass[i] = GlassSurface.card(g, catX, catY, navW(), TAB_H, ctrlRadius);
+            if (navGlass) chipGlass[i] = GlassSurface.card(g, catX, catY, navW(), TAB_H, ctrlRadius);
+            else chipGlass[i] = false;
         }
         float profY = navY(2);
         float profX = navX(2);
-        profGlass = GlassSurface.card(g, profX, profY, navW(), TAB_H, ctrlRadius);
+        if (navGlass) profGlass = GlassSurface.card(g, profX, profY, navW(), TAB_H, ctrlRadius);
+        else profGlass = false;
 
         if (selectedCategory == 0) {
             for (int index = 0; index < layoutGlass.length; index++) {
@@ -1414,10 +1464,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 control.setAvailable(true); // static sidebar chrome — always interactive
                 control.updatePointer(mouseX, mouseY);
             }
-            // Raised glass was painted pre-dim: neutral for the inactive tab,
-            // accent-stained for the selected tab. Preserve the established
-            // flat fallback if the glass renderer declines this frame.
-            if(MaterialSurface.unified()) MaterialSurface.selection(g,catX,catY,navW(),TAB_H,ctrlRadius,sel,hoverT,true);
+            // Unified: every sidebar item is a raised ceramic button, the Button recipe's opaque
+            // cached face (owner, 2026-12-09: the bare Features/Settings/Profiles text became
+            // buttons). The selected tab adds the selected-peer wash and accent edge; hover and
+            // press blend the face's cached endpoints. Legacy glass keeps its flat fallback.
+            if(MaterialSurface.unified()) MaterialSurface.control(g,catX,catY,navW(),TAB_H,ctrlRadius,sel,false,false,
+                    hoverT,navPress(i,hover));
             else if (!chipGlass[i]) {
                 if (sel) {
                     RenderUtil.drawRoundedRectAA(g, catX, catY, navW(), TAB_H, ctrlRadius,
@@ -1443,17 +1495,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                             cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
                 }
             } else {
-                g.text(tr, cats[i], (int) (catX + 8), AuroraFontRenderer.textY(tr, catY, TAB_H), txt, false);
+                drawNavLabel(g, tr, cats[i], catX, catY, txt);
             }
-            // Keyboard focus: the Button-family 1 px accent hairline — an
-            // independent channel from both the selection tint and hover.
+            // Keyboard focus (drawNavFocus): the Button ring outside a unified face, the 1 px
+            // hairline on the legacy path — independent of both the selection and hover.
             // A SELECTED tab never takes a second indicator: its accent edge
             // IS the treatment, so focus on a selected peer reads through the
             // selection alone (owner ruling 2026-10-30 — the ring 2px outside
             // the selection edge doubled the highlight on click).
             if (control != null && control.isFocused() && !sel) {
-                RenderUtil.drawRoundedOutlineAA(g, catX, catY, navW(), TAB_H, ctrlRadius, 1.0f,
-                        ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
+                drawNavFocus(g, catX, catY, ctrlRadius);
             }
         }
 
@@ -1474,9 +1525,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             profilesControl.setAvailable(true);
             profilesControl.updatePointer(mouseX, mouseY);
         }
-        // Profiles is neutral raised glass; retain its hover fallback when
-        // live glass is unavailable.
-        if(MaterialSurface.unified()) MaterialSurface.selection(g,profX,profY,navW(),TAB_H,ctrlRadius,false,profT,true);
+        // Profiles is a neutral raised ceramic button like the tabs above it (never selected:
+        // it opens a screen); retain the legacy hover fallback when live glass is unavailable.
+        if(MaterialSurface.unified()) MaterialSurface.control(g,profX,profY,navW(),TAB_H,ctrlRadius,false,false,false,
+                profT,navPress(2,pHover));
         else if (!profGlass && profT > 0f) {
             RenderUtil.drawRoundedRectAA(g, profX, profY, navW(), TAB_H, ctrlRadius,
                     AuroraAnim.lerpArgb(0x00000000,
@@ -1495,11 +1547,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                         "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
             }
         } else {
-            g.text(tr, "Profiles", (int) (profX + 8), AuroraFontRenderer.textY(tr, profY, TAB_H), profText, false);
+            drawNavLabel(g, tr, "Profiles", profX, profY, profText);
         }
         if (profilesControl != null && profilesControl.isFocused()) {
-            RenderUtil.drawRoundedOutlineAA(g, profX, profY, navW(), TAB_H, ctrlRadius, 1.0f,
-                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
+            drawNavFocus(g, profX, profY, ctrlRadius);
         }
 
         if (selectedCategory == 0) renderModulesLive(g, mods, mouseX, mouseY, delta);
@@ -2430,6 +2481,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             float catY = navY(i);
             float catX = navX(i);
             if (Widget.inBounds(mouseX, mouseY, catX, catY, navW(), TAB_H)) {
+                if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) navPressed = i;
                 if (tabControls[i] != null && tabControls[i].activateFromPointer(mouseX, mouseY, button)) {
                     this.setFocused(tabControls[i]);
                 }
@@ -2439,6 +2491,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         float profY = navY(2);
         float profX = navX(2);
         if (Widget.inBounds(mouseX, mouseY, profX, profY, navW(), TAB_H)) {
+            if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) navPressed = 2;
             if (profilesControl != null && profilesControl.activateFromPointer(mouseX, mouseY, button)) {
                 this.setFocused(profilesControl);
             }
@@ -2600,6 +2653,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     @Override
     public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent _ev) {
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
+        navPressed = -1;
         SmoothScroll scroll = scrolls[selectedCategory];
         if (scroll.isDragging()) { scroll.endThumbDrag(); return true; }
         if (activeDragSetting != null) {
