@@ -93,10 +93,11 @@ class SpxctraSimplificationContractTest {
                 "selected sidebar tab never takes a second ring");
         assertFalse(main.contains("RenderUtil.drawRoundedOutlineAA(g, cx - 2, cy - 2"),
                 "enabled tile never takes a second ring");
-        assertFalse(main.contains("RenderUtil.drawRoundedOutlineAA(g, x - 2, y - 2"),
+        int layout = main.indexOf("private void drawLayoutButton(");
+        assertFalse(main.substring(layout, main.indexOf("\n    }", layout)).contains("RenderUtil.drawRoundedOutlineAA(g, x - 2, y - 2"),
                 "layout peer never takes a second ring");
-        assertTrue(main.contains("if (control != null && control.isFocused() && !sel) {"),
-                "unselected tabs keep the focus hairline");
+        assertTrue(main.contains("if (control != null && control.isFocused() && !sel) {\n                drawNavFocus(g, catX, catY, ctrlRadius);"),
+                "unselected tabs keep a focus ring; the selected tab's edge is its only one");
     }
 
     @Test

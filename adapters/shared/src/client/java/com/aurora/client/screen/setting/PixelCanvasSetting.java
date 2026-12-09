@@ -290,14 +290,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         int clearBorder = disabled ? 0x33FFFFFF : AuroraAnim.lerpArgb(AuroraTheme.BORDER_OFF, AuroraTheme.BORDER_OFF_HOVER, chT);
         int clearText   = disabled ? AuroraTheme.TEXT_DIM : AuroraAnim.lerpArgb(AuroraTheme.TEXT_SECONDARY, AuroraTheme.TEXT_PRIMARY, chT);
 
-        RenderUtil.drawSquircle(ctx, clearBtnX, clearBtnY, CLEAR_BTN_W, CLEAR_BTN_H, AuroraTheme.RADIUS_SMALL, clearFill);
-        RenderUtil.drawSquircleOutline(ctx, clearBtnX, clearBtnY, CLEAR_BTN_W, CLEAR_BTN_H, AuroraTheme.RADIUS_SMALL, 1.0f, clearBorder);
-        String clearLabel = "Clear";
-        int clearLabelW = tr.width(clearLabel);
-        ctx.text(tr, clearLabel,
-                clearBtnX + (CLEAR_BTN_W - clearLabelW) / 2,
-                com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, clearBtnY, CLEAR_BTN_H),
-                clearText, false);
+        drawFace(ctx, tr, clearBtnX, clearBtnY, CLEAR_BTN_W, CLEAR_BTN_H, "Clear", clearFill, clearBorder, clearText, chT, disabled);
         if (clearControl == null) clearControl = createControl("Clear Canvas",
                 "Erase every painted pixel from the custom crosshair canvas.", this::clearCanvas);
         clearControl.setBounds(clearBtnX, clearBtnY, CLEAR_BTN_W, CLEAR_BTN_H);
@@ -404,11 +397,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         int fill   = disabled ? 0x22FFFFFF : AuroraAnim.lerpArgb(AuroraTheme.PANEL_OFF, AuroraTheme.PANEL_OFF_HOVER, t);
         int border = disabled ? 0x33FFFFFF : AuroraAnim.lerpArgb(AuroraTheme.BORDER_OFF, AuroraTheme.BORDER_OFF_HOVER, t);
         int text   = disabled ? AuroraTheme.TEXT_DIM : AuroraAnim.lerpArgb(AuroraTheme.TEXT_SECONDARY, AuroraTheme.TEXT_PRIMARY, t);
-        RenderUtil.drawSquircle(ctx, applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H, AuroraTheme.RADIUS_SMALL, fill);
-        RenderUtil.drawSquircleOutline(ctx, applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H, AuroraTheme.RADIUS_SMALL, 1.0f, border);
-        String lbl = "Apply";
-        ctx.text(tr, lbl, applyBtnX + (APPLY_W - tr.width(lbl)) / 2,
-                com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, applyBtnY, CLEAR_BTN_H), text, false);
+        drawFace(ctx, tr, applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H, "Apply", fill, border, text, t, disabled);
         if (applyControl == null) applyControl = createControl("Apply Resolution",
                 "Apply the entered canvas width and height.", this::onApplyClicked);
         applyControl.setBounds(applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H);
@@ -422,11 +411,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         int fill   = disabled ? 0x22FFFFFF : AuroraAnim.lerpArgb(AuroraTheme.PANEL_OFF, AuroraTheme.PANEL_OFF_HOVER, t);
         int border = disabled ? 0x33FFFFFF : AuroraAnim.lerpArgb(AuroraTheme.BORDER_OFF, AuroraTheme.BORDER_OFF_HOVER, t);
         int text   = disabled ? AuroraTheme.TEXT_DIM : AuroraAnim.lerpArgb(AuroraTheme.TEXT_SECONDARY, AuroraTheme.TEXT_PRIMARY, t);
-        RenderUtil.drawSquircle(ctx, defaultBtnX, defaultBtnY, DEFAULT_W, CLEAR_BTN_H, AuroraTheme.RADIUS_SMALL, fill);
-        RenderUtil.drawSquircleOutline(ctx, defaultBtnX, defaultBtnY, DEFAULT_W, CLEAR_BTN_H, AuroraTheme.RADIUS_SMALL, 1.0f, border);
-        String lbl = "Default";
-        ctx.text(tr, lbl, defaultBtnX + (DEFAULT_W - tr.width(lbl)) / 2,
-                com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, defaultBtnY, CLEAR_BTN_H), text, false);
+        drawFace(ctx, tr, defaultBtnX, defaultBtnY, DEFAULT_W, CLEAR_BTN_H, "Default", fill, border, text, t, disabled);
         if (defaultControl == null) defaultControl = createControl("Restore Default Shape",
                 "Restore the vanilla 15×15 crosshair shape.", this::applyVanillaDefault);
         defaultControl.setBounds(defaultBtnX, defaultBtnY, DEFAULT_W, CLEAR_BTN_H);
@@ -480,10 +465,27 @@ public class PixelCanvasSetting extends FeatureSetting {
         boolean hover = enabled && Widget.inBounds(mouseX, mouseY, bx, by, bw, bh);
         int fill = enabled ? (hover ? 0x66FFFFFF : 0x44FFFFFF) : 0x22FFFFFF;
         int text = enabled ? AuroraTheme.TEXT_PRIMARY : AuroraTheme.TEXT_DIM;
+        drawFace(ctx, tr, bx, by, bw, bh, lbl, fill, 0x44FFFFFF, text, hover ? 1f : 0f, !enabled);
+    }
+
+    /**
+     * One row button. Unified screens use the shared raised field face that every other
+     * setting-row button wears (dropdowns, keybind pills, row actions), with a centred,
+     * fitted label; legacy screens keep the outlined flat chip.
+     */
+    private static void drawFace(GuiGraphicsExtractor ctx, Font tr, int bx, int by, int bw, int bh, String label,
+                                 int fill, int border, int text, float hover, boolean disabled) {
+        int textY = com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, by, bh);
+        if (com.aurora.client.ui.component.MaterialSurface.unified()) {
+            com.aurora.client.ui.component.MaterialSurface.field(ctx, bx, by, bw, bh, AuroraTheme.RADIUS_SMALL, hover, disabled);
+            int room = Math.max(0, bw - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
+            com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(ctx, tr,
+                    com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, label, room, 1), bx + bw / 2f, textY, text);
+            return;
+        }
         RenderUtil.drawSquircle(ctx, bx, by, bw, bh, AuroraTheme.RADIUS_SMALL, fill);
-        RenderUtil.drawSquircleOutline(ctx, bx, by, bw, bh, AuroraTheme.RADIUS_SMALL, 1.0f, 0x44FFFFFF);
-        ctx.text(tr, lbl, bx + (bw - tr.width(lbl)) / 2,
-                com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, by, bh), text, false);
+        RenderUtil.drawSquircleOutline(ctx, bx, by, bw, bh, AuroraTheme.RADIUS_SMALL, 1.0f, border);
+        ctx.text(tr, label, bx + (bw - tr.width(label)) / 2, textY, text, false);
     }
 
     /** Supplementary context line for the warning — explicitly NOT the
