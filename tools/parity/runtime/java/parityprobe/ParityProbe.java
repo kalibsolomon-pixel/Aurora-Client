@@ -739,6 +739,19 @@ public final class ParityProbe implements ClientModInitializer {
                 var feature = FeatureRegistry.all().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
                 NativeUi.setScreen(client, FeatureDetailScreen.destination(AuroraScreen.create(), feature));
             }
+            // "genie <id>": from the open main screen, open a feature's detail screen from its card or
+            // header, with the same anchored transition a click starts.
+            case "genie" -> {
+                if (!(NativeUi.screen(client) instanceof AuroraScreen main))
+                    throw new IllegalStateException("The main Aurora screen must be open");
+                FeatureRegistry.modules();
+                var feature = FeatureRegistry.all().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
+                var anchorRectFor = AuroraScreen.class.getDeclaredMethod("anchorRectFor", String.class);
+                anchorRectFor.setAccessible(true);
+                var anchor = (com.aurora.client.ui.util.GenieTransition.Rect) anchorRectFor.invoke(main, feature.id);
+                if (anchor == null) throw new IllegalStateException("Feature " + feature.id + " is not visible");
+                NativeUi.setScreen(client, FeatureDetailScreen.destination(main, feature, anchor));
+            }
             case "search" -> {
                 for (var child : NativeUi.screen(client).children()) if (child instanceof EditBox box) {
                     NativeUi.screen(client).setFocused(box); box.setFocused(true); box.setValue(text.substring(7));

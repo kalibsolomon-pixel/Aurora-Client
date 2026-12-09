@@ -89,14 +89,27 @@ class MotionAndSpringsTest {
         assertEquals(0f, os.value(), 0f);
     }
 
+    /** Samples {@code wm} every 10 ms (a 100 fps render loop) from {@code fromMs} through {@code toMs}. */
+    private static float frames(WindowMotion wm, long fromMs, long toMs) {
+        float p = 0f;
+        for (long t = fromMs; t <= toMs; t += 10L) p = wm.progress(t * MS, false);
+        return p;
+    }
+
+    private static float linearFrames(WindowMotion wm, long fromMs, long toMs) {
+        float u = 0f;
+        for (long t = fromMs; t <= toMs; t += 10L) u = wm.linearProgress(t * MS, false);
+        return u;
+    }
+
     @Test
     void windowMotionOpensIn180msClosesIn120msAndFiresCallbackOnce() {
         WindowMotion wm = new WindowMotion();
         wm.beginOpen(0L);
         assertEquals(0f, wm.progress(0L, false), 1e-5f);
-        float mid = wm.progress(90L * MS, false);
+        float mid = frames(wm, 10L, 90L);
         assertTrue(mid > 0.5f && mid < 1f, "ease-out open should pass midpoint by 90 ms: " + mid);
-        assertEquals(1f, wm.progress(180L * MS, false), 0f);
+        assertEquals(1f, frames(wm, 100L, 180L), 0f);
         assertEquals(1f, WindowMotion.scale(1f), 0f);
         assertEquals(0.96f, WindowMotion.scale(0f), 1e-6f);
 
@@ -106,13 +119,28 @@ class MotionAndSpringsTest {
         wm.beginClose(210L * MS, false, closed::incrementAndGet);
         assertTrue(wm.isClosing());
         assertEquals(0, closed.get());
-        float midClose = wm.progress(260L * MS, false);
+        float midClose = frames(wm, 200L, 260L);
         assertTrue(midClose > 0f && midClose < 1f);
         assertEquals(0, closed.get());
-        assertEquals(0f, wm.progress(320L * MS, false), 0f);
+        assertEquals(0f, frames(wm, 270L, 320L), 0f);
         assertEquals(1, closed.get(), "close callback must fire exactly once at completion");
         wm.progress(400L * MS, false);
         assertEquals(1, closed.get());
+    }
+
+    @Test
+    void windowMotionStartsOnTheFirstFrameAndRidesOutHitches() {
+        // A slow init(): the first frame arrives 150 ms after beginOpen and still shows the start.
+        WindowMotion wm = new WindowMotion(Motion.GENIE_OPEN_MS, Motion.GENIE_CLOSE_MS);
+        wm.beginOpen(0L);
+        assertEquals(0f, wm.linearProgress(150L * MS, false), 0f, "the clock starts on the first drawn frame");
+
+        // A 120 ms hitch frame advances the motion by one capped step, not by the whole stall.
+        float before = wm.linearProgress(166L * MS, false);
+        float after = wm.linearProgress(286L * MS, false);
+        float cap = (float) WindowMotion.MAX_FRAME_STEP_NS / (Motion.GENIE_OPEN_MS * MS);
+        assertEquals(before + cap, after, 1e-4f, "a hitch delays the motion instead of jumping it");
+        assertEquals(1f, linearFrames(wm, 296L, 600L), 0f);
     }
 
     @Test
@@ -263,12 +291,45 @@ class MotionAndSpringsTest {
         // Custom-duration WindowMotion linear progress + mid-open interruption.
         WindowMotion genieMotion = new WindowMotion(Motion.GENIE_OPEN_MS, Motion.GENIE_CLOSE_MS);
         genieMotion.beginOpen(0L);
-        assertEquals(0.5f, genieMotion.linearProgress(130L * MS, false), 1e-4f);
+        long half = Motion.GENIE_OPEN_MS / 2;
+        assertEquals(0.5f, linearFrames(genieMotion, 0L, half), 1e-4f);
         AtomicInteger closed = new AtomicInteger();
-        genieMotion.beginClose(130L * MS, false, closed::incrementAndGet);
-        assertEquals(0.5f, genieMotion.linearProgress(130L * MS, false), 1e-4f, "interrupting mid-open reverses without jump");
-        assertEquals(0f, genieMotion.linearProgress(240L * MS, false), 1e-4f);
+        genieMotion.beginClose(half * MS, false, closed::incrementAndGet);
+        assertEquals(0.5f, genieMotion.linearProgress(half * MS, false), 1e-4f, "interrupting mid-open reverses without jump");
+        assertEquals(0f, linearFrames(genieMotion, half + 10L, 400L), 1e-4f);
         assertEquals(1, closed.get());
+    }
+
+    @Test
+    void genieTransitionLeavesAndSettlesWithoutJumps() {
+        GenieTransition.Rect target = new GenieTransition.Rect(160f, 40f, 520f, 380f);
+        GenieTransition.Rect gridCard = new GenieTransition.Rect(220f, 180f, 110f, 70f);
+        GenieTransition.Pose pose = new GenieTransition.Pose();
+        float frame = (1000f / 60f) / Motion.GENIE_OPEN_MS;
+
+        // First 60 fps frame of a maximize: the window has only begun to leave the card.
+        GenieTransition.evaluate(true, frame, gridCard, target, pose);
+        float firstH = (pose.h - gridCard.h()) / (target.h() - gridCard.h());
+        float firstW = (pose.w - gridCard.w()) / (target.w() - gridCard.w());
+        assertTrue(firstH < 0.10f && firstW < 0.10f, "first frame jumps: h=" + firstH + " w=" + firstW);
+
+        // Last frame before settling: the width (the trailing axis) is still visibly moving, not
+        // stalled, and lands within a few px of rest.
+        GenieTransition.evaluate(true, 1f - frame, gridCard, target, pose);
+        float gapW = target.w() - pose.w;
+        assertTrue(gapW > 0.5f && gapW < 8f, "last-frame gap to the settled window: " + gapW);
+        // The motion is spread over the transition, not packed into its first frames.
+        GenieTransition.evaluate(true, 0.25f, gridCard, target, pose);
+        float quarterH = (pose.h - gridCard.h()) / (target.h() - gridCard.h());
+        assertTrue(quarterH > 0.15f && quarterH < 0.75f, "a quarter in: " + quarterH);
+
+        // Minimize leaves the settled window gently and lands in the slot without a jump.
+        GenieTransition.evaluate(false, 1f - frame, gridCard, target, pose);
+        float closeFirstW = (target.w() - pose.w) / (target.w() - gridCard.w());
+        assertTrue(closeFirstW < 0.05f, "minimize first frame width change: " + closeFirstW);
+        GenieTransition.evaluate(false, frame, gridCard, target, pose);
+        float lastH = (pose.h - gridCard.h()) / (target.h() - gridCard.h());
+        assertTrue(lastH < 0.05f, "minimize last frame remaining height: " + lastH);
     }
 
     @Test

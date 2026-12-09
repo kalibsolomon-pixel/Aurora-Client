@@ -216,6 +216,40 @@ public final class GlassSurface {
         trackedClip = null;
     }
 
+    /**
+     * Opens a second glass pass for a window layered over a backdrop window
+     * in the same frame: the Genie transition paints the parent window's
+     * whole pass (glass, dim, content) first, then the detail window's glass
+     * in this pass covers it exactly as it covers the world at rest. Close it
+     * with {@link #overlayDimLayer} over the layer's own glass only, so nothing
+     * outside the layer is dimmed twice. Call only after {@link #overlayDim}.
+     */
+    public static void beginLayerGlassPass() {
+        if (dimFrame != frame) {
+            report("beginLayerGlassPass before the backdrop's overlayDim — the backdrop's pass is still open");
+        }
+        passFrame = frame;
+        dimFrame = -1L;
+        pendingRims.clear();
+        trackedClip = null;
+    }
+
+    /**
+     * Closes a {@link #beginLayerGlassPass} pass: {@code argb} (the theme's
+     * {@code OVERLAY_DIM} once the layer is settled) over the layer's rounded
+     * window only (paint under the same pose as its glass), then that pass's
+     * deferred rims. An empty rect closes the pass without painting, for a
+     * layer whose glass did not draw this frame.
+     */
+    public static void overlayDimLayer(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int argb) {
+        if (passFrame != frame) {
+            report("overlayDimLayer painted with no glass pass open this frame");
+        }
+        if (w > 0f && h > 0f) RenderUtil.drawRoundedRectAA(g, x, y, w, h, radius, argb);
+        dimFrame = frame;
+        flushRims(g);
+    }
+
     /** True while this frame's glass pass is open (rims are being deferred). */
     public static boolean passOpen() {
         return passFrame == frame && dimFrame != frame;

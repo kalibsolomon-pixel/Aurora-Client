@@ -1270,6 +1270,11 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         try {
             MaterialSurface.parent(g, boxX(), boxY(), BOX_W, BOX_H, radius, MaterialSurface.frameInset(radius), 1f);
             renderLive(g, mods, -10000, -10000, delta);
+            // The receding window's veil covers this window only, never the
+            // world around it: the settled detail window covers all of it,
+            // so the veil cannot pop off when the transition ends.
+            int veilAlpha = Math.round(depth * 0.24f * 255f);
+            if (veilAlpha > 0) RenderUtil.drawRoundedRectAA(g, boxX(), boxY(), BOX_W, BOX_H, radius, veilAlpha << 24);
         } finally {
             if (posed) g.pose().popMatrix();
             backdropRender = false;

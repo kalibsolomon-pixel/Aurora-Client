@@ -63,6 +63,7 @@ lookup must wait, not fail.
 | `layout grid` / `layout list` | Open the selected feature layout |
 | `font INTER AURORA_ONLY` / `font SANSSERIF OFF` | Change the live HUD font policy |
 | `detail animations` | Open a feature's native detail screen by ID |
+| `genie animations` | From the open main screen, open a feature's detail screen from its visible card or header with the anchored (Genie) transition a click starts |
 | `settings-reveal gradient_dither` | Open the Settings tab scrolled to that entry, as its search result does |
 | `search <text>` | Focus and fill the native search field |
 | `escape` | Send Escape through the active screen's key handler |
