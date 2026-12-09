@@ -48,6 +48,10 @@ background vertex copy) and occlusion culling. The development machine is
 CPU-bound and cannot show their gains; see the
 [world-render report](reports/2026-11-12-perf-world-render.md).
 
+Aurora windows get their own Menu size and Text size, separate from Minecraft's GUI scale
+([ADR 0011](adr/0011-aurora-menu-scale-separate-from-gui-scale.md), chosen 2026-12-08); the
+layout is unchanged. Implementation follows the ADR's contract and verification list.
+
 The current notices reproduce the licenses published by Better Hitreg and
 HitColor. Preserve the vendored hitreg timing core.
 
