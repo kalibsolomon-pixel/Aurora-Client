@@ -948,13 +948,13 @@ in its label row's trailing value slot instead, above its Add control.
 ### 11.11 Tab/sidebar item
 
 - **Purpose:** select one peer context without implying a destructive action.
-- **Material (2026-12-09, owner: "replaced by raised ceramic buttons").** Every main-window
-  sidebar item (Features, Settings, Profiles) is a raised button: the opaque cached face
-  neutral buttons wear (`MaterialSurface.control`, satin glaze), with the label centred and
-  fitted to the face. The selected tab adds the selected-peer wash and thin accent edge; hover
-  and press blend the face's cached endpoints. Unselected items no longer rest flat. The same
-  faces serve the icon rail and the top row; in the top row Profiles keeps the sidebar's
-  group gap from the two tabs.
+- **Material (2026-12-09, owner).** Only the selected main-window sidebar tab is a raised
+  ceramic button: the opaque cached face neutral buttons wear (`MaterialSurface.control`,
+  satin glaze) with the selected-peer wash and thin accent edge. The other tab and Profiles
+  (never selected: it opens a screen) rest flat and show the neutral face only while hovered,
+  the same pick-one arrangement as the list/grid pair. Labels are centred and fitted to the
+  item. The icon rail and the top row use the same treatment; in the top row Profiles keeps
+  the sidebar's group gap from the two tabs.
 - **One accent selection per screen (2026-11-14).** The sidebar owns the accent selection. A
   second navigation level (the Settings sub-tabs) marks its selection by text alone: the
   body weight in primary text with a persistent neutral underline, no face (a heavier label
@@ -967,9 +967,8 @@ in its label row's trailing value slot instead, above its Add control.
   and the toolbar row starts after the AURORA title. Below 320 px wide the tabs move above the
   content as before. The full-size window keeps the labelled sidebar.
 - **States:** hover, press, selected, focus, and disabled. Focus and selection must not be
-  visually confused: a focused unselected sidebar button takes the Button family's ring 2 px
-  outside its face (an inner hairline on a raised face read like the selected edge); the
-  selected button never takes a second ring.
+  visually confused: a focused unselected (flat) sidebar item takes the list/grid pair's 1 px
+  accent hairline on its edge; the selected tab never takes a second ring.
 - **Input/accessibility:** pointer and keyboard navigation with group position/state exposed.
 - **Sound:** restrained selection/navigation event only when context changes.
 - **Motion:** canonical symmetric hover; selection transition remains short and reversible.
@@ -1558,8 +1557,8 @@ recipe, 18px section band between groups). These rules are now normative:
   "Legacy 1.8"). A caption that opens a list drops the band above it — the window's
   header band already separates it; later captions keep the group band.
 - **Inactive sidebar items are flat at rest** (§11.11); hover shows a face, focus keeps
-  its outline, the selected item keeps wash + edge. *Superseded 2026-12-09: sidebar items
-  are raised buttons at rest (§11.11).*
+  its outline, the selected item keeps wash + edge. *2026-12-09: the selected item is now a
+  raised ceramic button; inactive items still rest flat (§11.11).*
 - **Panels that host controls use the panel tone.** An opaque surface carrying buttons
   (map toolbar/status bar, waypoint editor, mapping data) uses `MaterialSurface.floatingPanel`
   so controls sit one tone above it; `floating` (raised tone) stays for tooltips/popups.
@@ -1834,26 +1833,28 @@ callback or `Timed` registration is needed: drawing remains inside the module's 
 ## Ceramic sidebar buttons — 2026-12-09
 
 Owner request: "The Features, Settings, and Profiles text on the sidebar should be replaced by
-raised ceramic buttons." This supersedes the flat-at-rest sidebar items (2026-10-30) and the
-depth pass's "sidebar untouched" exclusion; §11.11 carries the rule.
+raised ceramic buttons", refined the same day: "only raised ceramic when they are selected,
+like how the grid/list view buttons are arranged". This supersedes the depth pass's "sidebar
+untouched" exclusion; §11.11 carries the rule.
 
-- **Material.** Each sidebar item is `MaterialSurface.control`: the neutral raised recipe with
-  its control shadow and satin glaze, the same cached face as a neutral `Button`. The selected
-  tab is the documented selected-peer recipe (raised + `SELECTION_SOFT` wash + thin accent edge)
-  and keeps primary text; inactive items rest in secondary text and lift to primary on hover.
-  No new material, token or glaze tier.
+- **Material.** The selected tab is `MaterialSurface.control`: the neutral raised recipe with
+  its control shadow and satin glaze, the same cached face as a neutral `Button`, plus the
+  selected-peer `SELECTION_SOFT` wash and thin accent edge, in primary text. The other tab and
+  Profiles rest flat (`MaterialSurface.selection(..., flatRest)`) in secondary text and gain
+  the neutral face and primary text on hover. No new material, token or glaze tier.
 - **Order.** The faces are opaque and paint after the dim in the content pass, like module
   cards. In the unified window the sidebar owns no glass (`paintGlassPass` skips its cards
   there); the legacy glass path is unchanged.
 - **Labels.** Centred on the face and fitted to it with a bounded ellipsis (`FACE_PAD` each
   side), like every button label; the icon rail keeps its centred glyphs and tooltips.
-- **Press.** A held left button shows the pressed recipe while the pointer stays over the item.
-  Keyboard activation keeps no press animation: the selection or screen change is the feedback.
-- **Focus.** An unselected focused item takes the Button ring 2 px outside the face; the
+- **Press.** A held left button on a tab shows the raised face's pressed recipe while the
+  pointer stays over it (a click on the unselected tab selects it on press). Keyboard
+  activation keeps no press animation: the selection or screen change is the feedback.
+- **Focus.** A focused unselected item takes the list/grid pair's 1 px accent hairline; the
   selected item's accent edge remains its only ring.
 - **Top row.** Below 320 px wide, Profiles sits `SIDEBAR_GROUP_GAP` further right than a third
   tab would, mirroring the sidebar's group gap, so the action never reads as a tab.
-- **Cost.** Each item is one or two cached template blits plus its shadow; no per-frame
+- **Cost.** The selected tab is one or two cached template blits plus its shadow, a flat item nothing at rest; no per-frame
   allocation, no new GUI fills beyond the existing label, rule and focus outline.
 
 Same pass: the custom crosshair canvas's Clear, Apply and Default buttons (and the cost
