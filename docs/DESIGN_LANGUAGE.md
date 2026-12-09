@@ -314,7 +314,8 @@ tiles and sidebar keep their size in Aurora units.
   1.5–6) or a quarter step the player picks. Changing Minecraft's GUI scale must not move or
   resize an Aurora window.
 - **Fit before reflow.** A window that does not fit drops to the largest quarter step that
-  does, not below 1.5. The shrunk window and icon rail are used only below that.
+  does, not below 1.5. The shrunk window is used only below that. (The sidebar is the icon
+  rail at every size since 2026-12-09.)
 - **Whole numbers for bitmap text.** With the vanilla font or the bitmap fallback, Menu size
   rounds down to a whole number so glyph pixels stay even.
 - **Snap in device pixels.** Edges, hairlines, scissors and glass sub-rectangles convert from
@@ -473,8 +474,10 @@ band may take up to `FRAME_BAND` = 6 px of that, and the remaining 6 px is the g
 content. Callers pass `MaterialSurface.frameInset(radius)` as the band cap. Header buttons and
 toolbars sit on one row from 16 to 36 px (`UiDensity.HEADER_TOP` to `UiDensity.HEADER`,
 20 px tall), and the body starts `UiDensity.HEADER_BODY_GAP` = 8 px below it. The uniform
-window is 460×308 px so the main content well (338×252 px) holds an exact 4×3 grid of 80×80
-cards and an exact 8-row list with zero resting clip, while Settings sub-tabs, detail screens
+window is 460×308 px so the main content well holds a 4×3 card grid and an exact 8-row list
+with zero resting clip (beside the icon rail, the sidebar since 2026-12-09, the well is 396×252
+px and the four columns widen to 94×80 cards; beside the old labelled sidebar it was 338×252 with
+exact 80×80 cards), while Settings sub-tabs, detail screens
 and the Profiles tools row breathe cleanly. A scrolling column ends 20 px from the right edge:
 the 3 px scrollbar, its 5 px gap and the 12 px frame room. Free text in a window's own column
 (window titles) starts at `UiDensity.TITLE_X` = 16 px, where labels inside full-width rows
@@ -960,12 +963,13 @@ in its label row's trailing value slot instead, above its Add control.
   body weight in primary text with a persistent neutral underline, no face (a heavier label
   shifted the tab labels as the selection moved); the list/grid layout pair marks the active layout
   with the opaque neutral field face and a primary icon.
-- **Icon rail (2026-11-23).** When the main window is shrunk below 460×308 but is still at
-  least 320 px wide (GUI scale 4 at 1080p, scale 6 at 1440p), the sidebar items become
-  22 px squares carrying an icon (`apps`, `settings`, `manage_accounts`) and name themselves
-  in a tooltip on hover; the content column starts after the rail (`UiDensity.contentLeft`),
-  and the toolbar row starts after the AURORA title. Below 320 px wide the tabs move above the
-  content as before. The full-size window keeps the labelled sidebar.
+- **Icon rail (2026-11-23; the default at every size since 2026-12-09, owner: "the icon rail
+  should be the default, no text").** Whenever the main window is at least 320 px wide, the
+  sidebar items are 22 px squares carrying an icon (`apps`, `settings`, `manage_accounts`) that
+  name themselves in a tooltip on hover; the content column starts after the rail
+  (`UiDensity.contentLeft`), and the toolbar row starts after the AURORA title. The full-size
+  window's content column is 396 px wide (338 with the old labelled sidebar). Below 320 px wide
+  the tabs move above the content as before.
 - **States:** hover, press, selected, focus, and disabled. Focus and selection must not be
   visually confused: a focused unselected (flat) sidebar item takes the list/grid pair's 1 px
   accent hairline on its edge; the selected tab never takes a second ring.

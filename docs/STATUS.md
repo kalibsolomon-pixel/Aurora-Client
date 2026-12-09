@@ -41,7 +41,7 @@ Media Controls (`mediaControlsEnabled`, off by default, cosmetic) adds cross-pla
 
 The Settings tab has six pages since 2026-11-23: Appearance, World & HUD, Performance, Audio & Keys, Privacy and Tools. Display Settings (`miscellaneous`) is no longer one catalog feature: Decoupled Input, Tab List, Nametags, Per-Sound Volume, Streamer Mode and Server List each have their own fair-play class, mixin bindings, reset and page entry, and a feature whose mixin is not working shows its warning in place of its page summary. Config fields, defaults and profiles are unchanged for the remaining features.
 
-Aurora windows keep their 460×308 size; on screens under 300 px tall the margin to the screen edge is 6 px instead of 12, and a shrunk main window shows its sidebar as an icon rail so the content column gets the room (GUI scale 4 at 1080p: 396×202 instead of 334×190). `WindowViewportMatrixTest` checks every GUI scale on 768p, 1080p, 1440p and 4K (2026-11-23).
+Aurora windows keep their 460×308 size; on screens under 300 px tall the margin to the screen edge is 6 px instead of 12, and a shrunk main window shows its sidebar as an icon rail so the content column gets the room (GUI scale 4 at 1080p: 396×202 instead of 334×190); since 2026-12-09 the icon rail is the sidebar at every size, so the full window's column is 396×252. `WindowViewportMatrixTest` checks every GUI scale on 768p, 1080p, 1440p and 4K (2026-11-23).
 
 UI cache refinement crops static captures to their panel/body bounds, keeps
 unified chrome through screenshot suppression, retires screen textures after

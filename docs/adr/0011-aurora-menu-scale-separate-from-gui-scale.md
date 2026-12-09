@@ -38,8 +38,9 @@ layout, the 460×308 window, the 80×80 feature tiles and the sidebar are unchan
 - A player can set it in quarter steps from 1.5 to 6. Changing Minecraft's GUI scale never resizes an
   Aurora window.
 - **Fit before reflow.** If the window with its margins does not fit at the chosen size, Aurora uses the
-  largest quarter step that fits, not below 1.5. The shrunk window and icon rail (`UiDensity`) apply only
-  when 1.5 does not fit.
+  largest quarter step that fits, not below 1.5. The shrunk window (`UiDensity`) applies only when 1.5
+  does not fit. (The icon rail, once part of the shrunk layout, is the sidebar at every size since
+  2026-12-09.)
 - **Whole numbers for bitmap text.** When the window's text is a bitmap (the vanilla font, Text Renderer
   Off, or the session fallback of ADR 0010), the size rounds down to a whole number, at least 1, so
   nearest-sampled glyphs keep even pixels. SDF text and shader or physical-pixel shapes take any quarter.

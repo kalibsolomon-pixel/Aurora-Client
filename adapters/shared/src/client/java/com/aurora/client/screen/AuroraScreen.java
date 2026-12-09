@@ -933,7 +933,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     }
 
     private boolean narrowNavigation() { return BOX_W < 320; }
-    /** A shrunk window shows the sidebar as icon squares and gives the content the room (owner, 2026-11-23). */
+    /** The sidebar is icon squares that give the content the room (owner, 2026-11-23 shrunk windows; every size 2026-12-09). */
     private boolean railNavigation() { return UiDensity.railNavigation(frameRect); }
     private float navW() { return railNavigation() ? UiDensity.RAIL_W : TAB_W; }
     /** Toolbar start, relative to the frame: past the sidebar, or with the rail just past the AURORA title. */
