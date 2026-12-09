@@ -159,7 +159,7 @@ Restyles the outline of the block you are looking at.
 - **Rainbow Speed**: slider 0.1–10 · 1. `{blockOverlayRainbowSpeed}`
 
 #### Sprint & Sneak · off `{card:toggle_sprint_sneak}`
-Press once to sprint or sneak instead of holding.
+Press once to sprint or sneak instead of holding. The sprint toggle, this card's or vanilla's Sprint: Toggle (which works with the card off), is remembered across worlds, servers, respawns and restarts.
 - **Text Color**: color · white · HUD text. `{toggleSprintSneakTextColor}`
 - **Toggle Sprint Key**: key · Left Ctrl. `{toggleSprintKey}`
 - **Toggle Sneak Key**: key · unbound. `{toggleSneakKey}`
