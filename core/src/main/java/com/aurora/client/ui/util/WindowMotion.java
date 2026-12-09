@@ -9,19 +9,32 @@ package com.aurora.client.ui.util;
  * Glass stays at its native screen rectangle and never scales; only the
  * window chrome and content pose animate while {@code progress < 1f}.
  *
+ * <p>Time is measured in drawn frames, not wall time (2026-12-09): the clock
+ * starts on the first sample after {@link #beginOpen}/{@link #beginClose}, so
+ * a slow {@code init()} or a screen switch never skips the first part of the
+ * motion, and each sample advances it by at most {@link #MAX_FRAME_STEP_NS},
+ * so a hitch frame (a cache rasterized on first use) delays the motion
+ * instead of jumping it.
+ *
  * <p>Honours {@code reducedMotion}: opening settles at {@code 1f} immediately,
  * and {@link #beginClose} invokes the close callback synchronously.
  */
 public final class WindowMotion {
 
     private static final float REST_SCALE = 1f;
+    /** Longest step one frame may advance the motion: a 24 fps frame. */
+    static final long MAX_FRAME_STEP_NS = 42_000_000L;
 
     private final long openMs;
     private final long closeMs;
     private boolean open = true;
     private float from = 0f;
     private float linearFrom = 0f;
-    private long startedNs;
+    /** Motion time since the transition began, advanced per sample. */
+    private long elapsedNs;
+    private long lastSampleNs;
+    /** False until the first sample after a transition began; that sample starts the clock. */
+    private boolean clockStarted;
     private boolean started;
     private boolean closing;
     private boolean closeFired;
@@ -36,7 +49,7 @@ public final class WindowMotion {
         this.closeMs = Math.max(1L, closeMs);
     }
 
-    /** Starts (or restarts) the open transition from {@code 0 -> 1}. */
+    /** Starts (or restarts) the open transition from {@code 0 -> 1}; the clock starts on the next sample. */
     public void beginOpen(long nowNs) {
         this.open = true;
         this.closing = false;
@@ -44,7 +57,7 @@ public final class WindowMotion {
         this.onClosed = null;
         this.from = 0f;
         this.linearFrom = 0f;
-        this.startedNs = nowNs;
+        restartClock();
         this.started = true;
     }
 
@@ -65,13 +78,15 @@ public final class WindowMotion {
             if (finishClose != null) finishClose.run();
             return;
         }
-        float current = rawProgress(nowNs, false);
-        float currentLinear = rawLinearProgress(nowNs, false);
+        float current = rawProgress(false);
+        float currentLinear = rawLinearProgress(false);
         this.closing = true;
         this.open = false;
         this.from = current;
         this.linearFrom = currentLinear;
-        this.startedNs = nowNs;
+        // Interrupting an open keeps the frame already on screen: the close
+        // continues from it on the next sample with no gap or jump.
+        restartClock();
         this.started = true;
         this.onClosed = finishClose;
         this.closeFired = false;
@@ -85,11 +100,8 @@ public final class WindowMotion {
      * Fires the pending close callback once when a closing transition hits {@code 0}.
      */
     public float progress(long nowNs, boolean reducedMotion) {
-        if (!started) {
-            started = true;
-            startedNs = nowNs;
-        }
-        float p = rawProgress(nowNs, reducedMotion);
+        advance(nowNs);
+        float p = rawProgress(reducedMotion);
         if (closing && p <= 0f) {
             fireClosed();
         }
@@ -102,25 +114,39 @@ public final class WindowMotion {
      * Fires the pending close callback once when a closing transition hits {@code 0}.
      */
     public float linearProgress(long nowNs, boolean reducedMotion) {
-        if (!started) {
-            started = true;
-            startedNs = nowNs;
-        }
-        float u = rawLinearProgress(nowNs, reducedMotion);
+        advance(nowNs);
+        float u = rawLinearProgress(reducedMotion);
         if (closing && u <= 0f) {
             fireClosed();
         }
         return u;
     }
 
-    private float rawProgress(long nowNs, boolean reducedMotion) {
+    private void restartClock() {
+        elapsedNs = 0L;
+        clockStarted = false;
+    }
+
+    private void advance(long nowNs) {
+        started = true;
+        if (!clockStarted) {
+            clockStarted = true;
+            lastSampleNs = nowNs;
+            return;
+        }
+        long step = nowNs - lastSampleNs;
+        lastSampleNs = nowNs;
+        if (step > 0L) elapsedNs += Math.min(step, MAX_FRAME_STEP_NS);
+    }
+
+    private float rawProgress(boolean reducedMotion) {
         float target = open ? 1f : 0f;
         if (reducedMotion || from == target) return target;
         if (!started) return from;
         long durationMs = open ? openMs : closeMs;
         double durationNs = durationMs * 1_000_000.0 * Math.abs(target - from);
         if (durationNs <= 0.0) return target;
-        double elapsed = (nowNs - startedNs) / durationNs;
+        double elapsed = elapsedNs / durationNs;
         if (elapsed <= 0.0) return from;
         if (elapsed >= 1.0) return target;
         // Ease-out on open for crisp arrival; ease-out reversed (gentle acceleration) on close.
@@ -130,14 +156,14 @@ public final class WindowMotion {
         return (float) (from + (target - from) * curve);
     }
 
-    private float rawLinearProgress(long nowNs, boolean reducedMotion) {
+    private float rawLinearProgress(boolean reducedMotion) {
         float target = open ? 1f : 0f;
         if (reducedMotion || linearFrom == target) return target;
         if (!started) return linearFrom;
         long durationMs = open ? openMs : closeMs;
         double durationNs = durationMs * 1_000_000.0 * Math.abs(target - linearFrom);
         if (durationNs <= 0.0) return target;
-        double elapsed = (nowNs - startedNs) / durationNs;
+        double elapsed = elapsedNs / durationNs;
         if (elapsed <= 0.0) return linearFrom;
         if (elapsed >= 1.0) return target;
         return (float) (linearFrom + (target - linearFrom) * elapsed);
@@ -156,7 +182,7 @@ public final class WindowMotion {
     public boolean isClosing() { return closing; }
 
     public boolean isAtRest(long nowNs, boolean reducedMotion) {
-        float p = rawProgress(nowNs, reducedMotion);
+        float p = rawProgress(reducedMotion);
         return open ? p >= 1f : p <= 0f;
     }
 

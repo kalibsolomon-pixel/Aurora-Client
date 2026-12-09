@@ -38,6 +38,9 @@ public final class ProfileFieldSet {
      *       resetting the guard to false would point the migrator at a
      *       possibly-empty legacy set and flatten the profile's own curated
      *       inclusion list on every switch.</li>
+     *   <li>{@code sprintToggledAurora} / {@code sprintToggledVanilla} — whether
+     *       sprint is toggled on right now, remembered across restarts; runtime
+     *       state, not a loadout.</li>
      * </ul>
      */
     public static final Set<String> EXCLUDED = Set.of(
@@ -52,7 +55,11 @@ public final class ProfileFieldSet {
             "profilesOwnControls",
             "vanillaKeyModifiers",
             "searchInstant",
-            "searchTypoTolerance"
+            "searchTypoTolerance",
+            // Whether sprint is toggled on right now: runtime state remembered across
+            // restarts, which a profile switch must neither save nor turn off.
+            "sprintToggledAurora",
+            "sprintToggledVanilla"
     );
 
     /**

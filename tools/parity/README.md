@@ -63,6 +63,7 @@ lookup must wait, not fail.
 | `layout grid` / `layout list` | Open the selected feature layout |
 | `font INTER AURORA_ONLY` / `font SANSSERIF OFF` | Change the live HUD font policy |
 | `detail animations` | Open a feature's native detail screen by ID |
+| `genie animations` | From the open main screen, open a feature's detail screen from its visible card or header with the anchored (Genie) transition a click starts |
 | `settings-reveal gradient_dither` | Open the Settings tab scrolled to that entry, as its search result does |
 | `search <text>` | Focus and fill the native search field |
 | `escape` | Send Escape through the active screen's key handler |
@@ -81,7 +82,9 @@ lookup must wait, not fail.
 | `toggle-gui` | Press the F1 mapping once: hides (or shows again) the HUD and hand, for world-only captures |
 | `slot 3` | Select a hotbar slot (0-8) |
 | `key-press attack` | Queue one press of the attack (or `use`) key, as a mouse click does |
-| `hold forward on` | Hold a vanilla key mapping down (`forward left back right jump attack use sneak`, `on`/`off`) |
+| `hold forward on` | Hold a vanilla key mapping down (`forward left back right jump attack use sneak sprint`, `on`/`off`); on a Toggle-mode mapping `on` is one press |
+| `expect-down sprint on` | Fail unless the sprint mapping is down (`on`) or up (`off`); in Toggle mode, whether sprint is toggled on |
+| `open-world New World` | Join a saved singleplayer world by its folder name, as the world list's Play button does |
 | `type <text>` | Send each code point through the active screen's character handler |
 | `key z ctrl shift` | Send one key (`z y a left right home end backspace enter`, optional `ctrl`/`shift`) through the screen's key handler |
 | `field-state` | Log the focused text field's value, caret and selected text |

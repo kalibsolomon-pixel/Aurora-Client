@@ -48,11 +48,12 @@ class WindowViewportMatrixTest {
             var frame = UiDensity.window(v[0], v[1]);
             var body = UiDensity.mainContent(frame);
             boolean full = frame.width() == UiDensity.WINDOW_WIDTH && frame.height() == UiDensity.WINDOW_HEIGHT;
-            assertEquals(!full && !UiDensity.topNavigation(frame), UiDensity.railNavigation(frame), at);
+            // The icon rail is the sidebar at every size (owner, 2026-12-09); only the narrow top row differs.
+            assertEquals(!UiDensity.topNavigation(frame), UiDensity.railNavigation(frame), at);
             if (full) {
-                // The full window is unchanged: labelled sidebar, a 4x3 card well, eight list rows.
-                assertEquals(new UiDensity.Rect(frame.x() + UiDensity.SIDEBAR + UiDensity.INSET,
-                        frame.y() + UiDensity.HEADER + UiDensity.HEADER_BODY_GAP, 338, 252), body, at);
+                // The full window: the rail, and a 396 px column (338 beside the old labelled sidebar).
+                assertEquals(new UiDensity.Rect(frame.x() + UiDensity.RAIL + UiDensity.RAIL_INSET,
+                        frame.y() + UiDensity.HEADER + UiDensity.HEADER_BODY_GAP, 396, 252), body, at);
                 continue;
             }
             // At least five list rows and three card columns at every reachable scale.

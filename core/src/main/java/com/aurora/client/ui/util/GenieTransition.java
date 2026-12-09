@@ -22,8 +22,14 @@ public final class GenieTransition {
 
     private GenieTransition() {}
 
-    /** Apple-like brisk launch with silky deceleration for maximize. */
-    private static final CubicBezier GENIE_OUT = new CubicBezier(0.16, 1.0, 0.30, 1.0);
+    /**
+     * Maximize: leaves the card from rest, accelerates quickly and settles
+     * without a crawl. (Before 2026-12-09 this was (0.16, 1, 0.3, 1): about 40%
+     * of the travel in the first frame, then the last 1.5% over the final 40%
+     * of the time, which read as a jump at the start and a stall at the end.)
+     * Starting at zero velocity also keeps the delayed axis free of a kink.
+     */
+    private static final CubicBezier GENIE_OUT = new CubicBezier(0.33, 0.0, 0.20, 1.0);
     /** Smooth accelerating funnel pull for horizontal pinch on minimize. */
     private static final CubicBezier GENIE_IN_FUNNEL = new CubicBezier(0.42, 0.0, 0.22, 1.0);
     /** Clean accelerating tuck into the anchor slot on minimize. */

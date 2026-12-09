@@ -44,8 +44,9 @@ public final class UiDensity {
     /** Extra vertical separation between navigation tabs and the Profiles action. */
     public static final int SIDEBAR_GROUP_GAP = 10;
     public static final int SIDEBAR = FRAME_EDGE + TAB_W, INSET = 14;
-    /** Icon rail: the sidebar items as {@value #TAB_H} px squares, once the window is shrunk below its
-     * full size (owner, 2026-11-23: Settings felt cramped at GUI scale 4 and above). */
+    /** Icon rail: the sidebar items as {@value #TAB_H} px squares. Introduced for shrunk windows (owner,
+     * 2026-11-23: Settings felt cramped at GUI scale 4 and above); the sidebar at every size since
+     * 2026-12-09 (owner: "the icon rail should be the default, no text"). */
     public static final int RAIL_W = TAB_H, RAIL = FRAME_EDGE + RAIL_W, RAIL_INSET = 10;
     /** Below this logical height a window keeps only {@link #FRAME_GAP} to the screen edge. */
     public static final int SHORT_SCREEN = 300;
@@ -108,9 +109,9 @@ public final class UiDensity {
     public static int windowMargin(int height) { return height < SHORT_SCREEN ? FRAME_GAP : WINDOW_MARGIN; }
     /** Under 320 px wide the navigation moves to a row of tabs above the content. */
     public static boolean topNavigation(Rect frame) { return frame.width() < 320; }
-    /** A shrunk window that still has a sidebar shows it as the icon rail. */
+    /** Every window with a sidebar shows it as the icon rail (2026-12-09; before, only shrunk windows). */
     public static boolean railNavigation(Rect frame) {
-        return !topNavigation(frame) && (frame.width() < WINDOW_WIDTH || frame.height() < WINDOW_HEIGHT);
+        return !topNavigation(frame);
     }
     /** Left edge of the main window's content column, relative to the frame. */
     public static int contentLeft(Rect frame) {

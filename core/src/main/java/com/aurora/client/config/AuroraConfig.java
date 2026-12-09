@@ -716,6 +716,18 @@ public class AuroraConfig {
     public double nametagStyleScale              = 1.0;
     public boolean toggleSprintSneakEnabled = true;
     public boolean toggleSprintSneakHudEnabled = true;
+    /**
+     * Whether Aurora's sprint toggle was on when last changed, so it comes back after a
+     * restart. Runtime state, not a setting: kept out of profiles ({@code ProfileFieldSet})
+     * and out of the release defaults, so the initializer is the default.
+     */
+    public boolean sprintToggledAurora = false;
+    /**
+     * Whether vanilla's Sprint: Toggle was on when last seen in a world, so it comes back
+     * after a restart, a respawn or a server switch ({@code SprintToggleMemory}). Runtime
+     * state like {@link #sprintToggledAurora}.
+     */
+    public boolean sprintToggledVanilla = false;
 
     /**
      * How the Toggle Sprint/Sneak HUD module is rendered.

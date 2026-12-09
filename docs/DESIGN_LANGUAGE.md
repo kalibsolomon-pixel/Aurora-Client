@@ -314,7 +314,8 @@ tiles and sidebar keep their size in Aurora units.
   1.5–6) or a quarter step the player picks. Changing Minecraft's GUI scale must not move or
   resize an Aurora window.
 - **Fit before reflow.** A window that does not fit drops to the largest quarter step that
-  does, not below 1.5. The shrunk window and icon rail are used only below that.
+  does, not below 1.5. The shrunk window is used only below that. (The sidebar is the icon
+  rail at every size since 2026-12-09.)
 - **Whole numbers for bitmap text.** With the vanilla font or the bitmap fallback, Menu size
   rounds down to a whole number so glyph pixels stay even.
 - **Snap in device pixels.** Edges, hairlines, scissors and glass sub-rectangles convert from
@@ -473,8 +474,10 @@ band may take up to `FRAME_BAND` = 6 px of that, and the remaining 6 px is the g
 content. Callers pass `MaterialSurface.frameInset(radius)` as the band cap. Header buttons and
 toolbars sit on one row from 16 to 36 px (`UiDensity.HEADER_TOP` to `UiDensity.HEADER`,
 20 px tall), and the body starts `UiDensity.HEADER_BODY_GAP` = 8 px below it. The uniform
-window is 460×308 px so the main content well (338×252 px) holds an exact 4×3 grid of 80×80
-cards and an exact 8-row list with zero resting clip, while Settings sub-tabs, detail screens
+window is 460×308 px so the main content well holds a 4×3 card grid and an exact 8-row list
+with zero resting clip (beside the icon rail, the sidebar since 2026-12-09, the well is 396×252
+px and the four columns widen to 94×80 cards; beside the old labelled sidebar it was 338×252 with
+exact 80×80 cards), while Settings sub-tabs, detail screens
 and the Profiles tools row breathe cleanly. A scrolling column ends 20 px from the right edge:
 the 3 px scrollbar, its 5 px gap and the 12 px frame room. Free text in a window's own column
 (window titles) starts at `UiDensity.TITLE_X` = 16 px, where labels inside full-width rows
@@ -677,7 +680,7 @@ timing literals:
 | Press | Immediate accepted-input response | `Motion.PRESS_MS` = **90 ms** compression; `Motion.RECOVERY_MS` = **180 ms** spring recovery (`SPRING_PRESS`). |
 | Spring controls | Toggle knob, slider jump/step, segmented pill, press recovery | Analytic `DampedSpring` (`SPRING_TOGGLE`, `SPRING_SLIDER`, `SPRING_SEGMENT`, `SPRING_PRESS`). Direct slider dragging tracks 1:1 with zero lag; clicks/steps glide smoothly. |
 | Window entry & exit | Main windows, detail screens, managers, dialogs, pack browser | `WindowMotion`: **180 ms** open (`0.96 -> 1.0` scale + fade, ease-out) and **120 ms** close (`1.0 -> 0.96` + fade, ease-in). Glass stays at its native screen rect and never scales; chrome and content animate via pose transform and cached-texture alpha only. |
-| Feature detail entry & exit | Opening a feature from a Mods grid card or list row | `GenieTransition`: **260 ms** open (`Motion.GENIE_OPEN_MS`) rises out of the clicked card, then unfolds its width; **220 ms** close (`GENIE_CLOSE_MS`) funnels width first and tucks back into the same card or row. List rows unfurl and fold vertically. The Mods screen stays drawn underneath, receding to `0.972` scale, and glass, frame and content share one pose. |
+| Feature detail entry & exit | Opening a feature from a Mods grid card or list row | `GenieTransition`: **200 ms** open (`Motion.GENIE_OPEN_MS`) rises out of the clicked card, then unfolds its width; **170 ms** close (`GENIE_CLOSE_MS`) funnels width first and tucks back into the same card or row (260/220 ms before 2026-12-09). Every axis leaves from rest and settles without a crawl. List rows unfurl and fold vertically. The Mods screen stays drawn underneath, receding to `0.972` scale under a veil on its own window, and glass, frame and content share one pose. The two windows paint as layers: the Mods screen's whole glass pass (glass, dim, content), then the detail window's glass in a second pass (`GlassSurface.beginLayerGlassPass`) dimmed over its own shape only (`overlayDimLayer`; leaving the card it is a solid plate of the window tint that clears to the settled dim as the frame fades in), so the detail window covers the Mods screen during the motion exactly as it covers the world once settled and nothing appears or vanishes at either end. |
 | Floating overlays | Anchored dropdowns, colour editor, pack detail modal | `OverlayMotion`: **120 ms** open, **90 ms** close (`Motion.OVERLAY_OPEN_MS` / `OVERLAY_CLOSE_MS`), ease-out, opacity and `0.96 -> 1.0` scale. |
 | Tab & page transitions | Mods ↔ Settings, Settings sub-pages | `PageTransition`: **160 ms** ease-out directional horizontal slide (`±8 px`) via pose translate on already-cached layers. |
 | List stagger & reflow | Initial card/row entrance and search/filter reflow | `ListMotion`: first **8** visible items enter **20 ms** apart over **180 ms** (items ≥ 8 appear immediately); search/layout reflow glides surviving items between unscrolled layout slots via `SPRING_REFLOW`. The Mods grid/list does not stagger on window open or tab switch; grid ↔ list morphs every card's x, y, width and height on `SPRING_REFLOW` (zero overshoot) and anchors scroll to the top visible card. |
@@ -687,6 +690,9 @@ timing literals:
 
 Preferred easing and performance principles:
 
+- Window and Genie transitions count time in drawn frames (2026-12-09): the clock starts on the first
+  frame after the transition begins, and one frame advances it by at most 42 ms, so a slow `init()`,
+  a screen switch or a cache built on first use delays the motion instead of skipping part of it.
 - Frame-rate-independent time is required everywhere; `DampedSpring` integrates the exact
   closed-form damped harmonic oscillator so 60, 120, 240, and 360 Hz trajectories match
   identically and settled springs short-circuit with zero math.
@@ -945,21 +951,28 @@ in its label row's trailing value slot instead, above its Add control.
 ### 11.11 Tab/sidebar item
 
 - **Purpose:** select one peer context without implying a destructive action.
-- **Material:** selected item receives stained/accent emphasis. An inactive item may remain
-  flat inside a material sidebar when depth would be redundant.
+- **Material (2026-12-09, owner).** Only the selected main-window sidebar tab is a raised
+  ceramic button: the opaque cached face neutral buttons wear (`MaterialSurface.control`,
+  satin glaze) with the selected-peer wash and thin accent edge. The other tab and Profiles
+  (never selected: it opens a screen) rest flat and show the neutral face only while hovered,
+  the same pick-one arrangement as the list/grid pair. Labels are centred and fitted to the
+  item. The icon rail and the top row use the same treatment; in the top row Profiles keeps
+  the sidebar's group gap from the two tabs.
 - **One accent selection per screen (2026-11-14).** The sidebar owns the accent selection. A
   second navigation level (the Settings sub-tabs) marks its selection by text alone: the
   body weight in primary text with a persistent neutral underline, no face (a heavier label
   shifted the tab labels as the selection moved); the list/grid layout pair marks the active layout
   with the opaque neutral field face and a primary icon.
-- **Icon rail (2026-11-23).** When the main window is shrunk below 460×308 but is still at
-  least 320 px wide (GUI scale 4 at 1080p, scale 6 at 1440p), the sidebar items become
-  22 px squares carrying an icon (`apps`, `settings`, `manage_accounts`) and name themselves
-  in a tooltip on hover; the content column starts after the rail (`UiDensity.contentLeft`),
-  and the toolbar row starts after the AURORA title. Below 320 px wide the tabs move above the
-  content as before. The full-size window keeps the labelled sidebar.
+- **Icon rail (2026-11-23; the default at every size since 2026-12-09, owner: "the icon rail
+  should be the default, no text").** Whenever the main window is at least 320 px wide, the
+  sidebar items are 22 px squares carrying an icon (`apps`, `settings`, `manage_accounts`) that
+  name themselves in a tooltip on hover; the content column starts after the rail
+  (`UiDensity.contentLeft`), and the toolbar row starts after the AURORA title. The full-size
+  window's content column is 396 px wide (338 with the old labelled sidebar). Below 320 px wide
+  the tabs move above the content as before.
 - **States:** hover, press, selected, focus, and disabled. Focus and selection must not be
-  visually confused.
+  visually confused: a focused unselected (flat) sidebar item takes the list/grid pair's 1 px
+  accent hairline on its edge; the selected tab never takes a second ring.
 - **Input/accessibility:** pointer and keyboard navigation with group position/state exposed.
 - **Sound:** restrained selection/navigation event only when context changes.
 - **Motion:** canonical symmetric hover; selection transition remains short and reversible.
@@ -1548,7 +1561,8 @@ recipe, 18px section band between groups). These rules are now normative:
   "Legacy 1.8"). A caption that opens a list drops the band above it — the window's
   header band already separates it; later captions keep the group band.
 - **Inactive sidebar items are flat at rest** (§11.11); hover shows a face, focus keeps
-  its outline, the selected item keeps wash + edge.
+  its outline, the selected item keeps wash + edge. *2026-12-09: the selected item is now a
+  raised ceramic button; inactive items still rest flat (§11.11).*
 - **Panels that host controls use the panel tone.** An opaque surface carrying buttons
   (map toolbar/status bar, waypoint editor, mapping data) uses `MaterialSurface.floatingPanel`
   so controls sit one tone above it; `floating` (raised tone) stays for tooltips/popups.
@@ -1819,3 +1833,35 @@ LRU of 48 entries and 4 MiB of retained RGBA pixels, keyed by exact geometry, co
 state, radius, device density and theme generation. A settled cap is one blit and a transition
 two endpoint blits. Evicted or oversized rasters retire at the next extraction boundary. No new
 callback or `Timed` registration is needed: drawing remains inside the module's measured render.
+
+## Ceramic sidebar buttons — 2026-12-09
+
+Owner request: "The Features, Settings, and Profiles text on the sidebar should be replaced by
+raised ceramic buttons", refined the same day: "only raised ceramic when they are selected,
+like how the grid/list view buttons are arranged". This supersedes the depth pass's "sidebar
+untouched" exclusion; §11.11 carries the rule.
+
+- **Material.** The selected tab is `MaterialSurface.control`: the neutral raised recipe with
+  its control shadow and satin glaze, the same cached face as a neutral `Button`, plus the
+  selected-peer `SELECTION_SOFT` wash and thin accent edge, in primary text. The other tab and
+  Profiles rest flat (`MaterialSurface.selection(..., flatRest)`) in secondary text and gain
+  the neutral face and primary text on hover. No new material, token or glaze tier.
+- **Order.** The faces are opaque and paint after the dim in the content pass, like module
+  cards. In the unified window the sidebar owns no glass (`paintGlassPass` skips its cards
+  there); the legacy glass path is unchanged.
+- **Labels.** Centred on the face and fitted to it with a bounded ellipsis (`FACE_PAD` each
+  side), like every button label; the icon rail keeps its centred glyphs and tooltips.
+- **Press.** A held left button on a tab shows the raised face's pressed recipe while the
+  pointer stays over it (a click on the unselected tab selects it on press). Keyboard
+  activation keeps no press animation: the selection or screen change is the feedback.
+- **Focus.** A focused unselected item takes the list/grid pair's 1 px accent hairline; the
+  selected item's accent edge remains its only ring.
+- **Top row.** Below 320 px wide, Profiles sits `SIDEBAR_GROUP_GAP` further right than a third
+  tab would, mirroring the sidebar's group gap, so the action never reads as a tab.
+- **Cost.** The selected tab is one or two cached template blits plus its shadow, a flat item nothing at rest; no per-frame
+  allocation, no new GUI fills beyond the existing label, rule and focus outline.
+
+Same pass: the custom crosshair canvas's Clear, Apply and Default buttons (and the cost
+warning's Apply Anyway / Cancel) were the last outlined flat chips in a setting row; on unified
+screens they now wear the shared raised field face (`MaterialSurface.field`) with centred,
+fitted labels, like dropdowns, keybind pills and row actions.

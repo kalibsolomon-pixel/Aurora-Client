@@ -739,6 +739,19 @@ public final class ParityProbe implements ClientModInitializer {
                 var feature = FeatureRegistry.all().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
                 NativeUi.setScreen(client, FeatureDetailScreen.destination(AuroraScreen.create(), feature));
             }
+            // "genie <id>": from the open main screen, open a feature's detail screen from its card or
+            // header, with the same anchored transition a click starts.
+            case "genie" -> {
+                if (!(NativeUi.screen(client) instanceof AuroraScreen main))
+                    throw new IllegalStateException("The main Aurora screen must be open");
+                FeatureRegistry.modules();
+                var feature = FeatureRegistry.all().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
+                var anchorRectFor = AuroraScreen.class.getDeclaredMethod("anchorRectFor", String.class);
+                anchorRectFor.setAccessible(true);
+                var anchor = (com.aurora.client.ui.util.GenieTransition.Rect) anchorRectFor.invoke(main, feature.id);
+                if (anchor == null) throw new IllegalStateException("Feature " + feature.id + " is not visible");
+                NativeUi.setScreen(client, FeatureDetailScreen.destination(main, feature, anchor));
+            }
             case "search" -> {
                 for (var child : NativeUi.screen(client).children()) if (child instanceof EditBox box) {
                     NativeUi.screen(client).setFocused(box); box.setFocused(true); box.setValue(text.substring(7));
@@ -761,10 +774,21 @@ public final class ParityProbe implements ClientModInitializer {
                     case "back" -> options.keyDown; case "right" -> options.keyRight;
                     case "jump" -> options.keyJump; case "attack" -> options.keyAttack;
                     case "use" -> options.keyUse; case "sneak" -> options.keyShift;
+                    case "sprint" -> options.keySprint;
                     default -> throw new IllegalArgumentException("Unknown key " + kv[0]);
                 };
                 mapping.setDown(kv[1].equals("on"));
             }
+            // `expect-down sprint on|off`: fail unless the sprint mapping's held/toggled state matches.
+            case "expect-down" -> {
+                if (!args[1].equals("sprint")) throw new IllegalArgumentException("Unknown key " + args[1]);
+                boolean want = args[2].equals("on"), down = client.options.keySprint.isDown();
+                System.out.println("[parity-probe] expect-down sprint=" + down + " player-sprinting="
+                        + (client.player != null && client.player.isSprinting()));
+                if (down != want) throw new AssertionError("sprint down=" + down + ", expected " + want);
+            }
+            // `open-world <folder>`: join a saved singleplayer world, as the world list's Play button does.
+            case "open-world" -> client.createWorldOpenFlows().openWorld(text.substring(11), () -> {});
             // Text-field editing through the screen's own handlers (the mixin's hooks included):
             // `type <text>` sends each code point as a character, `key <name> [ctrl] [shift]` one key.
             case "type" -> text.substring(5).codePoints().forEach(cp ->

@@ -25,9 +25,9 @@ public final class Motion {
     public static final long WINDOW_CLOSE_MS = 120L;
     public static final float WINDOW_SCALE_FROM = 0.96f;
 
-    /** macOS Genie-inspired anchored feature-detail maximize/minimize durations. */
-    public static final long GENIE_OPEN_MS = 260L;
-    public static final long GENIE_CLOSE_MS = 220L;
+    /** macOS Genie-inspired anchored feature-detail maximize/minimize durations (260/220 ms before 2026-12-09). */
+    public static final long GENIE_OPEN_MS = 200L;
+    public static final long GENIE_CLOSE_MS = 170L;
 
     /** Anchored floating overlay (dropdown / colour editor) entry/exit durations. */
     public static final long OVERLAY_OPEN_MS = 120L;

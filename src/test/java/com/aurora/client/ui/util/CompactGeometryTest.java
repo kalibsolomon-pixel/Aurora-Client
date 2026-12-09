@@ -8,11 +8,12 @@ class CompactGeometryTest {
         var frame = UiDensity.mainFrame(640, 360);
         var body = UiDensity.mainContent(frame);
         assertEquals(460, frame.width()); assertEquals(308, frame.height());
-        // The frame room keeps 12 px on every edge for the bevel band and its gap.
-        assertEquals(338, body.width()); assertEquals(252, body.height());
-        assertEquals(80, UiDensity.CARD_WIDTH); // feature cards keep their original size
+        // The frame room keeps 12 px on every edge for the bevel band and its gap. Beside the icon
+        // rail (the sidebar at every size since 2026-12-09) the column is 396 px, not 338.
+        assertEquals(396, body.width()); assertEquals(252, body.height());
+        assertEquals(80, UiDensity.CARD_WIDTH);
         assertEquals(4, UiDensity.columns(body.width()));
-        assertEquals(body.width(), UiDensity.extent(4, UiDensity.CARD_WIDTH, UiDensity.GRID_GAP));
+        assertEquals(94, UiDensity.gridCardWidth(body.width(), 4)); // four cards fill the wider column
         assertEquals(body.height(), UiDensity.extent(3, UiDensity.CARD_HEIGHT, UiDensity.GRID_GAP));
         assertEquals(body.height(), UiDensity.extent(8, UiDensity.LIST_HEIGHT, UiDensity.LIST_GAP));
     }
@@ -30,12 +31,12 @@ class CompactGeometryTest {
             assertTrue(body.width() - span <= Math.max(1, cols - 2),
                     "viewport " + size[0] + "x" + size[1] + " left " + (body.width() - span) + "px slack");
         }
-        // Standard 460x308 frame keeps exact 80x80 cards with 0 offset.
+        // Standard 460x308 frame beside the icon rail: four 94x80 cards, 6 px gaps, a 1 px centring inset.
         var full = UiDensity.mainContent(UiDensity.mainFrame(640, 360));
-        assertEquals(80, UiDensity.gridCardWidth(full.width(), 4));
-        assertEquals(80, UiDensity.gridCardHeight(80));
-        assertEquals(6, UiDensity.gridColumnGap(full.width(), 4, 80));
-        assertEquals(0, UiDensity.gridOffsetX(full.width(), 4, 80, 6));
+        assertEquals(94, UiDensity.gridCardWidth(full.width(), 4));
+        assertEquals(80, UiDensity.gridCardHeight(94));
+        assertEquals(6, UiDensity.gridColumnGap(full.width(), 4, 94));
+        assertEquals(1, UiDensity.gridOffsetX(full.width(), 4, 94, 6));
     }
     @Test void everyWindowedScreenSharesOneFrame() {
         for (int[] size : new int[][]{{640,360},{480,270},{960,540},{1280,720}}) {

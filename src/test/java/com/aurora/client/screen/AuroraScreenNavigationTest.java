@@ -406,11 +406,14 @@ class AuroraScreenNavigationTest {
     @Test
     void focusIsTheButtonFamilyHairlineAndNeverHover() {
         String src = read(SCREEN);
-        // Chips, Profiles, cards, header nav, and the layout pair draw the
-        // shared 1px accent hairline (0x99) from the control's vanilla focus
-        // only.
-        assertEquals(6, count(src, "ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99)"),
-                "chips/profiles/tiles/header-nav/layout-pair/settings-sub-tab hairline sites");
+        // Chips and Profiles (one shared helper), cards, header nav, the layout pair and
+        // the sub-tabs draw the shared 1px accent hairline (0x99) from the control's
+        // vanilla focus only. Unselected sidebar items rest flat (2026-12-09), so they
+        // keep the layout pair's hairline, never a ring outside a face.
+        assertEquals(5, count(src, "ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99)"),
+                "sidebar helper/tiles/header-nav/layout-pair/settings-sub-tab hairline sites");
+        String navFocus = bodyOf(src, "private void drawNavFocus(");
+        assertFalse(navFocus.contains("x - 2, y - 2"), "flat sidebar items take the hairline, not an outer ring");
         for (String site : new String[]{
                 "if (control != null && control.isFocused() && !sel) {",
                 "if (profilesControl != null && profilesControl.isFocused())",
@@ -444,6 +447,29 @@ class AuroraScreenNavigationTest {
         // Sidebar chrome is static (never scrolled) — always available.
         String live = bodyOf(src, "private void renderLive(");
         assertTrue(live.contains("control.setAvailable(true); // static sidebar chrome — always interactive"));
+    }
+
+    @Test
+    void onlyTheSelectedSidebarTabIsRaisedCeramic() {
+        String src = read(SCREEN);
+        String live = bodyOf(src, "private void renderLive(");
+        // Owner, 2026-12-09: the selected tab is a raised ceramic button; the other tab and
+        // Profiles (never selected) rest flat with a hover face, like the list/grid pair.
+        assertTrue(live.contains("if (sel) MaterialSurface.control(g,catX,catY,navW(),TAB_H,ctrlRadius,true,false,false,\n"
+                + "                        hoverT,navPress(i,hover));\n"
+                + "                else MaterialSurface.selection(g,catX,catY,navW(),TAB_H,ctrlRadius,false,hoverT,true);"),
+                "selected tab raised, unselected flat at rest");
+        assertTrue(live.contains("MaterialSurface.selection(g,profX,profY,navW(),TAB_H,ctrlRadius,false,profT,true);"),
+                "Profiles rests flat");
+        assertFalse(live.contains("MaterialSurface.control(g,profX,profY"), "Profiles never wears the raised face");
+        // Labels centre on the face and fit it; the press clears on release and on re-init.
+        String label = bodyOf(src, "private void drawNavLabel(");
+        assertTrue(label.contains("AuroraFontRenderer.drawCentered(g, tr, AuroraFontRenderer.ellipsize(tr, label, room, 1),"));
+        assertTrue(bodyOf(src, "public boolean mouseReleased(").contains("navPressed = -1;"));
+        assertTrue(bodyOf(src, "protected void init()").contains("navPressed = -1;"));
+        // The unified sidebar owns no glass: its faces are opaque and paint after the dim.
+        String glass = bodyOf(src, "private void paintGlassPass(");
+        assertTrue(glass.contains("boolean navGlass = !MaterialSurface.unified();"));
     }
 
     @Test

@@ -666,17 +666,29 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // suppression, tiny/clipped panel, failure), the unified material's
         // cached face stays the same. Legacy chrome includes that fallback.
         GlassSurface.beginGlassPass();
-        if (genieActive && parent instanceof AuroraScreen auroraParent) {
-            auroraParent.renderBackdropGlass(ctx, geniePose.backdropDepth);
+        // Genie, layered (2026-12-09): the receding parent paints its whole
+        // pass (glass, dim, content) first, then this window's glass opens a
+        // second pass over it. The glass covers the parent wherever the
+        // window is, exactly as it covers the world once settled, so the
+        // parent no longer shows through the translucent window and then
+        // vanishes in the transition's last frame (or pops back in its first).
+        AuroraScreen backdrop = genieActive && parent instanceof AuroraScreen auroraParent ? auroraParent : null;
+        boolean layered = backdrop != null && MaterialSurface.unified();
+        if (layered) {
+            backdrop.renderBackdropGlass(ctx, geniePose.backdropDepth);
+            GlassSurface.overlayDim(ctx, this.width, this.height);
+            backdrop.renderBackdropContent(ctx, delta, geniePose.backdropDepth, meta.id);
+            GlassSurface.beginLayerGlassPass();
         }
         float frameRadius = AuroraTheme.RADIUS;
+        boolean layerGlass = false;
         if (MaterialSurface.unified()) {
             if (genieActive) {
                 if (geniePose.frameAlpha > 0.02f) {
                     boolean gp = WindowPose.pushRect(ctx, listX, windowY, LIST_W, windowH,
                             geniePose.x, geniePose.y, geniePose.w, geniePose.h);
                     try {
-                        GlassSurface.container(ctx, listX, windowY, LIST_W, windowH, frameRadius);
+                        layerGlass = GlassSurface.container(ctx, listX, windowY, LIST_W, windowH, frameRadius);
                     } finally {
                         if (gp) ctx.pose().popMatrix();
                     }
@@ -806,14 +818,28 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // ---- 2. Dim — closes the glass pass, veils every surface like it ----
         // veils the world, flushes the deferred rim finishes, and from here
         // on any glass body paint is reported as an ordering violation.
-        GlassSurface.overlayDim(ctx, this.width, this.height);
-
-        if (genieActive && parent instanceof AuroraScreen auroraParent) {
-            auroraParent.renderBackdropContent(ctx, delta, geniePose.backdropDepth, meta.id);
-            int veilAlpha = Math.round(geniePose.backdropDepth * 0.24f * 255f);
-            if (veilAlpha > 0) {
-                ctx.fill(0, 0, this.width, this.height, veilAlpha << 24);
+        if (layered) {
+            // This window's glass is the only surface in the layer pass: dim
+            // exactly its shape, so nothing around it is dimmed twice. Leaving
+            // the card it is a solid plate of the window tint, not a hole in
+            // the board, and clears to the settled dim as its frame fades in.
+            if (layerGlass) {
+                int dim = ThemeManager.color(ThemeToken.OVERLAY_DIM);
+                int plate = 0xFF000000 | ThemeManager.color(ThemeToken.WINDOW_FILL);
+                int layerDim = com.aurora.client.util.AuroraAnim.lerpArgb(plate, dim, geniePose.frameAlpha);
+                boolean dp = WindowPose.pushRect(ctx, listX, windowY, LIST_W, windowH,
+                        geniePose.x, geniePose.y, geniePose.w, geniePose.h);
+                try {
+                    GlassSurface.overlayDimLayer(ctx, listX, windowY, LIST_W, windowH, frameRadius, layerDim);
+                } finally {
+                    if (dp) ctx.pose().popMatrix();
+                }
+            } else {
+                GlassSurface.overlayDimLayer(ctx, 0, 0, 0, 0, 0, 0);
             }
+        } else {
+            GlassSurface.overlayDim(ctx, this.width, this.height);
+            if (backdrop != null) backdrop.renderBackdropContent(ctx, delta, geniePose.backdropDepth, meta.id);
         }
 
         boolean winPosed = genieActive
