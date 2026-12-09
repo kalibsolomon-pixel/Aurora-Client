@@ -10,7 +10,20 @@ import java.util.Arrays;
 /** Immediate world overlays through 26.2's staged vertex and prepared render APIs. */
 public final class WorldGeometryBuffers implements AutoCloseable {
     private static WorldGeometryBuffers instance;
-    private final StagedVertexBuffer vertices = new StagedVertexBuffer(() -> "Aurora world overlays", 65536);
+    /**
+     * Frames whose overlays are staged in rotation (2026-12-09). A {@link StagedVertexBuffer} pool hands
+     * back a buffer only once the GPU has passed the frame that used it, and destroys its spare buffers
+     * every frame, so with one instance a GPU running a frame behind finds nothing recycled and the
+     * next draw creates a fresh buffer; creating and mapping it waits for the GPU (20-40 ms bursts with
+     * Block Overlay on 26.3 OpenGL). Each instance here is recycled only at the head of the frame after
+     * its own use, so its buffers have {@value #FRAMES} frames to come back before it draws again.
+     */
+    private static final int FRAMES = 3;
+    private final StagedVertexBuffer[] ring = new StagedVertexBuffer[FRAMES];
+    private int slot;
+    /** Whether {@link #ring}[{@link #slot}] staged anything this frame. */
+    private boolean drew;
+    private StagedVertexBuffer vertices;
     /**
      * This frame's batches in first-use order, in reused slots: a frame uses one to three
      * render types, so a scan beats a map that re-allocates its entries every frame.
@@ -21,6 +34,11 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     private PreparedRenderType[] prepared = new PreparedRenderType[4];
     private StagedVertexBuffer.Draw[] draws = new StagedVertexBuffer.Draw[4];
     private int used;
+
+    private WorldGeometryBuffers() {
+        for (int i = 0; i < FRAMES; i++) ring[i] = new StagedVertexBuffer(() -> "Aurora world overlays", 65536);
+        vertices = ring[0];
+    }
 
     static WorldGeometryBuffers begin(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext ctx) {
         if (instance == null) instance = new WorldGeometryBuffers();
@@ -47,6 +65,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
 
     @Override public void close() {
         if (used == 0) return;
+        drew = true;
         try {
             vertices.upload();
             for (int i = 0; i < used; i++) {
@@ -63,13 +82,22 @@ public final class WorldGeometryBuffers implements AutoCloseable {
         }
     }
 
-    /** Recycles the staged GPU pools once per frame, from the frame-head hook inside Aurora's timing bracket. */
+    /**
+     * From the frame-head hook inside Aurora's timing bracket: recycles the instance the last frame
+     * drew with and moves on to the next. An instance with nothing staged is left alone, so its
+     * recycled buffers are not destroyed as spares.
+     */
     public static void frameEnd() {
-        if (instance != null) instance.vertices.endFrame();
+        WorldGeometryBuffers self = instance;
+        if (self == null || !self.drew) return;
+        self.vertices.endFrame();
+        self.drew = false;
+        self.slot = (self.slot + 1) % FRAMES;
+        self.vertices = self.ring[self.slot];
     }
 
     public static void shutdown() {
-        if (instance != null) instance.vertices.close();
+        if (instance != null) for (StagedVertexBuffer buffer : instance.ring) buffer.close();
         instance = null;
     }
 }
