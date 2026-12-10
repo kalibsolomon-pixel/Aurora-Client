@@ -252,6 +252,11 @@ delays and cancels no packet.
   - **While a keyframe is built** (about 4.5 s every 30 s): the 5 s run containing it averaged 0.13 ms
     with a p95 of 0.66 ms at 120 fps, and 0.47 ms with a p95 of 0.77 ms at 30 fps. The first budget of
     1 ms per tick gave p95s of 1.14 and 1.25 ms, so it was halved.
+  - **2026-12-10, 0.2 ms per tick** (26.3 singleplayer, render distance as configured, 14 diagnostics runs of 5 s
+    each, before and after in separate boots): the windows holding a keyframe went from 0.35–0.36 ms mean and
+    0.63–0.73 ms p95 to 0.09–0.25 ms mean and 0.33–0.48 ms p95; windows without one were unchanged (about
+    0.05–0.10 ms mean). A keyframe now takes longer to build, so each tick also does at least the share of the
+    remaining chunks that finishes it within 15 s, which only matters at very large render distances.
 - **Size:** singleplayer at render distance 15–16 uses about 6–7 MB of compressed memory per keyframe, and
   a one-minute clip is 12–25 MB on disk. Keyframes are most of both.
 - **Version boundaries:** the recorder hooks are the same on 26.1.2, 26.2 and 26.3. Swing detection differs
