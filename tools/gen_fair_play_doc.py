@@ -41,7 +41,7 @@ A new install has these off. A player has to turn each one on.
 - No Fog, which pushes distance fog back
 - Water and lava clarity (Pack Tweaks)
 - Better Hitreg
-- Memory, whose clips can be rewatched with a free camera while you are still connected
+- Memory, whose clips can be rewatched with a free camera
 
 Changing a default does not change an existing install: a player who already had one of these on keeps it on.
 

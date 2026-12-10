@@ -106,6 +106,9 @@ lookup must wait, not fail.
 | `vhud-toast` | Push a sample `SystemToast` onto the client's `ToastManager` |
 | `inventory` / `hover-slot 0` | Open the survival inventory / park the GUI pointer on an inventory slot, showing its tooltip |
 | `memory-clip [seconds]` | Save a Memory clip of the last N seconds (default: Clip Length), as the Save Clip key does; logs `Memory saved a … clip` |
+| `memory-watch` | Leave the current world and play the newest saved Memory clip (no confirmation) |
+| `memory-control pause\|faster\|slower\|follow\|controls\|leave\|watch-latest` / `memory-control seek <s>` | Drive the Memory viewer as its keys and controls do; `watch-latest` is the settings button, which asks first inside a world |
+| `memory-state` | Log the viewer's position, duration, keyframes, speed, camera mode, entity count and the recorded player's and camera's blocks |
 | `reload-resources` | Start the reload F3+T starts (`Minecraft.reloadResourcePacks()`); logs `reload-resources finished` once every listener has applied |
 | `stop` | Shut down normally |
 

@@ -1,0 +1,478 @@
+package com.aurora.client.memory;
+
+import com.aurora.client.AuroraClient;
+import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.adapter.MemoryNative;
+import com.aurora.client.diagnostics.Timed;
+import com.aurora.client.mixin.memory.PlayerInfoUpdatePacketAccessor;
+import com.aurora.client.util.AuroraKey;
+import com.mojang.authlib.GameProfile;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelPromise;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.util.ReferenceCountUtil;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.ClientRegistryLayer;
+import net.minecraft.client.multiplayer.CommonListenerCookie;
+import net.minecraft.client.multiplayer.LevelLoadTracker;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.Connection;
+import net.minecraft.network.PacketListener;
+import net.minecraft.network.ProtocolInfo;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.configuration.ConfigurationProtocols;
+import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
+import net.minecraft.network.protocol.game.GameProtocols;
+import net.minecraft.server.ServerLinks;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.level.GameType;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Plays a Memory clip back (ADR 0012). The clip's packets are handed to the
+ * game's own packet listeners through a connection whose channel goes
+ * nowhere: whatever the client tries to send is dropped, so watching a clip
+ * talks to no server. The camera is a spectator of its own; the recorded
+ * player is an ordinary player entity.
+ *
+ * <p>Only one world runs at a time, so watching starts by leaving the current
+ * one. Seeking back restarts from the nearest keyframe before the target.
+ */
+public final class MemoryViewer {
+    /** No server hands out this entity id, so the recorded player keeps theirs. */
+    static final int CAMERA_ID = -1_746_000_000;
+    /** About a quarter of a gigabyte of stream in memory; larger clips keep fewer keyframes. */
+    private static final long MAX_STREAM_BYTES = 256L << 20;
+    private static final long LOAD_BUDGET_NANOS = 25_000_000;
+    static final long SEEK_STEP_MS = 5_000;
+    /** A forward jump up to this far plays the packets in between; further, it restarts at a keyframe. */
+    private static final long CATCH_UP_MS = 60_000;
+    private static final float BASE_FLY_SPEED = 0.05f;
+
+    /**
+     * Packets the viewer never applies: they would move or reshape the camera
+     * player, open menus, prompt downloads, leave the world, or change the
+     * replay's own clock. By type id, the same on every supported version.
+     */
+    private static final Set<String> DROPPED = Set.of(
+            "player_position", "player_rotation", "player_look_at", "player_abilities", "set_health",
+            "set_experience", "set_held_slot", "set_camera", "container_set_content", "container_set_slot",
+            "container_set_data", "container_close", "open_screen", "open_book", "open_sign_editor",
+            "mount_screen_open", "merchant_offers", "set_cursor_item", "set_player_inventory", "cooldown",
+            "player_combat_kill", "player_combat_enter", "player_combat_end", "update_advancements",
+            "select_advancements_tab", "award_stats", "recipe_book_add", "recipe_book_remove",
+            "recipe_book_settings", "place_ghost_recipe", "commands", "command_suggestions",
+            "custom_chat_completions", "ticking_state", "ticking_step", "chunk_batch_start",
+            "chunk_batch_finished", "start_configuration", "disconnect", "transfer", "store_cookie",
+            "cookie_request", "resource_pack_push", "resource_pack_pop", "show_dialog", "clear_dialog",
+            "code_of_conduct", "server_links", "custom_report_details", "delete_chat", "tag_query",
+            "debug_sample", "game_test_highlight_pos", "test_instance_block_status", "low_disk_space_warning",
+            "block_changed_ack", "keep_alive", "ping", "custom_payload");
+
+    private static Session session;
+    private static boolean registered;
+    private static final AuroraKey.EdgeDetector BACK = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector FORWARD = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector FASTER = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector SLOWER = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector PAUSE = new AuroraKey.EdgeDetector();
+    // SDL scancodes.
+    private static final int KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_ENTER = 40;
+
+    private MemoryViewer() {}
+
+    public static void register() {
+        if (registered) return;
+        registered = true;
+        ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(MemoryViewer::tick));
+        MemoryViewerHud.register();
+    }
+
+    public static boolean watching() { return session != null; }
+
+    static Session session() { return session; }
+
+    /** The viewer's connection; Memory's recorder leaves it alone. */
+    public static boolean owns(Connection c) {
+        Session s = session;
+        return s != null && s.connection == c;
+    }
+
+    /** From Memory's settings: watch the newest saved clip, asking first when a world is open. */
+    public static void watchLatest(Minecraft mc, Screen parent) {
+        Path latest = MemoryClips.latest();
+        if (latest == null) {
+            MemoryNotices.record("No saved clips yet");
+            return;
+        }
+        if (mc.level != null) NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, latest)));
+        else open(mc, latest);
+    }
+
+    /** Leaves the current world, if any, and plays {@code file}. */
+    public static void open(Minecraft mc, Path file) {
+        Screen opening = new GenericMessageScreen(Component.literal("Opening clip…"));
+        if (session != null) stop(mc, opening);
+        else if (mc.level != null) {
+            mc.level.disconnect(Component.literal("Watching a Memory clip"));
+            mc.disconnect(opening, false);
+        } else {
+            NativeUi.setScreen(mc, opening);
+        }
+        CompletableFuture.supplyAsync(() -> load(file), MemoryRecorder.WORKER).thenAcceptAsync(loaded -> {
+            if (loaded == null) {
+                NativeUi.setScreen(mc, new TitleScreen());
+                return;
+            }
+            session = loaded;
+            start(mc, loaded, loaded.timeline.startMs());
+        }, mc);
+    }
+
+    private static Session load(Path file) {
+        try {
+            MemoryClipFile.Contents contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES);
+            int protocol = SharedConstants.getCurrentVersion().protocolVersion();
+            if (contents.meta().protocolVersion() != protocol) {
+                MemoryNotices.record("This clip is from Minecraft " + contents.meta().minecraftVersion());
+                return null;
+            }
+            return new Session(file, contents, MemoryTimeline.index(contents.stream()));
+        } catch (IOException | RuntimeException e) {
+            AuroraClient.LOGGER.warn("Memory could not open {}", file, e);
+            MemoryNotices.record("Couldn't open the clip");
+            return null;
+        }
+    }
+
+    /** Leaves the clip for the title screen. */
+    public static void leave(Minecraft mc) {
+        stop(mc, new TitleScreen());
+    }
+
+    private static void stop(Minecraft mc, Screen next) {
+        Session s = session;
+        session = null;
+        if (s != null && mc.level != null) mc.disconnect(next, false);
+        else NativeUi.setScreen(mc, next);
+    }
+
+    /** The world went away without the viewer asking (a crash screen, another mod). */
+    public static void onDisconnect() {
+        Session s = session;
+        if (s != null && !s.restarting) session = null;
+    }
+
+    // ---- Starting and seeking ----
+
+    private static void start(Minecraft mc, Session s, long targetMs) {
+        s.keyframe = s.timeline.keyframeFor(targetMs);
+        s.next = s.keyframe.beginIndex() + 1;
+        s.targetMs = Math.max(targetMs, s.keyframe.endMs());
+        s.playback.setPositionMs(s.targetMs);
+        s.loading = true;
+        s.cameraPlaced = false;
+        s.listener = null;
+        s.playCodec = null;
+        s.recordedPlayerId = Integer.MIN_VALUE;
+
+        Connection connection = new Connection(PacketFlow.CLIENTBOUND);
+        s.connection = connection;
+        new EmbeddedChannel(new Sink(), connection);
+        GameProfile camera = new GameProfile(s.cameraId, "Memory");
+        CommonListenerCookie cookie = new CommonListenerCookie(new LevelLoadTracker(), camera, MemoryNative.noTelemetry(),
+                ClientRegistryLayer.createRegistryAccess().compositeAccess(), FeatureFlags.DEFAULT_FLAGS, null, null,
+                new TitleScreen(), new HashMap<>(), null, java.util.Map.of(), ServerLinks.EMPTY, new HashMap<>(), true);
+        connection.setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, new ClientConfigurationPacketListenerImpl(mc, connection, cookie));
+
+        StreamCodec<ByteBuf, Packet<?>> configuration = codec(ConfigurationProtocols.CLIENTBOUND);
+        MemoryRecords.Reader header = new MemoryRecords.Reader(s.header);
+        while (header.hasNext()) {
+            MemoryRecords.Record r = header.next();
+            Packet<?> packet = decode(configuration, r.array(), r.offset(), r.length());
+            if (packet != null && !DROPPED.contains(packet.type().id().getPath())) handle(connection.getPacketListener(), packet);
+        }
+        if (connection.getPacketListener() instanceof ClientPacketListener play) {
+            s.listener = play;
+            s.playCodec = codec(GameProtocols.CLIENTBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(play.registryAccess())));
+        } else {
+            AuroraClient.LOGGER.warn("Memory clip {} did not finish its configuration", s.file);
+            MemoryNotices.record("Couldn't open the clip");
+            leave(mc);
+        }
+    }
+
+    /** Jumps to {@code ms} into the clip. */
+    public static void seekFromStart(Minecraft mc, long ms) {
+        Session s = session;
+        if (s != null) seek(mc, s.timeline.startMs() + ms);
+    }
+
+    /** One line about the clip being watched, for logs and the acceptance probe. */
+    public static String describe(Minecraft mc) {
+        Session s = session;
+        if (s == null) return "not watching";
+        Entity recorded = mc.level == null ? null : mc.level.getEntity(s.recordedPlayerId);
+        return "position=" + s.positionFromStart() + "ms duration=" + s.timeline.durationMs() + "ms keyframes="
+                + s.timeline.keyframes().size() + " loading=" + s.loading + " paused=" + s.playback.paused()
+                + " speed=" + s.playback.speedLabel() + " follow=" + s.follow
+                + " entities=" + (mc.level == null ? 0 : mc.level.getEntityCount())
+                + " recordedPlayer=" + (recorded == null ? "absent" : recorded.blockPosition().toShortString())
+                + " camera=" + (mc.player == null ? "none" : mc.player.blockPosition().toShortString()
+                + " spectator=" + mc.player.isSpectator());
+    }
+
+    /** Jumps to recorded time {@code targetMs}: forward in place, back by restarting at a keyframe. */
+    static void seek(Minecraft mc, long targetMs) {
+        Session s = session;
+        if (s == null || s.loading) return;
+        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), targetMs));
+        MemoryTimeline.Keyframe target = s.timeline.keyframeFor(clamped);
+        long position = s.playback.positionMs();
+        if (clamped >= position && (clamped - position <= CATCH_UP_MS || target.beginIndex() < s.next)) {
+            // Forward: play the packets in between, a budget's worth per tick.
+            s.targetMs = clamped;
+            s.playback.setPositionMs(clamped);
+            s.loading = true;
+            return;
+        }
+        s.restarting = true;
+        mc.disconnect(new GenericMessageScreen(Component.literal("Seeking…")), false);
+        s.restarting = false;
+        start(mc, s, clamped);
+    }
+
+    public static void togglePause() {
+        Session s = session;
+        if (s == null) return;
+        s.playback.setPaused(!s.playback.paused());
+        applyClock(s);
+    }
+
+    public static void faster() {
+        Session s = session;
+        if (s != null && s.playback.faster()) applyClock(s);
+    }
+
+    public static void slower() {
+        Session s = session;
+        if (s != null && s.playback.slower()) applyClock(s);
+    }
+
+    public static void toggleFollow(Minecraft mc) {
+        Session s = session;
+        if (s == null) return;
+        s.follow = !s.follow;
+        if (!s.follow && mc.player != null) mc.setCameraEntity(mc.player);
+    }
+
+    // ---- Each tick ----
+
+    private static void tick(Minecraft mc) {
+        Session s = session;
+        if (s == null || s.listener == null) return;
+        if (s.connection.getPacketListener() != s.listener) return;
+
+        if (s.loading) {
+            long deadline = System.nanoTime() + LOAD_BUDGET_NANOS;
+            while (s.next < s.timeline.size() && s.timeline.time(s.next) <= s.targetMs && System.nanoTime() < deadline) {
+                feed(mc, s, s.next++);
+            }
+            if (s.next >= s.timeline.size() || s.timeline.time(s.next) > s.targetMs) {
+                s.loading = false;
+                if (!s.cameraPlaced) ready(mc, s);
+                else applyClock(s);
+            }
+            return;
+        }
+
+        controls(mc);
+        long position = Math.min(s.playback.tick(), s.timeline.endMs());
+        s.playback.setPositionMs(position);
+        while (s.next < s.timeline.size() && s.timeline.time(s.next) <= position) feed(mc, s, s.next++);
+        if (position >= s.timeline.endMs() && !s.playback.paused()) {
+            s.playback.setPaused(true);
+            applyClock(s);
+        }
+        if (s.placeCamera && placeCamera(mc, s)) s.placeCamera = false;
+        keepCamera(mc, s);
+    }
+
+    private static void controls(Minecraft mc) {
+        if (BACK.justPressed(KEY_LEFT)) seek(mc, session.playback.positionMs() - SEEK_STEP_MS);
+        if (FORWARD.justPressed(KEY_RIGHT)) seek(mc, session.playback.positionMs() + SEEK_STEP_MS);
+        if (FASTER.justPressed(KEY_UP)) faster();
+        if (SLOWER.justPressed(KEY_DOWN)) slower();
+        if (PAUSE.justPressed(KEY_ENTER)) togglePause();
+    }
+
+    /** The world is in place: put the camera where the recorded player is and start the clock. */
+    private static void ready(Minecraft mc, Session s) {
+        handle(s.listener, new ClientboundGameEventPacket(ClientboundGameEventPacket.LEVEL_CHUNKS_LOAD_START, 0));
+        becomeSpectator(mc, s);
+        s.placeCamera = !placeCamera(mc, s);
+        s.cameraPlaced = true;
+        applyClock(s);
+    }
+
+    /** Moves the camera to the recorded player, if they are in the world yet. */
+    private static boolean placeCamera(Minecraft mc, Session s) {
+        LocalPlayer camera = mc.player;
+        Entity recorded = mc.level == null ? null : mc.level.getEntity(s.recordedPlayerId);
+        if (camera == null || recorded == null) return false;
+        camera.snapTo(recorded.getX(), recorded.getY(), recorded.getZ(), recorded.getYRot(), recorded.getXRot());
+        return true;
+    }
+
+    private static void keepCamera(Minecraft mc, Session s) {
+        if (!s.follow || mc.level == null) return;
+        Entity recorded = mc.level.getEntity(s.recordedPlayerId);
+        if (recorded != null && mc.getCameraEntity() != recorded) mc.setCameraEntity(recorded);
+    }
+
+    /** The replay world's tick rate and freeze, and a camera that flies at its usual pace in slow motion. */
+    private static void applyClock(Session s) {
+        if (s.listener == null || s.loading) return;
+        handle(s.listener, new ClientboundTickingStatePacket(s.playback.tickRate(), s.playback.paused()));
+        LocalPlayer camera = Minecraft.getInstance().player;
+        if (camera != null) camera.getAbilities().setFlyingSpeed(BASE_FLY_SPEED * s.playback.flySpeedScale());
+    }
+
+    /** A spectator nobody else sees: its tab-list entry makes the game treat it as one (no collisions). */
+    private static void becomeSpectator(Minecraft mc, Session s) {
+        if (mc.gameMode == null || mc.player == null) return;
+        ClientboundPlayerInfoUpdatePacket info = new ClientboundPlayerInfoUpdatePacket(
+                EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER, ClientboundPlayerInfoUpdatePacket.Action.UPDATE_GAME_MODE),
+                List.of());
+        if ((Object) info instanceof PlayerInfoUpdatePacketAccessor accessor) {
+            accessor.aurora$setEntries(List.of(new ClientboundPlayerInfoUpdatePacket.Entry(s.cameraId, mc.player.getGameProfile(),
+                    false, 0, GameType.SPECTATOR, null, true, 0, null)));
+            handle(s.listener, info);
+        }
+        mc.gameMode.setLocalMode(GameType.SPECTATOR);
+        applyClock(s);
+    }
+
+    // ---- Packets ----
+
+    private static void feed(Minecraft mc, Session s, int i) {
+        if (!s.timeline.applies(i, s.keyframe)) return;
+        Packet<?> packet = decode(s.playCodec, s.timeline.array(), s.timeline.offset(i), s.timeline.length(i));
+        if (packet == null || DROPPED.contains(packet.type().id().getPath())) return;
+        if (packet instanceof ClientboundGameEventPacket event && dropEvent(event)) return;
+        if (packet instanceof ClientboundLoginPacket login) {
+            s.recordedPlayerId = login.playerId();
+            packet = MemoryNative.viewerLogin(login, CAMERA_ID);
+        } else if (packet instanceof ClientboundPlayerChatPacket chat) {
+            // Signed chat cannot be checked offline; show it as the plain line it read as.
+            packet = new ClientboundSystemChatPacket(chat.chatType().decorate(Component.literal(chat.body().content())), false);
+        }
+        handle(s.listener, packet);
+        if (s.cameraPlaced && (packet instanceof ClientboundRespawnPacket || packet instanceof ClientboundLoginPacket)) {
+            // A new dimension makes a new camera player, in the recorded game mode.
+            becomeSpectator(mc, s);
+            s.placeCamera = true;
+        }
+    }
+
+    private static boolean dropEvent(ClientboundGameEventPacket event) {
+        ClientboundGameEventPacket.Type type = event.getEvent();
+        return type == ClientboundGameEventPacket.CHANGE_GAME_MODE
+                || type == ClientboundGameEventPacket.WIN_GAME
+                || type == ClientboundGameEventPacket.DEMO_EVENT;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends PacketListener> void handle(PacketListener listener, Packet<?> packet) {
+        try {
+            ((Packet<T>) packet).handle((T) listener);
+        } catch (RuntimeException e) {
+            AuroraClient.LOGGER.debug("Memory skipped a {} the client would not apply", packet.type(), e);
+        }
+    }
+
+    private static Packet<?> decode(StreamCodec<ByteBuf, Packet<?>> codec, byte[] array, int offset, int length) {
+        if (length == 0) return null;
+        try {
+            return codec.decode(Unpooled.wrappedBuffer(array, offset, length));
+        } catch (RuntimeException e) {
+            AuroraClient.LOGGER.debug("Memory skipped a record it could not read", e);
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static StreamCodec<ByteBuf, Packet<?>> codec(ProtocolInfo<?> info) {
+        return (StreamCodec<ByteBuf, Packet<?>>) (Object) info.codec();
+    }
+
+    /** Drops everything the client writes: a clip has no server to answer. */
+    private static final class Sink extends ChannelOutboundHandlerAdapter {
+        @Override
+        public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) {
+            ReferenceCountUtil.release(msg);
+            promise.trySuccess();
+        }
+    }
+
+    /** One clip being watched. */
+    static final class Session {
+        final Path file;
+        final MemoryClipFile.Meta meta;
+        final byte[] header;
+        final MemoryTimeline timeline;
+        final MemoryPlayback playback = new MemoryPlayback();
+        /** The camera's own profile id, so the recorded player (the same account) can spawn too. */
+        final UUID cameraId = UUID.randomUUID();
+        Connection connection;
+        ClientPacketListener listener;
+        StreamCodec<ByteBuf, Packet<?>> playCodec;
+        MemoryTimeline.Keyframe keyframe;
+        int next;
+        long targetMs;
+        int recordedPlayerId;
+        boolean loading;
+        boolean cameraPlaced;
+        boolean placeCamera;
+        boolean restarting;
+        boolean follow;
+
+        Session(Path file, MemoryClipFile.Contents contents, MemoryTimeline timeline) {
+            this.file = file;
+            this.meta = contents.meta();
+            this.header = contents.header();
+            this.timeline = timeline;
+        }
+
+        long positionFromStart() { return playback.positionMs() - timeline.startMs(); }
+    }
+}

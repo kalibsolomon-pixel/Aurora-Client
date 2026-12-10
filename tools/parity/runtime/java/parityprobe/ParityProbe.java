@@ -343,6 +343,27 @@ public final class ParityProbe implements ClientModInitializer {
                 if (clip == null) throw new AssertionError("Memory has no complete keyframe yet");
                 com.aurora.client.memory.MemoryClips.save(client, clip);
             }
+            case "memory-watch" -> {
+                var latest = com.aurora.client.memory.MemoryClips.latest();
+                if (latest == null) throw new AssertionError("No saved Memory clip");
+                com.aurora.client.memory.MemoryViewer.open(client, latest);
+            }
+            // `memory-control pause|faster|slower|follow|seek <seconds from the start>|controls`
+            case "memory-control" -> {
+                switch (args[1]) {
+                    case "pause" -> com.aurora.client.memory.MemoryViewer.togglePause();
+                    case "faster" -> com.aurora.client.memory.MemoryViewer.faster();
+                    case "slower" -> com.aurora.client.memory.MemoryViewer.slower();
+                    case "follow" -> com.aurora.client.memory.MemoryViewer.toggleFollow(client);
+                    case "seek" -> com.aurora.client.memory.MemoryViewer.seekFromStart(client, Long.parseLong(args[2]) * 1000L);
+                    case "controls" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryViewerScreen());
+                    case "leave" -> com.aurora.client.memory.MemoryViewer.leave(client);
+                    // As Memory's Watch button does: in a world, this asks before leaving it.
+                    case "watch-latest" -> com.aurora.client.memory.MemoryViewer.watchLatest(client, NativeUi.screen(client));
+                    default -> throw new IllegalArgumentException("Unknown memory control " + args[1]);
+                }
+            }
+            case "memory-state" -> System.out.println("[parity-probe] memory-state " + com.aurora.client.memory.MemoryViewer.describe(client));
             case "settings" -> NativeUi.setScreen(client, AuroraScreen.create());
             case "ui-bounds" -> {
                 if (args.length != 2 || !args[1].matches("[a-zA-Z0-9_-]+"))

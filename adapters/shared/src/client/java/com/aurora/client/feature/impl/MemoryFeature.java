@@ -8,13 +8,15 @@ import com.aurora.client.memory.MemoryCapture;
 import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryNotices;
 import com.aurora.client.memory.MemoryRecorder;
+import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.util.AuroraKeybinds;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 
 /**
  * Memory (ADR 0012): keeps the last few minutes of play in memory while it is
- * on, and saves them as a clip when its key is pressed.
+ * on, and saves them as a clip when its key is pressed. The viewer
+ * ({@link MemoryViewer}) plays clips whether or not recording is on.
  */
 public class MemoryFeature implements Feature {
     private boolean wasEnabled;
@@ -24,7 +26,11 @@ public class MemoryFeature implements Feature {
 
     @Override
     public void onRegister() {
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> MemoryRecorder.onDisconnect());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            MemoryRecorder.onDisconnect();
+            MemoryViewer.onDisconnect();
+        });
+        MemoryViewer.register();
     }
 
     @Override

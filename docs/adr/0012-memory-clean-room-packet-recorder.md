@@ -93,11 +93,45 @@ Every record is a kind byte, the time in ms as a varlong, then a varint-length p
 between versions, so a clip plays only on the Minecraft version that recorded it. The file is written beside
 its final name and renamed into place, never over another file.
 
+### The viewer
+
+Minecraft runs one world at a time, so watching a clip leaves the current world first, after asking (owner
+decision, 2026-12-09; a second world drawn inside the session was declined as far larger and riskier). The
+Memory buffer survives this, so a clip can still be saved afterwards.
+
+- **Connection:** the viewer builds a `Connection` on an `EmbeddedChannel` whose only outbound handler
+  drops every write, so nothing the client tries to send goes anywhere. It hands `config.bin`, then
+  `stream.bin` from the chosen keyframe, to the game's own configuration and play listeners on the client
+  thread. Memory's recorder ignores this connection.
+- **Camera:** the login packet is rewritten with an entity id no server uses (and secure chat and online
+  mode off), and the listener's local profile gets a fresh UUID. The recorded player, who is the same
+  account, then spawns as an ordinary player entity. The camera gets a hidden tab-list entry in spectator
+  mode, which is what lets it fly through blocks. Free camera is the default; "Your View" looks through the
+  recorded player's eyes.
+- **Dropped packets:** by type id, the same on every version. These are packets that would move or reshape
+  the camera player, open menus or inventories, prompt downloads or dialogs, leave or reconfigure the
+  world, or change the replay's clock. Game mode changes, the credits and the demo screen are dropped too.
+  Signed player chat cannot be checked offline, so it is shown as plain system chat in its chat type's
+  format.
+- **Clock** (`core` `MemoryPlayback`): pause, and 0.25× to 4×. The client never ticks faster than 20 times
+  a second, so faster speeds apply more recorded time per tick, while slower ones lower the replay world's
+  own tick rate (and raise the camera's flying speed to match) so movement stays smooth. Pausing freezes
+  the replay world; the camera still moves.
+- **Seeking** (`core` `MemoryTimeline`): a forward jump of up to 60 s plays the packets in between at
+  25 ms of work per tick. A longer jump, or any jump back, leaves the replay world and starts again at the
+  newest keyframe in place by the target.
+- **Memory:** a clip is read with its stream held to about 256 MB. A larger clip keeps only every n-th
+  keyframe (the first always) and all of its live packets, so it can still be seeked, at coarser points.
+- **Controls:** a timeline bar along the bottom while the clip plays. Esc opens the controls screen instead
+  of the pause menu: a timeline to scrub, five seconds back and forward, pause, speed, camera, Minecraft's
+  options and Leave Clip. The arrow keys seek and change speed, and Enter pauses. Until the clip browser
+  (part 3), Memory's settings have a Watch button for the latest clip.
+
 ### Fair play
 
-Clips can be watched at any time, including while still connected (owner decision, 2026-12-09). A free
-camera over the recent past is a view vanilla does not allow, so Memory is an information advantage (ADR
-0007) and ships off (`memoryEnabled`). It only reads what the server sent. It sends nothing, and it changes,
+A free camera over the recent past is a view vanilla does not allow, so Memory is an information advantage
+(ADR 0007) and ships off (`memoryEnabled`). This holds even though watching a clip means leaving the world:
+a player can leave, look, and rejoin. It only reads what the server sent. It sends nothing, and it changes,
 delays and cancels no packet.
 
 ## Considered options
@@ -113,7 +147,7 @@ delays and cancels no packet.
 
 ## Consequences
 
-- **Overhead:** with factory defaults Memory is off, and its four mixins each check one boolean, so the
+- **Overhead:** with factory defaults Memory is off, and each of its mixins checks one boolean, so the
   overhead budget is unchanged.
   - **Measured with Memory on** (26.3 singleplayer, render distance 16, 5 s diagnostics runs): between
     keyframes, Aurora's client-thread cost averaged 0.057–0.069 ms per frame. With Memory off it was
@@ -125,5 +159,7 @@ delays and cancels no packet.
   a one-minute clip is 12–25 MB on disk. Keyframes are most of both.
 - **Version boundaries:** the recorder hooks are the same on 26.1.2, 26.2 and 26.3. Swing detection differs
   (26.3 replaced `swingTime` with a swing state), so it lives in each adapter's `MemoryNative`.
-- **Viewer contract:** the viewer (PR 2) reads `config.bin` and then `stream.bin` from a keyframe into a
-  client level, with nothing sent anywhere. It refuses clips from another version.
+- **Viewer:** clips from another Minecraft version are refused. Starting or seeking back takes a few
+  seconds behind a loading screen, because the viewer leaves the replay world and replays the configuration
+  and a keyframe. The keyframe gaps listed above show as vanilla would after a fresh join. While a clip
+  plays, other features see an ordinary offline world.

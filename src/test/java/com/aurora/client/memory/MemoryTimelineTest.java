@@ -1,0 +1,123 @@
+package com.aurora.client.memory;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MemoryTimelineTest {
+    private static final byte[] EMPTY = new byte[0];
+
+    /**
+     * 0: begin@0 1: end@0 (session start), 2: packet@100, 3: local@200,
+     * 4: begin@30000 5: state 6: packet 7: state 8: end@31000, 9: packet@40000,
+     * 10: begin@60000 11: state@60000 (never finished), 12: packet@70000
+     */
+    private static MemoryTimeline sample() {
+        MemoryRecords.Bytes b = new MemoryRecords.Bytes(64);
+        b.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 0, EMPTY, 0, 0);
+        b.writeRecord(MemoryRecordKind.KEYFRAME_END, 0, EMPTY, 0, 0);
+        b.writeRecord(MemoryRecordKind.PACKET, 100, new byte[]{1}, 0, 1);
+        b.writeRecord(MemoryRecordKind.LOCAL, 200, new byte[]{2}, 0, 1);
+        b.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 30_000, EMPTY, 0, 0);
+        b.writeRecord(MemoryRecordKind.STATE, 30_000, new byte[]{3}, 0, 1);
+        b.writeRecord(MemoryRecordKind.PACKET, 30_500, new byte[]{4}, 0, 1);
+        b.writeRecord(MemoryRecordKind.STATE, 30_900, new byte[]{5}, 0, 1);
+        b.writeRecord(MemoryRecordKind.KEYFRAME_END, 31_000, EMPTY, 0, 0);
+        b.writeRecord(MemoryRecordKind.PACKET, 40_000, new byte[]{6}, 0, 1);
+        b.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 60_000, EMPTY, 0, 0);
+        b.writeRecord(MemoryRecordKind.STATE, 60_000, new byte[]{7}, 0, 1);
+        b.writeRecord(MemoryRecordKind.PACKET, 70_000, new byte[]{8}, 0, 1);
+        return MemoryTimeline.index(b.toByteArray());
+    }
+
+    @Test void indexesRecordsAndCompleteKeyframesOnly() {
+        MemoryTimeline t = sample();
+        assertEquals(13, t.size());
+        assertEquals(2, t.keyframes().size(), "the unfinished keyframe is no starting point");
+        assertEquals(0, t.startMs());
+        assertEquals(70_000, t.endMs());
+        assertEquals(1, t.length(2));
+        assertEquals(6, t.array()[t.offset(9)]);
+    }
+
+    @Test void seekingPicksTheNewestKeyframeInPlaceByThen() {
+        MemoryTimeline t = sample();
+        assertEquals(0, t.keyframeFor(30_500).beginMs(), "the 30 s keyframe is not complete until 31 s");
+        assertEquals(30_000, t.keyframeFor(31_000).beginMs());
+        assertEquals(30_000, t.keyframeFor(69_000).beginMs());
+        assertEquals(0, t.keyframeFor(-5).beginMs());
+    }
+
+    @Test void onlyTheStartingKeyframesStateApplies() {
+        MemoryTimeline t = sample();
+        MemoryTimeline.Keyframe first = t.keyframes().get(0);
+        MemoryTimeline.Keyframe second = t.keyframes().get(1);
+        assertTrue(t.applies(2, first));
+        assertTrue(t.applies(3, first), "local player records always apply");
+        assertFalse(t.applies(5, first), "another keyframe's state would reload the world");
+        assertTrue(t.applies(6, first));
+        assertFalse(t.applies(11, first));
+        assertFalse(t.applies(1, first), "markers are not packets");
+
+        assertFalse(t.applies(3, second), "records before the keyframe are skipped");
+        assertTrue(t.applies(5, second));
+        assertTrue(t.applies(6, second), "live packets inside the keyframe still apply");
+        assertTrue(t.applies(7, second));
+        assertTrue(t.applies(9, second));
+        assertFalse(t.applies(11, second));
+    }
+
+    @Test void aLargeClipKeepsEveryNthKeyframeAndEveryPacket(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        byte[] state = new byte[20_000];
+        new java.util.Random(3).nextBytes(state);
+        int packets = 0;
+        for (long t = 0; t <= 120_000; t += 50) {
+            if (t % 30_000 == 0) {
+                buffer.beginKeyframe(t);
+                buffer.append(MemoryRecordKind.STATE, t, state);
+                buffer.endKeyframe(t + 10);
+            }
+            buffer.append(MemoryRecordKind.PACKET, t, new byte[]{(byte) t});
+            packets++;
+        }
+        MemoryBuffer.Clip clip = buffer.clip(200_000);
+        var meta = new MemoryClipFile.Meta("26.3", 777, java.time.Instant.EPOCH, clip.durationMs(), false, null);
+        var file = MemoryClipFile.write(dir, clip, meta);
+
+        MemoryTimeline whole = MemoryTimeline.index(MemoryClipFile.readForPlayback(file, Long.MAX_VALUE).stream());
+        assertEquals(5, whole.keyframes().size());
+        MemoryClipFile.Contents thin = MemoryClipFile.readForPlayback(file, 40_000);
+        MemoryTimeline t = MemoryTimeline.index(thin.stream());
+        assertTrue(t.keyframes().size() < 5 && t.keyframes().get(0).beginMs() == 0, "the first keyframe always stays");
+        assertEquals(meta, thin.meta());
+        int seen = 0;
+        for (int i = 0; i < t.size(); i++) if (t.kind(i) == MemoryRecordKind.PACKET) seen++;
+        assertEquals(packets, seen, "live packets are never dropped");
+    }
+
+    @Test void aClipWithoutAKeyframeIsRefused() {
+        MemoryRecords.Bytes b = new MemoryRecords.Bytes(16);
+        b.writeRecord(MemoryRecordKind.PACKET, 0, new byte[]{1}, 0, 1);
+        assertThrows(IllegalArgumentException.class, () -> MemoryTimeline.index(b.toByteArray()));
+    }
+
+    @Test void playbackSpeedsChangeTimePerTickOrTickRate() {
+        MemoryPlayback p = new MemoryPlayback();
+        assertEquals("1×", p.speedLabel());
+        assertEquals(50, p.tick());
+        assertTrue(p.faster());
+        assertTrue(p.faster());
+        assertFalse(p.faster());
+        assertEquals("4×", p.speedLabel());
+        assertEquals(250, p.tick(), "4× applies 200 ms of recording per tick");
+        assertEquals(20f, p.tickRate());
+        while (p.slower()) { }
+        assertEquals("0.25×", p.speedLabel());
+        assertEquals(5f, p.tickRate(), "slow motion slows the replay world's ticks");
+        assertEquals(4f, p.flySpeedScale());
+        assertEquals(300, p.tick());
+        p.setPaused(true);
+        assertEquals(300, p.tick());
+    }
+}

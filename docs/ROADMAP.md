@@ -54,7 +54,7 @@ layout is unchanged. Implementation follows the ADR's contract and verification 
 
 Memory (approved 2026-12-09, [ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) ships in
 three PRs: the recorder and Save Clip key, then the viewer with a timeline and free camera, then a clip
-browser. The engine is Aurora's own; no Replay Mod or Flashback code is used.
+browser. Watching a clip leaves the current world first (owner, 2026-12-09). The engine is Aurora's own; no Replay Mod or Flashback code is used.
 
 The current notices reproduce the licenses published by Better Hitreg and
 HitColor. Preserve the vendored hitreg timing core.

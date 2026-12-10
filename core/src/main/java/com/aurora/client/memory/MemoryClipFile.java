@@ -18,6 +18,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
@@ -97,12 +98,82 @@ public final class MemoryClipFile {
             }
         }
         if (metaJson == null || header == null || stream == null) throw new IOException("not a Memory clip: " + file);
+        ParsedMeta parsed = parseMeta(metaJson);
+        return new Contents(parsed.format(), parsed.meta(), header, stream);
+    }
+
+    /**
+     * Reads a clip for playback with its stream held to about {@code maxStreamBytes}.
+     * Keyframes are most of a clip, and the viewer only needs some of them to seek;
+     * when the stream is larger, only every n-th keyframe stays a keyframe (the first
+     * always does) and the others' state is left out. Live packets are all kept.
+     */
+    public static Contents readForPlayback(Path file, long maxStreamBytes) throws IOException {
+        try (ZipFile zip = new ZipFile(file.toFile())) {
+            ZipEntry metaEntry = zip.getEntry("meta.json");
+            ZipEntry headerEntry = zip.getEntry("config.bin");
+            ZipEntry streamEntry = zip.getEntry("stream.bin");
+            if (metaEntry == null || headerEntry == null || streamEntry == null) throw new IOException("not a Memory clip: " + file);
+            String metaJson;
+            byte[] header;
+            try (InputStream in = zip.getInputStream(metaEntry)) { metaJson = new String(readAll(in), StandardCharsets.UTF_8); }
+            try (InputStream in = zip.getInputStream(headerEntry)) { header = readAll(in); }
+            long size = streamEntry.getSize();
+            int keepEvery = size > maxStreamBytes && maxStreamBytes > 0 ? (int) Math.ceil((double) size / maxStreamBytes) : 1;
+            byte[] stream;
+            try (InputStream in = new java.io.BufferedInputStream(zip.getInputStream(streamEntry), 1 << 16)) {
+                stream = keepEvery == 1 ? readAll(in) : thinKeyframes(in, keepEvery, maxStreamBytes);
+            }
+            ParsedMeta parsed = parseMeta(metaJson);
+            return new Contents(parsed.format(), parsed.meta(), header, stream);
+        }
+    }
+
+    /** Copies records, keeping only every {@code keepEvery}-th keyframe's markers and state. */
+    static byte[] thinKeyframes(InputStream in, int keepEvery, long sizeHint) throws IOException {
+        MemoryRecords.Bytes out = new MemoryRecords.Bytes((int) Math.min(Integer.MAX_VALUE - 64, Math.max(1 << 16, sizeHint)));
+        int keyframe = -1;
+        boolean dropping = false;
+        byte[] buf = new byte[1 << 16];
+        for (int kind; (kind = in.read()) != -1; ) {
+            long time = readVarLong(in);
+            int length = (int) readVarLong(in);
+            if (buf.length < length) buf = new byte[length];
+            if (in.readNBytes(buf, 0, length) != length) throw new IOException("truncated Memory stream");
+            if (kind == MemoryRecordKind.KEYFRAME_BEGIN) {
+                keyframe++;
+                dropping = keyframe % keepEvery != 0;
+                if (dropping) continue;
+            } else if (kind == MemoryRecordKind.KEYFRAME_END && dropping) {
+                dropping = false;
+                continue;
+            } else if (kind == MemoryRecordKind.STATE && dropping) {
+                continue;
+            }
+            out.writeRecord((byte) kind, time, buf, 0, length);
+        }
+        return out.toByteArray();
+    }
+
+    private static long readVarLong(InputStream in) throws IOException {
+        long value = 0;
+        for (int shift = 0; shift < 70; shift += 7) {
+            int b = in.read();
+            if (b < 0) throw new IOException("truncated Memory stream");
+            value |= (long) (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) return value;
+        }
+        throw new IOException("varint too long in Memory stream");
+    }
+
+    private record ParsedMeta(int format, Meta meta) {}
+
+    private static ParsedMeta parseMeta(String metaJson) {
         JsonObject o = GSON.fromJson(metaJson, JsonObject.class);
-        int format = o.get("format").getAsInt();
-        Meta meta = new Meta(o.get("minecraftVersion").getAsString(), o.get("protocolVersion").getAsInt(),
-                Instant.parse(o.get("recordedAt").getAsString()), o.get("durationMs").getAsLong(),
-                o.get("multiplayer").getAsBoolean(), o.has("server") ? o.get("server").getAsString() : null);
-        return new Contents(format, meta, header, stream);
+        return new ParsedMeta(o.get("format").getAsInt(), new Meta(o.get("minecraftVersion").getAsString(),
+                o.get("protocolVersion").getAsInt(), Instant.parse(o.get("recordedAt").getAsString()),
+                o.get("durationMs").getAsLong(), o.get("multiplayer").getAsBoolean(),
+                o.has("server") ? o.get("server").getAsString() : null));
     }
 
     static String metaJson(Meta meta) {

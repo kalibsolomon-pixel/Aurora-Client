@@ -25,6 +25,16 @@ public final class MemoryClips {
         return FabricLoader.getInstance().getGameDir().resolve("memories");
     }
 
+    /** The most recently saved clip, or null. */
+    public static Path latest() {
+        try (var files = java.nio.file.Files.list(directory())) {
+            return files.filter(p -> p.getFileName().toString().endsWith(MemoryClipFile.EXTENSION))
+                    .max(java.util.Comparator.comparingLong(p -> p.toFile().lastModified())).orElse(null);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     /** Writes {@code clip} off the client thread and reports the result in a toast. */
     public static void save(Minecraft client, MemoryBuffer.Clip clip) {
         ServerData server = client.getCurrentServer();

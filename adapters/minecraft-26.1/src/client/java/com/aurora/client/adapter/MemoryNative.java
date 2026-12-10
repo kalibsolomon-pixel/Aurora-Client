@@ -1,5 +1,8 @@
 package com.aurora.client.adapter;
 
+import net.minecraft.client.telemetry.TelemetryEventSender;
+import net.minecraft.client.telemetry.WorldSessionTelemetryManager;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -13,5 +16,16 @@ public final class MemoryNative {
      */
     public static InteractionHand swingStarted(LivingEntity entity) {
         return entity.swinging && entity.swingTime == 0 ? entity.swingingArm : null;
+    }
+
+    /** The login with the camera's own entity id, so the recorded player can spawn under theirs; secure chat off. */
+    public static ClientboundLoginPacket viewerLogin(ClientboundLoginPacket p, int playerId) {
+        return new ClientboundLoginPacket(playerId, p.hardcore(), p.levels(), p.maxPlayers(), p.chunkRadius(),
+                p.simulationDistance(), p.reducedDebugInfo(), false, p.doLimitedCrafting(), p.commonPlayerSpawnInfo(), false);
+    }
+
+    /** A world session that reports nothing. */
+    public static WorldSessionTelemetryManager noTelemetry() {
+        return new WorldSessionTelemetryManager(TelemetryEventSender.DISABLED, false, null, null);
     }
 }
