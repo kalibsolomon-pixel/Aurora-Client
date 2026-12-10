@@ -62,7 +62,7 @@ How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) 
 | Frame rate | ✓ | ✓ | ✓ | ✓ 30 / 60 |
 | Smooth output whatever the frame rate | ✓ | ✓ | ✓ | ✓ one video frame per rendered frame |
 | Export speed | not published | not published | not published | 26.3, 854×480: MP4 ~469 frames/s, PNG ~511 frames/s |
-| Encoder bundled | ✓ | – needs FFmpeg | ✓ | – needs FFmpeg for video; PNG needs nothing |
+| Encoder setup | ✓ bundled | – needs FFmpeg | ✓ bundled | ✓ one-click consented LGPL FFmpeg download (Windows/Linux), smarter search (managed, PATH, Homebrew/WinGet/Chocolatey); macOS prompts `brew install ffmpeg`; PNG needs nothing |
 | EXR, depth, 360°/cubemap | – | ✓ 360/ODS | ✓ | – |
 
 ## Verdict
@@ -72,7 +72,6 @@ For what the owner scoped (recording, the library, the viewer and its cinematic 
 - **Declined by the owner:** microphone and system-audio recording; text, image and chroma compositing.
 - **Not built:**
   - keyframing resource packs and other mods (Lunar);
-  - a bundled encoder;
   - EXR, depth and 360° output.
 
 These are the candidates for later work.

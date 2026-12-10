@@ -206,9 +206,32 @@ The Export tab renders the range from the in point to the out point, or the whol
 window's size or a chosen resolution and orientation), with Minecraft's own in-game sounds and music synced
 to the export clock.
 
-- **Formats:** MP4 (H.264 + AAC) or WebM (VP9 + Opus) through an FFmpeg the player installed and has on `PATH`,
-  or a folder of PNG frames (with `audio.wav` beside the frames) with no FFmpeg at all. Aurora bundles no
-  encoder. Without FFmpeg, a toast says to install it or export PNG frames. Exports go to `memories/exports/`.
+- **Formats and FFmpeg:** MP4 (H.264 + AAC), WebM (VP9 + Opus, falling back to VP8 when `libvpx-vp9` is absent) or
+  GIF through FFmpeg, or a folder of PNG frames (with `audio.wav` beside the frames) with no FFmpeg at all. Exports go
+  to `memories/exports/`.
+- **FFmpeg discovery, encoder probing and one-click download** (`core` `MemoryFfmpegPlan`, `MemoryFfmpeg`,
+  `MemoryFfmpegDownload`, `MemoryFfmpegScreen`): Aurora does not bundle FFmpeg in its mod JAR (an 80–200 MB binary with
+  licensing requirements). When a video export starts, Memory looks for FFmpeg in order: (1) Aurora's managed folder
+  `<game dir>/aurora/ffmpeg/bin/ffmpeg(.exe)`, (2) `PATH`, and (3) common install locations that GUI launchers often
+  omit (`/opt/homebrew/bin` and `/usr/local/bin` on macOS, `/usr/bin` and `/usr/local/bin` on Linux, and WinGet's
+  `%LOCALAPPDATA%\Microsoft\WinGet\Links`, Chocolatey's `bin`, and `%ProgramFiles%\ffmpeg\bin` on Windows). Once found,
+  Memory probes `ffmpeg -hide_banner -encoders` once off the client thread and caches the result per binary, selecting
+  H.264 in order `libx264` → `h264_mf` → `libopenh264` → `h264_nvenc` → `h264_qsv` → `h264_amf` (with per-encoder
+  High/Medium/Small quality flags and a near-lossless GIF intermediate) and WebM in order `libvpx-vp9` → `libvpx`. If no
+  FFmpeg is found (or when the player presses **Get FFmpeg** in Memory's settings), a themed consent screen names the
+  source (BtbN `FFmpeg-Builds` GitHub release), approximate download size, licence (**LGPL v3**) and destination folder
+  before downloading anything. On consent, Aurora downloads the platform's **LGPL** build
+  (`ffmpeg-master-latest-<win64|winarm64|linux64|linuxarm64>-lgpl.<zip|tar.xz>`) off the client thread with progress,
+  cancel and error toasts (`MemoryNotices`), verifies it against the release's `checksums.sha256` when available,
+  extracts `bin/ffmpeg(.exe)` and `LICENSE.txt` atomically into `<game dir>/aurora/ffmpeg/` (marking it executable on
+  Linux), and resumes the export. On macOS, where BtbN publishes no build, the consent screen directs the player to
+  `brew install ffmpeg` and downloads nothing. **Remove Downloaded FFmpeg** in Memory's settings deletes only
+  `<game dir>/aurora/ffmpeg/`.
+- **Managed FFmpeg licence note:** the optional FFmpeg binary is LGPL-3.0 (never GPL, so Aurora never steers players to
+  a GPL build). It is downloaded directly from BtbN's GitHub release at the player's explicit request and is **not**
+  bundled with or distributed by Aurora; its upstream `LICENSE.txt` is unpacked alongside the binary in
+  `<game dir>/aurora/ffmpeg/`, and `THIRD_PARTY_NOTICES.md` (which lists only code, fonts and libraries shipped inside
+  the Aurora JAR) does not claim it as a bundled library.
 - **Include Interface** (`memoryExportHud`, off by default; Lunar Rewind's UI rendering): the frame is read after the
   interface is drawn instead of before (a second hook on `GameRenderer.render`), so the clip's chat, scoreboard, boss bars
   and titles are in the video. Aurora's own HUD (every `Timed.hud` element, including the viewer's bar and toasts) and the
@@ -217,14 +240,14 @@ to the export clock.
   without it and say so. Keyframes now also repeat teams, objectives, scores, display slots and boss bars
   (`BossHealthOverlayAccessor`, `MemoryNative.bossOverlay`), which the server sends once: clips starting later had
   neither a sidebar nor boss bars nor team colours.
-- **GIF** (no sound, at most 20 fps and 640 px wide, for sharing): frames go to a near-lossless intermediate
-  (H.264, CRF 12), then two quick FFmpeg passes make one palette for the whole clip (`stats_mode=diff`) and
-  the GIF through it, redrawing only what changed. A palette per frame streamed straight from the frames was
-  tried first: a 6 s 720p clip came out at 46 MB; this way it is 4 MB at 640 px, and reading a file twice
-  holds no frames in memory. The intermediate and palette are removed afterwards, and on cancel.
-  Resolution, frame rate (30 or 60 fps), quality and game audio are Memory settings (`memoryExportFormat`,
-  `memoryExportResolution`, `memoryExportFrameRate`, `memoryExportQuality`, `memoryExportAudio`); format,
-  resolution, frame rate and quality are also on the tab.
+- **GIF** (no sound, at most 20 fps and 640 px wide, for sharing): frames go to a near-lossless H.264 intermediate
+  (using the probed H.264 encoder, e.g. `libx264` CRF 12 or `h264_mf` quality 95), then two quick FFmpeg passes make one
+  palette for the whole clip (`stats_mode=diff`) and the GIF through it, redrawing only what changed. A palette per
+  frame streamed straight from the frames was tried first: a 6 s 720p clip came out at 46 MB; this way it is 4 MB at
+  640 px, and reading a file twice holds no frames in memory. The intermediate and palette are removed afterwards, and
+  on cancel. Resolution, frame rate (30 or 60 fps), quality and game audio are Memory settings (`memoryExportFormat`,
+  `memoryExportResolution`, `memoryExportFrameRate`, `memoryExportQuality`, `memoryExportAudio`); format, resolution,
+  frame rate and quality are also on the tab.
 - **Resolution and orientation** (`MemoryExportPlan.Resolution`, `MemoryExportCameraMixin`,
   `MemoryExportPresentMixin`, per-version `MemoryExportPreview`): `memoryExportResolution` offers `Window`
   (default), `720p` (1280×720), `1080p` (1920×1080), `1440p` (2560×1440), `4K` (3840×2160) and
