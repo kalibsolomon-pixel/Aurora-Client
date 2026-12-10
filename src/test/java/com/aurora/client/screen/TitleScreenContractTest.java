@@ -45,10 +45,13 @@ class TitleScreenContractTest {
     }
 
     @Test void topBarIsAuroraFullscreenQuit() {
+        // Memory's library joins between Aurora and Fullscreen while Memory is on (2026-12-10).
         int aurora = SCREEN.indexOf("composition.icon(0)");
-        int fullscreen = SCREEN.indexOf("composition.icon(1)");
-        int quit = SCREEN.indexOf("composition.icon(2)");
-        assertTrue(aurora >= 0 && aurora < fullscreen && fullscreen < quit);
+        int memory = SCREEN.indexOf("new com.aurora.client.memory.MemoryLibraryScreen(this)");
+        int fullscreen = SCREEN.indexOf("var fullscreen = composition.icon(slot++)");
+        int quit = SCREEN.indexOf("var quit = composition.icon(slot)");
+        assertTrue(aurora >= 0 && aurora < memory && memory < fullscreen && fullscreen < quit);
+        assertTrue(SCREEN.contains("memory ? 4 : 3"), "the library icon only shows while Memory is on");
         assertTrue(SCREEN.contains("IconButton.brand("));
         assertTrue(SCREEN.contains("option.set(!option.get());"), "fullscreen goes through the video option, as the settings do");
         assertTrue(SCREEN.contains("() -> this.minecraft.stop()"));

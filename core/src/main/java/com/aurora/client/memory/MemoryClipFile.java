@@ -16,6 +16,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -38,9 +40,41 @@ public final class MemoryClipFile {
 
     private MemoryClipFile() {}
 
-    /** What {@code meta.json} says about a clip. {@code server} is null in singleplayer and in Streamer Mode. */
+    public static final String KIND_CLIP = "clip";
+    public static final String KIND_RECORDING = "recording";
+
+    /**
+     * What {@code meta.json} says about a clip. {@code server} is null in singleplayer
+     * and in Streamer Mode. {@code kind} is {@link #KIND_CLIP} (saved from the buffer)
+     * or {@link #KIND_RECORDING}; a recording that switched servers continues in
+     * numbered {@code part}s. {@code markers} are recorded times in ms.
+     */
     public record Meta(String minecraftVersion, int protocolVersion, Instant recordedAt,
-                       long durationMs, boolean multiplayer, String server) {}
+                       long durationMs, boolean multiplayer, String server,
+                       String kind, int part, List<Long> markers) {
+        public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt,
+                    long durationMs, boolean multiplayer, String server) {
+            this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_CLIP, 1, List.of());
+        }
+
+        public Meta {
+            markers = List.copyOf(markers);
+        }
+
+        public Meta withContent(long durationMs, List<Long> markers) {
+            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers);
+        }
+
+        public Meta asRecording(int part) {
+            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_RECORDING, part, markers);
+        }
+    }
+
+    /** Raw record runs to write, in order. */
+    public interface Segments {
+        int segmentCount();
+        byte[] segment(int i);
+    }
 
     /** A clip read back from disk. */
     public record Contents(int format, Meta meta, byte[] header, byte[] stream) {}
@@ -51,21 +85,49 @@ public final class MemoryClipFile {
      * name and moved into place, never over an existing file.
      */
     public static Path write(Path dir, MemoryBuffer.Clip clip, Meta meta) throws IOException {
+        return write(dir, baseName(meta), clip.header(), clip, meta);
+    }
+
+    /** The default file name for a clip or recording, from its time (and part). */
+    public static String baseName(Meta meta) {
+        String time = NAME.format(LocalDateTime.ofInstant(meta.recordedAt(), ZoneId.systemDefault()));
+        if (!KIND_RECORDING.equals(meta.kind())) return time;
+        return time + " recording" + (meta.part() > 1 ? " part " + meta.part() : "");
+    }
+
+    /**
+     * Writes a clip named {@code base} (or {@code base_2}, …) from a header and
+     * record runs. Its duration and markers are read from the records.
+     */
+    public static Path write(Path dir, String base, byte[] header, Segments segments, Meta meta) throws IOException {
         Files.createDirectories(dir);
-        String base = NAME.format(LocalDateTime.ofInstant(meta.recordedAt(), ZoneId.systemDefault()));
-        Path part = Files.createTempFile(dir, base, ".part");
+        Path part = Files.createTempFile(dir, "memory", ".part");
         try {
+            long first = -1;
+            long last = 0;
+            List<Long> markers = new ArrayList<>();
             try (OutputStream file = Files.newOutputStream(part);
                  ZipOutputStream zip = new ZipOutputStream(file)) {
                 zip.setLevel(Deflater.BEST_SPEED);
-                zip.putNextEntry(new ZipEntry("meta.json"));
-                zip.write(metaJson(meta).getBytes(StandardCharsets.UTF_8));
-                zip.closeEntry();
                 zip.putNextEntry(new ZipEntry("config.bin"));
-                zip.write(clip.header());
+                zip.write(header);
                 zip.closeEntry();
                 zip.putNextEntry(new ZipEntry("stream.bin"));
-                for (int i = 0; i < clip.segmentCount(); i++) zip.write(clip.segment(i));
+                for (int i = 0; i < segments.segmentCount(); i++) {
+                    byte[] raw = segments.segment(i);
+                    MemoryRecords.Reader reader = new MemoryRecords.Reader(raw);
+                    while (reader.hasNext()) {
+                        MemoryRecords.Record r = reader.next();
+                        if (first < 0) first = r.timeMs();
+                        last = Math.max(last, r.timeMs());
+                        if (r.kind() == MemoryRecordKind.MARKER) markers.add(r.timeMs());
+                    }
+                    zip.write(raw);
+                }
+                zip.closeEntry();
+                // Last, once the records have been read for it; readers find entries by name.
+                zip.putNextEntry(new ZipEntry("meta.json"));
+                zip.write(metaJson(meta.withContent(first < 0 ? 0 : last - first, markers)).getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
             }
             for (int n = 1; ; n++) {
@@ -168,12 +230,31 @@ public final class MemoryClipFile {
 
     private record ParsedMeta(int format, Meta meta) {}
 
+    /** Only {@code meta.json}: what the clip library lists, without reading the stream. */
+    public static Meta readMeta(Path file) throws IOException {
+        try (ZipFile zip = new ZipFile(file.toFile())) {
+            ZipEntry entry = zip.getEntry("meta.json");
+            if (entry == null) throw new IOException("not a Memory clip: " + file);
+            try (InputStream in = zip.getInputStream(entry)) {
+                return parseMeta(new String(readAll(in), StandardCharsets.UTF_8)).meta();
+            }
+        }
+    }
+
+    static Meta parseMetaJson(String metaJson) {
+        return parseMeta(metaJson).meta();
+    }
+
     private static ParsedMeta parseMeta(String metaJson) {
         JsonObject o = GSON.fromJson(metaJson, JsonObject.class);
+        List<Long> markers = new ArrayList<>();
+        if (o.has("markers")) o.getAsJsonArray("markers").forEach(e -> markers.add(e.getAsLong()));
         return new ParsedMeta(o.get("format").getAsInt(), new Meta(o.get("minecraftVersion").getAsString(),
                 o.get("protocolVersion").getAsInt(), Instant.parse(o.get("recordedAt").getAsString()),
                 o.get("durationMs").getAsLong(), o.get("multiplayer").getAsBoolean(),
-                o.has("server") ? o.get("server").getAsString() : null));
+                o.has("server") ? o.get("server").getAsString() : null,
+                o.has("kind") ? o.get("kind").getAsString() : KIND_CLIP,
+                o.has("part") ? o.get("part").getAsInt() : 1, markers));
     }
 
     static String metaJson(Meta meta) {
@@ -185,6 +266,11 @@ public final class MemoryClipFile {
         o.addProperty("durationMs", meta.durationMs());
         o.addProperty("multiplayer", meta.multiplayer());
         if (meta.server() != null) o.addProperty("server", meta.server());
+        o.addProperty("kind", meta.kind());
+        o.addProperty("part", meta.part());
+        com.google.gson.JsonArray markers = new com.google.gson.JsonArray();
+        meta.markers().forEach(markers::add);
+        o.add("markers", markers);
         return GSON.toJson(o);
     }
 

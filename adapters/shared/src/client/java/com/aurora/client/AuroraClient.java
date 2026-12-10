@@ -356,6 +356,18 @@ public class AuroraClient implements ClientModInitializer {
                 "key.aurora.memory_clip",
                 com.aurora.client.util.AuroraKey.UNBOUND,
                 () -> cfg.memoryClipKey,       v -> cfg.memoryClipKey = v);
+        com.aurora.client.util.AuroraKeybinds.register(
+                "key.aurora.memory_record",
+                com.aurora.client.util.AuroraKey.UNBOUND,
+                () -> cfg.memoryRecordKey,     v -> cfg.memoryRecordKey = v);
+        com.aurora.client.util.AuroraKeybinds.register(
+                "key.aurora.memory_pause",
+                com.aurora.client.util.AuroraKey.UNBOUND,
+                () -> cfg.memoryPauseKey,      v -> cfg.memoryPauseKey = v);
+        com.aurora.client.util.AuroraKeybinds.register(
+                "key.aurora.memory_marker",
+                com.aurora.client.util.AuroraKey.UNBOUND,
+                () -> cfg.memoryMarkerKey,     v -> cfg.memoryMarkerKey = v);
     }
 }
 

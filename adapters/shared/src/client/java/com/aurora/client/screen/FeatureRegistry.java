@@ -1453,11 +1453,12 @@ public final class FeatureRegistry {
                 ),
                 List.of("media"));
 
-        // Memory (ADR 0012): recorder, Clip key and viewer; the clip browser follows.
+        // Memory (ADR 0012): clips from the always-on buffer, full recordings, the library and the viewer.
         addWithSettings("memory",
-                "Keeps the last few minutes of play in memory while it is on, and saves them as a clip when you press the Save Clip key. Clips go to the memories folder in your game directory. Recording starts with the next world or server you join after turning it on. It only reads what the server sends you and never sends anything. Watch a clip with a timeline and a free camera; watching leaves the world you are in. Off in a fresh install, because a free camera over the recent past is a view vanilla does not allow.",
+                "Save the last few minutes of play as a clip at any moment, or record a whole session, then watch either with a timeline and a free camera. Clips and recordings go to the memories folder in your game directory. Memory starts with the next world or server you join after turning it on. It only reads what the server sends you and never sends anything. Watching leaves the world you are in. Off in a fresh install, because a free camera over the recent past is a view vanilla does not allow.",
                 () -> cfg.memoryEnabled, v -> cfg.memoryEnabled = v,
                 List.of(
+                        new SectionHeaderSetting("Clips"),
                         new KeybindSetting("Save Clip Key",
                                 () -> cfg.memoryClipKey, v -> cfg.memoryClipKey = v).resetDefault(() -> defaults.memoryClipKey).keyId("key.aurora.memory_clip")
                                 .description("Saves the last Clip Length of play as a clip."),
@@ -1468,18 +1469,44 @@ public final class FeatureRegistry {
                         SliderSetting.ofInt("RAM Limit",
                                 () -> cfg.memoryBufferMb, v -> cfg.memoryBufferMb = v, 64, 1024).resetDefault(() -> defaults.memoryBufferMb)
                                 .valueFormatter(v -> Math.round(v) + " MB")
-                                .description("The most memory Memory may use. Busy servers and long clips use more; when it runs out, the oldest minutes go first."),
+                                .description("The most RAM the clip buffer may use. Busy servers and long clips use more; when it runs out, the oldest minutes go first."),
+                        new SectionHeaderSetting("Recording"),
+                        new KeybindSetting("Record Key",
+                                () -> cfg.memoryRecordKey, v -> cfg.memoryRecordKey = v).resetDefault(() -> defaults.memoryRecordKey).keyId("key.aurora.memory_record")
+                                .description("Starts a recording, and stops and saves it. Recordings are written to disk as you play, so they can be any length."),
+                        new KeybindSetting("Pause Recording Key",
+                                () -> cfg.memoryPauseKey, v -> cfg.memoryPauseKey = v).resetDefault(() -> defaults.memoryPauseKey).keyId("key.aurora.memory_pause")
+                                .description("Pauses the recording and resumes it. Playback skips the paused stretch."),
+                        new KeybindSetting("Marker Key",
+                                () -> cfg.memoryMarkerKey, v -> cfg.memoryMarkerKey = v).resetDefault(() -> defaults.memoryMarkerKey).keyId("key.aurora.memory_marker")
+                                .description("Marks the moment, in recordings and in clips saved afterwards, so you can find it on the timeline."),
+                        new BooleanSetting("Record When Joining",
+                                () -> cfg.memoryAutoRecord, v -> cfg.memoryAutoRecord = v).resetDefault(() -> defaults.memoryAutoRecord)
+                                .description("Starts a recording every time you join a world or server."),
+                        new BooleanSetting("Keep Recording on Server Switch",
+                                () -> cfg.memoryContinueAcrossServers, v -> cfg.memoryContinueAcrossServers = v).resetDefault(() -> defaults.memoryContinueAcrossServers)
+                                .description("When a server network moves you to another server, the recording carries on as a new part instead of stopping."),
+                        new BooleanSetting("Recording Indicator",
+                                () -> cfg.memoryRecordingIndicator, v -> cfg.memoryRecordingIndicator = v).resetDefault(() -> defaults.memoryRecordingIndicator)
+                                .description("Shows a red dot and the recorded time in the top-right corner while recording."),
+                        new SectionHeaderSetting("Library"),
+                        ButtonSetting.semantic("Clips and Recordings", "Open", () -> {
+                                    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+                                    com.aurora.client.adapter.NativeUi.setScreen(mc,
+                                            new com.aurora.client.memory.MemoryLibraryScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
+                                })
+                                .description("Browse, watch, rename and delete your clips and recordings."),
                         ButtonSetting.semantic("Latest Clip", "Watch", () -> {
                                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
                                     com.aurora.client.memory.MemoryViewer.watchLatest(mc, com.aurora.client.adapter.NativeUi.screen(mc));
                                 })
-                                .description("Plays your most recently saved clip with a timeline and a free camera. If you are in a world, it asks before leaving it."),
-                        ButtonSetting.semantic("Clips Folder", "Open", () -> {
+                                .description("Plays your most recently saved clip or recording. If you are in a world, it asks before leaving it."),
+                        ButtonSetting.semantic("Memories Folder", "Open", () -> {
                                     java.nio.file.Path folder = com.aurora.client.memory.MemoryClips.directory();
                                     try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }
                                     com.aurora.client.adapter.NativeUi.openPath(folder);
                                 })
-                                .description("Opens the folder your saved clips are in.")
+                                .description("Opens the folder your clips and recordings are in.")
                 ),
                 List.of("memory"));
 

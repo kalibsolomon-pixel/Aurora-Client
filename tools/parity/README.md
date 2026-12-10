@@ -109,6 +109,8 @@ lookup must wait, not fail.
 | `memory-watch` | Leave the current world and play the newest saved Memory clip (no confirmation) |
 | `memory-control pause\|faster\|slower\|follow\|controls\|leave\|watch-latest` / `memory-control seek <s>` | Drive the Memory viewer as its keys and controls do; `watch-latest` is the settings button, which asks first inside a world |
 | `memory-state` | Log the viewer's position, duration, keyframes, speed, camera mode, entity count and the recorded player's and camera's blocks |
+| `memory-record` / `memory-pause` / `memory-marker` | Start or stop a Memory recording, pause or resume it, add a marker, as their keys do |
+| `memory-library` / `memory-panel` / `pause-menu` | Open Memory's library, its pause-menu panel, or the vanilla pause menu (which carries the Memory icon) |
 | `reload-resources` | Start the reload F3+T starts (`Minecraft.reloadResourcePacks()`); logs `reload-resources finished` once every listener has applied |
 | `stop` | Shut down normally |
 

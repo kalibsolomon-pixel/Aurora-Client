@@ -134,8 +134,13 @@ public final class MemoryViewer {
             MemoryNotices.record("No saved clips yet");
             return;
         }
-        if (mc.level != null) NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, latest)));
-        else open(mc, latest);
+        watch(mc, parent, latest);
+    }
+
+    /** Plays {@code file}, asking first when a world (other than a clip) is open. */
+    public static void watch(Minecraft mc, Screen parent, Path file) {
+        if (mc.level != null && session == null) NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, file)));
+        else open(mc, file);
     }
 
     /** Leaves the current world, if any, and plays {@code file}. */
@@ -265,10 +270,31 @@ public final class MemoryViewer {
             s.loading = true;
             return;
         }
+        restart(mc, s, clamped);
+    }
+
+    /** Leaves the replay world and starts it again at the keyframe in place by {@code targetMs}. */
+    private static void restart(Minecraft mc, Session s, long targetMs) {
         s.restarting = true;
         mc.disconnect(new GenericMessageScreen(Component.literal("Seeking…")), false);
         s.restarting = false;
-        start(mc, s, clamped);
+        start(mc, s, targetMs);
+    }
+
+    /**
+     * Playback reached a cut (a recording paused there): the world after it
+     * is only known from the next keyframe, so restart there, or at the
+     * target if a seek was already past it. Returns false at the clip's end.
+     */
+    private static boolean jumpPastCut(Minecraft mc, Session s, long targetMs) {
+        for (MemoryTimeline.Keyframe k : s.timeline.keyframes()) {
+            if (k.beginIndex() > s.next) {
+                restart(mc, s, Math.max(k.endMs(), targetMs));
+                return true;
+            }
+        }
+        s.next = s.timeline.size();
+        return false;
     }
 
     public static void togglePause() {
@@ -305,6 +331,10 @@ public final class MemoryViewer {
         if (s.loading) {
             long deadline = System.nanoTime() + LOAD_BUDGET_NANOS;
             while (s.next < s.timeline.size() && s.timeline.time(s.next) <= s.targetMs && System.nanoTime() < deadline) {
+                if (s.timeline.kind(s.next) == MemoryRecordKind.CUT && s.cameraPlaced) {
+                    jumpPastCut(mc, s, s.targetMs);
+                    return;
+                }
                 feed(mc, s, s.next++);
             }
             if (s.next >= s.timeline.size() || s.timeline.time(s.next) > s.targetMs) {
@@ -318,7 +348,13 @@ public final class MemoryViewer {
         controls(mc);
         long position = Math.min(s.playback.tick(), s.timeline.endMs());
         s.playback.setPositionMs(position);
-        while (s.next < s.timeline.size() && s.timeline.time(s.next) <= position) feed(mc, s, s.next++);
+        while (s.next < s.timeline.size() && s.timeline.time(s.next) <= position) {
+            if (s.timeline.kind(s.next) == MemoryRecordKind.CUT) {
+                if (jumpPastCut(mc, s, position)) return;
+                break;
+            }
+            feed(mc, s, s.next++);
+        }
         if (position >= s.timeline.endMs() && !s.playback.paused()) {
             s.playback.setPaused(true);
             applyClock(s);

@@ -1497,6 +1497,16 @@ public class AuroraConfig {
     /** The most memory the buffer may use, in MB; the oldest minutes go first. */
     public int memoryBufferMb = 256;
     public int memoryClipKey = -1;
+    /** Starts and stops a full recording, written to disk as it goes. */
+    public int memoryRecordKey = -1;
+    public int memoryPauseKey = -1;
+    public int memoryMarkerKey = -1;
+    /** Starts a recording on every join. */
+    public boolean memoryAutoRecord = false;
+    /** A server switch starts the recording's next part instead of ending it. */
+    public boolean memoryContinueAcrossServers = true;
+    /** The red dot and time in the top-right corner while recording. */
+    public boolean memoryRecordingIndicator = true;
 
 
     public static AuroraConfig get() { return INSTANCE; }

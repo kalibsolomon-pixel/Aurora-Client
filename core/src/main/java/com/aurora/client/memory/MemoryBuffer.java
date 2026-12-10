@@ -35,8 +35,41 @@ public final class MemoryBuffer {
     private Segment pendingKeyframe;
     private long lastTimeMs;
 
+    /** Sees every segment as it is compressed, in order, on the compressor's thread. */
+    public interface SegmentListener {
+        /**
+         * {@code keyframeStart}: the segment begins with a keyframe.
+         * {@code deflated} is the segment's records, deflated.
+         */
+        void segment(long startMs, boolean keyframeStart, byte[] deflated);
+    }
+
+    private volatile SegmentListener listener;
+
     public MemoryBuffer(Executor compressor) {
         this.compressor = compressor;
+    }
+
+    /** A recording taps the stream here; null stops it. */
+    public void listen(SegmentListener listener) {
+        this.listener = listener;
+    }
+
+    public SegmentListener listener() { return listener; }
+
+    /** A copy of the session header. */
+    public synchronized byte[] header() {
+        return header.toByteArray();
+    }
+
+    /** Closes the open segment now, so everything appended so far reaches the listener. */
+    public synchronized void flush() {
+        closeOpen();
+    }
+
+    /** Runs {@code task} on the compressor after every segment closed so far has been delivered. */
+    public void afterPending(Runnable task) {
+        compressor.execute(task);
     }
 
     /** Drops everything, including the session header. */
@@ -197,6 +230,8 @@ public final class MemoryBuffer {
                 segment.deflated = deflated;
                 segment.raw = null;
             }
+            SegmentListener tap = listener;
+            if (tap != null) tap.segment(segment.startMs, segment.keyframeStart, deflated);
         });
     }
 
@@ -225,7 +260,7 @@ public final class MemoryBuffer {
             byte[] chunk = new byte[16 * 1024];
             while (!inflater.finished()) {
                 int n = inflater.inflate(chunk);
-                if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+                if (n == 0 && !inflater.finished() && (inflater.needsInput() || inflater.needsDictionary())) {
                     throw new IllegalStateException("truncated Memory segment");
                 }
                 out.write(chunk, 0, n);
@@ -269,7 +304,7 @@ public final class MemoryBuffer {
      * A frozen clip: the session header and the closed segments from its
      * starting keyframe on. Reading may wait for a segment's compression.
      */
-    public final class Clip {
+    public final class Clip implements MemoryClipFile.Segments {
         private final byte[] header;
         private final List<Segment> segments;
         private final long startMs;
@@ -286,10 +321,10 @@ public final class MemoryBuffer {
         public long startMs() { return startMs; }
         public long endMs() { return endMs; }
         public long durationMs() { return endMs - startMs; }
-        public int segmentCount() { return segments.size(); }
+        @Override public int segmentCount() { return segments.size(); }
 
         /** The records of segment {@code i}, decompressed. */
-        public byte[] segment(int i) {
+        @Override public byte[] segment(int i) {
             Segment s = segments.get(i);
             byte[] raw;
             byte[] deflated;

@@ -17,8 +17,15 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Saving clips to {@code <game dir>/memories/} (ADR 0012). */
+/** Clips and recordings in {@code <game dir>/memories/} (ADR 0012): saving, listing, renaming and deleting. */
 public final class MemoryClips {
+    /** One file in the library. */
+    public record Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {}
+
+    /** {@code meta.json} per file, kept while the file is unchanged. */
+    private static final Map<Path, Entry> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]|^\\.|\\.$");
+
     private MemoryClips() {}
 
     public static Path directory() {
@@ -35,15 +42,89 @@ public final class MemoryClips {
         }
     }
 
-    /** Writes {@code clip} off the client thread and reports the result in a toast. */
-    public static void save(Minecraft client, MemoryBuffer.Clip clip) {
+    /**
+     * Every clip and recording, newest first. Reads each new or changed file's
+     * {@code meta.json} only, so call it off the client thread.
+     */
+    public static java.util.List<Entry> list() {
+        java.util.List<Entry> entries = new java.util.ArrayList<>();
+        java.util.Set<Path> seen = new java.util.HashSet<>();
+        try (var files = java.nio.file.Files.list(directory())) {
+            for (Path file : (Iterable<Path>) files::iterator) {
+                String fileName = file.getFileName().toString();
+                if (!fileName.endsWith(MemoryClipFile.EXTENSION)) continue;
+                seen.add(file);
+                long modified = file.toFile().lastModified();
+                Entry cached = CACHE.get(file);
+                if (cached != null && cached.modified() == modified) {
+                    entries.add(cached);
+                    continue;
+                }
+                try {
+                    Entry entry = new Entry(file, fileName.substring(0, fileName.length() - MemoryClipFile.EXTENSION.length()),
+                            MemoryClipFile.readMeta(file), java.nio.file.Files.size(file), modified);
+                    CACHE.put(file, entry);
+                    entries.add(entry);
+                } catch (IOException | RuntimeException e) {
+                    AuroraClient.LOGGER.debug("Memory skipped {} in the library", file, e);
+                }
+            }
+        } catch (IOException e) {
+            return java.util.List.of();
+        }
+        CACHE.keySet().retainAll(seen);
+        entries.sort(java.util.Comparator.comparing((Entry e) -> e.meta().recordedAt()).reversed());
+        return entries;
+    }
+
+    /**
+     * Renames a clip's file; returns the new path, or null with a reason in a
+     * toast when the name cannot be a file name or is taken.
+     */
+    public static Path rename(Path file, String name) {
+        String trimmed = name == null ? "" : name.strip();
+        if (trimmed.isEmpty() || trimmed.length() > 120 || BAD_NAME.matcher(trimmed).find()) {
+            MemoryNotices.record("That name can't be used for a file");
+            return null;
+        }
+        Path target = file.resolveSibling(trimmed + MemoryClipFile.EXTENSION);
+        if (target.equals(file)) return file;
+        try {
+            return java.nio.file.Files.move(file, target);
+        } catch (java.nio.file.FileAlreadyExistsException taken) {
+            MemoryNotices.record("A clip with that name already exists");
+        } catch (IOException e) {
+            AuroraClient.LOGGER.warn("Memory could not rename {}", file, e);
+            MemoryNotices.record("Couldn't rename the clip");
+        }
+        return null;
+    }
+
+    public static boolean delete(Path file) {
+        try {
+            java.nio.file.Files.deleteIfExists(file);
+            CACHE.remove(file);
+            return true;
+        } catch (IOException e) {
+            AuroraClient.LOGGER.warn("Memory could not delete {}", file, e);
+            MemoryNotices.record("Couldn't delete the clip");
+            return false;
+        }
+    }
+
+    /** What a clip saved now from this session says about itself. */
+    static MemoryClipFile.Meta meta(Minecraft client) {
         ServerData server = client.getCurrentServer();
         boolean multiplayer = server != null && !client.isLocalServer();
         // Streamer Mode keeps the address out of the file as well as off the screen.
         String address = multiplayer && !AuroraConfig.get().streamerModeEnabled ? server.ip : null;
-        MemoryClipFile.Meta meta = new MemoryClipFile.Meta(
-                SharedConstants.getCurrentVersion().name(), SharedConstants.getCurrentVersion().protocolVersion(),
-                Instant.now(), clip.durationMs(), multiplayer, address);
+        return new MemoryClipFile.Meta(SharedConstants.getCurrentVersion().name(),
+                SharedConstants.getCurrentVersion().protocolVersion(), Instant.now(), 0, multiplayer, address);
+    }
+
+    /** Writes {@code clip} off the client thread and reports the result in a toast. */
+    public static void save(Minecraft client, MemoryBuffer.Clip clip) {
+        MemoryClipFile.Meta meta = meta(client);
         ProtocolInfo<?> configuration = MemoryRecorder.configurationProtocol();
         ProtocolInfo<?> play = MemoryRecorder.playProtocol();
         MemoryRecorder.WORKER.execute(() -> {
@@ -79,7 +160,7 @@ public final class MemoryClips {
         while (reader.hasNext()) {
             MemoryRecords.Record record = reader.next();
             String kind = MemoryRecordKind.name(record.kind());
-            if (record.length() == 0) {
+            if (record.length() == 0 || record.kind() == MemoryRecordKind.MARKER) {
                 counts.merge(prefix + kind, 1, Integer::sum);
                 continue;
             }

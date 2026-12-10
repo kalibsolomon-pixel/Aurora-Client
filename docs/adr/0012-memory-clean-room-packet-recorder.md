@@ -127,6 +127,22 @@ Memory buffer survives this, so a clip can still be saved afterwards.
   options and Leave Clip. The arrow keys seek and change speed, and Enter pauses. Until the clip browser
   (part 3), Memory's settings have a Watch button for the latest clip.
 
+### Recordings and the library
+
+Besides the always-on buffer, Memory records whole sessions, as Lunar's Rewind does (owner scope, 2026-12-10).
+
+- **Writing to disk:** a recording taps the buffer (`MemoryBuffer.SegmentListener`) and writes each segment as it is compressed, on the same thread, to an append-only `*.recording` file (`core` `MemoryRecordingFile`). Each chunk is written whole and forced to disk, so a recording's length is not bounded by RAM. Stopping turns the file into an ordinary clip (`kind: recording` in `meta.json`).
+- **Starting:** a recording starts at a fresh keyframe, which it asks the capture for. It writes nothing before that keyframe.
+- **Pausing:** pausing stops writing. Resuming asks for another keyframe and writes a `CUT` record before it. The world in between is unknown, so playback that reaches a cut restarts at the keyframe after it.
+- **Markers:** a marker is a `MARKER` record carrying its label. Markers go into the stream, so clips saved afterwards carry them too. `meta.json` lists their times.
+- **Server switches:** a reconfiguration ends the current part. With Keep Recording on Server Switch on, the next part starts when the new server's world arrives, as `… recording part N`. Leaving the world ends the recording; Record When Joining starts one on every join.
+- **Crash recovery:** at launch, recordings a crash left behind are turned into clips, minus any half-written last chunk.
+- **Controls:**
+  - Record, Pause and Marker keys, all unbound by default;
+  - a red recording dot with the time, top right, which can be hidden;
+  - a Memory icon in the pause menu's top-left corner that opens a panel: Start/Stop, Pause, Save Clip, Add Marker, Library.
+- **Library** (`MemoryLibraryScreen`, on the shared list screen): every clip and recording, newest first, with kind, length, markers, date, size and server, and the Minecraft version when it differs. It lists clips from `meta.json` alone, cached per file. Click a name to rename the file; Watch plays it; Delete asks again on the same button. It opens from Memory's settings, the pause-menu panel, and a title-screen icon shown while Memory is on.
+
 ### Fair play
 
 A free camera over the recent past is a view vanilla does not allow, so Memory is an information advantage
@@ -159,6 +175,7 @@ delays and cancels no packet.
   a one-minute clip is 12–25 MB on disk. Keyframes are most of both.
 - **Version boundaries:** the recorder hooks are the same on 26.1.2, 26.2 and 26.3. Swing detection differs
   (26.3 replaced `swingTime` with a swing state), so it lives in each adapter's `MemoryNative`.
+- **Recordings:** they cost what the buffer costs; writing one adds a forced write about every 5 s on the compressor thread. A playback that crosses a cut restarts there, which takes a few seconds behind the loading screen.
 - **Viewer:** clips from another Minecraft version are refused. Starting or seeking back takes a few
   seconds behind a loading screen, because the viewer leaves the replay world and replays the configuration
   and a keyframe. The keyframe gaps listed above show as vanilla would after a fresh join. While a clip
