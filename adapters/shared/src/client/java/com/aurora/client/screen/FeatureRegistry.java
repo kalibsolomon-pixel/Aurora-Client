@@ -1453,9 +1453,9 @@ public final class FeatureRegistry {
                 ),
                 List.of("media"));
 
-        // Memory (ADR 0012): recorder and Clip key first; the viewer and clip browser follow.
+        // Memory (ADR 0012): recorder, Clip key and viewer; the clip browser follows.
         addWithSettings("memory",
-                "Keeps the last few minutes of play in memory while it is on, and saves them as a clip when you press the Save Clip key. Clips go to the memories folder in your game directory. Recording starts with the next world or server you join after turning it on. It only reads what the server sends you and never sends anything. Off in a fresh install: clips can be rewatched with a free camera, including while you are still connected.",
+                "Keeps the last few minutes of play in memory while it is on, and saves them as a clip when you press the Save Clip key. Clips go to the memories folder in your game directory. Recording starts with the next world or server you join after turning it on. It only reads what the server sends you and never sends anything. Watch a clip with a timeline and a free camera; watching leaves the world you are in. Off in a fresh install, because a free camera over the recent past is a view vanilla does not allow.",
                 () -> cfg.memoryEnabled, v -> cfg.memoryEnabled = v,
                 List.of(
                         new KeybindSetting("Save Clip Key",
@@ -1469,6 +1469,11 @@ public final class FeatureRegistry {
                                 () -> cfg.memoryBufferMb, v -> cfg.memoryBufferMb = v, 64, 1024).resetDefault(() -> defaults.memoryBufferMb)
                                 .valueFormatter(v -> Math.round(v) + " MB")
                                 .description("The most memory Memory may use. Busy servers and long clips use more; when it runs out, the oldest minutes go first."),
+                        ButtonSetting.semantic("Latest Clip", "Watch", () -> {
+                                    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+                                    com.aurora.client.memory.MemoryViewer.watchLatest(mc, com.aurora.client.adapter.NativeUi.screen(mc));
+                                })
+                                .description("Plays your most recently saved clip with a timeline and a free camera. If you are in a world, it asks before leaving it."),
                         ButtonSetting.semantic("Clips Folder", "Open", () -> {
                                     java.nio.file.Path folder = com.aurora.client.memory.MemoryClips.directory();
                                     try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }

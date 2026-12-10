@@ -160,6 +160,7 @@
     "memory.PacketProcessorMemoryMixin",
     "memory.QueuedPacketMemoryMixin",
     "memory.PlayerInfoUpdatePacketAccessor",
+    "memory.MemoryPauseMixin",
     "CrashReportMixin"
   ],
   "injectors": {

@@ -112,7 +112,7 @@ public final class MemoryRecorder {
     }
 
     public static void onInboundProtocol(Connection c, ProtocolInfo<?> info) {
-        if (c.getReceiving() != PacketFlow.CLIENTBOUND) return;
+        if (c.getReceiving() != PacketFlow.CLIENTBOUND || MemoryViewer.owns(c)) return;
         ConnectionProtocol id = info.id();
         if (id == ConnectionProtocol.CONFIGURATION) {
             // A new session, or a reconfiguration (a proxy moving you between
