@@ -199,7 +199,7 @@ public final class MemoryExport {
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.speed()),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, output);
-        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio, format, output, cfg.memoryExportFrameRate.fps);
+        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
         state = State.PREPARING;
         armed = false;
@@ -428,7 +428,9 @@ public final class MemoryExport {
             }
             MemoryExportAudio.openWriter(j.audio);
             j.log = Files.createTempFile("aurora-ffmpeg", ".log");
-            List<String> command = j.plan.ffmpegCommand(j.ffmpeg.toString(), j.width, j.height, j.format, j.quality, j.output);
+            // A GIF's frames go to an intermediate video first; gif() turns it into the GIF once they are all in.
+            Path encodeTo = j.format == MemoryExportPlan.Format.GIF ? MemoryExportPlan.gifIntermediate(j.output) : j.output;
+            List<String> command = j.plan.ffmpegCommand(j.ffmpeg.toString(), j.width, j.height, j.format, j.quality, encodeTo);
             j.process = new ProcessBuilder(command)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(j.log.toFile())
@@ -493,6 +495,7 @@ public final class MemoryExport {
             j.fail("Export interrupted");
         }
         j.releasePools();
+        if (j.failure == null && j.format == MemoryExportPlan.Format.GIF) gif(j);
         if (j.failure == null) {
             MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.format, j.output, j::fail);
         }
@@ -513,6 +516,49 @@ public final class MemoryExport {
                 state = State.IDLE;
             }
         });
+    }
+
+    /** The GIF's two passes over its intermediate video: a palette for the whole clip, then the GIF through it. */
+    private static void gif(Job j) {
+        Path part = MemoryExportPlan.gifIntermediate(j.output);
+        Path palette = MemoryExportPlan.gifPalette(j.output);
+        try {
+            for (List<String> pass : List.of(j.plan.gifPaletteCommand(j.ffmpeg.toString(), part, palette),
+                    j.plan.gifEncodeCommand(j.ffmpeg.toString(), part, palette, j.output))) {
+                Process p = new ProcessBuilder(pass)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .redirectError(ProcessBuilder.Redirect.appendTo(j.log.toFile()))
+                        .start();
+                if (!p.waitFor(10, TimeUnit.MINUTES)) {
+                    p.destroyForcibly();
+                    j.fail("FFmpeg took too long to make the GIF");
+                    return;
+                }
+                if (p.exitValue() != 0) {
+                    AuroraClient.LOGGER.warn("FFmpeg exited with {} making the GIF {}: {}", p.exitValue(), j.output, logTail(j));
+                    j.fail("FFmpeg couldn't make the GIF");
+                    return;
+                }
+            }
+        } catch (IOException e) {
+            AuroraClient.LOGGER.warn("Memory could not make the GIF {}", j.output, e);
+            j.fail("FFmpeg couldn't make the GIF");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            j.fail("Export interrupted");
+        } finally {
+            deleteGifParts(j);
+        }
+    }
+
+    private static void deleteGifParts(Job j) {
+        if (j.format != MemoryExportPlan.Format.GIF) return;
+        try {
+            Files.deleteIfExists(MemoryExportPlan.gifIntermediate(j.output));
+            Files.deleteIfExists(MemoryExportPlan.gifPalette(j.output));
+        } catch (IOException e) {
+            AuroraClient.LOGGER.warn("Memory could not remove the GIF's working files beside {}", j.output, e);
+        }
     }
 
     /** Stops FFmpeg and removes this export's partial file or frames. */
@@ -554,6 +600,7 @@ public final class MemoryExport {
         } catch (IOException e) {
             AuroraClient.LOGGER.warn("Memory could not remove the partial export {}", j.output, e);
         }
+        deleteGifParts(j);
         deleteLog(j);
         MemoryNotices.record(j.failure == null ? "Export stopped" : j.failure);
     }

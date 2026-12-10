@@ -119,6 +119,8 @@ public final class MemoryViewer {
     private static final AuroraKey.EdgeDetector HIDE = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector PLAYERS = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector UNDO = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector PREVIOUS_KEY = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector NEXT_KEY = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector REDO = new AuroraKey.EdgeDetector();
     /** Changes Undo can step back through. */
     private static final int UNDO_DEPTH = 50;
@@ -439,8 +441,14 @@ public final class MemoryViewer {
         if (SET_IN.justPressed(KEY_I)) setIn();
         if (SET_OUT.justPressed(KEY_O)) setOut();
         if (ADD_MARKER.justPressed(KEY_M)) addMarker();
-        if (PREVIOUS_MARKER.justPressed(KEY_LEFT_BRACKET)) jumpMarker(mc, false);
-        if (NEXT_MARKER.justPressed(KEY_RIGHT_BRACKET)) jumpMarker(mc, true);
+        // Shift with [ or ] jumps between keyframes of any kind instead of markers.
+        int previousKey = com.aurora.client.util.KeyCombo.of(KEY_LEFT_BRACKET, com.aurora.client.util.KeyCombo.SHIFT);
+        int nextKey = com.aurora.client.util.KeyCombo.of(KEY_RIGHT_BRACKET, com.aurora.client.util.KeyCombo.SHIFT);
+        boolean shifted = AuroraKey.isDown(previousKey) || AuroraKey.isDown(nextKey);
+        if (PREVIOUS_KEY.justPressed(previousKey)) jumpKey(mc, false);
+        if (NEXT_KEY.justPressed(nextKey)) jumpKey(mc, true);
+        if (PREVIOUS_MARKER.justPressed(KEY_LEFT_BRACKET) && !shifted) jumpMarker(mc, false);
+        if (NEXT_MARKER.justPressed(KEY_RIGHT_BRACKET) && !shifted) jumpMarker(mc, true);
         if (CAMERA.justPressed(KEY_C)) MemoryCamera.cycle(mc);
         if (TARGET.justPressed(KEY_T)) MemoryCamera.pickTarget(mc);
         if (KEYFRAME.justPressed(KEY_K)) MemoryCamera.addKeyframe(mc);
@@ -503,6 +511,21 @@ public final class MemoryViewer {
         long to = forward ? MemoryEdits.next(s.markerTimes, here, MARKER_SLACK_MS)
                 : MemoryEdits.previous(s.markerTimes, here, MARKER_SLACK_MS);
         if (to < 0) MemoryNotices.record(forward ? "No marker after this" : "No marker before this");
+        else seek(mc, to);
+    }
+
+    /** Jumps to the previous or next keyframe of any kind: camera, speed or time (Shift+[ and Shift+]). */
+    public static void jumpKey(Minecraft mc, boolean forward) {
+        Session s = session;
+        if (s == null) return;
+        List<Long> times = new java.util.ArrayList<>();
+        for (MemoryEdits.CameraKeyframe k : s.edits.camera) times.add(k.timeMs);
+        for (MemoryKeyTrack.Key k : s.edits.speedKeys) times.add(k.timeMs);
+        for (MemoryKeyTrack.Key k : s.edits.timeKeys) times.add(k.timeMs);
+        java.util.Collections.sort(times);
+        long here = s.playback.positionMs();
+        long to = forward ? MemoryEdits.next(times, here, MARKER_SLACK_MS) : MemoryEdits.previous(times, here, MARKER_SLACK_MS);
+        if (to < 0) MemoryNotices.record(forward ? "No keyframe after this" : "No keyframe before this");
         else seek(mc, to);
     }
 

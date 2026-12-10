@@ -18,7 +18,7 @@ import java.util.List;
  */
 public final class MemoryExportPlan {
     public enum Format {
-        MP4("MP4", ".mp4"), WEBM("WebM", ".webm"), PNG("PNG Frames", "");
+        MP4("MP4", ".mp4"), WEBM("WebM", ".webm"), GIF("GIF", ".gif"), PNG("PNG Frames", "");
 
         public final String label;
         public final String extension;
@@ -31,6 +31,12 @@ public final class MemoryExportPlan {
         public Format next() { return values()[(ordinal() + 1) % values().length]; }
 
         public boolean needsFfmpeg() { return this != PNG; }
+
+        /** Whether game audio goes with it: muxed into MP4 and WebM, a WAV beside PNG frames, none in a GIF. */
+        public boolean carriesAudio() { return this != GIF; }
+
+        /** Whether the Quality setting applies: the video codecs' quality; GIFs and PNG frames have their own. */
+        public boolean hasQuality() { return this == MP4 || this == WEBM; }
     }
 
     public enum Quality {
@@ -220,6 +226,11 @@ public final class MemoryExportPlan {
             case WEBM -> cmd.addAll(List.of("-c:v", "libvpx-vp9", "-crf", String.valueOf(quality.vp9Crf), "-b:v", "0",
                     "-pix_fmt", "yuv420p"));
             case PNG -> throw new IllegalArgumentException("PNG frames need no FFmpeg");
+            // A GIF is made from a near-lossless intermediate in two quick passes after the frames are in
+            // (gifPaletteCommand, gifEncodeCommand): one palette for the whole clip makes it a fraction of the
+            // size of a palette per frame, and reading a file twice holds no frames in memory.
+            case GIF -> cmd.addAll(List.of("-c:v", "libx264", "-preset", "veryfast", "-crf", "12",
+                    "-pix_fmt", "yuv420p"));
         }
         // Flip the bottom-up GPU readback right way up; yuv420p also needs even dimensions.
         String filter = (width % 2 != 0 || height % 2 != 0)
@@ -234,6 +245,37 @@ public final class MemoryExportPlan {
      * Bounded frame queue depth for a given raw frame size: keeps the pipe or
      * PNG workers fed without letting in-flight frame buffers grow unboundedly.
      */
+    /** Shareable GIFs: at most 20 frames a second and 640 px wide. */
+    static final int GIF_MAX_FPS = 20;
+    static final int GIF_MAX_WIDTH = 640;
+
+    /** Where a GIF export's intermediate video goes while it is made. */
+    public static Path gifIntermediate(Path gif) {
+        return gif.resolveSibling(gif.getFileName() + ".part.mp4");
+    }
+
+    /** Where a GIF export's palette goes while it is made. */
+    public static Path gifPalette(Path gif) {
+        return gif.resolveSibling(gif.getFileName() + ".palette.png");
+    }
+
+    private String gifScale() {
+        return "fps=" + Math.min(fps, GIF_MAX_FPS) + ",scale='min(" + GIF_MAX_WIDTH + ",iw)':-2:flags=lanczos";
+    }
+
+    /** First GIF pass: one palette for the whole clip, weighted to what moves. */
+    public List<String> gifPaletteCommand(String ffmpeg, Path intermediate, Path palette) {
+        return List.of(ffmpeg, "-y", "-loglevel", "error", "-i", intermediate.toString(),
+                "-vf", gifScale() + ",palettegen=stats_mode=diff:reserve_transparent=0", palette.toString());
+    }
+
+    /** Second GIF pass: the clip through that palette, redrawing only what changed between frames. */
+    public List<String> gifEncodeCommand(String ffmpeg, Path intermediate, Path palette, Path gif) {
+        return List.of(ffmpeg, "-y", "-loglevel", "error", "-i", intermediate.toString(), "-i", palette.toString(),
+                "-lavfi", gifScale() + "[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
+                "-loop", "0", gif.toString());
+    }
+
     public static int maxInFlight(int frameBytes, Format format) {
         if (frameBytes <= 0) return 4;
         int cap = format == Format.PNG ? 16 : 12;

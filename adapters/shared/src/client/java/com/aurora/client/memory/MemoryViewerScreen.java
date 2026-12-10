@@ -162,21 +162,23 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             }
             case KEYS -> {
                 row(new Object[][]{
+                        {"‹ Key", "Jumps to the keyframe before this moment, of any kind (Shift+[).", act(() -> MemoryViewer.jumpKey(minecraft, false))},
                         {"Add Speed Key", "Keeps the speed set with Slower and Faster (↑/↓) at this moment. Playback eases from one speed key to the next: ramps into slow motion, timelapses. Exports follow them.",
                                 act(MemoryKeys::addSpeedKey)},
-                        {"Remove Speed Key", "Removes the speed key within a second of this moment.", act(MemoryKeys::removeSpeedKey)},
-                        {"Clear Speed", "Removes every speed key; Slower and Faster set the speed again.", act(MemoryKeys::clearSpeedKeys)},
-                }, x + edge, row1, inner, bh, -1);
-                row(new Object[][]{
                         {"Add Time Key", "Keeps the time of day shown now (choose one with Time on the Look tab) at this moment. The sky turns forward from one time key to the next.",
                                 act(MemoryKeys::addTimeKey)},
-                        {"Remove Time Key", "Removes the time key within a second of this moment.", act(MemoryKeys::removeTimeKey)},
+                        {"Key ›", "Jumps to the next keyframe, of any kind (Shift+]).", act(() -> MemoryViewer.jumpKey(minecraft, true))},
+                }, x + edge, row1, inner, bh, -1);
+                row(new Object[][]{
+                        {"Remove Speed", "Removes the speed key within a second of this moment.", act(MemoryKeys::removeSpeedKey)},
+                        {"Clear Speed", "Removes every speed key; Slower and Faster set the speed again.", act(MemoryKeys::clearSpeedKeys)},
+                        {"Remove Time", "Removes the time key within a second of this moment.", act(MemoryKeys::removeTimeKey)},
                         {"Clear Time", "Removes every time key; the sky follows the Time option again.", act(MemoryKeys::clearTimeKeys)},
                 }, x + edge, row2, inner, bh, -1);
             }
             case EXPORT -> {
                 AuroraConfig cfg = AuroraConfig.get();
-                Object[][] options = cfg.memoryExportFormat.needsFfmpeg()
+                Object[][] options = cfg.memoryExportFormat.hasQuality()
                         ? new Object[][]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg),
                                 {cfg.memoryExportQuality.label + " Quality", "Higher quality makes larger files.",
                                         act(() -> { cfg.memoryExportQuality = cfg.memoryExportQuality.next(); AuroraConfig.save(); })}}
@@ -198,7 +200,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
     private Object[] formatButton(AuroraConfig cfg) {
         return new Object[]{cfg.memoryExportFormat.label,
-                "MP4 and WebM need FFmpeg installed on your computer. PNG Frames saves every frame as a picture instead.",
+                "MP4, WebM and GIF need FFmpeg installed on your computer. GIF makes a small looping clip for sharing (no sound, at most 20 fps and 640 px wide). PNG Frames saves every frame as a picture instead.",
                 act(() -> { cfg.memoryExportFormat = cfg.memoryExportFormat.next(); AuroraConfig.save(); })};
     }
 
