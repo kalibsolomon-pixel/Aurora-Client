@@ -187,7 +187,8 @@ public final class Diagnostics {
             || e.kind() == CombatEvent.Kind.SHIELD
             || e.kind() == CombatEvent.Kind.DAMAGE_IN
             || e.kind() == CombatEvent.Kind.REMOVED
-            || e.kind() == CombatEvent.Kind.TELEPORT)) return;
+            || e.kind() == CombatEvent.Kind.TELEPORT
+            || e.kind() == CombatEvent.Kind.SPECTATOR)) return;
     add(
         new Entry(
             System.currentTimeMillis(),

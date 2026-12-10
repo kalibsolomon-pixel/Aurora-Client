@@ -29,15 +29,25 @@ public final class CombatEngine {
   }
 
   /** Evidence strength; a later candidate replaces the pending one only when stronger. */
-  static final int RANK_MATCH = 5,
-      RANK_ROUND = 4,
-      RANK_KILL = 3,
-      RANK_WEAK_RESULT = 2,
-      RANK_THIRD_PARTY = 1,
+  static final int RANK_MATCH = 6,
+      RANK_ROUND = 5,
+      RANK_KILL = 4,
+      RANK_WEAK_RESULT = 3,
+      RANK_THIRD_PARTY = 2,
+      RANK_LAST_EXCHANGE = 1,
       RANK_ENDPOINT = 0;
 
   /** Grace after a round result; PVPHQ's match report followed the last round by up to 4 s. */
   static final long ROUND_RESULT_GRACE_NANOS = 8_000_000_000L;
+
+  /**
+   * How recent the last exchange must be for a death, spectator switch or respawn teleport to name
+   * a winner, as vanilla credits a kill to the last attacker within a few seconds.
+   */
+  static final long LAST_EXCHANGE_NANOS = 3_000_000_000L;
+
+  /** Both players teleporting within this window is one reset, as a duel round ending. */
+  static final long PAIRED_TELEPORT_NANOS = 1_000_000_000L;
 
   private record Candidate(
       Classification classification,
@@ -65,6 +75,7 @@ public final class CombatEngine {
 
   private String opponent, opponentLabel;
   private Long lastConfirmedTick, lastIncomingTick;
+  private long lastHitAt = -1, lastIncomingAt = -1, localTeleportAt = -1, opponentTeleportAt = -1;
   private long start, lastActivity, lastSequence = -1, lastTime = -1, startEpoch;
   private State state = State.IDLE;
   private boolean opponentGone;
@@ -812,6 +823,9 @@ public final class CombatEngine {
         && e.target() != null
         && !"local".equals(e.target())
         && !Objects.equals(e.target(), opponent)) return;
+    if ((e.kind() == Kind.SPECTATOR || e.kind() == Kind.TELEPORT)
+        && !"local".equals(e.target())
+        && !Objects.equals(e.target(), opponent)) return;
     // One server damage observation per actor and tick: duplicates cannot double count.
     if (e.kind() == Kind.DAMAGE_IN
         && e.attributedTo(opponent)
@@ -890,6 +904,7 @@ public final class CombatEngine {
       case DAMAGE_IN -> {
         if (e.attributedTo(opponent)) {
           lastIncomingTick = e.clientTick();
+          lastIncomingAt = e.nanoTime();
           stats.incoming++;
           updateJumpCandidates();
           lastActivity = e.nanoTime();
@@ -922,22 +937,100 @@ public final class CombatEngine {
                   "Local death observed; killer not confirmed"));
         else if (Objects.equals(e.target(), opponent)) {
           opponentGone = true;
+          opponentOut(e, Source.OPPONENT_DEATH, "Opponent death observed");
+        }
+      }
+      case SPECTATOR -> {
+        if (configuredMatch) break; // The server's announcement decides a configured match.
+        if ("local".equals(e.target()))
           endpoint(
               e.nanoTime(),
               new Candidate(
-                  Classification.UNKNOWN,
-                  Source.OPPONENT_DEATH,
-                  Confidence.OBSERVED,
-                  Scope.ENGAGEMENT,
+                  Classification.INFERRED_LOSS,
+                  Source.LOCAL_SPECTATOR,
+                  Confidence.INFERRED,
+                  namedRound() ? Scope.ROUND : Scope.ENGAGEMENT,
                   e.nanoTime(),
                   null,
                   e.sequence(),
-                  RANK_ENDPOINT,
-                  "Opponent death observed; kill attribution unknown"));
-        }
+                  RANK_LAST_EXCHANGE,
+                  "Switched to spectator mode"));
+        else opponentOut(e, Source.OPPONENT_SPECTATOR, "Opponent switched to spectator mode");
+      }
+      case TELEPORT -> {
+        if (!configuredMatch) teleport(e);
       }
       default -> {}
     }
+  }
+
+  /** Your confirmed hit was the last exchange and landed shortly before {@code at}. */
+  private boolean localHitLast(long at) {
+    return lastHitAt >= 0 && lastHitAt >= lastIncomingAt && at - lastHitAt <= LAST_EXCHANGE_NANOS;
+  }
+
+  /** The opponent's hit on you was the last exchange and landed shortly before {@code at}. */
+  private boolean opponentHitLast(long at) {
+    return lastIncomingAt > lastHitAt && at - lastIncomingAt <= LAST_EXCHANGE_NANOS;
+  }
+
+  /**
+   * The opponent died or became a spectator. Right after your confirmed hit it is an inferred win,
+   * as vanilla credits the kill to the last attacker; otherwise the killer is unknown. A server kill
+   * message naming a third party outranks the inference.
+   */
+  private void opponentOut(CombatEvent e, Source source, String reason) {
+    boolean credited = localHitLast(e.nanoTime());
+    endpoint(
+        e.nanoTime(),
+        new Candidate(
+            credited ? Classification.INFERRED_WIN : Classification.UNKNOWN,
+            source,
+            credited ? Confidence.INFERRED : Confidence.OBSERVED,
+            Scope.ENGAGEMENT,
+            e.nanoTime(),
+            null,
+            e.sequence(),
+            credited ? RANK_LAST_EXCHANGE : RANK_ENDPOINT,
+            reason + (credited ? " right after your hit" : "; kill attribution unknown")));
+  }
+
+  /**
+   * A large single-tick position change. Servers that end a duel without a death send both players
+   * back at once; servers that reset only the loser send them back healed. Either right after an
+   * exchange means whoever took the last hit lost. A lone teleport without healing (an ender pearl,
+   * chorus fruit) names no one, and a lone opponent teleport is never used because servers can hide
+   * other players' health.
+   */
+  private void teleport(CombatEvent e) {
+    boolean local = "local".equals(e.target());
+    if (local) localTeleportAt = e.nanoTime();
+    else opponentTeleportAt = e.nanoTime();
+    boolean paired =
+        localTeleportAt >= 0
+            && opponentTeleportAt >= 0
+            && Math.abs(localTeleportAt - opponentTeleportAt) <= PAIRED_TELEPORT_NANOS;
+    boolean healed =
+        local && e.context() != null && e.context().health() != null && e.context().health() >= 1;
+    if (!paired && !healed) return;
+    long at = paired ? Math.min(localTeleportAt, opponentTeleportAt) : e.nanoTime();
+    Classification c =
+        opponentHitLast(at)
+            ? Classification.INFERRED_LOSS
+            : paired && localHitLast(at) ? Classification.INFERRED_WIN : null;
+    if (c == null) return;
+    endpoint(
+        e.nanoTime(),
+        new Candidate(
+            c,
+            Source.RESPAWN_TELEPORT,
+            Confidence.INFERRED,
+            namedRound() ? Scope.ROUND : Scope.ENGAGEMENT,
+            e.nanoTime(),
+            null,
+            e.sequence(),
+            RANK_LAST_EXCHANGE,
+            (paired ? "Both players" : "You") + " sent back right after the last exchange"));
   }
 
   private void expirePending(long now) {
@@ -984,6 +1077,7 @@ public final class CombatEngine {
     if (old != null) evaluations.remove(old);
     attacks.classify(match.sequence(), AttackObservations.Classification.HIT);
     stats.hit(match.attack());
+    lastHitAt = e.nanoTime();
     lastActivity = e.nanoTime();
     state = State.ENGAGED;
     evaluations.add(
@@ -1072,6 +1166,7 @@ public final class CombatEngine {
     pending.clear();
     lastConfirmedTick = null;
     lastIncomingTick = null;
+    lastHitAt = lastIncomingAt = localTeleportAt = opponentTeleportAt = -1;
     state = State.ENGAGED;
   }
 

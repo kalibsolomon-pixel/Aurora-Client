@@ -33,7 +33,20 @@ public final class ClientCapture {
   private static long sequence, clientTick;
   private static boolean jumpHeld, jumpConsumed;
   private static boolean connected, localDeathReported;
-  private static String deadTarget, removedTarget;
+  private static String deadTarget, removedTarget, spectatorTarget;
+  private static boolean localSpectatorReported;
+
+  /**
+   * Horizontal blocks within {@link #TELEPORT_TICKS} ticks that only a teleport covers; an elytra
+   * stays well below. The window spans the few ticks a remote entity can interpolate a teleport.
+   */
+  private static final double TELEPORT_BLOCKS = 16;
+
+  private static final int TELEPORT_TICKS = 4;
+  private static final Vec3[] localTrail = new Vec3[TELEPORT_TICKS];
+  private static final Vec3[] targetTrail = new Vec3[TELEPORT_TICKS];
+  private static Player trailPlayer;
+  private static Entity trailTarget;
   private static Item cachedWeaponItem;
   private static int cachedWeaponSlot = -1, cachedWeaponAttrHash;
   private static String cachedWeaponKey;
@@ -487,6 +500,8 @@ public final class ClientCapture {
       connected = false;
       deadTarget = null;
       removedTarget = null;
+      spectatorTarget = null;
+      clearTrails();
       trackedTarget = null;
       lastLevel = null;
       PhenomenaClient.recording.tick(now(), clientTick);
@@ -504,6 +519,8 @@ public final class ClientCapture {
       trackedTarget = null;
       deadTarget = null;
       removedTarget = null;
+      spectatorTarget = null;
+      clearTrails();
     }
     PhenomenaClient.recording.context(
         host(mc), playerName(mc.player), currentWorld(), now(), clientTick);
@@ -516,6 +533,17 @@ public final class ClientCapture {
           emit(Kind.DEATH, null, "local", Confidence.OBSERVED, null, "local death");
         localDeathReported = true;
       } else localDeathReported = false;
+      boolean spectator = mc.player.isSpectator();
+      if (spectator && !localSpectatorReported && engine.engaged())
+        emit(
+            Kind.SPECTATOR,
+            null,
+            "local",
+            Confidence.OBSERVED,
+            null,
+            "local player switched to spectator mode");
+      localSpectatorReported = spectator;
+      if (!engine.engaged()) clearTrails();
       if (engine.engaged()) {
         // Post-knockback movement for the experimental jump-reset effect.
         if (mc.player.tickCount % 2 == 0) {
@@ -563,9 +591,78 @@ public final class ClientCapture {
               null,
               "opponent entity removed from client world: " + trackedTarget.getRemovalReason());
         }
+        if (isOpponent
+            && !opponent.equals(spectatorTarget)
+            && trackedTarget instanceof Player p
+            && p.isSpectator()) {
+          spectatorTarget = opponent;
+          emit(
+              Kind.SPECTATOR,
+              null,
+              opponent,
+              Confidence.OBSERVED,
+              null,
+              "opponent switched to spectator mode");
+        }
+        teleports(mc.player, isOpponent && !trackedTarget.isRemoved() ? trackedTarget : null);
       }
     }
     PhenomenaClient.recording.tick(now(), clientTick);
+  }
+
+  /** Emits a TELEPORT when the local player or the opponent jumps further than any movement can. */
+  private static void teleports(Player player, Entity target) {
+    if (player != trailPlayer) {
+      trailPlayer = player; // A new player object is a real respawn, which a death already reports.
+      java.util.Arrays.fill(localTrail, null);
+    }
+    if (target != trailTarget) {
+      trailTarget = target;
+      java.util.Arrays.fill(targetTrail, null);
+    }
+    double local = jumped(localTrail, player.position());
+    if (local > TELEPORT_BLOCKS)
+      emit(
+          Kind.TELEPORT,
+          null,
+          "local",
+          Confidence.OBSERVED,
+          null,
+          "local position jump",
+          Context.teleport(
+              "local", local, (double) (player.getHealth() / Math.max(1, player.getMaxHealth()))));
+    if (target == null) return;
+    double opponent = jumped(targetTrail, target.position());
+    if (opponent > TELEPORT_BLOCKS)
+      emit(
+          Kind.TELEPORT,
+          null,
+          target.getUUID().toString(),
+          Confidence.OBSERVED,
+          null,
+          "opponent position jump",
+          Context.teleport("opponent", opponent, null));
+  }
+
+  /**
+   * The furthest horizontal distance from a recent position to {@code now}, then records {@code
+   * now}. A jump past the threshold clears the trail so one teleport is reported once.
+   */
+  private static double jumped(Vec3[] trail, Vec3 now) {
+    double furthest = 0;
+    for (var p : trail)
+      if (p != null) furthest = Math.max(furthest, Math.hypot(now.x - p.x, now.z - p.z));
+    if (furthest > TELEPORT_BLOCKS) java.util.Arrays.fill(trail, null);
+    System.arraycopy(trail, 0, trail, 1, trail.length - 1);
+    trail[0] = now;
+    return furthest;
+  }
+
+  private static void clearTrails() {
+    trailPlayer = null;
+    trailTarget = null;
+    java.util.Arrays.fill(localTrail, null);
+    java.util.Arrays.fill(targetTrail, null);
   }
 
   /** Drops capture-only state at a feature transition, without inventing a disconnect. */
@@ -573,7 +670,9 @@ public final class ClientCapture {
     connected = false;
     lastLevel = null;
     trackedTarget = null;
-    deadTarget = removedTarget = null;
+    deadTarget = removedTarget = spectatorTarget = null;
+    localSpectatorReported = false;
+    clearTrails();
     cachedWeaponItem = null;
     cachedWeaponSlot = -1;
     cachedWeaponKey = null;

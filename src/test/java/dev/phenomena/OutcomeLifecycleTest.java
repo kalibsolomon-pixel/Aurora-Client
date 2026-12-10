@@ -250,14 +250,73 @@ class OutcomeLifecycleTest {
   }
 
   @Test
-  void configuredDeathWaitsWhileGenericDeathRemainsConservative() {
+  void configuredDeathWaitsWhileGenericDeathNeedsTheLastHit() {
     var s = duel();
     s.death(5, "local").tick(1000);
     assertTrue(s.out.isEmpty());
     var t = new Sim("unconfigured.test");
     t.hit(1).hit(2).death(3, B).tick(7);
-    assertEquals(Classification.UNKNOWN, t.last().resolution().classification());
+    assertEquals(Classification.INFERRED_WIN, t.last().resolution().classification());
     assertEquals(Source.OPPONENT_DEATH, t.last().resolution().source());
+    var late = new Sim("unconfigured.test");
+    late.hit(1).hit(2).death(5.5, B).tick(10);
+    assertEquals(Classification.UNKNOWN, late.last().resolution().classification());
+    var traded = new Sim("unconfigured.test");
+    traded.hit(1).incoming(1.5).death(2, B).tick(6);
+    assertEquals(Classification.UNKNOWN, traded.last().resolution().classification());
+  }
+
+  @Test
+  void spectatorSwitchesResolveGenericFights() {
+    var lost = new Sim("unconfigured.test");
+    lost.hit(1).incoming(2).spectator(2.5, "local").tick(7);
+    assertEquals(Classification.INFERRED_LOSS, lost.last().resolution().classification());
+    assertEquals(Source.LOCAL_SPECTATOR, lost.last().resolution().source());
+    var won = new Sim("unconfigured.test");
+    won.hit(1).hit(2).spectator(2.5, B).tick(7);
+    assertEquals(Classification.INFERRED_WIN, won.last().resolution().classification());
+    assertEquals(Source.OPPONENT_SPECTATOR, won.last().resolution().source());
+  }
+
+  @Test
+  void pairedTeleportAfterAnExchangeNamesWhoTookTheLastHit() {
+    var won = new Sim("unconfigured.test");
+    won.incoming(1).hit(2).teleport(2.5, "local", .4).teleport(2.6, B, null).tick(7);
+    assertEquals(Classification.INFERRED_WIN, won.last().resolution().classification());
+    assertEquals(Source.RESPAWN_TELEPORT, won.last().resolution().source());
+    var lost = new Sim("unconfigured.test");
+    lost.hit(1).incoming(2).teleport(2.5, B, null).teleport(2.7, "local", .5).tick(7);
+    assertEquals(Classification.INFERRED_LOSS, lost.last().resolution().classification());
+  }
+
+  @Test
+  void loneTeleportNeedsHealingAndNeverNamesAWin() {
+    var pearl = new Sim("unconfigured.test");
+    pearl.hit(1).incoming(2).teleport(2.5, "local", .6).tick(20);
+    assertEquals(Classification.UNKNOWN, pearl.last().resolution().classification());
+    assertEquals(Source.INACTIVITY, pearl.last().resolution().source());
+    var reset = new Sim("unconfigured.test");
+    reset.hit(1).incoming(2).teleport(2.5, "local", 1.0).tick(7);
+    assertEquals(Classification.INFERRED_LOSS, reset.last().resolution().classification());
+    var opponentPearl = new Sim("unconfigured.test");
+    opponentPearl.incoming(1).hit(2).teleport(2.5, B, null).tick(20);
+    assertEquals(Classification.UNKNOWN, opponentPearl.last().resolution().classification());
+    var stale = new Sim("unconfigured.test");
+    stale.hit(1).incoming(2).hit(3).teleport(8, "local", 1.0).teleport(8.1, B, null).tick(30);
+    assertEquals(Source.INACTIVITY, stale.last().resolution().source());
+  }
+
+  @Test
+  void serverEvidenceOutranksLastExchangeInference() {
+    var t = new Sim("unconfigured.test");
+    t.hit(1).hit(2).spectator(2.5, B).chat(3, "You Lost!");
+    assertEquals(Source.GENERIC_RESULT, t.last().resolution().source());
+    assertEquals(Classification.INFERRED_LOSS, t.last().resolution().classification());
+    var s = duel();
+    s.spectator(5, B).teleport(5.5, "local", 1.0).teleport(5.6, B, null).tick(1000);
+    assertTrue(s.out.isEmpty());
+    s.chat(1001, MM_LOSS);
+    assertEquals(Classification.CONFIRMED_LOSS, s.last().resolution().classification());
   }
 
   @Test
