@@ -13,7 +13,8 @@ import com.aurora.client.hitreg.util.*;
  * see {@link com.aurora.client.hitreg.BetterHitreg} for the integration notes.
  * Aurora keeps only the custom hitreg's timing (2026-11-15): the metronome,
  * sound filters, jump-reset and perfect-hit detection, fight statistics and
- * ping/ground helpers were removed.
+ * ping/ground helpers were removed. {@link #release()} and the stale-target
+ * check at the top of {@link #tick()} are Aurora's (2026-12-10).
  */
 public class Hitreg {
     public static Minecraft client;
@@ -45,7 +46,12 @@ public class Hitreg {
     public static int playerId;
 
     public static void tick() {
-        if (client.player == null || client.level == null) return;
+        if (client.player == null || client.level == null) {
+            release();
+            return;
+        }
+        //a target from a level the client has left would pin that whole level in memory
+        if (target != null && (target.isRemoved() || target.level() != client.level)) target = null;
         tick++;
         playerId = client.player.getId();
 
@@ -76,6 +82,25 @@ public class Hitreg {
             previousTargetLocation = targetLocation;
             targetLocation = MultiVersion.getBasePosition(target);
         }
+    }
+
+    /**
+     * Drops the fight state and every reference to an entity, so the static
+     * fields hold no level while the feature is off or no world is loaded.
+     * Cheap and idempotent: runs every tick while the feature is off.
+     */
+    public static void release() {
+        target = null;
+        bothAlive = false;
+        withinFight = false;
+        targetHasShield = false;
+        targetIsBlocking = false;
+        lastHitHandled = false;
+        lastSwingHandled = false;
+        targetLocation = Vec3.ZERO;
+        previousTargetLocation = Vec3.ZERO;
+        HitTracker.clear();
+        PacketProcessor.clearDelayedSounds();
     }
 
     public static boolean isToggled() {

@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.aurora.client.hitreg.Hit;
 import com.aurora.client.hitreg.Hitreg;
+import com.aurora.client.hitreg.settings.Settings;
 import com.aurora.client.hitreg.util.MultiVersion;
 
 import static com.aurora.client.hitreg.Hitreg.*;
@@ -28,6 +29,8 @@ import static com.aurora.client.hitreg.Hitreg.*;
 public abstract class AttackMixin {
     @Inject(method = "attack", at = @At("HEAD"))
     private static void attack(Player player, Entity target, CallbackInfo ci) {
+        //Aurora: dormant while the feature card is off (2026-12-10)
+        if (!Settings.masterEnabled()) return;
         if (client.player == null || !(target instanceof LivingEntity) || target instanceof ArmorStand || !target.isAlive() || target.isInvulnerable()) return;
         Hitreg.target = (LivingEntity) target;
 

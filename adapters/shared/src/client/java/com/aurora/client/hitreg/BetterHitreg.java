@@ -1,5 +1,7 @@
 package com.aurora.client.hitreg;
 
+import com.aurora.client.diagnostics.Timed;
+import com.aurora.client.hitreg.settings.Settings;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 
@@ -24,8 +26,14 @@ import static com.aurora.client.hitreg.Hitreg.*;
  *       package reads that static, so nothing may touch {@code Hitreg} or
  *       {@code Settings} before it.</li>
  *   <li>{@code START_CLIENT_TICK} → {@link Hitreg#tick()} (the fight-state
- *       machine).</li>
+ *       machine) while the feature is on, {@link Hitreg#release()} while it
+ *       is off.</li>
  * </ol>
+ *
+ * <p>Off means dormant (2026-12-10): every mixin entry point except the
+ * {@code DamageMixin} marker checks returns at once on
+ * {@link Settings#masterEnabled()}, and the fight state is released so no
+ * entity or old level is held while the feature sleeps.
  */
 public final class BetterHitreg {
     private BetterHitreg() {}
@@ -49,6 +57,9 @@ public final class BetterHitreg {
         // the package reads this static.
         client = Minecraft.getInstance();
 
-        ClientTickEvents.START_CLIENT_TICK.register(mc -> tick());
+        ClientTickEvents.START_CLIENT_TICK.register(Timed.startTick(mc -> {
+            if (Settings.masterEnabled()) tick();
+            else release();
+        }));
     }
 }

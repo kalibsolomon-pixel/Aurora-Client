@@ -53,6 +53,8 @@ public class AuroraConfig {
      */
     private static boolean loadedFromExistingFile = false;
     private static boolean configWritesBlocked = false;
+    /** Wall-clock millis of the last {@link #save()} snapshot; 0 before the first. */
+    private static volatile long lastSaveMs = 0L;
 
     /** Whether the last {@link #load()} read a pre-existing config file. */
     static boolean loadedFromDisk() { return loadedFromExistingFile; }
@@ -63,7 +65,7 @@ public class AuroraConfig {
      * so {@link #save()} never touches the filesystem on the calling thread.
      *
      * <p>This is critical: {@code save()} is called from the client tick thread
-     * (e.g. the 60s playtime autosave and every UI setting change). Blocking
+     * (e.g. the playtime autosave and every UI setting change). Blocking
      * that thread stalls keepalive packet processing on
      * {@code ClientPacketListener}, which is the direct cause of the
      * "seemingly random" multiplayer disconnects — the server stops receiving
@@ -1678,8 +1680,16 @@ public class AuroraConfig {
             LOGGER.error("Failed to serialize Aurora config", t);
             return;
         }
+        lastSaveMs = System.currentTimeMillis();
         WRITER.submit(configPath(), json);
     }
+
+    /**
+     * Wall-clock millis of the last {@link #save()} snapshot. Every snapshot
+     * carries the playtime counters, so the playtime autosave skips its own
+     * full serialization when another save already went out recently.
+     */
+    public static long lastSaveMs() { return lastSaveMs; }
 
     /**
      * Persist the config and wait (bounded) until it is on disk. Used on JVM

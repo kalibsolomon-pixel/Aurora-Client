@@ -71,6 +71,7 @@
     "ItemContainerContentsTooltipMixin",
     "ItemEntityRendererExtractMixin",
     "ItemEntityRendererSubmitMixin",
+    "ItemEntityRenderStateMixin",
     "ParticleEngineMixin",
     "PlayerItemInHandLayerMixin",
     "ShieldSpecialRendererMixin",
