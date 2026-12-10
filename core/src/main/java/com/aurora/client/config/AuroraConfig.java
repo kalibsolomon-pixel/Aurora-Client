@@ -1512,6 +1512,8 @@ public class AuroraConfig {
     public com.aurora.client.memory.MemoryExportPlan.Resolution memoryExportResolution = com.aurora.client.memory.MemoryExportPlan.Resolution.WINDOW;
     public com.aurora.client.memory.MemoryExportPlan.FrameRate memoryExportFrameRate = com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_60;
     public com.aurora.client.memory.MemoryExportPlan.Quality memoryExportQuality = com.aurora.client.memory.MemoryExportPlan.Quality.HIGH;
+    /** Exports record the clip's interface too: chat, scoreboard, boss bar, titles (Window resolution only). */
+    public boolean memoryExportHud = false;
     /** Captures Minecraft's own sounds and music into exports via OpenAL loopback; speakers stay silent during export. */
     public boolean memoryExportAudio = true;
 

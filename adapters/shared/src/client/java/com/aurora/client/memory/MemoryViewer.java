@@ -146,6 +146,12 @@ public final class MemoryViewer {
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(MemoryViewer::tick));
         MemoryViewerHud.register();
+        // The crosshair stays out of exports that record the interface.
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(
+                net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CROSSHAIR,
+                crosshair -> (graphics, delta) -> {
+                    if (!MemoryExport.interfaceExport()) crosshair.extractRenderState(graphics, delta);
+                });
         NativeUi.registerWorldOverlay(MemoryPathPreview::render);
     }
 
@@ -281,7 +287,8 @@ public final class MemoryViewer {
 
     /** Height at the bottom of the screen the viewer's bar or controls cover, so toasts sit above them. */
     public static int bottomReserve(Minecraft mc, int screenH) {
-        if (session == null) return 0;
+        // An export recording the interface hides the bar, so the clip's chat sits where it was recorded.
+        if (session == null || MemoryExport.interfaceExport()) return 0;
         if (NativeUi.screen(mc) instanceof MemoryViewerScreen controls) return controls.reservedHeight(screenH);
         if (NativeUi.screen(mc) instanceof MemoryPlayersScreen players) return players.reservedHeight(screenH);
         return NativeUi.screen(mc) == null ? MemoryViewerHud.height(session) + 2 * MemoryViewerHud.PAD : 0;

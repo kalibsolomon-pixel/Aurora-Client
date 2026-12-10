@@ -24,6 +24,11 @@ public final class MemoryNative {
                 p.simulationDistance(), p.reducedDebugInfo(), false, p.doLimitedCrafting(), p.commonPlayerSpawnInfo(), false);
     }
 
+    /** The boss bars on screen (on Gui on this version). */
+    public static net.minecraft.client.gui.components.BossHealthOverlay bossOverlay(net.minecraft.client.Minecraft mc) {
+        return mc.gui.getBossOverlay();
+    }
+
     /** A world session that reports nothing. */
     public static WorldSessionTelemetryManager noTelemetry() {
         return new WorldSessionTelemetryManager(TelemetryEventSender.DISABLED, false, null, null);

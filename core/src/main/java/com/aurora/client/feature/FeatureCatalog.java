@@ -602,6 +602,7 @@ public final class FeatureCatalog {
         mixin("memory.PacketProcessorMemoryMixin", "recording packets in the order the client applies them", "memory").gates("memoryEnabled");
         mixin("memory.QueuedPacketMemoryMixin", "recording packets in the order the client applies them", "memory").gates("memoryEnabled");
         mixin("memory.PlayerInfoUpdatePacketAccessor", "the tab list in Memory keyframes and the viewer's camera", "memory").gates("memoryEnabled");
+        mixin("memory.BossHealthOverlayAccessor", "boss bars in Memory keyframes", "memory").gates("memoryEnabled");
         // Gateless on purpose (ADR 0004's "harmless alone" arm): it acts only while a clip is being watched.
         mixin("memory.MemoryPauseMixin", "the Memory viewer's controls on Esc and its keys", "memory");
         // Gateless on purpose, like the pause hook: each acts only while a clip is being watched.

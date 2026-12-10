@@ -205,6 +205,14 @@ to the export clock.
 - **Formats:** MP4 (H.264 + AAC) or WebM (VP9 + Opus) through an FFmpeg the player installed and has on `PATH`,
   or a folder of PNG frames (with `audio.wav` beside the frames) with no FFmpeg at all. Aurora bundles no
   encoder. Without FFmpeg, a toast says to install it or export PNG frames. Exports go to `memories/exports/`.
+- **Include Interface** (`memoryExportHud`, off by default; Lunar Rewind's UI rendering): the frame is read after the
+  interface is drawn instead of before (a second hook on `GameRenderer.render`), so the clip's chat, scoreboard, boss bars
+  and titles are in the video. Aurora's own HUD (every `Timed.hud` element, including the viewer's bar and toasts) and the
+  crosshair (`VanillaHudElements.CROSSHAIR`, wrapped) stay out, and progress shows in the window title instead. The
+  interface is drawn at the window's size, so it only goes into Window-resolution exports; other resolutions export
+  without it and say so. Keyframes now also repeat teams, objectives, scores, display slots and boss bars
+  (`BossHealthOverlayAccessor`, `MemoryNative.bossOverlay`), which the server sends once: clips starting later had
+  neither a sidebar nor boss bars nor team colours.
 - **GIF** (no sound, at most 20 fps and 640 px wide, for sharing): frames go to a near-lossless intermediate
   (H.264, CRF 12), then two quick FFmpeg passes make one palette for the whole clip (`stats_mode=diff`) and
   the GIF through it, redrawing only what changed. A palette per frame streamed straight from the frames was
