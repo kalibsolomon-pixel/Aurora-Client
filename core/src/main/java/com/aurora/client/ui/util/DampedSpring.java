@@ -17,7 +17,7 @@ public final class DampedSpring {
     private static final double MAX_DT_SECONDS = 0.05;
     private static final double CRITICAL_EPS = 1e-4;
 
-    private final Motion.SpringSpec spec;
+    private Motion.SpringSpec spec;
     private double value;
     private double target;
     private double velocity;
@@ -159,6 +159,9 @@ public final class DampedSpring {
     }
 
     public float value() { return (float) value; }
+
+    /** Changes the spring's feel; position and velocity carry over, so motion stays continuous. */
+    public void spec(Motion.SpringSpec next) { this.spec = next; }
     public float velocity() { return (float) velocity; }
     public float target() { return (float) target; }
     public boolean isSettled() { return settled; }

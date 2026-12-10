@@ -230,7 +230,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     // ---- Arrange mode (owner, 2026-12-10) ----
     // Settings → Appearance → Feature Cards opens this tab with its cards ready to drag into the
     // user's own order (ModuleManager, AuroraConfig.moduleCardOrder), in either layout. A press
-    // that moves past ARRANGE_SLOP lifts the card: it follows the pointer while the others reflow
+    // that moves past Motion.DRAG_THRESHOLD_PX lifts the card: it follows the pointer while the others reflow
     // around the slot nearest its centre, and the drop saves. Clicks never toggle a feature here;
     // Shift+arrows move the focused card; Esc cancels a drag, then leaves the mode.
     private boolean arranging = false;
@@ -239,6 +239,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     private double arrangePressX, arrangePressY;
     /** The card being dragged, or null. */
     private String arrangeDragId;
+    /** The card just dropped (or sent home by Escape), still on top while its lift relaxes. */
+    private String arrangeSettleId;
     /** The pointer's offset inside the dragged card, and its latest position. */
     private float arrangeGrabX, arrangeGrabY;
     private double arrangePointerX, arrangePointerY;
@@ -248,7 +250,11 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     private long arrangeScrollNs;
     private SemanticActionControl arrangeDoneControl;
     private boolean chromeArranging;
-    private static final double ARRANGE_SLOP = 4.0;
+    /**
+     * How much nearer (GUI px, as a fraction of the card's short side) another slot must be
+     * before the card moves to it, so a centre resting between two slots never flickers.
+     */
+    private static final float ARRANGE_HYSTERESIS = 0.15f;
     /** Edge band (GUI px) where a dragged card scrolls the list, and the speed at the very edge. */
     private static final float ARRANGE_EDGE = 28f, ARRANGE_SCROLL_SPEED = 420f;
     private static final String ARRANGE_HINT = "Drag cards to reorder them";
@@ -864,6 +870,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     private void cancelArrangeDrag() {
         if (arrangeDragId != null && arrangeOrderBefore != null) {
             ModuleManager.getInstance().setOrder(arrangeOrderBefore, false);
+            arrangeSettleId = arrangeDragId; // springs home from where it was let go
         }
         arrangePressId = null;
         arrangeDragId = null;
@@ -877,16 +884,20 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             arrangePressId = null;
             return;
         }
+        // Grab the card where it is drawn: it may still be gliding from an earlier move, and
+        // measuring from its slot would make it jump to the pointer.
         var box = modulesLayout.at(index);
-        arrangeGrabX = (float) (arrangePressX - box.x());
-        arrangeGrabY = (float) (arrangePressY - box.y(layoutScroll()));
+        int base = index * 4;
+        boolean drawn = base + 3 < cardAnimRects.length && cardAnimRects[base + 2] > 1f;
+        arrangeGrabX = (float) (arrangePressX - (drawn ? cardAnimRects[base] : box.x()));
+        arrangeGrabY = (float) (arrangePressY - (drawn ? cardAnimRects[base + 1] : box.y(layoutScroll())));
         arrangeDragId = arrangePressId;
+        arrangeSettleId = null;
         arrangeOrderBefore = ModuleManager.getInstance().orderIds();
         arrangePointerX = mouseX;
         arrangePointerY = mouseY;
         arrangeScrollNs = System.nanoTime();
-        arrangeLift.snap(0f);
-        arrangeLift.resetClock();
+        arrangeLift.resetClock(); // rises from wherever a settling lift left it
     }
 
     /**
@@ -914,14 +925,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         float centreX = (float) arrangePointerX - arrangeGrabX + dragged.width() / 2f;
         float centreY = (float) (arrangePointerY + scroll) - arrangeGrabY + dragged.height() / 2f;
         int to = from;
-        float best = Float.MAX_VALUE;
+        float best = Float.MAX_VALUE, current = Float.MAX_VALUE;
         for (int i = 0; i < modulesLayout.size(); i++) {
             var box = modulesLayout.at(i);
             float dx = box.x() + box.width() / 2f - centreX, dy = box.top() + box.height() / 2f - centreY;
             float d = dx * dx + dy * dy;
+            if (i == from) current = d;
             if (d < best) { best = d; to = i; }
         }
-        if (to == from) return false;
+        float margin = ARRANGE_HYSTERESIS * Math.min(dragged.width(), dragged.height());
+        if (to == from || (float) Math.sqrt(best) + margin >= (float) Math.sqrt(current)) return false;
         ModuleManager.getInstance().move(from, to, false);
         return true;
     }
@@ -1780,6 +1793,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         int needed = mods.size() * 4;
         if (cardAnimRects.length < needed) cardAnimRects = new float[needed];
         double scrollY = layoutScroll();
+        // Arranging, cards make room on the reorder spring the pack manager and server list use
+        // (brisker, still without visible overshoot); searches and layout switches keep the reflow glide.
+        listMotion.reflowSpec(arranging ? Motion.SPRING_PART : Motion.SPRING_REFLOW);
         // Update all laid-out module springs every frame (<= 39 items, ~4 us) so
         // off-screen cards never carry stale coordinates into a grid<->list or search reflow.
         for (int i = 0; i < mods.size(); i++) {
@@ -1800,13 +1816,18 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 cardAnimRects[base + 1] = py;
                 cardAnimRects[base + 2] = bounds.width();
                 cardAnimRects[base + 3] = bounds.height();
-                listMotion.place(m.id, px, py + (float) scrollY);
+                listMotion.place(m.id, px, py + (float) scrollY, Motion.SPRING_DROP);
             }
         }
         boolean morphingLayout = morphT > 0.001f && morphT < 0.999f;
         // The dragged card paints last, above the cards it passes over.
-        int liftedIndex = indexOfModule(arrangeDragId);
-        float lift = arrangeLift.update(liftedIndex >= 0 ? 1f : 0f, now, reduced);
+        // After the drop it stays on top while the lift relaxes and it lands (SPRING_DROP).
+        int liftedIndex = indexOfModule(arrangeDragId != null ? arrangeDragId : arrangeSettleId);
+        float lift = Math.max(0f, arrangeLift.update(arrangeDragId != null ? 1f : 0f, now, reduced));
+        if (arrangeDragId == null && arrangeSettleId != null && lift < 0.01f) {
+            arrangeSettleId = null;
+            liftedIndex = -1;
+        }
         for (int k = 0; k < mods.size(); k++) {
             int i = liftedIndex < 0 ? k : k == mods.size() - 1 ? liftedIndex : k >= liftedIndex ? k + 1 : k;
             int base = i * 4;
@@ -1830,13 +1851,13 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             // deepening soft shadow. Popped at the end of this iteration.
             boolean liftedCard = i == liftedIndex;
             if (liftedCard) {
-                float scale = 1f + 0.03f * lift;
+                float scale = 1f + (Motion.DRAG_LIFT_SCALE - 1f) * lift;
                 g.pose().pushMatrix();
                 g.pose().translate(cx + cw / 2f, cy + ch / 2f);
                 g.pose().scale(scale, scale);
                 g.pose().translate(-(cx + cw / 2f), -(cy + ch / 2f));
-                com.aurora.client.util.AuroraShapes.dropShadow(g, Math.round(cx), Math.round(cy + 2 + 3 * lift),
-                        Math.round(cw), Math.round(ch), Math.round(tileRadius), Math.min(1f, .5f * lift));
+                // One cached raster blit, not a stack of live fills (lightweight at any corner radius).
+                MaterialSurface.liftShadow(g, cx, cy + 1 + 2 * lift, cw, ch, tileRadius, lift);
             }
             // Hover reads the VISIBLE intersection: the pointer must be on
             // a pixel the scissor actually paints. A tile scrolled past the
@@ -2885,7 +2906,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             return true;
         }
         if (arrangePressId != null && arrangeDragId == null
-                && Math.hypot(mouseX - arrangePressX, mouseY - arrangePressY) > ARRANGE_SLOP) {
+                && Math.hypot(mouseX - arrangePressX, mouseY - arrangePressY) > Motion.DRAG_THRESHOLD_PX) {
             refreshContentLayout();
             startArrangeDrag(mouseX, mouseY);
         }
@@ -2910,6 +2931,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         if (arrangePressId != null) {
             // The drop: the order shown is the order kept.
             boolean dropped = arrangeDragId != null;
+            if (dropped) arrangeSettleId = arrangeDragId;
             arrangePressId = null;
             arrangeDragId = null;
             arrangeOrderBefore = null;
