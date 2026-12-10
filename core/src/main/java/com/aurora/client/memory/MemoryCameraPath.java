@@ -47,15 +47,27 @@ public final class MemoryCameraPath {
         MemoryEdits.CameraKeyframe last = keys.get(keys.size() - 1);
         if (timeMs <= first.timeMs || keys.size() == 1) return pose(first);
         if (timeMs >= last.timeMs) return pose(last);
-        int i = 0;
-        while (i < keys.size() - 2 && keys.get(i + 1).timeMs <= timeMs) i++;
+        int size = keys.size();
+        int i;
+        if (size <= 8) {
+            i = 0;
+            while (i < size - 2 && keys.get(i + 1).timeMs <= timeMs) i++;
+        } else {
+            int lo = 0, hi = size - 2;
+            while (lo < hi) {
+                int mid = (lo + hi + 1) >>> 1;
+                if (keys.get(mid).timeMs <= timeMs) lo = mid;
+                else hi = mid - 1;
+            }
+            i = lo;
+        }
         MemoryEdits.CameraKeyframe a = keys.get(i);
         MemoryEdits.CameraKeyframe b = keys.get(i + 1);
         double u = (double) (timeMs - a.timeMs) / Math.max(1, b.timeMs - a.timeMs);
-        Interpolation mode = Interpolation.parse(a.interpolation);
-        if (mode == Interpolation.HERMITE) {
+        String mode = a.interpolation;
+        if ("HERMITE".equals(mode)) {
             MemoryEdits.CameraKeyframe p0 = i > 0 ? keys.get(i - 1) : a;
-            MemoryEdits.CameraKeyframe p3 = i + 2 < keys.size() ? keys.get(i + 2) : b;
+            MemoryEdits.CameraKeyframe p3 = i + 2 < size ? keys.get(i + 2) : b;
             float yaw0 = a.yaw + wrap(p0.yaw - a.yaw);
             float yaw2 = a.yaw + wrap(b.yaw - a.yaw);
             float yaw3 = yaw2 + wrap(p3.yaw - b.yaw);
@@ -68,7 +80,7 @@ public final class MemoryCameraPath {
                     (float) catmullRom(p0.fov, a.fov, b.fov, p3.fov, u),
                     (float) catmullRom(p0.roll, a.roll, b.roll, p3.roll, u));
         }
-        double t = mode == Interpolation.SMOOTH ? u * u * (3 - 2 * u) : u;
+        double t = "LINEAR".equals(mode) ? u : u * u * (3 - 2 * u);
         return new Pose(
                 lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t),
                 (float) (a.yaw + wrap(b.yaw - a.yaw) * t),
@@ -84,6 +96,7 @@ public final class MemoryCameraPath {
     /** Peak handheld shake in degrees for each {@link MemoryEdits#cameraShake} level (off, subtle, strong). */
     static final float[] SHAKE_DEGREES = {0f, 0.6f, 1.8f};
     public static final String[] SHAKE_LABELS = {"Off", "Subtle", "Strong"};
+    private static final float[] ZERO_SHAKE = {0f, 0f};
 
     /**
      * Handheld camera shake at recorded time {@code timeMs}: {yaw, pitch}
@@ -92,7 +105,7 @@ public final class MemoryCameraPath {
      * every time the clip plays (an export matches the preview).
      */
     public static float[] shake(long timeMs, int level) {
-        if (level <= 0) return new float[]{0f, 0f};
+        if (level <= 0) return ZERO_SHAKE;
         float amp = SHAKE_DEGREES[Math.min(level, SHAKE_DEGREES.length - 1)];
         double t = timeMs / 1000.0;
         double yaw = 0.55 * Math.sin(t * 1.31 + 0.4) + 0.30 * Math.sin(t * 2.17 + 1.9) + 0.15 * Math.sin(t * 3.73 + 4.2);

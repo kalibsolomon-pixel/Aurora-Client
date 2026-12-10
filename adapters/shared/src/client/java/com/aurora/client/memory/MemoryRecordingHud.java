@@ -17,6 +17,10 @@ public final class MemoryRecordingHud {
     private static final int PAD = 4;
     private static final int DOT = 5;
 
+    private static boolean lastPaused;
+    private static long lastSecond = -1;
+    private static String cachedText = "";
+
     private MemoryRecordingHud() {}
 
     public static void register() {
@@ -25,7 +29,14 @@ public final class MemoryRecordingHud {
                     if (!MemoryRecording.active() || !AuroraConfig.get().memoryRecordingIndicator) return;
                     Minecraft mc = Minecraft.getInstance();
                     boolean paused = MemoryRecording.paused();
-                    String text = (paused ? "Paused " : "Rec ") + MemoryNotices.duration(MemoryRecording.elapsedMs());
+                    long elapsedMs = MemoryRecording.elapsedMs();
+                    long sec = Math.max(0L, (elapsedMs + 500L) / 1000L);
+                    if (sec != lastSecond || paused != lastPaused) {
+                        lastSecond = sec;
+                        lastPaused = paused;
+                        cachedText = (paused ? "Paused " : "Rec ") + MemoryNotices.duration(elapsedMs);
+                    }
+                    String text = cachedText;
                     AuroraFontRenderer.setDrawingHud(true);
                     try {
                         int w = PAD + DOT + PAD + mc.font.width(text) + PAD;

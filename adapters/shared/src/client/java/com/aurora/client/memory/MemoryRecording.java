@@ -155,6 +155,7 @@ public final class MemoryRecording {
 
     /** Recordings a crash left behind become clips again, off the client thread. */
     public static void recoverUnfinished() {
+        if (!java.nio.file.Files.isDirectory(MemoryClips.directory())) return;
         MemoryRecorder.WORKER.execute(() -> {
             try {
                 int recovered = 0;

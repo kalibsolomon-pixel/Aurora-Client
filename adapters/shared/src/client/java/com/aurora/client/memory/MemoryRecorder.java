@@ -35,7 +35,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -52,13 +54,22 @@ import java.util.concurrent.atomic.AtomicLong;
  * it (Memory turned on mid-session) waits for the next world.
  */
 public final class MemoryRecorder {
-    /** Compression and clip writing, off the client and network threads. */
-    static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "Aurora-Memory");
-        t.setDaemon(true);
-        t.setPriority(Thread.MIN_PRIORITY);
-        return t;
-    });
+    /**
+     * Compression and clip writing, off the client and network threads.
+     * Single-threaded FIFO with idle core timeout so no thread stays alive while Memory is off.
+     */
+    static final ExecutorService WORKER = createWorker();
+
+    private static ExecutorService createWorker() {
+        ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 60L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+            Thread t = new Thread(r, "Aurora-Memory");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+        });
+        exec.allowCoreThreadTimeOut(true);
+        return exec;
+    }
     static final MemoryBuffer BUFFER = new MemoryBuffer(WORKER);
 
     /** {@code -Daurora.memory.verify=true}: decode every record again and log any that do not read back. */
@@ -97,19 +108,28 @@ public final class MemoryRecorder {
     /** The last {@code lengthMs}, from the keyframe before it, or null before the first keyframe. */
     public static MemoryBuffer.Clip clip(long lengthMs) { return BUFFER.clip(lengthMs); }
 
-    /** Stops capturing and frees the buffer. */
+    /** Stops capturing and frees the buffer, retained packets, protocol codecs and capture state. */
     public static void stop() {
         capturing = false;
         playing = false;
         connection = null;
         BUFFER.clear();
         synchronized (RETAINED) { RETAINED.clear(); }
+        PROTOCOLS.clear();
+        MemoryCapture.stopAndClear();
+        SCRATCH.remove();
+        READ.remove();
     }
 
     /** The world was left; the buffer stays until the next session so a late clip still has it. */
     public static void onDisconnect() {
         MemoryRecording.onSessionEnd();
         playing = false;
+        connection = null;
+        synchronized (RETAINED) { RETAINED.clear(); }
+        if (!VERIFY) PROTOCOLS.clear();
+        MemoryCapture.onDisconnect();
+        SCRATCH.remove();
     }
 
     /** Places a marker in the stream (and so in clips and recordings). */
@@ -134,6 +154,7 @@ public final class MemoryRecorder {
             MemoryCapture.reset();
         } else if (id == ConnectionProtocol.PLAY && capturing && c == connection) {
             PROTOCOLS.put(id, info);
+            BUFFER.trimHeader();
             playing = true;
             MemoryRecording.onPlayStarted(net.minecraft.client.Minecraft.getInstance());
             // The session start is a keyframe of its own: everything from
@@ -146,16 +167,19 @@ public final class MemoryRecorder {
     }
 
     public static void beginRead(Connection c) {
-        READ.get()[0] = capturing && c == connection ? 1 : 0;
+        if (!capturing) return;
+        READ.get()[0] = c == connection ? 1 : 0;
     }
 
     public static void markQueued() {
+        if (!capturing) return;
         int[] state = READ.get();
         if (state[0] == 1) state[0] = 2;
     }
 
     /** A packet the network thread handled itself (it was never queued) is recorded now. */
     public static void endRead(Connection c, Packet<?> packet) {
+        if (!capturing) return;
         int[] state = READ.get();
         int was = state[0];
         state[0] = 0;
@@ -193,10 +217,11 @@ public final class MemoryRecorder {
 
     /** Writes the newest copy of each retained packet, for a keyframe. Login first, then respawn. */
     static void emitRetained() {
-        List<byte[]> copies = new ArrayList<>();
+        List<byte[]> copies;
         synchronized (RETAINED) {
             byte[] login = RETAINED.get("login");
             if (login == null) return;
+            copies = new ArrayList<>(RETAINED.size());
             copies.add(login);
             byte[] respawn = RETAINED.get("respawn");
             if (respawn != null) copies.add(respawn);

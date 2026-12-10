@@ -6,6 +6,7 @@ import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.UiLayerCache;
 import com.aurora.client.util.AuroraKey;
 import com.aurora.client.util.AuroraTheme;
 import com.aurora.client.util.KeyCombo;
@@ -74,6 +75,19 @@ final class MemoryTimelineWidget {
     private double panLastX;
     private long scrubOffsetMs = -1;
 
+    // Cached static timeline raster (ruler/overview, range, handles, markers, rails, keys).
+    private UiLayerCache staticLayer;
+
+    // Cached hover inputs so steady frames skip lane picking.
+    private int lastHoverMouseX = Integer.MIN_VALUE;
+    private int lastHoverMouseY = Integer.MIN_VALUE;
+    private double lastHoverViewStart = Double.NaN;
+    private double lastHoverViewSpan = Double.NaN;
+    private String lastHoverEditsJson;
+    private int lastHoverY = Integer.MIN_VALUE;
+    private float lastHoverTrackX = Float.NaN;
+    private float lastHoverTrackW = Float.NaN;
+
     // Cached pill text so steady hover allocates no strings.
     private ItemKind cachedPillKind;
     private int cachedPillIndex = Integer.MIN_VALUE;
@@ -85,6 +99,14 @@ final class MemoryTimelineWidget {
 
     MemoryTimelineWidget(Runnable onEditsMutated) {
         this.onEditsMutated = onEditsMutated;
+    }
+
+    /** Retires the cached timeline texture safely when the controls screen closes. */
+    void retire() {
+        if (staticLayer != null) {
+            staticLayer.retire();
+            staticLayer = null;
+        }
     }
 
     void layout(int x, int y, int w) {
@@ -139,13 +161,91 @@ final class MemoryTimelineWidget {
         pointerInside = hit(mouseX, mouseY);
         pointerX = clampF(mouseX, trackX, trackX + trackW);
         if (dragMode == DragMode.NONE) {
-            updateHover(s, mouseX, mouseY);
+            if (mouseX != lastHoverMouseX || mouseY != lastHoverMouseY
+                    || view.viewStartMs() != lastHoverViewStart || view.viewSpanMs() != lastHoverViewSpan
+                    || s.editsJson != lastHoverEditsJson || y != lastHoverY
+                    || trackX != lastHoverTrackX || trackW != lastHoverTrackW) {
+                lastHoverMouseX = mouseX;
+                lastHoverMouseY = mouseY;
+                lastHoverViewStart = view.viewStartMs();
+                lastHoverViewSpan = view.viewSpanMs();
+                lastHoverEditsJson = s.editsJson;
+                lastHoverY = y;
+                lastHoverTrackX = trackX;
+                lastHoverTrackW = trackW;
+                updateHover(s, mouseX, mouseY);
+            }
         }
 
-        renderOverviewOrRuler(g, s, view, startMs, durationMs);
-        renderScrubLane(g, s, view, startMs, durationMs);
-        renderKeyLanes(g, s, view, startMs);
+        // Dynamic scrub track base + progress bar (drawn underneath the cached marks/handles layer).
+        float by = y + BAR_Y;
+        RenderUtil.drawRoundedRectAA(g, trackX, by, trackW, BAR_H, AuroraTheme.RADIUS,
+                ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT));
+        long playOffset = dragMode == DragMode.SCRUB && scrubOffsetMs >= 0 ? scrubOffsetMs : s.positionFromStart();
+        float fillRight = clampF(view.msToX(playOffset, trackX, trackW), trackX, trackX + trackW);
+        if (fillRight > trackX) {
+            RenderUtil.drawRoundedRectAA(g, trackX, by, fillRight - trackX, BAR_H, AuroraTheme.RADIUS,
+                    ThemeManager.color(ThemeToken.ACCENT));
+        }
+
+        // Cached static timeline geometry (overview/ruler, range, cuts, markers, handles, key lanes).
+        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        int physW = Math.max(1, Math.round(w * scale));
+        int physH = Math.max(1, Math.round(HEIGHT * scale));
+        if (staticLayer == null) staticLayer = new UiLayerCache();
+        staticLayer.ensureSize(physW, physH);
+        long ver = staticLayerVersion(s, view, scale);
+        if (!staticLayer.isCurrent(ver)) {
+            staticLayer.clear();
+            int savedX = x, savedY = y;
+            float savedTrackX = trackX;
+            x = 0;
+            y = 0;
+            trackX = SIDE_PAD;
+            RenderUtil.RectSink prev = RenderUtil.beginCapture(staticLayer.sink());
+            try {
+                renderOverviewOrRulerStatic(g, s, view, startMs, durationMs);
+                renderScrubLaneStatic(g, s, view, startMs);
+                renderKeyLanes(g, s, view, startMs);
+            } finally {
+                RenderUtil.endCapture(prev);
+                x = savedX;
+                y = savedY;
+                trackX = savedTrackX;
+            }
+            staticLayer.commit(ver);
+        }
+        staticLayer.blitAt(g, x, y, w, HEIGHT);
+
+        // Dynamic playhead tick in overview (when zoomed), crosshair and playhead line.
+        if (view.isZoomed()) {
+            float phFrac = clampF((float) s.positionFromStart() / durationMs, 0f, 1f);
+            RenderUtil.drawRoundedRectAA(g, trackX + trackW * phFrac - 0.5f, y + OVERVIEW_Y, 1f, OVERVIEW_H,
+                    AuroraTheme.RADIUS, ThemeManager.color(ThemeToken.ON_SURFACE));
+        }
         renderPlayheadAndCrosshair(g, s, view);
+    }
+
+    private long staticLayerVersion(MemoryViewer.Session s, MemoryTimelineView view, float scale) {
+        long h = ThemeManager.generation();
+        h = h * 31L + w;
+        h = h * 31L + Float.floatToRawIntBits(scale);
+        h = h * 31L + Double.doubleToRawLongBits(view.viewStartMs());
+        h = h * 31L + Double.doubleToRawLongBits(view.viewSpanMs());
+        h = h * 31L + System.identityHashCode(s);
+        h = h * 31L + System.identityHashCode(s.editsJson);
+        h = h * 31L + s.timeline.cuts().size();
+        h = h * 31L + s.timeline.markers().size();
+        h = h * 31L + hoverKind.ordinal();
+        h = h * 31L + hoverIndex;
+        h = h * 31L + dragMode.ordinal();
+        if (dragMode == DragMode.ITEM) {
+            h = h * 31L + dragKind.ordinal();
+            h = h * 31L + dragIndex;
+            h = h * 31L + dragCurrentMs;
+            h = h * 31L + (dragMoved ? 1 : 0);
+        }
+        return h;
     }
 
     /** Draws the floating hover/drag pill above the panel; call after screen buttons and before {@link TooltipPresenter#draw}. */
@@ -153,8 +253,8 @@ final class MemoryTimelineWidget {
         renderFloatingLabel(g, font, s, s.timelineView, s.timeline.startMs(), panelTop, screenW);
     }
 
-    private void renderOverviewOrRuler(GuiGraphicsExtractor g, MemoryViewer.Session s, MemoryTimelineView view,
-                                       long startMs, long durationMs) {
+    private void renderOverviewOrRulerStatic(GuiGraphicsExtractor g, MemoryViewer.Session s, MemoryTimelineView view,
+                                             long startMs, long durationMs) {
         float oy = y + OVERVIEW_Y;
         if (view.isZoomed()) {
             int trackBg = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT), 0x80);
@@ -178,10 +278,6 @@ final class MemoryTimelineWidget {
                     ? ThemeManager.color(ThemeToken.ACCENT_HOVER)
                     : ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0xCC);
             RenderUtil.drawRoundedRectAA(g, winX, oy, winW, OVERVIEW_H, AuroraTheme.RADIUS, thumbColor);
-            // Tiny playhead tick in the overview.
-            float phFrac = clampF((float) s.positionFromStart() / durationMs, 0f, 1f);
-            RenderUtil.drawRoundedRectAA(g, trackX + trackW * phFrac - 0.5f, oy, 1f, OVERVIEW_H, AuroraTheme.RADIUS,
-                    ThemeManager.color(ThemeToken.ON_SURFACE));
             return;
         }
         // Unzoomed: quiet ruler ticks along the top edge.
@@ -196,21 +292,9 @@ final class MemoryTimelineWidget {
         }
     }
 
-    private void renderScrubLane(GuiGraphicsExtractor g, MemoryViewer.Session s, MemoryTimelineView view,
-                                 long startMs, long durationMs) {
+    private void renderScrubLaneStatic(GuiGraphicsExtractor g, MemoryViewer.Session s, MemoryTimelineView view,
+                                       long startMs) {
         float ty = y + TRACK_Y;
-        float by = y + BAR_Y;
-        // Track base.
-        RenderUtil.drawRoundedRectAA(g, trackX, by, trackW, BAR_H, AuroraTheme.RADIUS,
-                ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT));
-
-        // Progress fill up to playhead (or scrub preview).
-        long playOffset = dragMode == DragMode.SCRUB && scrubOffsetMs >= 0 ? scrubOffsetMs : s.positionFromStart();
-        float fillRight = clampF(view.msToX(playOffset, trackX, trackW), trackX, trackX + trackW);
-        if (fillRight > trackX) {
-            RenderUtil.drawRoundedRectAA(g, trackX, by, fillRight - trackX, BAR_H, AuroraTheme.RADIUS,
-                    ThemeManager.color(ThemeToken.ACCENT));
-        }
 
         // In/Out range band (live preview while dragging a handle).
         long effIn = effectiveInMs(s);
@@ -226,9 +310,14 @@ final class MemoryTimelineWidget {
             }
         }
 
-        // Cuts (fixed).
+        // Cuts (fixed, binary-searched to visible window).
         int cutColor = MemoryTimelineMarks.cutColor();
-        for (long t : s.timeline.cuts()) {
+        long minVis = startMs + (long) Math.floor(view.viewStartMs()) - 1000L;
+        long maxVis = startMs + (long) Math.ceil(view.viewEndMs()) + 1000L;
+        var cuts = s.timeline.cuts();
+        for (int i = lowerBoundLong(cuts, minVis); i < cuts.size(); i++) {
+            long t = cuts.get(i);
+            if (t > maxVis) break;
             float cx = view.msToX(t - startMs, trackX, trackW);
             if (cx < trackX - 1f || cx > trackX + trackW + 1f) continue;
             RenderUtil.drawRoundedRectAA(g, cx - 0.5f, ty, 1f, TRACK_H, AuroraTheme.RADIUS, cutColor);
@@ -236,8 +325,10 @@ final class MemoryTimelineWidget {
 
         // Recorded markers (fixed, calmer alpha).
         int recColor = MemoryTimelineMarks.recordedMarkerColor();
-        for (int i = 0; i < s.timeline.markers().size(); i++) {
-            long t = s.timeline.markers().get(i).timeMs();
+        var recMarkers = s.timeline.markers();
+        for (int i = lowerBoundRecMarker(recMarkers, minVis); i < recMarkers.size(); i++) {
+            long t = recMarkers.get(i).timeMs();
+            if (t > maxVis) break;
             float mx = view.msToX(t - startMs, trackX, trackW);
             if (mx < trackX - 1f || mx > trackX + trackW + 1f) continue;
             boolean hov = hoverKind == ItemKind.RECORDED_MARKER && hoverIndex == i;
@@ -270,6 +361,26 @@ final class MemoryTimelineWidget {
                 s.edits.outMs >= 0 || (dragMode == DragMode.ITEM && dragKind == ItemKind.OUT_HANDLE && dragMoved),
                 (dragMode == DragMode.ITEM && dragKind == ItemKind.OUT_HANDLE)
                         || (dragMode == DragMode.NONE && hoverKind == ItemKind.OUT_HANDLE));
+    }
+
+    private static int lowerBoundLong(java.util.List<Long> sorted, long target) {
+        int lo = 0, hi = sorted.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (sorted.get(mid) < target) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    private static int lowerBoundRecMarker(java.util.List<MemoryTimeline.Marker> sorted, long target) {
+        int lo = 0, hi = sorted.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (sorted.get(mid).timeMs() < target) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
     }
 
     private void drawRangeHandle(GuiGraphicsExtractor g, MemoryTimelineView view, long offsetMs,

@@ -1,9 +1,14 @@
 package com.aurora.client.memory;
 
 import java.io.ByteArrayOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
@@ -15,11 +20,14 @@ import java.util.zip.Inflater;
  *
  * <p>A segment closes after {@link #SEGMENT_MS} or {@link #SEGMENT_BYTES} and
  * is deflated on the given executor, so writers never wait for compression.
- * Every {@link #beginKeyframe keyframe} starts a new segment; a keyframe
- * segment and the segments after it, up to the next keyframe, form a group.
- * Trimming and the memory cap drop whole groups, oldest first, and never the
- * newest complete keyframe at or before the window start, so a clip can
- * always start at a complete keyframe.
+ * Large {@link MemoryRecordKind#STATE} records (typically keyframe chunks) are
+ * deduplicated across keyframes in RAM by content hash with reference counting,
+ * so unchanged chunks stay resident only once while clips still reconstruct the
+ * exact original stream. Every {@link #beginKeyframe keyframe} starts a new
+ * segment; a keyframe segment and the segments after it, up to the next
+ * keyframe, form a group. Trimming and the memory cap drop whole groups, oldest
+ * first, and never the newest complete keyframe at or before the window start,
+ * so a clip can always start at a complete keyframe.
  *
  * <p>Appends come from the network thread and the client thread; every
  * method locks the buffer, and none does more than copy bytes under it.
@@ -27,13 +35,33 @@ import java.util.zip.Inflater;
 public final class MemoryBuffer {
     static final long SEGMENT_MS = 5_000;
     static final int SEGMENT_BYTES = 1 << 20;
+    /** Balanced level for background segment compression (~12% smaller than BEST_SPEED at ~9 ms/MB). */
+    static final int DEFLATE_LEVEL = 4;
+    /** Minimum STATE payload size (bytes) eligible for cross-keyframe deduplication. */
+    static final int DEDUP_MIN_BYTES = 512;
+    /** Internal-only record kind used inside compressed segment stubs to reference a deduplicated STATE payload. */
+    private static final byte INTERNAL_STATE_REF = -1;
+    /** Maximum backing array size kept in the segment buffer recycle pool (covers 1 MB segments after 2x growth). */
+    private static final int RECYCLE_MAX_BYTES = (SEGMENT_BYTES * 2) + (256 << 10);
+    private static final int RECYCLE_POOL_CAP = 2;
 
     private final Executor compressor;
     private final ArrayDeque<Segment> segments = new ArrayDeque<>();
     private final MemoryRecords.Bytes header = new MemoryRecords.Bytes(64 * 1024);
+    private final ArrayDeque<byte[]> segmentPool = new ArrayDeque<>(RECYCLE_POOL_CAP);
+    private final Map<StateKey, DedupEntry> statePool = new HashMap<>();
+    private long statePoolBytes;
     private Segment open;
     private Segment pendingKeyframe;
     private long lastTimeMs;
+    private long generation;
+
+    /** Reusable compressor state; guarded by itself and released on {@link #clear()}. */
+    private final Object deflateLock = new Object();
+    private Deflater reusableDeflater;
+    private byte[] deflateChunk;
+    private byte[] deflateOut;
+    private MessageDigest sha256;
 
     /** Sees every segment as it is compressed, in order, on the compressor's thread. */
     public interface SegmentListener {
@@ -62,6 +90,11 @@ public final class MemoryBuffer {
         return header.toByteArray();
     }
 
+    /** Shrinks the session header's backing array to its exact written length once configuration ends. */
+    public synchronized void trimHeader() {
+        header.trimToSize();
+    }
+
     /** Closes the open segment now, so everything appended so far reaches the listener. */
     public synchronized void flush() {
         closeOpen();
@@ -72,13 +105,32 @@ public final class MemoryBuffer {
         compressor.execute(task);
     }
 
-    /** Drops everything, including the session header. */
-    public synchronized void clear() {
-        segments.clear();
-        header.clear();
-        open = null;
-        pendingKeyframe = null;
-        lastTimeMs = 0;
+    /** Drops everything, including the session header, recycled buffers, dedup table and native compressor. */
+    public void clear() {
+        synchronized (this) {
+            generation++;
+            for (Segment s : segments) {
+                s.dropped = true;
+                if (!s.clipped) s.raw = null;
+            }
+            segments.clear();
+            header.reset();
+            segmentPool.clear();
+            statePool.clear();
+            statePoolBytes = 0;
+            open = null;
+            pendingKeyframe = null;
+            lastTimeMs = 0;
+        }
+        synchronized (deflateLock) {
+            if (reusableDeflater != null) {
+                reusableDeflater.end();
+                reusableDeflater = null;
+            }
+            deflateChunk = null;
+            deflateOut = null;
+            sha256 = null;
+        }
     }
 
     /** Appends a record to the session header (configuration phase). */
@@ -89,6 +141,9 @@ public final class MemoryBuffer {
     public synchronized void append(byte kind, long timeMs, byte[] payload, int offset, int length) {
         Segment segment = openFor(timeMs);
         segment.bytes.writeRecord(kind, timeMs, payload, offset, length);
+        if (kind == MemoryRecordKind.STATE && length >= DEDUP_MIN_BYTES) {
+            segment.hasDedupCandidates = true;
+        }
         segment.endMs = Math.max(segment.endMs, timeMs);
         lastTimeMs = Math.max(lastTimeMs, timeMs);
     }
@@ -100,7 +155,7 @@ public final class MemoryBuffer {
     /** Starts a keyframe in a new segment. An unfinished earlier keyframe is abandoned. */
     public synchronized void beginKeyframe(long timeMs) {
         closeOpen();
-        open = new Segment(timeMs, true);
+        open = new Segment(timeMs, true, borrowSegmentBuffer());
         segments.addLast(open);
         pendingKeyframe = open;
         append(MemoryRecordKind.KEYFRAME_BEGIN, timeMs, EMPTY, 0, 0);
@@ -166,7 +221,10 @@ public final class MemoryBuffer {
         boolean in = false;
         for (Segment s : segments) {
             if (s == start) in = true;
-            if (in) picked.add(s);
+            if (in) {
+                s.clipped = true;
+                picked.add(s);
+            }
         }
         return new Clip(header.toByteArray(), List.copyOf(picked), start.startMs, lastTimeMs);
     }
@@ -183,8 +241,12 @@ public final class MemoryBuffer {
         return segments.size();
     }
 
+    synchronized int uniqueStateCount() {
+        return statePool.size();
+    }
+
     private long memoryBytesLocked() {
-        long total = 0;
+        long total = statePoolBytes;
         for (Segment s : segments) total += s.memoryBytes();
         return total;
     }
@@ -202,7 +264,33 @@ public final class MemoryBuffer {
     private void dropBefore(Segment keep) {
         while (!segments.isEmpty() && segments.peekFirst() != keep) {
             Segment dropped = segments.removeFirst();
+            dropped.dropped = true;
             if (dropped == pendingKeyframe) pendingKeyframe = null;
+            releaseStateRefsLocked(dropped);
+        }
+    }
+
+    private void releaseStateRefsLocked(Segment segment) {
+        if (!segment.countedInPool || segment.stateRefs == null) return;
+        segment.countedInPool = false;
+        for (DedupEntry ref : segment.stateRefs) {
+            if (--ref.refCount <= 0) {
+                if (statePool.remove(ref.key, ref)) {
+                    statePoolBytes -= ref.deflated.length;
+                }
+            }
+        }
+    }
+
+    private byte[] borrowSegmentBuffer() {
+        byte[] recycled = segmentPool.pollFirst();
+        return recycled != null ? recycled : new byte[64 * 1024];
+    }
+
+    private void recycleSegmentBufferLocked(byte[] buf) {
+        if (buf != null && buf.length >= 64 * 1024 && buf.length <= RECYCLE_MAX_BYTES
+                && segmentPool.size() < RECYCLE_POOL_CAP) {
+            segmentPool.addFirst(buf);
         }
     }
 
@@ -211,7 +299,7 @@ public final class MemoryBuffer {
             closeOpen();
         }
         if (open == null) {
-            open = new Segment(timeMs, false);
+            open = new Segment(timeMs, false, borrowSegmentBuffer());
             segments.addLast(open);
         }
         return open;
@@ -221,26 +309,172 @@ public final class MemoryBuffer {
         Segment segment = open;
         if (segment == null) return;
         open = null;
-        byte[] raw = segment.bytes.toByteArray();
+        byte[] raw = segment.bytes.backingArray();
+        int rawLength = segment.bytes.size();
         segment.bytes = null;
         segment.raw = raw;
-        compressor.execute(() -> {
-            byte[] deflated = deflate(raw);
-            synchronized (MemoryBuffer.this) {
-                segment.deflated = deflated;
+        segment.rawLength = rawLength;
+        long taskGen = generation;
+        compressor.execute(() -> compressSegment(segment, raw, rawLength, taskGen));
+    }
+
+    private void compressSegment(Segment segment, byte[] raw, int rawLength, long taskGen) {
+        SegmentListener tap = listener;
+        synchronized (this) {
+            if ((generation != taskGen || segment.dropped) && !segment.clipped && tap == null) {
                 segment.raw = null;
+                if (generation == taskGen) recycleSegmentBufferLocked(raw);
+                return;
             }
-            SegmentListener tap = listener;
+        }
+
+        if (!segment.hasDedupCandidates) {
+            byte[] deflated = deflateReusable(raw, 0, rawLength);
+            synchronized (this) {
+                segment.deflated = deflated;
+                segment.stubLength = rawLength;
+                boolean canRecycle = !segment.clipped && generation == taskGen;
+                segment.raw = null;
+                if (canRecycle) recycleSegmentBufferLocked(raw);
+            }
             if (tap != null) tap.segment(segment.startMs, segment.keyframeStart, deflated);
-        });
+            return;
+        }
+
+        // Keyframe segment with large STATE payloads: deduplicate across keyframes in RAM.
+        // Never nest `this` and `deflateLock` so clear() and compressSegment() cannot deadlock.
+        byte[] listenerDeflated = tap != null ? deflateReusable(raw, 0, rawLength) : null;
+        List<DedupEntry> refs = new ArrayList<>();
+        Map<StateKey, DedupEntry> localSeen = null;
+
+        MemoryRecords.Bytes stub = new MemoryRecords.Bytes(Math.max(256, rawLength / 4));
+        MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(raw, 0, rawLength);
+        while (cursor.next()) {
+            if (cursor.kind() == MemoryRecordKind.STATE && cursor.length() >= DEDUP_MIN_BYTES) {
+                StateKey key = hashState(raw, cursor.offset(), cursor.length());
+                DedupEntry entry;
+                synchronized (this) {
+                    entry = (generation == taskGen && !segment.dropped) ? statePool.get(key) : null;
+                }
+                if (entry == null && localSeen != null) {
+                    entry = localSeen.get(key);
+                }
+                if (entry == null) {
+                    byte[] deflatedPayload = deflateReusable(raw, cursor.offset(), cursor.length());
+                    entry = new DedupEntry(key, deflatedPayload, cursor.length());
+                    if (localSeen == null) localSeen = new HashMap<>();
+                    localSeen.put(key, entry);
+                }
+                refs.add(entry);
+                stub.writeRecord(INTERNAL_STATE_REF, cursor.timeMs(), EMPTY, 0, 0);
+            } else {
+                stub.writeRecord(cursor.kind(), cursor.timeMs(), raw, cursor.offset(), cursor.length());
+            }
+        }
+        int stubLen = stub.size();
+        byte[] deflatedStub = deflateReusable(stub.backingArray(), 0, stubLen);
+        DedupEntry[] refArray = refs.isEmpty() ? null : refs.toArray(new DedupEntry[0]);
+
+        synchronized (this) {
+            if (refArray != null && generation == taskGen && !segment.dropped) {
+                for (int i = 0; i < refArray.length; i++) {
+                    DedupEntry candidate = refArray[i];
+                    DedupEntry existing = statePool.get(candidate.key);
+                    if (existing != null) {
+                        existing.refCount++;
+                        refArray[i] = existing;
+                    } else {
+                        candidate.refCount = 1;
+                        statePool.put(candidate.key, candidate);
+                        statePoolBytes += candidate.deflated.length;
+                    }
+                }
+                segment.countedInPool = true;
+            }
+            segment.stateRefs = refArray;
+            segment.stubLength = stubLen;
+            segment.deflated = deflatedStub;
+            boolean canRecycle = !segment.clipped && generation == taskGen;
+            segment.raw = null;
+            if (canRecycle) recycleSegmentBufferLocked(raw);
+        }
+
+        if (tap != null) tap.segment(segment.startMs, segment.keyframeStart, listenerDeflated);
+    }
+
+    private StateKey hashState(byte[] data, int offset, int length) {
+        byte[] digest;
+        synchronized (deflateLock) {
+            if (sha256 == null) {
+                try {
+                    sha256 = MessageDigest.getInstance("SHA-256");
+                } catch (NoSuchAlgorithmException e) {
+                    throw new IllegalStateException("SHA-256 unavailable", e);
+                }
+            }
+            sha256.reset();
+            sha256.update(data, offset, length);
+            digest = sha256.digest();
+        }
+        return new StateKey(
+                getLong(digest, 0),
+                getLong(digest, 8),
+                getLong(digest, 16),
+                getLong(digest, 24),
+                length);
+    }
+
+    private static long getLong(byte[] b, int off) {
+        return ((long) (b[off] & 0xFF) << 56)
+                | ((long) (b[off + 1] & 0xFF) << 48)
+                | ((long) (b[off + 2] & 0xFF) << 40)
+                | ((long) (b[off + 3] & 0xFF) << 32)
+                | ((long) (b[off + 4] & 0xFF) << 24)
+                | ((long) (b[off + 5] & 0xFF) << 16)
+                | ((long) (b[off + 6] & 0xFF) << 8)
+                | (long) (b[off + 7] & 0xFF);
+    }
+
+    private byte[] deflateReusable(byte[] raw, int offset, int length) {
+        synchronized (deflateLock) {
+            return deflateReusableLocked(raw, offset, length);
+        }
+    }
+
+    private byte[] deflateReusableLocked(byte[] raw, int offset, int length) {
+        if (reusableDeflater == null) reusableDeflater = new Deflater(DEFLATE_LEVEL);
+        else reusableDeflater.reset();
+        if (deflateChunk == null) deflateChunk = new byte[16 * 1024];
+        if (deflateOut == null) deflateOut = new byte[64 * 1024];
+
+        reusableDeflater.setInput(raw, offset, length);
+        reusableDeflater.finish();
+        int pos = 0;
+        while (!reusableDeflater.finished()) {
+            int n = reusableDeflater.deflate(deflateChunk);
+            if (n > 0) {
+                if (pos + n > deflateOut.length) {
+                    deflateOut = Arrays.copyOf(deflateOut, Math.max(deflateOut.length * 2, pos + n));
+                }
+                System.arraycopy(deflateChunk, 0, deflateOut, pos, n);
+                pos += n;
+            }
+        }
+        byte[] result = Arrays.copyOf(deflateOut, pos);
+        if (deflateOut.length > RECYCLE_MAX_BYTES) deflateOut = new byte[64 * 1024];
+        return result;
     }
 
     static byte[] deflate(byte[] raw) {
-        Deflater deflater = new Deflater(Deflater.BEST_SPEED);
+        return deflate(raw, 0, raw.length);
+    }
+
+    static byte[] deflate(byte[] raw, int offset, int length) {
+        Deflater deflater = new Deflater(DEFLATE_LEVEL);
         try {
-            deflater.setInput(raw);
+            deflater.setInput(raw, offset, length);
             deflater.finish();
-            ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(64, raw.length / 3));
+            ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(64, length / 3));
             byte[] chunk = new byte[16 * 1024];
             while (!deflater.finished()) {
                 int n = deflater.deflate(chunk);
@@ -256,7 +490,7 @@ public final class MemoryBuffer {
         Inflater inflater = new Inflater();
         try {
             inflater.setInput(deflated);
-            ByteArrayOutputStream out = new ByteArrayOutputStream(deflated.length * 3);
+            ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(64, deflated.length * 3));
             byte[] chunk = new byte[16 * 1024];
             while (!inflater.finished()) {
                 int n = inflater.inflate(chunk);
@@ -273,7 +507,78 @@ public final class MemoryBuffer {
         }
     }
 
+    /** Inflates into an exact pre-sized array when the uncompressed length is known. */
+    static byte[] inflateExact(byte[] deflated, int expectedLength) {
+        if (expectedLength <= 0) return EMPTY;
+        byte[] out = new byte[expectedLength];
+        Inflater inflater = new Inflater();
+        try {
+            inflateInto(inflater, deflated, out, 0, expectedLength);
+            return out;
+        } finally {
+            inflater.end();
+        }
+    }
+
+    private static void inflateInto(Inflater inflater, byte[] deflated, byte[] dst, int dstOffset, int expectedLength) {
+        inflater.reset();
+        inflater.setInput(deflated);
+        int pos = 0;
+        try {
+            while (pos < expectedLength && !inflater.finished()) {
+                int n = inflater.inflate(dst, dstOffset + pos, expectedLength - pos);
+                if (n == 0 && !inflater.finished() && (inflater.needsInput() || inflater.needsDictionary())) {
+                    throw new IllegalStateException("truncated Memory segment");
+                }
+                pos += n;
+            }
+            if (pos != expectedLength) {
+                throw new IllegalStateException("Memory segment length mismatch: " + pos + " != " + expectedLength);
+            }
+        } catch (DataFormatException e) {
+            throw new IllegalStateException("corrupt Memory segment", e);
+        }
+    }
+
+    private static byte[] reconstruct(byte[] deflatedStub, int stubLength, int rawLength, DedupEntry[] refs) {
+        Inflater inflater = new Inflater();
+        try {
+            byte[] stub = new byte[stubLength];
+            inflateInto(inflater, deflatedStub, stub, 0, stubLength);
+            MemoryRecords.Bytes out = new MemoryRecords.Bytes(rawLength);
+            MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(stub, 0, stubLength);
+            int refIndex = 0;
+            while (cursor.next()) {
+                if (cursor.kind() == INTERNAL_STATE_REF) {
+                    DedupEntry ref = refs[refIndex++];
+                    int dstOff = out.beginPayload(MemoryRecordKind.STATE, cursor.timeMs(), ref.rawLength);
+                    inflateInto(inflater, ref.deflated, out.backingArray(), dstOff, ref.rawLength);
+                } else {
+                    out.writeRecordExact(cursor.kind(), cursor.timeMs(), stub, cursor.offset(), cursor.length());
+                }
+            }
+            return out.size() == out.backingArray().length ? out.backingArray() : out.toByteArray();
+        } finally {
+            inflater.end();
+        }
+    }
+
     private static final byte[] EMPTY = new byte[0];
+
+    private record StateKey(long h0, long h1, long h2, long h3, int length) {}
+
+    private static final class DedupEntry {
+        final StateKey key;
+        final byte[] deflated;
+        final int rawLength;
+        int refCount;
+
+        DedupEntry(StateKey key, byte[] deflated, int rawLength) {
+            this.key = key;
+            this.deflated = deflated;
+            this.rawLength = rawLength;
+        }
+    }
 
     /** A run of records. Mutable only while it is the open segment, under the buffer's lock. */
     static final class Segment {
@@ -281,14 +586,22 @@ public final class MemoryBuffer {
         final boolean keyframeStart;
         long endMs;
         boolean keyframeComplete;
-        MemoryRecords.Bytes bytes = new MemoryRecords.Bytes(64 * 1024);
+        boolean hasDedupCandidates;
+        boolean dropped;
+        boolean clipped;
+        boolean countedInPool;
+        MemoryRecords.Bytes bytes;
         byte[] raw;
+        int rawLength;
+        int stubLength;
         byte[] deflated;
+        DedupEntry[] stateRefs;
 
-        Segment(long startMs, boolean keyframeStart) {
+        Segment(long startMs, boolean keyframeStart, byte[] backing) {
             this.startMs = startMs;
             this.endMs = startMs;
             this.keyframeStart = keyframeStart;
+            this.bytes = new MemoryRecords.Bytes(backing);
         }
 
         boolean isStart() { return keyframeStart && keyframeComplete; }
@@ -296,7 +609,7 @@ public final class MemoryBuffer {
         long memoryBytes() {
             if (bytes != null) return bytes.size();
             if (deflated != null) return deflated.length;
-            return raw != null ? raw.length : 0;
+            return raw != null ? rawLength : 0;
         }
     }
 
@@ -327,12 +640,24 @@ public final class MemoryBuffer {
         @Override public byte[] segment(int i) {
             Segment s = segments.get(i);
             byte[] raw;
+            int rawLength;
+            int stubLength;
             byte[] deflated;
+            DedupEntry[] refs;
             synchronized (MemoryBuffer.this) {
                 raw = s.raw;
+                rawLength = s.rawLength;
+                stubLength = s.stubLength;
                 deflated = s.deflated;
+                refs = s.stateRefs;
             }
-            return raw != null ? raw : inflate(deflated);
+            if (raw != null) {
+                return raw.length == rawLength ? raw : Arrays.copyOf(raw, rawLength);
+            }
+            if (refs != null) {
+                return reconstruct(deflated, stubLength, rawLength, refs);
+            }
+            return inflateExact(deflated, rawLength);
         }
     }
 }

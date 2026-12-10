@@ -52,14 +52,14 @@ public final class MemoryVisuals {
     public static void cycleWeather() {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
-        int i = java.util.Arrays.asList(WEATHERS).indexOf(s.edits.weather);
+        int i = indexOf(WEATHERS, s.edits.weather);
         s.edits.weather = WEATHERS[(Math.max(0, i) + 1) % WEATHERS.length];
         apply(s);
         MemoryViewer.editsChanged(s, "Weather: " + weatherLabel(s));
     }
 
     static String weatherLabel(MemoryViewer.Session s) {
-        int i = java.util.Arrays.asList(WEATHERS).indexOf(s.edits.weather);
+        int i = indexOf(WEATHERS, s.edits.weather);
         return WEATHER_LABELS[Math.max(0, i)];
     }
 
@@ -227,10 +227,11 @@ public final class MemoryVisuals {
     public static boolean hidden(Entity entity) {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return false;
+        int id = entity.getId();
         // The camera rig, and the free camera's own spectator body, which shows as a stray hitbox from the rig.
-        if (MemoryCamera.isRig(entity) || entity.getId() == MemoryViewer.CAMERA_ID) return true;
-        if (s.edits.hiddenEntities.contains(entity.getId())) return true;
-        return s.edits.hideOtherPlayers && entity instanceof Player && entity.getId() != s.recordedPlayerId;
+        if (MemoryCamera.isRig(entity) || id == MemoryViewer.CAMERA_ID) return true;
+        if (!s.hiddenEntityIds.isEmpty() && s.hiddenEntityIds.contains(id)) return true;
+        return s.edits.hideOtherPlayers && entity instanceof Player && id != s.recordedPlayerId;
     }
 
     public static boolean hideNametags() {
@@ -240,6 +241,11 @@ public final class MemoryVisuals {
 
     private static int indexOf(long[] values, long value) {
         for (int i = 0; i < values.length; i++) if (values[i] == value) return i;
+        return -1;
+    }
+
+    private static int indexOf(String[] values, String value) {
+        for (int i = 0; i < values.length; i++) if (values[i].equals(value)) return i;
         return -1;
     }
 }

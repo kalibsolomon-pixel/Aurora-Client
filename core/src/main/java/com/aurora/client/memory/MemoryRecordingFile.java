@@ -79,62 +79,101 @@ public final class MemoryRecordingFile implements AutoCloseable {
      * Turns a recording file into a clip in {@code dir} and deletes it.
      * A truncated last chunk (a crash mid-write) is left out. Returns the
      * clip, or null when the recording never reached its first keyframe.
+     * Segments stream one at a time from disk instead of holding the full
+     * recording in heap.
      */
     public static Path finish(Path recording, Path dir) throws IOException {
         MemoryClipFile.Meta meta = null;
         byte[] header = null;
-        List<byte[]> segments = new ArrayList<>();
-        try (InputStream raw = Files.newInputStream(recording); DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(raw))) {
-            byte[] magic = new byte[MAGIC.length];
-            in.readFully(magic);
-            if (!java.util.Arrays.equals(magic, MAGIC)) throw new IOException("not a Memory recording: " + recording);
-            while (true) {
-                int type;
-                byte[] bytes;
-                try {
-                    type = in.readUnsignedByte();
-                    int length = in.readInt();
-                    if (length < 0) break;
-                    bytes = in.readNBytes(length);
-                    if (bytes.length != length) break;
-                } catch (EOFException end) {
-                    break;
-                }
+        List<long[]> spans = new ArrayList<>();
+        boolean keyframeFound = false;
+        try (FileChannel ch = FileChannel.open(recording, StandardOpenOption.READ)) {
+            long fileSize = ch.size();
+            if (fileSize < MAGIC.length) throw new IOException("not a Memory recording: " + recording);
+            ByteBuffer magicBuf = ByteBuffer.allocate(MAGIC.length);
+            readFully(ch, magicBuf, 0);
+            if (!java.util.Arrays.equals(magicBuf.array(), MAGIC)) {
+                throw new IOException("not a Memory recording: " + recording);
+            }
+            long pos = MAGIC.length;
+            ByteBuffer headBuf = ByteBuffer.allocate(5);
+            while (pos + 5 <= fileSize) {
+                headBuf.clear();
+                readFully(ch, headBuf, pos);
+                headBuf.flip();
+                int type = headBuf.get() & 0xFF;
+                int length = headBuf.getInt();
+                pos += 5;
+                if (length < 0 || pos + length > fileSize) break;
                 switch (type) {
-                    case 'M' -> meta = MemoryClipFile.parseMetaJson(new String(bytes, StandardCharsets.UTF_8));
-                    case 'H' -> header = bytes;
-                    case 'S' -> segments.add(bytes);
+                    case 'M' -> {
+                        byte[] bytes = readBytes(ch, pos, length);
+                        meta = MemoryClipFile.parseMetaJson(new String(bytes, StandardCharsets.UTF_8));
+                    }
+                    case 'H' -> header = readBytes(ch, pos, length);
+                    case 'S' -> {
+                        spans.add(new long[]{pos, length});
+                        if (!keyframeFound) {
+                            byte[] inflated = MemoryBuffer.inflate(readBytes(ch, pos, length));
+                            MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(inflated);
+                            while (cursor.next()) {
+                                if (cursor.kind() == MemoryRecordKind.KEYFRAME_END) {
+                                    keyframeFound = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                     default -> { }
                 }
+                pos += length;
             }
-        }
-        if (meta == null || header == null || !hasKeyframe(segments)) {
+            if (meta == null || header == null || !keyframeFound) {
+                ch.close();
+                Files.deleteIfExists(recording);
+                Files.deleteIfExists(MemoryLibrary.thumbnailPath(recording));
+                return null;
+            }
+            Path clip = MemoryClipFile.write(dir, MemoryClipFile.baseName(meta), header, new MemoryClipFile.Segments() {
+                @Override public int segmentCount() { return spans.size(); }
+                @Override public byte[] segment(int i) {
+                    long[] span = spans.get(i);
+                    try {
+                        return MemoryBuffer.inflate(readBytes(ch, span[0], (int) span[1]));
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }
+            }, meta);
+            ch.close();
+            Path thumb = MemoryLibrary.thumbnailPath(recording);
+            if (Files.isRegularFile(thumb)) {
+                try {
+                    Files.move(thumb, MemoryLibrary.thumbnailPath(clip), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException ignored) {
+                    Files.deleteIfExists(thumb);
+                }
+            }
             Files.deleteIfExists(recording);
-            Files.deleteIfExists(MemoryLibrary.thumbnailPath(recording));
-            return null;
+            return clip;
+        } catch (java.io.UncheckedIOException e) {
+            throw e.getCause();
         }
-        Path clip = MemoryClipFile.write(dir, MemoryClipFile.baseName(meta), header, new MemoryClipFile.Segments() {
-            @Override public int segmentCount() { return segments.size(); }
-            @Override public byte[] segment(int i) { return MemoryBuffer.inflate(segments.get(i)); }
-        }, meta);
-        Path thumb = MemoryLibrary.thumbnailPath(recording);
-        if (Files.isRegularFile(thumb)) {
-            try {
-                Files.move(thumb, MemoryLibrary.thumbnailPath(clip), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException ignored) {
-                Files.deleteIfExists(thumb);
-            }
-        }
-        Files.deleteIfExists(recording);
-        return clip;
     }
 
-    private static boolean hasKeyframe(List<byte[]> segments) {
-        for (byte[] deflated : segments) {
-            MemoryRecords.Reader reader = new MemoryRecords.Reader(MemoryBuffer.inflate(deflated));
-            while (reader.hasNext()) if (reader.next().kind() == MemoryRecordKind.KEYFRAME_END) return true;
+    private static void readFully(FileChannel ch, ByteBuffer dst, long pos) throws IOException {
+        long p = pos;
+        while (dst.hasRemaining()) {
+            int n = ch.read(dst, p);
+            if (n < 0) throw new EOFException("truncated Memory recording");
+            p += n;
         }
-        return false;
+    }
+
+    private static byte[] readBytes(FileChannel ch, long pos, int length) throws IOException {
+        byte[] bytes = new byte[length];
+        readFully(ch, ByteBuffer.wrap(bytes), pos);
+        return bytes;
     }
 
     /** Recordings left behind by a crash or a forced quit. */

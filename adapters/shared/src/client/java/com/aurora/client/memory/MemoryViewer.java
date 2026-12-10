@@ -101,6 +101,7 @@ public final class MemoryViewer {
             "block_changed_ack", "keep_alive", "ping", "custom_payload");
 
     private static Session session;
+    private static long openGeneration;
     private static boolean registered;
     private static final AuroraKey.EdgeDetector BACK = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector FORWARD = new AuroraKey.EdgeDetector();
@@ -191,7 +192,9 @@ public final class MemoryViewer {
         } else {
             NativeUi.setScreen(mc, opening);
         }
+        long gen = ++openGeneration;
         CompletableFuture.supplyAsync(() -> load(file), MemoryRecorder.WORKER).thenAcceptAsync(loaded -> {
+            if (gen != openGeneration) return;
             if (loaded == null) {
                 NativeUi.setScreen(mc, new TitleScreen());
                 return;
@@ -223,9 +226,12 @@ public final class MemoryViewer {
     }
 
     private static void stop(Minecraft mc, Screen next) {
+        openGeneration++;
         MemoryExport.cancel();
         Session s = session;
         session = null;
+        MemoryViewerHud.clearCache();
+        MemoryPathPreview.clearCache();
         if (s != null && mc.level != null) mc.disconnect(next, false);
         else NativeUi.setScreen(mc, next);
     }
@@ -234,8 +240,11 @@ public final class MemoryViewer {
     public static void onDisconnect() {
         Session s = session;
         if (s != null && !s.restarting) {
+            openGeneration++;
             MemoryExport.cancel();
             session = null;
+            MemoryViewerHud.clearCache();
+            MemoryPathPreview.clearCache();
         }
     }
 
@@ -638,6 +647,7 @@ public final class MemoryViewer {
     private static void saveEdits(Session s, String notice) {
         MemoryNotices.record(notice);
         s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
+        s.syncHiddenEntities();
         MemoryEdits edits = s.edits;
         MemoryRecorder.WORKER.execute(() -> {
             try {
@@ -817,6 +827,8 @@ public final class MemoryViewer {
         final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();
         /** Recorded and added marker times, in order; rebuilt when a marker is added. */
         List<Long> markerTimes;
+        /** Unboxed O(1) lookup mirror of {@code edits.hiddenEntities} for per-frame entity rendering. */
+        final it.unimi.dsi.fastutil.ints.IntOpenHashSet hiddenEntityIds = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
         /** Editor timeline zoom and pan state, preserved while this clip stays open. */
         final MemoryTimelineView timelineView;
 
@@ -829,6 +841,14 @@ public final class MemoryViewer {
             this.editsJson = edits.toJson();
             this.markerTimes = edits.allMarkerTimes(timeline.markers());
             this.timelineView = new MemoryTimelineView(timeline.durationMs());
+            syncHiddenEntities();
+        }
+
+        void syncHiddenEntities() {
+            hiddenEntityIds.clear();
+            for (int i = 0; i < edits.hiddenEntities.size(); i++) {
+                hiddenEntityIds.add(edits.hiddenEntities.get(i).intValue());
+            }
         }
 
         long positionFromStart() { return playback.positionMs() - timeline.startMs(); }

@@ -104,4 +104,15 @@ class MemoryCameraPathTest {
         edits.nightVision = true;
         assertFalse(edits.isEmpty(), "a clip with only night vision on still keeps its edits file");
     }
+
+    @Test void binarySearchSamplesLongPathsAccurately() {
+        List<MemoryEdits.CameraKeyframe> keys = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            keys.add(key(i * 1_000L, i * 10.0, 0f, LINEAR));
+        }
+        assertEquals(0.0, MemoryCameraPath.sample(keys, 0).x(), 1e-9);
+        assertEquals(55.0, MemoryCameraPath.sample(keys, 5_500).x(), 1e-9);
+        assertEquals(125.0, MemoryCameraPath.sample(keys, 12_500).x(), 1e-9);
+        assertEquals(190.0, MemoryCameraPath.sample(keys, 19_000).x(), 1e-9);
+    }
 }
