@@ -174,6 +174,13 @@ These follow the shape of Flashback's camera tools (its public feature list only
     - nametags, through `MemoryNametagMixin`;
     - every player but the recording one;
     - a picked target, through `MemoryEntityVisibilityMixin`. It is per version, because `EntityRenderer.shouldRender` gained a partial-tick argument in 26.3.
+- **Night vision** (kept with the clip) lights dark scenes through a hidden, endless night-vision effect on the camera player, which the lightmap reads whatever the camera follows.
+- **Camera shake** (Off, Subtle, Strong) on Follow, Orbit and Camera Path: slow sines at unrelated frequencies (`MemoryCameraPath.shake`), sampled from recorded time, so the preview and an export shake the same way.
+- **Clean footage:** Aurora's world overlays (hitboxes, waypoints) are hidden in a clip unless its Overlays option is on, and the block outline never draws there; otherwise they would land in every export. The camera's own spectator body and rig are never drawn.
+- **Players** (P, or the Camera tab): a list of the players in range, the recorder first, to watch through one's eyes, follow one, or hide one (Replay Mod's player overview, Flashback's player list).
+- **Guides:** rule-of-thirds lines for framing, drawn with the interface, so never exported.
+- **Start view:** a clip opens with the free camera behind and above the recorded player rather than at their eyes, which put it inside their head.
+- **Keys:** vanilla keys that open screens with nothing to show in a clip (chat on T, which picks the target; social interactions; advancements; inventory; saved hotbars on C) are swallowed while watching.
 - **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
 - **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):
   - the Esc controls are a compact strip with a time and status line, the timeline, four tabs (Playback, Camera, Look, Edit) and two rows of 16 px buttons;

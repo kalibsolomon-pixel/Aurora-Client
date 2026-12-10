@@ -361,6 +361,12 @@ public final class ParityProbe implements ClientModInitializer {
                     case "weather" -> com.aurora.client.memory.MemoryVisuals.cycleWeather();
                     case "nametags" -> com.aurora.client.memory.MemoryVisuals.toggleNametags();
                     case "players" -> com.aurora.client.memory.MemoryVisuals.toggleOtherPlayers();
+                    case "shake" -> com.aurora.client.memory.MemoryCamera.cycleShake();
+                    case "night-vision" -> com.aurora.client.memory.MemoryVisuals.toggleNightVision(client);
+                    case "guides" -> com.aurora.client.memory.MemoryVisuals.toggleGuides();
+                    case "overlays" -> com.aurora.client.memory.MemoryVisuals.toggleOverlays();
+                    case "player-list" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryPlayersScreen(
+                            new com.aurora.client.memory.MemoryViewerScreen()));
                     case "seek" -> com.aurora.client.memory.MemoryViewer.seekFromStart(client, Long.parseLong(args[2]) * 1000L);
                     case "controls" -> NativeUi.setScreen(client, args.length > 2
                             ? com.aurora.client.memory.MemoryViewerScreen.onTab(args[2])

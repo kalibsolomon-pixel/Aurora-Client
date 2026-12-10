@@ -7,6 +7,8 @@ import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.world.clock.ClockNetworkState;
 import net.minecraft.world.clock.WorldClock;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
@@ -116,6 +118,49 @@ public final class MemoryVisuals {
         MemoryViewer.handleLocal(s, new ClientboundGameEventPacket(ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE, thunder));
     }
 
+    // ---- Night vision and guides ----
+
+    /** Composition guides over the clip while watching (never in exports or saved with the clip). */
+    private static boolean guides;
+
+    public static void toggleNightVision(Minecraft mc) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        s.edits.nightVision = !s.edits.nightVision;
+        if (!s.edits.nightVision && mc.player != null) mc.player.removeEffect(MobEffects.NIGHT_VISION);
+        tick(mc, s);
+        MemoryViewer.editsChanged(s, s.edits.nightVision ? "Night vision on" : "Night vision off");
+    }
+
+    /** Keeps night vision on the camera player, which is made anew on every seek and dimension change. */
+    static void tick(Minecraft mc, MemoryViewer.Session s) {
+        if (s.edits.nightVision && mc.player != null && !mc.player.hasEffect(MobEffects.NIGHT_VISION)) {
+            mc.player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, MobEffectInstance.INFINITE_DURATION, 0, false, false, false));
+        }
+    }
+
+    public static void toggleOverlays() {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        s.edits.showOverlays = !s.edits.showOverlays;
+        MemoryViewer.editsChanged(s, s.edits.showOverlays ? "Aurora overlays shown" : "Aurora overlays hidden");
+    }
+
+    /** True while a clip plays that hides Aurora's hitboxes and waypoints (the default for clips). */
+    public static boolean hidesOverlays() {
+        MemoryViewer.Session s = MemoryViewer.session();
+        return s != null && !s.edits.showOverlays;
+    }
+
+    public static void toggleGuides() {
+        guides = !guides;
+        MemoryNotices.record(guides ? "Guides on" : "Guides off");
+    }
+
+    public static boolean guides() {
+        return guides && MemoryViewer.watching();
+    }
+
     // ---- Hiding ----
 
     public static void toggleNametags() {
@@ -155,10 +200,10 @@ public final class MemoryVisuals {
     public static boolean hidden(Entity entity) {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return false;
-        if (MemoryCamera.isRig(entity)) return true;
+        // The camera rig, and the free camera's own spectator body, which shows as a stray hitbox from the rig.
+        if (MemoryCamera.isRig(entity) || entity.getId() == MemoryViewer.CAMERA_ID) return true;
         if (s.edits.hiddenEntities.contains(entity.getId())) return true;
-        return s.edits.hideOtherPlayers && entity instanceof Player && entity.getId() != s.recordedPlayerId
-                && entity.getId() != MemoryViewer.CAMERA_ID;
+        return s.edits.hideOtherPlayers && entity instanceof Player && entity.getId() != s.recordedPlayerId;
     }
 
     public static boolean hideNametags() {

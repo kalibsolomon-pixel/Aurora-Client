@@ -74,4 +74,34 @@ class MemoryCameraPathTest {
         assertEquals(List.of(42), read.hiddenEntities);
         assertFalse(read.isEmpty());
     }
+
+    @Test void shakeIsBoundedSmoothAndRepeatable() {
+        float[] off = MemoryCameraPath.shake(12_345, 0);
+        assertEquals(0f, off[0]);
+        assertEquals(0f, off[1]);
+        float peak = 0;
+        float[] previous = MemoryCameraPath.shake(0, 2);
+        for (long t = 0; t <= 120_000; t += 50) {
+            float[] now = MemoryCameraPath.shake(t, 2);
+            peak = Math.max(peak, Math.max(Math.abs(now[0]), Math.abs(now[1])));
+            assertTrue(Math.abs(now[0] - previous[0]) < 0.4f && Math.abs(now[1] - previous[1]) < 0.4f,
+                    "one tick moves the view only a little at " + t);
+            previous = now;
+        }
+        assertTrue(peak > 1f && peak <= 1.8f, "strong shake stays within its peak: " + peak);
+        assertArrayEquals(MemoryCameraPath.shake(7_000, 1), MemoryCameraPath.shake(7_000, 1), "the same time shakes the same way");
+        float subtle = Math.abs(MemoryCameraPath.shake(7_000, 1)[0]);
+        float strong = Math.abs(MemoryCameraPath.shake(7_000, 2)[0]);
+        assertEquals(strong / 3f, subtle, 1e-4f);
+    }
+
+    @Test void newEditsDefaultToPlainFootage() {
+        MemoryEdits edits = new MemoryEdits();
+        assertFalse(edits.nightVision);
+        assertEquals(0, edits.cameraShake);
+        assertFalse(edits.showOverlays, "Aurora's overlays stay out of clips unless asked for");
+        assertTrue(edits.isEmpty());
+        edits.nightVision = true;
+        assertFalse(edits.isEmpty(), "a clip with only night vision on still keeps its edits file");
+    }
 }

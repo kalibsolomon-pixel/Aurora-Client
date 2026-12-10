@@ -75,6 +75,12 @@ public final class MemoryEdits {
     public boolean hideOtherPlayers;
     /** Entity ids hidden one by one (ids come from the recording, so they last across seeks). */
     public List<Integer> hiddenEntities = new ArrayList<>();
+    /** Night vision on the camera, so dark clips read clearly. */
+    public boolean nightVision;
+    /** Handheld shake on Follow, Orbit and Camera Path: 0 off, 1 subtle, 2 strong. */
+    public int cameraShake;
+    /** Aurora's world overlays (hitboxes, waypoints) drawn in the clip; off keeps them out of exports. */
+    public boolean showOverlays;
 
     public static Path pathFor(Path clip) {
         return clip.resolveSibling(clip.getFileName() + SUFFIX);
@@ -115,7 +121,8 @@ public final class MemoryEdits {
 
     public boolean isEmpty() {
         return markers.isEmpty() && inMs < 0 && outMs < 0 && camera.isEmpty() && timeOfDay < 0
-                && "RECORDED".equals(weather) && !hideNametags && !hideOtherPlayers && hiddenEntities.isEmpty();
+                && "RECORDED".equals(weather) && !hideNametags && !hideOtherPlayers && hiddenEntities.isEmpty()
+                && !nightVision && cameraShake == 0 && !showOverlays;
     }
 
     /** Adds a camera keyframe, replacing one within {@code snapMs} of the same time. */

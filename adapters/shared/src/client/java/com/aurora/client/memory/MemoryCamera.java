@@ -132,9 +132,22 @@ public final class MemoryCamera {
         MemoryNotices.record("New keyframes: " + s.interpolation.label);
     }
 
+    /** Steps handheld shake (Follow, Orbit and Camera Path) through Off, Subtle and Strong. */
+    public static void cycleShake() {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        s.edits.cameraShake = (s.edits.cameraShake + 1) % MemoryCameraPath.SHAKE_LABELS.length;
+        MemoryViewer.editsChanged(s, "Camera shake: " + shakeLabel(s));
+    }
+
+    static String shakeLabel(MemoryViewer.Session s) {
+        return MemoryCameraPath.SHAKE_LABELS[Math.floorMod(s.edits.cameraShake, MemoryCameraPath.SHAKE_LABELS.length)];
+    }
+
     /** Every tick: places the rig for Follow, Orbit and Path, or points the game at the right camera entity. */
     static void tick(Minecraft mc, MemoryViewer.Session s) {
         if (mc.level == null || mc.player == null) return;
+        MemoryVisuals.tick(mc, s);
         switch (s.mode) {
             case FREE -> {
                 if (mc.getCameraEntity() != mc.player) mc.setCameraEntity(mc.player);
@@ -148,10 +161,11 @@ public final class MemoryCamera {
                 if (rig == null) return;
                 MemoryCameraPath.Pose pose = pose(mc, s);
                 if (pose == null) return;
+                float[] shake = MemoryCameraPath.shake(s.playback.positionMs(), s.edits.cameraShake);
                 rig.setOldPosAndRot();
                 rig.setPos(pose.x(), pose.y(), pose.z());
-                rig.setYRot(pose.yaw());
-                rig.setXRot(pose.pitch());
+                rig.setYRot(pose.yaw() + shake[0]);
+                rig.setXRot(pose.pitch() + shake[1]);
                 // A turn past ±180 must not make the game's interpolation spin the long way.
                 rig.yRotO = rig.getYRot() - MemoryCameraPath.wrap(rig.getYRot() - rig.yRotO);
                 if (mc.getCameraEntity() != rig) mc.setCameraEntity(rig);

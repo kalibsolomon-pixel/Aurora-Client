@@ -17,7 +17,6 @@ import io.netty.util.ReferenceCountUtil;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl;
@@ -77,6 +76,9 @@ public final class MemoryViewer {
     /** A forward jump up to this far plays the packets in between; further, it restarts at a keyframe. */
     private static final long CATCH_UP_MS = 60_000;
     private static final float BASE_FLY_SPEED = 0.05f;
+    /** Where the free camera starts: this far behind the recorded player's eyes, this far above, looking slightly down. */
+    private static final double START_DISTANCE = 3.0, START_RISE = 1.0;
+    private static final float START_PITCH = 15f;
 
     /**
      * Packets the viewer never applies: they would move or reshape the camera
@@ -115,10 +117,11 @@ public final class MemoryViewer {
     private static final AuroraKey.EdgeDetector KEYFRAME = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector REMOVE_KEYFRAME = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector HIDE = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector PLAYERS = new AuroraKey.EdgeDetector();
     // SDL scancodes.
     private static final int KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_ENTER = 40;
     private static final int KEY_I = 12, KEY_O = 18, KEY_M = 16, KEY_LEFT_BRACKET = 47, KEY_RIGHT_BRACKET = 48;
-    private static final int KEY_C = 6, KEY_T = 23, KEY_K = 14, KEY_H = 11, KEY_DELETE = 76;
+    private static final int KEY_C = 6, KEY_T = 23, KEY_K = 14, KEY_H = 11, KEY_P = 19, KEY_DELETE = 76;
 
     private MemoryViewer() {}
 
@@ -158,7 +161,7 @@ public final class MemoryViewer {
 
     /** Leaves the current world, if any, and plays {@code file}. */
     public static void open(Minecraft mc, Path file) {
-        Screen opening = new GenericMessageScreen(Component.literal("Opening clip…"));
+        Screen opening = new MemoryLoadingScreen("Opening clip…");
         if (session != null) stop(mc, opening);
         else if (mc.level != null) {
             mc.level.disconnect(Component.literal("Watching a Memory clip"));
@@ -260,6 +263,7 @@ public final class MemoryViewer {
     public static int bottomReserve(Minecraft mc, int screenH) {
         if (session == null) return 0;
         if (NativeUi.screen(mc) instanceof MemoryViewerScreen controls) return controls.reservedHeight(screenH);
+        if (NativeUi.screen(mc) instanceof MemoryPlayersScreen players) return players.reservedHeight(screenH);
         return NativeUi.screen(mc) == null ? MemoryViewerHud.height(session) + 2 * MemoryViewerHud.PAD : 0;
     }
 
@@ -298,7 +302,7 @@ public final class MemoryViewer {
     /** Leaves the replay world and starts it again at the keyframe in place by {@code targetMs}. */
     private static void restart(Minecraft mc, Session s, long targetMs) {
         s.restarting = true;
-        mc.disconnect(new GenericMessageScreen(Component.literal("Seeking…")), false);
+        mc.disconnect(new MemoryLoadingScreen("Seeking…"), false);
         s.restarting = false;
         start(mc, s, targetMs);
     }
@@ -412,6 +416,9 @@ public final class MemoryViewer {
         if (KEYFRAME.justPressed(KEY_K)) MemoryCamera.addKeyframe(mc);
         if (REMOVE_KEYFRAME.justPressed(KEY_DELETE)) MemoryCamera.removeKeyframe();
         if (HIDE.justPressed(KEY_H)) MemoryVisuals.toggleTargetHidden(mc);
+        if (PLAYERS.justPressed(KEY_P) && NativeUi.screen(mc) == null) {
+            NativeUi.setScreen(mc, new MemoryPlayersScreen(new MemoryViewerScreen()));
+        }
     }
 
     // ---- Editing ----
@@ -517,7 +524,21 @@ public final class MemoryViewer {
         LocalPlayer camera = mc.player;
         Entity recorded = mc.level == null ? null : mc.level.getEntity(s.recordedPlayerId);
         if (camera == null || recorded == null) return false;
-        camera.snapTo(recorded.getX(), recorded.getY(), recorded.getZ(), recorded.getYRot(), recorded.getXRot());
+        // Behind and above them, looking their way: from their own eyes the camera would sit inside their head.
+        // Closer in when that spot is inside a block (a tree canopy, a ceiling), down to their eyes.
+        float yaw = recorded.getYRot();
+        net.minecraft.world.phys.Vec3 eye = recorded.getEyePosition();
+        net.minecraft.world.phys.Vec3 back = net.minecraft.world.phys.Vec3.directionFromRotation(0f, yaw).scale(-1);
+        net.minecraft.world.phys.Vec3 at = eye;
+        for (double d = START_DISTANCE; d > 0; d -= 0.5) {
+            net.minecraft.world.phys.Vec3 spot = eye.add(back.scale(d)).add(0, START_RISE * d / START_DISTANCE, 0);
+            if (mc.level.getBlockState(net.minecraft.core.BlockPos.containing(spot)).getCollisionShape(mc.level,
+                    net.minecraft.core.BlockPos.containing(spot)).isEmpty()) {
+                at = spot;
+                break;
+            }
+        }
+        camera.snapTo(at.x, at.y - camera.getEyeHeight(), at.z, yaw, at == eye ? recorded.getXRot() : START_PITCH);
         return true;
     }
 
