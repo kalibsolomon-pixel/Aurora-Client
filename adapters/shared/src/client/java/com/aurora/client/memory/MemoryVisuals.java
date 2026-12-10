@@ -38,10 +38,13 @@ public final class MemoryVisuals {
         int i = indexOf(TIMES, s.edits.timeOfDay);
         s.edits.timeOfDay = TIMES[(i + 1) % TIMES.length];
         apply(s);
-        MemoryViewer.editsChanged(s, "Time: " + timeLabel(s));
+        // With time keys the sky follows them; Time chooses what the next key keeps.
+        MemoryViewer.editsChanged(s, s.edits.timeKeys.isEmpty() ? "Time: " + timeLabel(s)
+                : "Next time key: " + (s.edits.timeOfDay < 0 ? "the recorded time" : dayTimeLabel(s.edits.timeOfDay)));
     }
 
     static String timeLabel(MemoryViewer.Session s) {
+        if (!s.edits.timeKeys.isEmpty()) return "Keyed";
         int i = indexOf(TIMES, s.edits.timeOfDay);
         return i < 0 ? (s.edits.timeOfDay + " ticks") : TIME_LABELS[i];
     }
@@ -68,7 +71,7 @@ public final class MemoryVisuals {
     static boolean pass(MemoryViewer.Session s, Packet<?> packet) {
         if (packet instanceof ClientboundSetTimePacket time) {
             s.recordedTime = time;
-            return s.edits.timeOfDay < 0;
+            return s.edits.timeOfDay < 0 && s.edits.timeKeys.isEmpty();
         }
         if (packet instanceof ClientboundGameEventPacket event && isWeather(event)) {
             ClientboundGameEventPacket.Type type = event.getEvent();
@@ -91,17 +94,11 @@ public final class MemoryVisuals {
     static void apply(MemoryViewer.Session s) {
         if (s.listener == null || s.loading) return;
         ClientboundSetTimePacket recorded = s.recordedTime;
-        if (recorded != null) {
-            if (s.edits.timeOfDay < 0) {
-                MemoryViewer.handleLocal(s, recorded);
-            } else {
-                Map<Holder<WorldClock>, ClockNetworkState> frozen = new HashMap<>();
-                for (Map.Entry<Holder<WorldClock>, ClockNetworkState> e : recorded.clockUpdates().entrySet()) {
-                    long day = Math.floorDiv(e.getValue().totalTicks(), 24_000L) * 24_000L;
-                    frozen.put(e.getKey(), new ClockNetworkState(day + s.edits.timeOfDay, 0f, 0f));
-                }
-                MemoryViewer.handleLocal(s, new ClientboundSetTimePacket(recorded.gameTime(), frozen));
-            }
+        s.shownDayTime = -1;
+        // Time keys set the sky every tick themselves (MemoryKeys).
+        if (recorded != null && s.edits.timeKeys.isEmpty()) {
+            if (s.edits.timeOfDay < 0) MemoryViewer.handleLocal(s, recorded);
+            else showDayTime(s, s.edits.timeOfDay);
         }
         boolean raining;
         float rain;
@@ -116,6 +113,36 @@ public final class MemoryVisuals {
                 raining ? ClientboundGameEventPacket.START_RAINING : ClientboundGameEventPacket.STOP_RAINING, 0));
         MemoryViewer.handleLocal(s, new ClientboundGameEventPacket(ClientboundGameEventPacket.RAIN_LEVEL_CHANGE, rain));
         MemoryViewer.handleLocal(s, new ClientboundGameEventPacket(ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE, thunder));
+    }
+
+    /** Shows {@code ticks} into the day, frozen there, in place of the recorded sky; skipped when it is already shown. */
+    static void showDayTime(MemoryViewer.Session s, long ticks) {
+        ClientboundSetTimePacket recorded = s.recordedTime;
+        if (recorded == null || ticks < 0 || s.listener == null || s.loading || ticks == s.shownDayTime) return;
+        Map<Holder<WorldClock>, ClockNetworkState> frozen = new HashMap<>();
+        for (Map.Entry<Holder<WorldClock>, ClockNetworkState> e : recorded.clockUpdates().entrySet()) {
+            long day = Math.floorDiv(e.getValue().totalTicks(), MemoryKeyTrack.DAY) * MemoryKeyTrack.DAY;
+            frozen.put(e.getKey(), new ClockNetworkState(day + ticks, 0f, 0f));
+        }
+        MemoryViewer.handleLocal(s, new ClientboundSetTimePacket(recorded.gameTime(), frozen));
+        s.shownDayTime = ticks;
+    }
+
+    /** The time a new time key keeps: the one chosen with Time, else the sky on screen, else the recorded time. */
+    static long shownDayTime(MemoryViewer.Session s) {
+        if (s.edits.timeOfDay >= 0) return s.edits.timeOfDay;
+        if (s.shownDayTime >= 0) return s.shownDayTime;
+        ClientboundSetTimePacket recorded = s.recordedTime;
+        if (recorded == null || recorded.clockUpdates().isEmpty()) return 0;
+        return Math.floorMod(recorded.clockUpdates().values().iterator().next().totalTicks(), MemoryKeyTrack.DAY);
+    }
+
+    /** {@code "Noon"} for the named times, else {@code "14:30"} on a 24-hour clock where 0 ticks is 06:00. */
+    static String dayTimeLabel(long ticks) {
+        int i = indexOf(TIMES, ticks);
+        if (i > 0) return TIME_LABELS[i];
+        long minutes = (Math.floorMod(ticks, MemoryKeyTrack.DAY) * 1440 / MemoryKeyTrack.DAY + 360) % 1440;
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60);
     }
 
     // ---- Night vision and guides ----

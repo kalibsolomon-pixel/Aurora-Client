@@ -8,7 +8,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * What a timeline shows besides progress, shared by the bar and the controls:
- * the in-to-out range, markers (recorded and added), cuts and camera keyframes.
+ * the in-to-out range, markers (recorded and added), cuts, and camera, speed and time keys.
  */
 final class MemoryTimelineMarks {
     private MemoryTimelineMarks() {}
@@ -30,6 +30,15 @@ final class MemoryTimelineMarks {
         float dot = h + 2;
         for (MemoryEdits.CameraKeyframe k : s.edits.camera) {
             RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(k.timeMs) - dot / 2, y + h / 2 - dot / 2, dot, dot, AuroraTheme.RADIUS, key);
+        }
+        // Speed and time keys: thin ticks above the track, clear of the camera dots on it.
+        int speedKey = ThemeManager.color(ThemeToken.SEMANTIC_SUCCESS);
+        for (MemoryKeyTrack.Key k : s.edits.speedKeys) {
+            RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(k.timeMs) - 1, y - rise - 2, 2, 2 + rise, AuroraTheme.RADIUS, speedKey);
+        }
+        int timeKey = ThemeManager.color(ThemeToken.ACCENT_MARKER);
+        for (MemoryKeyTrack.Key k : s.edits.timeKeys) {
+            RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(k.timeMs) - 1, y - rise - 2, 2, 2 + rise, AuroraTheme.RADIUS, timeKey);
         }
         int marker = ThemeManager.color(ThemeToken.SEMANTIC_WARNING);
         for (long t : s.markerTimes) {

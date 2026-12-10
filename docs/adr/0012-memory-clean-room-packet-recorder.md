@@ -181,9 +181,13 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **Guides:** rule-of-thirds lines for framing, drawn with the interface, so never exported.
 - **Start view:** a clip opens with the free camera behind and above the recorded player rather than at their eyes, which put it inside their head.
 - **Keys:** vanilla keys that open screens with nothing to show in a clip (chat on T, which picks the target; social interactions; advancements; inventory; saved hotbars on C) are swallowed while watching.
+- **Speed and time keys** (Keys tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
+  - a speed key keeps the speed chosen with Slower and Faster at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
+  - a time key keeps the time of day chosen with Time (or the sky on screen), and the sky turns forwards from one to the next, through midnight when the next is earlier in the day;
+  - both drive the same clock exports use, so a video follows them.
 - **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
 - **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):
-  - the Esc controls are a compact strip with a time and status line, the timeline, four tabs (Playback, Camera, Look, Edit) and two rows of 16 px buttons;
+  - the Esc controls are a compact strip with a time and status line, the timeline, six tabs (Playback, Camera, Look, Keys, Edit, Export; each as wide as its label needs) and two rows of 16 px buttons;
   - they do not dim the rest of the screen;
   - the playback bar shrinks to one line and the track while playing, and lists the keys only while paused;
   - toasts move above whichever of the two is showing.

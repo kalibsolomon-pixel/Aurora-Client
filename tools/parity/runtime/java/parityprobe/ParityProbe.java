@@ -365,6 +365,12 @@ public final class ParityProbe implements ClientModInitializer {
                     case "night-vision" -> com.aurora.client.memory.MemoryVisuals.toggleNightVision(client);
                     case "guides" -> com.aurora.client.memory.MemoryVisuals.toggleGuides();
                     case "overlays" -> com.aurora.client.memory.MemoryVisuals.toggleOverlays();
+                    case "speed-key" -> com.aurora.client.memory.MemoryKeys.addSpeedKey();
+                    case "time-key" -> com.aurora.client.memory.MemoryKeys.addTimeKey();
+                    case "clear-keys" -> {
+                        com.aurora.client.memory.MemoryKeys.clearSpeedKeys();
+                        com.aurora.client.memory.MemoryKeys.clearTimeKeys();
+                    }
                     case "player-list" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryPlayersScreen(
                             new com.aurora.client.memory.MemoryViewerScreen()));
                     case "seek" -> com.aurora.client.memory.MemoryViewer.seekFromStart(client, Long.parseLong(args[2]) * 1000L);

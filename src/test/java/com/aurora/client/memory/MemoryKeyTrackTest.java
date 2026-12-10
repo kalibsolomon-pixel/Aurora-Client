@@ -1,0 +1,68 @@
+package com.aurora.client.memory;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MemoryKeyTrackTest {
+    private static List<MemoryKeyTrack.Key> keys(double... timeValue) {
+        List<MemoryKeyTrack.Key> out = new ArrayList<>();
+        for (int i = 0; i < timeValue.length; i += 2) out.add(new MemoryKeyTrack.Key((long) timeValue[i], timeValue[i + 1]));
+        return out;
+    }
+
+    @Test void speedHoldsOutsideAndEasesBetween() {
+        List<MemoryKeyTrack.Key> speed = keys(1_000, 1, 3_000, 8);
+        assertTrue(Double.isNaN(MemoryKeyTrack.sample(List.of(), 5)));
+        assertEquals(1, MemoryKeyTrack.sample(speed, 0));
+        assertEquals(8, MemoryKeyTrack.sample(speed, 10_000));
+        assertEquals(4.5, MemoryKeyTrack.sample(speed, 2_000), 1e-9, "halfway in time is halfway in value");
+        double early = MemoryKeyTrack.sample(speed, 1_200);
+        assertTrue(early > 1 && early < 1 + (8 - 1) * 0.2, "eases in: " + early);
+    }
+
+    @Test void dayTimeTurnsForwardsThroughMidnight() {
+        List<MemoryKeyTrack.Key> day = keys(0, 12_000, 10_000, 0);
+        assertEquals(12_000, MemoryKeyTrack.sampleDayTime(day, -5));
+        assertEquals(18_000, MemoryKeyTrack.sampleDayTime(day, 5_000), "noon to sunrise passes midnight, not morning");
+        assertEquals(0, MemoryKeyTrack.sampleDayTime(day, 10_000));
+        assertEquals(-1, MemoryKeyTrack.sampleDayTime(List.of(), 0));
+    }
+
+    @Test void keyedSpeedKeepsExactTimeAndLocksTheSteps() {
+        MemoryPlayback p = new MemoryPlayback();
+        p.setKeyedSpeed(2.37);
+        assertTrue(p.keyed());
+        assertTrue(p.faster(), "the step still moves, for the next key");
+        assertEquals(2, p.steppedSpeed());
+        assertEquals(2.37, p.speed(), 1e-9, "while the keys keep playing");
+        p.slower();
+        for (int i = 0; i < 100; i++) p.tick();
+        assertEquals(Math.round(100 * 50 * 2.37), p.positionMs(), 1, "fractions of a millisecond carry over");
+        assertEquals("Keyed 2.4×", p.speedLabel());
+        p.setKeyedSpeed(40);
+        assertEquals(16, p.speed(), "kept within the stepped range");
+        p.setKeyedSpeed(0.3);
+        assertEquals(6f, p.tickRate(), 1e-4f, "slow motion lowers the tick rate");
+        assertEquals("Keyed 0.30×", p.speedLabel());
+        p.setKeyedSpeed(0);
+        assertFalse(p.keyed());
+        assertEquals(1, p.speed());
+        assertTrue(p.faster());
+    }
+
+    @Test void putReplacesNearbyAndKeepsOrder() {
+        List<MemoryKeyTrack.Key> track = keys(5_000, 2, 1_000, 1);
+        track.sort(java.util.Comparator.comparingLong(k -> k.timeMs));
+        MemoryKeyTrack.put(track, new MemoryKeyTrack.Key(5_050, 4), 100);
+        MemoryKeyTrack.put(track, new MemoryKeyTrack.Key(3_000, 3), 100);
+        assertEquals(List.of(1_000L, 3_000L, 5_050L), track.stream().map(k -> k.timeMs).toList());
+        assertEquals(4, track.get(2).value);
+        assertTrue(MemoryKeyTrack.removeNear(track, 3_400, 500));
+        assertFalse(MemoryKeyTrack.removeNear(track, 3_400, 500));
+        assertEquals(2, track.size());
+    }
+}
