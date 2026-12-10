@@ -20,7 +20,12 @@ import java.util.TreeMap;
 /** Clips and recordings in {@code <game dir>/memories/} (ADR 0012): saving, listing, renaming and deleting. */
 public final class MemoryClips {
     /** One file in the library. */
-    public record Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {}
+    public record Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified,
+                        long editsModified, int markerCount) implements MemoryLibrary.Item {
+        public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {
+            this(file, name, meta, bytes, modified, 0L, meta.markers().size());
+        }
+    }
 
     /** {@code meta.json} per file, kept while the file is unchanged. */
     private static final Map<Path, Entry> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
@@ -55,14 +60,18 @@ public final class MemoryClips {
                 if (!fileName.endsWith(MemoryClipFile.EXTENSION)) continue;
                 seen.add(file);
                 long modified = file.toFile().lastModified();
+                Path editsPath = MemoryEdits.pathFor(file);
+                long editsModified = java.nio.file.Files.isRegularFile(editsPath) ? editsPath.toFile().lastModified() : 0L;
                 Entry cached = CACHE.get(file);
-                if (cached != null && cached.modified() == modified) {
+                if (cached != null && cached.modified() == modified && cached.editsModified() == editsModified) {
                     entries.add(cached);
                     continue;
                 }
                 try {
+                    MemoryClipFile.Meta meta = MemoryClipFile.readMeta(file);
+                    int markers = meta.markers().size() + (editsModified != 0L ? MemoryEdits.load(file).markers.size() : 0);
                     Entry entry = new Entry(file, fileName.substring(0, fileName.length() - MemoryClipFile.EXTENSION.length()),
-                            MemoryClipFile.readMeta(file), java.nio.file.Files.size(file), modified);
+                            meta, java.nio.file.Files.size(file), modified, editsModified, markers);
                     CACHE.put(file, entry);
                     entries.add(entry);
                 } catch (IOException | RuntimeException e) {
@@ -93,6 +102,14 @@ public final class MemoryClips {
             Path moved = java.nio.file.Files.move(file, target);
             Path edits = MemoryEdits.pathFor(file);
             if (java.nio.file.Files.exists(edits)) java.nio.file.Files.move(edits, MemoryEdits.pathFor(moved));
+            Path thumb = MemoryLibrary.thumbnailPath(file);
+            if (java.nio.file.Files.exists(thumb)) {
+                java.nio.file.Files.move(thumb, MemoryLibrary.thumbnailPath(moved),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            CACHE.remove(file);
+            MemoryThumbnails.invalidate(file);
+            MemoryThumbnails.notifyWritten(moved);
             return moved;
         } catch (java.nio.file.FileAlreadyExistsException taken) {
             MemoryNotices.record("A clip with that name already exists");
@@ -107,7 +124,9 @@ public final class MemoryClips {
         try {
             java.nio.file.Files.deleteIfExists(file);
             java.nio.file.Files.deleteIfExists(MemoryEdits.pathFor(file));
+            java.nio.file.Files.deleteIfExists(MemoryLibrary.thumbnailPath(file));
             CACHE.remove(file);
+            MemoryThumbnails.invalidate(file);
             return true;
         } catch (IOException e) {
             AuroraClient.LOGGER.warn("Memory could not delete {}", file, e);
@@ -131,9 +150,11 @@ public final class MemoryClips {
         MemoryClipFile.Meta meta = meta(client);
         ProtocolInfo<?> configuration = MemoryRecorder.configurationProtocol();
         ProtocolInfo<?> play = MemoryRecorder.playProtocol();
+        MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(false);
         MemoryRecorder.WORKER.execute(() -> {
+            Path file = null;
             try {
-                Path file = MemoryClipFile.write(directory(), clip, meta);
+                file = MemoryClipFile.write(directory(), clip, meta);
                 AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(clip.durationMs()), file);
                 MemoryNotices.record("Clip saved (" + MemoryNotices.duration(clip.durationMs()) + ")");
                 if (MemoryRecorder.VERIFY) verify(file, configuration, play);
@@ -141,6 +162,7 @@ public final class MemoryClips {
                 AuroraClient.LOGGER.warn("Memory could not save a clip", e);
                 MemoryNotices.record("Couldn't save the clip");
             }
+            thumbnail.bindOrDiscard(file);
         });
     }
 

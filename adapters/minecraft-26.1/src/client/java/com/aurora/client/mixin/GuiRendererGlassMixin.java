@@ -24,5 +24,6 @@ public abstract class GuiRendererGlassMixin {
     private void aurora$runGlassCaptures(CallbackInfo ci) {
         com.aurora.client.render.WorldPostEffectRenderer.applyIfNeeded();
         BlurPanelRenderer.runPendingCaptures();
+        com.aurora.client.memory.MemoryThumbnails.runPendingCaptures();
     }
 }
