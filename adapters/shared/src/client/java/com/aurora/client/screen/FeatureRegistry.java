@@ -1493,7 +1493,7 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Video Format", com.aurora.client.memory.MemoryExportPlan.Format.class,
                                 () -> cfg.memoryExportFormat, v -> cfg.memoryExportFormat = v).resetDefault(() -> defaults.memoryExportFormat)
                                 .labels(f -> f.label)
-                                .description("MP4 and WebM need FFmpeg installed on your computer. PNG Frames saves every frame as a picture instead."),
+                                .description("MP4, WebM and GIF need FFmpeg installed on your computer. GIF makes a small looping clip for sharing (no sound, at most 20 fps and 640 px wide). PNG Frames saves every frame as a picture instead."),
                         new EnumSetting<>("Resolution", com.aurora.client.memory.MemoryExportPlan.Resolution.class,
                                 () -> cfg.memoryExportResolution, v -> cfg.memoryExportResolution = v).resetDefault(() -> defaults.memoryExportResolution)
                                 .labels(r -> r.label)
@@ -1505,7 +1505,7 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Video Quality", com.aurora.client.memory.MemoryExportPlan.Quality.class,
                                 () -> cfg.memoryExportQuality, v -> cfg.memoryExportQuality = v).resetDefault(() -> defaults.memoryExportQuality)
                                 .labels(q -> q.label)
-                                .visibleWhen(() -> cfg.memoryExportFormat.needsFfmpeg())
+                                .visibleWhen(() -> cfg.memoryExportFormat.hasQuality())
                                 .description("Higher quality makes larger files."),
                         new BooleanSetting("Game Audio",
                                 () -> cfg.memoryExportAudio, v -> cfg.memoryExportAudio = v).resetDefault(() -> defaults.memoryExportAudio)

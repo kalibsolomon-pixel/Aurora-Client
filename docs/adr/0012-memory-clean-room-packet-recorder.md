@@ -181,6 +181,7 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **Guides:** rule-of-thirds lines for framing, drawn with the interface, so never exported.
 - **Start view:** a clip opens with the free camera behind and above the recorded player rather than at their eyes, which put it inside their head.
 - **Keys:** vanilla keys that open screens with nothing to show in a clip (chat on T, which picks the target; social interactions; advancements; inventory; saved hotbars on C) are swallowed while watching.
+- **Keyframe jumps** (Shift+[ and Shift+], or ‹ Key and Key › on the Keys tab): to the previous or next keyframe of any kind (camera, speed, time).
 - **Undo** (Ctrl+Z, Ctrl+Y to redo, or Undo on the Edit tab): every change to a clip's edits (keyframes, keys, markers, range, looks) is kept as a snapshot of the edits file, 50 deep for the session, after FlashbackNH's keyframe undo.
 - **The lens** (`-`/`=` zoom in 5° steps, `Z`/`X` roll, `R` level): field of view and roll for the cameras the player steers (Free, Follow, Orbit), through the same FOV and roll hooks Camera Path uses. A new camera keyframe keeps the lens, so a path can zoom and tilt from key to key. Their View keeps the recorded player's own view. While paused, `,` and `.` step one tick back or forward (a step back may reload from a keyframe).
 - **Speed and time keys** (Keys tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
@@ -204,6 +205,11 @@ to the export clock.
 - **Formats:** MP4 (H.264 + AAC) or WebM (VP9 + Opus) through an FFmpeg the player installed and has on `PATH`,
   or a folder of PNG frames (with `audio.wav` beside the frames) with no FFmpeg at all. Aurora bundles no
   encoder. Without FFmpeg, a toast says to install it or export PNG frames. Exports go to `memories/exports/`.
+- **GIF** (no sound, at most 20 fps and 640 px wide, for sharing): frames go to a near-lossless intermediate
+  (H.264, CRF 12), then two quick FFmpeg passes make one palette for the whole clip (`stats_mode=diff`) and
+  the GIF through it, redrawing only what changed. A palette per frame streamed straight from the frames was
+  tried first: a 6 s 720p clip came out at 46 MB; this way it is 4 MB at 640 px, and reading a file twice
+  holds no frames in memory. The intermediate and palette are removed afterwards, and on cancel.
   Resolution, frame rate (30 or 60 fps), quality and game audio are Memory settings (`memoryExportFormat`,
   `memoryExportResolution`, `memoryExportFrameRate`, `memoryExportQuality`, `memoryExportAudio`); format,
   resolution, frame rate and quality are also on the tab.

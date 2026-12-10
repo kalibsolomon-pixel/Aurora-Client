@@ -92,6 +92,7 @@ public final class MemoryExportAudioPlan {
             case MP4 -> cmd.addAll(List.of("-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"));
             case WEBM -> cmd.addAll(List.of("-c:a", "libopus", "-b:a", "160k"));
             case PNG -> throw new IllegalArgumentException("PNG frames do not mux with FFmpeg");
+            case GIF -> throw new IllegalArgumentException("GIFs carry no audio");
         }
         cmd.add(output.toString());
         return cmd;

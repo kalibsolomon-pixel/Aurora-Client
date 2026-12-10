@@ -372,6 +372,8 @@ public final class ParityProbe implements ClientModInitializer {
                     case "roll-right" -> com.aurora.client.memory.MemoryCamera.tilt(1);
                     case "lens-reset" -> com.aurora.client.memory.MemoryCamera.resetLens();
                     case "undo" -> com.aurora.client.memory.MemoryViewer.undo(true);
+                    case "next-key" -> com.aurora.client.memory.MemoryViewer.jumpKey(client, true);
+                    case "previous-key" -> com.aurora.client.memory.MemoryViewer.jumpKey(client, false);
                     case "redo" -> com.aurora.client.memory.MemoryViewer.undo(false);
                     case "time-key" -> com.aurora.client.memory.MemoryKeys.addTimeKey();
                     case "clear-keys" -> {
@@ -401,6 +403,7 @@ public final class ParityProbe implements ClientModInitializer {
                         if (options.length > 0) config.memoryExportFormat = switch (options[0]) {
                             case "webm" -> com.aurora.client.memory.MemoryExportPlan.Format.WEBM;
                             case "png" -> com.aurora.client.memory.MemoryExportPlan.Format.PNG;
+                            case "gif" -> com.aurora.client.memory.MemoryExportPlan.Format.GIF;
                             default -> com.aurora.client.memory.MemoryExportPlan.Format.MP4;
                         };
                         if (options.length > 1) config.memoryExportFrameRate = options[1].equals("30")

@@ -63,6 +63,25 @@ class MemoryExportPlanTest {
         assertEquals(MemoryExportPlan.Format.WEBM, MemoryExportPlan.Format.MP4.next());
         assertEquals(MemoryExportPlan.Format.MP4, MemoryExportPlan.Format.PNG.next());
         assertFalse(MemoryExportPlan.Format.PNG.needsFfmpeg());
+        assertEquals(MemoryExportPlan.Format.GIF, MemoryExportPlan.Format.WEBM.next());
+        assertTrue(MemoryExportPlan.Format.GIF.needsFfmpeg());
+        assertFalse(MemoryExportPlan.Format.GIF.carriesAudio());
+        assertTrue(MemoryExportPlan.Format.PNG.carriesAudio(), "PNG frames get a WAV beside them");
+        MemoryExportPlan gifPlan = new MemoryExportPlan(0, 1_000, 60, 1);
+        Path gifOut = Path.of("dir", "out.gif");
+        Path part = MemoryExportPlan.gifIntermediate(gifOut);
+        Path palette = MemoryExportPlan.gifPalette(gifOut);
+        assertEquals(Path.of("dir", "out.gif.part.mp4"), part);
+        String first = String.join(" ", gifPlan.ffmpegCommand("ffmpeg", 1920, 1080, MemoryExportPlan.Format.GIF,
+                MemoryExportPlan.Quality.HIGH, part));
+        assertTrue(first.contains("-c:v libx264") && first.contains("-crf 12") && first.contains("-vf vflip"), first);
+        String pal = String.join(" ", gifPlan.gifPaletteCommand("ffmpeg", part, palette));
+        assertTrue(pal.contains("fps=20,scale='min(640,iw)':-2:flags=lanczos,palettegen=stats_mode=diff"), pal);
+        String gif = String.join(" ", gifPlan.gifEncodeCommand("ffmpeg", part, palette, gifOut));
+        assertTrue(gif.contains("paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"), gif);
+        assertTrue(gif.endsWith("-loop 0 " + gifOut));
+        assertTrue(String.join(" ", new MemoryExportPlan(0, 1_000, 15, 1).gifPaletteCommand("ffmpeg", part, palette))
+                .contains("fps=15,"), "slower clips keep their own rate");
         assertEquals(MemoryExportPlan.Quality.HIGH, MemoryExportPlan.Quality.SMALL.next());
         assertEquals(MemoryExportPlan.FrameRate.FPS_30, MemoryExportPlan.FrameRate.FPS_60.next());
         assertEquals("60 fps", MemoryExportPlan.FrameRate.FPS_60.label);
