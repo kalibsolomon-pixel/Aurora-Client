@@ -266,7 +266,9 @@ to the export clock.
   native Vulkan. Resizing the real OS window mid-export resizes only the preview target while the locked
   export size continues uninterrupted. Render targets, camera/present overrides, preview buffers and frame
   limits restore on finish, cancel, failure, leaving the clip and shutdown. If the camera or present mixin
-  fails to apply (ADR 0004), custom resolutions fall back to the window size.
+  fails to apply (ADR 0004), or the present mixin stands down for VulkanMod on 26.1.2 (VulkanMod presents
+  frames itself, so there is no blit to redirect), custom resolutions are unavailable for the session and
+  Window-size exports still work.
 - **A steady clock** (`MemoryExportClockMixin`, on `DeltaTracker.Timer.advanceGameTime`): while exporting,
   the game clock moves exactly one video frame per rendered frame instead of by the wall clock. The body is
   vanilla's with the frame's length in place of the elapsed time, so ticks, interpolation, slow motion and
