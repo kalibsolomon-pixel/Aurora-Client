@@ -469,6 +469,7 @@ public final class ParityProbe implements ClientModInitializer {
                         }
                     }
                     case "ffmpeg-remove" -> com.aurora.client.memory.MemoryFfmpeg.removeManaged();
+                    case "ffmpeg-screen" -> com.aurora.client.memory.MemoryFfmpeg.openConsent(client, NativeUi.screen(client), null);
                     case "ffmpeg-state" -> System.out.println("[parity-probe] ffmpeg-state "
                             + com.aurora.client.memory.MemoryFfmpeg.statusSummary());
                     default -> throw new IllegalArgumentException("Unknown memory control " + args[1]);

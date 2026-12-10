@@ -16,58 +16,55 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.List;
+
 /**
- * Themed consent screen for downloading Aurora's managed LGPL FFmpeg build
- * (ADR 0012). Names the source, download size, license and destination folder
- * before any network request starts. On macOS, where BtbN publishes no build,
- * shows the Homebrew command instead and downloads nothing.
+ * Asks before Aurora downloads FFmpeg for video exports (ADR 0012): a small
+ * dialog sized to what it says, in plain words. It names the size, where the
+ * build comes from, where it is kept and its licence before any network
+ * request starts, then shows the download's progress in place. On macOS,
+ * where BtbN publishes no build, it gives the Homebrew command instead and
+ * downloads nothing.
  */
 public final class MemoryFfmpegScreen extends Screen implements ThemedScreen {
-    private static final int LABEL_COL_W = 54;
-    private static final int ROW_STEP = 13;
+    private static final int MAX_WIDTH = 340;
+    private static final int LINE = 11;
+    private static final int ROW = 13;
+    private static final int LABEL_W = 56;
+    private static final int GAP = 8;
+    private static final int BAR_H = 4;
+    private static final String SOURCE = "BtbN FFmpeg-Builds on GitHub";
+    private static final String SAVED_TO = "aurora/ffmpeg in your game folder";
+    private static final String LICENCE = "FFmpeg is free software under the LGPL. Aurora downloads it at your request; it is not part of Aurora.";
 
     private final Screen parent;
     private final Runnable onReady;
     private final MemoryFfmpegPlan.Platform platform;
     private final MemoryFfmpegPlan.Found existingInstall;
-    private final String destinationPath;
 
     private int x, y, w, h;
+    private List<String> intro = List.of();
+    private List<String> footnote = List.of();
     private boolean lastDownloading;
 
     public MemoryFfmpegScreen(Screen parent, Runnable onReady) {
-        super(Component.literal(titleFor(MemoryFfmpeg.platform())));
+        super(Component.literal("FFmpeg"));
         this.parent = parent;
         this.onReady = onReady;
         this.platform = MemoryFfmpeg.platform();
         this.existingInstall = MemoryFfmpeg.find();
-        this.destinationPath = MemoryFfmpeg.managedDirectory().toAbsolutePath().normalize().toString();
-    }
-
-    private static String titleFor(MemoryFfmpegPlan.Platform platform) {
-        if (MemoryFfmpegDownload.isActive()) return "Downloading FFmpeg";
-        return platform.supportsDownload() ? "Download FFmpeg?" : "FFmpeg Required";
     }
 
     @Override public boolean parentGlassOnly() { return true; }
 
     @Override public boolean isPauseScreen() { return false; }
 
-    /**
-     * Accepts the consent prompt and begins the off-thread LGPL FFmpeg
-     * download. Used by the Download button and acceptance probe.
-     */
+    /** Accepts and starts the download off the client thread (the Download button and the acceptance probe). */
     public boolean acceptDownload() {
-        if (!platform.supportsDownload() || MemoryFfmpegDownload.isActive()) {
-            return false;
-        }
+        if (!platform.supportsDownload() || MemoryFfmpegDownload.isActive()) return false;
         boolean started = MemoryFfmpegDownload.start(minecraft, () -> {
-            if (minecraft != null && NativeUi.screen(minecraft) == this) {
-                NativeUi.setScreen(minecraft, parent);
-            }
-            if (onReady != null) {
-                onReady.run();
-            }
+            if (minecraft != null && NativeUi.screen(minecraft) == this) NativeUi.setScreen(minecraft, parent);
+            if (onReady != null) onReady.run();
         });
         if (started) {
             lastDownloading = true;
@@ -76,190 +73,184 @@ public final class MemoryFfmpegScreen extends Screen implements ThemedScreen {
         return started;
     }
 
+    private String heading() {
+        if (MemoryFfmpegDownload.isActive()) return "Downloading FFmpeg";
+        return platform.supportsDownload() ? "Download FFmpeg?" : "FFmpeg needed";
+    }
+
+    private String introText() {
+        if (MemoryFfmpegDownload.isActive()) {
+            return "Aurora is getting FFmpeg ready for video exports. You can hide this window and keep playing; "
+                    + "a message says when it is done.";
+        }
+        if (platform.isMacOs()) {
+            return "Video exports (MP4, WebM, GIF) need FFmpeg, a free video encoder. Install it with Homebrew in Terminal, "
+                    + "then export again; Aurora finds it on its own. PNG frames work without it.";
+        }
+        if (!platform.supportsDownload()) {
+            return "Video exports (MP4, WebM, GIF) need FFmpeg, a free video encoder. Install it with your system's package "
+                    + "manager, then export again; Aurora finds it on its own. PNG frames work without it.";
+        }
+        if (existingInstall != null && existingInstall.source() != MemoryFfmpegPlan.Source.MANAGED) {
+            return "FFmpeg is already installed (" + existingInstall.source().label + "). You can also download "
+                    + "Aurora's own copy, which stays in your game folder.";
+        }
+        return "Video exports (MP4, WebM, GIF) need FFmpeg, a free video encoder. Aurora can download it for you. "
+                + "PNG frames work without it.";
+    }
+
     @Override
     protected void init() {
-        var frame = UiDensity.window(width, height);
-        w = frame.width(); h = frame.height(); x = frame.x(); y = frame.y();
+        boolean downloading = MemoryFfmpegDownload.isActive();
+        lastDownloading = downloading;
+        int edge = UiDensity.TITLE_X;
+        w = Math.min(MAX_WIDTH, width - 2 * UiDensity.WINDOW_MARGIN);
+        int inner = Math.max(1, w - 2 * edge);
+        intro = wrap(introText(), inner);
+        footnote = platform.supportsDownload() ? wrap(LICENCE, inner) : List.of();
+
+        int body = intro.size() * LINE + GAP;
+        if (platform.isMacOs()) body += 22 + GAP;
+        if (platform.supportsDownload()) {
+            body += downloading ? LINE + 4 + BAR_H + GAP : 3 * ROW + GAP;
+            if (!downloading && lastFailure() != null) body += LINE;
+            body += footnote.size() * LINE + GAP;
+        }
+        h = Math.min(height - 2 * UiDensity.FRAME_GAP,
+                UiDensity.HEADER + UiDensity.HEADER_BODY_GAP + body + UiDensity.HEADER_BUTTON_H + UiDensity.FRAME_EDGE);
+        x = (width - w) / 2;
+        y = (height - h) / 2;
+
         int bh = UiDensity.HEADER_BUTTON_H;
         int bottom = y + h - UiDensity.FRAME_EDGE - bh;
         int right = x + w - UiDensity.FRAME_EDGE;
-        boolean downloading = MemoryFfmpegDownload.isActive();
-        lastDownloading = downloading;
-
         if (downloading) {
-            int cancelW = Math.max(108, font.width("Cancel Download") + 24);
-            int hideW = Math.max(56, font.width("Hide") + 22);
-            addRenderableWidget(ButtonWidget.semantic(right - cancelW, bottom, cancelW, bh,
-                    Component.literal("Cancel Download"),
-                    "Stops the FFmpeg download and deletes partial files.",
-                    () -> {
+            int cancelW = font.width("Cancel Download") + 24;
+            int hideW = Math.max(56, font.width("Hide") + 24);
+            addRenderableWidget(ButtonWidget.semantic(right - cancelW, bottom, cancelW, bh, Component.literal("Cancel Download"),
+                    "Stops the download and deletes what was downloaded so far.", () -> {
                         MemoryFfmpegDownload.cancel();
                         rebuildWidgets();
                     }));
-            addRenderableWidget(ButtonWidget.semantic(right - cancelW - 6 - hideW, bottom, hideW, bh,
-                    Component.literal("Hide"),
-                    "Closes this window while FFmpeg finishes downloading in the background.",
-                    this::onClose));
+            addRenderableWidget(ButtonWidget.semantic(right - cancelW - 6 - hideW, bottom, hideW, bh, Component.literal("Hide"),
+                    "Closes this window; the download carries on and a message says when it is done.", this::onClose));
         } else if (platform.supportsDownload()) {
-            int dlW = Math.max(84, font.width("Download") + 24);
-            int cancelW = Math.max(64, font.width("Cancel") + 22);
-            addRenderableWidget(ButtonWidget.semantic(right - dlW, bottom, dlW, bh,
-                    Component.literal("Download"),
-                    "Downloads the LGPL FFmpeg build from BtbN FFmpeg-Builds into aurora/ffmpeg.",
-                    this::acceptDownload)
-                    .glassStyle(Button.GlassStyle.STAINED).primary(true));
-            addRenderableWidget(ButtonWidget.semantic(right - dlW - 6 - cancelW, bottom, cancelW, bh,
-                    Component.literal("Cancel"),
-                    "Close without downloading FFmpeg.",
-                    this::onClose));
+            int downloadW = Math.max(84, font.width("Download") + 24);
+            int cancelW = Math.max(64, font.width("Not Now") + 24);
+            addRenderableWidget(ButtonWidget.semantic(right - downloadW, bottom, downloadW, bh, Component.literal("Download"),
+                    "Downloads FFmpeg into aurora/ffmpeg in your game folder, checks it against its published checksum, and continues the export.",
+                    this::acceptDownload).glassStyle(Button.GlassStyle.STAINED).primary(true));
+            addRenderableWidget(ButtonWidget.semantic(right - downloadW - 6 - cancelW, bottom, cancelW, bh, Component.literal("Not Now"),
+                    "Closes without downloading anything.", this::onClose));
         } else {
-            int closeW = Math.max(64, font.width("Close") + 22);
-            addRenderableWidget(ButtonWidget.semantic(right - closeW, bottom, closeW, bh,
-                    Component.literal("Close"),
-                    "Return without downloading FFmpeg.",
-                    this::onClose)
-                    .glassStyle(Button.GlassStyle.STAINED).primary(true));
+            int closeW = Math.max(64, font.width("Close") + 24);
+            addRenderableWidget(ButtonWidget.semantic(right - closeW, bottom, closeW, bh, Component.literal("Close"),
+                    "Closes this window.", this::onClose).glassStyle(Button.GlassStyle.STAINED).primary(true));
         }
     }
 
     @Override
     public void tick() {
         super.tick();
-        boolean downloading = MemoryFfmpegDownload.isActive();
-        if (downloading != lastDownloading) {
-            lastDownloading = downloading;
-            rebuildWidgets();
-        }
+        // The download starting or ending changes the text and buttons: lay the dialog out again.
+        if (MemoryFfmpegDownload.isActive() != lastDownloading) rebuildWidgets();
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         int radius = AuroraTheme.RADIUS;
         int edge = UiDensity.TITLE_X;
-        int innerW = Math.max(1, w - 2 * edge);
+        int left = x + edge;
+        int inner = Math.max(1, w - 2 * edge);
         GlassSurface.window(g, x, y, w, h, radius, MaterialSurface.frameInset(radius), width, height);
-
-        String heading = MemoryFfmpegDownload.isActive()
-                ? "Downloading FFmpeg"
-                : (platform.supportsDownload() ? "Download FFmpeg?" : "FFmpeg Required");
-        g.text(font, AuroraFontRenderer.role(heading, AuroraFontRenderer.Role.TITLE), x + edge,
+        g.text(font, AuroraFontRenderer.role(heading(), AuroraFontRenderer.Role.TITLE), left,
                 AuroraFontRenderer.roleTextY(font, y + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
                 ThemeManager.color(ThemeToken.ON_SURFACE), false);
 
         int primary = ThemeManager.color(ThemeToken.ON_SURFACE);
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
         int muted = ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED);
-        int lineY = y + UiDensity.HEADER + 8;
-        int footerLimit = y + h - UiDensity.FRAME_EDGE - UiDensity.HEADER_BUTTON_H - 8;
+        int lineY = y + UiDensity.HEADER + UiDensity.HEADER_BODY_GAP;
+        for (String line : intro) {
+            g.text(font, line, left, lineY, secondary, false);
+            lineY += LINE;
+        }
+        lineY += GAP;
 
-        if (platform.supportsDownload()) {
-            String intro = existingInstall != null && existingInstall.source() != MemoryFfmpegPlan.Source.MANAGED
-                    ? "FFmpeg is already available (" + existingInstall.source().label
-                            + "). You can still download Aurora's managed copy into your game folder."
-                    : "MP4, WebM and GIF exports need FFmpeg. Aurora can download a standalone build into your game folder, or you can export PNG frames without it.";
-            lineY = drawWrapped(g, intro, x + edge, lineY, innerW, footerLimit, secondary);
-            lineY += 6;
-
-            int valueX = x + edge + LABEL_COL_W;
-            int valueW = Math.max(24, innerW - LABEL_COL_W);
-            lineY = drawMetaRow(g, "Source", MemoryFfmpegPlan.SOURCE_NAME, x + edge, valueX, lineY, valueW, footerLimit, muted, primary, false);
-            lineY = drawMetaRow(g, "Archive", platform.assetName, x + edge, valueX, lineY, valueW, footerLimit, muted, secondary, false);
-            lineY = drawMetaRow(g, "Size", platform.approxSizeLabel, x + edge, valueX, lineY, valueW, footerLimit, muted, primary, false);
-            lineY = drawMetaRow(g, "License", MemoryFfmpegPlan.LICENSE_DETAIL, x + edge, valueX, lineY, valueW, footerLimit, muted, secondary, false);
-            lineY = drawMetaRow(g, "Folder", destinationPath, x + edge, valueX, lineY, valueW, footerLimit, muted, secondary, true);
-
-            MemoryFfmpegDownload.Progress dl = MemoryFfmpegDownload.progress();
-            if (dl.phase().active() || dl.phase() == MemoryFfmpegDownload.Phase.FAILED
-                    || dl.phase() == MemoryFfmpegDownload.Phase.CANCELLED) {
-                int statusY = Math.min(lineY + 6, footerLimit - 20);
-                String status = dl.detail() != null && !dl.detail().isEmpty() ? dl.detail() : "";
-                if (!status.isEmpty() && statusY + 9 <= footerLimit) {
-                    int statusColor = dl.phase() == MemoryFfmpegDownload.Phase.FAILED
-                            ? ThemeManager.color(ThemeToken.SEMANTIC_ERROR) : secondary;
-                    g.text(font, AuroraFontRenderer.ellipsize(font, status, innerW, 1),
-                            x + edge, statusY, statusColor, false);
-                }
-                if (dl.phase().active() && statusY + 18 <= footerLimit) {
-                    int barY = statusY + 12;
-                    int barH = 5;
-                    int barR = Math.round(AuroraTheme.RADIUS_SMALL);
-                    RenderUtil.drawRoundedRectAA(g, x + edge, barY, innerW, barH, barR,
-                            ThemeManager.color(ThemeToken.SURFACE_INSET));
-                    int pct = dl.percent();
-                    int fillW = pct >= 0
-                            ? Math.max(barH, (int) Math.round(innerW * (pct / 100.0)))
-                            : Math.max(barH, innerW / 4);
-                    fillW = Math.min(innerW, fillW);
-                    if (pct > 0 || dl.phase() != MemoryFfmpegDownload.Phase.CHECKING) {
-                        RenderUtil.drawRoundedRectAA(g, x + edge, barY, fillW, barH, barR,
-                                ThemeManager.color(ThemeToken.ACCENT));
-                    }
-                }
-            }
-        } else if (platform.isMacOs()) {
-            String intro = "MP4, WebM and GIF exports need FFmpeg. BtbN does not publish macOS builds, so install FFmpeg with Homebrew instead:";
-            lineY = drawWrapped(g, intro, x + edge, lineY, innerW, footerLimit, secondary);
-            lineY += 8;
-
-            int boxH = 22;
-            if (lineY + boxH <= footerLimit) {
-                int boxR = Math.round(AuroraTheme.RADIUS_SMALL);
-                RenderUtil.drawRoundedRectAA(g, x + edge, lineY, innerW, boxH, boxR,
-                        ThemeManager.color(ThemeToken.SURFACE_INSET));
-                RenderUtil.drawRoundedOutlineAA(g, x + edge, lineY, innerW, boxH, boxR, 1f,
-                        ThemeManager.color(ThemeToken.MATERIAL_BORDER));
-                g.text(font, MemoryFfmpegPlan.MACOS_INSTALL_COMMAND, x + edge + 8, lineY + 7, primary, false);
-                lineY += boxH + 10;
-            }
-
-            String after = "Once installed, Aurora finds FFmpeg automatically in /opt/homebrew/bin or /usr/local/bin. PNG frames work without FFmpeg.";
-            drawWrapped(g, after, x + edge, lineY, innerW, footerLimit, secondary);
-        } else {
-            String intro = "MP4, WebM and GIF exports need FFmpeg. Aurora has no automatic download for this platform. "
-                    + "Install FFmpeg and add it to your PATH, or export PNG frames without it.";
-            drawWrapped(g, intro, x + edge, lineY, innerW, footerLimit, secondary);
+        if (platform.isMacOs()) {
+            int boxR = Math.round(AuroraTheme.RADIUS_SMALL);
+            RenderUtil.drawRoundedRectAA(g, left, lineY, inner, 22, boxR, ThemeManager.color(ThemeToken.SURFACE_INSET));
+            g.text(font, MemoryFfmpegPlan.MACOS_INSTALL_COMMAND, left + 8, lineY + 7, primary, false);
+        }
+        if (!platform.supportsDownload()) {
+            super.extractRenderState(g, mx, my, delta);
+            return;
         }
 
+        MemoryFfmpegDownload.Progress dl = MemoryFfmpegDownload.progress();
+        if (MemoryFfmpegDownload.isActive()) {
+            String status = dl.detail() == null || dl.detail().isEmpty() ? "Starting…" : dl.detail();
+            g.text(font, AuroraFontRenderer.ellipsize(font, status, inner, 1), left, lineY, primary, false);
+            int barY = lineY + LINE + 4;
+            int barR = Math.round(AuroraTheme.RADIUS_SMALL);
+            RenderUtil.drawRoundedRectAA(g, left, barY, inner, BAR_H, barR, ThemeManager.color(ThemeToken.SURFACE_INSET));
+            int pct = dl.percent();
+            if (pct > 0) {
+                int fill = Math.max(BAR_H, Math.min(inner, Math.round(inner * pct / 100f)));
+                RenderUtil.drawRoundedRectAA(g, left, barY, fill, BAR_H, barR, ThemeManager.color(ThemeToken.ACCENT));
+            }
+            lineY = barY + BAR_H + GAP;
+        } else {
+            lineY = row(g, "Size", platform.approxSizeLabel, left, lineY, inner, muted, primary);
+            lineY = row(g, "From", SOURCE, left, lineY, inner, muted, primary);
+            lineY = row(g, "Saved to", SAVED_TO, left, lineY, inner, muted, primary);
+            String failure = lastFailure();
+            if (failure != null) {
+                g.text(font, AuroraFontRenderer.ellipsize(font, failure, inner, 1), left, lineY,
+                        ThemeManager.color(ThemeToken.SEMANTIC_ERROR), false);
+                lineY += LINE;
+            }
+            lineY += GAP;
+        }
+        for (String line : footnote) {
+            g.text(font, line, left, lineY, muted, false);
+            lineY += LINE;
+        }
         super.extractRenderState(g, mx, my, delta);
     }
 
-    private int drawWrapped(GuiGraphicsExtractor g, String text, int left, int top,
-                            int maxW, int bottomLimit, int color) {
-        int lineY = top;
-        for (var line : font.split(Component.literal(text), Math.max(1, maxW))) {
-            if (lineY + 9 > bottomLimit) break;
-            g.text(font, line, left, lineY, color, false);
-            lineY += 11;
+    /**
+     * Whole words per line, measured with the font that draws them (vanilla's
+     * splitter measures its own glyphs and wraps Aurora's text early).
+     */
+    private List<String> wrap(String text, int width) {
+        List<String> lines = new java.util.ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String next = line.isEmpty() ? word : line + " " + word;
+            if (!line.isEmpty() && font.width(next) > width) {
+                lines.add(line.toString());
+                line.setLength(0);
+                line.append(word);
+            } else {
+                line.setLength(0);
+                line.append(next);
+            }
         }
-        return lineY;
+        if (!line.isEmpty()) lines.add(line.toString());
+        return lines;
     }
 
-    private int drawMetaRow(GuiGraphicsExtractor g, String label, String value, int labelX, int valueX,
-                            int top, int valueW, int bottomLimit, int labelColor, int valueColor, boolean keepTail) {
-        if (top + 9 > bottomLimit) return top;
-        g.text(font, label, labelX, top, labelColor, false);
-        String raw = value == null ? "" : value;
-        String fitted = keepTail ? fitPathTail(raw, valueW) : AuroraFontRenderer.ellipsize(font, raw, valueW, 1);
-        g.text(font, fitted, valueX, top, valueColor, false);
-        return top + ROW_STEP;
+    /** Why the last download failed, shown until the next attempt; null when it did not. */
+    private static String lastFailure() {
+        MemoryFfmpegDownload.Progress dl = MemoryFfmpegDownload.progress();
+        return dl.phase() == MemoryFfmpegDownload.Phase.FAILED && dl.error() != null && !dl.error().isEmpty() ? dl.error() : null;
     }
 
-    /** Preserves the trailing {@code aurora/ffmpeg} segments when a deeply nested game path overflows. */
-    private String fitPathTail(String path, int maxW) {
-        if (font.width(path) <= maxW) return path;
-        String ellipsis = "…";
-        int ellipsisW = font.width(ellipsis);
-        if (ellipsisW >= maxW) return "";
-        int i = path.length();
-        while (i > 0) {
-            int prev = path.offsetByCodePoints(i, -1);
-            if (ellipsisW + font.width(path.substring(prev)) > maxW) break;
-            i = prev;
-        }
-        // Prefer starting right at a path separator when one fits nearby.
-        int sep = Math.max(path.indexOf('/', i), path.indexOf('\\', i));
-        if (sep >= i && sep < path.length() - 1) i = sep;
-        return ellipsis + path.substring(i);
+    private int row(GuiGraphicsExtractor g, String label, String value, int left, int top, int inner, int labelColor, int valueColor) {
+        g.text(font, label, left, top, labelColor, false);
+        g.text(font, AuroraFontRenderer.ellipsize(font, value, Math.max(1, inner - LABEL_W), 1), left + LABEL_W, top, valueColor, false);
+        return top + ROW;
     }
 
     @Override

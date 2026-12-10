@@ -112,7 +112,7 @@ public final class MemoryFfmpegDownload {
             return true;
         }
         progress = new Progress(Phase.CHECKING, 0, -1, "Checking FFmpeg release...", null);
-        MemoryNotices.record("Downloading FFmpeg...");
+        progressNotice("Downloading FFmpeg...");
         EXECUTOR.execute(() -> run(task));
         return true;
     }
@@ -156,7 +156,7 @@ public final class MemoryFfmpegDownload {
             checkCancelled(task);
 
             progress = new Progress(Phase.UNPACKING, dl.bytes, dl.bytes, "Unpacking FFmpeg...", null);
-            MemoryNotices.record("Unpacking FFmpeg...");
+            progressNotice("Unpacking FFmpeg...");
             unpackArchive(task, partFile, extractDir, stagingDir);
             checkCancelled(task);
 
@@ -304,7 +304,7 @@ public final class MemoryFfmpegDownload {
                 if (pct >= nextToastMilestone && nextToastMilestone < 100) {
                     long now = System.currentTimeMillis();
                     if (now - lastToastMs >= PROGRESS_TOAST_MIN_INTERVAL_MS) {
-                        MemoryNotices.record("Downloading FFmpeg... " + nextToastMilestone + "%");
+                        progressNotice("Downloading FFmpeg... " + nextToastMilestone + "%");
                         lastToastMs = now;
                     }
                     while (nextToastMilestone <= pct) nextToastMilestone += 25;
@@ -452,6 +452,13 @@ public final class MemoryFfmpegDownload {
                     + MemoryFfmpegPlan.formatMegabytes(total) + ")";
         }
         return "Downloading FFmpeg... " + MemoryFfmpegPlan.formatMegabytes(downloaded);
+    }
+
+    /** Progress toasts only when the download window is hidden; it shows the same progress itself. */
+    private static void progressNotice(String message) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && com.aurora.client.adapter.NativeUi.screen(mc) instanceof MemoryFfmpegScreen) return;
+        MemoryNotices.record(message);
     }
 
     private static MessageDigest sha256Digest() {
