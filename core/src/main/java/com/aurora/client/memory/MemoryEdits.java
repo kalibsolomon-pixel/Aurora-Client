@@ -95,14 +95,30 @@ public final class MemoryEdits {
         Path file = pathFor(clip);
         if (!Files.isRegularFile(file)) return new MemoryEdits();
         try {
-            MemoryEdits edits = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), MemoryEdits.class);
+            return fromJson(Files.readString(file, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            return new MemoryEdits();
+        }
+    }
+
+    /** These edits as JSON: what the file holds, and the viewer's undo history keeps. */
+    public String toJson() {
+        return GSON.toJson(this);
+    }
+
+    /** Edits read back from {@link #toJson}; missing or unreadable parts fall back to their defaults. */
+    public static MemoryEdits fromJson(String json) {
+        try {
+            MemoryEdits edits = GSON.fromJson(json, MemoryEdits.class);
             if (edits == null) return new MemoryEdits();
             if (edits.markers == null) edits.markers = new ArrayList<>();
             if (edits.camera == null) edits.camera = new ArrayList<>();
             if (edits.hiddenEntities == null) edits.hiddenEntities = new ArrayList<>();
+            if (edits.speedKeys == null) edits.speedKeys = new ArrayList<>();
+            if (edits.timeKeys == null) edits.timeKeys = new ArrayList<>();
             if (edits.weather == null) edits.weather = "RECORDED";
             return edits;
-        } catch (IOException | JsonParseException e) {
+        } catch (JsonParseException e) {
             return new MemoryEdits();
         }
     }

@@ -118,6 +118,10 @@ public final class MemoryViewer {
     private static final AuroraKey.EdgeDetector REMOVE_KEYFRAME = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector HIDE = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector PLAYERS = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector UNDO = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector REDO = new AuroraKey.EdgeDetector();
+    /** Changes Undo can step back through. */
+    private static final int UNDO_DEPTH = 50;
     private static final AuroraKey.EdgeDetector ZOOM_IN = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector ZOOM_OUT = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector ROLL_LEFT = new AuroraKey.EdgeDetector();
@@ -129,7 +133,7 @@ public final class MemoryViewer {
     private static final int KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_ENTER = 40;
     private static final int KEY_I = 12, KEY_O = 18, KEY_M = 16, KEY_LEFT_BRACKET = 47, KEY_RIGHT_BRACKET = 48;
     private static final int KEY_C = 6, KEY_T = 23, KEY_K = 14, KEY_H = 11, KEY_P = 19, KEY_DELETE = 76;
-    private static final int KEY_Z = 29, KEY_X = 27, KEY_R = 21, KEY_MINUS = 45, KEY_EQUALS = 46, KEY_COMMA = 54, KEY_PERIOD = 55;
+    private static final int KEY_Y = 28, KEY_Z = 29, KEY_X = 27, KEY_R = 21, KEY_MINUS = 45, KEY_EQUALS = 46, KEY_COMMA = 54, KEY_PERIOD = 55;
     /** One game tick of recorded time: the frame-step size. */
     private static final long STEP_MS = 50;
 
@@ -441,7 +445,11 @@ public final class MemoryViewer {
         if (HIDE.justPressed(KEY_H)) MemoryVisuals.toggleTargetHidden(mc);
         if (ZOOM_IN.justPressed(KEY_MINUS)) MemoryCamera.zoom(mc, -1);
         if (ZOOM_OUT.justPressed(KEY_EQUALS)) MemoryCamera.zoom(mc, 1);
-        if (ROLL_LEFT.justPressed(KEY_Z)) MemoryCamera.tilt(-1);
+        int undoCombo = com.aurora.client.util.KeyCombo.of(KEY_Z, com.aurora.client.util.KeyCombo.CTRL);
+        boolean ctrlZ = AuroraKey.isDown(undoCombo);
+        if (UNDO.justPressed(undoCombo)) undo(true);
+        if (REDO.justPressed(com.aurora.client.util.KeyCombo.of(KEY_Y, com.aurora.client.util.KeyCombo.CTRL))) undo(false);
+        if (ROLL_LEFT.justPressed(KEY_Z) && !ctrlZ) MemoryCamera.tilt(-1);
         if (ROLL_RIGHT.justPressed(KEY_X)) MemoryCamera.tilt(1);
         if (LENS_RESET.justPressed(KEY_R)) MemoryCamera.resetLens();
         // Frame steps, while paused: one tick back (which may reload from a keyframe) or forward.
@@ -529,11 +537,41 @@ public final class MemoryViewer {
 
     /** Something in the clip's edits changed: tell the player, refresh the markers, save beside the clip. */
     static void editsChanged(Session s, String notice) {
+        String now = s.edits.toJson();
+        if (!now.equals(s.editsJson)) {
+            s.undo.push(s.editsJson);
+            while (s.undo.size() > UNDO_DEPTH) s.undo.removeLast();
+            s.redo.clear();
+            s.editsJson = now;
+        }
+        saveEdits(s, notice);
+    }
+
+    /** Steps the clip's edits back one change (Ctrl+Z), or forward again after an undo (Ctrl+Y). */
+    public static void undo(boolean back) {
+        Session s = session;
+        if (s == null) return;
+        java.util.ArrayDeque<String> from = back ? s.undo : s.redo;
+        if (from.isEmpty()) {
+            MemoryNotices.record(back ? "Nothing to undo" : "Nothing to redo");
+            return;
+        }
+        (back ? s.redo : s.undo).push(s.editsJson);
+        s.editsJson = from.pop();
+        s.edits = MemoryEdits.fromJson(s.editsJson);
+        if (s.mode == MemoryCamera.Mode.PATH && s.edits.camera.size() < 2) s.mode = MemoryCamera.Mode.FREE;
+        MemoryVisuals.apply(s);
+        saveEdits(s, back ? "Undone" : "Redone");
+    }
+
+    /** Refreshes what depends on the edits and writes them beside the clip. */
+    private static void saveEdits(Session s, String notice) {
         MemoryNotices.record(notice);
         s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
+        MemoryEdits edits = s.edits;
         MemoryRecorder.WORKER.execute(() -> {
             try {
-                s.edits.save(s.file);
+                edits.save(s.file);
             } catch (IOException e) {
                 AuroraClient.LOGGER.warn("Memory could not save edits for {}", s.file, e);
             }
@@ -701,7 +739,12 @@ public final class MemoryViewer {
         boolean recordedRaining;
         float recordedRain;
         float recordedThunder;
-        final MemoryEdits edits;
+        /** Replaced whole by Undo and Redo. */
+        MemoryEdits edits;
+        /** The edits as last saved, and the states before (undo) and after (redo) it, newest first. */
+        String editsJson;
+        final java.util.ArrayDeque<String> undo = new java.util.ArrayDeque<>();
+        final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();
         /** Recorded and added marker times, in order; rebuilt when a marker is added. */
         List<Long> markerTimes;
 
@@ -711,6 +754,7 @@ public final class MemoryViewer {
             this.header = contents.header();
             this.timeline = timeline;
             this.edits = edits;
+            this.editsJson = edits.toJson();
             this.markerTimes = edits.allMarkerTimes(timeline.markers());
         }
 

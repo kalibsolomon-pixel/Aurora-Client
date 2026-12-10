@@ -153,9 +153,11 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                                 act(MemoryViewer::saveRange)},
                 }, x + edge, row1, inner, bh, -1);
                 row(new Object[][]{
-                        {"Previous Marker", "Jumps to the marker before this moment ([).", act(() -> MemoryViewer.jumpMarker(minecraft, false))},
+                        {"‹ Marker", "Jumps to the marker before this moment ([).", act(() -> MemoryViewer.jumpMarker(minecraft, false))},
                         {"Add Marker", "Marks this moment on the timeline (M). Markers are kept with the clip.", act(MemoryViewer::addMarker)},
-                        {"Next Marker", "Jumps to the next marker (]).", act(() -> MemoryViewer.jumpMarker(minecraft, true))},
+                        {"Marker ›", "Jumps to the next marker (]).", act(() -> MemoryViewer.jumpMarker(minecraft, true))},
+                        {"Undo", "Steps back the last change to this clip's edits: keyframes, keys, markers, range and looks (Ctrl+Z; Ctrl+Y redoes).",
+                                act(() -> MemoryViewer.undo(true))},
                 }, x + edge, row2, inner, bh, -1);
             }
             case KEYS -> {
