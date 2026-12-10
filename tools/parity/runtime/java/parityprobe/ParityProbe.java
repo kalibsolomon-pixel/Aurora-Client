@@ -371,6 +371,8 @@ public final class ParityProbe implements ClientModInitializer {
                     case "roll-left" -> com.aurora.client.memory.MemoryCamera.tilt(-1);
                     case "roll-right" -> com.aurora.client.memory.MemoryCamera.tilt(1);
                     case "lens-reset" -> com.aurora.client.memory.MemoryCamera.resetLens();
+                    case "undo" -> com.aurora.client.memory.MemoryViewer.undo(true);
+                    case "redo" -> com.aurora.client.memory.MemoryViewer.undo(false);
                     case "time-key" -> com.aurora.client.memory.MemoryKeys.addTimeKey();
                     case "clear-keys" -> {
                         com.aurora.client.memory.MemoryKeys.clearSpeedKeys();

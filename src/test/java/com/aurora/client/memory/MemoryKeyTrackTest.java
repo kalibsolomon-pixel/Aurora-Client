@@ -54,6 +54,21 @@ class MemoryKeyTrackTest {
         assertTrue(p.faster());
     }
 
+    @Test void editsRoundTripThroughJsonForUndo() {
+        MemoryEdits edits = new MemoryEdits();
+        edits.speedKeys.add(new MemoryKeyTrack.Key(1_000, 2));
+        edits.timeKeys.add(new MemoryKeyTrack.Key(2_000, 18_000));
+        edits.nightVision = true;
+        edits.cameraShake = 2;
+        MemoryEdits back = MemoryEdits.fromJson(edits.toJson());
+        assertEquals(edits.toJson(), back.toJson());
+        assertEquals(2, back.speedKeys.get(0).value);
+        MemoryEdits old = MemoryEdits.fromJson("{\"markers\":[],\"weather\":\"RAIN\"}");
+        assertTrue(old.speedKeys.isEmpty() && old.timeKeys.isEmpty(), "older edits files gain empty key lists");
+        assertEquals("RAIN", old.weather);
+        assertTrue(MemoryEdits.fromJson("not json").isEmpty());
+    }
+
     @Test void putReplacesNearbyAndKeepsOrder() {
         List<MemoryKeyTrack.Key> track = keys(5_000, 2, 1_000, 1);
         track.sort(java.util.Comparator.comparingLong(k -> k.timeMs));
