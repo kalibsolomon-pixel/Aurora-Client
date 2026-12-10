@@ -105,6 +105,7 @@ lookup must wait, not fail.
 | `vhud-layout <id> <anchor> <ox> <oy> <scale> [enabled]` | Position/scale/hide a HUD module in memory |
 | `vhud-toast` | Push a sample `SystemToast` onto the client's `ToastManager` |
 | `inventory` / `hover-slot 0` | Open the survival inventory / park the GUI pointer on an inventory slot, showing its tooltip |
+| `memory-clip [seconds]` | Save a Memory clip of the last N seconds (default: Clip Length), as the Save Clip key does; logs `Memory saved a … clip` |
 | `reload-resources` | Start the reload F3+T starts (`Minecraft.reloadResourcePacks()`); logs `reload-resources finished` once every listener has applied |
 | `stop` | Shut down normally |
 

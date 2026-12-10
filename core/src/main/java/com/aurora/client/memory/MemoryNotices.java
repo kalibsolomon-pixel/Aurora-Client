@@ -1,0 +1,31 @@
+package com.aurora.client.memory;
+
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+/**
+ * Short player-facing Memory messages ("Clip saved, 2:00"), posted from the
+ * clip writer thread and drained by the client into Aurora's {@code Toast}.
+ */
+public final class MemoryNotices {
+    private static final Queue<String> PENDING = new ConcurrentLinkedQueue<>();
+
+    private MemoryNotices() {}
+
+    public static void record(String message) {
+        if (message == null || message.isBlank()) return;
+        PENDING.add(message);
+    }
+
+    public static String poll() { return PENDING.poll(); }
+
+    public static boolean isEmpty() { return PENDING.isEmpty(); }
+
+    public static void clear() { PENDING.clear(); }
+
+    /** {@code 125_000} -> {@code "2:05"}. */
+    public static String duration(long ms) {
+        long seconds = Math.max(0, Math.round(ms / 1000.0));
+        return seconds / 60 + ":" + String.format("%02d", seconds % 60);
+    }
+}

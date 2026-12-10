@@ -31,6 +31,7 @@ A new install has these off. A player has to turn each one on.
 - No Fog, which pushes distance fog back
 - Water and lava clarity (Pack Tweaks)
 - Better Hitreg
+- Memory, whose clips can be rewatched with a free camera while you are still connected
 
 Changing a default does not change an existing install: a player who already had one of these on keeps it on.
 
@@ -80,6 +81,7 @@ Changing a default does not change an existing install: a player who already had
 | World Map | Vanilla equivalent | A full-screen map of terrain you have already visited. |
 | Resource Pack Manager | Cosmetic | Organizes resource packs into folders and downloads them from Modrinth. |
 | Chat | Vanilla equivalent | Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets. |
+| Memory | Information advantage | Keeps the last minutes of what the server sent you and saves them as clips on your computer. Clips can be rewatched with a free camera, including while you are still connected, a view vanilla does not allow. It only reads incoming packets and never sends any. |
 | Media Controls | Cosmetic | Controls local desktop media playback and displays the currently playing track locally. |
 | Decoupled Input | Local timing | Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged. |
 | Tab List | Cosmetic | Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity. |

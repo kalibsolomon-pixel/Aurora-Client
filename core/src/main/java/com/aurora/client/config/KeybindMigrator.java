@@ -28,7 +28,8 @@ public final class KeybindMigrator {
             "mediaNextKey",
             "mediaPrevKey",
             "mediaVolUpKey",
-            "mediaVolDownKey");
+            "mediaVolDownKey",
+            "memoryClipKey");
 
     private KeybindMigrator() {}
 

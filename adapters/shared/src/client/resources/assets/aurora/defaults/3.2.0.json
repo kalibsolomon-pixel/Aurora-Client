@@ -954,5 +954,9 @@
   "mediaNextKey": -1,
   "mediaPrevKey": -1,
   "mediaVolUpKey": -1,
-  "mediaVolDownKey": -1
+  "mediaVolDownKey": -1,
+  "memoryEnabled": false,
+  "memoryLengthSeconds": 120,
+  "memoryBufferMb": 256,
+  "memoryClipKey": -1
 }

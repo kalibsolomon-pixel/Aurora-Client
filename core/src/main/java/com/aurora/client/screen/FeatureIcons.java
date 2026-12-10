@@ -56,6 +56,7 @@ public final class FeatureIcons {
         ICONS.put("resourcepack_browser",  "\uE8B0"); // browse_gallery (grid of tiles)
         ICONS.put("chat",                  "\uE0C9"); // chat
         ICONS.put("media_controls",        "\uE405"); // music_note
+        ICONS.put("memory",                "\uE042"); // replay
 
         // ============ SETTINGS TAB ============
         ICONS.put("custom_title",          "\uE264"); // title

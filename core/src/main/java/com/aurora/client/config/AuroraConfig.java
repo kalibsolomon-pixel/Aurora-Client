@@ -1489,6 +1489,15 @@ public class AuroraConfig {
     public int mediaVolUpKey = -1;
     public int mediaVolDownKey = -1;
 
+    // ---- Memory (ADR 0012) ----
+    /** Keeps the last few minutes of play in memory so they can be saved as a clip. */
+    public boolean memoryEnabled = false;
+    /** How much a clip covers, in seconds; a clip starts at the keyframe before it, up to 30 s earlier. */
+    public int memoryLengthSeconds = 120;
+    /** The most memory the buffer may use, in MB; the oldest minutes go first. */
+    public int memoryBufferMb = 256;
+    public int memoryClipKey = -1;
+
 
     public static AuroraConfig get() { return INSTANCE; }
 

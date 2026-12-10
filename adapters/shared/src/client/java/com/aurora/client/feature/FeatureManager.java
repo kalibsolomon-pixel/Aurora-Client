@@ -41,6 +41,7 @@ public class FeatureManager {
         register(new ThemeFeature());
         register(new StatusAlertFeature());
         register(new MediaControlsFeature());
+        register(new MemoryFeature());
         for (Feature f : features.values()) {
             try {
                 f.onRegister();

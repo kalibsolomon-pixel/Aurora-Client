@@ -265,6 +265,7 @@ public final class FeatureCatalog {
         module("world_map", "World Map", "A full-screen, pannable world map of your explored terrain.");
         module("chat", "Chat", "Compact duplicate messages, local timestamps, in-chat search, click-to-copy, player chat heads, chat peek keybind, and per-server chat history.");
         module("media_controls", "Media Controls", "Control desktop media playback with in-game keybinds and show a Now Playing HUD overlay (Windows).");
+        module("memory", "Memory", "Keeps the last few minutes of play so a key can save them as a clip to watch again.");
 
         module("pulsar", "Pulsar", "Review local combat recordings, compare them and export offline reports.");
 
@@ -335,6 +336,7 @@ public final class FeatureCatalog {
         classify("world_map", FairPlay.VANILLA_INFORMATION, "A full-screen map of terrain you have already visited.");
         classify("resourcepack_browser", FairPlay.COSMETIC, "Organizes resource packs into folders and downloads them from Modrinth.");
         classify("chat", FairPlay.VANILLA_INFORMATION, "Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets.", "chatEnabled");
+        classify("memory", FairPlay.INFORMATION_ADVANTAGE, "Keeps the last minutes of what the server sent you and saves them as clips on your computer. Clips can be rewatched with a free camera, including while you are still connected, a view vanilla does not allow. It only reads incoming packets and never sends any.", "memoryEnabled");
         classify("media_controls", FairPlay.COSMETIC, "Controls local desktop media playback and displays the currently playing track locally.");
         classify("decoupled_input", FairPlay.LOCAL_TIMING, "Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged.");
         classify("tab_list", FairPlay.COSMETIC, "Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity.");
@@ -596,6 +598,10 @@ public final class FeatureCatalog {
             // than none, so any failure turns the entire feature off.
             mixin("hitreg." + hitreg, "Better Hitreg", "better_hitreg").gates("hitregEnabled");
         }
+        mixin("memory.ConnectionMemoryMixin", "recording packets the client handles as they arrive", "memory").gates("memoryEnabled");
+        mixin("memory.PacketProcessorMemoryMixin", "recording packets in the order the client applies them", "memory").gates("memoryEnabled");
+        mixin("memory.QueuedPacketMemoryMixin", "recording packets in the order the client applies them", "memory").gates("memoryEnabled");
+        mixin("memory.PlayerInfoUpdatePacketAccessor", "the tab list in Memory keyframes", "memory").gates("memoryEnabled");
         mixin("CrashReportMixin", "attributing Aurora crashes and quarantining crashing features");
 
         // ---- Feature-level boolean gates (owned exclusively by each feature for crash quarantine) ----
@@ -643,6 +649,7 @@ public final class FeatureCatalog {
         featureGates("resourcepack_browser", "resourcepackFoldersEnabled");
         featureGates("chat", "chatEnabled");
         featureGates("media_controls", "mediaControlsEnabled", "mediaNowPlayingHudEnabled");
+        featureGates("memory", "memoryEnabled");
         featureGates("pulsar", "pulsarEnabled");
         featureGates("custom_title", "customTitleScreen");
         featureGates("text_fonts");

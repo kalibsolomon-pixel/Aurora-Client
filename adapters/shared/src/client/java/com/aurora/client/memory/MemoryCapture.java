@@ -1,0 +1,293 @@
+package com.aurora.client.memory;
+
+import com.aurora.client.AuroraClient;
+import com.aurora.client.adapter.MemoryNative;
+import com.aurora.client.mixin.memory.PlayerInfoUpdatePacketAccessor;
+import com.mojang.datafixers.util.Pair;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.RemoteChatSession;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
+import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundRotateHeadPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
+import net.minecraft.world.entity.decoration.HangingEntity;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The packets Memory builds itself (ADR 0012), on the client thread once per tick:
+ *
+ * <ul>
+ *   <li>A keyframe every {@link #KEYFRAME_INTERVAL_MS}: the retained login and
+ *       world state, weather, the tab list and every entity in one tick, then
+ *       every loaded chunk a few at a time within {@link #CHUNK_BUDGET_NANOS}
+ *       per tick, so no frame stalls.</li>
+ *   <li>The local player, whom the server sends nothing about: a spawn after
+ *       each keyframe, then movement, head turns, swings, equipment and pose.</li>
+ * </ul>
+ */
+public final class MemoryCapture {
+    static final long KEYFRAME_INTERVAL_MS = 30_000;
+    private static final long CHUNK_BUDGET_NANOS = 500_000;
+    private static final int MAX_CHUNKS = 4_225;
+    private static final EnumSet<ClientboundPlayerInfoUpdatePacket.Action> INFO_ACTIONS = EnumSet.of(
+            ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER,
+            ClientboundPlayerInfoUpdatePacket.Action.UPDATE_GAME_MODE,
+            ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LISTED,
+            ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY,
+            ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME,
+            ClientboundPlayerInfoUpdatePacket.Action.UPDATE_HAT,
+            ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LIST_ORDER);
+
+    private static final ArrayDeque<ChunkPos> pendingChunks = new ArrayDeque<>();
+    /** Set from whichever thread switches protocols; the client thread acts on it. */
+    private static volatile boolean resetRequested;
+    private static ClientLevel keyframeLevel;
+    private static long lastKeyframeMs;
+
+    private static boolean selfSpawned;
+    private static double lastX, lastY, lastZ;
+    private static float lastYRot, lastXRot, lastHeadRot;
+    private static boolean lastOnGround;
+    private static int lastPoseSignature;
+    private static final ItemStack[] lastEquipment = new ItemStack[EquipmentSlot.values().length];
+
+    private MemoryCapture() {}
+
+    /** A new session or play phase: the next keyframe is a full interval away. */
+    static void reset() {
+        resetRequested = true;
+    }
+
+    private static void applyReset() {
+        resetRequested = false;
+        pendingChunks.clear();
+        keyframeLevel = null;
+        lastKeyframeMs = MemoryRecorder.now();
+        selfSpawned = false;
+    }
+
+    public static void tick(Minecraft mc) {
+        if (resetRequested) applyReset();
+        if (!MemoryRecorder.playing()) return;
+        LocalPlayer player = mc.player;
+        ClientLevel level = mc.level;
+        if (player == null || level == null || mc.getConnection() == null) return;
+
+        if (MemoryRecorder.BUFFER.keyframeInProgress()) {
+            continueKeyframe(level);
+        } else if (MemoryRecorder.now() - lastKeyframeMs >= KEYFRAME_INTERVAL_MS && MemoryRecorder.hasLogin()) {
+            beginKeyframe(mc, level, player);
+        }
+        localPlayer(player);
+    }
+
+    private static void beginKeyframe(Minecraft mc, ClientLevel level, LocalPlayer player) {
+        // Keyframes start an interval apart, so a clip starts at most that much before the time asked for.
+        lastKeyframeMs = MemoryRecorder.now();
+        MemoryRecorder.BUFFER.beginKeyframe(lastKeyframeMs);
+        MemoryRecorder.emitRetained();
+        weather(mc, level);
+        tabList(mc.getConnection());
+        for (Entity entity : level.entitiesForRendering()) {
+            if (entity != player) entity(entity);
+        }
+        selfSpawned = false;
+        localPlayer(player);
+
+        keyframeLevel = level;
+        pendingChunks.clear();
+        ChunkPos center = player.chunkPosition();
+        int radius = Math.max(2, mc.options.getEffectiveRenderDistance()) + 1;
+        for (int dx = -radius; dx <= radius && pendingChunks.size() < MAX_CHUNKS; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) pendingChunks.add(new ChunkPos(center.x() + dx, center.z() + dz));
+        }
+        continueKeyframe(level);
+    }
+
+    private static void continueKeyframe(ClientLevel level) {
+        if (level != keyframeLevel) {
+            // Changed worlds mid-keyframe: the chunks queued belong to the old one.
+            MemoryRecorder.BUFFER.abortKeyframe();
+            pendingChunks.clear();
+            lastKeyframeMs = MemoryRecorder.now();
+            return;
+        }
+        long deadline = System.nanoTime() + CHUNK_BUDGET_NANOS;
+        while (!pendingChunks.isEmpty() && System.nanoTime() < deadline) {
+            ChunkPos pos = pendingChunks.poll();
+            LevelChunk chunk = level.getChunkSource().getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false);
+            if (chunk == null) continue;
+            try {
+                MemoryRecorder.emit(MemoryRecordKind.STATE,
+                        new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null));
+            } catch (RuntimeException e) {
+                AuroraClient.LOGGER.debug("Memory skipped chunk {} in a keyframe", pos, e);
+            }
+        }
+        if (pendingChunks.isEmpty()) {
+            MemoryRecorder.BUFFER.endKeyframe(MemoryRecorder.now());
+            keyframeLevel = null;
+        }
+    }
+
+    private static void weather(Minecraft mc, ClientLevel level) {
+        MemoryRecorder.emit(MemoryRecordKind.STATE, new ClientboundGameEventPacket(
+                level.isRaining() ? ClientboundGameEventPacket.START_RAINING : ClientboundGameEventPacket.STOP_RAINING, 0));
+        MemoryRecorder.emit(MemoryRecordKind.STATE, new ClientboundGameEventPacket(
+                ClientboundGameEventPacket.RAIN_LEVEL_CHANGE, level.getRainLevel(1)));
+        MemoryRecorder.emit(MemoryRecordKind.STATE, new ClientboundGameEventPacket(
+                ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE, level.getThunderLevel(1)));
+        if (mc.gameMode != null) {
+            MemoryRecorder.emit(MemoryRecordKind.STATE, new ClientboundGameEventPacket(
+                    ClientboundGameEventPacket.CHANGE_GAME_MODE, mc.gameMode.getPlayerMode().getId()));
+        }
+    }
+
+    /** The tab list, so player entities can spawn and show their skins. Chat sessions are left out. */
+    private static void tabList(ClientPacketListener connection) {
+        Set<PlayerInfo> listed = Set.copyOf(connection.getListedOnlinePlayers());
+        List<ClientboundPlayerInfoUpdatePacket.Entry> entries = new ArrayList<>();
+        for (PlayerInfo info : connection.getOnlinePlayers()) {
+            entries.add(new ClientboundPlayerInfoUpdatePacket.Entry(info.getProfile().id(), info.getProfile(),
+                    listed.contains(info), info.getLatency(), info.getGameMode(), info.getTabListDisplayName(),
+                    info.showHat(), info.getTabListOrder(), (RemoteChatSession.Data) null));
+        }
+        ClientboundPlayerInfoUpdatePacket packet = new ClientboundPlayerInfoUpdatePacket(INFO_ACTIONS, List.of());
+        if (!((Object) packet instanceof PlayerInfoUpdatePacketAccessor accessor)) return;
+        accessor.aurora$setEntries(entries);
+        MemoryRecorder.emit(MemoryRecordKind.STATE, packet);
+    }
+
+    private static void entity(Entity entity) {
+        int data = 0;
+        if (entity instanceof FallingBlockEntity falling) data = Block.getId(falling.getBlockState());
+        else if (entity instanceof HangingEntity hanging) data = hanging.getDirection().get3DDataValue();
+        else if (entity instanceof Projectile projectile && projectile.getOwner() != null) data = projectile.getOwner().getId();
+
+        if (entity instanceof BlockAttachedEntity attached) {
+            MemoryRecorder.emit(MemoryRecordKind.STATE, new ClientboundAddEntityPacket(entity, data, attached.getPos()));
+        } else {
+            MemoryRecorder.emit(MemoryRecordKind.STATE, addEntity(entity, data));
+        }
+        entityState(MemoryRecordKind.STATE, entity);
+        if (!entity.getPassengers().isEmpty()) {
+            MemoryRecorder.emit(MemoryRecordKind.STATE, new ClientboundSetPassengersPacket(entity));
+        }
+    }
+
+    private static ClientboundAddEntityPacket addEntity(Entity entity, int data) {
+        return new ClientboundAddEntityPacket(entity.getId(), entity.getUUID(), entity.getX(), entity.getY(), entity.getZ(),
+                entity.getXRot(), entity.getYRot(), entity.getType(), data, entity.getDeltaMovement(), entity.getYHeadRot());
+    }
+
+    private static void entityState(byte kind, Entity entity) {
+        List<SynchedEntityData.DataValue<?>> values = entity.getEntityData().getNonDefaultValues();
+        if (values != null && !values.isEmpty()) {
+            MemoryRecorder.emit(kind, new ClientboundSetEntityDataPacket(entity.getId(), values));
+        }
+        if (entity instanceof LivingEntity living) {
+            List<Pair<EquipmentSlot, ItemStack>> equipment = new ArrayList<>();
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                ItemStack stack = living.getItemBySlot(slot);
+                if (!stack.isEmpty()) equipment.add(Pair.of(slot, stack.copy()));
+            }
+            if (!equipment.isEmpty()) MemoryRecorder.emit(kind, new ClientboundSetEquipmentPacket(entity.getId(), equipment));
+        }
+    }
+
+    /** The local player as other players see them; replays show you as an ordinary player entity. */
+    private static void localPlayer(LocalPlayer player) {
+        if (!selfSpawned) {
+            selfSpawned = true;
+            MemoryRecorder.emit(MemoryRecordKind.LOCAL, addEntity(player, 0));
+            entityState(MemoryRecordKind.LOCAL, player);
+            rememberPosition(player);
+            lastPoseSignature = poseSignature(player);
+            for (EquipmentSlot slot : EquipmentSlot.values()) lastEquipment[slot.ordinal()] = player.getItemBySlot(slot).copy();
+            return;
+        }
+
+        if (player.getX() != lastX || player.getY() != lastY || player.getZ() != lastZ
+                || player.getYRot() != lastYRot || player.getXRot() != lastXRot || player.onGround() != lastOnGround) {
+            MemoryRecorder.emit(MemoryRecordKind.LOCAL, ClientboundEntityPositionSyncPacket.of(player));
+        }
+        if (player.getYHeadRot() != lastHeadRot) {
+            MemoryRecorder.emit(MemoryRecordKind.LOCAL,
+                    new ClientboundRotateHeadPacket(player, (byte) Mth.floor(player.getYHeadRot() * 256.0F / 360.0F)));
+        }
+        rememberPosition(player);
+
+        InteractionHand swing = MemoryNative.swingStarted(player);
+        if (swing != null) {
+            MemoryRecorder.emit(MemoryRecordKind.LOCAL, new ClientboundAnimatePacket(player, swing == InteractionHand.MAIN_HAND ? 0 : 3));
+        }
+
+        List<Pair<EquipmentSlot, ItemStack>> changed = null;
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack now = player.getItemBySlot(slot);
+            if (ItemStack.matches(now, lastEquipment[slot.ordinal()])) continue;
+            lastEquipment[slot.ordinal()] = now.copy();
+            if (changed == null) changed = new ArrayList<>();
+            changed.add(Pair.of(slot, now.copy()));
+        }
+        if (changed != null) MemoryRecorder.emit(MemoryRecordKind.LOCAL, new ClientboundSetEquipmentPacket(player.getId(), changed));
+
+        int pose = poseSignature(player);
+        if (pose != lastPoseSignature) {
+            lastPoseSignature = pose;
+            List<SynchedEntityData.DataValue<?>> values = player.getEntityData().getNonDefaultValues();
+            if (values != null) MemoryRecorder.emit(MemoryRecordKind.LOCAL, new ClientboundSetEntityDataPacket(player.getId(), values));
+        }
+    }
+
+    private static void rememberPosition(LocalPlayer player) {
+        lastX = player.getX();
+        lastY = player.getY();
+        lastZ = player.getZ();
+        lastYRot = player.getYRot();
+        lastXRot = player.getXRot();
+        lastHeadRot = player.getYHeadRot();
+        lastOnGround = player.onGround();
+    }
+
+    /** The synced flags a viewer can see: pose, sneaking, sprinting, gliding, using an item and which hand. */
+    private static int poseSignature(LocalPlayer player) {
+        int signature = player.getPose().ordinal();
+        if (player.isShiftKeyDown()) signature |= 1 << 8;
+        if (player.isSprinting()) signature |= 1 << 9;
+        if (player.isFallFlying()) signature |= 1 << 10;
+        if (player.isUsingItem()) signature |= 1 << 11;
+        if (player.getUsedItemHand() == InteractionHand.OFF_HAND) signature |= 1 << 12;
+        if (player.isInvisible()) signature |= 1 << 13;
+        return signature;
+    }
+}
