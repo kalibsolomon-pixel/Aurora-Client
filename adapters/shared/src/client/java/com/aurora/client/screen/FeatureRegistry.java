@@ -1493,7 +1493,7 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Video Format", com.aurora.client.memory.MemoryExportPlan.Format.class,
                                 () -> cfg.memoryExportFormat, v -> cfg.memoryExportFormat = v).resetDefault(() -> defaults.memoryExportFormat)
                                 .labels(f -> f.label)
-                                .description("MP4, WebM and GIF need FFmpeg installed on your computer. GIF makes a small looping clip for sharing (no sound, at most 20 fps and 640 px wide). PNG Frames saves every frame as a picture instead."),
+                                .description("MP4, WebM and GIF use FFmpeg, which Aurora can download for you or find on your computer. GIF makes a small looping clip for sharing (no sound, at most 20 fps and 640 px wide). PNG Frames saves every frame as a picture instead."),
                         new EnumSetting<>("Resolution", com.aurora.client.memory.MemoryExportPlan.Resolution.class,
                                 () -> cfg.memoryExportResolution, v -> cfg.memoryExportResolution = v).resetDefault(() -> defaults.memoryExportResolution)
                                 .labels(r -> r.label)
@@ -1513,6 +1513,16 @@ public final class FeatureRegistry {
                         new BooleanSetting("Include Interface",
                                 () -> cfg.memoryExportHud, v -> cfg.memoryExportHud = v).resetDefault(() -> defaults.memoryExportHud)
                                 .description("Records the clip's interface into exports: chat, the scoreboard, boss bars and titles. Aurora's own HUD, the crosshair and the replay bar stay out. Works at the Window resolution; progress shows in the window title."),
+                        ButtonSetting.semantic("Get FFmpeg", "Download", () -> {
+                                    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+                                    com.aurora.client.memory.MemoryFfmpeg.openConsent(mc, com.aurora.client.adapter.NativeUi.screen(mc), null);
+                                })
+                                .visibleWhen(() -> !com.aurora.client.memory.MemoryFfmpeg.hasManagedInstall())
+                                .description("Download an LGPL build of FFmpeg into your game folder for MP4, WebM and GIF exports. Shows the source, size and license before downloading."),
+                        ButtonSetting.semantic("Remove Downloaded FFmpeg", "Remove",
+                                com.aurora.client.memory.MemoryFfmpeg::removeManaged)
+                                .visibleWhen(com.aurora.client.memory.MemoryFfmpeg::hasManagedInstall)
+                                .description("Deletes the FFmpeg build Aurora downloaded into aurora/ffmpeg. Leaves any FFmpeg installed elsewhere on your computer untouched."),
                         new SectionHeaderSetting("Library"),
                         ButtonSetting.semantic("Clips and Recordings", "Open", () -> {
                                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();

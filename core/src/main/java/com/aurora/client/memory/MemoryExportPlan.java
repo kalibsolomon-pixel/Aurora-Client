@@ -40,16 +40,29 @@ public final class MemoryExportPlan {
     }
 
     public enum Quality {
-        HIGH("High", 18, 28), MEDIUM("Medium", 23, 34), SMALL("Small", 28, 40);
+        HIGH("High", 18, 28, 85, "16M", 19, 10, "12M"),
+        MEDIUM("Medium", 23, 34, 70, "8M", 24, 18, "6M"),
+        SMALL("Small", 28, 40, 50, "4M", 29, 28, "3M");
 
         public final String label;
         final int h264Crf;
         final int vp9Crf;
+        final int mfQuality;
+        final String openH264Bitrate;
+        final int nvencCq;
+        final int vp8Crf;
+        final String vp8Bitrate;
 
-        Quality(String label, int h264Crf, int vp9Crf) {
+        Quality(String label, int h264Crf, int vp9Crf, int mfQuality, String openH264Bitrate,
+                int nvencCq, int vp8Crf, String vp8Bitrate) {
             this.label = label;
             this.h264Crf = h264Crf;
             this.vp9Crf = vp9Crf;
+            this.mfQuality = mfQuality;
+            this.openH264Bitrate = openH264Bitrate;
+            this.nvencCq = nvencCq;
+            this.vp8Crf = vp8Crf;
+            this.vp8Bitrate = vp8Bitrate;
         }
 
         public Quality next() { return values()[(ordinal() + 1) % values().length]; }
@@ -211,26 +224,41 @@ public final class MemoryExportPlan {
 
     /**
      * The FFmpeg command reading raw bottom-up 32-bit RGB0 frames of
-     * {@code width × height} from standard input and writing {@code output}.
-     * Video only ({@code -an}). {@code rgb0} ignores the framebuffer's unused
-     * alpha byte and {@code vflip} flips the GPU readback right way up without
-     * a per-pixel copy on the render thread.
+     * {@code width × height} from standard input and writing {@code output}
+     * using the probed {@code encoder}. Video only ({@code -an}). {@code rgb0}
+     * ignores the framebuffer's unused alpha byte and {@code vflip} flips the
+     * GPU readback right way up without a per-pixel copy on the render thread.
      */
-    public List<String> ffmpegCommand(String ffmpeg, int width, int height, Format format, Quality quality, Path output) {
+    public List<String> ffmpegCommand(String ffmpeg, int width, int height, Format format, Quality quality,
+                                      MemoryFfmpegPlan.VideoEncoder encoder, Path output) {
+        if (format == Format.PNG) throw new IllegalArgumentException("PNG frames need no FFmpeg");
+        if (encoder == null) throw new IllegalArgumentException("Video encoder is required");
+        if ((format == Format.MP4 || format == Format.GIF) && !encoder.h264) {
+            throw new IllegalArgumentException(format + " requires an H.264 encoder, got " + encoder.ffmpegName);
+        }
+        if (format == Format.WEBM && encoder.h264) {
+            throw new IllegalArgumentException("WebM requires a VP9/VP8 encoder, got " + encoder.ffmpegName);
+        }
         List<String> cmd = new ArrayList<>(List.of(ffmpeg, "-y", "-loglevel", "error",
                 "-f", "rawvideo", "-pix_fmt", "rgb0", "-s", width + "x" + height, "-framerate", String.valueOf(fps),
                 "-i", "-", "-an"));
         switch (format) {
-            case MP4 -> cmd.addAll(List.of("-c:v", "libx264", "-preset", "medium", "-crf", String.valueOf(quality.h264Crf),
-                    "-pix_fmt", "yuv420p", "-movflags", "+faststart"));
-            case WEBM -> cmd.addAll(List.of("-c:v", "libvpx-vp9", "-crf", String.valueOf(quality.vp9Crf), "-b:v", "0",
-                    "-pix_fmt", "yuv420p"));
-            case PNG -> throw new IllegalArgumentException("PNG frames need no FFmpeg");
+            case MP4 -> {
+                addH264Args(cmd, encoder, quality, false);
+                cmd.addAll(List.of("-pix_fmt", "yuv420p", "-movflags", "+faststart"));
+            }
+            case WEBM -> {
+                addWebmArgs(cmd, encoder, quality);
+                cmd.addAll(List.of("-pix_fmt", "yuv420p"));
+            }
             // A GIF is made from a near-lossless intermediate in two quick passes after the frames are in
             // (gifPaletteCommand, gifEncodeCommand): one palette for the whole clip makes it a fraction of the
             // size of a palette per frame, and reading a file twice holds no frames in memory.
-            case GIF -> cmd.addAll(List.of("-c:v", "libx264", "-preset", "veryfast", "-crf", "12",
-                    "-pix_fmt", "yuv420p"));
+            case GIF -> {
+                addH264Args(cmd, encoder, Quality.HIGH, true);
+                cmd.addAll(List.of("-pix_fmt", "yuv420p"));
+            }
+            case PNG -> throw new IllegalArgumentException("PNG frames need no FFmpeg");
         }
         // Flip the bottom-up GPU readback right way up; yuv420p also needs even dimensions.
         String filter = (width % 2 != 0 || height % 2 != 0)
@@ -239,6 +267,42 @@ public final class MemoryExportPlan {
         cmd.addAll(List.of("-vf", filter));
         cmd.add(output.toString());
         return cmd;
+    }
+
+    private static void addH264Args(List<String> cmd, MemoryFfmpegPlan.VideoEncoder encoder,
+                                    Quality quality, boolean gifIntermediate) {
+        cmd.addAll(List.of("-c:v", encoder.ffmpegName));
+        switch (encoder) {
+            case LIBX264 -> {
+                if (gifIntermediate) {
+                    cmd.addAll(List.of("-preset", "veryfast", "-crf", "12"));
+                } else {
+                    cmd.addAll(List.of("-preset", "medium", "-crf", String.valueOf(quality.h264Crf)));
+                }
+            }
+            case H264_MF -> cmd.addAll(List.of("-rate_control", "quality", "-quality",
+                    String.valueOf(gifIntermediate ? 95 : quality.mfQuality)));
+            case LIBOPENH264 -> cmd.addAll(List.of("-b:v", gifIntermediate ? "24M" : quality.openH264Bitrate));
+            case H264_NVENC -> cmd.addAll(List.of("-preset", gifIntermediate ? "p1" : "p4",
+                    "-rc", "vbr", "-cq", String.valueOf(gifIntermediate ? 14 : quality.nvencCq), "-b:v", "0"));
+            case H264_QSV -> cmd.addAll(List.of("-preset", gifIntermediate ? "veryfast" : "medium",
+                    "-global_quality", String.valueOf(gifIntermediate ? 14 : quality.h264Crf)));
+            case H264_AMF -> {
+                String qp = String.valueOf(gifIntermediate ? 14 : quality.h264Crf);
+                cmd.addAll(List.of("-quality", gifIntermediate ? "speed" : "balanced",
+                        "-rc", "cqp", "-qp_i", qp, "-qp_p", qp));
+            }
+            case LIBVPX_VP9, LIBVPX -> throw new IllegalArgumentException("Not an H.264 encoder: " + encoder.ffmpegName);
+        }
+    }
+
+    private static void addWebmArgs(List<String> cmd, MemoryFfmpegPlan.VideoEncoder encoder, Quality quality) {
+        cmd.addAll(List.of("-c:v", encoder.ffmpegName));
+        switch (encoder) {
+            case LIBVPX_VP9 -> cmd.addAll(List.of("-crf", String.valueOf(quality.vp9Crf), "-b:v", "0"));
+            case LIBVPX -> cmd.addAll(List.of("-crf", String.valueOf(quality.vp8Crf), "-b:v", quality.vp8Bitrate));
+            default -> throw new IllegalArgumentException("Not a WebM encoder: " + encoder.ffmpegName);
+        }
     }
 
     /**

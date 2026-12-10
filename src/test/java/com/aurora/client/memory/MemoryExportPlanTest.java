@@ -33,7 +33,7 @@ class MemoryExportPlanTest {
     @Test void ffmpegReadsRawFramesAndWritesVideoOnly() {
         MemoryExportPlan plan = new MemoryExportPlan(0, 1_000, 30, 1);
         List<String> mp4 = plan.ffmpegCommand("ffmpeg", 1920, 1080, MemoryExportPlan.Format.MP4,
-                MemoryExportPlan.Quality.HIGH, Path.of("out.mp4"));
+                MemoryExportPlan.Quality.HIGH, MemoryFfmpegPlan.VideoEncoder.LIBX264, Path.of("out.mp4"));
         String joined = String.join(" ", mp4);
         assertTrue(joined.startsWith("ffmpeg -y"));
         assertTrue(joined.contains("-f rawvideo -pix_fmt rgb0 -s 1920x1080 -framerate 30 -i - -an"));
@@ -43,16 +43,75 @@ class MemoryExportPlanTest {
         assertEquals("out.mp4", mp4.get(mp4.size() - 1));
 
         String webm = String.join(" ", plan.ffmpegCommand("ffmpeg", 1081, 853, MemoryExportPlan.Format.WEBM,
-                MemoryExportPlan.Quality.SMALL, Path.of("out.webm")));
+                MemoryExportPlan.Quality.SMALL, MemoryFfmpegPlan.VideoEncoder.LIBVPX_VP9, Path.of("out.webm")));
         assertTrue(webm.contains("-c:v libvpx-vp9") && webm.contains("-crf 40 -b:v 0"));
         assertTrue(webm.contains("-vf vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2"), "odd window sizes are flipped then cropped to even");
         assertThrows(IllegalArgumentException.class, () -> plan.ffmpegCommand("ffmpeg", 2, 2,
-                MemoryExportPlan.Format.PNG, MemoryExportPlan.Quality.HIGH, Path.of("x")));
+                MemoryExportPlan.Format.PNG, MemoryExportPlan.Quality.HIGH,
+                MemoryFfmpegPlan.VideoEncoder.LIBX264, Path.of("x")));
+        assertThrows(IllegalArgumentException.class, () -> plan.ffmpegCommand("ffmpeg", 2, 2,
+                MemoryExportPlan.Format.MP4, MemoryExportPlan.Quality.HIGH, null, Path.of("x.mp4")));
+        assertThrows(IllegalArgumentException.class, () -> plan.ffmpegCommand("ffmpeg", 2, 2,
+                MemoryExportPlan.Format.MP4, MemoryExportPlan.Quality.HIGH,
+                MemoryFfmpegPlan.VideoEncoder.LIBVPX_VP9, Path.of("x.mp4")));
+        assertThrows(IllegalArgumentException.class, () -> plan.ffmpegCommand("ffmpeg", 2, 2,
+                MemoryExportPlan.Format.WEBM, MemoryExportPlan.Quality.HIGH,
+                MemoryFfmpegPlan.VideoEncoder.LIBX264, Path.of("x.webm")));
 
         assertEquals(12, MemoryExportPlan.maxInFlight(854 * 480 * 4, MemoryExportPlan.Format.MP4));
         assertEquals(16, MemoryExportPlan.maxInFlight(854 * 480 * 4, MemoryExportPlan.Format.PNG));
         assertEquals(8, MemoryExportPlan.maxInFlight(1920 * 1080 * 4, MemoryExportPlan.Format.MP4));
         assertEquals(4, MemoryExportPlan.maxInFlight(3840 * 2160 * 4, MemoryExportPlan.Format.MP4));
+    }
+
+    @Test void buildsQualityFlagsForEverySupportedVideoEncoder() {
+        MemoryExportPlan plan = new MemoryExportPlan(0, 1_000, 60, 1);
+
+        // h264_mf (Windows Media Foundation)
+        String mfHigh = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.HIGH, MemoryFfmpegPlan.VideoEncoder.H264_MF, Path.of("mf.mp4")));
+        String mfMed = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.MEDIUM, MemoryFfmpegPlan.VideoEncoder.H264_MF, Path.of("mf.mp4")));
+        String mfSmall = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.SMALL, MemoryFfmpegPlan.VideoEncoder.H264_MF, Path.of("mf.mp4")));
+        String mfGif = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.GIF,
+                MemoryExportPlan.Quality.SMALL, MemoryFfmpegPlan.VideoEncoder.H264_MF, Path.of("mf.gif.part.mp4")));
+        assertTrue(mfHigh.contains("-c:v h264_mf -rate_control quality -quality 85 -pix_fmt yuv420p -movflags +faststart"), mfHigh);
+        assertTrue(mfMed.contains("-c:v h264_mf -rate_control quality -quality 70"), mfMed);
+        assertTrue(mfSmall.contains("-c:v h264_mf -rate_control quality -quality 50"), mfSmall);
+        assertTrue(mfGif.contains("-c:v h264_mf -rate_control quality -quality 95 -pix_fmt yuv420p"), mfGif);
+
+        // libopenh264
+        String ohHigh = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.HIGH, MemoryFfmpegPlan.VideoEncoder.LIBOPENH264, Path.of("oh.mp4")));
+        String ohMed = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.MEDIUM, MemoryFfmpegPlan.VideoEncoder.LIBOPENH264, Path.of("oh.mp4")));
+        String ohSmall = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.SMALL, MemoryFfmpegPlan.VideoEncoder.LIBOPENH264, Path.of("oh.mp4")));
+        String ohGif = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.GIF,
+                MemoryExportPlan.Quality.MEDIUM, MemoryFfmpegPlan.VideoEncoder.LIBOPENH264, Path.of("oh.part.mp4")));
+        assertTrue(ohHigh.contains("-c:v libopenh264 -b:v 16M -pix_fmt yuv420p -movflags +faststart"), ohHigh);
+        assertTrue(ohMed.contains("-c:v libopenh264 -b:v 8M"), ohMed);
+        assertTrue(ohSmall.contains("-c:v libopenh264 -b:v 4M"), ohSmall);
+        assertTrue(ohGif.contains("-c:v libopenh264 -b:v 24M -pix_fmt yuv420p"), ohGif);
+
+        // Hardware H.264 encoders: nvenc, qsv, amf
+        String nvenc = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.MEDIUM, MemoryFfmpegPlan.VideoEncoder.H264_NVENC, Path.of("nv.mp4")));
+        assertTrue(nvenc.contains("-c:v h264_nvenc -preset p4 -rc vbr -cq 24 -b:v 0 -pix_fmt yuv420p -movflags +faststart"), nvenc);
+
+        String qsv = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.HIGH, MemoryFfmpegPlan.VideoEncoder.H264_QSV, Path.of("qsv.mp4")));
+        assertTrue(qsv.contains("-c:v h264_qsv -preset medium -global_quality 18 -pix_fmt yuv420p -movflags +faststart"), qsv);
+
+        String amf = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.MP4,
+                MemoryExportPlan.Quality.SMALL, MemoryFfmpegPlan.VideoEncoder.H264_AMF, Path.of("amf.mp4")));
+        assertTrue(amf.contains("-c:v h264_amf -quality balanced -rc cqp -qp_i 28 -qp_p 28 -pix_fmt yuv420p -movflags +faststart"), amf);
+
+        // WebM fallback: libvpx (VP8)
+        String vp8 = String.join(" ", plan.ffmpegCommand("ffmpeg", 1280, 720, MemoryExportPlan.Format.WEBM,
+                MemoryExportPlan.Quality.MEDIUM, MemoryFfmpegPlan.VideoEncoder.LIBVPX, Path.of("vp8.webm")));
+        assertTrue(vp8.contains("-c:v libvpx -crf 18 -b:v 6M -pix_fmt yuv420p"), vp8);
     }
 
     @Test void namesAndCycles() {
@@ -73,7 +132,7 @@ class MemoryExportPlanTest {
         Path palette = MemoryExportPlan.gifPalette(gifOut);
         assertEquals(Path.of("dir", "out.gif.part.mp4"), part);
         String first = String.join(" ", gifPlan.ffmpegCommand("ffmpeg", 1920, 1080, MemoryExportPlan.Format.GIF,
-                MemoryExportPlan.Quality.HIGH, part));
+                MemoryExportPlan.Quality.HIGH, MemoryFfmpegPlan.VideoEncoder.LIBX264, part));
         assertTrue(first.contains("-c:v libx264") && first.contains("-crf 12") && first.contains("-vf vflip"), first);
         String pal = String.join(" ", gifPlan.gifPaletteCommand("ffmpeg", part, palette));
         assertTrue(pal.contains("fps=20,scale='min(640,iw)':-2:flags=lanczos,palettegen=stats_mode=diff"), pal);

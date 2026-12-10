@@ -68,6 +68,7 @@ public final class MemoryExport {
     });
 
     private static State state = State.IDLE;
+    private static boolean probing;
     private static Job job;
     /** Set when this frame's clock moved a whole video frame, so it is the next frame of the video. */
     private static boolean armed;
@@ -175,7 +176,7 @@ public final class MemoryExport {
     /** Exports the in-to-out range of the clip being watched, or the whole clip, with Memory's export settings. */
     public static void start(Minecraft mc) {
         MemoryViewer.Session s = MemoryViewer.session();
-        if (s == null || state != State.IDLE) return;
+        if (s == null || state != State.IDLE || probing) return;
         if (MixinHealth.failed("memory.MemoryExportClockMixin") || MixinHealth.failed("memory.MemoryExportCaptureMixin")) {
             MemoryNotices.record("Export isn't available this session");
             return;
@@ -200,19 +201,41 @@ public final class MemoryExport {
         }
         MemoryExportPlan.Format format = cfg.memoryExportFormat;
         Path ffmpeg = null;
+        MemoryFfmpegPlan.VideoEncoder encoder = null;
         if (format.needsFfmpeg()) {
-            ffmpeg = MemoryExportPlan.findFfmpeg(System.getenv("PATH"),
-                    System.getProperty("os.name", "").startsWith("Windows"));
-            if (ffmpeg == null) {
-                MemoryNotices.record("Install FFmpeg to export video, or export PNG frames");
+            MemoryFfmpegPlan.Found found = MemoryFfmpeg.find();
+            if (found == null) {
+                MemoryFfmpeg.openConsent(mc, NativeUi.screen(mc), () -> MemoryExport.start(mc));
                 return;
             }
+            MemoryFfmpegPlan.ProbeResult probe = MemoryFfmpeg.cachedProbe(found);
+            if (probe == null) {
+                probing = true;
+                MemoryFfmpeg.probeAsync(found, mc,
+                        ignored -> {
+                            probing = false;
+                            start(mc);
+                        },
+                        error -> {
+                            probing = false;
+                            MemoryNotices.record(error);
+                        });
+                return;
+            }
+            encoder = probe.encoderFor(format);
+            if (encoder == null) {
+                MemoryNotices.record(format == MemoryExportPlan.Format.WEBM
+                        ? "This FFmpeg build doesn't support WebM export; try MP4 or PNG frames"
+                        : "This FFmpeg build has no H.264 encoder; try PNG frames");
+                return;
+            }
+            ffmpeg = found.executable();
         }
         String name = s.file.getFileName().toString();
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.speed()),
-                format, cfg.memoryExportQuality, resolution, ffmpeg, output);
+                format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
         job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
         state = State.PREPARING;
@@ -226,7 +249,8 @@ public final class MemoryExport {
             MemoryNotices.record("The interface goes into Window-resolution exports only; exporting without it");
         }
         interfaceGrabPending = false;
-        AuroraClient.LOGGER.info("Memory is exporting {} ({}) to {}", s.file, resolution.label, output);
+        AuroraClient.LOGGER.info("Memory is exporting {} ({}, {}) to {}", s.file, resolution.label,
+                encoder == null ? format.label : encoder.ffmpegName, output);
     }
 
     /** Stops the export and removes what it wrote so far. Once every frame is in, the export finishes regardless. */
@@ -239,6 +263,7 @@ public final class MemoryExport {
 
     /** Restores lifted frame-rate limits, resolution override and GPU buffers if the client shuts down mid-export. */
     public static void shutdown(Minecraft mc) {
+        probing = false;
         Job j = job;
         clearOverride();
         MemoryExportPreview.release();
@@ -473,7 +498,7 @@ public final class MemoryExport {
             j.log = Files.createTempFile("aurora-ffmpeg", ".log");
             // A GIF's frames go to an intermediate video first; gif() turns it into the GIF once they are all in.
             Path encodeTo = j.format == MemoryExportPlan.Format.GIF ? MemoryExportPlan.gifIntermediate(j.output) : j.output;
-            List<String> command = j.plan.ffmpegCommand(j.ffmpeg.toString(), j.width, j.height, j.format, j.quality, encodeTo);
+            List<String> command = j.plan.ffmpegCommand(j.ffmpeg.toString(), j.width, j.height, j.format, j.quality, j.encoder, encodeTo);
             j.process = new ProcessBuilder(command)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(j.log.toFile())
@@ -676,6 +701,7 @@ public final class MemoryExport {
         boolean includeHud;
         final MemoryExportPlan.Resolution resolution;
         final Path ffmpeg;
+        final MemoryFfmpegPlan.VideoEncoder encoder;
         final Path output;
         final AtomicInteger inFlight = new AtomicInteger();
         final Object drainMonitor = new Object();
@@ -706,12 +732,13 @@ public final class MemoryExport {
         Path log;
 
         Job(MemoryExportPlan plan, MemoryExportPlan.Format format, MemoryExportPlan.Quality quality,
-            MemoryExportPlan.Resolution resolution, Path ffmpeg, Path output) {
+            MemoryExportPlan.Resolution resolution, Path ffmpeg, MemoryFfmpegPlan.VideoEncoder encoder, Path output) {
             this.plan = plan;
             this.format = format;
             this.quality = quality;
             this.resolution = resolution;
             this.ffmpeg = ffmpeg;
+            this.encoder = encoder;
             this.output = output;
         }
 
