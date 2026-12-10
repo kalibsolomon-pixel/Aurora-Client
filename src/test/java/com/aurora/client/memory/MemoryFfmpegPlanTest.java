@@ -103,14 +103,16 @@ class MemoryFfmpegPlanTest {
                 "ProgramData", "C:\\ProgramData",
                 "ProgramFiles", "C:\\Program Files");
         List<Path> win = MemoryFfmpegPlan.commonDirectories(MemoryFfmpegPlan.Os.WINDOWS, winEnv, Path.of("C:\\Users\\Alice"));
-        assertTrue(win.contains(Path.of("C:\\Users\\Alice\\AppData\\Local\\Microsoft\\WinGet\\Links")));
-        assertTrue(win.contains(Path.of("D:\\choco\\bin")));
-        assertTrue(win.contains(Path.of("C:\\ProgramData\\chocolatey\\bin")));
-        assertTrue(win.contains(Path.of("C:\\Program Files\\ffmpeg\\bin")));
+        // Expected paths are built the way the plan builds them, so the test also holds on a
+        // non-Windows host, where a backslash is not a separator.
+        assertTrue(win.contains(Path.of("C:\\Users\\Alice\\AppData\\Local", "Microsoft", "WinGet", "Links")));
+        assertTrue(win.contains(Path.of("D:\\choco", "bin")));
+        assertTrue(win.contains(Path.of("C:\\ProgramData", "chocolatey", "bin")));
+        assertTrue(win.contains(Path.of("C:\\Program Files", "ffmpeg", "bin")));
 
         // Fallback when LOCALAPPDATA is absent uses userHome.
         List<Path> winFallback = MemoryFfmpegPlan.commonDirectories(MemoryFfmpegPlan.Os.WINDOWS, Map.of(), Path.of("C:\\Users\\Bob"));
-        assertTrue(winFallback.contains(Path.of("C:\\Users\\Bob\\AppData\\Local\\Microsoft\\WinGet\\Links")));
+        assertTrue(winFallback.contains(Path.of("C:\\Users\\Bob", "AppData", "Local", "Microsoft", "WinGet", "Links")));
     }
 
     @Test
