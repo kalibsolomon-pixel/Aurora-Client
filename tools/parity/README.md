@@ -111,6 +111,7 @@ lookup must wait, not fail.
 | `memory-state` | Log the viewer's position, duration, keyframes, speed, camera mode, entity count and the recorded player's and camera's blocks |
 | `memory-record` / `memory-pause` / `memory-marker` | Start or stop a Memory recording, pause or resume it, add a marker, as their keys do |
 | `memory-library` / `memory-panel` / `pause-menu` | Open Memory's library, its pause-menu panel, or the vanilla pause menu (which carries the Memory icon) |
+| `native-escape` | Press and release Esc through the keyboard handler's own entry point, as the window's key callback calls it (no OS input) |
 | `reload-resources` | Start the reload F3+T starts (`Minecraft.reloadResourcePacks()`); logs `reload-resources finished` once every listener has applied |
 | `stop` | Shut down normally |
 

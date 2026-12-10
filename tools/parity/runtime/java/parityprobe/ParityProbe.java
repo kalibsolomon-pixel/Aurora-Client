@@ -402,6 +402,15 @@ public final class ParityProbe implements ClientModInitializer {
             case "memory-library" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryLibraryScreen(NativeUi.screen(client)));
             case "memory-panel" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryPanelScreen(NativeUi.screen(client)));
             case "pause-menu" -> client.pauseGame(false);
+            // Esc pressed and released through the keyboard handler's own entry point, as the window's key callback calls it.
+            case "native-escape" -> {
+                var press = net.minecraft.client.KeyboardHandler.class.getDeclaredMethod("keyPress",
+                        long.class, int.class, net.minecraft.client.input.KeyEvent.class);
+                press.setAccessible(true);
+                var event = new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
+                press.invoke(client.keyboardHandler, client.getWindow().handle(), 1, event);
+                press.invoke(client.keyboardHandler, client.getWindow().handle(), 0, event);
+            }
             case "settings" -> NativeUi.setScreen(client, AuroraScreen.create());
             case "ui-bounds" -> {
                 if (args.length != 2 || !args[1].matches("[a-zA-Z0-9_-]+"))
