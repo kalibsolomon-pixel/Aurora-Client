@@ -248,7 +248,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
       com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(), new com.aurora.client.screen.FeatureDetailScreen(s, meta));
     }).content());
     c.heading("In this window");
-    c.text("1–5 switch tabs. Tab and Shift+Tab move focus; Enter or Space activates. Arrow keys read measurements, adjust sliders and change list selection. Page Up/Down and Home/End scroll. Escape dismisses the current dialog, then returns to the previous screen.");
+    c.text("1–6 switch tabs. Tab and Shift+Tab move focus; Enter or Space activates. Arrow keys read measurements, adjust sliders and change list selection. Page Up/Down and Home/End scroll. Escape dismisses the current dialog, then returns to the previous screen.");
   }
 
   private void reset(Content c) {

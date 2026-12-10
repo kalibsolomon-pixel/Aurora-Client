@@ -45,6 +45,31 @@ public final class Layout {
   }
 
   /**
+   * Segments sized to their labels: each takes its label width plus an equal share of the spare
+   * room, so a long label ("Jump Resets") is never squeezed while short ones idle. When the labels
+   * need more than {@code total}, widths shrink in proportion (the painter ellipsizes). The last
+   * segment absorbs rounding; the row never exceeds {@code total}.
+   */
+  public static List<Rect> fitted(int x, int y, int total, int h, int[] labels, int gap) {
+    List<Rect> out = new ArrayList<>();
+    int count = labels.length;
+    if (count <= 0) return out;
+    int room = Math.max(count, total - gap * (count - 1));
+    long need = 0;
+    for (int w : labels) need += Math.max(1, w);
+    int spare = (int) Math.max(0, room - need);
+    int sx = x;
+    for (int i = 0; i < count; i++) {
+      int label = Math.max(1, labels[i]);
+      int w = need <= room ? label + spare / count : (int) Math.max(1, (long) label * room / need);
+      int sw = i == count - 1 ? Math.max(1, x + total - sx) : w;
+      out.add(new Rect(sx, y, sw, h));
+      sx += sw + gap;
+    }
+    return out;
+  }
+
+  /**
    * Wraps labelled chips into rows within the available width. Each chip is its label width
    * plus padding, so short labels stay compact and long ones never clip.
    */

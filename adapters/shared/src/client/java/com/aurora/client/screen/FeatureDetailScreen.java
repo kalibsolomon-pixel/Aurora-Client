@@ -410,14 +410,16 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 ThemeManager.withAlpha(accent, Math.round((accent >>> 24) * fade)));
     }
 
-    /** A feature card's destination: its detail screen. The Modrinth browser, the one feature that
-     * opened its own screen instead, lost its card on 2026-12-07. */
+    /** A feature card's destination: its detail screen, except Pulsar, whose dashboard is its detail
+     * screen (2026-12-10; its settings live in the dashboard's Settings tab). The Modrinth browser,
+     * which also opened its own screen, lost its card on 2026-12-07. */
     public static Screen destination(Screen parent, FeatureMetadata meta) {
         return destination(parent, meta, null);
     }
 
     /** Anchored overload: launches detail screens with a macOS Genie transition from {@code anchor}. */
     public static Screen destination(Screen parent, FeatureMetadata meta, GenieTransition.Rect anchor) {
+        if ("pulsar".equals(meta.id)) return new dev.phenomena.gui.screens.PhenomenaScreen(parent);
         return new FeatureDetailScreen(parent, meta, anchor);
     }
 

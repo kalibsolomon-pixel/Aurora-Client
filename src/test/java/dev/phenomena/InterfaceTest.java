@@ -40,13 +40,19 @@ class InterfaceTest {
   }
 
   @Test
-  void informationArchitectureHasFiveShallowTabs() {
+  void informationArchitectureHasSixShallowTabs() {
     assertEquals(
-        List.of("Reach", "Aim", "Jump Resets", "History", "Settings"),
+        List.of("Overview", "Reach", "Aim", "Jump Resets", "History", "Settings"),
         java.util.Arrays.stream(Tab.values()).map(t -> t.label).toList());
     assertEquals(
         List.of("Capture", "Combat & thresholds", "Appearance", "Data & exports", "Controls & reset"),
         java.util.Arrays.stream(UiState.SettingsSection.values()).map(v -> v.label).toList());
+  }
+
+  @Test
+  void dashboardOpensOnOverview() {
+    // Pulsar's feature card opens the dashboard directly; it lands on Overview.
+    assertEquals(Tab.OVERVIEW, new UiState().tab);
   }
 
   @Test
@@ -83,11 +89,16 @@ class InterfaceTest {
         var frame = Layout.frame(w, 240, compact);
         assertTrue(frame.x() >= 0 && frame.right() <= w, "frame inside window at " + w);
         assertTrue(frame.w() <= Layout.MAX_FRAME);
-        var tabs = Layout.segments(frame.x(), 0, frame.w(), 18, Tab.values().length, 2);
+        // About 6 px per character in the Minecraft font, plus the tab's padding.
+        int[] labels = java.util.Arrays.stream(Tab.values()).mapToInt(t -> t.label.length() * 6 + 12).toArray();
+        var tabs = Layout.fitted(frame.x(), 0, frame.w(), 18, labels, 2);
         assertEquals(frame.right(), tabs.getLast().right(), "tabs span exactly the frame");
         for (int i = 1; i < tabs.size(); i++) assertTrue(tabs.get(i).x() >= tabs.get(i - 1).right());
-        // Longest tab label ("Jump Resets") is about 60 px in the Minecraft font.
-        if (w >= 427) assertTrue(tabs.getFirst().w() >= 70, "tab label fits at " + w);
+        int need = java.util.Arrays.stream(labels).sum() + 2 * (labels.length - 1);
+        if (frame.w() >= need)
+          for (int i = 0; i < labels.length; i++)
+            assertTrue(tabs.get(i).w() >= labels[i], Tab.values()[i].label + " fits at " + w);
+        if (w >= 427) assertTrue(frame.w() >= need, "every tab label fits at " + w);
       }
     }
   }

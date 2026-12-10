@@ -92,7 +92,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     c.block(12, (g, x, y, w, h, mx, my) -> {
       var r = PhenomenaClient.recording;
       String status = !com.aurora.client.config.AuroraConfig.get().pulsarEnabled
-          ? "Capture is off. Enable Pulsar in Features."
+          ? "Capture is off. Turn Pulsar on in Overview."
           : r.manual() ? "Manual session / " + duration(r.duration(dev.phenomena.combat.tracking.ClientCapture.now()))
           : PhenomenaClient.engine.engaged() ? "Automatic capture active" : "Ready for your next fight";
       var font = Minecraft.getInstance().font;

@@ -157,7 +157,7 @@ public final class PhenomenaClient {
     if (stopping) return;
     ensureReady();
     if (!AuroraConfig.get().pulsarEnabled)
-      notice("Pulsar capture is disabled. Enable the Pulsar feature in Aurora to record.");
+      notice("Pulsar capture is off. Turn it on from the dashboard's Overview to record.");
     NativeUi.setScreen(Minecraft.getInstance(), new PhenomenaScreen(parent));
   }
 

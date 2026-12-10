@@ -61,6 +61,14 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     }
 
     void build(Content c);
+
+    /**
+     * State the built page depends on beyond the recording history (feature on/off, a manual
+     * session); the screen rebuilds when it changes. Null when the page has none.
+     */
+    default Object liveKey() {
+      return null;
+    }
   }
 
   public final UiState state = UiState.SESSION;
@@ -76,6 +84,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   /** Pointer offset from the thumb's top edge while dragging, so the thumb never jumps. */
   private double barGrab;
   private long builtVersion = -1;
+  private Object builtKey;
   private float indicatorX = -1;
   private Consumer<KeyEvent> keyCapture;
 
@@ -84,6 +93,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     super(Component.literal("Pulsar"));
     this.parent = parent;
     PhenomenaClient.ensureReady();
+    pages.put(Tab.OVERVIEW, new OverviewPage(this));
     pages.put(Tab.REACH, new ReachPage(this));
     pages.put(Tab.AIM, new AimPage(this));
     pages.put(Tab.JUMP, new JumpPage(this));
@@ -110,7 +120,13 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     tabsY = frame.y() + headerH + com.aurora.client.ui.util.UiDensity.FRAME_GAP;
     int tabH = compact ? 16 : 18;
-    var tabRects = Layout.segments(frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabsY, frame.w() - 2 * com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabH, Tab.values().length, 2);
+    // Tabs share the row by label width (a selected label is measured in its heading weight), so
+    // six tabs fit a shrunk window before any label ellipsizes.
+    int[] labels = new int[Tab.values().length];
+    for (var t : Tab.values())
+      labels[t.ordinal()] = font.width(com.aurora.client.ui.util.AuroraFontRenderer.role(t.label,
+          com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING)) + 12;
+    var tabRects = Layout.fitted(frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabsY, frame.w() - 2 * com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabH, labels, 2);
     for (var t : Tab.values()) {
       var r = tabRects.get(t.ordinal());
       var b =
@@ -188,6 +204,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     close.setY(frame.y() + com.aurora.client.ui.util.UiDensity.headerTop(16));
     addRenderableWidget(close);
     builtVersion = PhenomenaClient.historyVersion;
+    builtKey = page.liveKey();
   }
 
   private void placeWidgets() {
@@ -216,6 +233,22 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     if (l instanceof FightList) return "list";
     if (l instanceof ReadableBlock b) return "read:" + b.getMessage().getString();
     return null;
+  }
+
+  /**
+   * Opens on the Settings section holding the setting an Aurora search matched ({@code label} is
+   * the matched row's label in Pulsar's feature entry); an unknown label opens Settings' first
+   * section. Returns this screen.
+   */
+  public PhenomenaScreen showSetting(String label) {
+    if (label == null) return this;
+    state.select(Tab.SETTINGS);
+    state.settings = switch (label) {
+      case "Anonymize reports" -> UiState.SettingsSection.DATA;
+      case "Dashboard key" -> UiState.SettingsSection.CONTROLS;
+      default -> UiState.SettingsSection.CAPTURE;
+    };
+    return this;
   }
 
   public void selectTab(Tab t) {
@@ -419,7 +452,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
             InputConstants.KEY_2,
             InputConstants.KEY_3,
             InputConstants.KEY_4,
-            InputConstants.KEY_5 -> {
+            InputConstants.KEY_5,
+            InputConstants.KEY_6 -> {
           selectTab(Tab.values()[e.key() - InputConstants.KEY_1]);
           return true;
         }
@@ -463,7 +497,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   public void tick() {
-    if (builtVersion != PhenomenaClient.historyVersion
+    if ((builtVersion != PhenomenaClient.historyVersion || !Objects.equals(builtKey, page().liveKey()))
         && popup == null
         && !(getFocused() instanceof EditBox)
         && !draggingBar) rebuild();
@@ -581,7 +615,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   private String liveStatus() {
     var e = PhenomenaClient.engine;
-    if (!com.aurora.client.config.AuroraConfig.get().pulsarEnabled) return "Capture off. Enable Pulsar in Features to record.";
+    if (!com.aurora.client.config.AuroraConfig.get().pulsarEnabled) return "Capture off. Turn Pulsar on in Overview to record.";
     if (PhenomenaClient.recording.manual()) return "Manual recording in progress";
     if (!PhenomenaClient.config.tracking) return "Automatic capture off";
     String rec = PhenomenaClient.config.recording ? "" : " / not recording";
