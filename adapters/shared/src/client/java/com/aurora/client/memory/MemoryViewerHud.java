@@ -81,7 +81,9 @@ public final class MemoryViewerHud {
         String state = MemoryExport.active() ? MemoryExport.status()
                 : s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
         String left = state + MemoryText.SEPARATOR + MemoryNotices.duration(s.positionFromStart()) + " / " + MemoryNotices.duration(s.timeline.durationMs());
-        String right = s.playback.speedLabel() + "  " + MemoryCamera.label(Minecraft.getInstance(), s);
+        String lens = MemoryCamera.lensLabel(s);
+        String right = s.playback.speedLabel() + "  " + MemoryCamera.label(Minecraft.getInstance(), s)
+                + (lens.isEmpty() ? "" : "  " + lens);
         int rightW = font.width(right);
         g.text(font, MemoryText.fitParts(font, left, Math.max(0, inner - rightW - 8)), x + PAD, y + PAD, text, false);
         g.text(font, right, x + w - PAD - rightW, y + PAD, secondary, false);
@@ -100,7 +102,7 @@ public final class MemoryViewerHud {
             return;
         }
         if (!s.playback.paused()) return;
-        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · P players · K keyframe · I/O range · M marker · [ ] markers";
+        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · P players · K keyframe · −/= zoom · Z/X roll · R level · ,/. frame · I/O range · M marker · [ ] markers";
         g.text(font, MemoryText.fitParts(font, keys, inner), x + PAD, trackY + 3 + 4, secondary, false);
     }
 }

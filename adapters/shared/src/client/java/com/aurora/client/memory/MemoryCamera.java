@@ -99,9 +99,10 @@ public final class MemoryCamera {
         if (s == null || player == null) return;
         Entity view = s.mode == Mode.FREE ? player : mc.getCameraEntity();
         if (view == null) view = player;
-        float fov = mc.options.fov().get();
+        // The lens set with -/= and Z/X, so a path can zoom and tilt from key to key.
+        float fov = s.lensFov > 0 ? s.lensFov : mc.options.fov().get();
         s.edits.putKeyframe(new MemoryEdits.CameraKeyframe(s.playback.positionMs(), view.getX(), view.getEyeY(), view.getZ(),
-                view.getYRot(), view.getXRot(), fov, 0, s.interpolation), KEYFRAME_SNAP_MS);
+                view.getYRot(), view.getXRot(), fov, s.lensRoll, s.interpolation), KEYFRAME_SNAP_MS);
         MemoryViewer.editsChanged(s, "Camera keyframe " + s.edits.camera.size() + " at " + MemoryNotices.duration(s.positionFromStart()));
     }
 
@@ -208,18 +209,59 @@ public final class MemoryCamera {
         return rig;
     }
 
-    /** The field of view Path asks for this frame, or 0 to leave the game's. */
+    // ---- The lens: field of view and roll for the cameras the player steers ----
+
+    static final float LENS_STEP = 5f;
+    private static final float MIN_FOV = 10f, MAX_FOV = 130f, MAX_ROLL = 90f;
+
+    /** Narrows ({@code -1}) or widens ({@code +1}) the field of view by one step. */
+    public static void zoom(Minecraft mc, int direction) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        float from = s.lensFov > 0 ? s.lensFov : mc.options.fov().get();
+        s.lensFov = Math.max(MIN_FOV, Math.min(MAX_FOV, from + direction * LENS_STEP));
+        MemoryNotices.record("Field of view " + Math.round(s.lensFov));
+    }
+
+    /** Tilts the view one step left ({@code -1}) or right ({@code +1}). */
+    public static void tilt(int direction) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        s.lensRoll = Math.max(-MAX_ROLL, Math.min(MAX_ROLL, s.lensRoll + direction * LENS_STEP));
+        MemoryNotices.record("Roll " + Math.round(s.lensRoll) + "°");
+    }
+
+    /** Back to the game's field of view and a level horizon. */
+    public static void resetLens() {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null || (s.lensFov == 0 && s.lensRoll == 0)) return;
+        s.lensFov = 0;
+        s.lensRoll = 0;
+        MemoryNotices.record("Lens reset");
+    }
+
+    /** {@code "FOV 50 · Roll 10°"} when the lens differs from the game's, else empty. */
+    static String lensLabel(MemoryViewer.Session s) {
+        String fov = s.lensFov > 0 ? "FOV " + Math.round(s.lensFov) : "";
+        String roll = s.lensRoll != 0 ? "Roll " + Math.round(s.lensRoll) + "°" : "";
+        if (fov.isEmpty()) return roll;
+        return roll.isEmpty() ? fov : fov + MemoryText.SEPARATOR + roll;
+    }
+
+    /** The field of view this frame: the path's while flying one, else the lens set by hand, else 0 for the game's. */
     public static float fov(float partialTick) {
         MemoryViewer.Session s = MemoryViewer.session();
-        if (s == null || s.mode != Mode.PATH || s.edits.camera.size() < 2) return 0;
+        if (s == null) return 0;
+        if (s.mode != Mode.PATH || s.edits.camera.size() < 2) return s.mode == Mode.THEIR_VIEW ? 0 : s.lensFov;
         MemoryCameraPath.Pose pose = MemoryCameraPath.sample(s.edits.camera, framePosition(s, partialTick));
         return pose == null ? 0 : pose.fov();
     }
 
-    /** The roll Path asks for this frame, in degrees. */
+    /** The roll this frame, in degrees: the path's while flying one, else the lens set by hand. */
     public static float roll(float partialTick) {
         MemoryViewer.Session s = MemoryViewer.session();
-        if (s == null || s.mode != Mode.PATH || s.edits.camera.size() < 2) return 0;
+        if (s == null) return 0;
+        if (s.mode != Mode.PATH || s.edits.camera.size() < 2) return s.mode == Mode.THEIR_VIEW ? 0 : s.lensRoll;
         MemoryCameraPath.Pose pose = MemoryCameraPath.sample(s.edits.camera, framePosition(s, partialTick));
         return pose == null ? 0 : pose.roll();
     }

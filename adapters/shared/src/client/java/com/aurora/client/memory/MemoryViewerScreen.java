@@ -284,7 +284,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         int timeW = font.width(time);
         g.text(font, time, x + PAD, y + PAD, ThemeManager.color(ThemeToken.ON_SURFACE), false);
         String status = s.playback.speedLabel() + (s.playback.paused() ? MemoryText.SEPARATOR + "Paused" : "")
-                + MemoryText.SEPARATOR + MemoryCamera.label(minecraft, s);
+                + MemoryText.SEPARATOR + MemoryCamera.label(minecraft, s)
+                + (MemoryCamera.lensLabel(s).isEmpty() ? "" : MemoryText.SEPARATOR + MemoryCamera.lensLabel(s));
         String fitted = MemoryText.fitParts(font, status, Math.max(0, w - 2 * PAD - timeW - 8));
         g.text(font, fitted, x + w - PAD - font.width(fitted), y + PAD, ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
 
