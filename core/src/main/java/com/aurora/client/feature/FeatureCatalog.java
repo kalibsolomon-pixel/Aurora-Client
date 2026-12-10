@@ -617,7 +617,9 @@ public final class FeatureCatalog {
         mixin("memory.MemoryExportAudioLibraryMixin", "switching OpenAL to loopback for Memory's audio export", "memory");
         mixin("memory.MemoryExportAudioEngineMixin", "syncing Minecraft's sound engine during Memory's audio export", "memory");
         mixin("memory.MemoryExportCameraMixin", "the export aspect ratio of Memory's video export", "memory");
-        mixin("memory.MemoryExportPresentMixin", "the scaled preview of Memory's video export", "memory");
+        // VulkanMod (26.1) presents frames its own way, so the preview has no blit to redirect.
+        mixin("memory.MemoryExportPresentMixin", "the scaled preview of Memory's video export", "memory")
+                .yieldsTo("vulkanmod");
         mixin("CrashReportMixin", "attributing Aurora crashes and quarantining crashing features");
 
         // ---- Feature-level boolean gates (owned exclusively by each feature for crash quarantine) ----

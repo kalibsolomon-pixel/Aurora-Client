@@ -168,7 +168,7 @@ public final class MemoryExport {
     public static void preparePreview(WindowRenderState windowState) {
         if (windowState == null) return;
         if (overrideWidth <= 0 && !releasePreviewPending) return;
-        if (MixinHealth.failed("memory.MemoryExportPresentMixin")) return;
+        if (!previewAvailable()) return;
         Minecraft mc = Minecraft.getInstance();
         RenderTarget main = NativeUi.mainTarget(mc);
         if (main == null) return;
@@ -177,6 +177,12 @@ public final class MemoryExport {
         if (realW > 0 && realH > 0 && (main.width != realW || main.height != realH)) {
             MemoryExportPreview.beginPreview(mc, main, windowState);
         }
+    }
+
+    /** False when the preview mixin failed or stood down (VulkanMod presents frames itself). */
+    private static boolean previewAvailable() {
+        return !MixinHealth.failed("memory.MemoryExportPresentMixin")
+                && !MixinHealth.stoodDown("memory.MemoryExportPresentMixin");
     }
 
     /** {@code "Exporting 42%"} and the like, for the viewer's bar. */
@@ -218,7 +224,7 @@ public final class MemoryExport {
         MemoryExportPlan.Resolution resolution = cfg.memoryExportResolution == null
                 ? MemoryExportPlan.Resolution.WINDOW : cfg.memoryExportResolution;
         if (!resolution.isWindow() && (MixinHealth.failed("memory.MemoryExportCameraMixin")
-                || MixinHealth.failed("memory.MemoryExportPresentMixin"))) {
+                || !previewAvailable())) {
             MemoryNotices.record("Custom export resolution isn't available this session");
             return;
         }
