@@ -36,17 +36,23 @@ class MemoryExportPlanTest {
                 MemoryExportPlan.Quality.HIGH, Path.of("out.mp4"));
         String joined = String.join(" ", mp4);
         assertTrue(joined.startsWith("ffmpeg -y"));
-        assertTrue(joined.contains("-f rawvideo -pix_fmt rgba -s 1920x1080 -framerate 30 -i - -an"));
+        assertTrue(joined.contains("-f rawvideo -pix_fmt rgb0 -s 1920x1080 -framerate 30 -i - -an"));
         assertTrue(joined.contains("-c:v libx264") && joined.contains("-crf 18") && joined.contains("-pix_fmt yuv420p"));
+        assertTrue(joined.contains("-vf vflip"), "bottom-up GPU readback is flipped in FFmpeg");
         assertFalse(joined.contains("crop="), "even sizes need no crop");
         assertEquals("out.mp4", mp4.get(mp4.size() - 1));
 
         String webm = String.join(" ", plan.ffmpegCommand("ffmpeg", 1081, 853, MemoryExportPlan.Format.WEBM,
                 MemoryExportPlan.Quality.SMALL, Path.of("out.webm")));
         assertTrue(webm.contains("-c:v libvpx-vp9") && webm.contains("-crf 40 -b:v 0"));
-        assertTrue(webm.contains("crop=trunc(iw/2)*2:trunc(ih/2)*2"), "odd window sizes are cropped to even");
+        assertTrue(webm.contains("-vf vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2"), "odd window sizes are flipped then cropped to even");
         assertThrows(IllegalArgumentException.class, () -> plan.ffmpegCommand("ffmpeg", 2, 2,
                 MemoryExportPlan.Format.PNG, MemoryExportPlan.Quality.HIGH, Path.of("x")));
+
+        assertEquals(12, MemoryExportPlan.maxInFlight(854 * 480 * 4, MemoryExportPlan.Format.MP4));
+        assertEquals(16, MemoryExportPlan.maxInFlight(854 * 480 * 4, MemoryExportPlan.Format.PNG));
+        assertEquals(8, MemoryExportPlan.maxInFlight(1920 * 1080 * 4, MemoryExportPlan.Format.MP4));
+        assertEquals(4, MemoryExportPlan.maxInFlight(3840 * 2160 * 4, MemoryExportPlan.Format.MP4));
     }
 
     @Test void namesAndCycles() {

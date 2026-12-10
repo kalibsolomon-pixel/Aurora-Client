@@ -101,12 +101,15 @@ public final class MemoryExportPlan {
     }
 
     /**
-     * The FFmpeg command reading raw RGBA frames of {@code width × height}
-     * from standard input and writing {@code output}. Video only ({@code -an}).
+     * The FFmpeg command reading raw bottom-up 32-bit RGB0 frames of
+     * {@code width × height} from standard input and writing {@code output}.
+     * Video only ({@code -an}). {@code rgb0} ignores the framebuffer's unused
+     * alpha byte and {@code vflip} flips the GPU readback right way up without
+     * a per-pixel copy on the render thread.
      */
     public List<String> ffmpegCommand(String ffmpeg, int width, int height, Format format, Quality quality, Path output) {
         List<String> cmd = new ArrayList<>(List.of(ffmpeg, "-y", "-loglevel", "error",
-                "-f", "rawvideo", "-pix_fmt", "rgba", "-s", width + "x" + height, "-framerate", String.valueOf(fps),
+                "-f", "rawvideo", "-pix_fmt", "rgb0", "-s", width + "x" + height, "-framerate", String.valueOf(fps),
                 "-i", "-", "-an"));
         switch (format) {
             case MP4 -> cmd.addAll(List.of("-c:v", "libx264", "-preset", "medium", "-crf", String.valueOf(quality.h264Crf),
@@ -115,10 +118,24 @@ public final class MemoryExportPlan {
                     "-pix_fmt", "yuv420p"));
             case PNG -> throw new IllegalArgumentException("PNG frames need no FFmpeg");
         }
-        // yuv420p needs even dimensions.
-        if (width % 2 != 0 || height % 2 != 0) cmd.addAll(List.of("-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2"));
+        // Flip the bottom-up GPU readback right way up; yuv420p also needs even dimensions.
+        String filter = (width % 2 != 0 || height % 2 != 0)
+                ? "vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2"
+                : "vflip";
+        cmd.addAll(List.of("-vf", filter));
         cmd.add(output.toString());
         return cmd;
+    }
+
+    /**
+     * Bounded frame queue depth for a given raw frame size: keeps the pipe or
+     * PNG workers fed without letting in-flight frame buffers grow unboundedly.
+     */
+    public static int maxInFlight(int frameBytes, Format format) {
+        if (frameBytes <= 0) return 4;
+        int cap = format == Format.PNG ? 16 : 12;
+        int byMemory = (64 * 1024 * 1024) / frameBytes;
+        return Math.max(4, Math.min(cap, byMemory));
     }
 
     /** {@code <clip> export <time>} plus the format's extension (a folder name for PNG frames). */
