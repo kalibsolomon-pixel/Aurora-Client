@@ -48,7 +48,7 @@ How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) 
 | Zoomable timeline with draggable keyframes | ✓ | ✓ | ✓ | partial: keyframes show on the timeline; added, removed and jumped to by keys and buttons, not dragged |
 | Text, images, chroma key, multi-track compositing | ✓ | ✓ chroma | – | – declined by the owner |
 | Keyframing resource packs and other mods | ✓ | – | – | – |
-| Render HUD elements (scoreboard, boss bar) into the video | ✓ | – | – | – exports are world-only |
+| Render HUD elements (scoreboard, boss bar) into the video | ✓ | – | – | ✓ Include Interface: chat, scoreboard, boss bars, titles (Window resolution) |
 
 ## Export
 
@@ -73,7 +73,6 @@ For what the owner scoped (recording, the library, the viewer and its cinematic 
 - **Not built:**
   - Flashback-style timeline ergonomics (zoom, dragging keyframes);
   - keyframing resource packs and other mods (Lunar);
-  - HUD elements rendered into exports (Lunar);
   - a bundled encoder;
   - EXR, depth and 360° output.
 

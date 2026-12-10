@@ -969,5 +969,6 @@
   "memoryExportResolution": "WINDOW",
   "memoryExportFrameRate": "FPS_60",
   "memoryExportQuality": "HIGH",
+  "memoryExportHud": false,
   "memoryExportAudio": true
 }

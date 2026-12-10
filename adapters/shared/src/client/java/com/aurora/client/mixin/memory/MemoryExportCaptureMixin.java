@@ -38,4 +38,10 @@ public abstract class MemoryExportCaptureMixin {
         MemoryExport.capture();
         MemoryExport.preparePreview(gameRenderState.windowRenderState);
     }
+
+    /** Exports that record the interface read their frame once it is drawn. */
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render", shift = At.Shift.AFTER))
+    private void aurora$memory$exportCaptureInterface(CallbackInfo ci) {
+        MemoryExport.captureAfterInterface();
+    }
 }

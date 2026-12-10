@@ -157,6 +157,7 @@
     "memory.PacketProcessorMemoryMixin",
     "memory.QueuedPacketMemoryMixin",
     "memory.PlayerInfoUpdatePacketAccessor",
+    "memory.BossHealthOverlayAccessor",
     "memory.MemoryPauseMixin",
     "memory.MemoryFovMixin",
     "memory.MemoryRollMixin",

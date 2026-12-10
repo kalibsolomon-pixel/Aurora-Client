@@ -1510,6 +1510,9 @@ public final class FeatureRegistry {
                         new BooleanSetting("Game Audio",
                                 () -> cfg.memoryExportAudio, v -> cfg.memoryExportAudio = v).resetDefault(() -> defaults.memoryExportAudio)
                                 .description("Includes Minecraft's in-game sounds and music in exports, synced to the video clock. Your speakers stay silent while an export with audio runs."),
+                        new BooleanSetting("Include Interface",
+                                () -> cfg.memoryExportHud, v -> cfg.memoryExportHud = v).resetDefault(() -> defaults.memoryExportHud)
+                                .description("Records the clip's interface into exports: chat, the scoreboard, boss bars and titles. Aurora's own HUD, the crosshair and the replay bar stay out. Works at the Window resolution; progress shows in the window title."),
                         new SectionHeaderSetting("Library"),
                         ButtonSetting.semantic("Clips and Recordings", "Open", () -> {
                                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();

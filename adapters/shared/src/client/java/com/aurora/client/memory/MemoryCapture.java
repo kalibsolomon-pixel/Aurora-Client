@@ -131,6 +131,8 @@ public final class MemoryCapture {
         MemoryRecorder.emitRetained();
         weather(mc, level);
         tabList(mc.getConnection());
+        scoreboard(level.getScoreboard());
+        bossBars(mc);
         for (Entity entity : level.entitiesForRendering()) {
             if (entity != player) entity(entity);
         }
@@ -188,6 +190,42 @@ public final class MemoryCapture {
         if (mc.gameMode != null) {
             MemoryRecorder.emit(MemoryRecordKind.STATE, new ClientboundGameEventPacket(
                     ClientboundGameEventPacket.CHANGE_GAME_MODE, mc.gameMode.getPlayerMode().getId()));
+        }
+    }
+
+    /**
+     * Teams, objectives, scores and which objective shows where: the server
+     * sends them once, so a clip starting later would lose the sidebar and
+     * team colours without them.
+     */
+    private static void scoreboard(net.minecraft.world.scores.Scoreboard scoreboard) {
+        for (net.minecraft.world.scores.PlayerTeam team : scoreboard.getPlayerTeams()) {
+            MemoryRecorder.emit(MemoryRecordKind.STATE,
+                    net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
+        }
+        for (net.minecraft.world.scores.Objective objective : scoreboard.getObjectives()) {
+            MemoryRecorder.emit(MemoryRecordKind.STATE, new net.minecraft.network.protocol.game.ClientboundSetObjectivePacket(
+                    objective, net.minecraft.network.protocol.game.ClientboundSetObjectivePacket.METHOD_ADD));
+            for (net.minecraft.world.scores.PlayerScoreEntry entry : scoreboard.listPlayerScores(objective)) {
+                MemoryRecorder.emit(MemoryRecordKind.STATE, new net.minecraft.network.protocol.game.ClientboundSetScorePacket(
+                        entry.owner(), objective.getName(), entry.value(),
+                        java.util.Optional.ofNullable(entry.display()), java.util.Optional.ofNullable(entry.numberFormatOverride())));
+            }
+        }
+        for (net.minecraft.world.scores.DisplaySlot slot : net.minecraft.world.scores.DisplaySlot.values()) {
+            net.minecraft.world.scores.Objective shown = scoreboard.getDisplayObjective(slot);
+            if (shown != null) {
+                MemoryRecorder.emit(MemoryRecordKind.STATE,
+                        new net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket(slot, shown));
+            }
+        }
+    }
+
+    /** The boss bars on screen, sent once by the server like the scoreboard. */
+    private static void bossBars(Minecraft mc) {
+        if (!(MemoryNative.bossOverlay(mc) instanceof com.aurora.client.mixin.memory.BossHealthOverlayAccessor overlay)) return;
+        for (net.minecraft.world.BossEvent event : List.copyOf(overlay.aurora$events().values())) {
+            MemoryRecorder.emit(MemoryRecordKind.STATE, net.minecraft.network.protocol.game.ClientboundBossEventPacket.createAddPacket(event));
         }
     }
 

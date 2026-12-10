@@ -82,6 +82,20 @@ public final class MemoryExport {
     /** An export is under way (from pressing Export until the file is closed). */
     public static boolean active() { return state != State.IDLE; }
 
+    /**
+     * An export that records the game's interface is under way: Aurora's own
+     * HUD, the viewer's bar and toasts, and the crosshair stay off the screen,
+     * so only the clip's interface (chat, scoreboard, boss bar, titles) is recorded.
+     */
+    public static boolean interfaceExport() {
+        Job j = job;
+        return j != null && j.includeHud && state != State.IDLE;
+    }
+
+    /** Set when this frame's video frame waits until the interface is drawn. */
+    private static boolean interfaceGrabPending;
+    private static long titleUpdatedMs;
+
     /** Export framebuffer width override in pixels, or 0 when using the real window size. */
     public static int overrideWidth() { return overrideWidth; }
 
@@ -206,6 +220,12 @@ public final class MemoryExport {
         NativeUi.setScreen(mc, null);
         MemoryViewer.setPaused(true);
         MemoryViewer.seek(mc, in);
+        // The interface is drawn at the window's size, so it can only go into Window-resolution exports.
+        job.includeHud = cfg.memoryExportHud && resolution.isWindow();
+        if (cfg.memoryExportHud && !resolution.isWindow()) {
+            MemoryNotices.record("The interface goes into Window-resolution exports only; exporting without it");
+        }
+        interfaceGrabPending = false;
         AuroraClient.LOGGER.info("Memory is exporting {} ({}) to {}", s.file, resolution.label, output);
     }
 
@@ -311,12 +331,14 @@ public final class MemoryExport {
                 WRITER.execute(() -> open(j));
                 state = State.RUNNING;
                 MemoryViewer.setPaused(false);
-                grab(j, mc);
+                if (j.includeHud) interfaceGrabPending = true;
+                else grab(j, mc);
             }
             case RUNNING -> {
                 if (armed) {
                     armed = false;
-                    grab(j, mc);
+                    if (j.includeHud) interfaceGrabPending = true;
+                    else grab(j, mc);
                 }
                 if (s.playback.positionMs() >= j.plan.endMs()) {
                     state = State.FINISHING;
@@ -326,6 +348,25 @@ public final class MemoryExport {
                 }
             }
             case FINISHING, IDLE -> { }
+        }
+    }
+
+    /**
+     * Each frame, once the interface is drawn too: an export that records the
+     * interface reads its frame here instead of before the interface. Its
+     * progress shows in the window title, since the bar is kept out of the video.
+     */
+    public static void captureAfterInterface() {
+        Job j = job;
+        if (j == null || !interfaceGrabPending) return;
+        interfaceGrabPending = false;
+        Minecraft mc = Minecraft.getInstance();
+        if (state != State.RUNNING) return;
+        grab(j, mc);
+        long now = System.currentTimeMillis();
+        if (now - titleUpdatedMs > 500) {
+            titleUpdatedMs = now;
+            mc.getWindow().setTitle("Minecraft · Memory: " + status() + " (Esc cancels)");
         }
     }
 
@@ -383,6 +424,8 @@ public final class MemoryExport {
             j.readback = null;
         }
         MemoryViewer.setPaused(true);
+        interfaceGrabPending = false;
+        if (j.includeHud) Minecraft.getInstance().updateTitle();
         WRITER.execute(() -> discard(j));
     }
 
@@ -511,6 +554,7 @@ public final class MemoryExport {
             clearOverride();
             restoreLimits(j, mc);
             MemoryExportAudio.restoreDevice(j.audio, mc);
+            if (j.includeHud) mc.updateTitle();
             if (job == j) {
                 job = null;
                 state = State.IDLE;
@@ -628,6 +672,8 @@ public final class MemoryExport {
         final MemoryExportPlan plan;
         final MemoryExportPlan.Format format;
         final MemoryExportPlan.Quality quality;
+        /** Records the game's interface too (Window resolution only). */
+        boolean includeHud;
         final MemoryExportPlan.Resolution resolution;
         final Path ffmpeg;
         final Path output;

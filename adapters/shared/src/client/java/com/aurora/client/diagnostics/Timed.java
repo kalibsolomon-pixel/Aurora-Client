@@ -20,6 +20,8 @@ public final class Timed {
 
     public static HudElement hud(HudElement body) {
         return (graphics, delta) -> {
+            // A Memory export recording the interface keeps Aurora's own HUD out of the video.
+            if (com.aurora.client.memory.MemoryExport.interfaceExport()) return;
             long t = AuroraCost.begin();
             try { body.extractRenderState(graphics, delta); } finally { AuroraCost.end(t); }
         };
