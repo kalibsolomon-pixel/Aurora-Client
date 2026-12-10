@@ -118,10 +118,20 @@ public final class MemoryViewer {
     private static final AuroraKey.EdgeDetector REMOVE_KEYFRAME = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector HIDE = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector PLAYERS = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector ZOOM_IN = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector ZOOM_OUT = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector ROLL_LEFT = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector ROLL_RIGHT = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector LENS_RESET = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector STEP_BACK = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector STEP_FORWARD = new AuroraKey.EdgeDetector();
     // SDL scancodes.
     private static final int KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_ENTER = 40;
     private static final int KEY_I = 12, KEY_O = 18, KEY_M = 16, KEY_LEFT_BRACKET = 47, KEY_RIGHT_BRACKET = 48;
     private static final int KEY_C = 6, KEY_T = 23, KEY_K = 14, KEY_H = 11, KEY_P = 19, KEY_DELETE = 76;
+    private static final int KEY_Z = 29, KEY_X = 27, KEY_R = 21, KEY_MINUS = 45, KEY_EQUALS = 46, KEY_COMMA = 54, KEY_PERIOD = 55;
+    /** One game tick of recorded time: the frame-step size. */
+    private static final long STEP_MS = 50;
 
     private MemoryViewer() {}
 
@@ -429,6 +439,14 @@ public final class MemoryViewer {
         if (KEYFRAME.justPressed(KEY_K)) MemoryCamera.addKeyframe(mc);
         if (REMOVE_KEYFRAME.justPressed(KEY_DELETE)) MemoryCamera.removeKeyframe();
         if (HIDE.justPressed(KEY_H)) MemoryVisuals.toggleTargetHidden(mc);
+        if (ZOOM_IN.justPressed(KEY_MINUS)) MemoryCamera.zoom(mc, -1);
+        if (ZOOM_OUT.justPressed(KEY_EQUALS)) MemoryCamera.zoom(mc, 1);
+        if (ROLL_LEFT.justPressed(KEY_Z)) MemoryCamera.tilt(-1);
+        if (ROLL_RIGHT.justPressed(KEY_X)) MemoryCamera.tilt(1);
+        if (LENS_RESET.justPressed(KEY_R)) MemoryCamera.resetLens();
+        // Frame steps, while paused: one tick back (which may reload from a keyframe) or forward.
+        if (STEP_BACK.justPressed(KEY_COMMA) && session.playback.paused()) seek(mc, session.playback.positionMs() - STEP_MS);
+        if (STEP_FORWARD.justPressed(KEY_PERIOD) && session.playback.paused()) seek(mc, session.playback.positionMs() + STEP_MS);
         if (PLAYERS.justPressed(KEY_P) && NativeUi.screen(mc) == null) {
             NativeUi.setScreen(mc, new MemoryPlayersScreen(new MemoryViewerScreen()));
         }
@@ -545,8 +563,10 @@ public final class MemoryViewer {
         net.minecraft.world.phys.Vec3 at = eye;
         for (double d = START_DISTANCE; d > 0; d -= 0.5) {
             net.minecraft.world.phys.Vec3 spot = eye.add(back.scale(d)).add(0, START_RISE * d / START_DISTANCE, 0);
-            if (mc.level.getBlockState(net.minecraft.core.BlockPos.containing(spot)).getCollisionShape(mc.level,
-                    net.minecraft.core.BlockPos.containing(spot)).isEmpty()) {
+            // A clear line from their eyes, so no wall stands between the camera and them.
+            net.minecraft.world.phys.BlockHitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, spot,
+                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, recorded));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
                 at = spot;
                 break;
             }
@@ -671,6 +691,9 @@ public final class MemoryViewer {
         int targetId = Integer.MIN_VALUE;
         MemoryCameraPath.Interpolation interpolation = MemoryCameraPath.Interpolation.SMOOTH;
         float orbitDegrees;
+        /** The lens set by hand for Free, Follow and Orbit: field of view (0 = the game's) and roll in degrees. */
+        float lensFov;
+        float lensRoll;
         /** The time of day the viewer last froze the sky at (an override or time keys), or -1. */
         long shownDayTime = -1;
         /** The newest recorded time and weather, for turning an override off again. */
