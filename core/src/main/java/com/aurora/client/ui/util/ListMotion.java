@@ -31,6 +31,14 @@ public final class ListMotion {
         final DampedSpring w;
         final DampedSpring h;
         boolean sized;
+        /** The spec this entry's springs use now, and a one-glide override (a dropped card). */
+        Motion.SpringSpec applied = Motion.SPRING_REFLOW, override;
+
+        void use(Motion.SpringSpec spec) {
+            if (applied == spec) return;
+            applied = spec;
+            x.spec(spec); y.spec(spec); w.spec(spec); h.spec(spec);
+        }
 
         Entry(float initX, float initY) {
             this.x = new DampedSpring(Motion.SPRING_REFLOW, initX);
@@ -49,6 +57,16 @@ public final class ListMotion {
     }
 
     private final Map<Object, Entry> reflow = new HashMap<>();
+    /** The spring feel for every reflow glide: {@link Motion#SPRING_REFLOW}, or another while a mode wants it. */
+    private Motion.SpringSpec reflowSpec = Motion.SPRING_REFLOW;
+
+    /**
+     * Sets the spring every tracked item reflows with from now on (arranging cards uses the
+     * brisker {@link Motion#SPRING_PART}). Items in flight keep their position and velocity.
+     */
+    public void reflowSpec(Motion.SpringSpec spec) {
+        reflowSpec = spec;
+    }
 
     /** Starts an entrance stagger wave at {@code nowNs}. */
     public void beginStagger(long nowNs) {
@@ -135,6 +153,7 @@ public final class ListMotion {
             outRect[3] = targetH;
             return;
         }
+        entry.use(entry.override != null ? entry.override : reflowSpec);
         if (!entry.sized) {
             entry.w.snap(targetW);
             entry.h.snap(targetH);
@@ -146,6 +165,7 @@ public final class ListMotion {
         outRect[1] = entry.y.update(targetY, nowNs, reducedMotion);
         outRect[2] = entry.w.update(targetW, nowNs, reducedMotion);
         outRect[3] = entry.h.update(targetH, nowNs, reducedMotion);
+        if (entry.override != null && entry.x.isSettled() && entry.y.isSettled()) entry.override = null;
     }
 
     /**
@@ -178,6 +198,19 @@ public final class ListMotion {
         } else if (curY > maxY + targetH) {
             entry.y.snap(maxY + targetH);
         }
+    }
+
+    /**
+     * Pins a tracked item's unscrolled position to {@code (x, y)} at rest, so its next
+     * reflow glides from there on {@code glide} until it settles (a dragged card, released,
+     * lands in its slot on {@link Motion#SPRING_DROP}).
+     */
+    public void place(Object key, float x, float y, Motion.SpringSpec glide) {
+        Entry entry = reflow.get(key);
+        if (entry == null) return;
+        entry.x.snap(x);
+        entry.y.snap(y);
+        entry.override = glide;
     }
 
     /** Snaps all tracked items to their next target on the next sample (e.g. window resize). */

@@ -78,10 +78,20 @@ public final class SettingsPages {
                 () -> cfg.reducedMotion, value -> { cfg.reducedMotion = value; AuroraConfig.save(); })
                 .resetDefault("reducedMotion", () -> defaults.reducedMotion)
                 .description("Skip overlay fades and make keyboard focus scrolling instant.");
+        // Feature Cards (owner, 2026-12-10): the Features tab's own card order, arranged in place.
+        FeatureSetting arrangeCards = FeatureRegistry.mappingAction("Arrange Feature Cards",
+                "Opens the Features tab with its cards ready to drag into your own order, in list or grid view. Your order is saved as you go and kept across profiles.",
+                screen -> { if (screen instanceof AuroraScreen aurora) aurora.beginArrange(); });
+        FeatureSetting resetCardOrder = ButtonSetting.semantic("Reset Card Order", "Reset",
+                () -> com.aurora.client.module.ModuleManager.getInstance().resetOrder())
+                .description("Puts the feature cards back in Aurora's default order.")
+                .disabled(() -> !com.aurora.client.module.ModuleManager.getInstance().hasCustomOrder());
         PAGES.add(new Page("Appearance", List.of(
                 entry("theme").pageSummary("The accent, window tint and glass of every Aurora screen."),
                 entry("text_fonts").pageSummary("The typeface and style of Aurora's text, and where it applies."),
                 entry("custom_title").pageSummary("Aurora's own title screen in place of the vanilla one."),
+                group("feature_cards", "Feature Cards", arrangeCards, resetCardOrder)
+                        .pageSummary("The order of the cards on the Features tab."),
                 group("interface_motion", "Motion", reducedMotion).pageSummary("Animation and motion preferences for Aurora's menus."))));
 
         List<FeatureMetadata> worldEntries = new ArrayList<>();

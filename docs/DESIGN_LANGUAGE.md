@@ -1362,6 +1362,17 @@ feature cards/selected peers use a bright accent outline over their wash and hal
 Search fields retain a neutral resting edge while typing, with the caret as focus cue.
 The global `moduleGridView` preference saves immediately and survives reopening,
 restart and profile switches (excluded from profile snapshots).
+The Features tab's card order is the user's own (`moduleCardOrder`, global the same way;
+2026-12-10). Settings → Appearance → Feature Cards → Arrange opens the tab in arrange mode:
+the search row becomes a secondary hint and a primary Done button, every card wears a drag
+handle where the settings chevron sits, a card click toggles nothing, and a press that moves
+lifts the card (Motion.DRAG_LIFT_SCALE and a cached soft-shadow raster, one blit a frame) while
+the others make room on `SPRING_PART` (the pack manager's and server list's reorder spring: a
+one-slot shift lands in about 260 ms, no visible overshoot), switching slot only when another is
+15% of the card's short side nearer, so a centre between two slots never flickers; an edge band
+scrolls. A grab starts from where the card is drawn, never jumping. The drop saves, and the card
+lands on `SPRING_DROP` (about 220 ms) on top of its neighbours while its lift relaxes. Shift+arrows move the focused card;
+Escape cancels a drag, then leaves the mode. Reset Card Order returns the catalog order.
 Ordinary embedded controls still inherit their card; floating popups remain opaque.
 The renderer's bounded pool, priority degradation and screenshot/session/menu/resource
 guards remain authoritative. Capture count now follows visible standalone cards.

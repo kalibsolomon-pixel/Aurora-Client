@@ -270,14 +270,14 @@ class ConformanceManifestTest {
     /**
      * The current AuroraScreen semantic inventory, re-derived from live
      * source: screen-owned chrome controls (2 sidebar tabs + Profiles +
-     * 2 layout peers + one sub-tab per Settings page + every ModuleManager
+     * 2 layout peers + arrange mode's Done + one sub-tab per Settings page + every ModuleManager
      * tile + no detail-capable Settings headers + the 2 header toggles,
      * Theme and Custom Title) plus component-owned hosted controls on the
      * Settings pages (4 enum triggers + 10 Accent peers + the Surfaces
      * caption + 8 Display Settings toggles + the HUD Editor key + Copy
      * Diagnostics; the theme sliders host none, like every slider row). Tile count comes from ModuleManager's source, not
-     * the historical number. The eight registration sites are the
-     * init-time hosted-settings loop plus the seven identity-stable
+     * the historical number. The nine registration sites are the
+     * init-time hosted-settings loop plus the eight identity-stable
      * factories — none in the frame path.
      */
     @Test
@@ -288,16 +288,16 @@ class ConformanceManifestTest {
         // toggles + HUD Editor key + Open Screenshot Manager + Resource Pack Folders toggle/button + Copy Diagnostics
         int hosted = 4 + 10 + 1 + 8 + 1 + 1 + 2 + 1;
         int pages = 4;                                      // Appearance, Display, Controls, General
-        int screenOwned = 2 + 1 + 2 + pages + modules + 0 + 2; // tabs, profiles, layout, sub-tabs, tiles, nav, toggles
+        int screenOwned = 2 + 1 + 2 + 1 + pages + modules + 0 + 2; // tabs, profiles, layout, arrange Done, sub-tabs, tiles, nav, toggles
         // The Resourcepack Browser card left the grid on 2026-12-07; Memory joined it on 2026-12-09.
         assertEquals(39, modules, "FeatureCatalog module tile count");
         assertEquals(28, hosted, "component-owned hosted controls");
-        assertEquals(50, screenOwned, "screen-owned chrome controls");
-        assertEquals(78, hosted + screenOwned, "AuroraScreen total semantic controls");
+        assertEquals(51, screenOwned, "screen-owned chrome controls");
+        assertEquals(79, hosted + screenOwned, "AuroraScreen total semantic controls");
 
         String src = read(SRC + "screen/AuroraScreen.java");
-        assertEquals(8, countOccurrences(src, "semanticHost.register("),
-                "the hosted loop + seven identity-stable factory registration sites");
+        assertEquals(9, countOccurrences(src, "semanticHost.register("),
+                "the hosted loop + eight identity-stable factory registration sites");
         // Registration is init/factory-only: every register site must sit
         // after a private control factory (or the init loop), never inside a
         // render walk — the frame path checks availability, never membership.

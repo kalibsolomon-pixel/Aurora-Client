@@ -144,7 +144,9 @@ public final class MaterialSurface {
         MODULE_ON(14,6,Profile.RAISED), MODULE_OFF(-5,-5,Profile.FLAT),
         MODULE_ON_HOVER(19,11,Profile.RAISED), MODULE_OFF_HOVER(0,0,Profile.FLAT),
         KNOB(0,0,Profile.DOME,1,.23f), OVERLAY(5,-3,Profile.RAISED,2,.28f),
-        MODULE_SHADOW(0,0,Profile.FLAT,2,.11f), CONTROL_SHADOW(0,0,Profile.FLAT,1,.08f);
+        MODULE_SHADOW(0,0,Profile.FLAT,2,.11f), CONTROL_SHADOW(0,0,Profile.FLAT,1,.08f),
+        /** A card lifted by a drag: deeper and softer than any resting elevation. */
+        LIFT(0,0,Profile.FLAT,5,.34f);
         final float top, bottom, elevation, shadowAlpha;
         final Profile profile;
         Light(float top,float bottom,Profile profile) { this(top,bottom,profile,0,0); }
@@ -347,7 +349,7 @@ public final class MaterialSurface {
         int scale=Math.max(1,(int)mc.getWindow().getGuiScale());
         // No accent halos (Spxctra simplification, 2026-10-30): selection is the wash and
         // one accent edge; a primary action is its strong fill. Glow added no information.
-        int pad=shadow ? 10 : light.elevation>0 ? (light==Light.MODULE_SHADOW ? 5 : 3) : 2;
+        int pad=shadow ? 10 : light==Light.LIFT ? 14 : light.elevation>0 ? (light==Light.MODULE_SHADOW ? 5 : 3) : 2;
         int width=Math.round(w), height=Math.round(h), round=Math.round(radius);
         kind += light.ordinal()*1024;
         long version=((ThemeManager.generation()*65537L+scale)*31+fill)*31+border;
@@ -381,6 +383,15 @@ public final class MaterialSurface {
         }
         cache.blitAt(g,Math.round(x)-pad,Math.round(y)-pad,width+pad*2,height+pad*2,
                 (Math.round(opacity*255)<<24)|0xffffff);
+    }
+
+    /**
+     * The soft shadow under a lifted (dragged) card at {@code strength} 0..1: one cached raster
+     * per card size, blitted with that alpha, so a drag costs one blit a frame, not live fills.
+     */
+    public static void liftShadow(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float strength) {
+        if (strength <= 0.01f) return;
+        cached(g, x, y, w, h, radius, 0, 0, 83, false, Math.min(1f, strength), Light.LIFT);
     }
 
     public static void embeddedControl(GuiGraphicsExtractor g, float x, float y, float w, float h,
