@@ -1356,8 +1356,9 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                                String iconGlyph, String name, String countText,
                                boolean hover, boolean focused, int onBg, int secondary, int accent, boolean showChevron) {
         float r = AuroraTheme.RADIUS_SMALL;
+        // Flat like an OFF feature card; only applied packs are raised (owner, 2026-12-09).
         // Focus uses the canonical 1 px accent hairline only — never tinting the row surface.
-        MaterialSurface.selection(ctx, x, y, w, FOLDER_ROW_H, r, false, hover ? 1f : 0f);
+        MaterialSurface.module(ctx, x, y, w, FOLDER_ROW_H, r, false, hover ? 0.8f : 0f);
         if (focused) {
             RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, FOLDER_ROW_H, r, 1f,
                     ThemeManager.withAlpha(accent, 0x99));
@@ -1385,8 +1386,9 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                                       PackFolderTree.PackItem item, PackSelectionModel.Entry entry,
                                       boolean hover, boolean focused, int onBg, int secondary, int accent) {
         float r = AuroraTheme.RADIUS_SMALL;
+        // Not applied, so it wears the OFF feature card's flat face (owner, 2026-12-09).
         // Focus uses the canonical 1 px accent hairline only — never tinting the row surface.
-        MaterialSurface.selection(ctx, x, y, w, ROW_H, r, false, hover ? 1f : 0f);
+        MaterialSurface.module(ctx, x, y, w, ROW_H, r, false, hover ? 0.8f : 0f);
         if (focused) {
             RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, ROW_H, r, 1f,
                     ThemeManager.withAlpha(accent, 0x99));

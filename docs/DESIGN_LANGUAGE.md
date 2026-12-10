@@ -1593,7 +1593,10 @@ cards keep their original 80×80 size; the window must not be oversized for the 
   keeps vanilla's pack screen layout — centred title and search in the header, two 200 px
   lists 30 px apart over vanilla's list texture, header and footer separators, a 33 px
   footer of centred buttons — and only the elements inside are Aurora's (breadcrumbs, pack
-  rows with icons and actions, buttons). It draws no glass.
+  rows with icons and actions, buttons). It draws no glass. Pack rows follow the feature
+  cards (owner, 2026-12-09): an applied pack in the Selected column is raised and glazed
+  like an ON card, while available packs and folders are flat like an OFF card; only their
+  own "+" button is raised.
 - **Compact text.** Inside Aurora windows (`ThemedScreen.compactText`, default = windowed
   hosts) text uses `<font>_ui`, the same bundled face rasterized at 8 instead of 9 px —
   crisp, no pose scaling; measurement uses the same style. Vanilla-font users
