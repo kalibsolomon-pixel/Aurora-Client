@@ -52,10 +52,10 @@ public final class MemoryViewerHud {
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
         int inner = w - 2 * PAD;
         String state = s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
-        String left = state + "  " + MemoryNotices.duration(s.positionFromStart()) + " / " + MemoryNotices.duration(s.timeline.durationMs());
+        String left = state + MemoryText.SEPARATOR + MemoryNotices.duration(s.positionFromStart()) + " / " + MemoryNotices.duration(s.timeline.durationMs());
         String right = s.playback.speedLabel() + "  " + (s.follow ? "Your view" : "Free camera");
         int rightW = font.width(right);
-        g.text(font, AuroraFontRenderer.ellipsize(font, left, Math.max(0, inner - rightW - 8), 1), x + PAD, y + PAD, text, false);
+        g.text(font, MemoryText.fitParts(font, left, Math.max(0, inner - rightW - 8)), x + PAD, y + PAD, text, false);
         g.text(font, right, x + w - PAD - rightW, y + PAD, secondary, false);
 
         int trackY = y + PAD + 9 + 5;
@@ -63,8 +63,9 @@ public final class MemoryViewerHud {
                 : Math.max(0f, Math.min(1f, (float) s.positionFromStart() / s.timeline.durationMs()));
         RenderUtil.drawRoundedRectAA(g, x + PAD, trackY, inner, 3, AuroraTheme.RADIUS, ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT));
         if (progress > 0) RenderUtil.drawRoundedRectAA(g, x + PAD, trackY, inner * progress, 3, AuroraTheme.RADIUS, ThemeManager.color(ThemeToken.ACCENT));
+        MemoryTimelineMarks.draw(g, s, x + PAD, trackY, inner, 3, 2);
 
-        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter pause";
-        g.text(font, AuroraFontRenderer.ellipsize(font, keys, inner, 1), x + PAD, trackY + 3 + 4, secondary, false);
+        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter pause · I/O range · M marker · [ ] markers";
+        g.text(font, MemoryText.fitParts(font, keys, inner), x + PAD, trackY + 3 + 4, secondary, false);
     }
 }

@@ -51,10 +51,15 @@ public final class MemoryClipFile {
      */
     public record Meta(String minecraftVersion, int protocolVersion, Instant recordedAt,
                        long durationMs, boolean multiplayer, String server,
-                       String kind, int part, List<Long> markers) {
+                       String kind, int part, List<Long> markers, long startMs) {
         public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt,
                     long durationMs, boolean multiplayer, String server) {
-            this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_CLIP, 1, List.of());
+            this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_CLIP, 1, List.of(), 0);
+        }
+
+        public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt, long durationMs, boolean multiplayer,
+                    String server, String kind, int part, List<Long> markers) {
+            this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers, 0);
         }
 
         public Meta {
@@ -62,11 +67,16 @@ public final class MemoryClipFile {
         }
 
         public Meta withContent(long durationMs, List<Long> markers) {
-            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers);
+            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers, startMs);
         }
 
         public Meta asRecording(int part) {
-            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_RECORDING, part, markers);
+            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_RECORDING, part, markers, startMs);
+        }
+
+        /** A clip cut from this one, playing from recorded time {@code startMs}. */
+        public Meta asTrim(long startMs) {
+            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_CLIP, 1, markers, startMs);
         }
     }
 
@@ -127,7 +137,8 @@ public final class MemoryClipFile {
                 zip.closeEntry();
                 // Last, once the records have been read for it; readers find entries by name.
                 zip.putNextEntry(new ZipEntry("meta.json"));
-                zip.write(metaJson(meta.withContent(first < 0 ? 0 : last - first, markers)).getBytes(StandardCharsets.UTF_8));
+                long from = first < 0 ? 0 : Math.max(first, meta.startMs());
+                zip.write(metaJson(meta.withContent(first < 0 ? 0 : Math.max(0, last - from), markers)).getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
             }
             for (int n = 1; ; n++) {
@@ -241,6 +252,27 @@ public final class MemoryClipFile {
         }
     }
 
+    /**
+     * Saves the part of {@code source} between recorded times {@code inMs} and
+     * {@code outMs} as a new clip. It starts at the keyframe in place by
+     * {@code inMs} (playback starts at {@code inMs}) and keeps that range's
+     * later keyframes for seeking. Returns the new file.
+     */
+    public static Path trim(Path source, long inMs, long outMs, Path dir, String base) throws IOException {
+        Contents contents = read(source);
+        MemoryTimeline timeline = MemoryTimeline.index(contents.stream());
+        MemoryTimeline.Keyframe from = timeline.keyframeFor(inMs);
+        MemoryRecords.Bytes out = new MemoryRecords.Bytes(1 << 20);
+        for (int i = from.beginIndex(); i < timeline.size() && timeline.time(i) <= outMs; i++) {
+            out.writeRecord(timeline.kind(i), timeline.time(i), timeline.array(), timeline.offset(i), timeline.length(i));
+        }
+        byte[] records = out.toByteArray();
+        return write(dir, base, contents.header(), new Segments() {
+            @Override public int segmentCount() { return 1; }
+            @Override public byte[] segment(int i) { return records; }
+        }, contents.meta().asTrim(Math.max(inMs, from.endMs())));
+    }
+
     static Meta parseMetaJson(String metaJson) {
         return parseMeta(metaJson).meta();
     }
@@ -254,7 +286,8 @@ public final class MemoryClipFile {
                 o.get("durationMs").getAsLong(), o.get("multiplayer").getAsBoolean(),
                 o.has("server") ? o.get("server").getAsString() : null,
                 o.has("kind") ? o.get("kind").getAsString() : KIND_CLIP,
-                o.has("part") ? o.get("part").getAsInt() : 1, markers));
+                o.has("part") ? o.get("part").getAsInt() : 1, markers,
+                o.has("startMs") ? o.get("startMs").getAsLong() : 0));
     }
 
     static String metaJson(Meta meta) {
@@ -271,6 +304,7 @@ public final class MemoryClipFile {
         com.google.gson.JsonArray markers = new com.google.gson.JsonArray();
         meta.markers().forEach(markers::add);
         o.add("markers", markers);
+        if (meta.startMs() > 0) o.addProperty("startMs", meta.startMs());
         return GSON.toJson(o);
     }
 

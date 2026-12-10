@@ -160,7 +160,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (!editing(row)) {
             ctx.text(font, fitName(row.name()), x + ROW_INSET, y + 6, ThemeManager.color(ThemeToken.ON_BACKGROUND), false);
         }
-        String details = fitDetails(details(row), nameWidth());
+        String details = MemoryText.fitParts(font, details(row), nameWidth());
         boolean otherVersion = row.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion();
         ctx.text(font, details, x + ROW_INSET, y + 19, otherVersion
                 ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING)
@@ -181,24 +181,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         delete.render(ctx, x + deleteDx(), by, BTN_DELETE_W, bh, mouseX, mouseY);
     }
 
-    private static final String SEPARATOR = " · ";
-
-    /** Whole details from the left while they fit; never a cut word (overflow rule), a bounded ellipsis at worst. */
-    private String fitDetails(String all, int width) {
-        String fitted = nameFitCache.get("details:" + width + ":" + all);
-        if (fitted != null) return fitted;
-        String[] parts = all.split(java.util.regex.Pattern.quote(SEPARATOR));
-        StringBuilder b = new StringBuilder();
-        for (String part : parts) {
-            String next = b.isEmpty() ? part : b + SEPARATOR + part;
-            if (font.width(next) > width) break;
-            b.setLength(0);
-            b.append(next);
-        }
-        fitted = b.isEmpty() ? com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, parts[0], width, 1) : b.toString();
-        nameFitCache.put("details:" + width + ":" + all, fitted);
-        return fitted;
-    }
+    private static final String SEPARATOR = MemoryText.SEPARATOR;
 
     /** {@code Recording · 4:12 · 2 markers · Dec 10, 14:32 · 48 MB · server}, or the version a clip needs. */
     private static String details(MemoryClips.Entry row) {

@@ -143,6 +143,14 @@ Besides the always-on buffer, Memory records whole sessions, as Lunar's Rewind d
   - a Memory icon in the pause menu's top-left corner that opens a panel: Start/Stop, Pause, Save Clip, Add Marker, Library.
 - **Library** (`MemoryLibraryScreen`, on the shared list screen): every clip and recording, newest first, with kind, length, markers, date, size and server, and the Minecraft version when it differs. It lists clips from `meta.json` alone, cached per file. Click a name to rename the file; Watch plays it; Delete asks again on the same button. It opens from Memory's settings, the pause-menu panel, and a title-screen icon shown while Memory is on.
 
+### The editor timeline
+
+The viewer edits clips without rewriting them. What a player changes is kept beside the clip as `<clip>.edits.json` (`core` `MemoryEdits`); renaming or deleting in the library carries the file along.
+
+- **Markers:** recorded `MARKER` records and markers added in the viewer (M) both show as ticks on the bar and on the controls' timeline. `[` and `]`, or the controls, jump to the previous and next marker. A jump never lands on the marker it starts from.
+- **Range:** I and O set the in and out points, drawn as a band on the timeline. Save Range writes that span as a new clip, `… trimmed` (`MemoryClipFile.trim`). It starts at the keyframe in place by the in point and keeps the span's later keyframes for seeking. `meta.json` gains `startMs`, so the new clip plays from the in point, and its length counts from there.
+- **Cuts:** a recording's cuts show as grey ticks.
+
 ### Fair play
 
 A free camera over the recent past is a view vanilla does not allow, so Memory is an information advantage

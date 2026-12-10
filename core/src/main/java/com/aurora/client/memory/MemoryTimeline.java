@@ -15,30 +15,50 @@ public final class MemoryTimeline {
     /** A complete keyframe: record indices of its markers and their times. */
     public record Keyframe(int beginIndex, int endIndex, long beginMs, long endMs) {}
 
+    /** A marker placed while recording: its recorded time and label. */
+    public record Marker(long timeMs, String label) {}
+
     private final byte[] stream;
     private final byte[] kinds;
     private final long[] times;
     private final int[] offsets;
     private final int[] lengths;
     private final List<Keyframe> keyframes;
+    private final List<Marker> markers;
+    private final List<Long> cuts;
+    private final long startMs;
 
-    private MemoryTimeline(byte[] stream, byte[] kinds, long[] times, int[] offsets, int[] lengths, List<Keyframe> keyframes) {
+    private MemoryTimeline(byte[] stream, byte[] kinds, long[] times, int[] offsets, int[] lengths, List<Keyframe> keyframes,
+                           List<Marker> markers, List<Long> cuts, long startMs) {
         this.stream = stream;
         this.kinds = kinds;
         this.times = times;
         this.offsets = offsets;
         this.lengths = lengths;
         this.keyframes = List.copyOf(keyframes);
+        this.markers = List.copyOf(markers);
+        this.cuts = List.copyOf(cuts);
+        this.startMs = startMs;
     }
 
     /** Indexes {@code stream}; throws {@link IllegalArgumentException} when it has no complete keyframe. */
     public static MemoryTimeline index(byte[] stream) {
+        return index(stream, 0);
+    }
+
+    /**
+     * As {@link #index(byte[])}, with playback starting no earlier than
+     * recorded time {@code notBeforeMs} (a trimmed clip's in point).
+     */
+    public static MemoryTimeline index(byte[] stream, long notBeforeMs) {
         int capacity = 1024;
         byte[] kinds = new byte[capacity];
         long[] times = new long[capacity];
         int[] offsets = new int[capacity];
         int[] lengths = new int[capacity];
         List<Keyframe> keyframes = new ArrayList<>();
+        List<Marker> markers = new ArrayList<>();
+        List<Long> cuts = new ArrayList<>();
         int n = 0;
         int openBegin = -1;
         MemoryRecords.Reader reader = new MemoryRecords.Reader(stream);
@@ -60,12 +80,18 @@ public final class MemoryTimeline {
             } else if (r.kind() == MemoryRecordKind.KEYFRAME_END && openBegin >= 0) {
                 keyframes.add(new Keyframe(openBegin, n, times[openBegin], r.timeMs()));
                 openBegin = -1;
+            } else if (r.kind() == MemoryRecordKind.MARKER) {
+                markers.add(new Marker(r.timeMs(), new String(r.payload(), java.nio.charset.StandardCharsets.UTF_8)));
+            } else if (r.kind() == MemoryRecordKind.CUT) {
+                cuts.add(r.timeMs());
             }
             n++;
         }
         if (keyframes.isEmpty()) throw new IllegalArgumentException("the clip has no complete keyframe");
+        long last = n == 0 ? 0 : times[n - 1];
+        long start = Math.min(Math.max(keyframes.get(0).endMs(), notBeforeMs), Math.max(keyframes.get(0).endMs(), last));
         return new MemoryTimeline(stream, java.util.Arrays.copyOf(kinds, n), java.util.Arrays.copyOf(times, n),
-                java.util.Arrays.copyOf(offsets, n), java.util.Arrays.copyOf(lengths, n), keyframes);
+                java.util.Arrays.copyOf(offsets, n), java.util.Arrays.copyOf(lengths, n), keyframes, markers, cuts, start);
     }
 
     public int size() { return kinds.length; }
@@ -75,9 +101,12 @@ public final class MemoryTimeline {
     public int offset(int i) { return offsets[i]; }
     public int length(int i) { return lengths[i]; }
     public List<Keyframe> keyframes() { return keyframes; }
+    public List<Marker> markers() { return markers; }
+    /** Where a recording was paused; playback jumps from each to the keyframe after it. */
+    public List<Long> cuts() { return cuts; }
 
-    /** Recorded time at playback position 0. */
-    public long startMs() { return keyframes.get(0).endMs(); }
+    /** Recorded time at playback position 0: the first moment the whole world is in place, or a trimmed clip's in point. */
+    public long startMs() { return startMs; }
 
     public long endMs() { return Math.max(startMs(), times[times.length - 1]); }
 
