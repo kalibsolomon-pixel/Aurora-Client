@@ -1,25 +1,25 @@
 package com.aurora.client.memory;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.adapter.MemoryExportReadback;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.health.MixinHealth;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
-import org.lwjgl.system.MemoryUtil;
+import net.minecraft.client.Options;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.Channels;
-import java.nio.channels.WritableByteChannel;
+import java.io.OutputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -31,17 +31,16 @@ import java.util.concurrent.atomic.AtomicInteger;
  * the window's size (owner, 2026-12-10).
  *
  * <p>While it runs, the game clock moves one video frame per rendered frame
- * ({@code MemoryExportClockMixin}) and each frame is read back once the world
- * is drawn, before the interface ({@code MemoryExportCaptureMixin}). Frames go
- * to FFmpeg or to disk on a thread of their own; when more than a few are
- * waiting, the clock holds still until the writer catches up. The game runs
- * slower than real time while exporting and the video plays at full speed.
+ * ({@code MemoryExportClockMixin}), the frame-rate cap, VSync and inactivity
+ * throttle are lifted (and restored afterwards), and each frame is bulk-copied
+ * from a pooled GPU staging buffer once the world is drawn, before the
+ * interface ({@code MemoryExportCaptureMixin}). Video frames stream in order
+ * directly to FFmpeg's stdin ({@code rgb0} + {@code vflip}); PNG frames encode
+ * in parallel onto a bounded worker pool.
  */
 public final class MemoryExport {
     private enum State { IDLE, PREPARING, RUNNING, FINISHING }
 
-    /** Frames read back but not yet written; about 8 MB each at 1080p. */
-    private static final int MAX_IN_FLIGHT = 6;
     /** Frames drawn at the start before recording, so the first frame is not half-built. */
     private static final int WARM_UP_FRAMES = 20;
     /** The longest the start waits for the world's chunks to be built. */
@@ -49,6 +48,13 @@ public final class MemoryExport {
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "Aurora-Memory-Export");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final int PNG_THREADS = Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
+    private static final AtomicInteger PNG_THREAD_ID = new AtomicInteger(1);
+    private static final ExecutorService PNG_WORKERS = Executors.newFixedThreadPool(PNG_THREADS, r -> {
+        Thread t = new Thread(r, "Aurora-Memory-PNG-" + PNG_THREAD_ID.getAndIncrement());
         t.setDaemon(true);
         return t;
     });
@@ -114,6 +120,7 @@ public final class MemoryExport {
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.speed()),
                 format, cfg.memoryExportQuality, ffmpeg, output);
+        liftLimits(job, mc);
         state = State.PREPARING;
         armed = false;
         NativeUi.setScreen(mc, null);
@@ -130,6 +137,20 @@ public final class MemoryExport {
         abort(j);
     }
 
+    /** Restores lifted frame-rate limits and cleans up if the client shuts down mid-export. */
+    public static void shutdown(Minecraft mc) {
+        Job j = job;
+        if (j == null) return;
+        restoreLimits(j, mc);
+        if (state != State.FINISHING) {
+            j.fail("Export cancelled");
+            abort(j);
+        } else if (j.readback != null) {
+            j.readback.close();
+            j.readback = null;
+        }
+    }
+
     /**
      * The game clock's step this frame, in milliseconds, or -1 to run on the
      * wall clock as usual. Zero holds the clock still while the writer catches up.
@@ -139,7 +160,7 @@ public final class MemoryExport {
         if (state != State.RUNNING || j == null) return -1;
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null || s.loading || !s.cameraPlaced || Minecraft.getInstance().level == null) return -1;
-        if (j.inFlight.get() >= MAX_IN_FLIGHT) return 0;
+        if (j.inFlight.get() >= j.maxInFlight) return 0;
         armed = true;
         return j.plan.frameMs();
     }
@@ -149,9 +170,13 @@ public final class MemoryExport {
         Job j = job;
         if (j == null) return;
         if (state == State.FINISHING) {
-            // Every frame is captured; once the last is written, the writer closes the file (or, after a failure, removes it).
+            // Every frame is captured; once the last is written, release GPU staging buffers and close the output.
             if (j.inFlight.get() == 0 && !j.closing) {
                 j.closing = true;
+                if (j.readback != null) {
+                    j.readback.close();
+                    j.readback = null;
+                }
                 WRITER.execute(() -> close(j));
             }
             return;
@@ -172,6 +197,9 @@ public final class MemoryExport {
                 RenderTarget target = NativeUi.mainTarget(mc);
                 j.width = target.width;
                 j.height = target.height;
+                j.frameBytes = j.width * j.height * 4;
+                j.maxInFlight = MemoryExportPlan.maxInFlight(j.frameBytes, j.format);
+                j.readback = new MemoryExportReadback(j.width, j.height);
                 WRITER.execute(() -> open(j));
                 state = State.RUNNING;
                 MemoryViewer.setPaused(false);
@@ -184,6 +212,7 @@ public final class MemoryExport {
                 }
                 if (s.playback.positionMs() >= j.plan.endMs()) {
                     state = State.FINISHING;
+                    restoreLimits(j, mc);
                     MemoryViewer.setPaused(true);
                 }
             }
@@ -198,11 +227,32 @@ public final class MemoryExport {
             return;
         }
         int index = j.captured++;
+        byte[] frame = j.borrowFrame();
         j.inFlight.incrementAndGet();
         try {
-            Screenshot.takeScreenshot(target, image -> WRITER.execute(() -> write(j, index, image)));
+            boolean scheduled = j.readback.readback(target, frame, ok -> {
+                if (!ok) {
+                    j.returnFrame(frame);
+                    if (j.failure == null && job == j) {
+                        j.fail("Couldn't read the frame back");
+                    }
+                    j.finishInFlight();
+                    return;
+                }
+                if (j.format == MemoryExportPlan.Format.PNG) {
+                    PNG_WORKERS.execute(() -> writePng(j, index, frame));
+                } else {
+                    WRITER.execute(() -> writeVideo(j, index, frame));
+                }
+            });
+            if (!scheduled) {
+                j.returnFrame(frame);
+                j.finishInFlight();
+                j.fail("Couldn't read the frame back");
+            }
         } catch (RuntimeException e) {
-            j.inFlight.decrementAndGet();
+            j.returnFrame(frame);
+            j.finishInFlight();
             AuroraClient.LOGGER.warn("Memory could not read back an export frame", e);
             j.fail("Couldn't read the frame back");
         }
@@ -214,11 +264,37 @@ public final class MemoryExport {
         job = null;
         state = State.IDLE;
         armed = false;
+        restoreLimits(j, Minecraft.getInstance());
+        if (j.readback != null) {
+            j.readback.close();
+            j.readback = null;
+        }
         MemoryViewer.setPaused(true);
         WRITER.execute(() -> discard(j));
     }
 
-    // ---- On the writer thread ----
+    /** Lifts VSync, FPS cap and AFK throttling while exporting so frame pacing doesn't cap throughput. */
+    private static void liftLimits(Job j, Minecraft mc) {
+        if (mc == null || mc.options == null || j.limitsLifted) return;
+        j.prevVsync = mc.options.enableVsync().get();
+        j.prevFramerateLimit = mc.options.framerateLimit().get();
+        j.prevInactivityLimit = mc.options.inactivityFpsLimit().get();
+        j.limitsLifted = true;
+        mc.options.enableVsync().set(false);
+        mc.options.framerateLimit().set(Options.UNLIMITED_FRAMERATE_CUTOFF);
+        mc.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
+    }
+
+    /** Restores the player's exact VSync, FPS cap and inactivity settings (idempotent). */
+    private static void restoreLimits(Job j, Minecraft mc) {
+        if (j == null || !j.limitsLifted || mc == null || mc.options == null) return;
+        j.limitsLifted = false;
+        mc.options.enableVsync().set(j.prevVsync);
+        mc.options.framerateLimit().set(j.prevFramerateLimit);
+        mc.options.inactivityFpsLimit().set(j.prevInactivityLimit);
+    }
+
+    // ---- On the writer / PNG worker threads ----
 
     private static void open(Job j) {
         try {
@@ -233,27 +309,46 @@ public final class MemoryExport {
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(j.log.toFile())
                     .start();
-            j.video = Channels.newChannel(j.process.getOutputStream());
+            j.video = j.process.getOutputStream();
         } catch (IOException | RuntimeException e) {
             AuroraClient.LOGGER.warn("Memory could not start its export to {}", j.output, e);
             j.fail(j.format.needsFfmpeg() ? "Couldn't start FFmpeg" : "Couldn't create the export folder");
+        } finally {
+            j.opened.countDown();
         }
     }
 
-    private static void write(Job j, int index, NativeImage image) {
-        try (NativeImage frame = image) {
-            if (j.failure != null) return;
-            if (j.format == MemoryExportPlan.Format.PNG) {
-                frame.writeToFile(j.output.resolve(MemoryExportPlan.frameName(index)));
-            } else {
-                ByteBuffer pixels = MemoryUtil.memByteBuffer(frame.getPointer(), frame.getWidth() * frame.getHeight() * 4);
-                while (pixels.hasRemaining()) j.video.write(pixels);
-            }
+    private static void writeVideo(Job j, int index, byte[] frame) {
+        try {
+            if (j.failure != null || j.video == null) return;
+            j.video.write(frame, 0, j.frameBytes);
         } catch (IOException | RuntimeException e) {
             if (j.failure == null) AuroraClient.LOGGER.warn("Memory could not write export frame {}", index, e);
-            j.fail(j.format.needsFfmpeg() ? "FFmpeg stopped, so the export stopped" : "Couldn't write the frames");
+            j.fail("FFmpeg stopped, so the export stopped");
         } finally {
-            j.inFlight.decrementAndGet();
+            j.returnFrame(frame);
+            j.finishInFlight();
+        }
+    }
+
+    private static void writePng(Job j, int index, byte[] frame) {
+        MemoryPngWriter.Scratch scratch = null;
+        try {
+            j.opened.await();
+            if (j.failure != null) return;
+            scratch = j.borrowScratch();
+            MemoryPngWriter.writeOpaqueBottomUp(j.output.resolve(MemoryExportPlan.frameName(index)),
+                    frame, j.width, j.height, scratch);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            j.fail("Export interrupted");
+        } catch (IOException | RuntimeException e) {
+            if (j.failure == null) AuroraClient.LOGGER.warn("Memory could not write export frame {}", index, e);
+            j.fail("Couldn't write the frames");
+        } finally {
+            if (scratch != null) j.returnScratch(scratch);
+            j.returnFrame(frame);
+            j.finishInFlight();
         }
     }
 
@@ -273,6 +368,7 @@ public final class MemoryExport {
             Thread.currentThread().interrupt();
             j.fail("Export interrupted");
         }
+        j.releasePools();
         if (j.failure != null) {
             discard(j);
         } else {
@@ -280,7 +376,9 @@ public final class MemoryExport {
             AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, j.output);
             MemoryNotices.record("Exported " + MemoryNotices.duration(j.plan.videoMs()) + " to memories/exports");
         }
-        Minecraft.getInstance().execute(() -> {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            restoreLimits(j, mc);
             if (job == j) {
                 job = null;
                 state = State.IDLE;
@@ -306,6 +404,10 @@ public final class MemoryExport {
                 AuroraClient.LOGGER.warn("Memory's export to {} failed ({}): {}", j.output, j.failure, logTail(j));
             }
         }
+        if (j.format == MemoryExportPlan.Format.PNG) {
+            j.awaitInFlightDrain(5_000);
+        }
+        j.releasePools();
         try {
             if (j.format == MemoryExportPlan.Format.PNG) {
                 if (Files.isDirectory(j.output)) {
@@ -352,15 +454,27 @@ public final class MemoryExport {
         final Path ffmpeg;
         final Path output;
         final AtomicInteger inFlight = new AtomicInteger();
+        final Object drainMonitor = new Object();
+        final CountDownLatch opened = new CountDownLatch(1);
+        final ConcurrentLinkedQueue<byte[]> framePool = new ConcurrentLinkedQueue<>();
+        final ConcurrentLinkedQueue<MemoryPngWriter.Scratch> pngScratchPool = new ConcurrentLinkedQueue<>();
         volatile String failure;
+        volatile boolean poolsClosed;
         int width;
         int height;
+        int frameBytes;
+        int maxInFlight = 8;
         int captured;
         int warmFrames;
         long warmStartedMs;
         boolean closing;
+        boolean limitsLifted;
+        boolean prevVsync;
+        int prevFramerateLimit;
+        InactivityFpsLimit prevInactivityLimit;
+        MemoryExportReadback readback;
         Process process;
-        WritableByteChannel video;
+        OutputStream video;
         Path log;
 
         Job(MemoryExportPlan plan, MemoryExportPlan.Format format, MemoryExportPlan.Quality quality, Path ffmpeg, Path output) {
@@ -369,6 +483,63 @@ public final class MemoryExport {
             this.quality = quality;
             this.ffmpeg = ffmpeg;
             this.output = output;
+        }
+
+        byte[] borrowFrame() {
+            byte[] buf = framePool.poll();
+            return buf != null ? buf : new byte[frameBytes];
+        }
+
+        void returnFrame(byte[] buf) {
+            if (!poolsClosed && buf != null && buf.length == frameBytes) {
+                framePool.offer(buf);
+            }
+        }
+
+        MemoryPngWriter.Scratch borrowScratch() {
+            MemoryPngWriter.Scratch s = pngScratchPool.poll();
+            return s != null ? s : new MemoryPngWriter.Scratch();
+        }
+
+        void returnScratch(MemoryPngWriter.Scratch s) {
+            if (poolsClosed) {
+                s.close();
+            } else {
+                pngScratchPool.offer(s);
+            }
+        }
+
+        void finishInFlight() {
+            if (inFlight.decrementAndGet() == 0) {
+                synchronized (drainMonitor) {
+                    drainMonitor.notifyAll();
+                }
+            }
+        }
+
+        void awaitInFlightDrain(long timeoutMs) {
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            synchronized (drainMonitor) {
+                while (inFlight.get() > 0) {
+                    long rem = deadline - System.currentTimeMillis();
+                    if (rem <= 0) break;
+                    try {
+                        drainMonitor.wait(rem);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+        }
+
+        void releasePools() {
+            poolsClosed = true;
+            framePool.clear();
+            MemoryPngWriter.Scratch s;
+            while ((s = pngScratchPool.poll()) != null) {
+                s.close();
+            }
         }
 
         /** The first failure wins. */

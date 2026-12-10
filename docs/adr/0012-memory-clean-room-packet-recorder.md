@@ -211,9 +211,12 @@ The Export tab renders the range from the in point to the out point, or the whol
 - **Capture** (`MemoryExportCaptureMixin`, on `GameRenderer.render` before the interface is drawn): 26.x
   builds the interface before it draws the world, so a HUD callback would read back the previous frame with
   its interface. The hook names `GuiRenderer.render` without its descriptor, which differs on each version.
-  Frames are read back with `Screenshot.takeScreenshot` (opaque, right way up) and written in order on a
-  thread of their own: raw RGBA into FFmpeg's standard input, or PNG files. At most six frames wait; beyond
-  that, the clock holds still until the writer catches up.
+  Frames are read back in bulk through pooled GPU staging buffers (`MemoryExportReadback`, per version) into
+  pooled CPU frame buffers: raw bottom-up `rgb0` bytes stream directly to FFmpeg's standard input with
+  `-vf vflip` (on one writer thread, in order), while PNG frames flip and encode as opaque RGB PNGs in
+  parallel (`MemoryPngWriter`) on a bounded worker pool. The frame-rate cap, VSync and inactivity throttle
+  are lifted for the duration of the export and restored when it finishes, cancels or fails. When the bounded
+  in-flight window is full, the clock holds still until the writers catch up.
 - **Start and end:** the clip pauses at the in point and waits for the world's chunks to be built (at most
   10 s) before the first frame, plays through, and pauses at the out point. The bar shows the progress. Esc
   cancels and removes the partial output. Losing the window's focus, which also asks the game to pause, does
