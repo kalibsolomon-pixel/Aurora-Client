@@ -32,6 +32,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private static final int BUTTON_H = 16;
     private static final int INFO_H = 9;
     private static final int SLIDER_H = 12;
+    /** Room either side of a tab's label. */
+    private static final int TAB_PAD = 6;
     private static final int KNOB_RESERVE = com.aurora.client.ui.util.SettingRowLayout.KNOB_RESERVE;
 
     private final Slider timeline;
@@ -51,7 +53,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     @Override public boolean isPauseScreen() { return false; }
 
     /** The groups of controls; the open one is kept while the viewer runs. */
-    private enum Tab { PLAYBACK("Playback"), CAMERA("Camera"), LOOK("Look"), EDIT("Edit"), EXPORT("Export");
+    private enum Tab { PLAYBACK("Playback"), CAMERA("Camera"), LOOK("Look"), KEYS("Keys"), EDIT("Edit"), EXPORT("Export");
         final String label;
         Tab(String label) { this.label = label; }
     }
@@ -85,7 +87,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             tabs[t.ordinal()] = new Object[]{t.label, "Shows the " + t.label.toLowerCase(java.util.Locale.ROOT) + " controls.",
                     (Runnable) () -> { tab = t; rebuildWidgets(); }};
         }
-        row(tabs, x + edge, tabsTop, inner, bh, tab.ordinal());
+        tabRow(tabs, x + edge, tabsTop, inner, bh, tab.ordinal());
 
         int row1 = tabsTop + bh + GAP;
         int row2 = row1 + bh + GAP;
@@ -156,6 +158,20 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                         {"Next Marker", "Jumps to the next marker (]).", act(() -> MemoryViewer.jumpMarker(minecraft, true))},
                 }, x + edge, row2, inner, bh, -1);
             }
+            case KEYS -> {
+                row(new Object[][]{
+                        {"Add Speed Key", "Keeps the speed set with Slower and Faster (↑/↓) at this moment. Playback eases from one speed key to the next: ramps into slow motion, timelapses. Exports follow them.",
+                                act(MemoryKeys::addSpeedKey)},
+                        {"Remove Speed Key", "Removes the speed key within a second of this moment.", act(MemoryKeys::removeSpeedKey)},
+                        {"Clear Speed", "Removes every speed key; Slower and Faster set the speed again.", act(MemoryKeys::clearSpeedKeys)},
+                }, x + edge, row1, inner, bh, -1);
+                row(new Object[][]{
+                        {"Add Time Key", "Keeps the time of day shown now (choose one with Time on the Look tab) at this moment. The sky turns forward from one time key to the next.",
+                                act(MemoryKeys::addTimeKey)},
+                        {"Remove Time Key", "Removes the time key within a second of this moment.", act(MemoryKeys::removeTimeKey)},
+                        {"Clear Time", "Removes every time key; the sky follows the Time option again.", act(MemoryKeys::clearTimeKeys)},
+                }, x + edge, row2, inner, bh, -1);
+            }
             case EXPORT -> {
                 AuroraConfig cfg = AuroraConfig.get();
                 Object[][] options = cfg.memoryExportFormat.needsFfmpeg()
@@ -195,6 +211,30 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             action.run();
             if (minecraft != null && NativeUi.screen(minecraft) == this) rebuildWidgets();
         };
+    }
+
+    /**
+     * The tabs: each as wide as its label needs plus an equal share of what is
+     * left, so six of them fit the compact strip without cutting "Playback".
+     */
+    private void tabRow(Object[][] buttons, int left, int top, int width, int bh, int primary) {
+        int n = buttons.length;
+        int[] need = new int[n];
+        int total = 0;
+        for (int i = 0; i < n; i++) {
+            need[i] = font.width((String) buttons[i][0]) + 2 * TAB_PAD;
+            total += need[i];
+        }
+        int spare = Math.max(0, width - (n - 1) * GAP - total);
+        int bx = left;
+        for (int i = 0; i < n; i++) {
+            int bw = i == n - 1 ? left + width - bx : need[i] + spare / n;
+            ButtonWidget b = ButtonWidget.semantic(bx, top, bw, bh, Component.literal((String) buttons[i][0]),
+                    (String) buttons[i][1], (Runnable) buttons[i][2]);
+            if (i == primary) b.glassStyle(Button.GlassStyle.STAINED).primary(true);
+            addRenderableWidget(b);
+            bx += bw + GAP;
+        }
     }
 
     /** Lays out a row of equal buttons; the one at {@code primary} (or none, at -1) is stained. */

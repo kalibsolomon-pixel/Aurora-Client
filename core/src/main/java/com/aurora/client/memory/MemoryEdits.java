@@ -81,6 +81,10 @@ public final class MemoryEdits {
     public int cameraShake;
     /** Aurora's world overlays (hitboxes, waypoints) drawn in the clip; off keeps them out of exports. */
     public boolean showOverlays;
+    /** Playback speed keys (speed ramps, timelapses), as multiples of real time, in time order. */
+    public List<MemoryKeyTrack.Key> speedKeys = new ArrayList<>();
+    /** Time-of-day keys, in ticks within a day (0 = sunrise), in time order. */
+    public List<MemoryKeyTrack.Key> timeKeys = new ArrayList<>();
 
     public static Path pathFor(Path clip) {
         return clip.resolveSibling(clip.getFileName() + SUFFIX);
@@ -122,7 +126,7 @@ public final class MemoryEdits {
     public boolean isEmpty() {
         return markers.isEmpty() && inMs < 0 && outMs < 0 && camera.isEmpty() && timeOfDay < 0
                 && "RECORDED".equals(weather) && !hideNametags && !hideOtherPlayers && hiddenEntities.isEmpty()
-                && !nightVision && cameraShake == 0 && !showOverlays;
+                && !nightVision && cameraShake == 0 && !showOverlays && speedKeys.isEmpty() && timeKeys.isEmpty();
     }
 
     /** Adds a camera keyframe, replacing one within {@code snapMs} of the same time. */

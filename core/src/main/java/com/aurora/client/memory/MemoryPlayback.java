@@ -16,6 +16,10 @@ public final class MemoryPlayback {
     private int speed = NORMAL;
     private boolean paused;
     private long positionMs;
+    /** Speed from the clip's speed keys, or 0 when it has none and the chosen step applies. */
+    private double keyedSpeed;
+    /** Fractions of a millisecond not yet played, so keyed speeds like 2.37× keep exact time. */
+    private double carryMs;
 
     /** Recorded time playback has reached. */
     public long positionMs() { return positionMs; }
@@ -26,8 +30,16 @@ public final class MemoryPlayback {
 
     public void setPaused(boolean paused) { this.paused = paused; }
 
-    public double speed() { return SPEEDS[speed]; }
+    public double speed() { return keyedSpeed > 0 ? keyedSpeed : SPEEDS[speed]; }
 
+    /** Speed keys drive the speed now; 0 hands it back to the chosen step. Kept within the stepped range. */
+    public void setKeyedSpeed(double speed) {
+        keyedSpeed = speed > 0 ? Math.max(SPEEDS[0], Math.min(SPEEDS[SPEEDS.length - 1], speed)) : 0;
+    }
+
+    public boolean keyed() { return keyedSpeed > 0; }
+
+    /** One step faster; while speed keys play, this sets the speed the next key will keep. */
     public boolean faster() {
         if (speed == SPEEDS.length - 1) return false;
         speed++;
@@ -42,7 +54,16 @@ public final class MemoryPlayback {
 
     /** Advances one client tick and returns the new position. */
     public long tick() {
-        if (!paused) positionMs += speed() >= 1 ? Math.round(TICK_MS * speed()) : TICK_MS;
+        if (!paused) {
+            if (speed() >= 1) {
+                carryMs += TICK_MS * speed();
+                long whole = (long) carryMs;
+                carryMs -= whole;
+                positionMs += whole;
+            } else {
+                positionMs += TICK_MS;
+            }
+        }
         return positionMs;
     }
 
@@ -56,9 +77,14 @@ public final class MemoryPlayback {
         return (float) (1 / Math.min(1, speed()));
     }
 
-    /** {@code "1×"}, {@code "0.25×"}. */
+    /** {@code "1×"}, {@code "0.25×"}; keyed speeds to one decimal, as {@code "Keyed 2.4×"}. */
     public String speedLabel() {
         double s = speed();
+        if (keyedSpeed > 0) return "Keyed " + (s >= 1 ? String.format(java.util.Locale.ROOT, "%.1f", s)
+                : String.format(java.util.Locale.ROOT, "%.2f", s)) + "×";
         return (s == Math.rint(s) ? String.valueOf((int) s) : String.valueOf(s)) + "×";
     }
+
+    /** The speed step chosen with Slower and Faster, whatever the keys say. */
+    public double steppedSpeed() { return SPEEDS[speed]; }
 }

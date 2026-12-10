@@ -226,6 +226,7 @@ public final class MemoryViewer {
         s.listener = null;
         s.playCodec = null;
         s.recordedPlayerId = Integer.MIN_VALUE;
+        s.shownDayTime = -1;
 
         Connection connection = new Connection(PacketFlow.CLIENTBOUND);
         s.connection = connection;
@@ -340,12 +341,23 @@ public final class MemoryViewer {
 
     public static void faster() {
         Session s = session;
-        if (s != null && s.playback.faster()) applyClock(s);
+        if (s == null) return;
+        if (!s.playback.faster()) return;
+        if (s.playback.keyed()) MemoryNotices.record("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
+        else applyClock(s);
     }
 
     public static void slower() {
         Session s = session;
-        if (s != null && s.playback.slower()) applyClock(s);
+        if (s == null) return;
+        if (!s.playback.slower()) return;
+        if (s.playback.keyed()) MemoryNotices.record("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
+        else applyClock(s);
+    }
+
+    private static String stepLabel(Session s) {
+        double v = s.playback.steppedSpeed();
+        return (v == Math.rint(v) ? String.valueOf((int) v) : String.valueOf(v)) + "×";
     }
 
 
@@ -383,6 +395,7 @@ public final class MemoryViewer {
 
         // An export plays the clip through on its own; the keys would change what it records.
         if (!MemoryExport.active()) controls(mc);
+        MemoryKeys.tick(s);
         long position = Math.min(s.playback.tick(), s.timeline.endMs());
         s.playback.setPositionMs(position);
         while (s.next < s.timeline.size() && s.timeline.time(s.next) <= position) {
@@ -548,7 +561,7 @@ public final class MemoryViewer {
     }
 
     /** The replay world's tick rate and freeze, and a camera that flies at its usual pace in slow motion. */
-    private static void applyClock(Session s) {
+    static void applyClock(Session s) {
         if (s.listener == null || s.loading) return;
         handle(s.listener, new ClientboundTickingStatePacket(s.playback.tickRate(), s.playback.paused()));
         LocalPlayer camera = Minecraft.getInstance().player;
@@ -658,6 +671,8 @@ public final class MemoryViewer {
         int targetId = Integer.MIN_VALUE;
         MemoryCameraPath.Interpolation interpolation = MemoryCameraPath.Interpolation.SMOOTH;
         float orbitDegrees;
+        /** The time of day the viewer last froze the sky at (an override or time keys), or -1. */
+        long shownDayTime = -1;
         /** The newest recorded time and weather, for turning an override off again. */
         net.minecraft.network.protocol.game.ClientboundSetTimePacket recordedTime;
         boolean recordedRaining;
