@@ -177,14 +177,14 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             case EXPORT -> {
                 AuroraConfig cfg = AuroraConfig.get();
                 Object[][] options = cfg.memoryExportFormat.needsFfmpeg()
-                        ? new Object[][]{formatButton(cfg), frameRateButton(cfg),
+                        ? new Object[][]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg),
                                 {cfg.memoryExportQuality.label + " Quality", "Higher quality makes larger files.",
                                         act(() -> { cfg.memoryExportQuality = cfg.memoryExportQuality.next(); AuroraConfig.save(); })}}
-                        : new Object[][]{formatButton(cfg), frameRateButton(cfg)};
-                row(options, x + edge, row1, inner, bh, -1);
+                        : new Object[][]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg)};
+                tabRow(options, x + edge, row1, inner, bh, -1);
                 row(new Object[][]{
                         {MemoryViewer.hasRange() ? "Export Range" : "Export Clip",
-                                "Renders the range from the in point to the out point, or the whole clip, as a video at the window's size and the playback speed. The game runs slower while it works; Esc cancels.",
+                                "Renders the range from the in point to the out point, or the whole clip, as a video at the chosen resolution and playback speed. The game runs slower while it works; Esc cancels.",
                                 (Runnable) () -> MemoryExport.start(minecraft)},
                         {"Exports Folder", "Opens the folder exported videos are saved in.", (Runnable) () -> {
                             java.nio.file.Path folder = MemoryExport.directory();
@@ -200,6 +200,14 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         return new Object[]{cfg.memoryExportFormat.label,
                 "MP4 and WebM need FFmpeg installed on your computer. PNG Frames saves every frame as a picture instead.",
                 act(() -> { cfg.memoryExportFormat = cfg.memoryExportFormat.next(); AuroraConfig.save(); })};
+    }
+
+    private Object[] resolutionButton(AuroraConfig cfg) {
+        MemoryExportPlan.Resolution res = cfg.memoryExportResolution == null
+                ? MemoryExportPlan.Resolution.WINDOW : cfg.memoryExportResolution;
+        return new Object[]{res.shortLabel,
+                "Export size and orientation (" + res.label + "). Window uses the game window's size; presets render at their own size and aspect ratio.",
+                act(() -> { cfg.memoryExportResolution = res.next(); AuroraConfig.save(); })};
     }
 
     private Object[] frameRateButton(AuroraConfig cfg) {

@@ -395,7 +395,7 @@ public final class ParityProbe implements ClientModInitializer {
                     case "marker" -> com.aurora.client.memory.MemoryViewer.addMarker();
                     case "next-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, true);
                     case "previous-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, false);
-                    // Video export: `export [mp4|webm|png] [30|60]`, as the Export tab's button does; `export-cancel` as Esc does.
+                    // Video export: `export [mp4|webm|png] [30|60] [window|720p|1080p|1440p|4k|vertical]`, as the Export tab's button does; `export-cancel` as Esc does.
                     case "export" -> {
                         String[] options = args.length > 2 ? args[2].split(" ") : new String[0];
                         if (options.length > 0) config.memoryExportFormat = switch (options[0]) {
@@ -406,6 +406,14 @@ public final class ParityProbe implements ClientModInitializer {
                         if (options.length > 1) config.memoryExportFrameRate = options[1].equals("30")
                                 ? com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_30
                                 : com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_60;
+                        if (options.length > 2) config.memoryExportResolution = switch (options[2].toLowerCase(java.util.Locale.ROOT)) {
+                            case "720p" -> com.aurora.client.memory.MemoryExportPlan.Resolution.HD_720;
+                            case "1080p" -> com.aurora.client.memory.MemoryExportPlan.Resolution.FHD_1080;
+                            case "1440p" -> com.aurora.client.memory.MemoryExportPlan.Resolution.QHD_1440;
+                            case "4k" -> com.aurora.client.memory.MemoryExportPlan.Resolution.UHD_4K;
+                            case "vertical", "vertical_1080", "1080x1920" -> com.aurora.client.memory.MemoryExportPlan.Resolution.VERTICAL_1080;
+                            default -> com.aurora.client.memory.MemoryExportPlan.Resolution.WINDOW;
+                        };
                         com.aurora.client.memory.MemoryExport.start(client);
                     }
                     case "export-cancel" -> com.aurora.client.memory.MemoryExport.cancel();
@@ -667,6 +675,19 @@ public final class ParityProbe implements ClientModInitializer {
             case "reload-resources" -> client.reloadResourcePacks()
                     .thenRun(() -> System.out.println("[parity-probe] reload-resources finished"));
             case "resize" -> client.getWindow().setWindowed(Integer.parseInt(args[1]), Integer.parseInt(args[2]));
+            case "move-window" -> {
+                long handle = client.getWindow().handle();
+                int wx = Integer.parseInt(args[1]), wy = Integer.parseInt(args[2]);
+                try {
+                    Class.forName("org.lwjgl.sdl.SDLVideo")
+                            .getMethod("SDL_SetWindowPosition", long.class, int.class, int.class)
+                            .invoke(null, handle, wx, wy);
+                } catch (ClassNotFoundException glfwLine) {
+                    Class.forName("org.lwjgl.glfw.GLFW")
+                            .getMethod("glfwSetWindowPos", long.class, int.class, int.class)
+                            .invoke(null, handle, wx, wy);
+                }
+            }
             // `semantic <label>`: every semantic control's pointer rect on the current screen.
             case "semantic" -> {
                 if (args.length != 2 || !args[1].matches("[a-zA-Z0-9_-]+"))

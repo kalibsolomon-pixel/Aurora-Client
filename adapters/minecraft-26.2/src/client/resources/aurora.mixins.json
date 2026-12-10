@@ -170,6 +170,8 @@
     "memory.MemoryExportCaptureMixin",
     "memory.MemoryExportAudioLibraryMixin",
     "memory.MemoryExportAudioEngineMixin",
+    "memory.MemoryExportCameraMixin",
+    "memory.MemoryExportPresentMixin",
     "CrashReportMixin"
   ],
   "injectors": {

@@ -63,6 +63,107 @@ public final class MemoryExportPlan {
         public FrameRate next() { return values()[(ordinal() + 1) % values().length]; }
     }
 
+    public enum Resolution {
+        WINDOW("Window", "Window", 0, 0),
+        HD_720("720p", "720p", 1280, 720),
+        FHD_1080("1080p", "1080p", 1920, 1080),
+        QHD_1440("1440p", "1440p", 2560, 1440),
+        UHD_4K("4K", "4K", 3840, 2160),
+        VERTICAL_1080("Vertical 1080×1920", "1080×1920", 1080, 1920);
+
+        public final String label;
+        public final String shortLabel;
+        public final int width;
+        public final int height;
+
+        Resolution(String label, String shortLabel, int width, int height) {
+            this.label = label;
+            this.shortLabel = shortLabel;
+            this.width = width;
+            this.height = height;
+        }
+
+        public Resolution next() { return values()[(ordinal() + 1) % values().length]; }
+
+        public boolean isWindow() { return this == WINDOW; }
+    }
+
+    /** Resolved export framebuffer dimensions in pixels. */
+    public record Dimensions(int width, int height) {
+        public float aspectRatio() {
+            return (float) width / (float) height;
+        }
+
+        public boolean portrait() {
+            return height > width;
+        }
+    }
+
+    /** Centered aspect-preserving preview placement inside the real window, in pixels. */
+    public record PreviewRect(int x, int y, int width, int height) { }
+
+    /**
+     * Resolves the pixel dimensions to render an export at, clamping to the GPU's
+     * maximum texture size while preserving aspect ratio. Fixed presets round
+     * clamped dimensions down to even integers (minimum 2) so video encoders
+     * ({@code yuv420p}) need no crop; {@link Resolution#WINDOW} keeps the window's
+     * exact dimensions unless clamping is required.
+     */
+    public static Dimensions resolveDimensions(Resolution resolution, int windowWidth, int windowHeight, int maxTextureSize) {
+        Resolution res = resolution == null ? Resolution.WINDOW : resolution;
+        int limit = maxTextureSize > 0 ? Math.max(2, maxTextureSize) : Integer.MAX_VALUE;
+        int rawW = res.isWindow() ? Math.max(2, windowWidth) : res.width;
+        int rawH = res.isWindow() ? Math.max(2, windowHeight) : res.height;
+
+        if (rawW <= limit && rawH <= limit) {
+            return new Dimensions(rawW, rawH);
+        }
+
+        double scale = Math.min((double) limit / rawW, (double) limit / rawH);
+        int w = (int) Math.floor(rawW * scale);
+        int h = (int) Math.floor(rawH * scale);
+        if (!res.isWindow()) {
+            w = evenFloor(w, limit);
+            h = evenFloor(h, limit);
+        } else {
+            w = Math.max(2, Math.min(limit, w));
+            h = Math.max(2, Math.min(limit, h));
+        }
+        return new Dimensions(w, h);
+    }
+
+    private static int evenFloor(int value, int limit) {
+        int clamped = Math.min(limit, value);
+        int even = clamped & ~1;
+        return Math.max(2, even);
+    }
+
+    /**
+     * Fits an {@code exportWidth × exportHeight} frame inside a
+     * {@code windowWidth × windowHeight} window without stretching, centered with
+     * letterbox or pillarbox bars as needed.
+     */
+    public static PreviewRect previewRect(int exportWidth, int exportHeight, int windowWidth, int windowHeight) {
+        if (exportWidth <= 0 || exportHeight <= 0 || windowWidth <= 0 || windowHeight <= 0) {
+            return new PreviewRect(0, 0, Math.max(0, windowWidth), Math.max(0, windowHeight));
+        }
+        long lhs = (long) exportWidth * windowHeight;
+        long rhs = (long) windowWidth * exportHeight;
+        int w;
+        int h;
+        if (lhs == rhs) {
+            w = windowWidth;
+            h = windowHeight;
+        } else if (lhs > rhs) {
+            w = windowWidth;
+            h = Math.max(1, Math.min(windowHeight, (int) Math.round((double) windowWidth * exportHeight / exportWidth)));
+        } else {
+            h = windowHeight;
+            w = Math.max(1, Math.min(windowWidth, (int) Math.round((double) windowHeight * exportWidth / exportHeight)));
+        }
+        return new PreviewRect((windowWidth - w) / 2, (windowHeight - h) / 2, w, h);
+    }
+
     private final long startMs;
     private final long endMs;
     private final int fps;

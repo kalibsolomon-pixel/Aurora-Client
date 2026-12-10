@@ -966,6 +966,7 @@
   "memoryContinueAcrossServers": true,
   "memoryRecordingIndicator": true,
   "memoryExportFormat": "MP4",
+  "memoryExportResolution": "WINDOW",
   "memoryExportFrameRate": "FPS_60",
   "memoryExportQuality": "HIGH",
   "memoryExportAudio": true
