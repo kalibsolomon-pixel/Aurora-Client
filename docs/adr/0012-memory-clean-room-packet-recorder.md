@@ -222,7 +222,7 @@ to the export clock.
   source (BtbN `FFmpeg-Builds` GitHub release), approximate download size, licence (**LGPL v3**) and destination folder
   before downloading anything. On consent, Aurora downloads the platform's **LGPL** build
   (`ffmpeg-master-latest-<win64|winarm64|linux64|linuxarm64>-lgpl.<zip|tar.xz>`) off the client thread with progress,
-  cancel and error toasts (`MemoryNotices`), verifies it against the release's `checksums.sha256` when available,
+  cancel and error toasts (`MemoryNotices`), verifies it against the release's `checksums.sha256` (failing closed: without a published checksum nothing is downloaded or installed),
   extracts `bin/ffmpeg(.exe)` and `LICENSE.txt` atomically into `<game dir>/aurora/ffmpeg/` (marking it executable on
   Linux), and resumes the export. On macOS, where BtbN publishes no build, the consent screen directs the player to
   `brew install ffmpeg` and downloads nothing. **Remove Downloaded FFmpeg** in Memory's settings deletes only

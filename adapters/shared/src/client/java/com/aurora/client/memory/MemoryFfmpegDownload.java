@@ -140,19 +140,19 @@ public final class MemoryFfmpegDownload {
 
             String expectedSha256 = fetchExpectedSha256(task);
             checkCancelled(task);
+            // Fail closed: a program Aurora runs is never installed unverified.
+            if (expectedSha256 == null) {
+                throw new DownloadFailure("Couldn't get FFmpeg's published checksum, so nothing was downloaded");
+            }
 
             DownloadResult dl = downloadArchive(task, partFile);
             checkCancelled(task);
 
-            if (expectedSha256 != null) {
-                progress = new Progress(Phase.VERIFYING, dl.bytes, dl.bytes, "Verifying checksum...", null);
-                if (!MemoryFfmpegPlan.sha256Matches(expectedSha256, dl.sha256)) {
-                    throw new DownloadFailure("FFmpeg download didn't match its checksum");
-                }
-                AuroraClient.LOGGER.info("Memory verified FFmpeg SHA-256 ({}) for {}", dl.sha256, task.platform.assetName);
-            } else {
-                AuroraClient.LOGGER.info("Memory downloaded FFmpeg {} without a published checksum match", task.platform.assetName);
+            progress = new Progress(Phase.VERIFYING, dl.bytes, dl.bytes, "Verifying checksum...", null);
+            if (!MemoryFfmpegPlan.sha256Matches(expectedSha256, dl.sha256)) {
+                throw new DownloadFailure("FFmpeg download didn't match its checksum");
             }
+            AuroraClient.LOGGER.info("Memory verified FFmpeg SHA-256 ({}) for {}", dl.sha256, task.platform.assetName);
             checkCancelled(task);
 
             progress = new Progress(Phase.UNPACKING, dl.bytes, dl.bytes, "Unpacking FFmpeg...", null);
@@ -232,7 +232,7 @@ public final class MemoryFfmpegDownload {
                     return MemoryFfmpegPlan.parseSha256(resp.body(), task.platform.assetName);
                 }
                 if (code == 404) {
-                    AuroraClient.LOGGER.info("BtbN checksums.sha256 returned HTTP 404; continuing without checksum");
+                    AuroraClient.LOGGER.warn("BtbN checksums.sha256 returned HTTP 404; FFmpeg will not be installed");
                     return null;
                 }
                 if (isRetryableStatus(code) && attempt < MAX_HTTP_ATTEMPTS) {
@@ -241,7 +241,7 @@ public final class MemoryFfmpegDownload {
                     sleepCancelable(task, 1_500L * attempt);
                     continue;
                 }
-                AuroraClient.LOGGER.warn("BtbN checksums.sha256 returned HTTP {}; continuing without checksum", code);
+                AuroraClient.LOGGER.warn("BtbN checksums.sha256 returned HTTP {}; FFmpeg will not be installed", code);
                 return null;
             } catch (InterruptedException e) {
                 if (task.cancelled.get()) throw new CancelledException();
