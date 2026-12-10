@@ -12,6 +12,7 @@ final class MemoryText {
     static final String SEPARATOR = " · ";
     private static final Pattern SPLIT = Pattern.compile(Pattern.quote(SEPARATOR));
     private static final int CACHE_SIZE = 256;
+    private static final int MIN_ELLIPSIS_ROOM = 36;
     private static final Map<String, String> FITTED = new LinkedHashMap<>(64, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, String> eldest) { return size() > CACHE_SIZE; }
     };
@@ -20,14 +21,37 @@ final class MemoryText {
 
     /** Whole parts from the left while they fit; a bounded ellipsis only when the first part alone does not. */
     static String fitParts(Font font, String text, int width) {
-        String key = width + "\u0000" + text;
+        return fit(font, text, width, false);
+    }
+
+    /**
+     * Whole parts from the left while they fit; if a single-word final part
+     * (such as a long server address) overflows with enough room left, applies
+     * a bounded ellipsis to that word instead of dropping it entirely.
+     */
+    static String fitPartsEllipsizeLastWord(Font font, String text, int width) {
+        return fit(font, text, width, true);
+    }
+
+    private static String fit(Font font, String text, int width, boolean ellipsizeLastWord) {
+        String key = (ellipsizeLastWord ? "1:" : "0:") + width + "\u0000" + text;
         String fitted = FITTED.get(key);
         if (fitted != null) return fitted;
         String[] parts = SPLIT.split(text);
         StringBuilder b = new StringBuilder();
-        for (String part : parts) {
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
             String next = b.isEmpty() ? part : b + SEPARATOR + part;
-            if (font.width(next) > width) break;
+            if (font.width(next) > width) {
+                if (ellipsizeLastWord && !b.isEmpty() && i == parts.length - 1 && part.indexOf(' ') < 0) {
+                    int remaining = width - font.width(b + SEPARATOR);
+                    if (remaining >= MIN_ELLIPSIS_ROOM) {
+                        String shortPart = AuroraFontRenderer.ellipsize(font, part, remaining, 1);
+                        if (!shortPart.isEmpty()) b.append(SEPARATOR).append(shortPart);
+                    }
+                }
+                break;
+            }
             b.setLength(0);
             b.append(next);
         }

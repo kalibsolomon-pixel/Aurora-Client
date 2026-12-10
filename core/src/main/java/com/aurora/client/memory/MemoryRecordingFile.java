@@ -110,12 +110,21 @@ public final class MemoryRecordingFile implements AutoCloseable {
         }
         if (meta == null || header == null || !hasKeyframe(segments)) {
             Files.deleteIfExists(recording);
+            Files.deleteIfExists(MemoryLibrary.thumbnailPath(recording));
             return null;
         }
         Path clip = MemoryClipFile.write(dir, MemoryClipFile.baseName(meta), header, new MemoryClipFile.Segments() {
             @Override public int segmentCount() { return segments.size(); }
             @Override public byte[] segment(int i) { return MemoryBuffer.inflate(segments.get(i)); }
         }, meta);
+        Path thumb = MemoryLibrary.thumbnailPath(recording);
+        if (Files.isRegularFile(thumb)) {
+            try {
+                Files.move(thumb, MemoryLibrary.thumbnailPath(clip), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException ignored) {
+                Files.deleteIfExists(thumb);
+            }
+        }
         Files.deleteIfExists(recording);
         return clip;
     }

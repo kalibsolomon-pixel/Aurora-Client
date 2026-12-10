@@ -474,15 +474,18 @@ public final class MemoryViewer {
         long out = s.edits.outMs >= 0 ? s.edits.outMs : s.timeline.endMs();
         String name = s.file.getFileName().toString();
         String base = name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) + " trimmed";
+        MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(false);
         MemoryRecorder.WORKER.execute(() -> {
+            Path trimmed = null;
             try {
-                Path trimmed = MemoryClipFile.trim(s.file, in, out, MemoryClips.directory(), base);
+                trimmed = MemoryClipFile.trim(s.file, in, out, MemoryClips.directory(), base);
                 AuroraClient.LOGGER.info("Memory saved a trimmed clip to {}", trimmed);
                 MemoryNotices.record("Saved " + MemoryNotices.duration(out - in) + " as a new clip");
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a trimmed clip", e);
                 MemoryNotices.record("Couldn't save the range");
             }
+            thumbnail.bindOrDiscard(trimmed);
         });
     }
 

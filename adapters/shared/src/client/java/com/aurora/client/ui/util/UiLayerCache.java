@@ -44,6 +44,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         RETIRED.clear();
         com.aurora.client.screenshot.ScreenshotIO.drainRetired();
         com.aurora.client.resourcepack.PackIconLoader.drainRetired();
+        com.aurora.client.memory.MemoryThumbnails.drainRetired();
     }
 
     private NativeImage image;
