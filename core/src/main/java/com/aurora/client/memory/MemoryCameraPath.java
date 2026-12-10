@@ -81,6 +81,25 @@ public final class MemoryCameraPath {
         return new Pose(k.x, k.y, k.z, k.yaw, k.pitch, k.fov, k.roll);
     }
 
+    /** Peak handheld shake in degrees for each {@link MemoryEdits#cameraShake} level (off, subtle, strong). */
+    static final float[] SHAKE_DEGREES = {0f, 0.6f, 1.8f};
+    public static final String[] SHAKE_LABELS = {"Off", "Subtle", "Strong"};
+
+    /**
+     * Handheld camera shake at recorded time {@code timeMs}: {yaw, pitch}
+     * offsets in degrees. Sums of slow sines at unrelated frequencies, so it
+     * wanders without repeating, is smooth between ticks, and is the same
+     * every time the clip plays (an export matches the preview).
+     */
+    public static float[] shake(long timeMs, int level) {
+        if (level <= 0) return new float[]{0f, 0f};
+        float amp = SHAKE_DEGREES[Math.min(level, SHAKE_DEGREES.length - 1)];
+        double t = timeMs / 1000.0;
+        double yaw = 0.55 * Math.sin(t * 1.31 + 0.4) + 0.30 * Math.sin(t * 2.17 + 1.9) + 0.15 * Math.sin(t * 3.73 + 4.2);
+        double pitch = 0.55 * Math.sin(t * 1.07 + 2.6) + 0.30 * Math.sin(t * 2.59 + 0.7) + 0.15 * Math.sin(t * 4.11 + 3.3);
+        return new float[]{(float) (yaw * amp), (float) (pitch * amp)};
+    }
+
     /** {@code degrees} brought into [-180, 180). */
     static float wrap(float degrees) {
         float d = degrees % 360f;

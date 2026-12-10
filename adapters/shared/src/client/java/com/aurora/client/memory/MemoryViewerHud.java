@@ -40,7 +40,9 @@ public final class MemoryViewerHud {
                 Timed.hud((graphics, tickCounter) -> {
                     MemoryViewer.Session s = MemoryViewer.session();
                     Minecraft mc = Minecraft.getInstance();
-                    if (s == null || s.listener == null || NativeUi.screen(mc) != null) return;
+                    if (s == null || s.listener == null) return;
+                    if (MemoryVisuals.guides()) guides(graphics, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+                    if (NativeUi.screen(mc) != null) return;
                     AuroraFontRenderer.setDrawingHud(true);
                     try {
                         render(graphics, mc.font, s, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
@@ -48,6 +50,22 @@ public final class MemoryViewerHud {
                         AuroraFontRenderer.setDrawingHud(false);
                     }
                 }));
+    }
+
+    /**
+     * Rule-of-thirds lines and a centre mark for framing shots. Part of the
+     * interface, so drawn after an export reads its frame and never in a video.
+     */
+    private static void guides(GuiGraphicsExtractor g, int w, int h) {
+        int line = 0x55FFFFFF;
+        for (int i = 1; i <= 2; i++) {
+            int x = w * i / 3, y = h * i / 3;
+            RenderUtil.fillLogical(g, x, 0, x + 1, h, line);
+            RenderUtil.fillLogical(g, 0, y, w, y + 1, line);
+        }
+        int cx = w / 2, cy = h / 2;
+        RenderUtil.fillLogical(g, cx - 4, cy, cx + 5, cy + 1, line);
+        RenderUtil.fillLogical(g, cx, cy - 4, cx + 1, cy + 5, line);
     }
 
     private static void render(GuiGraphicsExtractor g, Font font, MemoryViewer.Session s, int screenW, int screenH) {
@@ -82,7 +100,7 @@ public final class MemoryViewerHud {
             return;
         }
         if (!s.playback.paused()) return;
-        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · K keyframe · I/O range · M marker · [ ] markers";
+        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · P players · K keyframe · I/O range · M marker · [ ] markers";
         g.text(font, MemoryText.fitParts(font, keys, inner), x + PAD, trackY + 3 + 4, secondary, false);
     }
 }

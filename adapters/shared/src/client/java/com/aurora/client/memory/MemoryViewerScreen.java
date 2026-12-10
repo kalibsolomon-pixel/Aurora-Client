@@ -102,6 +102,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 row(new Object[][]{
                         {"Options", "Minecraft's options: render distance, controls and the rest.",
                                 (Runnable) () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))},
+                        {MemoryVisuals.guides() ? "Guides: On" : "Guides: Off", "Rule-of-thirds lines for framing shots. They never appear in exports.",
+                                act(MemoryVisuals::toggleGuides)},
                         {"Leave Clip", "Returns to the title screen.", (Runnable) () -> MemoryViewer.leave(minecraft)},
                 }, x + edge, row2, inner, bh, -1);
             }
@@ -109,27 +111,35 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 row(new Object[][]{
                         {MemoryCamera.label(minecraft, s), "Cycles Free Camera, Their View, Follow, Orbit and Camera Path (C). Camera Path needs two keyframes.",
                                 act(() -> MemoryCamera.cycle(minecraft))},
+                        {"Players", "Lists the players in the clip: watch through their eyes, follow them, or hide them (P).",
+                                (Runnable) () -> NativeUi.setScreen(minecraft, new MemoryPlayersScreen(this))},
                         {"Pick Target", "The entity under the crosshair becomes who Their View, Follow and Orbit watch; nothing there picks you again (T).",
                                 act(() -> MemoryCamera.pickTarget(minecraft))},
                         {"New: " + s.interpolation.label, "How new keyframes move on to the next: Smooth eases, Linear is steady, Spline curves through them.",
                                 act(MemoryCamera::cycleInterpolation)},
                 }, x + edge, row1, inner, bh, -1);
                 row(new Object[][]{
-                        {"Add Keyframe", "Keeps the camera's place, view and field of view at this moment (K).", act(() -> MemoryCamera.addKeyframe(minecraft))},
-                        {"Remove Keyframe", "Removes the keyframe within a second of this moment (Delete).", act(MemoryCamera::removeKeyframe)},
+                        {"Add Key", "Adds a camera keyframe: the camera's place, view and field of view at this moment (K).", act(() -> MemoryCamera.addKeyframe(minecraft))},
+                        {"Remove Key", "Removes the camera keyframe within a second of this moment (Delete).", act(MemoryCamera::removeKeyframe)},
                         {"Clear Path", "Removes every camera keyframe.", act(MemoryCamera::clearKeyframes)},
+                        {"Shake: " + MemoryCamera.shakeLabel(s), "Handheld camera shake on Follow, Orbit and Camera Path; the same every time the clip plays, so exports match.",
+                                act(MemoryCamera::cycleShake)},
                 }, x + edge, row2, inner, bh, -1);
             }
             case LOOK -> {
                 row(new Object[][]{
                         {"Time: " + MemoryVisuals.timeLabel(s), "Shows the clip at another time of day, or as recorded.", act(MemoryVisuals::cycleTime)},
                         {"Weather: " + MemoryVisuals.weatherLabel(s), "Shows the clip clear, raining, thundering, or as recorded.", act(MemoryVisuals::cycleWeather)},
+                        {s.edits.nightVision ? "Night Vision: On" : "Night Vision: Off", "Lights dark places and night scenes; kept with the clip and in exports.",
+                                act(() -> MemoryVisuals.toggleNightVision(minecraft))},
                 }, x + edge, row1, inner, bh, -1);
                 row(new Object[][]{
                         {s.edits.hideNametags ? "Show Nametags" : "Hide Nametags", "Shows or hides every nametag.", act(MemoryVisuals::toggleNametags)},
                         {s.edits.hideOtherPlayers ? "Show Players" : "Hide Players", "Shows or hides every player but you.", act(MemoryVisuals::toggleOtherPlayers)},
                         {s.targetId == Integer.MIN_VALUE ? "Show Hidden" : "Hide Target", "Hides the picked target, or shows it again; with no target picked, shows everything hidden (H).",
                                 act(() -> MemoryVisuals.toggleTargetHidden(minecraft))},
+                        {s.edits.showOverlays ? "Overlays: On" : "Overlays: Off", "Aurora's hitboxes and waypoints in the clip and its exports. Off by default, for clean footage.",
+                                act(MemoryVisuals::toggleOverlays)},
                 }, x + edge, row2, inner, bh, -1);
             }
             case EDIT -> {
