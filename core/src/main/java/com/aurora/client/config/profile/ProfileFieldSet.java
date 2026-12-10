@@ -27,6 +27,9 @@ public final class ProfileFieldSet {
      *   <li>{@code activeProfile} — the pointer to which profile is loaded;
      *       restoring it would be circular (switching to a profile that
      *       rewrites which profile is active).</li>
+     *   <li>{@code moduleGridView} / {@code moduleCardOrder} — how the
+     *       Features tab is laid out: list or grid, and the user's card
+     *       order. A viewing preference, not a loadout.</li>
      *   <li>{@code playtimeTotalMs} / {@code playtimePerWorld} — cumulative
      *       telemetry accumulators, not user configuration. Switching a
      *       profile must never zero out or overwrite playtime.</li>
@@ -46,6 +49,7 @@ public final class ProfileFieldSet {
     public static final Set<String> EXCLUDED = Set.of(
             "activeProfile",
             "moduleGridView",
+            "moduleCardOrder",
             "playtimeTotalMs",
             "playtimePerWorld",
             "migratedHitregProperties",

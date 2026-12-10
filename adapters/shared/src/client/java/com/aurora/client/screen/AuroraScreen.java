@@ -226,6 +226,32 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     /** Horizontal label padding inside a sub-tab, per side (4 px aligns "Appearance" with group headings at mx + 4). */
     private static final int PAGE_TAB_PAD = 4;
     private boolean gridLayout = AuroraConfig.get().moduleGridView; // false: list, true: grid
+
+    // ---- Arrange mode (owner, 2026-12-10) ----
+    // Settings → Appearance → Feature Cards opens this tab with its cards ready to drag into the
+    // user's own order (ModuleManager, AuroraConfig.moduleCardOrder), in either layout. A press
+    // that moves past ARRANGE_SLOP lifts the card: it follows the pointer while the others reflow
+    // around the slot nearest its centre, and the drop saves. Clicks never toggle a feature here;
+    // Shift+arrows move the focused card; Esc cancels a drag, then leaves the mode.
+    private boolean arranging = false;
+    /** The card a left press landed on, until it is released or becomes a drag. */
+    private String arrangePressId;
+    private double arrangePressX, arrangePressY;
+    /** The card being dragged, or null. */
+    private String arrangeDragId;
+    /** The pointer's offset inside the dragged card, and its latest position. */
+    private float arrangeGrabX, arrangeGrabY;
+    private double arrangePointerX, arrangePointerY;
+    /** The order when the drag began, restored by Esc. */
+    private List<String> arrangeOrderBefore;
+    private final DampedSpring arrangeLift = new DampedSpring(Motion.SPRING_LIFT, 0f);
+    private long arrangeScrollNs;
+    private SemanticActionControl arrangeDoneControl;
+    private boolean chromeArranging;
+    private static final double ARRANGE_SLOP = 4.0;
+    /** Edge band (GUI px) where a dragged card scrolls the list, and the speed at the very edge. */
+    private static final float ARRANGE_EDGE = 28f, ARRANGE_SCROLL_SPEED = 420f;
+    private static final String ARRANGE_HINT = "Drag cards to reorder them";
     private final Map<String, List<String>> moduleLabelLines = new java.util.HashMap<>();
     private long moduleLabelVersion = Long.MIN_VALUE;
 
@@ -524,6 +550,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         profilesControl = profilesActionControl();
         layoutControls[0] = layoutControl(0);
         layoutControls[1] = layoutControl(1);
+        // Arrange mode's Done button takes the search field's place in the toolbar.
+        arrangeDoneControl = arrangeDoneControl();
         // The Settings sub-tabs share the toolbar row with the layout pair;
         // only one set is ever available (each tab's walk marks its own).
         for (int i = 0; i < pageControls.length; i++) pageControls[i] = pageControl(i);
@@ -731,7 +759,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 () -> Component.literal(m.hoverText()),
                 () -> Component.literal(m.isEnabled() ? "Enabled" : "Disabled"),
                 () -> true,
-                m::toggle),
+                () -> { if (!arranging) m.toggle(); }), // arranging moves cards, never switches them
                 MinecraftSemanticFeedback.INSTANCE,
                 null, // no press animation — the state transition is the feedback
                 SemanticActionControl.PointerRouting.MANUAL);
@@ -797,6 +825,113 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return control;
     }
 
+    /** Arrange mode's Done button: a plain action, available only while arranging. */
+    private SemanticActionControl arrangeDoneControl() {
+        if (arrangeDoneControl != null) return arrangeDoneControl;
+        arrangeDoneControl = new SemanticActionControl(SemanticAction.button(
+                Component.literal("Done"),
+                () -> Component.literal("Finishes arranging the feature cards."),
+                null,
+                () -> arranging,
+                this::endArrange),
+                MinecraftSemanticFeedback.INSTANCE,
+                null,
+                SemanticActionControl.PointerRouting.MANUAL);
+        semanticHost.register(arrangeDoneControl);
+        return arrangeDoneControl;
+    }
+
+    /** Settings → Feature Cards → Arrange: the Features tab, unfiltered, its cards ready to drag. */
+    void beginArrange() {
+        if (searchField != null && !searchQuery.isEmpty()) searchField.setValue("");
+        selectCategory(0);
+        arranging = true;
+        if (searchField != null) {
+            searchField.setFocused(false);
+            if (this.getFocused() == searchField) this.setFocused(null);
+        }
+    }
+
+    /** Leaves arrange mode; a drag still in flight goes back where it started. */
+    private void endArrange() {
+        if (!arranging) return;
+        cancelArrangeDrag();
+        arranging = false;
+        if (selectedCategory == 0) focusSearchIfInstant();
+    }
+
+    /** Drops the press or drag in flight, restoring the order a drag began with. */
+    private void cancelArrangeDrag() {
+        if (arrangeDragId != null && arrangeOrderBefore != null) {
+            ModuleManager.getInstance().setOrder(arrangeOrderBefore, false);
+        }
+        arrangePressId = null;
+        arrangeDragId = null;
+        arrangeOrderBefore = null;
+    }
+
+    /** Lifts the pressed card once the pointer has moved past the slop. */
+    private void startArrangeDrag(double mouseX, double mouseY) {
+        int index = indexOfModule(arrangePressId);
+        if (index < 0) {
+            arrangePressId = null;
+            return;
+        }
+        var box = modulesLayout.at(index);
+        arrangeGrabX = (float) (arrangePressX - box.x());
+        arrangeGrabY = (float) (arrangePressY - box.y(layoutScroll()));
+        arrangeDragId = arrangePressId;
+        arrangeOrderBefore = ModuleManager.getInstance().orderIds();
+        arrangePointerX = mouseX;
+        arrangePointerY = mouseY;
+        arrangeScrollNs = System.nanoTime();
+        arrangeLift.snap(0f);
+        arrangeLift.resetClock();
+    }
+
+    /**
+     * One frame of a drag: scrolls while the pointer rests in an edge band, then moves the card
+     * to the slot nearest its centre. Returns whether the order changed (the layout is stale).
+     */
+    private boolean stepArrangeDrag() {
+        if (arrangeDragId == null || laidOutModules == null) return false;
+        long now = System.nanoTime();
+        float dt = Math.min(0.05f, (now - arrangeScrollNs) / 1_000_000_000f);
+        arrangeScrollNs = now;
+        ClipBand vp = contentViewport();
+        float edge = 0f;
+        if (arrangePointerY < vp.y + ARRANGE_EDGE) edge = -Math.min(1f, (vp.y + ARRANGE_EDGE - (float) arrangePointerY) / ARRANGE_EDGE);
+        else if (arrangePointerY > vp.yEnd() - ARRANGE_EDGE) edge = Math.min(1f, ((float) arrangePointerY - (vp.yEnd() - ARRANGE_EDGE)) / ARRANGE_EDGE);
+        double max = computeMaxScroll();
+        if (edge != 0f && max > 0) {
+            double next = Math.max(0.0, Math.min(max, scrolls[0].current() + edge * ARRANGE_SCROLL_SPEED * dt));
+            if (next != scrolls[0].current()) scrolls[0].set(next);
+        }
+        int from = indexOfModule(arrangeDragId);
+        if (from < 0) return false;
+        var dragged = modulesLayout.at(from);
+        double scroll = layoutScroll();
+        float centreX = (float) arrangePointerX - arrangeGrabX + dragged.width() / 2f;
+        float centreY = (float) (arrangePointerY + scroll) - arrangeGrabY + dragged.height() / 2f;
+        int to = from;
+        float best = Float.MAX_VALUE;
+        for (int i = 0; i < modulesLayout.size(); i++) {
+            var box = modulesLayout.at(i);
+            float dx = box.x() + box.width() / 2f - centreX, dy = box.top() + box.height() / 2f - centreY;
+            float d = dx * dx + dy * dy;
+            if (d < best) { best = d; to = i; }
+        }
+        if (to == from) return false;
+        ModuleManager.getInstance().move(from, to, false);
+        return true;
+    }
+
+    private int indexOfModule(String id) {
+        if (id == null || laidOutModules == null) return -1;
+        for (int i = 0; i < laidOutModules.size(); i++) if (id.equals(laidOutModules.get(i).id)) return i;
+        return -1;
+    }
+
     /**
      * The ONE tab-selection path (pointer, Enter, Space converge here).
      * Reactivating the already-selected tab never reaches this method's
@@ -809,6 +944,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     private void selectCategory(int i) {
         if (selectedCategory == i) return;
         int dir = i > selectedCategory ? 1 : -1;
+        if (i != 0) {
+            cancelArrangeDrag();
+            arranging = false;
+        }
         if (i == 0) {
             // Leaving the Settings tab — notify its rows now (capture
             // families' teardown hook: the HUD Editor key row stops
@@ -864,9 +1003,11 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      */
     private void arrangeChrome() {
         long version = FeatureSetting.compactMeasurementKey();
-        if (chromeFrame == measuredContent && chromeCategory == selectedCategory && version == pageTabVersion) return;
+        if (chromeFrame == measuredContent && chromeCategory == selectedCategory && version == pageTabVersion
+                && chromeArranging == arranging) return;
         chromeFrame = measuredContent;
         chromeCategory = selectedCategory;
+        chromeArranging = arranging;
         pageTabVersion = version;
         var viewport = new ClipBand(0, 0, this.width, this.height);
         chromeLayout.begin(viewport);
@@ -893,10 +1034,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             searchField.setX((int) search.x());
             searchField.setY((int) search.top());
             searchField.setWidth((int) search.width());
+            if (arranging) {
+                // Arrange mode: the search row holds the hint and, at its end, Done.
+                int doneW = Math.min(searchWidth, Math.max(56, this.font.width("Done") + 24));
+                chromeLayout.place("toolbar/done", "toolbar/done", search.x() + search.width() - doneW, search.top(), doneW, TOOL, true);
+            }
         } else {
             arrangePageTabs(left, top, (int) (2 * TOOL_STEP) + SEARCH_GAP + searchWidth);
         }
-        searchField.visible = selectedCategory == 0;
+        searchField.visible = selectedCategory == 0 && !arranging;
         chromeLayout.finish(viewport, 0);
     }
 
@@ -1170,6 +1316,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         refreshContentLayout();
         tickSmoothScroll();
+        if (stepArrangeDrag()) refreshContentLayout();
         semanticHost.beginAvailabilitySweep();
         // Frame-start reset: focused-setting keyboard availability is
         // re-derived by the Settings walk below (renderSettingsLive); on
@@ -1387,7 +1534,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 var box = chromeLayout.at(index + 3);
                 layoutGlass[index] = GlassSurface.card(g, box.x(), box.top(), box.width(), box.height(), ctrlRadius);
             }
-            if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(g);
+            if (!arranging && searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(g);
 
             GlassSurface.enableScissor(g, vp.x, vp.y, vp.xEnd(), vp.yEnd());
             if (highlightedTileGlass.length < mods.size()) {
@@ -1612,7 +1759,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // not for rendering) so typed text + caret actually draw. Its glass
         // surface was already painted pre-dim (paintGlassPass drives the
         // EditBoxMixin split); renderWidget draws content only.
-        searchField.extractRenderState(g, mouseX, mouseY, delta);
+        if (arranging) renderArrangeToolbar(g, tr, mouseX, mouseY);
+        else searchField.extractRenderState(g, mouseX, mouseY, delta);
 
         g.enableScissor(vp.x, vp.y, vp.xEnd(), vp.yEnd());
         long now = System.nanoTime();
@@ -1644,9 +1792,23 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             cardAnimRects[base + 1] = cardAnimScratch[1] - (float) scrollY;
             cardAnimRects[base + 2] = cardAnimScratch[2];
             cardAnimRects[base + 3] = cardAnimScratch[3];
+            if (m.id.equals(arrangeDragId)) {
+                // The dragged card rides the pointer; pinning its spring there lets the drop
+                // glide it into its slot.
+                float px = (float) arrangePointerX - arrangeGrabX, py = (float) arrangePointerY - arrangeGrabY;
+                cardAnimRects[base] = px;
+                cardAnimRects[base + 1] = py;
+                cardAnimRects[base + 2] = bounds.width();
+                cardAnimRects[base + 3] = bounds.height();
+                listMotion.place(m.id, px, py + (float) scrollY);
+            }
         }
         boolean morphingLayout = morphT > 0.001f && morphT < 0.999f;
-        for (int i = 0; i < mods.size(); i++) {
+        // The dragged card paints last, above the cards it passes over.
+        int liftedIndex = indexOfModule(arrangeDragId);
+        float lift = arrangeLift.update(liftedIndex >= 0 ? 1f : 0f, now, reduced);
+        for (int k = 0; k < mods.size(); k++) {
+            int i = liftedIndex < 0 ? k : k == mods.size() - 1 ? liftedIndex : k >= liftedIndex ? k + 1 : k;
             int base = i * 4;
             float cx = cardAnimRects[base];
             float cy = cardAnimRects[base + 1];
@@ -1664,13 +1826,27 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                         ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), slotAlpha));
                 continue;
             }
+            // The dragged card is lifted as the pack manager lifts a pack: a slight scale and a
+            // deepening soft shadow. Popped at the end of this iteration.
+            boolean liftedCard = i == liftedIndex;
+            if (liftedCard) {
+                float scale = 1f + 0.03f * lift;
+                g.pose().pushMatrix();
+                g.pose().translate(cx + cw / 2f, cy + ch / 2f);
+                g.pose().scale(scale, scale);
+                g.pose().translate(-(cx + cw / 2f), -(cy + ch / 2f));
+                com.aurora.client.util.AuroraShapes.dropShadow(g, Math.round(cx), Math.round(cy + 2 + 3 * lift),
+                        Math.round(cw), Math.round(ch), Math.round(tileRadius), Math.min(1f, .5f * lift));
+            }
             // Hover reads the VISIBLE intersection: the pointer must be on
             // a pixel the scissor actually paints. A tile scrolled past the
             // band's edge no longer lights up from a pointer resting on its
             // hidden half (render truth == hover truth, C-1). The target is
             // the POINTER only (C-2b): the enabled state below is the
-            // persistent channel and never pins the animator.
-            boolean hover = !backdropRender && modulesLayout.contains(bounds, mouseX, mouseY, layoutScroll());
+            // persistent channel and never pins the animator. While a card
+            // is dragged it alone is lit; the cards it passes stay at rest.
+            boolean hover = !backdropRender && (arrangeDragId != null ? liftedCard
+                    : modulesLayout.contains(bounds, mouseX, mouseY, layoutScroll()));
             float hoverT = MaterialSurface.unified() ? pilotHover(m.id, hover) : tileHover(m.id).update(hover);
             SemanticActionControl control = tileControls.get(m.id);
             if (control == null && isSettingsResult(m)) control = tileControl(m);
@@ -1716,7 +1892,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             } finally {
                 if (cardPosed) g.pose().popMatrix();
             }
-            if (MaterialSurface.unified()) {
+            if (arranging && !backdropRender) {
+                // Arrange mode: every card wears a drag handle where the settings chevron sits.
+                int handle = com.aurora.client.util.AuroraAnim.lerpArgb(MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),
+                        MaterialSurface.color(ThemeToken.ON_BACKGROUND), hoverT);
+                float handleX = cx + cw - CHEVRON_BOX - (8f + (3f - 8f) * morphT);
+                float handleY = (cy + (ch - CHEVRON_BOX) / 2f) * (1f - morphT) + (cy + 3f) * morphT;
+                MaterialIconRenderer.drawIcon(g, tr, com.aurora.client.screen.IconCatalog.glyph("drag_indicator"),
+                        handleX + CHEVRON_BOX / 2f, handleY + CHEVRON_BOX / 2f, CHEVRON, handle);
+            } else if (MaterialSurface.unified()) {
                 // Settings cue (owner decision 2026-11-14): a muted chevron fades in while the tile
                 // is hovered or focused; clicking it opens the feature's settings, as right-click does.
                 float cue = backdropRender ? 0f : Math.max(hoverT, control != null && control.isFocused() ? 1f : 0f);
@@ -1820,6 +2004,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     }
                 }
             }
+            if (liftedCard) g.pose().popMatrix();
         }
         if (mods.isEmpty()) {
             ClipBand well = contentViewport();
@@ -2089,6 +2274,44 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      * icons are unchanged; the flat unselected base now lerps to its hover
      * endpoint instead of snapping.
      */
+    /**
+     * Arrange mode's toolbar, in the search field's place: the hint, left-aligned like the
+     * field's placeholder, and the primary Done button at the row's end.
+     */
+    private void renderArrangeToolbar(GuiGraphicsExtractor g, Font tr, int mouseX, int mouseY) {
+        if (chromeLayout.size() < 7) return;
+        var row = chromeLayout.at(5);
+        var done = chromeLayout.at(6);
+        float x = done.x(), y = done.top(), w = done.width(), h = done.height();
+        int textY = AuroraFontRenderer.textY(tr, row.top(), TOOL);
+        int room = Math.max(0, (int) (x - row.x()) - 12);
+        g.text(tr, AuroraFontRenderer.ellipsize(tr, ARRANGE_HINT, room, 1), Math.round(row.x() + 4), textY,
+                MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        boolean hover = !backdropRender && chromeLayout.contains(done, mouseX, mouseY, 0);
+        float hoverT = pilotHover("arrangeDone", hover);
+        SemanticActionControl control = arrangeDoneControl;
+        if (control != null) {
+            control.setBounds((int) x, (int) y, (int) w, (int) h);
+            control.setAvailable(true);
+            control.updatePointer(mouseX, mouseY);
+        }
+        float radius = AuroraTheme.RADIUS_SMALL;
+        int label;
+        if (MaterialSurface.unified()) {
+            MaterialSurface.control(g, x, y, w, h, radius, false, false, true, hoverT, 0f);
+            label = ThemeManager.color(ThemeToken.ON_ACTION);
+        } else {
+            RenderUtil.drawRoundedRectAA(g, x, y, w, h, radius, MaterialSurface.color(ThemeToken.ACCENT));
+            label = MaterialSurface.color(ThemeToken.ON_ACCENT);
+        }
+        AuroraFontRenderer.drawCentered(g, tr, AuroraFontRenderer.ellipsize(tr, "Done", (int) w - 8, 1),
+                x + w / 2f, AuroraFontRenderer.textY(tr, y, h), label);
+        if (!backdropRender && control != null && control.isFocused()) {
+            RenderUtil.drawRoundedOutlineAA(g, x, y, w, h, radius, 1.0f,
+                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
+        }
+    }
+
     private void drawLayoutButton(GuiGraphicsExtractor g, float x, float y, float size, boolean selected,
                                   float hoverT, boolean focused, boolean list, boolean btnGlass) {
         // Same theme-resolved control radius as the glass pass's surfaces of
@@ -2533,6 +2756,23 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     return true;
                 }
             }
+            if (arranging) {
+                // Arrange mode: Done ends it; a left press on a card may become a drag. A card
+                // click never toggles or opens anything here.
+                if (chromeLayout.size() > 6 && chromeLayout.contains(chromeLayout.at(6), mouseX, mouseY, 0)) {
+                    if (arrangeDoneControl != null) arrangeDoneControl.activateFromPointer(mouseX, mouseY, button);
+                    return true;
+                }
+                var pressed = modulesLayout.hitTest(mouseX, mouseY, layoutScroll());
+                if (pressed != null) {
+                    if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
+                        arrangePressId = laidOutModules.get(pressed.order()).id;
+                        arrangePressX = mouseX;
+                        arrangePressY = mouseY;
+                    }
+                    return true;
+                }
+            }
             var bounds = modulesLayout.hitTest(mouseX, mouseY, layoutScroll());
             if (bounds != null) {
                     Module m = laidOutModules.get(bounds.order());
@@ -2644,6 +2884,17 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             scroll.dragThumb(mouseY, viewTop(), viewBot() - viewTop(), computeMaxScroll(), 24, false);
             return true;
         }
+        if (arrangePressId != null && arrangeDragId == null
+                && Math.hypot(mouseX - arrangePressX, mouseY - arrangePressY) > ARRANGE_SLOP) {
+            refreshContentLayout();
+            startArrangeDrag(mouseX, mouseY);
+        }
+        if (arrangeDragId != null) {
+            // The frame steps the drag (slot and edge scroll), so a still pointer keeps scrolling.
+            arrangePointerX = mouseX;
+            arrangePointerY = mouseY;
+            return true;
+        }
         if (activeDragSetting != null && activeDragSetting.mouseDragged(mouseX, mouseY, button, dx, dy, 0, 0, settingW(contentWidth()))) {
             return true;
         }
@@ -2656,6 +2907,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         navPressed = -1;
         SmoothScroll scroll = scrolls[selectedCategory];
         if (scroll.isDragging()) { scroll.endThumbDrag(); return true; }
+        if (arrangePressId != null) {
+            // The drop: the order shown is the order kept.
+            boolean dropped = arrangeDragId != null;
+            arrangePressId = null;
+            arrangeDragId = null;
+            arrangeOrderBefore = null;
+            if (dropped) AuroraConfig.save();
+            return true;
+        }
         if (activeDragSetting != null) {
             activeDragSetting.mouseReleased(mouseX, mouseY, button);
             activeDragSetting = null;
@@ -2687,6 +2947,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 && _kev.hasControlDownWithQuirk()
                 && !FeatureSetting.hasActiveCapture()
                 && searchField != null) {
+            endArrange();
             if (selectedCategory != 0) selectCategory(0);
             searchField.visible = true;
             this.setFocused(searchField);
@@ -2707,6 +2968,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         // the query empty it falls through and closes the screen (Instant
         // Search keeps the field focused, so an unfocus-only step would cost
         // every close an extra press).
+        // Arrange mode: Escape cancels a drag (the card goes home), then leaves the mode.
+        if (arranging && _kev.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+            if (arrangePressId != null) cancelArrangeDrag();
+            else endArrange();
+            return true;
+        }
         if (selectedCategory == 0 && searchField != null && !searchQuery.isEmpty()
                 && _kev.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             searchField.setValue("");
@@ -2755,6 +3022,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                         int cols = gridLayout ? gridColumns() : 1;
                         if (gridLayout || dy != 0) {
                             int next = com.aurora.client.ui.util.GridNav.step(tileIdx, laidOutModules.size(), cols, dx, dy);
+                            if (arranging && _kev.hasShiftDown()) {
+                                // Arrange mode: Shift+arrows carry the focused card one slot.
+                                if (next >= 0 && next != tileIdx) {
+                                    ModuleManager.getInstance().move(tileIdx, next, true);
+                                    refreshContentLayout();
+                                    revealModuleIndex(next);
+                                }
+                                return true;
+                            }
                             if (next >= 0 && next != tileIdx) {
                                 Module targetMod = laidOutModules.get(next);
                                 SemanticActionControl targetCtrl = tileControls.get(targetMod.id);
@@ -2850,6 +3126,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     @Override
     public void removed() {
+        cancelArrangeDrag();
         invalidateSettingsSemantics();
         FeatureSetting.clearHostBand(); // C-8 — drop the published host band
         super.removed();

@@ -721,6 +721,26 @@ public final class ParityProbe implements ClientModInitializer {
                 NativeUi.screen(client).mouseClicked(event, false);
                 NativeUi.screen(client).mouseReleased(event);
             }
+            // `mouse-down x y` / `mouse-drag x y` / `mouse-up x y` (GUI px): one left press, drag
+            // step or release through the open screen, with the GUI pointer parked there too.
+            case "mouse-down", "mouse-drag", "mouse-up" -> {
+                double gx = Double.parseDouble(args[1]), gy = Double.parseDouble(args[2]);
+                float scale = client.getWindow().getGuiScale();
+                var mouse = client.mouseHandler;
+                var x = mouse.getClass().getDeclaredField("xpos");
+                var y = mouse.getClass().getDeclaredField("ypos");
+                x.setAccessible(true); y.setAccessible(true);
+                x.setDouble(mouse, gx * scale);
+                y.setDouble(mouse, gy * scale);
+                var event = new net.minecraft.client.input.MouseButtonEvent(gx, gy,
+                        new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+                var screen = NativeUi.screen(client);
+                switch (args[0]) {
+                    case "mouse-down" -> screen.mouseClicked(event, false);
+                    case "mouse-drag" -> screen.mouseDragged(event, 0, 0);
+                    default -> screen.mouseReleased(event);
+                }
+            }
             case "assert-inactivity" -> {
                 if (!client.options.inactivityFpsLimit().get().getSerializedName().equals(args[1]))
                     throw new AssertionError("Inactivity FPS option was not restored");

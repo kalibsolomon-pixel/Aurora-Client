@@ -180,6 +180,17 @@ public final class ListMotion {
         }
     }
 
+    /**
+     * Pins a tracked item's unscrolled position to {@code (x, y)} at rest, so its next
+     * reflow glides from there (a dragged card, released, settles into its slot).
+     */
+    public void place(Object key, float x, float y) {
+        Entry entry = reflow.get(key);
+        if (entry == null) return;
+        entry.x.snap(x);
+        entry.y.snap(y);
+    }
+
     /** Snaps all tracked items to their next target on the next sample (e.g. window resize). */
     public void clearReflow() {
         reflow.clear();

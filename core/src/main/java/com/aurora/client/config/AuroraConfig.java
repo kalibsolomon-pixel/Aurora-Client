@@ -170,6 +170,12 @@ public class AuroraConfig {
     public boolean customTitleScreen = true;
     /** Global viewing preference, retained across screens, restarts and profile switches. */
     public boolean moduleGridView = true;
+    /**
+     * The Features tab's card order as feature ids, arranged by the user (Settings, Appearance,
+     * Feature Cards); empty keeps the catalog order. Global like {@link #moduleGridView}.
+     * Writers assign a new list: the card list rebuilds when this reference changes.
+     */
+    public List<String> moduleCardOrder = new ArrayList<>();
 
     public enum TextRendererMode {
         OFF("Off"),

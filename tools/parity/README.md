@@ -66,6 +66,7 @@ lookup must wait, not fail.
 | `genie animations` | From the open main screen, open a feature's detail screen from its visible card or header with the anchored (Genie) transition a click starts |
 | `settings-reveal gradient_dither` | Open the Settings tab scrolled to that entry, as its search result does |
 | `search <text>` | Focus and fill the native search field |
+| `mouse-down x y` / `mouse-drag x y` / `mouse-up x y` | One left press, drag step or release at GUI px through the open screen, with the pointer parked there (a card drag spans several commands) |
 | `escape` | Send Escape through the active screen's key handler |
 | `theme-set field json` | Set one theme field in memory and reload the theme (e.g. `theme-set backgroundOpacity 0.5`) |
 | `config field json` | Set one `AuroraConfig` field in memory from a JSON value (e.g. `config keystrokesKeyStyle "KEYCAP"`) |

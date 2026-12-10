@@ -306,7 +306,7 @@ class AuroraScreenNavigationTest {
         String src = read(SCREEN);
         // The action owns the toggle (exactly-once + one click + save via
         // Module.setEnabled's own save)…
-        assertTrue(src.contains("m::toggle"));
+        assertTrue(src.contains("() -> { if (!arranging) m.toggle(); }"));
         // …and the click walk routes through the control, never toggles raw.
         String click = bodyOf(src, "public boolean mouseClicked(");
         assertTrue(click.contains("SemanticActionControl control = tileControls.get(m.id);"));
@@ -373,8 +373,8 @@ class AuroraScreenNavigationTest {
         assertTrue(tabFactory.contains("SemanticSound.NONE, true, true)"));
         // Profiles/cards/headers/toggles: SemanticAction.button — exactly
         // one ACTIVATION per accepted activation, played by the adapter.
-        assertEquals(5, count(src, "SemanticAction.button("),
-                "profiles, tiles, Settings search results, header nav, header toggles construct via button()");
+        assertEquals(6, count(src, "SemanticAction.button("),
+                "profiles, arrange Done, tiles, Settings search results, header nav, header toggles construct via button()");
         // The host never plays sounds; hover/focus/rejection are silent.
         String hostSrc = read(SourceTree.resolve(
                 SourceTree.ADAPTER + "/src/client/java/com/aurora/client/ui/interaction/SemanticControlHost.java"));
@@ -410,8 +410,8 @@ class AuroraScreenNavigationTest {
         // the sub-tabs draw the shared 1px accent hairline (0x99) from the control's
         // vanilla focus only. Unselected sidebar items rest flat (2026-12-09), so they
         // keep the layout pair's hairline, never a ring outside a face.
-        assertEquals(5, count(src, "ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99)"),
-                "sidebar helper/tiles/header-nav/layout-pair/settings-sub-tab hairline sites");
+        assertEquals(6, count(src, "ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99)"),
+                "sidebar helper/tiles/header-nav/layout-pair/arrange-Done/settings-sub-tab hairline sites");
         String navFocus = bodyOf(src, "private void drawNavFocus(");
         assertFalse(navFocus.contains("x - 2, y - 2"), "flat sidebar items take the hairline, not an outer ring");
         for (String site : new String[]{

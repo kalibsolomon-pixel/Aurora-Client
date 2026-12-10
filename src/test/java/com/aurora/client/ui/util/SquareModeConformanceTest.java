@@ -57,10 +57,10 @@ class SquareModeConformanceTest {
         assertTrue(src.contains("size, size, ctrlRadius"), "flat layout fills use the same radius");
         assertTrue(src.contains("cw, ch, tileRadius"), "flat tile fills use the same radius");
         // One hoisted derivation per render pass (paintGlassPass,
-        // renderLive, drawLayoutButton, renderModulesLive) — no scattered
-        // per-surface lookups, no literal survivors.
-        assertEquals(4, countOf(src, "AuroraTheme.RADIUS_SMALL"),
-                "exactly four radiusSmall derivations — one per render pass");
+        // renderLive, drawLayoutButton, renderModulesLive, renderArrangeToolbar)
+        // — no scattered per-surface lookups, no literal survivors.
+        assertEquals(5, countOf(src, "AuroraTheme.RADIUS_SMALL"),
+                "exactly five radiusSmall derivations — one per render pass");
     }
 
     private static int countOf(String src, String needle) {
