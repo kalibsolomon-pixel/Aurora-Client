@@ -958,5 +958,11 @@
   "memoryEnabled": false,
   "memoryLengthSeconds": 120,
   "memoryBufferMb": 256,
-  "memoryClipKey": -1
+  "memoryClipKey": -1,
+  "memoryRecordKey": -1,
+  "memoryPauseKey": -1,
+  "memoryMarkerKey": -1,
+  "memoryAutoRecord": false,
+  "memoryContinueAcrossServers": true,
+  "memoryRecordingIndicator": true
 }

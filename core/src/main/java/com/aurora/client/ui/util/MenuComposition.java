@@ -3,7 +3,7 @@ package com.aurora.client.ui.util;
 /**
  * Pixel-snapped title-menu composition (OneClient-style redesign, owner 2026-11-12).
  *
- * <p>Three regions: an icon row at the top right (Aurora, Fullscreen, Quit);
+ * <p>Three regions: an icon row at the top right (Aurora, Memory when it is on, Fullscreen, Quit);
  * a centred column with the mark, the wordmark, three full cards and a row of
  * two half cards; and a right column with the player model above the account
  * card. When the window is too narrow or short for the right column it
@@ -31,7 +31,7 @@ public final class MenuComposition {
      * when {@code compact}; a zero-width rect is not drawn.
      */
     public record Layout(UiDensity.Rect logo, UiDensity.Rect wordmark, UiDensity.Rect stack, UiDensity.Rect bounds,
-                         UiDensity.Rect icons, UiDensity.Rect model, UiDensity.Rect account, boolean compact) {
+                         UiDensity.Rect icons, UiDensity.Rect model, UiDensity.Rect account, boolean compact, int iconCount) {
         /** Cards 0–2 span the column; 3 and 4 share the last row (Settings, Mods). */
         public UiDensity.Rect card(int index) {
             if (index < 0 || index >= CARD_COUNT) throw new IndexOutOfBoundsException(index);
@@ -45,12 +45,17 @@ public final class MenuComposition {
 
         /** Top-bar icon {@code index}, left to right. */
         public UiDensity.Rect icon(int index) {
-            if (index < 0 || index >= ICON_COUNT) throw new IndexOutOfBoundsException(index);
+            if (index < 0 || index >= iconCount) throw new IndexOutOfBoundsException(index);
             return new UiDensity.Rect(icons.x() + index * (ICON_SIZE + ICON_GAP), icons.y(), ICON_SIZE, ICON_SIZE);
         }
     }
 
     public static Layout layout(int width, int height) {
+        return layout(width, height, ICON_COUNT);
+    }
+
+    /** As {@link #layout(int, int)} with {@code iconCount} top-bar icons (Memory adds one while it is on). */
+    public static Layout layout(int width, int height, int iconCount) {
         int cardWidth = Math.min(CARD_WIDTH, Math.max(1, width - 2 * MARGIN));
         // Keep the column clear of the icon row and footer when the height allows; centring is on the screen.
         int reserve = height - 2 * TOP_BAND >= STACK_HEIGHT ? TOP_BAND : MARGIN;
@@ -68,7 +73,7 @@ public final class MenuComposition {
         var stack = new UiDensity.Rect(left, top + brandBand, cardWidth, STACK_HEIGHT);
         var bounds = new UiDensity.Rect(left, top, cardWidth, total);
 
-        int rowWidth = ICON_COUNT * ICON_SIZE + (ICON_COUNT - 1) * ICON_GAP;
+        int rowWidth = iconCount * ICON_SIZE + (iconCount - 1) * ICON_GAP;
         var icons = new UiDensity.Rect(width - MARGIN - rowWidth, MARGIN, rowWidth, ICON_SIZE);
 
         // Centred in the space right of the column, so a wide window never strands it at the edge (owner 2026-11-12).
@@ -80,11 +85,11 @@ public final class MenuComposition {
             int sideY = (height - SIDE_HEIGHT) / 2;
             var model = new UiDensity.Rect(sideX + (SIDE_WIDTH - MODEL_WIDTH) / 2, sideY, MODEL_WIDTH, MODEL_HEIGHT);
             var account = new UiDensity.Rect(sideX, sideY + MODEL_HEIGHT + SIDE_GAP, SIDE_WIDTH, ACCOUNT_HEIGHT);
-            return new Layout(logo, wordmark, stack, bounds, icons, model, account, false);
+            return new Layout(logo, wordmark, stack, bounds, icons, model, account, false, iconCount);
         }
         int chipWidth = Math.min(CHIP_WIDTH, icons.x() - CHIP_GAP - MARGIN);
         var chip = chipWidth < 2 * ICON_SIZE ? NONE
                 : new UiDensity.Rect(icons.x() - CHIP_GAP - chipWidth, MARGIN, chipWidth, ICON_SIZE);
-        return new Layout(logo, wordmark, stack, bounds, icons, NONE, chip, true);
+        return new Layout(logo, wordmark, stack, bounds, icons, NONE, chip, true, iconCount);
     }
 }

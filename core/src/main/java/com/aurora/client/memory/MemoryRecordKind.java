@@ -4,7 +4,7 @@ package com.aurora.client.memory;
  * What a record in a Memory stream is (ADR 0012).
  *
  * <p>A payload is one clientbound packet as the game's own codec writes it
- * (packet id first). Marker records have an empty payload.
+ * (packet id first). Keyframe, bundle and cut markers have an empty payload.
  */
 public final class MemoryRecordKind {
     /** A packet the server sent, in the order the client received it. */
@@ -23,6 +23,13 @@ public final class MemoryRecordKind {
     /** Starts a keyframe; playback can start here once its {@link #KEYFRAME_END} is in the clip. */
     public static final byte KEYFRAME_BEGIN = 5;
     public static final byte KEYFRAME_END = 6;
+    /** A marker the player placed; the payload is its label in UTF-8. */
+    public static final byte MARKER = 7;
+    /**
+     * Recording paused here and resumed at the keyframe that follows: the
+     * world between them is unknown, so playback jumps to that keyframe.
+     */
+    public static final byte CUT = 8;
 
     private MemoryRecordKind() {}
 
@@ -35,6 +42,8 @@ public final class MemoryRecordKind {
             case BUNDLE_END -> "bundle_end";
             case KEYFRAME_BEGIN -> "keyframe_begin";
             case KEYFRAME_END -> "keyframe_end";
+            case MARKER -> "marker";
+            case CUT -> "cut";
             default -> "unknown_" + kind;
         };
     }

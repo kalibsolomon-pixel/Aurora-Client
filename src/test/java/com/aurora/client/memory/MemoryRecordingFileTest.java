@@ -1,0 +1,95 @@
+package com.aurora.client.memory;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MemoryRecordingFileTest {
+    @TempDir Path dir;
+
+    private static MemoryClipFile.Meta meta(int part) {
+        return new MemoryClipFile.Meta("26.3", 777, Instant.parse("2026-12-10T12:00:00Z"), 0, true, null,
+                MemoryClipFile.KIND_RECORDING, part, List.of());
+    }
+
+    /** A buffer whose segments go to {@code recording} once it sees a keyframe at or after {@code fromMs}. */
+    private static MemoryBuffer tapped(MemoryRecordingFile recording, long fromMs, List<Long> starts) {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        boolean[] started = {false};
+        buffer.listen((startMs, keyframeStart, deflated) -> {
+            if (!started[0] && !(keyframeStart && startMs >= fromMs)) return;
+            started[0] = true;
+            starts.add(startMs);
+            try { recording.appendDeflated(deflated); } catch (Exception e) { throw new RuntimeException(e); }
+        });
+        return buffer;
+    }
+
+    @Test void aRecordingBecomesAClipFromItsFirstKeyframeWithItsMarkers() throws Exception {
+        MemoryRecordingFile recording = MemoryRecordingFile.create(dir, meta(1), new byte[]{9, 9});
+        List<Long> starts = new ArrayList<>();
+        MemoryBuffer buffer = tapped(recording, 10_000, starts);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(0);
+        buffer.append(MemoryRecordKind.PACKET, 5_000, new byte[]{1});
+        buffer.beginKeyframe(10_000);
+        buffer.append(MemoryRecordKind.STATE, 10_000, new byte[]{2});
+        buffer.endKeyframe(10_100);
+        buffer.append(MemoryRecordKind.MARKER, 12_000, "Fight".getBytes(StandardCharsets.UTF_8));
+        buffer.append(MemoryRecordKind.PACKET, 70_000, new byte[]{3});
+        buffer.flush();
+        recording.close();
+        assertEquals(10_000, starts.get(0), "nothing before the recording's keyframe is written");
+
+        Path clip = MemoryRecordingFile.finish(recording.file(), dir);
+        assertNotNull(clip);
+        assertFalse(Files.exists(recording.file()), "the recording file is gone once it is a clip");
+        assertTrue(clip.getFileName().toString().contains("recording"));
+        MemoryClipFile.Meta read = MemoryClipFile.readMeta(clip);
+        assertEquals(MemoryClipFile.KIND_RECORDING, read.kind());
+        assertEquals(List.of(12_000L), read.markers());
+        assertEquals(60_000, read.durationMs());
+        MemoryClipFile.Contents contents = MemoryClipFile.read(clip);
+        assertArrayEquals(new byte[]{9, 9}, contents.header());
+        assertEquals(10_000, MemoryTimeline.index(contents.stream()).keyframes().get(0).beginMs());
+    }
+
+    @Test void aTruncatedLastChunkIsLeftOutAndTheRestRecovered() throws Exception {
+        MemoryRecordingFile recording = MemoryRecordingFile.create(dir, meta(2), new byte[]{1});
+        MemoryBuffer buffer = tapped(recording, 0, new ArrayList<>());
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(0);
+        buffer.append(MemoryRecordKind.PACKET, 4_000, new byte[]{1});
+        buffer.flush();
+        recording.close();
+        try (FileChannel channel = FileChannel.open(recording.file(), StandardOpenOption.APPEND)) {
+            channel.write(ByteBuffer.wrap(new byte[]{'S', 0, 0, 1, 0, 42, 42}), channel.size());
+        }
+        assertEquals(List.of(recording.file()), MemoryRecordingFile.unfinished(dir));
+        Path clip = MemoryRecordingFile.finish(recording.file(), dir);
+        assertNotNull(clip);
+        assertTrue(clip.getFileName().toString().contains("part 2"));
+        assertTrue(MemoryRecordingFile.unfinished(dir).isEmpty());
+    }
+
+    @Test void aRecordingThatNeverReachedAKeyframeLeavesNothing() throws Exception {
+        MemoryRecordingFile recording = MemoryRecordingFile.create(dir, meta(1), new byte[]{1});
+        recording.appendRecords(new byte[0]);
+        recording.close();
+        assertNull(MemoryRecordingFile.finish(recording.file(), dir));
+        try (var files = Files.list(dir)) {
+            assertEquals(0, files.count());
+        }
+    }
+}

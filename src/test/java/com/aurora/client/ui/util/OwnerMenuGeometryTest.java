@@ -121,7 +121,8 @@ class OwnerMenuGeometryTest {
 
     @Test void screenUsesTheSameGeometryForAllButtonsAndTheTexturedUntintedMark() throws Exception {
         String menu = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/AuroraTitleScreen.java"));
-        assertTrue(menu.contains("MenuComposition.layout(this.width, this.height)"));
+        // Memory's library icon joins the top bar while Memory is on (2026-12-10).
+        assertTrue(menu.contains("MenuComposition.layout(this.width, this.height, memory ? 4 : 3)"));
         assertTrue(menu.contains("var bounds = composition.card(index)"));
         assertTrue(menu.contains("bounds.width(), bounds.height(), label"));
         assertTrue(menu.contains("mark.x(), mark.y(), mark.width()"));

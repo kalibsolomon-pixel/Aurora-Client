@@ -45,6 +45,9 @@
   "key.aurora.media_prev": "Media Previous Track",
   "key.aurora.media_vol_up": "Media Volume Up",
   "key.aurora.media_vol_down": "Media Volume Down",
-  "key.aurora.memory_clip": "Save Memory Clip"
+  "key.aurora.memory_clip": "Save Memory Clip",
+  "key.aurora.memory_record": "Start or Stop Memory Recording",
+  "key.aurora.memory_pause": "Pause or Resume Memory Recording",
+  "key.aurora.memory_marker": "Add Memory Marker"
 }
 

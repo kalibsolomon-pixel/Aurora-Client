@@ -40,7 +40,7 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
         int bottom = y + h - UiDensity.FRAME_EDGE - bh;
         int right = x + w - UiDensity.FRAME_EDGE;
         addRenderableWidget(ButtonWidget.semantic(right - 112, bottom, 112, bh, Component.literal("Leave and Watch"),
-                "Leaves this world and plays your latest clip.", watch)
+                "Leaves this world and plays the clip.", watch)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
         addRenderableWidget(ButtonWidget.semantic(right - 112 - 6 - 64, bottom, 64, bh, Component.literal("Cancel"),
                 "Stay in this world.", this::onClose));

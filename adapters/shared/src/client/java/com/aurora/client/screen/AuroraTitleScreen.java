@@ -100,7 +100,8 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         boolean modelsReady = this.minecraft.isGameLoadFinished()
                 && models != null && models != EntityModelSet.EMPTY && models != failedModels;
         waitingForResources = !modelsReady;
-        composition = MenuComposition.layout(this.width, this.height);
+        boolean memory = com.aurora.client.config.AuroraConfig.get().memoryEnabled;
+        composition = MenuComposition.layout(this.width, this.height, memory ? 4 : 3);
         accountOpen = false;
         accountMotion.reset();
         fittedKey = Integer.MIN_VALUE;
@@ -140,13 +141,20 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         var aurora = composition.icon(0);
         addRenderableWidget(IconButton.brand(aurora.x(), aurora.y(), aurora.width(), Component.literal("Aurora"),
                 () -> NativeUi.setScreen(this.minecraft, AuroraScreen.create())));
-        var fullscreen = composition.icon(1);
+        int slot = 1;
+        if (memory) {
+            var library = composition.icon(slot++);
+            addRenderableWidget(IconButton.glyph(library.x(), library.y(), library.width(), Component.literal("Memories"),
+                    () -> com.aurora.client.screen.IconCatalog.glyph("video_library"),
+                    () -> NativeUi.setScreen(this.minecraft, new com.aurora.client.memory.MemoryLibraryScreen(this))));
+        }
+        var fullscreen = composition.icon(slot++);
         addRenderableWidget(IconButton.glyph(fullscreen.x(), fullscreen.y(), fullscreen.width(),
                 Component.translatable("options.fullscreen"),
                 () -> com.aurora.client.screen.IconCatalog.glyph(
                         this.minecraft.options.fullscreen().get() ? "fullscreen_exit" : "fullscreen"),
                 this::toggleFullscreen));
-        var quit = composition.icon(2);
+        var quit = composition.icon(slot);
         addRenderableWidget(IconButton.glyph(quit.x(), quit.y(), quit.width(), Component.translatable("menu.quit"),
                 () -> com.aurora.client.screen.IconCatalog.glyph("power_settings_new"), () -> this.minecraft.stop()));
 

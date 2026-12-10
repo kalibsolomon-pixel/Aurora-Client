@@ -82,6 +82,13 @@ public final class MemoryCapture {
 
     private MemoryCapture() {}
 
+    private static volatile boolean keyframeRequested;
+
+    /** A recording starts or resumes: take a keyframe as soon as the one in progress (if any) ends. */
+    static void requestKeyframe() {
+        keyframeRequested = true;
+    }
+
     /** A new session or play phase: the next keyframe is a full interval away. */
     static void reset() {
         resetRequested = true;
@@ -104,7 +111,8 @@ public final class MemoryCapture {
 
         if (MemoryRecorder.BUFFER.keyframeInProgress()) {
             continueKeyframe(level);
-        } else if (MemoryRecorder.now() - lastKeyframeMs >= KEYFRAME_INTERVAL_MS && MemoryRecorder.hasLogin()) {
+        } else if ((keyframeRequested || MemoryRecorder.now() - lastKeyframeMs >= KEYFRAME_INTERVAL_MS) && MemoryRecorder.hasLogin()) {
+            keyframeRequested = false;
             beginKeyframe(mc, level, player);
         }
         localPlayer(player);

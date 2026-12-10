@@ -364,6 +364,13 @@ public final class ParityProbe implements ClientModInitializer {
                 }
             }
             case "memory-state" -> System.out.println("[parity-probe] memory-state " + com.aurora.client.memory.MemoryViewer.describe(client));
+            // Recording and library, as their keys and buttons do.
+            case "memory-record" -> com.aurora.client.memory.MemoryRecording.toggle(client);
+            case "memory-pause" -> com.aurora.client.memory.MemoryRecording.togglePause();
+            case "memory-marker" -> com.aurora.client.feature.impl.MemoryFeature.addMarker();
+            case "memory-library" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryLibraryScreen(NativeUi.screen(client)));
+            case "memory-panel" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryPanelScreen(NativeUi.screen(client)));
+            case "pause-menu" -> client.pauseGame(false);
             case "settings" -> NativeUi.setScreen(client, AuroraScreen.create());
             case "ui-bounds" -> {
                 if (args.length != 2 || !args[1].matches("[a-zA-Z0-9_-]+"))

@@ -8,6 +8,8 @@ import com.aurora.client.memory.MemoryCapture;
 import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryNotices;
 import com.aurora.client.memory.MemoryRecorder;
+import com.aurora.client.memory.MemoryRecording;
+import com.aurora.client.memory.MemoryRecordingHud;
 import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.util.AuroraKeybinds;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -31,13 +33,19 @@ public class MemoryFeature implements Feature {
             MemoryViewer.onDisconnect();
         });
         MemoryViewer.register();
+        MemoryRecordingHud.register();
+        com.aurora.client.memory.MemoryPanelScreen.register();
+        MemoryRecording.recoverUnfinished();
     }
 
     @Override
     public void onTick(Minecraft client) {
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.memoryEnabled) {
-            if (wasEnabled) MemoryRecorder.stop();
+            if (wasEnabled) {
+                MemoryRecording.onSessionEnd();
+                MemoryRecorder.stop();
+            }
             wasEnabled = false;
             return;
         }
@@ -52,9 +60,22 @@ public class MemoryFeature implements Feature {
         MemoryCapture.tick(client);
 
         if (AuroraKeybinds.consumePress("key.aurora.memory_clip")) save(client, lengthMs);
+        if (AuroraKeybinds.consumePress("key.aurora.memory_record")) MemoryRecording.toggle(client);
+        if (AuroraKeybinds.consumePress("key.aurora.memory_pause")) MemoryRecording.togglePause();
+        if (AuroraKeybinds.consumePress("key.aurora.memory_marker")) addMarker();
     }
 
-    private void save(Minecraft client, long lengthMs) {
+    /** The Marker key and button. */
+    public static void addMarker() {
+        MemoryNotices.record(MemoryRecorder.marker("Marker") ? "Marker added" : "Join a world to add markers");
+    }
+
+    /** The Save Clip key and button. */
+    public static void saveClip(Minecraft client) {
+        save(client, AuroraConfig.get().memoryLengthSeconds * 1000L);
+    }
+
+    private static void save(Minecraft client, long lengthMs) {
         if (MemoryRecorder.waitingForNextSession()) {
             MemoryNotices.record("Memory starts recording when you next join a world");
             return;

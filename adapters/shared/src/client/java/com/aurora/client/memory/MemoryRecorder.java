@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Each packet is written with the connection's own codec. Nothing here
  * sends, cancels, changes or delays a packet.
  *
- * <p>A session starts with the configuration phase; a recording that missed
+ * <p>A session starts with the configuration phase; a capture that missed
  * it (Memory turned on mid-session) waits for the next world.
  */
 public final class MemoryRecorder {
@@ -77,17 +77,17 @@ public final class MemoryRecorder {
     private static final AtomicLong VERIFY_FAILURES = new AtomicLong();
 
     private static volatile Connection connection;
-    private static volatile boolean recording;
+    private static volatile boolean capturing;
     private static volatile boolean playing;
     private static volatile long sessionStartNanos;
 
     private MemoryRecorder() {}
 
     /** A session is being recorded and is in the play phase. */
-    public static boolean playing() { return recording && playing; }
+    public static boolean playing() { return capturing && playing; }
 
     /** Memory is on but joined this session too late to record it. */
-    public static boolean waitingForNextSession() { return !recording; }
+    public static boolean waitingForNextSession() { return !capturing; }
 
     static long now() { return (System.nanoTime() - sessionStartNanos) / 1_000_000L; }
 
@@ -97,9 +97,9 @@ public final class MemoryRecorder {
     /** The last {@code lengthMs}, from the keyframe before it, or null before the first keyframe. */
     public static MemoryBuffer.Clip clip(long lengthMs) { return BUFFER.clip(lengthMs); }
 
-    /** Turns recording off and frees the buffer. */
+    /** Stops capturing and frees the buffer. */
     public static void stop() {
-        recording = false;
+        capturing = false;
         playing = false;
         connection = null;
         BUFFER.clear();
@@ -108,7 +108,15 @@ public final class MemoryRecorder {
 
     /** The world was left; the buffer stays until the next session so a late clip still has it. */
     public static void onDisconnect() {
+        MemoryRecording.onSessionEnd();
         playing = false;
+    }
+
+    /** Places a marker in the stream (and so in clips and recordings). */
+    public static boolean marker(String label) {
+        if (!playing) return false;
+        BUFFER.append(MemoryRecordKind.MARKER, now(), label.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return true;
     }
 
     public static void onInboundProtocol(Connection c, ProtocolInfo<?> info) {
@@ -117,15 +125,17 @@ public final class MemoryRecorder {
         if (id == ConnectionProtocol.CONFIGURATION) {
             // A new session, or a reconfiguration (a proxy moving you between
             // servers): clips never cross one, as the registries may change.
+            if (c == connection && playing) MemoryRecording.onSessionSwitch();
             stop();
             PROTOCOLS.put(id, info);
             sessionStartNanos = System.nanoTime();
             connection = c;
-            recording = true;
+            capturing = true;
             MemoryCapture.reset();
-        } else if (id == ConnectionProtocol.PLAY && recording && c == connection) {
+        } else if (id == ConnectionProtocol.PLAY && capturing && c == connection) {
             PROTOCOLS.put(id, info);
             playing = true;
+            MemoryRecording.onPlayStarted(net.minecraft.client.Minecraft.getInstance());
             // The session start is a keyframe of its own: everything from
             // the login packet on is in the stream.
             long t = now();
@@ -136,7 +146,7 @@ public final class MemoryRecorder {
     }
 
     public static void beginRead(Connection c) {
-        READ.get()[0] = recording && c == connection ? 1 : 0;
+        READ.get()[0] = capturing && c == connection ? 1 : 0;
     }
 
     public static void markQueued() {
@@ -154,7 +164,7 @@ public final class MemoryRecorder {
 
     /** A queued packet, as the client thread handles it. */
     public static void onHandled(PacketListener listener, Packet<?> packet) {
-        if (recording && listener.flow() == PacketFlow.CLIENTBOUND) record(listener, packet);
+        if (capturing && listener.flow() == PacketFlow.CLIENTBOUND) record(listener, packet);
     }
 
     private static void record(PacketListener listener, Packet<?> packet) {
