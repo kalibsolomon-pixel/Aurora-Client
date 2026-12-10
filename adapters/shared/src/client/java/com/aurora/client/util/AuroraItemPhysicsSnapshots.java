@@ -15,11 +15,12 @@ import java.util.WeakHashMap;
  *
  * <p>Vanilla allocates a fresh {@link ItemEntityRenderState} each frame, so
  * temporal state ({@code groundT}, {@code settled}, {@code lastNanos}) is
- * tracked per {@link ItemEntity} in {@link #TRACKS} and copied into the
- * current frame's {@link ItemEntityRenderState}-keyed {@link #MAP} for the
- * submit phase. Both maps use weak keys so retired entities and render states
- * age out automatically, and {@link #clearTracks()} resets entity tracks on
- * world join/respawn.
+ * tracked per {@link ItemEntity} in {@link #TRACKS} and copied onto the
+ * current frame's {@link ItemEntityRenderState} through
+ * {@link ItemPhysicsStateAccess} for the submit phase, so nothing is inserted
+ * into a shared map per item per frame. The track map uses weak keys so
+ * retired entities age out automatically, and {@link #clearTracks()} resets
+ * entity tracks on world join/respawn.
  */
 public final class AuroraItemPhysicsSnapshots {
 
@@ -56,8 +57,6 @@ public final class AuroraItemPhysicsSnapshots {
         long lastNanos;
     }
 
-    private static final Map<ItemEntityRenderState, Snapshot> MAP =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<ItemEntity, Track> TRACKS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -65,7 +64,7 @@ public final class AuroraItemPhysicsSnapshots {
 
     public static void updateAndPut(ItemEntity entity, ItemEntityRenderState state,
                                     boolean grounded, double motionLenSq, long nowNanos) {
-        if (entity == null || state == null) return;
+        if (entity == null || !(state instanceof ItemPhysicsStateAccess access)) return;
         float groundT;
         boolean settled;
         Level level = entity.level();
@@ -89,15 +88,11 @@ public final class AuroraItemPhysicsSnapshots {
             groundT = step.groundT();
             settled = step.settled();
         }
-        MAP.put(state, new Snapshot(grounded, motionLenSq, groundT, settled));
-    }
-
-    public static void put(ItemEntityRenderState state, Snapshot snap) {
-        if (state != null && snap != null) MAP.put(state, snap);
+        access.aurora$setPhysics(new Snapshot(grounded, motionLenSq, groundT, settled));
     }
 
     public static Snapshot get(ItemEntityRenderState state) {
-        return state == null ? null : MAP.get(state);
+        return state instanceof ItemPhysicsStateAccess access ? access.aurora$physics() : null;
     }
 
     public static void clearTracks() {

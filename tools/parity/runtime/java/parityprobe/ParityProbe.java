@@ -922,6 +922,14 @@ public final class ParityProbe implements ClientModInitializer {
                 if (!"F7".equals(method.invoke(null, stored))) throw new AssertionError("Extra-key label is not F7");
                 config.keystrokesExtraKeys = new java.util.ArrayList<>(java.util.List.of(stored));
             }
+            // `hitreg-state none|held` asserts whether Better Hitreg's static fight target is set.
+            case "hitreg-state" -> {
+                var target = com.aurora.client.hitreg.Hitreg.target;
+                System.out.println("[parity-probe] hitreg target=" + (target == null ? "none" : target.getType().getDescription().getString())
+                        + " withinFight=" + com.aurora.client.hitreg.Hitreg.withinFight);
+                if (args.length > 1 && args[1].equals("none") != (target == null))
+                    throw new AssertionError("Expected hitreg target " + args[1] + ", found " + target);
+            }
             case "menu" -> client.disconnect(new AuroraTitleScreen(), false);
             case "settings-page" -> {
                 // Opens the Settings tab on the named page, as a search result does.

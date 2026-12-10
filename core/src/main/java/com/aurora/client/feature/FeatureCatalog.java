@@ -437,6 +437,7 @@ public final class FeatureCatalog {
                 .gates("containerPreviewEnabled");
         mixin("ItemEntityRendererExtractMixin", "dropped item physics", "item_physics").gates("itemPhysicsEnabled");
         mixin("ItemEntityRendererSubmitMixin", "dropped item physics", "item_physics").gates("itemPhysicsEnabled");
+        mixin("ItemEntityRenderStateMixin", "dropped item physics", "item_physics").gates("itemPhysicsEnabled");
         mixin("ParticleEngineMixin", "hiding, resizing and recoloring particles", "particles").gates("particleControlsEnabled");
         mixin("PlayerItemInHandLayerMixin", "the shield status color in third person", "pack_tweaks").gates("shieldStatusEnabled");
         mixin("ShieldSpecialRendererMixin", "the shield status color", "pack_tweaks").gates("shieldStatusEnabled");

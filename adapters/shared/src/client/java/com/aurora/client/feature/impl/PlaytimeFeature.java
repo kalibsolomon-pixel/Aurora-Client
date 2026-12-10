@@ -19,17 +19,24 @@ import net.minecraft.client.Minecraft;
  * not paused — pause menus, the title screen, and dimension transitions
  * never count against playtime.
  *
- * <p>Persistence piggybacks on the existing {@code Aurora-ConfigSave}
- * shutdown hook plus a 60s autosave so a crash loses at most a minute.
+ * <p>Persistence: the counters ride along with every config save and the
+ * {@code Aurora-ConfigSave} shutdown hook. Saving serializes the whole
+ * config on the client thread (a few ms before the JIT warms it), so the
+ * tracker adds only two saves of its own: once when you leave a world, and
+ * every 60 s while the Info HUD's Playtime row is shown, unless another save
+ * went out in that minute. With the row hidden a crash can lose the current
+ * session's time, never earlier sessions'.
  */
 public class PlaytimeFeature implements Feature {
     public static final String ID = "playtime";
 
     /** Last wall-clock millis we accounted for; sentinel until first tick. */
     private long lastWallMs = -1L;
-    /** Wall-clock millis of the last autosave (so we flush every 60s). */
+    /** Wall-clock millis of the last counted delta; compared with the last save. */
+    private long lastCountedMs = 0L;
+    /** Wall-clock millis of this tracker's own last save, so a failed save is not retried every tick. */
     private long lastAutoSaveMs = 0L;
-    /** How often to flush the running counters to disk while playing. */
+    /** How often to flush the running counters to disk while the row is shown. */
     private static final long AUTOSAVE_INTERVAL_MS = 60_000L;
 
     @Override public String id() { return ID; }
@@ -38,10 +45,19 @@ public class PlaytimeFeature implements Feature {
     public void onTick(Minecraft client) {
         long now = System.currentTimeMillis();
 
-        // Reset baseline whenever play is paused / no level — we don't
-        // want the gap between "level unloaded" and "level loaded again"
-        // to land in either world's bucket.
-        if (client == null || client.level == null || client.isPaused()) {
+        if (client == null || client.level == null) {
+            // Leaving a world is the cheap moment to persist the session.
+            if (lastCountedMs > AuroraConfig.lastSaveMs()) {
+                lastCountedMs = 0L;
+                AuroraConfig.save();
+            }
+            lastWallMs = -1L;
+            return;
+        }
+
+        // Reset baseline whenever play is paused — we don't want the gap
+        // between pause and resume to land in either world's bucket.
+        if (client.isPaused()) {
             lastWallMs = -1L;
             return;
         }
@@ -64,8 +80,10 @@ public class PlaytimeFeature implements Feature {
         if (!"none".equals(scope)) {
             cfg.playtimePerWorld.merge(scope, delta, Long::sum);
         }
+        lastCountedMs = now;
 
-        if (now - lastAutoSaveMs >= AUTOSAVE_INTERVAL_MS) {
+        if (cfg.infoShowPlaytime
+                && now - Math.max(lastAutoSaveMs, AuroraConfig.lastSaveMs()) >= AUTOSAVE_INTERVAL_MS) {
             lastAutoSaveMs = now;
             AuroraConfig.save();
         }

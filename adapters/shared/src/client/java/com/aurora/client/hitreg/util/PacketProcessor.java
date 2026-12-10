@@ -23,7 +23,7 @@ import static com.aurora.client.hitreg.util.MultiVersion.*;
  * Aurora keeps only the custom hitreg (2026-11-15): the silence, legacy-sound
  * and particle toggles upstream read here were removed, so each behaves as
  * its default (off), and the delay and swing/hit counters went with the
- * tracking.
+ * tracking. {@link #clearDelayedSounds()} is Aurora's (2026-12-10).
  */
 public class PacketProcessor {
     public static long dealtDamageTimestamp;
@@ -95,6 +95,11 @@ public class PacketProcessor {
     }
 
     private static final Queue<Sound> delayedSounds = new LinkedList<>();
+
+    /** Drops knockback sounds still waiting for a damage packet that will not come. */
+    public static void clearDelayedSounds() {
+        if (!delayedSounds.isEmpty()) delayedSounds.clear();
+    }
 
     private static void processDelayedSounds(boolean fromYou) {
         if (client.level == null || client.player == null) return;
