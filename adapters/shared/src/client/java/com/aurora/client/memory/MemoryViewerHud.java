@@ -7,6 +7,7 @@ import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.UiLayerCache;
 import com.aurora.client.util.AuroraTheme;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
@@ -17,6 +18,10 @@ import net.minecraft.resources.Identifier;
 /**
  * The timeline along the bottom of the screen while a clip plays: state,
  * time, speed, camera mode and the keys. Draws nothing unless a clip is open.
+ *
+ * <p>Static backdrop, track base and timeline marks are cached in
+ * {@link UiLayerCache} rasters and text strings are memoized, keeping steady
+ * frames to one live progress fill and zero per-frame string allocations.
  */
 public final class MemoryViewerHud {
     /** HUD modules' default backdrop. */
@@ -27,10 +32,50 @@ public final class MemoryViewerHud {
     private static final int PLAYING_HEIGHT = PAD + 9 + 5 + 3 + PAD;
     /** Paused, it also lists the keys. */
     private static final int PAUSED_HEIGHT = PLAYING_HEIGHT + 4 + 9;
+    private static final int MARKS_PAD_X = 3;
+    private static final int MARKS_PAD_Y = 4;
+    private static final int MARKS_H = 3 + 2 * MARKS_PAD_Y;
+    private static final String EXPORT_HINT = "Esc cancels" + MemoryText.SEPARATOR + "The game runs slower while exporting";
+    private static final String PAUSED_KEYS = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · P players · K keyframe · −/= zoom · Z/X roll · R level · ,/. frame · I/O range · M marker · [ ] markers";
+
+    private static UiLayerCache backdropCache;
+    private static UiLayerCache marksCache;
+
+    // Text memoization (zero per-frame string allocations when unchanged).
+    private static long lastPosSec = Long.MIN_VALUE;
+    private static long lastDurSec = Long.MIN_VALUE;
+    private static String lastState = "";
+    private static String lastSpeed = "";
+    private static String lastCamera = "";
+    private static float lastLensFov = Float.NaN;
+    private static float lastLensRoll = Float.NaN;
+    private static int lastInner = -1;
+    private static String cachedLeftFitted = "";
+    private static String cachedRight = "";
+    private static int cachedRightW;
+    private static String cachedExportHint = "";
+    private static String cachedPausedKeys = "";
+    private static int cachedHintInner = -1;
 
     /** The bar's height now; it only spells out the keys while paused or exporting, to cover less of the clip. */
     static int height(MemoryViewer.Session s) {
         return s.playback.paused() || MemoryExport.active() ? PAUSED_HEIGHT : PLAYING_HEIGHT;
+    }
+
+    /** Retires cached GPU textures and clears memoized strings when leaving a clip. */
+    static void clearCache() {
+        if (backdropCache != null) {
+            backdropCache.retire();
+            backdropCache = null;
+        }
+        if (marksCache != null) {
+            marksCache.retire();
+            marksCache = null;
+        }
+        lastPosSec = Long.MIN_VALUE;
+        lastDurSec = Long.MIN_VALUE;
+        lastInner = -1;
+        cachedHintInner = -1;
     }
 
     private MemoryViewerHud() {}
@@ -45,7 +90,7 @@ public final class MemoryViewerHud {
                     if (NativeUi.screen(mc) != null) return;
                     AuroraFontRenderer.setDrawingHud(true);
                     try {
-                        render(graphics, mc.font, s, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+                        render(graphics, mc, mc.font, s, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
                     } finally {
                         AuroraFontRenderer.setDrawingHud(false);
                     }
@@ -68,41 +113,126 @@ public final class MemoryViewerHud {
         RenderUtil.fillLogical(g, cx, cy - 4, cx + 1, cy + 5, line);
     }
 
-    private static void render(GuiGraphicsExtractor g, Font font, MemoryViewer.Session s, int screenW, int screenH) {
+    private static void render(GuiGraphicsExtractor g, Minecraft mc, Font font, MemoryViewer.Session s, int screenW, int screenH) {
         int w = Math.min(MAX_WIDTH, screenW - 2 * PAD);
         int h = height(s);
         int x = (screenW - w) / 2;
         int y = screenH - h - PAD;
-        RenderUtil.drawRoundedRectAA(g, x, y, w, h, AuroraTheme.RADIUS_SMALL, BACKDROP);
+        int inner = w - 2 * PAD;
+        float scale = mc.getWindow().getGuiScale();
+        long themeGen = ThemeManager.generation();
+
+        // Cached backdrop + track base (0 live fills on steady frames).
+        if (backdropCache == null) backdropCache = new UiLayerCache();
+        int physW = Math.max(1, Math.round(w * scale));
+        int physH = Math.max(1, Math.round(h * scale));
+        backdropCache.ensureSize(physW, physH);
+        long backdropVer = themeGen * 31L + w * 131L + h * 17L + Float.floatToRawIntBits(scale);
+        if (!backdropCache.isCurrent(backdropVer)) {
+            backdropCache.clear();
+            RenderUtil.RectSink prev = RenderUtil.beginCapture(backdropCache.sink());
+            try {
+                RenderUtil.drawRoundedRectAA(g, 0, 0, w, h, AuroraTheme.RADIUS_SMALL, BACKDROP);
+                RenderUtil.drawRoundedRectAA(g, PAD, PAD + 9 + 5, inner, 3, AuroraTheme.RADIUS,
+                        ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT));
+            } finally {
+                RenderUtil.endCapture(prev);
+            }
+            backdropCache.commit(backdropVer);
+        }
+        backdropCache.blitAt(g, x, y, w, h);
 
         int text = ThemeManager.color(ThemeToken.ON_SURFACE);
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
-        int inner = w - 2 * PAD;
-        String state = MemoryExport.active() ? MemoryExport.status()
+
+        boolean exporting = MemoryExport.active();
+        String state = exporting ? MemoryExport.status()
                 : s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
-        String left = state + MemoryText.SEPARATOR + MemoryNotices.duration(s.positionFromStart()) + " / " + MemoryNotices.duration(s.timeline.durationMs());
-        String lens = MemoryCamera.lensLabel(s);
-        String right = s.playback.speedLabel() + "  " + MemoryCamera.label(Minecraft.getInstance(), s)
-                + (lens.isEmpty() ? "" : "  " + lens);
-        int rightW = font.width(right);
-        g.text(font, MemoryText.fitParts(font, left, Math.max(0, inner - rightW - 8)), x + PAD, y + PAD, text, false);
-        g.text(font, right, x + w - PAD - rightW, y + PAD, secondary, false);
+        long posMs = s.positionFromStart();
+        long durMs = s.timeline.durationMs();
+        long posSec = Math.max(0L, (posMs + 500L) / 1000L);
+        long durSec = Math.max(0L, (durMs + 500L) / 1000L);
+        String speed = s.playback.speedLabel();
+        String camera = MemoryCamera.label(mc, s);
+        float lensFov = s.lensFov;
+        float lensRoll = s.lensRoll;
+
+        if (posSec != lastPosSec || durSec != lastDurSec || inner != lastInner
+                || !state.equals(lastState) || !speed.equals(lastSpeed) || !camera.equals(lastCamera)
+                || lensFov != lastLensFov || lensRoll != lastLensRoll) {
+            lastPosSec = posSec;
+            lastDurSec = durSec;
+            lastInner = inner;
+            lastState = state;
+            lastSpeed = speed;
+            lastCamera = camera;
+            lastLensFov = lensFov;
+            lastLensRoll = lensRoll;
+
+            String lens = MemoryCamera.lensLabel(s);
+            cachedRight = speed + "  " + camera + (lens.isEmpty() ? "" : "  " + lens);
+            cachedRightW = font.width(cachedRight);
+            String left = state + MemoryText.SEPARATOR + MemoryNotices.duration(posMs) + " / " + MemoryNotices.duration(durMs);
+            cachedLeftFitted = MemoryText.fitParts(font, left, Math.max(0, inner - cachedRightW - 8));
+        }
+
+        g.text(font, cachedLeftFitted, x + PAD, y + PAD, text, false);
+        g.text(font, cachedRight, x + w - PAD - cachedRightW, y + PAD, secondary, false);
 
         int trackY = y + PAD + 9 + 5;
-        float progress = s.timeline.durationMs() <= 0 ? 1f
-                : Math.max(0f, Math.min(1f, (float) s.positionFromStart() / s.timeline.durationMs()));
-        RenderUtil.drawRoundedRectAA(g, x + PAD, trackY, inner, 3, AuroraTheme.RADIUS, ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT));
-        if (progress > 0) RenderUtil.drawRoundedRectAA(g, x + PAD, trackY, inner * progress, 3, AuroraTheme.RADIUS, ThemeManager.color(ThemeToken.ACCENT));
-        MemoryTimelineMarks.draw(g, s, x + PAD, trackY, inner, 3, 2);
-
-        if (MemoryExport.active()) {
-            // The bar is drawn over the frame after it is recorded, so it never shows in the video.
-            g.text(font, MemoryText.fitParts(font, "Esc cancels" + MemoryText.SEPARATOR + "The game runs slower while exporting", inner),
-                    x + PAD, trackY + 3 + 4, secondary, false);
-            return;
+        float progress = durMs <= 0 ? 1f : Math.max(0f, Math.min(1f, (float) posMs / durMs));
+        if (progress > 0) {
+            RenderUtil.drawRoundedRectAA(g, x + PAD, trackY, inner * progress, 3, AuroraTheme.RADIUS,
+                    ThemeManager.color(ThemeToken.ACCENT));
         }
-        if (!s.playback.paused()) return;
-        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · P players · K keyframe · −/= zoom · Z/X roll · R level · ,/. frame · I/O range · M marker · [ ] markers";
-        g.text(font, MemoryText.fitParts(font, keys, inner), x + PAD, trackY + 3 + 4, secondary, false);
+
+        // Cached timeline marks (range band, cuts, keys, markers) -> 1 blit instead of O(n) fills.
+        if (hasAnyMarks(s)) {
+            int marksLogicalW = inner + 2 * MARKS_PAD_X;
+            if (marksCache == null) marksCache = new UiLayerCache();
+            marksCache.ensureSize(Math.max(1, Math.round(marksLogicalW * scale)), Math.max(1, Math.round(MARKS_H * scale)));
+            long marksVer = marksVersion(s, inner, themeGen, scale);
+            if (!marksCache.isCurrent(marksVer)) {
+                marksCache.clear();
+                RenderUtil.RectSink prev = RenderUtil.beginCapture(marksCache.sink());
+                try {
+                    MemoryTimelineMarks.draw(g, s, MARKS_PAD_X, MARKS_PAD_Y, inner, 3, 2);
+                } finally {
+                    RenderUtil.endCapture(prev);
+                }
+                marksCache.commit(marksVer);
+            }
+            marksCache.blitAt(g, x + PAD - MARKS_PAD_X, trackY - MARKS_PAD_Y, marksLogicalW, MARKS_H);
+        }
+
+        if (exporting || s.playback.paused()) {
+            if (cachedHintInner != inner) {
+                cachedHintInner = inner;
+                cachedExportHint = MemoryText.fitParts(font, EXPORT_HINT, inner);
+                cachedPausedKeys = MemoryText.fitParts(font, PAUSED_KEYS, inner);
+            }
+            g.text(font, exporting ? cachedExportHint : cachedPausedKeys, x + PAD, trackY + 3 + 4, secondary, false);
+        }
+    }
+
+    private static boolean hasAnyMarks(MemoryViewer.Session s) {
+        return s.edits.inMs >= 0 || s.edits.outMs >= 0
+                || !s.timeline.cuts().isEmpty()
+                || !s.timeline.markers().isEmpty()
+                || !s.edits.markers.isEmpty()
+                || !s.edits.camera.isEmpty()
+                || !s.edits.speedKeys.isEmpty()
+                || !s.edits.timeKeys.isEmpty();
+    }
+
+    private static long marksVersion(MemoryViewer.Session s, int inner, long themeGen, float scale) {
+        long h = themeGen;
+        h = h * 31L + inner;
+        h = h * 31L + Float.floatToRawIntBits(scale);
+        h = h * 31L + System.identityHashCode(s);
+        h = h * 31L + System.identityHashCode(s.editsJson);
+        h = h * 31L + s.timeline.cuts().size();
+        h = h * 31L + s.timeline.markers().size();
+        return h;
     }
 }

@@ -24,6 +24,11 @@ public final class MemoryNative {
         return swing != null && swing != last ? swing.hand() : null;
     }
 
+    /** Clears per-session swing state when recording stops or leaves a world. */
+    public static void reset() {
+        lastSwing = null;
+    }
+
     /** The login with the camera's own entity id, so the recorded player can spawn under theirs; offline, secure chat off. */
     public static ClientboundLoginPacket viewerLogin(ClientboundLoginPacket p, int playerId) {
         return new ClientboundLoginPacket(playerId, p.hardcore(), p.levels(), p.maxPlayers(), p.chunkRadius(),

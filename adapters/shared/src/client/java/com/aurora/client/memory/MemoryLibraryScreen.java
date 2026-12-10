@@ -77,6 +77,11 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private final Map<MemoryClips.Entry, Button> deleteButtons = new HashMap<>();
     private final Map<MemoryClips.Entry, SemanticActionControl> watchControls = new HashMap<>();
     private final Map<MemoryClips.Entry, SemanticActionControl> deleteControls = new HashMap<>();
+    private final Map<MemoryClips.Entry, RowTextCache> rowTextCache = new HashMap<>();
+    private int cachedRowTextWidth = -1;
+    private boolean cachedRowTextStreamerMode;
+
+    private record RowTextCache(boolean otherVersion, String line1, String line2) {}
 
     private volatile List<MemoryClips.Entry> allRows = List.of();
     private List<MemoryClips.Entry> lastReconciledSource;
@@ -115,6 +120,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     protected void init() {
         super.init();
         nameFitCache.clear();
+        rowTextCache.clear();
         String query = searchField != null ? searchField.getValue() : "";
         boolean searchFocused = searchField != null && searchField.isFocused();
         searchField = new EditBox(this.font, 0, 0, SEARCH_MIN, UiDensity.HEADER_BUTTON_H, Component.literal("Search clips"));
@@ -155,6 +161,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             allRows = list;
             loaded = true;
             nameFitCache.clear();
+            rowTextCache.clear();
         }, net.minecraft.client.Minecraft.getInstance());
     }
 
@@ -249,6 +256,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         Set<MemoryClips.Entry> live = new HashSet<>(source);
         boolean changed = watchButtons.keySet().retainAll(live);
         changed |= deleteButtons.keySet().retainAll(live);
+        rowTextCache.keySet().retainAll(live);
         drop(watchControls, live);
         drop(deleteControls, live);
         if (changed) nameFitCache.clear();
@@ -303,15 +311,22 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             ctx.text(font, fitName(row.name()), tx, y + 6, ThemeManager.color(ThemeToken.ON_BACKGROUND), false);
         }
 
-        boolean otherVersion = row.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion();
-        String line1 = MemoryText.fitParts(font, primaryDetails(row, otherVersion), tw);
-        ctx.text(font, line1, tx, y + 19, otherVersion
+        boolean streamerMode = AuroraConfig.get().streamerModeEnabled;
+        if (tw != cachedRowTextWidth || streamerMode != cachedRowTextStreamerMode) {
+            cachedRowTextWidth = tw;
+            cachedRowTextStreamerMode = streamerMode;
+            rowTextCache.clear();
+        }
+        RowTextCache text = rowTextCache.computeIfAbsent(row, r -> {
+            boolean otherVersion = r.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion();
+            String l1 = MemoryText.fitParts(font, primaryDetails(r, otherVersion), tw);
+            String l2 = MemoryText.fitPartsEllipsizeLastWord(font, secondaryDetails(r, streamerMode), tw);
+            return new RowTextCache(otherVersion, l1, l2);
+        });
+        ctx.text(font, text.line1(), tx, y + 19, text.otherVersion()
                 ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING)
                 : ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
-
-        boolean streamerMode = AuroraConfig.get().streamerModeEnabled;
-        String line2 = MemoryText.fitPartsEllipsizeLastWord(font, secondaryDetails(row, streamerMode), tw);
-        ctx.text(font, line2, tx, y + 32,
+        ctx.text(font, text.line2(), tx, y + 32,
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x88), false);
 
         int bh = UiDensity.FIELD_H;

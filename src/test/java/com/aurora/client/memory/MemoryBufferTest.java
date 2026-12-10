@@ -184,4 +184,101 @@ class MemoryBufferTest {
         assertEquals("0:30", MemoryNotices.duration(29_600));
         assertEquals("10:05", MemoryNotices.duration(605_000));
     }
+
+    @Test void cursorMatchesReaderRecordForRecord() {
+        MemoryRecords.Bytes bytes = new MemoryRecords.Bytes(32);
+        bytes.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 0, new byte[0], 0, 0);
+        bytes.writeRecord(MemoryRecordKind.STATE, 10, payload(1024), 0, 1024);
+        bytes.writeRecord(MemoryRecordKind.PACKET, 50, payload(37), 0, 37);
+        bytes.writeRecord(MemoryRecordKind.MARKER, 75, "Boss".getBytes(), 0, 4);
+        bytes.writeRecord(MemoryRecordKind.KEYFRAME_END, 100, new byte[0], 0, 0);
+        byte[] raw = bytes.toByteArray();
+
+        MemoryRecords.Reader reader = new MemoryRecords.Reader(raw);
+        MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(raw);
+        while (reader.hasNext()) {
+            MemoryRecords.Record r = reader.next();
+            assertTrue(cursor.next());
+            assertEquals(r.kind(), cursor.kind());
+            assertEquals(r.timeMs(), cursor.timeMs());
+            assertEquals(r.offset(), cursor.offset());
+            assertEquals(r.length(), cursor.length());
+        }
+        assertFalse(cursor.next());
+    }
+
+    @Test void identicalStatePayloadsDeduplicateAcrossKeyframesAndRoundTrip() throws Exception {
+        Random rng = new Random(42);
+        List<byte[]> chunks = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            byte[] c = new byte[4096];
+            rng.nextBytes(c);
+            chunks.add(c);
+        }
+        byte[] uniqueToFirst = new byte[4096];
+        rng.nextBytes(uniqueToFirst);
+
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        List<byte[]> listenerDeflated = new ArrayList<>();
+        buffer.listen((startMs, kfStart, deflated) -> listenerDeflated.add(deflated));
+
+        // Emit 6 keyframes reusing the same 8 chunks; only keyframe 0 has uniqueToFirst.
+        for (int kf = 0; kf < 6; kf++) {
+            long t = kf * 30_000L;
+            buffer.beginKeyframe(t);
+            if (kf == 0) buffer.append(MemoryRecordKind.STATE, t, uniqueToFirst);
+            for (byte[] chunk : chunks) {
+                buffer.append(MemoryRecordKind.STATE, t, chunk);
+            }
+            // Include a small STATE (< 512 B) and a normal PACKET to ensure mixed records stay intact.
+            buffer.append(MemoryRecordKind.STATE, t + 1, payload(12));
+            buffer.endKeyframe(t + 2);
+            buffer.append(MemoryRecordKind.PACKET, t + 100, payload(64));
+        }
+        buffer.flush();
+
+        // Only 9 unique large STATE entries exist (8 shared + 1 unique to KF 0), not 6 * 8 + 1 = 49.
+        assertEquals(9, buffer.uniqueStateCount());
+        long sixKfBytes = buffer.memoryBytes();
+        assertTrue(sixKfBytes < 9 * 4096 + 32_768,
+                "deduplicated 6-keyframe buffer should hold unique chunks once, was " + sixKfBytes);
+
+        // Listener must receive standard self-contained deflated segments readable by MemoryBuffer.inflate().
+        assertFalse(listenerDeflated.isEmpty());
+        for (byte[] d : listenerDeflated) {
+            MemoryRecords.Cursor c = new MemoryRecords.Cursor(MemoryBuffer.inflate(d));
+            assertTrue(c.next(), "listener segment must inflate to valid records");
+        }
+
+        // Freezing a clip before trimming, then trimming old groups, must still reconstruct every byte identically.
+        MemoryBuffer.Clip fullClip = buffer.clip(180_000);
+        assertNotNull(fullClip);
+
+        buffer.trim(60_000, Long.MAX_VALUE);
+        assertEquals(8, buffer.uniqueStateCount(), "evicting KF 0 must release uniqueToFirst from the dedup pool");
+
+        List<MemoryRecords.Record> all = records(fullClip);
+        int stateCount = 0;
+        for (MemoryRecords.Record r : all) {
+            if (r.kind() == MemoryRecordKind.STATE && r.length() == 4096) stateCount++;
+        }
+        assertEquals(6 * 8 + 1, stateCount, "reconstructed clip must contain every original STATE record");
+        // Verify first large STATE payload in KF 0 is byte-for-byte uniqueToFirst.
+        assertArrayEquals(uniqueToFirst, all.get(1).payload());
+        assertArrayEquals(chunks.get(0), all.get(2).payload());
+
+        // Round-trip through MemoryClipFile.write + readForPlayback.
+        buffer.appendHeader(MemoryRecordKind.PACKET, 0, payload(128), 0, 128);
+        buffer.trimHeader();
+        MemoryClipFile.Meta meta = new MemoryClipFile.Meta("26.3", 777, Instant.parse("2026-12-10T12:00:00Z"),
+                fullClip.durationMs(), false, null);
+        Path saved = MemoryClipFile.write(directory, fullClip, meta);
+        MemoryClipFile.Contents readBack = MemoryClipFile.readForPlayback(saved, 64L << 20);
+        assertEquals(meta.minecraftVersion(), readBack.meta().minecraftVersion());
+        assertArrayEquals(fullClip.header(), readBack.header());
+
+        buffer.clear();
+        assertEquals(0, buffer.memoryBytes());
+        assertEquals(0, buffer.uniqueStateCount());
+    }
 }

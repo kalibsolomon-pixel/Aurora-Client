@@ -12,7 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -23,11 +24,20 @@ import java.util.stream.Stream;
  */
 public final class MemoryFfmpeg {
     private static final long PROBE_TIMEOUT_SECONDS = 10L;
-    private static final ExecutorService PROBE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "Aurora-Memory-FFmpeg-Probe");
-        t.setDaemon(true);
-        return t;
-    });
+
+    /** Lazily created so FFmpeg probing holds no thread when unused. */
+    private static final class ProbePool {
+        static final ExecutorService EXECUTOR = create();
+        private static ExecutorService create() {
+            ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+                Thread t = new Thread(r, "Aurora-Memory-FFmpeg-Probe");
+                t.setDaemon(true);
+                return t;
+            });
+            exec.allowCoreThreadTimeOut(true);
+            return exec;
+        }
+    }
 
     private record CachedProbe(Path executable, long lastModified, long size,
                                MemoryFfmpegPlan.Source source, MemoryFfmpegPlan.ProbeResult result) {}
@@ -165,7 +175,7 @@ public final class MemoryFfmpeg {
             if (onSuccess != null) onSuccess.accept(cached);
             return;
         }
-        PROBE_EXECUTOR.execute(() -> {
+        ProbePool.EXECUTOR.execute(() -> {
             try {
                 MemoryFfmpegPlan.ProbeResult result = probeBlocking(found);
                 if (mc != null && onSuccess != null) {
@@ -201,7 +211,7 @@ public final class MemoryFfmpeg {
         }
         managedInstalled = false;
         cachedProbe = null;
-        PROBE_EXECUTOR.execute(() -> {
+        ProbePool.EXECUTOR.execute(() -> {
             try {
                 if (!Files.exists(target)) {
                     MemoryNotices.record("No downloaded FFmpeg to remove");

@@ -61,9 +61,8 @@ public final class MemoryTimeline {
         List<Long> cuts = new ArrayList<>();
         int n = 0;
         int openBegin = -1;
-        MemoryRecords.Reader reader = new MemoryRecords.Reader(stream);
-        while (reader.hasNext()) {
-            MemoryRecords.Record r = reader.next();
+        MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(stream);
+        while (cursor.next()) {
             if (n == kinds.length) {
                 capacity *= 2;
                 kinds = java.util.Arrays.copyOf(kinds, capacity);
@@ -71,19 +70,23 @@ public final class MemoryTimeline {
                 offsets = java.util.Arrays.copyOf(offsets, capacity);
                 lengths = java.util.Arrays.copyOf(lengths, capacity);
             }
-            kinds[n] = r.kind();
-            times[n] = r.timeMs();
-            offsets[n] = r.offset();
-            lengths[n] = r.length();
-            if (r.kind() == MemoryRecordKind.KEYFRAME_BEGIN) {
+            byte kind = cursor.kind();
+            long time = cursor.timeMs();
+            int offset = cursor.offset();
+            int length = cursor.length();
+            kinds[n] = kind;
+            times[n] = time;
+            offsets[n] = offset;
+            lengths[n] = length;
+            if (kind == MemoryRecordKind.KEYFRAME_BEGIN) {
                 openBegin = n;
-            } else if (r.kind() == MemoryRecordKind.KEYFRAME_END && openBegin >= 0) {
-                keyframes.add(new Keyframe(openBegin, n, times[openBegin], r.timeMs()));
+            } else if (kind == MemoryRecordKind.KEYFRAME_END && openBegin >= 0) {
+                keyframes.add(new Keyframe(openBegin, n, times[openBegin], time));
                 openBegin = -1;
-            } else if (r.kind() == MemoryRecordKind.MARKER) {
-                markers.add(new Marker(r.timeMs(), new String(r.payload(), java.nio.charset.StandardCharsets.UTF_8)));
-            } else if (r.kind() == MemoryRecordKind.CUT) {
-                cuts.add(r.timeMs());
+            } else if (kind == MemoryRecordKind.MARKER) {
+                markers.add(new Marker(time, new String(stream, offset, length, java.nio.charset.StandardCharsets.UTF_8)));
+            } else if (kind == MemoryRecordKind.CUT) {
+                cuts.add(time);
             }
             n++;
         }
@@ -115,12 +118,18 @@ public final class MemoryTimeline {
 
     /** The newest complete keyframe that is in place by recorded time {@code timeMs}; the first one before it. */
     public Keyframe keyframeFor(long timeMs) {
-        Keyframe best = keyframes.get(0);
-        for (Keyframe k : keyframes) {
-            if (k.endMs() <= timeMs) best = k;
-            else break;
+        int lo = 0, hi = keyframes.size() - 1;
+        int best = 0;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            if (keyframes.get(mid).endMs() <= timeMs) {
+                best = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
         }
-        return best;
+        return keyframes.get(best);
     }
 
     /**

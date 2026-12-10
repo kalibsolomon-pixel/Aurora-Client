@@ -42,6 +42,21 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private final MemoryTimelineWidget timeline;
     private int x, y, w, h;
 
+    // Header text memoization (zero per-frame string allocations on steady frames).
+    private long lastShownSec = Long.MIN_VALUE;
+    private long lastDurSec = Long.MIN_VALUE;
+    private double lastZoomSpan = Double.NaN;
+    private String lastSpeed = "";
+    private boolean lastPaused;
+    private String lastCamLabel = "";
+    private float lastLensFov = Float.NaN;
+    private float lastLensRoll = Float.NaN;
+    private int lastHeaderW = -1;
+    private String cachedTime = "";
+    private int cachedTimeW;
+    private String cachedStatusFitted = "";
+    private int cachedStatusW;
+
     public MemoryViewerScreen() {
         super(Component.literal("Memory"));
         this.timeline = new MemoryTimelineWidget(() -> {
@@ -289,16 +304,41 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
         long scrubMs = timeline.scrubOffsetMs();
         long shown = scrubMs >= 0 ? scrubMs : s.positionFromStart();
-        String zoom = s.timelineView.formatZoom();
-        String time = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(s.timeline.durationMs())
-                + (zoom.isEmpty() ? "" : MemoryText.SEPARATOR + zoom);
-        int timeW = font.width(time);
-        g.text(font, time, x + PAD, y + PAD, ThemeManager.color(ThemeToken.ON_SURFACE), false);
-        String status = s.playback.speedLabel() + (s.playback.paused() ? MemoryText.SEPARATOR + "Paused" : "")
-                + MemoryText.SEPARATOR + MemoryCamera.label(minecraft, s)
-                + (MemoryCamera.lensLabel(s).isEmpty() ? "" : MemoryText.SEPARATOR + MemoryCamera.lensLabel(s));
-        String fitted = MemoryText.fitParts(font, status, Math.max(0, w - 2 * PAD - timeW - 8));
-        g.text(font, fitted, x + w - PAD - font.width(fitted), y + PAD, ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        long durMs = s.timeline.durationMs();
+        long shownSec = Math.max(0L, (shown + 500L) / 1000L);
+        long durSec = Math.max(0L, (durMs + 500L) / 1000L);
+        double viewSpan = s.timelineView.viewSpanMs();
+        String speed = s.playback.speedLabel();
+        boolean paused = s.playback.paused();
+        String camLabel = MemoryCamera.label(minecraft, s);
+        float lensFov = s.lensFov;
+        float lensRoll = s.lensRoll;
+        if (shownSec != lastShownSec || durSec != lastDurSec || viewSpan != lastZoomSpan || w != lastHeaderW
+                || !speed.equals(lastSpeed) || paused != lastPaused || !camLabel.equals(lastCamLabel)
+                || lensFov != lastLensFov || lensRoll != lastLensRoll) {
+            lastShownSec = shownSec;
+            lastDurSec = durSec;
+            lastZoomSpan = viewSpan;
+            lastHeaderW = w;
+            lastSpeed = speed;
+            lastPaused = paused;
+            lastCamLabel = camLabel;
+            lastLensFov = lensFov;
+            lastLensRoll = lensRoll;
+
+            String zoom = s.timelineView.formatZoom();
+            cachedTime = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(durMs)
+                    + (zoom.isEmpty() ? "" : MemoryText.SEPARATOR + zoom);
+            cachedTimeW = font.width(cachedTime);
+            String lens = MemoryCamera.lensLabel(s);
+            String status = speed + (paused ? MemoryText.SEPARATOR + "Paused" : "")
+                    + MemoryText.SEPARATOR + camLabel
+                    + (lens.isEmpty() ? "" : MemoryText.SEPARATOR + lens);
+            cachedStatusFitted = MemoryText.fitParts(font, status, Math.max(0, w - 2 * PAD - cachedTimeW - 8));
+            cachedStatusW = font.width(cachedStatusFitted);
+        }
+        g.text(font, cachedTime, x + PAD, y + PAD, ThemeManager.color(ThemeToken.ON_SURFACE), false);
+        g.text(font, cachedStatusFitted, x + w - PAD - cachedStatusW, y + PAD, ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
 
         timeline.layout(x + PAD, y + PAD + INFO_H + 3, w - 2 * PAD);
         timeline.render(g, font, s, y, width, mouseX, mouseY);
@@ -438,6 +478,12 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         double ix = s.timelineView.msToX(itemMs, timeline.trackX(), timeline.trackW());
         double iy = timeline.laneCenterY(kind);
         return new double[]{ix, iy};
+    }
+
+    @Override
+    public void removed() {
+        timeline.retire();
+        super.removed();
     }
 
     @Override

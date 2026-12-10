@@ -36,8 +36,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -58,11 +58,13 @@ import java.util.Set;
  */
 public final class MemoryCapture {
     static final long KEYFRAME_INTERVAL_MS = 30_000;
-    /** Chunk work per tick. 0.5 ms put the 5 s diagnostics windows holding a keyframe at 0.73 ms p95; this halves it. */
-    private static final long CHUNK_BUDGET_NANOS = 200_000;
-    /** A keyframe's chunks are spread over at most this many ticks (15 s), well inside the 30 s interval. */
-    private static final int KEYFRAME_SPREAD_TICKS = 300;
+    /** Chunk work per tick: keeps keyframe-window p95 close to steady play without stalling frames. */
+    private static final long CHUNK_BUDGET_NANOS = 120_000;
+    /** A keyframe's chunks are spread over at most this many ticks (20 s), safely inside the 30 s interval. */
+    private static final int KEYFRAME_SPREAD_TICKS = 400;
     private static final int MAX_CHUNKS = 4_225;
+    private static final EquipmentSlot[] EQUIPMENT_SLOTS = EquipmentSlot.values();
+    private static final net.minecraft.world.scores.DisplaySlot[] DISPLAY_SLOTS = net.minecraft.world.scores.DisplaySlot.values();
     private static final EnumSet<ClientboundPlayerInfoUpdatePacket.Action> INFO_ACTIONS = EnumSet.of(
             ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER,
             ClientboundPlayerInfoUpdatePacket.Action.UPDATE_GAME_MODE,
@@ -72,7 +74,10 @@ public final class MemoryCapture {
             ClientboundPlayerInfoUpdatePacket.Action.UPDATE_HAT,
             ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LIST_ORDER);
 
-    private static final ArrayDeque<ChunkPos> pendingChunks = new ArrayDeque<>();
+    /** Packed {@link ChunkPos#asLong(int, int)} queue for the keyframe in progress (zero per-chunk boxing). */
+    private static long[] pendingChunks;
+    private static int pendingHead;
+    private static int pendingTail;
     /** Set from whichever thread switches protocols; the client thread acts on it. */
     private static volatile boolean resetRequested;
     private static ClientLevel keyframeLevel;
@@ -84,7 +89,7 @@ public final class MemoryCapture {
     private static float lastYRot, lastXRot, lastHeadRot;
     private static boolean lastOnGround;
     private static int lastPoseSignature;
-    private static final ItemStack[] lastEquipment = new ItemStack[EquipmentSlot.values().length];
+    private static final ItemStack[] lastEquipment = new ItemStack[EQUIPMENT_SLOTS.length];
 
     private MemoryCapture() {}
 
@@ -100,12 +105,36 @@ public final class MemoryCapture {
         resetRequested = true;
     }
 
+    /** Immediately releases world/item references when Memory stops. */
+    static void stopAndClear() {
+        keyframeRequested = false;
+        resetRequested = true;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.isSameThread()) clearClientState();
+    }
+
+    /** Immediately releases world/item references when disconnecting from a world. */
+    static void onDisconnect() {
+        keyframeRequested = false;
+        resetRequested = true;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.isSameThread()) clearClientState();
+    }
+
+    private static void clearClientState() {
+        pendingChunks = null;
+        pendingHead = 0;
+        pendingTail = 0;
+        keyframeLevel = null;
+        selfSpawned = false;
+        Arrays.fill(lastEquipment, null);
+        MemoryNative.reset();
+    }
+
     private static void applyReset() {
         resetRequested = false;
-        pendingChunks.clear();
-        keyframeLevel = null;
+        clearClientState();
         lastKeyframeMs = MemoryRecorder.now();
-        selfSpawned = false;
     }
 
     public static void tick(Minecraft mc) {
@@ -141,41 +170,69 @@ public final class MemoryCapture {
 
         keyframeLevel = level;
         keyframeTicks = 0;
-        pendingChunks.clear();
         ChunkPos center = player.chunkPosition();
         int radius = Math.max(2, mc.options.getEffectiveRenderDistance()) + 1;
-        for (int dx = -radius; dx <= radius && pendingChunks.size() < MAX_CHUNKS; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) pendingChunks.add(new ChunkPos(center.x() + dx, center.z() + dz));
+        int max = Math.min(MAX_CHUNKS, (2 * radius + 1) * (2 * radius + 1));
+        if (pendingChunks == null || pendingChunks.length < max) pendingChunks = new long[max];
+        pendingHead = 0;
+        pendingTail = 0;
+        var chunkSource = level.getChunkSource();
+        int cx0 = center.x();
+        int cz0 = center.z();
+        for (int dx = -radius; dx <= radius && pendingTail < MAX_CHUNKS; dx++) {
+            int cx = cx0 + dx;
+            for (int dz = -radius; dz <= radius && pendingTail < MAX_CHUNKS; dz++) {
+                int cz = cz0 + dz;
+                if (chunkSource.getChunk(cx, cz, ChunkStatus.FULL, false) != null) {
+                    pendingChunks[pendingTail++] = ((long) cx & 0xFFFFFFFFL) | (((long) cz & 0xFFFFFFFFL) << 32);
+                }
+            }
         }
-        continueKeyframe(level);
+        if (pendingHead >= pendingTail) {
+            MemoryRecorder.BUFFER.endKeyframe(MemoryRecorder.now());
+            keyframeLevel = null;
+            pendingChunks = null;
+        }
+        // Chunks start streaming on the next tick so tick 0 does not stack chunk serialization on top of entities/state.
     }
 
     private static void continueKeyframe(ClientLevel level) {
-        if (level != keyframeLevel) {
+        if (level != keyframeLevel || pendingChunks == null) {
             // Changed worlds mid-keyframe: the chunks queued belong to the old one.
             MemoryRecorder.BUFFER.abortKeyframe();
-            pendingChunks.clear();
+            pendingChunks = null;
+            pendingHead = 0;
+            pendingTail = 0;
+            keyframeLevel = null;
             lastKeyframeMs = MemoryRecorder.now();
             return;
         }
         long deadline = System.nanoTime() + CHUNK_BUDGET_NANOS;
         // At least the share that still finishes the keyframe in time, whatever the clock says.
-        int due = (int) Math.ceil((double) pendingChunks.size() / Math.max(1, KEYFRAME_SPREAD_TICKS - keyframeTicks++));
+        int remaining = pendingTail - pendingHead;
+        int due = (int) Math.ceil((double) remaining / Math.max(1, KEYFRAME_SPREAD_TICKS - keyframeTicks++));
         int done = 0;
-        while (!pendingChunks.isEmpty() && (done < due || System.nanoTime() < deadline)) {
+        var chunkSource = level.getChunkSource();
+        var lightEngine = level.getLightEngine();
+        while (pendingHead < pendingTail && (done < due || System.nanoTime() < deadline)) {
             done++;
-            ChunkPos pos = pendingChunks.poll();
-            LevelChunk chunk = level.getChunkSource().getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false);
+            long packed = pendingChunks[pendingHead++];
+            int cx = (int) packed;
+            int cz = (int) (packed >>> 32);
+            LevelChunk chunk = chunkSource.getChunk(cx, cz, ChunkStatus.FULL, false);
             if (chunk == null) continue;
             try {
                 MemoryRecorder.emit(MemoryRecordKind.STATE,
-                        new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null));
+                        new ClientboundLevelChunkWithLightPacket(chunk, lightEngine, null, null));
             } catch (RuntimeException e) {
-                AuroraClient.LOGGER.debug("Memory skipped chunk {} in a keyframe", pos, e);
+                AuroraClient.LOGGER.debug("Memory skipped chunk {},{} in a keyframe", cx, cz, e);
             }
         }
-        if (pendingChunks.isEmpty()) {
+        if (pendingHead >= pendingTail) {
             MemoryRecorder.BUFFER.endKeyframe(MemoryRecorder.now());
+            pendingChunks = null;
+            pendingHead = 0;
+            pendingTail = 0;
             keyframeLevel = null;
         }
     }
@@ -212,7 +269,7 @@ public final class MemoryCapture {
                         java.util.Optional.ofNullable(entry.display()), java.util.Optional.ofNullable(entry.numberFormatOverride())));
             }
         }
-        for (net.minecraft.world.scores.DisplaySlot slot : net.minecraft.world.scores.DisplaySlot.values()) {
+        for (net.minecraft.world.scores.DisplaySlot slot : DISPLAY_SLOTS) {
             net.minecraft.world.scores.Objective shown = scoreboard.getDisplayObjective(slot);
             if (shown != null) {
                 MemoryRecorder.emit(MemoryRecordKind.STATE,
@@ -272,12 +329,16 @@ public final class MemoryCapture {
             MemoryRecorder.emit(kind, new ClientboundSetEntityDataPacket(entity.getId(), values));
         }
         if (entity instanceof LivingEntity living) {
-            List<Pair<EquipmentSlot, ItemStack>> equipment = new ArrayList<>();
-            for (EquipmentSlot slot : EquipmentSlot.values()) {
+            List<Pair<EquipmentSlot, ItemStack>> equipment = null;
+            for (EquipmentSlot slot : EQUIPMENT_SLOTS) {
                 ItemStack stack = living.getItemBySlot(slot);
-                if (!stack.isEmpty()) equipment.add(Pair.of(slot, stack.copy()));
+                if (!stack.isEmpty()) {
+                    if (equipment == null) equipment = new ArrayList<>(EQUIPMENT_SLOTS.length);
+                    // Encoded synchronously inside emit() and discarded immediately, so no copy is needed.
+                    equipment.add(Pair.of(slot, stack));
+                }
             }
-            if (!equipment.isEmpty()) MemoryRecorder.emit(kind, new ClientboundSetEquipmentPacket(entity.getId(), equipment));
+            if (equipment != null) MemoryRecorder.emit(kind, new ClientboundSetEquipmentPacket(entity.getId(), equipment));
         }
     }
 
@@ -289,7 +350,7 @@ public final class MemoryCapture {
             entityState(MemoryRecordKind.LOCAL, player);
             rememberPosition(player);
             lastPoseSignature = poseSignature(player);
-            for (EquipmentSlot slot : EquipmentSlot.values()) lastEquipment[slot.ordinal()] = player.getItemBySlot(slot).copy();
+            for (EquipmentSlot slot : EQUIPMENT_SLOTS) lastEquipment[slot.ordinal()] = player.getItemBySlot(slot).copy();
             return;
         }
 
@@ -309,12 +370,14 @@ public final class MemoryCapture {
         }
 
         List<Pair<EquipmentSlot, ItemStack>> changed = null;
-        for (EquipmentSlot slot : EquipmentSlot.values()) {
+        for (EquipmentSlot slot : EQUIPMENT_SLOTS) {
             ItemStack now = player.getItemBySlot(slot);
-            if (ItemStack.matches(now, lastEquipment[slot.ordinal()])) continue;
-            lastEquipment[slot.ordinal()] = now.copy();
+            ItemStack prev = lastEquipment[slot.ordinal()];
+            if (prev != null && ItemStack.matches(now, prev)) continue;
+            ItemStack copy = now.copy();
+            lastEquipment[slot.ordinal()] = copy;
             if (changed == null) changed = new ArrayList<>();
-            changed.add(Pair.of(slot, now.copy()));
+            changed.add(Pair.of(slot, copy));
         }
         if (changed != null) MemoryRecorder.emit(MemoryRecordKind.LOCAL, new ClientboundSetEquipmentPacket(player.getId(), changed));
 

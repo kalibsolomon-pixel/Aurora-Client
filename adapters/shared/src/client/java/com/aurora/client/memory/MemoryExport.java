@@ -24,7 +24,8 @@ import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -54,18 +55,39 @@ public final class MemoryExport {
     /** The longest the start waits for the world's chunks to be built. */
     private static final long WARM_UP_MAX_MS = 10_000;
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
-    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "Aurora-Memory-Export");
-        t.setDaemon(true);
-        return t;
-    });
     private static final int PNG_THREADS = Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
     private static final AtomicInteger PNG_THREAD_ID = new AtomicInteger(1);
-    private static final ExecutorService PNG_WORKERS = Executors.newFixedThreadPool(PNG_THREADS, r -> {
-        Thread t = new Thread(r, "Aurora-Memory-PNG-" + PNG_THREAD_ID.getAndIncrement());
-        t.setDaemon(true);
-        return t;
-    });
+
+    /** Lazily created so normal play spawns zero export threads; idle threads exit automatically after export. */
+    private static final class WriterPool {
+        static final ExecutorService EXECUTOR = create();
+        private static ExecutorService create() {
+            ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+                Thread t = new Thread(r, "Aurora-Memory-Export");
+                t.setDaemon(true);
+                return t;
+            });
+            exec.allowCoreThreadTimeOut(true);
+            return exec;
+        }
+    }
+
+    /** Lazily created PNG encoder pool; workers time out and free stacks once a PNG export completes. */
+    private static final class PngPool {
+        static final ExecutorService EXECUTOR = create();
+        private static ExecutorService create() {
+            ThreadPoolExecutor exec = new ThreadPoolExecutor(PNG_THREADS, PNG_THREADS, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+                Thread t = new Thread(r, "Aurora-Memory-PNG-" + PNG_THREAD_ID.getAndIncrement());
+                t.setDaemon(true);
+                return t;
+            });
+            exec.allowCoreThreadTimeOut(true);
+            return exec;
+        }
+    }
+
+    private static ExecutorService writer() { return WriterPool.EXECUTOR; }
+    private static ExecutorService pngWorkers() { return PngPool.EXECUTOR; }
 
     private static State state = State.IDLE;
     private static boolean probing;
@@ -117,6 +139,7 @@ public final class MemoryExport {
      * every supported Minecraft version (including 26.1.2's {@code isResized} path).
      */
     public static void beforeRender(GameRenderer gameRenderer, WindowRenderState windowState) {
+        if (state == State.IDLE && overrideWidth == 0 && !releasePreviewPending) return;
         MemoryExportPreview.endPresent();
         if (releasePreviewPending && overrideWidth == 0 && state == State.IDLE) {
             releasePreviewPending = false;
@@ -271,12 +294,16 @@ public final class MemoryExport {
         if (j == null) return;
         restoreLimits(j, mc);
         MemoryExportAudio.restoreDevice(j.audio, mc);
+        Process p = j.process;
+        if (p != null && p.isAlive()) p.destroyForcibly();
         if (state != State.FINISHING) {
             j.fail("Export cancelled");
             abort(j);
+            deleteLog(j);
         } else if (j.readback != null) {
             j.readback.close();
             j.readback = null;
+            deleteLog(j);
         }
     }
 
@@ -307,7 +334,7 @@ public final class MemoryExport {
                     j.readback = null;
                 }
                 clearOverride();
-                WRITER.execute(() -> close(j));
+                writer().execute(() -> close(j));
             }
             return;
         }
@@ -353,7 +380,7 @@ public final class MemoryExport {
                 j.maxInFlight = MemoryExportPlan.maxInFlight(j.frameBytes, j.format);
                 j.readback = new MemoryExportReadback(j.width, j.height);
                 MemoryExportAudio.prepareToRecord(j.audio, mc);
-                WRITER.execute(() -> open(j));
+                writer().execute(() -> open(j));
                 state = State.RUNNING;
                 MemoryViewer.setPaused(false);
                 if (j.includeHud) interfaceGrabPending = true;
@@ -415,9 +442,9 @@ public final class MemoryExport {
                     return;
                 }
                 if (j.format == MemoryExportPlan.Format.PNG) {
-                    PNG_WORKERS.execute(() -> writePng(j, index, frame));
+                    pngWorkers().execute(() -> writePng(j, index, frame));
                 } else {
-                    WRITER.execute(() -> writeVideo(j, index, frame));
+                    writer().execute(() -> writeVideo(j, index, frame));
                 }
             });
             if (!scheduled) {
@@ -425,7 +452,7 @@ public final class MemoryExport {
                 j.finishInFlight();
                 j.fail("Couldn't read the frame back");
             } else {
-                MemoryExportAudio.captureFrame(j.audio, WRITER);
+                MemoryExportAudio.captureFrame(j.audio, writer());
             }
         } catch (RuntimeException e) {
             j.returnFrame(frame);
@@ -451,7 +478,7 @@ public final class MemoryExport {
         MemoryViewer.setPaused(true);
         interfaceGrabPending = false;
         if (j.includeHud) Minecraft.getInstance().updateTitle();
-        WRITER.execute(() -> discard(j));
+        writer().execute(() -> discard(j));
     }
 
     /** Clears the export framebuffer override so the next frame restores the real window size. */

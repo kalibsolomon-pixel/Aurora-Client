@@ -14,7 +14,7 @@ How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) 
 | Crash backup | ✓ | – | – | ✓ recovered at launch |
 | Recording indicator, pause-menu controls | ✓ | ✓ | ✓ | ✓ |
 | Microphone / system audio recording | ✓ | – | – | – declined by the owner |
-| Recording cost | not published | not published | not published | measured: keyframe windows 0.33–0.48 ms p95, otherwise ~0.05–0.10 ms per frame (26.3) |
+| Recording cost | not published | not published | not published | measured: keyframe windows 0.24–0.28 ms p95, otherwise ~0.06–0.07 ms mean per frame (26.3, RD 12); ~8 MB deduplicated buffer RAM over 5 min |
 
 ## Library
 

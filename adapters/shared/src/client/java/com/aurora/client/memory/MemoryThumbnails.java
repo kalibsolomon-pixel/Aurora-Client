@@ -26,7 +26,9 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -51,12 +53,21 @@ public final class MemoryThumbnails {
     private static final int WORLD_WARMUP_FRAMES = 20;
 
     private static final AtomicLong SEQ = new AtomicLong();
-    private static final ExecutorService DECODE_POOL = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "Aurora-Memory-Thumbs");
-        t.setDaemon(true);
-        t.setPriority(Thread.MIN_PRIORITY);
-        return t;
-    });
+
+    /** Lazily created decode pool with idle timeout so zero thumbnail threads exist outside the library. */
+    private static final class DecodePool {
+        static final ExecutorService EXECUTOR = create();
+        private static ExecutorService create() {
+            ThreadPoolExecutor exec = new ThreadPoolExecutor(2, 2, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+                Thread t = new Thread(r, "Aurora-Memory-Thumbs");
+                t.setDaemon(true);
+                t.setPriority(Thread.MIN_PRIORITY);
+                return t;
+            });
+            exec.allowCoreThreadTimeOut(true);
+            return exec;
+        }
+    }
 
     public record LoadedTexture(Identifier id, DynamicTexture texture, int width, int height) {}
 
@@ -180,6 +191,7 @@ public final class MemoryThumbnails {
     private static final Set<Path> MISSING = new HashSet<>();
     // Render-thread-only bounded access-ordered LRU cache.
     private static final LinkedHashMap<Path, LoadedTexture> CACHE = new LinkedHashMap<>(32, 0.75f, true);
+    private static volatile boolean hasCachedTextures;
 
     private MemoryThumbnails() {}
 
@@ -312,7 +324,7 @@ public final class MemoryThumbnails {
         synchronized (DECODE_LOCK) {
             MISSING.remove(clipFile);
         }
-        PENDING_INVALIDATIONS.add(clipFile);
+        if (hasCachedTextures) PENDING_INVALIDATIONS.add(clipFile);
     }
 
     /** Invalidates any cached thumbnail for {@code clipFile} safely (GPU release deferred to next frame). */
@@ -321,7 +333,7 @@ public final class MemoryThumbnails {
         synchronized (DECODE_LOCK) {
             MISSING.remove(clipFile);
         }
-        PENDING_INVALIDATIONS.add(clipFile);
+        if (hasCachedTextures) PENDING_INVALIDATIONS.add(clipFile);
     }
 
     /**
@@ -341,7 +353,7 @@ public final class MemoryThumbnails {
         }
 
         Path thumbPath = MemoryLibrary.thumbnailPath(clipFile);
-        DECODE_POOL.execute(() -> {
+        DecodePool.EXECUTOR.execute(() -> {
             synchronized (DECODE_LOCK) {
                 if (reqGen != generation) return;
             }
@@ -356,11 +368,18 @@ public final class MemoryThumbnails {
                     }
                     return;
                 }
-                try (InputStream in = Files.newInputStream(thumbPath);
-                     NativeImage raw = NativeImage.read(in)) {
-                    image = raw.getWidth() > MemoryLibrary.THUMBNAIL_TARGET_WIDTH
-                            ? downscale(raw, MemoryLibrary.THUMBNAIL_TARGET_WIDTH)
-                            : copyOpaque(raw);
+                NativeImage raw;
+                try (InputStream in = Files.newInputStream(thumbPath)) {
+                    raw = NativeImage.read(in);
+                }
+                if (raw.getWidth() > MemoryLibrary.THUMBNAIL_TARGET_WIDTH) {
+                    try (raw) {
+                        image = downscale(raw, MemoryLibrary.THUMBNAIL_TARGET_WIDTH);
+                    }
+                } else {
+                    // Already at thumbnail size: force opaque alpha in place without a second NativeImage allocation.
+                    makeOpaqueInPlace(raw);
+                    image = raw;
                 }
                 synchronized (DECODE_LOCK) {
                     if (reqGen != generation) return;
@@ -402,6 +421,7 @@ public final class MemoryThumbnails {
             mc.getTextureManager().register(texId, tex);
             LoadedTexture prev = CACHE.put(ready.clipFile(),
                     new LoadedTexture(texId, tex, img.getWidth(), img.getHeight()));
+            hasCachedTextures = true;
             if (prev != null) RETIRED.add(new Retired(prev.id(), prev.texture()));
             evictIfOverCap();
         }
@@ -414,6 +434,7 @@ public final class MemoryThumbnails {
             RETIRED.add(new Retired(lt.id(), lt.texture()));
         }
         CACHE.clear();
+        hasCachedTextures = false;
         synchronized (DECODE_LOCK) {
             generation++;
             IN_FLIGHT.clear();
@@ -447,6 +468,7 @@ public final class MemoryThumbnails {
             LoadedTexture prev = CACHE.remove(p);
             if (prev != null) RETIRED.add(new Retired(prev.id(), prev.texture()));
         }
+        if (CACHE.isEmpty()) hasCachedTextures = false;
     }
 
     private static void evictIfOverCap() {
@@ -499,6 +521,17 @@ public final class MemoryThumbnails {
         } catch (Throwable t) {
             dst.close();
             throw t;
+        }
+    }
+
+    private static void makeOpaqueInPlace(NativeImage img) {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int p = img.getPixel(x, y);
+                if ((p & 0xFF000000) != 0xFF000000) img.setPixel(x, y, p | 0xFF000000);
+            }
         }
     }
 

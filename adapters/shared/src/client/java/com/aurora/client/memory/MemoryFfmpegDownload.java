@@ -25,7 +25,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -64,16 +65,26 @@ public final class MemoryFfmpegDownload {
     private static final int MAX_HTTP_ATTEMPTS = 3;
     private static final long PROGRESS_TOAST_MIN_INTERVAL_MS = 2_500L;
 
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "Aurora-Memory-FFmpeg-Download");
-        t.setDaemon(true);
-        return t;
-    });
+    /** Lazily created so HTTP selector and download threads are never started unless a user consents to download. */
+    private static final class DownloadPool {
+        static final ExecutorService EXECUTOR = create();
+        private static ExecutorService create() {
+            ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+                Thread t = new Thread(r, "Aurora-Memory-FFmpeg-Download");
+                t.setDaemon(true);
+                return t;
+            });
+            exec.allowCoreThreadTimeOut(true);
+            return exec;
+        }
+    }
 
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .connectTimeout(Duration.ofSeconds(20))
-            .build();
+    private static final class HttpHolder {
+        static final HttpClient CLIENT = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(20))
+                .build();
+    }
 
     private static final AtomicReference<ActiveTask> ACTIVE = new AtomicReference<>();
     private static volatile Progress progress = Progress.IDLE_STATE;
@@ -113,7 +124,7 @@ public final class MemoryFfmpegDownload {
         }
         progress = new Progress(Phase.CHECKING, 0, -1, "Checking FFmpeg release...", null);
         progressNotice("Downloading FFmpeg...");
-        EXECUTOR.execute(() -> run(task));
+        DownloadPool.EXECUTOR.execute(() -> run(task));
         return true;
     }
 
@@ -226,7 +237,7 @@ public final class MemoryFfmpegDownload {
         for (int attempt = 1; attempt <= MAX_HTTP_ATTEMPTS; attempt++) {
             checkCancelled(task);
             try {
-                HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+                HttpResponse<String> resp = HttpHolder.CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
                 int code = resp.statusCode();
                 if (code == 200) {
                     return MemoryFfmpegPlan.parseSha256(resp.body(), task.platform.assetName);
@@ -263,7 +274,7 @@ public final class MemoryFfmpegDownload {
         for (int attempt = 1; attempt <= MAX_HTTP_ATTEMPTS; attempt++) {
             checkCancelled(task);
             try {
-                resp = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
+                resp = HttpHolder.CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
             } catch (InterruptedException e) {
                 if (task.cancelled.get()) throw new CancelledException();
                 throw e;

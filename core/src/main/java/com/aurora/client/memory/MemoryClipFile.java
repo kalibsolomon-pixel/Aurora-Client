@@ -118,19 +118,19 @@ public final class MemoryClipFile {
             List<Long> markers = new ArrayList<>();
             try (OutputStream file = Files.newOutputStream(part);
                  ZipOutputStream zip = new ZipOutputStream(file)) {
-                zip.setLevel(Deflater.BEST_SPEED);
+                zip.setLevel(Deflater.DEFAULT_COMPRESSION);
                 zip.putNextEntry(new ZipEntry("config.bin"));
                 zip.write(header);
                 zip.closeEntry();
                 zip.putNextEntry(new ZipEntry("stream.bin"));
                 for (int i = 0; i < segments.segmentCount(); i++) {
                     byte[] raw = segments.segment(i);
-                    MemoryRecords.Reader reader = new MemoryRecords.Reader(raw);
-                    while (reader.hasNext()) {
-                        MemoryRecords.Record r = reader.next();
-                        if (first < 0) first = r.timeMs();
-                        last = Math.max(last, r.timeMs());
-                        if (r.kind() == MemoryRecordKind.MARKER) markers.add(r.timeMs());
+                    MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(raw);
+                    while (cursor.next()) {
+                        long t = cursor.timeMs();
+                        if (first < 0) first = t;
+                        if (t > last) last = t;
+                        if (cursor.kind() == MemoryRecordKind.MARKER) markers.add(t);
                     }
                     zip.write(raw);
                 }
@@ -189,13 +189,13 @@ public final class MemoryClipFile {
             if (metaEntry == null || headerEntry == null || streamEntry == null) throw new IOException("not a Memory clip: " + file);
             String metaJson;
             byte[] header;
-            try (InputStream in = zip.getInputStream(metaEntry)) { metaJson = new String(readAll(in), StandardCharsets.UTF_8); }
-            try (InputStream in = zip.getInputStream(headerEntry)) { header = readAll(in); }
+            try (InputStream in = zip.getInputStream(metaEntry)) { metaJson = new String(readAll(in, metaEntry.getSize()), StandardCharsets.UTF_8); }
+            try (InputStream in = zip.getInputStream(headerEntry)) { header = readAll(in, headerEntry.getSize()); }
             long size = streamEntry.getSize();
             int keepEvery = size > maxStreamBytes && maxStreamBytes > 0 ? (int) Math.ceil((double) size / maxStreamBytes) : 1;
             byte[] stream;
             try (InputStream in = new java.io.BufferedInputStream(zip.getInputStream(streamEntry), 1 << 16)) {
-                stream = keepEvery == 1 ? readAll(in) : thinKeyframes(in, keepEvery, maxStreamBytes);
+                stream = keepEvery == 1 ? readAll(in, size) : thinKeyframes(in, keepEvery, maxStreamBytes);
             }
             ParsedMeta parsed = parseMeta(metaJson);
             return new Contents(parsed.format(), parsed.meta(), header, stream);
@@ -309,7 +309,24 @@ public final class MemoryClipFile {
     }
 
     private static byte[] readAll(InputStream in) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        return readAll(in, -1L);
+    }
+
+    private static byte[] readAll(InputStream in, long knownSize) throws IOException {
+        if (knownSize >= 0 && knownSize <= Integer.MAX_VALUE - 64) {
+            int expected = (int) knownSize;
+            byte[] exact = new byte[expected];
+            int n = in.readNBytes(exact, 0, expected);
+            if (n < expected) return java.util.Arrays.copyOf(exact, n);
+            int extra = in.read();
+            if (extra == -1) return exact;
+            ByteArrayOutputStream out = new ByteArrayOutputStream(expected + 4096);
+            out.write(exact);
+            out.write(extra);
+            in.transferTo(out);
+            return out.toByteArray();
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
         in.transferTo(out);
         return out.toByteArray();
     }

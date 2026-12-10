@@ -21,8 +21,11 @@ import net.minecraft.client.Minecraft;
  * ({@link MemoryViewer}) plays clips whether or not recording is on.
  */
 public class MemoryFeature implements Feature {
+    private static final int TRIM_INTERVAL_TICKS = 20;
+
     private boolean wasEnabled;
     private boolean warnedAboutMemory;
+    private int trimCountdown;
 
     @Override public String id() { return "memory"; }
 
@@ -45,6 +48,8 @@ public class MemoryFeature implements Feature {
             if (wasEnabled) {
                 MemoryRecording.onSessionEnd();
                 MemoryRecorder.stop();
+                warnedAboutMemory = false;
+                trimCountdown = 0;
             }
             wasEnabled = false;
             return;
@@ -52,10 +57,13 @@ public class MemoryFeature implements Feature {
         wasEnabled = true;
 
         long lengthMs = cfg.memoryLengthSeconds * 1000L;
-        int dropped = MemoryRecorder.trim(lengthMs, cfg.memoryBufferMb * (1L << 20));
-        if (dropped > 0 && !warnedAboutMemory) {
-            warnedAboutMemory = true;
-            MemoryNotices.record("Memory reached its RAM Limit; clips may be shorter");
+        if (--trimCountdown <= 0) {
+            trimCountdown = TRIM_INTERVAL_TICKS;
+            int dropped = MemoryRecorder.trim(lengthMs, cfg.memoryBufferMb * (1L << 20));
+            if (dropped > 0 && !warnedAboutMemory) {
+                warnedAboutMemory = true;
+                MemoryNotices.record("Memory reached its RAM Limit; clips may be shorter");
+            }
         }
         MemoryCapture.tick(client);
 

@@ -73,12 +73,13 @@ Known gaps, which the viewer will show as vanilla would after a fresh join:
 
 ### The buffer
 
-- The buffer is in `core` (`MemoryBuffer`), made of segments of at most 5 s or 1 MB.
-- Closed segments are deflated on one daemon thread, so the network and client threads only copy bytes.
+- **The buffer** (`core` `MemoryBuffer`): made of segments of at most 5 s or 1 MB, backed by a small recycled buffer pool with zero-copy handoff on close.
+- Closed segments are deflated (level 4, reusing a single `Deflater` freed on `clear()`) on one daemon thread with idle timeout, so the network and client threads only copy bytes and no background thread stays alive while Memory is off.
+- Large `STATE` payloads (≥ 512 B, chiefly keyframe chunks) are deduplicated across keyframes in RAM by SHA-256 content hash with per-group reference counting, so unchanged chunks stay resident once while clips still reconstruct the exact original stream bytes.
 - A keyframe segment and the segments after it form a group:
-  - trimming to the clip length and the memory limit both drop whole groups, oldest first;
+  - trimming to the clip length and the memory limit both drop whole groups, oldest first (releasing unreferenced deduplicated `STATE` entries);
   - neither drops the newest complete keyframe before the window, so a clip can always start somewhere.
-- After leaving a world, the buffer stays until the next session starts.
+- After leaving a world, the buffer stays until the next session starts, while live connection/protocol/capture references (`ClientLevel`, `ItemStack`s, `ProtocolInfo`, thread-local buffers) are released promptly. Turning Memory off clears the buffer, session header storage and compressor state immediately.
 
 ### The file
 
@@ -330,8 +331,12 @@ delays and cancels no packet.
     0.63–0.73 ms p95 to 0.09–0.25 ms mean and 0.33–0.48 ms p95; windows without one were unchanged (about
     0.05–0.10 ms mean). A keyframe now takes longer to build, so each tick also does at least the share of the
     remaining chunks that finishes it within 15 s, which only matters at very large render distances.
-- **Size:** singleplayer at render distance 15–16 uses about 6–7 MB of compressed memory per keyframe, and
-  a one-minute clip is 12–25 MB on disk. Keyframes are most of both.
+- **2026-12-10, resource-overhead pass** (26.3 singleplayer, render distance 12, 14 diagnostics runs of 5 s each + JFR + viewer/export checks, identical world fixture before and after):
+    - **Recording CPU:** keyframe-window p95 dropped from 0.337–0.368 ms to 0.238–0.277 ms (mean 0.087–0.101 ms to 0.069–0.093 ms) by separating tick-0 entity/state capture from chunk streaming, pre-filtering loaded chunks into an unboxed `long[]` queue, and tightening per-tick chunk budget to 0.12 ms over 400 ticks (20 s); non-keyframe windows stayed ~0.057–0.074 ms mean.
+    - **Allocations & GC:** total Memory-attributed JFR allocations fell 54.8% (616.70 MB → 278.60 MB; client thread 291.00 MB → 117.83 MB, −59.5%) via recycled segment buffers, zero-copy segment handoff, reusable `Deflater`, exact-size `inflateExact`, zero-alloc `MemoryRecords.Cursor`, pre-sized `readAll`, and cached `MemoryPathPreview` geometry; GC count dropped 86 → 74 and average post-GC heap dropped 388.6 MB → 331.4 MB.
+    - **RAM & threads:** cross-keyframe `STATE` deduplication + level-4 segment compression cut rolling buffer RAM by 34.7% at 75 s (11.63 → 7.59 MB), 59.8% at 2 min (19.22 → 7.74 MB) and 80.6% at 5 min (41.98 → 8.16 MB). Lazy, idle-expiring pools reduced threads started with Memory off from 11 to 0.
+    - **Viewer & clips:** caching static `MemoryViewerHud` and `MemoryTimelineWidget` rasters in `UiLayerCache` (retired on close) and memoizing text cut viewer HUD fills from 26 → 6/frame (−77%) and editor screen fills from 56 → 10/frame (−82%), with viewer CPU down 17–24%. Default-level ZIP compression in `MemoryClipFile.write` (format 1 unchanged) reduced 75 s clip size on disk by 15.7% (11.66 → 9.83 MB). Streaming `.recording` finalization keeps peak heap to one segment.
+- **Size:** singleplayer at render distance 12 uses ~7.6–8.2 MB of deduplicated buffer RAM across 1–5 min and ~7.9 MB/min on disk (~9.8 MB for 75 s); render distance 15–16 stays proportionally smaller than before deduplication.
 - **Version boundaries:** the recorder hooks are the same on 26.1.2, 26.2 and 26.3. Swing detection differs
   (26.3 replaced `swingTime` with a swing state), so it lives in each adapter's `MemoryNative`.
 - **Recordings:** they cost what the buffer costs; writing one adds a forced write about every 5 s on the compressor thread. A playback that crosses a cut restarts there, which takes a few seconds behind the loading screen.
