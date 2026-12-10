@@ -10,7 +10,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     private static final WorldGeometryBuffers REUSED = new WorldGeometryBuffers();
     private MultiBufferSource source;
 
-    static WorldGeometryBuffers begin(LevelRenderContext ctx) {
+    public static WorldGeometryBuffers begin(LevelRenderContext ctx) {
         MultiBufferSource src = ctx == null ? null : ctx.bufferSource();
         if (src == null) return null;
         REUSED.source = src;

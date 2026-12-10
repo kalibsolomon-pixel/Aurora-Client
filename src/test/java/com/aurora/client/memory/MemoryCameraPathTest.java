@@ -1,0 +1,77 @@
+package com.aurora.client.memory;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.aurora.client.memory.MemoryCameraPath.Interpolation.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MemoryCameraPathTest {
+    private static MemoryEdits.CameraKeyframe key(long t, double x, float yaw, MemoryCameraPath.Interpolation i) {
+        return new MemoryEdits.CameraKeyframe(t, x, 64, 0, yaw, 0, 70, 0, i);
+    }
+
+    @Test void holdsBeforeTheFirstAndAfterTheLastKeyframe() {
+        List<MemoryEdits.CameraKeyframe> keys = List.of(key(1_000, 0, 0, LINEAR), key(2_000, 10, 0, LINEAR));
+        assertNull(MemoryCameraPath.sample(List.of(), 0));
+        assertEquals(0, MemoryCameraPath.sample(keys, 0).x());
+        assertEquals(10, MemoryCameraPath.sample(keys, 5_000).x());
+        assertEquals(0, MemoryCameraPath.sample(List.of(key(1_000, 0, 0, LINEAR)), 1_500).x(), "one keyframe holds");
+    }
+
+    @Test void linearAndSmoothMeetHalfwayButDifferOnTheWay() {
+        List<MemoryEdits.CameraKeyframe> linear = List.of(key(0, 0, 0, LINEAR), key(1_000, 10, 0, LINEAR));
+        List<MemoryEdits.CameraKeyframe> smooth = List.of(key(0, 0, 0, SMOOTH), key(1_000, 10, 0, SMOOTH));
+        assertEquals(5, MemoryCameraPath.sample(linear, 500).x(), 1e-9);
+        assertEquals(5, MemoryCameraPath.sample(smooth, 500).x(), 1e-9);
+        assertEquals(2.5, MemoryCameraPath.sample(linear, 250).x(), 1e-9);
+        assertTrue(MemoryCameraPath.sample(smooth, 250).x() < 2.5, "smooth eases out of the first keyframe");
+    }
+
+    @Test void yawTurnsTheShortWayRound() {
+        List<MemoryEdits.CameraKeyframe> keys = List.of(key(0, 0, 170, LINEAR), key(1_000, 0, -170, LINEAR));
+        float mid = MemoryCameraPath.sample(keys, 500).yaw();
+        assertEquals(0, MemoryCameraPath.wrap(mid - 180), 1e-3, "through 180, not through 0");
+    }
+
+    @Test void theSplinePassesThroughEveryKeyframeWithoutStopping() {
+        List<MemoryEdits.CameraKeyframe> keys = new ArrayList<>(List.of(
+                key(0, 0, 0, HERMITE), key(1_000, 10, 0, HERMITE), key(2_000, 30, 0, HERMITE)));
+        assertEquals(10, MemoryCameraPath.sample(keys, 1_000).x(), 1e-9);
+        double before = MemoryCameraPath.sample(keys, 990).x();
+        double after = MemoryCameraPath.sample(keys, 1_010).x();
+        assertTrue(after - 10 > 0.1 && 10 - before > 0.1, "it keeps moving through the middle keyframe");
+    }
+
+    @Test void keyframesReplaceNeighboursAndRoundTripWithTheVisuals(@TempDir Path dir) throws Exception {
+        MemoryEdits edits = new MemoryEdits();
+        edits.putKeyframe(key(1_000, 0, 0, SMOOTH), 100);
+        edits.putKeyframe(key(1_050, 5, 0, LINEAR), 100);
+        edits.putKeyframe(key(3_000, 9, 0, HERMITE), 100);
+        assertEquals(2, edits.camera.size(), "a keyframe within the snap replaces the one there");
+        assertEquals(5, edits.camera.get(0).x);
+        assertTrue(edits.removeKeyframeNear(2_900, 200));
+        assertFalse(edits.removeKeyframeNear(2_900, 200));
+
+        edits.timeOfDay = 6_000;
+        edits.weather = "THUNDER";
+        edits.hideNametags = true;
+        edits.hiddenEntities.add(42);
+        Path clip = dir.resolve("a.aurora-memory");
+        Files.writeString(clip, "x");
+        edits.save(clip);
+        MemoryEdits read = MemoryEdits.load(clip);
+        assertEquals(1, read.camera.size());
+        assertEquals(LINEAR, MemoryCameraPath.Interpolation.parse(read.camera.get(0).interpolation));
+        assertEquals(6_000, read.timeOfDay);
+        assertEquals("THUNDER", read.weather);
+        assertTrue(read.hideNametags);
+        assertEquals(List.of(42), read.hiddenEntities);
+        assertFalse(read.isEmpty());
+    }
+}

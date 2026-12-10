@@ -110,9 +110,15 @@ public final class MemoryViewer {
     private static final AuroraKey.EdgeDetector ADD_MARKER = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector PREVIOUS_MARKER = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector NEXT_MARKER = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector CAMERA = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector TARGET = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector KEYFRAME = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector REMOVE_KEYFRAME = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector HIDE = new AuroraKey.EdgeDetector();
     // SDL scancodes.
     private static final int KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_ENTER = 40;
     private static final int KEY_I = 12, KEY_O = 18, KEY_M = 16, KEY_LEFT_BRACKET = 47, KEY_RIGHT_BRACKET = 48;
+    private static final int KEY_C = 6, KEY_T = 23, KEY_K = 14, KEY_H = 11, KEY_DELETE = 76;
 
     private MemoryViewer() {}
 
@@ -121,6 +127,7 @@ public final class MemoryViewer {
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(MemoryViewer::tick));
         MemoryViewerHud.register();
+        NativeUi.registerWorldOverlay(MemoryPathPreview::render);
     }
 
     public static boolean watching() { return session != null; }
@@ -248,6 +255,13 @@ public final class MemoryViewer {
         if (s != null) seek(mc, s.timeline.startMs() + ms);
     }
 
+    /** Height at the bottom of the screen the viewer's bar or controls cover, so toasts sit above them. */
+    public static int bottomReserve(Minecraft mc, int screenH) {
+        if (session == null) return 0;
+        if (NativeUi.screen(mc) instanceof MemoryViewerScreen controls) return controls.reservedHeight(screenH);
+        return NativeUi.screen(mc) == null ? MemoryViewerHud.height(session) + 2 * MemoryViewerHud.PAD : 0;
+    }
+
     /** One line about the clip being watched, for logs and the acceptance probe. */
     public static String describe(Minecraft mc) {
         Session s = session;
@@ -255,9 +269,10 @@ public final class MemoryViewer {
         Entity recorded = mc.level == null ? null : mc.level.getEntity(s.recordedPlayerId);
         return "position=" + s.positionFromStart() + "ms duration=" + s.timeline.durationMs() + "ms keyframes="
                 + s.timeline.keyframes().size() + " loading=" + s.loading + " paused=" + s.playback.paused()
-                + " speed=" + s.playback.speedLabel() + " follow=" + s.follow
+                + " speed=" + s.playback.speedLabel() + " camera=" + s.mode
                 + " entities=" + (mc.level == null ? 0 : mc.level.getEntityCount())
                 + " recordedPlayer=" + (recorded == null ? "absent" : recorded.blockPosition().toShortString())
+                + " view=" + (mc.getCameraEntity() == null ? "none" : mc.getCameraEntity().position().toString())
                 + " camera=" + (mc.player == null ? "none" : mc.player.blockPosition().toShortString()
                 + " spectator=" + mc.player.isSpectator());
     }
@@ -320,12 +335,6 @@ public final class MemoryViewer {
         if (s != null && s.playback.slower()) applyClock(s);
     }
 
-    public static void toggleFollow(Minecraft mc) {
-        Session s = session;
-        if (s == null) return;
-        s.follow = !s.follow;
-        if (!s.follow && mc.player != null) mc.setCameraEntity(mc.player);
-    }
 
     // ---- Each tick ----
 
@@ -366,7 +375,7 @@ public final class MemoryViewer {
             applyClock(s);
         }
         if (s.placeCamera && placeCamera(mc, s)) s.placeCamera = false;
-        keepCamera(mc, s);
+        MemoryCamera.tick(mc, s);
     }
 
     private static void controls(Minecraft mc) {
@@ -380,6 +389,11 @@ public final class MemoryViewer {
         if (ADD_MARKER.justPressed(KEY_M)) addMarker();
         if (PREVIOUS_MARKER.justPressed(KEY_LEFT_BRACKET)) jumpMarker(mc, false);
         if (NEXT_MARKER.justPressed(KEY_RIGHT_BRACKET)) jumpMarker(mc, true);
+        if (CAMERA.justPressed(KEY_C)) MemoryCamera.cycle(mc);
+        if (TARGET.justPressed(KEY_T)) MemoryCamera.pickTarget(mc);
+        if (KEYFRAME.justPressed(KEY_K)) MemoryCamera.addKeyframe(mc);
+        if (REMOVE_KEYFRAME.justPressed(KEY_DELETE)) MemoryCamera.removeKeyframe();
+        if (HIDE.justPressed(KEY_H)) MemoryVisuals.toggleTargetHidden(mc);
     }
 
     // ---- Editing ----
@@ -391,29 +405,28 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         s.edits.setIn(s.playback.positionMs());
-        saveEdits(s, "In point set at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "In point set at " + MemoryNotices.duration(s.positionFromStart()));
     }
 
     public static void setOut() {
         Session s = session;
         if (s == null) return;
         s.edits.setOut(s.playback.positionMs());
-        saveEdits(s, "Out point set at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "Out point set at " + MemoryNotices.duration(s.positionFromStart()));
     }
 
     public static void clearRange() {
         Session s = session;
         if (s == null) return;
         s.edits.clearRange();
-        saveEdits(s, "In and out points cleared");
+        editsChanged(s, "In and out points cleared");
     }
 
     public static void addMarker() {
         Session s = session;
         if (s == null) return;
         s.edits.addMarker(s.playback.positionMs(), "Marker");
-        s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
-        saveEdits(s, "Marker added at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "Marker added at " + MemoryNotices.duration(s.positionFromStart()));
     }
 
     public static void jumpMarker(Minecraft mc, boolean forward) {
@@ -455,8 +468,10 @@ public final class MemoryViewer {
         });
     }
 
-    private static void saveEdits(Session s, String notice) {
+    /** Something in the clip's edits changed: tell the player, refresh the markers, save beside the clip. */
+    static void editsChanged(Session s, String notice) {
         MemoryNotices.record(notice);
+        s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
         MemoryRecorder.WORKER.execute(() -> {
             try {
                 s.edits.save(s.file);
@@ -473,6 +488,7 @@ public final class MemoryViewer {
         s.placeCamera = !placeCamera(mc, s);
         s.cameraPlaced = true;
         applyClock(s);
+        MemoryVisuals.apply(s);
     }
 
     /** Moves the camera to the recorded player, if they are in the world yet. */
@@ -484,10 +500,9 @@ public final class MemoryViewer {
         return true;
     }
 
-    private static void keepCamera(Minecraft mc, Session s) {
-        if (!s.follow || mc.level == null) return;
-        Entity recorded = mc.level.getEntity(s.recordedPlayerId);
-        if (recorded != null && mc.getCameraEntity() != recorded) mc.setCameraEntity(recorded);
+    /** Applies a packet the viewer made itself (an override, the camera's spectator entry). */
+    static void handleLocal(Session s, Packet<?> packet) {
+        if (s.listener != null) handle(s.listener, packet);
     }
 
     /** The replay world's tick rate and freeze, and a camera that flies at its usual pace in slow motion. */
@@ -527,6 +542,7 @@ public final class MemoryViewer {
             // Signed chat cannot be checked offline; show it as the plain line it read as.
             packet = new ClientboundSystemChatPacket(chat.chatType().decorate(Component.literal(chat.body().content())), false);
         }
+        if (!MemoryVisuals.pass(s, packet)) return;
         handle(s.listener, packet);
         if (s.cameraPlaced && (packet instanceof ClientboundRespawnPacket || packet instanceof ClientboundLoginPacket)) {
             // A new dimension makes a new camera player, in the recorded game mode.
@@ -595,7 +611,16 @@ public final class MemoryViewer {
         boolean cameraPlaced;
         boolean placeCamera;
         boolean restarting;
-        boolean follow;
+        MemoryCamera.Mode mode = MemoryCamera.Mode.FREE;
+        /** The entity Follow, Orbit and Their View look at; MIN_VALUE for the recorded player. */
+        int targetId = Integer.MIN_VALUE;
+        MemoryCameraPath.Interpolation interpolation = MemoryCameraPath.Interpolation.SMOOTH;
+        float orbitDegrees;
+        /** The newest recorded time and weather, for turning an override off again. */
+        net.minecraft.network.protocol.game.ClientboundSetTimePacket recordedTime;
+        boolean recordedRaining;
+        float recordedRain;
+        float recordedThunder;
         final MemoryEdits edits;
         /** Recorded and added marker times, in order; rebuilt when a marker is added. */
         List<Long> markerTimes;

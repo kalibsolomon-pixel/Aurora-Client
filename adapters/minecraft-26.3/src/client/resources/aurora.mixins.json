@@ -158,6 +158,10 @@
     "memory.QueuedPacketMemoryMixin",
     "memory.PlayerInfoUpdatePacketAccessor",
     "memory.MemoryPauseMixin",
+    "memory.MemoryFovMixin",
+    "memory.MemoryRollMixin",
+    "memory.MemoryNametagMixin",
+    "memory.MemoryEntityVisibilityMixin",
     "CrashReportMixin"
   ],
   "injectors": {

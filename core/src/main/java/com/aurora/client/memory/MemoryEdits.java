@@ -15,7 +15,8 @@ import java.util.List;
 
 /**
  * What a player changed about a clip in the viewer (ADR 0012): markers they
- * added and the in and out points for trimming. Kept beside the clip as
+ * added, the in and out points for trimming, camera keyframes, and visual
+ * overrides (time of day, weather, what is hidden). Kept beside the clip as
  * {@code <clip>.edits.json}, so the clip itself is never rewritten. Times
  * are recorded times in ms. Later editor features add their fields here.
  */
@@ -36,10 +37,44 @@ public final class MemoryEdits {
         }
     }
 
+    /** A camera keyframe (see {@link MemoryCameraPath}); {@code interpolation} names how it moves on to the next. */
+    public static final class CameraKeyframe {
+        public long timeMs;
+        public double x, y, z;
+        public float yaw, pitch, fov = 70, roll;
+        public String interpolation = MemoryCameraPath.Interpolation.SMOOTH.name();
+
+        public CameraKeyframe() {}
+
+        public CameraKeyframe(long timeMs, double x, double y, double z, float yaw, float pitch, float fov, float roll,
+                              MemoryCameraPath.Interpolation interpolation) {
+            this.timeMs = timeMs;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.yaw = yaw;
+            this.pitch = pitch;
+            this.fov = fov;
+            this.roll = roll;
+            this.interpolation = interpolation.name();
+        }
+    }
+
     public List<Marker> markers = new ArrayList<>();
     /** Trim range; -1 when unset. */
     public long inMs = -1;
     public long outMs = -1;
+    /** Camera keyframes in time order. */
+    public List<CameraKeyframe> camera = new ArrayList<>();
+    /** Time of day shown, in ticks (0 = sunrise), or -1 for the recorded time. */
+    public long timeOfDay = -1;
+    /** {@code RECORDED}, {@code CLEAR}, {@code RAIN} or {@code THUNDER}. */
+    public String weather = "RECORDED";
+    public boolean hideNametags;
+    /** Hide every player but the one who recorded. */
+    public boolean hideOtherPlayers;
+    /** Entity ids hidden one by one (ids come from the recording, so they last across seeks). */
+    public List<Integer> hiddenEntities = new ArrayList<>();
 
     public static Path pathFor(Path clip) {
         return clip.resolveSibling(clip.getFileName() + SUFFIX);
@@ -53,6 +88,9 @@ public final class MemoryEdits {
             MemoryEdits edits = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), MemoryEdits.class);
             if (edits == null) return new MemoryEdits();
             if (edits.markers == null) edits.markers = new ArrayList<>();
+            if (edits.camera == null) edits.camera = new ArrayList<>();
+            if (edits.hiddenEntities == null) edits.hiddenEntities = new ArrayList<>();
+            if (edits.weather == null) edits.weather = "RECORDED";
             return edits;
         } catch (IOException | JsonParseException e) {
             return new MemoryEdits();
@@ -76,7 +114,26 @@ public final class MemoryEdits {
     }
 
     public boolean isEmpty() {
-        return markers.isEmpty() && inMs < 0 && outMs < 0;
+        return markers.isEmpty() && inMs < 0 && outMs < 0 && camera.isEmpty() && timeOfDay < 0
+                && "RECORDED".equals(weather) && !hideNametags && !hideOtherPlayers && hiddenEntities.isEmpty();
+    }
+
+    /** Adds a camera keyframe, replacing one within {@code snapMs} of the same time. */
+    public void putKeyframe(CameraKeyframe key, long snapMs) {
+        camera.removeIf(k -> Math.abs(k.timeMs - key.timeMs) <= snapMs);
+        camera.add(key);
+        camera.sort(Comparator.comparingLong(k -> k.timeMs));
+    }
+
+    /** Removes the camera keyframe nearest {@code timeMs} within {@code withinMs}; false when there is none. */
+    public boolean removeKeyframeNear(long timeMs, long withinMs) {
+        CameraKeyframe nearest = null;
+        for (CameraKeyframe k : camera) {
+            if (Math.abs(k.timeMs - timeMs) <= withinMs && (nearest == null || Math.abs(k.timeMs - timeMs) < Math.abs(nearest.timeMs - timeMs))) {
+                nearest = k;
+            }
+        }
+        return nearest != null && camera.remove(nearest);
     }
 
     public void addMarker(long timeMs, String label) {

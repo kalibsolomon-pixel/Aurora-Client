@@ -76,6 +76,8 @@ public final class RecoveryToastOverlay {
             if (next == null) return;
             TOAST.flash(next, DISPLAY_DURATION_MS);
         }
-        TOAST.render(graphics, mc.font, screenW, screenH, Math.round(AuroraTheme.RADIUS_SMALL));
+        // Above the Memory viewer's timeline bar or controls, which own the bottom of the screen.
+        TOAST.render(graphics, mc.font, screenW, screenH - com.aurora.client.memory.MemoryViewer.bottomReserve(mc, screenH),
+                Math.round(AuroraTheme.RADIUS_SMALL));
     }
 }

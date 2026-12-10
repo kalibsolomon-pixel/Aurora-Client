@@ -108,9 +108,13 @@ class MemoryTimelineTest {
         assertEquals(50, p.tick());
         assertTrue(p.faster());
         assertTrue(p.faster());
-        assertFalse(p.faster());
         assertEquals("4×", p.speedLabel());
         assertEquals(250, p.tick(), "4× applies 200 ms of recording per tick");
+        assertTrue(p.faster());
+        assertTrue(p.faster());
+        assertFalse(p.faster(), "16× is the timelapse ceiling");
+        assertEquals("16×", p.speedLabel());
+        p.setPositionMs(250);
         assertEquals(20f, p.tickRate());
         while (p.slower()) { }
         assertEquals("0.25×", p.speedLabel());

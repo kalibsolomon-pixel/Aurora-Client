@@ -1,0 +1,231 @@
+package com.aurora.client.memory;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import com.aurora.client.adapter.MemoryNative;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * The viewer's camera (ADR 0012), in the manner of Flashback's camera tools:
+ *
+ * <ul>
+ *   <li><b>Free</b>: the spectator camera flies where you steer it.</li>
+ *   <li><b>Their View</b>: through the target's eyes.</li>
+ *   <li><b>Follow</b>: behind and above the target, turning with them.</li>
+ *   <li><b>Orbit</b>: circling the target.</li>
+ *   <li><b>Path</b>: flying the clip's camera keyframes, with their field of view and roll.</li>
+ * </ul>
+ *
+ * The target is the recorded player unless one is picked (the entity under
+ * the crosshair). Follow, Orbit and Path move an invisible marker entity that
+ * the game renders from; it is placed every tick and the game interpolates
+ * between ticks, so motion stays smooth at any frame rate.
+ */
+public final class MemoryCamera {
+    public enum Mode {
+        FREE("Free Camera"), THEIR_VIEW("Their View"), FOLLOW("Follow"), ORBIT("Orbit"), PATH("Camera Path");
+
+        public final String label;
+
+        Mode(String label) { this.label = label; }
+
+        Mode next() { return values()[(ordinal() + 1) % values().length]; }
+    }
+
+    /** The rig's entity id: next to the camera player's, used by no server. */
+    private static final int RIG_ID = MemoryViewer.CAMERA_ID - 1;
+    private static final double FOLLOW_DISTANCE = 4.0;
+    private static final double ORBIT_RADIUS = 5.0;
+    private static final float ORBIT_DEGREES_PER_TICK = 1.5f;
+    private static final double PICK_RANGE = 64.0;
+    /** Keyframes this close in time replace each other. */
+    static final long KEYFRAME_SNAP_MS = 100;
+
+    private MemoryCamera() {}
+
+    /** Cycles the camera mode; Path needs two keyframes. */
+    public static void cycle(Minecraft mc) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        Mode next = s.mode.next();
+        if (next == Mode.PATH && s.edits.camera.size() < 2) next = next.next();
+        set(mc, s, next);
+    }
+
+    static void set(Minecraft mc, MemoryViewer.Session s, Mode mode) {
+        s.mode = mode;
+        if (mode == Mode.FREE && mc.player != null) mc.setCameraEntity(mc.player);
+        MemoryNotices.record(mode.label);
+    }
+
+    /** The entity under the crosshair becomes the target; with nothing there, the recorded player again. */
+    public static void pickTarget(Minecraft mc) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null || mc.level == null) return;
+        Entity eye = mc.getCameraEntity() == null ? mc.player : mc.getCameraEntity();
+        Entity picked = eye == null ? null : pick(eye);
+        if (picked == null || picked == eye || picked.getId() == RIG_ID) {
+            s.targetId = Integer.MIN_VALUE;
+            MemoryNotices.record("Target: you");
+        } else {
+            s.targetId = picked.getId();
+            MemoryNotices.record("Target: " + picked.getName().getString());
+        }
+    }
+
+    private static Entity pick(Entity eye) {
+        Vec3 from = eye.getEyePosition();
+        Vec3 look = eye.getViewVector(1f);
+        Vec3 to = from.add(look.scale(PICK_RANGE));
+        EntityHitResult hit = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(
+                eye, from, to, eye.getBoundingBox().expandTowards(look.scale(PICK_RANGE)).inflate(1.0),
+                e -> !e.isSpectator() && e.getId() != RIG_ID && e.getId() != MemoryViewer.CAMERA_ID, PICK_RANGE * PICK_RANGE);
+        return hit == null ? null : hit.getEntity();
+    }
+
+    static Entity target(Minecraft mc, MemoryViewer.Session s) {
+        if (mc.level == null) return null;
+        Entity picked = s.targetId == Integer.MIN_VALUE ? null : mc.level.getEntity(s.targetId);
+        return picked != null ? picked : mc.level.getEntity(s.recordedPlayerId);
+    }
+
+    /** Adds a keyframe where the camera is now (or replaces one at this time). */
+    public static void addKeyframe(Minecraft mc) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        LocalPlayer player = mc.player;
+        if (s == null || player == null) return;
+        Entity view = s.mode == Mode.FREE ? player : mc.getCameraEntity();
+        if (view == null) view = player;
+        float fov = mc.options.fov().get();
+        s.edits.putKeyframe(new MemoryEdits.CameraKeyframe(s.playback.positionMs(), view.getX(), view.getEyeY(), view.getZ(),
+                view.getYRot(), view.getXRot(), fov, 0, s.interpolation), KEYFRAME_SNAP_MS);
+        MemoryViewer.editsChanged(s, "Camera keyframe " + s.edits.camera.size() + " at " + MemoryNotices.duration(s.positionFromStart()));
+    }
+
+    public static void removeKeyframe() {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        if (s.edits.removeKeyframeNear(s.playback.positionMs(), 1_000)) {
+            if (s.mode == Mode.PATH && s.edits.camera.size() < 2) s.mode = Mode.FREE;
+            MemoryViewer.editsChanged(s, "Camera keyframe removed");
+        } else {
+            MemoryNotices.record("No camera keyframe within a second of here");
+        }
+    }
+
+    public static void clearKeyframes() {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null || s.edits.camera.isEmpty()) return;
+        s.edits.camera.clear();
+        if (s.mode == Mode.PATH) s.mode = Mode.FREE;
+        MemoryViewer.editsChanged(s, "Camera keyframes cleared");
+    }
+
+    /** How new keyframes move on to the next. */
+    public static void cycleInterpolation() {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        s.interpolation = s.interpolation.next();
+        MemoryNotices.record("New keyframes: " + s.interpolation.label);
+    }
+
+    /** Every tick: places the rig for Follow, Orbit and Path, or points the game at the right camera entity. */
+    static void tick(Minecraft mc, MemoryViewer.Session s) {
+        if (mc.level == null || mc.player == null) return;
+        switch (s.mode) {
+            case FREE -> {
+                if (mc.getCameraEntity() != mc.player) mc.setCameraEntity(mc.player);
+            }
+            case THEIR_VIEW -> {
+                Entity target = target(mc, s);
+                if (target != null && mc.getCameraEntity() != target) mc.setCameraEntity(target);
+            }
+            case FOLLOW, ORBIT, PATH -> {
+                Entity rig = rig(mc);
+                if (rig == null) return;
+                MemoryCameraPath.Pose pose = pose(mc, s);
+                if (pose == null) return;
+                rig.setOldPosAndRot();
+                rig.setPos(pose.x(), pose.y(), pose.z());
+                rig.setYRot(pose.yaw());
+                rig.setXRot(pose.pitch());
+                // A turn past ±180 must not make the game's interpolation spin the long way.
+                rig.yRotO = rig.getYRot() - MemoryCameraPath.wrap(rig.getYRot() - rig.yRotO);
+                if (mc.getCameraEntity() != rig) mc.setCameraEntity(rig);
+            }
+        }
+    }
+
+    private static MemoryCameraPath.Pose pose(Minecraft mc, MemoryViewer.Session s) {
+        if (s.mode == Mode.PATH) return MemoryCameraPath.sample(s.edits.camera, s.playback.positionMs());
+        Entity target = target(mc, s);
+        if (target == null) return null;
+        Vec3 eye = target.getEyePosition();
+        if (s.mode == Mode.FOLLOW) {
+            float yaw = target.getYRot();
+            Vec3 back = Vec3.directionFromRotation(15f, yaw).scale(-FOLLOW_DISTANCE);
+            Vec3 at = eye.add(back).add(0, 0.6, 0);
+            return new MemoryCameraPath.Pose(at.x, at.y, at.z, yaw, 15f, 0, 0);
+        }
+        s.orbitDegrees = (s.orbitDegrees + ORBIT_DEGREES_PER_TICK * (float) Math.min(1, s.playback.speed())) % 360f;
+        double rad = Math.toRadians(s.orbitDegrees);
+        double x = eye.x + Math.sin(rad) * ORBIT_RADIUS;
+        double z = eye.z - Math.cos(rad) * ORBIT_RADIUS;
+        double y = eye.y + 1.5;
+        double dx = eye.x - x, dy = eye.y - y, dz = eye.z - z;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        return new MemoryCameraPath.Pose(x, y, z, yaw, pitch, 0, 0);
+    }
+
+    /** The invisible marker the camera renders from, made once per replay world. */
+    private static Entity rig(Minecraft mc) {
+        Entity existing = mc.level.getEntity(RIG_ID);
+        if (existing != null) return existing;
+        Entity rig = MemoryNative.markerType().create(mc.level, EntitySpawnReason.LOAD);
+        if (rig == null) return null;
+        rig.setId(RIG_ID);
+        Entity from = mc.getCameraEntity() == null ? mc.player : mc.getCameraEntity();
+        rig.snapTo(from.getX(), from.getEyeY(), from.getZ(), from.getYRot(), from.getXRot());
+        mc.level.addEntity(rig);
+        return rig;
+    }
+
+    /** The field of view Path asks for this frame, or 0 to leave the game's. */
+    public static float fov(float partialTick) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null || s.mode != Mode.PATH || s.edits.camera.size() < 2) return 0;
+        MemoryCameraPath.Pose pose = MemoryCameraPath.sample(s.edits.camera, framePosition(s, partialTick));
+        return pose == null ? 0 : pose.fov();
+    }
+
+    /** The roll Path asks for this frame, in degrees. */
+    public static float roll(float partialTick) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null || s.mode != Mode.PATH || s.edits.camera.size() < 2) return 0;
+        MemoryCameraPath.Pose pose = MemoryCameraPath.sample(s.edits.camera, framePosition(s, partialTick));
+        return pose == null ? 0 : pose.roll();
+    }
+
+    /** Playback position between ticks, for lens values that change every frame. */
+    private static long framePosition(MemoryViewer.Session s, float partialTick) {
+        if (s.playback.paused()) return s.playback.positionMs();
+        long step = s.playback.speed() >= 1 ? Math.round(50 * s.playback.speed()) : 50;
+        return s.playback.positionMs() - step + Math.round(step * partialTick);
+    }
+
+    /** The label shown on the bar and in the controls. */
+    static String label(Minecraft mc, MemoryViewer.Session s) {
+        if (s.mode == Mode.FREE || s.mode == Mode.PATH) return s.mode.label;
+        Entity target = target(mc, s);
+        String who = target == null || target.getId() == s.recordedPlayerId ? "you" : target.getName().getString();
+        return s.mode.label + ": " + who;
+    }
+
+    static boolean isRig(Entity entity) {
+        return entity.getId() == RIG_ID;
+    }
+}

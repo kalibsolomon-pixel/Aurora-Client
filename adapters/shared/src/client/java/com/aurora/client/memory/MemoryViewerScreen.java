@@ -9,8 +9,6 @@ import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.Slider;
 import com.aurora.client.ui.component.ThemedScreen;
-import com.aurora.client.ui.util.AuroraFontRenderer;
-import com.aurora.client.ui.util.UiDensity;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -21,10 +19,19 @@ import net.minecraft.network.chat.Component;
  * The viewer's controls (Esc while watching a clip, instead of the pause menu):
  * a timeline to scrub, play and pause, speed, the camera, the game options
  * and leaving. The clip keeps playing behind it unless paused.
+ *
+ * <p>Compact on purpose (owner, 2026-12-10): a short strip at the bottom with
+ * small buttons and no title, and the rest of the screen is not dimmed, so
+ * the clip stays in view while it is controlled.
  */
 public final class MemoryViewerScreen extends Screen implements ThemedScreen {
-    private static final int MAX_WIDTH = 420;
-    private static final int GAP = 6;
+    private static final int MAX_WIDTH = 360;
+    private static final int GAP = 4;
+    private static final int PAD = 6;
+    private static final int BUTTON_H = 16;
+    private static final int INFO_H = 9;
+    private static final int SLIDER_H = 12;
+    private static final int KNOB_RESERVE = com.aurora.client.ui.util.SettingRowLayout.KNOB_RESERVE;
 
     private final Slider timeline;
     /** Playback position while the timeline is dragged, or -1; the seek happens on release. */
@@ -42,6 +49,20 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
     @Override public boolean isPauseScreen() { return false; }
 
+    /** The four groups of controls; the open one is kept while the viewer runs. */
+    private enum Tab { PLAYBACK("Playback"), CAMERA("Camera"), LOOK("Look"), EDIT("Edit");
+        final String label;
+        Tab(String label) { this.label = label; }
+    }
+
+    private static Tab tab = Tab.PLAYBACK;
+
+    /** Opens the controls on a tab by its label (the acceptance probe). */
+    public static MemoryViewerScreen onTab(String label) {
+        for (Tab t : Tab.values()) if (t.label.equalsIgnoreCase(label)) tab = t;
+        return new MemoryViewerScreen();
+    }
+
     @Override
     protected void init() {
         MemoryViewer.Session s = MemoryViewer.session();
@@ -49,53 +70,90 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             onClose();
             return;
         }
-        int bh = UiDensity.HEADER_BUTTON_H;
-        int edge = UiDensity.TITLE_X;
-        w = Math.min(MAX_WIDTH, width - 16);
-        h = UiDensity.HEADER + 22 + 4 * bh + 3 * GAP + UiDensity.FRAME_EDGE + 4;
+        int bh = BUTTON_H;
+        int edge = PAD;
+        w = Math.min(MAX_WIDTH, width - 12);
+        h = PAD + INFO_H + 3 + SLIDER_H + GAP + 3 * bh + 2 * GAP + PAD;
         x = (width - w) / 2;
-        y = height - h - 8;
+        y = height - h - 4;
         int inner = w - 2 * edge;
 
-        int row1 = y + UiDensity.HEADER + 22;
-        String play = s.playback.paused() ? "Play" : "Pause";
-        Object[][] first = {
-                {"−5 s", "Back five seconds.", (Runnable) () -> MemoryViewer.seek(minecraft, s.playback.positionMs() - MemoryViewer.SEEK_STEP_MS)},
-                {play, "Pauses or resumes the clip. The camera still moves while it is paused.", (Runnable) () -> { MemoryViewer.togglePause(); rebuildWidgets(); }},
-                {"+5 s", "Forward five seconds.", (Runnable) () -> MemoryViewer.seek(minecraft, s.playback.positionMs() + MemoryViewer.SEEK_STEP_MS)},
-                {"Slower", "Halves the playback speed, down to a quarter.", (Runnable) MemoryViewer::slower},
-                {"Faster", "Doubles the playback speed, up to four times.", (Runnable) MemoryViewer::faster},
-        };
-        row(first, x + edge, row1, inner, bh, 1);
+        int tabsTop = y + PAD + INFO_H + 3 + SLIDER_H + GAP;
+        Object[][] tabs = new Object[Tab.values().length][];
+        for (Tab t : Tab.values()) {
+            tabs[t.ordinal()] = new Object[]{t.label, "Shows the " + t.label.toLowerCase(java.util.Locale.ROOT) + " controls.",
+                    (Runnable) () -> { tab = t; rebuildWidgets(); }};
+        }
+        row(tabs, x + edge, tabsTop, inner, bh, tab.ordinal());
 
+        int row1 = tabsTop + bh + GAP;
         int row2 = row1 + bh + GAP;
-        String camera = s.follow ? "Free Camera" : "Your View";
-        Object[][] second = {
-                {camera, s.follow ? "Fly around the clip on your own." : "Watch through your own eyes in the clip.",
-                        (Runnable) () -> { MemoryViewer.toggleFollow(minecraft); rebuildWidgets(); }},
-                {"Options", "Minecraft's options: render distance, controls and the rest.",
-                        (Runnable) () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))},
-                {"Leave Clip", "Returns to the title screen.", (Runnable) () -> MemoryViewer.leave(minecraft)},
-        };
-        row(second, x + edge, row2, inner, bh, -1);
+        switch (tab) {
+            case PLAYBACK -> {
+                String play = s.playback.paused() ? "Play" : "Pause";
+                row(new Object[][]{
+                        {"−5 s", "Back five seconds (←).", act(() -> MemoryViewer.seek(minecraft, s.playback.positionMs() - MemoryViewer.SEEK_STEP_MS))},
+                        {play, "Pauses or resumes the clip (Enter). The camera still moves while it is paused.", act(MemoryViewer::togglePause)},
+                        {"+5 s", "Forward five seconds (→).", act(() -> MemoryViewer.seek(minecraft, s.playback.positionMs() + MemoryViewer.SEEK_STEP_MS))},
+                        {"Slower", "Halves the playback speed, down to a quarter (↓).", act(MemoryViewer::slower)},
+                        {"Faster", "Doubles the playback speed, up to 16 times for timelapses (↑).", act(MemoryViewer::faster)},
+                }, x + edge, row1, inner, bh, -1);
+                row(new Object[][]{
+                        {"Options", "Minecraft's options: render distance, controls and the rest.",
+                                (Runnable) () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))},
+                        {"Leave Clip", "Returns to the title screen.", (Runnable) () -> MemoryViewer.leave(minecraft)},
+                }, x + edge, row2, inner, bh, -1);
+            }
+            case CAMERA -> {
+                row(new Object[][]{
+                        {MemoryCamera.label(minecraft, s), "Cycles Free Camera, Their View, Follow, Orbit and Camera Path (C). Camera Path needs two keyframes.",
+                                act(() -> MemoryCamera.cycle(minecraft))},
+                        {"Pick Target", "The entity under the crosshair becomes who Their View, Follow and Orbit watch; nothing there picks you again (T).",
+                                act(() -> MemoryCamera.pickTarget(minecraft))},
+                        {"New: " + s.interpolation.label, "How new keyframes move on to the next: Smooth eases, Linear is steady, Spline curves through them.",
+                                act(MemoryCamera::cycleInterpolation)},
+                }, x + edge, row1, inner, bh, -1);
+                row(new Object[][]{
+                        {"Add Keyframe", "Keeps the camera's place, view and field of view at this moment (K).", act(() -> MemoryCamera.addKeyframe(minecraft))},
+                        {"Remove Keyframe", "Removes the keyframe within a second of this moment (Delete).", act(MemoryCamera::removeKeyframe)},
+                        {"Clear Path", "Removes every camera keyframe.", act(MemoryCamera::clearKeyframes)},
+                }, x + edge, row2, inner, bh, -1);
+            }
+            case LOOK -> {
+                row(new Object[][]{
+                        {"Time: " + MemoryVisuals.timeLabel(s), "Shows the clip at another time of day, or as recorded.", act(MemoryVisuals::cycleTime)},
+                        {"Weather: " + MemoryVisuals.weatherLabel(s), "Shows the clip clear, raining, thundering, or as recorded.", act(MemoryVisuals::cycleWeather)},
+                }, x + edge, row1, inner, bh, -1);
+                row(new Object[][]{
+                        {s.edits.hideNametags ? "Show Nametags" : "Hide Nametags", "Shows or hides every nametag.", act(MemoryVisuals::toggleNametags)},
+                        {s.edits.hideOtherPlayers ? "Show Players" : "Hide Players", "Shows or hides every player but you.", act(MemoryVisuals::toggleOtherPlayers)},
+                        {s.targetId == Integer.MIN_VALUE ? "Show Hidden" : "Hide Target", "Hides the picked target, or shows it again; with no target picked, shows everything hidden (H).",
+                                act(() -> MemoryVisuals.toggleTargetHidden(minecraft))},
+                }, x + edge, row2, inner, bh, -1);
+            }
+            case EDIT -> {
+                row(new Object[][]{
+                        {"Set In", "Starts the range to save here (I).", act(MemoryViewer::setIn)},
+                        {"Set Out", "Ends the range to save here (O).", act(MemoryViewer::setOut)},
+                        {"Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)},
+                        {"Save Range", "Saves from the in point to the out point as a new clip. Either end defaults to the clip's own.",
+                                act(MemoryViewer::saveRange)},
+                }, x + edge, row1, inner, bh, -1);
+                row(new Object[][]{
+                        {"Previous Marker", "Jumps to the marker before this moment ([).", act(() -> MemoryViewer.jumpMarker(minecraft, false))},
+                        {"Add Marker", "Marks this moment on the timeline (M). Markers are kept with the clip.", act(MemoryViewer::addMarker)},
+                        {"Next Marker", "Jumps to the next marker (]).", act(() -> MemoryViewer.jumpMarker(minecraft, true))},
+                }, x + edge, row2, inner, bh, -1);
+            }
+        }
+    }
 
-        int row3 = row2 + bh + GAP;
-        Object[][] third = {
-                {"Set In", "Starts the range to save here (I).", (Runnable) MemoryViewer::setIn},
-                {"Set Out", "Ends the range to save here (O).", (Runnable) MemoryViewer::setOut},
-                {"Clear Range", "Forgets the in and out points.", (Runnable) MemoryViewer::clearRange},
-                {"Save Range", "Saves from the in point to the out point as a new clip. Either end defaults to the clip's own.",
-                        (Runnable) MemoryViewer::saveRange},
+    /** An action that refreshes the labels after it runs. */
+    private Runnable act(Runnable action) {
+        return () -> {
+            action.run();
+            if (minecraft != null && NativeUi.screen(minecraft) == this) rebuildWidgets();
         };
-        row(third, x + edge, row3, inner, bh, -1);
-
-        int row4 = row3 + bh + GAP;
-        Object[][] fourth = {
-                {"Previous Marker", "Jumps to the marker before this moment ([).", (Runnable) () -> MemoryViewer.jumpMarker(minecraft, false)},
-                {"Add Marker", "Marks this moment on the timeline (M). Markers are kept with the clip.", (Runnable) MemoryViewer::addMarker},
-                {"Next Marker", "Jumps to the next marker (]).", (Runnable) () -> MemoryViewer.jumpMarker(minecraft, true)},
-        };
-        row(fourth, x + edge, row4, inner, bh, -1);
     }
 
     /** Lays out a row of equal buttons; the one at {@code primary} (or none, at -1) is stained. */
@@ -108,6 +166,11 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             if (i == primary) b.glassStyle(Button.GlassStyle.STAINED).primary(true);
             addRenderableWidget(b);
         }
+    }
+
+    /** The panel's height plus its gap to the bottom edge. */
+    int reservedHeight(int screenH) {
+        return Math.max(0, screenH - y);
     }
 
     private double timelineValue() {
@@ -129,24 +192,30 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             return;
         }
         int radius = AuroraTheme.RADIUS;
-        int edge = UiDensity.TITLE_X;
-        GlassSurface.window(g, x, y, w, h, radius, MaterialSurface.frameInset(radius), width, height);
+        // The window's glass without its full-screen dim: only the panel's own area closes the pass.
+        GlassSurface.beginGlassPass();
+        GlassSurface.container(g, x, y, w, h, radius);
+        GlassSurface.overlayDimLayer(g, x, y, w, h, radius, 0);
+        MaterialSurface.parent(g, x, y, w, h, radius, MaterialSurface.frameInset(radius));
 
-        int titleY = AuroraFontRenderer.roleTextY(font, y + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE);
-        g.text(font, AuroraFontRenderer.role(title.getString(), AuroraFontRenderer.Role.TITLE), x + edge, titleY,
-                ThemeManager.color(ThemeToken.ON_SURFACE), false);
         long shown = scrub >= 0 ? Math.round(scrub) : s.positionFromStart();
-        String time = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(s.timeline.durationMs())
-                + "  ·  " + s.playback.speedLabel() + (s.playback.paused() ? "  ·  Paused" : "");
+        String time = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(s.timeline.durationMs());
         int timeW = font.width(time);
-        g.text(font, time, x + w - edge - timeW, titleY, ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        g.text(font, time, x + PAD, y + PAD, ThemeManager.color(ThemeToken.ON_SURFACE), false);
+        String status = s.playback.speedLabel() + (s.playback.paused() ? MemoryText.SEPARATOR + "Paused" : "")
+                + MemoryText.SEPARATOR + MemoryCamera.label(minecraft, s);
+        String fitted = MemoryText.fitParts(font, status, Math.max(0, w - 2 * PAD - timeW - 8));
+        g.text(font, fitted, x + w - PAD - font.width(fitted), y + PAD, ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
 
-        int trackTop = y + UiDensity.HEADER + 2;
-        timeline.layout(x + edge, trackTop, w - 2 * edge, 16);
-        timeline.renderShapes(g, x + edge, trackTop, w - 2 * edge, 16);
-        timeline.renderOverlay(g, x + edge, trackTop, w - 2 * edge, 16, mouseX, mouseY);
+        int sliderTop = y + PAD + INFO_H + 3;
+        // The slider's well runs a knob's width past its travel; inset so it stays inside the panel's padding.
+        int sliderX = x + PAD + KNOB_RESERVE;
+        int sliderW = w - 2 * (PAD + KNOB_RESERVE);
+        timeline.layout(sliderX, sliderTop, sliderW, SLIDER_H);
+        timeline.renderShapes(g, sliderX, sliderTop, sliderW, SLIDER_H);
+        timeline.renderOverlay(g, sliderX, sliderTop, sliderW, SLIDER_H, mouseX, mouseY);
         // The slider's track sits 12 px above its box's bottom and is 4 px tall.
-        MemoryTimelineMarks.draw(g, s, x + edge, trackTop + 4, w - 2 * edge, 4, 2);
+        MemoryTimelineMarks.draw(g, s, sliderX, sliderTop + SLIDER_H - 12, sliderW, 4, 2);
         super.extractRenderState(g, mouseX, mouseY, delta);
     }
 
