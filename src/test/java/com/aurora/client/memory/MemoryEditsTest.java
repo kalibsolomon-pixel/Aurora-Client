@@ -1,0 +1,98 @@
+package com.aurora.client.memory;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MemoryEditsTest {
+    @TempDir Path dir;
+
+    private static final byte[] EMPTY = new byte[0];
+
+    /** Keyframes at 0 and 30 s, a recorded marker at 12 s, a packet every second to 60 s. */
+    private Path clip() throws Exception {
+        MemoryRecords.Bytes b = new MemoryRecords.Bytes(1024);
+        b.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 0, EMPTY, 0, 0);
+        b.writeRecord(MemoryRecordKind.KEYFRAME_END, 0, EMPTY, 0, 0);
+        for (long t = 1_000; t <= 60_000; t += 1_000) {
+            if (t == 30_000) {
+                b.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, t, EMPTY, 0, 0);
+                b.writeRecord(MemoryRecordKind.STATE, t, new byte[]{7}, 0, 1);
+                b.writeRecord(MemoryRecordKind.KEYFRAME_END, t + 500, EMPTY, 0, 0);
+            }
+            if (t == 12_000) {
+                byte[] label = "Fight".getBytes(StandardCharsets.UTF_8);
+                b.writeRecord(MemoryRecordKind.MARKER, t, label, 0, label.length);
+            }
+            b.writeRecord(MemoryRecordKind.PACKET, t, new byte[]{(byte) (t / 1000)}, 0, 1);
+        }
+        byte[] records = b.toByteArray();
+        return MemoryClipFile.write(dir, "source", new byte[]{1}, new MemoryClipFile.Segments() {
+            @Override public int segmentCount() { return 1; }
+            @Override public byte[] segment(int i) { return records; }
+        }, new MemoryClipFile.Meta("26.3", 777, Instant.EPOCH, 0, false, null));
+    }
+
+    @Test void timelinesListRecordedMarkersAndCuts() throws Exception {
+        MemoryTimeline t = MemoryTimeline.index(MemoryClipFile.read(clip()).stream());
+        assertEquals(List.of(new MemoryTimeline.Marker(12_000, "Fight")), t.markers());
+        assertTrue(t.cuts().isEmpty());
+        assertEquals(0, t.startMs());
+        assertEquals(20_000, MemoryTimeline.index(MemoryClipFile.read(clip()).stream(), 20_000).startMs(),
+                "a trimmed clip plays from its in point");
+    }
+
+    @Test void editsRoundTripBesideTheClipAndVanishWhenEmpty() throws Exception {
+        Path clip = clip();
+        MemoryEdits edits = MemoryEdits.load(clip);
+        assertTrue(edits.isEmpty());
+        edits.addMarker(40_000, "Clutch");
+        edits.addMarker(5_000, "Start");
+        edits.setIn(20_000);
+        edits.setOut(45_000);
+        edits.save(clip);
+        assertTrue(Files.exists(MemoryEdits.pathFor(clip)));
+
+        MemoryEdits read = MemoryEdits.load(clip);
+        assertEquals(List.of(5_000L, 40_000L), read.markers.stream().map(m -> m.timeMs).toList());
+        assertEquals(20_000, read.inMs);
+        assertEquals(45_000, read.outMs);
+
+        read.setOut(10_000);
+        assertEquals(-1, read.inMs, "an in point after the new out point is cleared");
+        read.markers.clear();
+        read.clearRange();
+        read.save(clip);
+        assertFalse(Files.exists(MemoryEdits.pathFor(clip)), "nothing left to keep removes the file");
+    }
+
+    @Test void markerJumpsSkipTheOneYouAreOn() {
+        MemoryEdits edits = new MemoryEdits();
+        edits.addMarker(40_000, "b");
+        List<Long> all = edits.allMarkerTimes(List.of(new MemoryTimeline.Marker(12_000, "a")));
+        assertEquals(List.of(12_000L, 40_000L), all);
+        assertEquals(40_000, MemoryEdits.next(all, 12_000, 250));
+        assertEquals(12_000, MemoryEdits.previous(all, 40_100, 250));
+        assertEquals(-1, MemoryEdits.previous(all, 12_100, 250));
+        assertEquals(-1, MemoryEdits.next(all, 40_000, 250));
+    }
+
+    @Test void trimmingKeepsTheRangeFromTheKeyframeInPlace() throws Exception {
+        Path trimmed = MemoryClipFile.trim(clip(), 35_000, 50_000, dir, "trimmed");
+        MemoryClipFile.Contents contents = MemoryClipFile.read(trimmed);
+        assertEquals(35_000, contents.meta().startMs());
+        assertEquals(15_000, contents.meta().durationMs(), "the length counts from the in point");
+        MemoryTimeline t = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
+        assertEquals(30_000, t.keyframes().get(0).beginMs(), "it starts at the keyframe in place by the in point");
+        assertEquals(35_000, t.startMs());
+        assertEquals(50_000, t.endMs());
+        assertArrayEquals(new byte[]{1}, contents.header());
+    }
+}

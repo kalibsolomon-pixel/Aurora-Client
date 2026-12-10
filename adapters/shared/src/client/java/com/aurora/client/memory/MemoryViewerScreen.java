@@ -52,7 +52,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         int bh = UiDensity.HEADER_BUTTON_H;
         int edge = UiDensity.TITLE_X;
         w = Math.min(MAX_WIDTH, width - 16);
-        h = UiDensity.HEADER + 22 + 2 * bh + GAP + UiDensity.FRAME_EDGE + 4;
+        h = UiDensity.HEADER + 22 + 4 * bh + 3 * GAP + UiDensity.FRAME_EDGE + 4;
         x = (width - w) / 2;
         y = height - h - 8;
         int inner = w - 2 * edge;
@@ -78,6 +78,24 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 {"Leave Clip", "Returns to the title screen.", (Runnable) () -> MemoryViewer.leave(minecraft)},
         };
         row(second, x + edge, row2, inner, bh, -1);
+
+        int row3 = row2 + bh + GAP;
+        Object[][] third = {
+                {"Set In", "Starts the range to save here (I).", (Runnable) MemoryViewer::setIn},
+                {"Set Out", "Ends the range to save here (O).", (Runnable) MemoryViewer::setOut},
+                {"Clear Range", "Forgets the in and out points.", (Runnable) MemoryViewer::clearRange},
+                {"Save Range", "Saves from the in point to the out point as a new clip. Either end defaults to the clip's own.",
+                        (Runnable) MemoryViewer::saveRange},
+        };
+        row(third, x + edge, row3, inner, bh, -1);
+
+        int row4 = row3 + bh + GAP;
+        Object[][] fourth = {
+                {"Previous Marker", "Jumps to the marker before this moment ([).", (Runnable) () -> MemoryViewer.jumpMarker(minecraft, false)},
+                {"Add Marker", "Marks this moment on the timeline (M). Markers are kept with the clip.", (Runnable) MemoryViewer::addMarker},
+                {"Next Marker", "Jumps to the next marker (]).", (Runnable) () -> MemoryViewer.jumpMarker(minecraft, true)},
+        };
+        row(fourth, x + edge, row4, inner, bh, -1);
     }
 
     /** Lays out a row of equal buttons; the one at {@code primary} (or none, at -1) is stained. */
@@ -127,6 +145,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         timeline.layout(x + edge, trackTop, w - 2 * edge, 16);
         timeline.renderShapes(g, x + edge, trackTop, w - 2 * edge, 16);
         timeline.renderOverlay(g, x + edge, trackTop, w - 2 * edge, 16, mouseX, mouseY);
+        // The slider's track sits 12 px above its box's bottom and is 4 px tall.
+        MemoryTimelineMarks.draw(g, s, x + edge, trackTop + 4, w - 2 * edge, 4, 2);
         super.extractRenderState(g, mouseX, mouseY, delta);
     }
 

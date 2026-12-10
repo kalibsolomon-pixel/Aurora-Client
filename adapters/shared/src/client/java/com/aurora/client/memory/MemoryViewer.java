@@ -105,8 +105,14 @@ public final class MemoryViewer {
     private static final AuroraKey.EdgeDetector FASTER = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector SLOWER = new AuroraKey.EdgeDetector();
     private static final AuroraKey.EdgeDetector PAUSE = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector SET_IN = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector SET_OUT = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector ADD_MARKER = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector PREVIOUS_MARKER = new AuroraKey.EdgeDetector();
+    private static final AuroraKey.EdgeDetector NEXT_MARKER = new AuroraKey.EdgeDetector();
     // SDL scancodes.
     private static final int KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_ENTER = 40;
+    private static final int KEY_I = 12, KEY_O = 18, KEY_M = 16, KEY_LEFT_BRACKET = 47, KEY_RIGHT_BRACKET = 48;
 
     private MemoryViewer() {}
 
@@ -171,7 +177,7 @@ public final class MemoryViewer {
                 MemoryNotices.record("This clip is from Minecraft " + contents.meta().minecraftVersion());
                 return null;
             }
-            return new Session(file, contents, MemoryTimeline.index(contents.stream()));
+            return new Session(file, contents, MemoryTimeline.index(contents.stream(), contents.meta().startMs()), MemoryEdits.load(file));
         } catch (IOException | RuntimeException e) {
             AuroraClient.LOGGER.warn("Memory could not open {}", file, e);
             MemoryNotices.record("Couldn't open the clip");
@@ -369,6 +375,95 @@ public final class MemoryViewer {
         if (FASTER.justPressed(KEY_UP)) faster();
         if (SLOWER.justPressed(KEY_DOWN)) slower();
         if (PAUSE.justPressed(KEY_ENTER)) togglePause();
+        if (SET_IN.justPressed(KEY_I)) setIn();
+        if (SET_OUT.justPressed(KEY_O)) setOut();
+        if (ADD_MARKER.justPressed(KEY_M)) addMarker();
+        if (PREVIOUS_MARKER.justPressed(KEY_LEFT_BRACKET)) jumpMarker(mc, false);
+        if (NEXT_MARKER.justPressed(KEY_RIGHT_BRACKET)) jumpMarker(mc, true);
+    }
+
+    // ---- Editing ----
+
+    /** How close counts as "on" a marker when jumping, so a jump never lands where it started. */
+    private static final long MARKER_SLACK_MS = 400;
+
+    public static void setIn() {
+        Session s = session;
+        if (s == null) return;
+        s.edits.setIn(s.playback.positionMs());
+        saveEdits(s, "In point set at " + MemoryNotices.duration(s.positionFromStart()));
+    }
+
+    public static void setOut() {
+        Session s = session;
+        if (s == null) return;
+        s.edits.setOut(s.playback.positionMs());
+        saveEdits(s, "Out point set at " + MemoryNotices.duration(s.positionFromStart()));
+    }
+
+    public static void clearRange() {
+        Session s = session;
+        if (s == null) return;
+        s.edits.clearRange();
+        saveEdits(s, "In and out points cleared");
+    }
+
+    public static void addMarker() {
+        Session s = session;
+        if (s == null) return;
+        s.edits.addMarker(s.playback.positionMs(), "Marker");
+        s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
+        saveEdits(s, "Marker added at " + MemoryNotices.duration(s.positionFromStart()));
+    }
+
+    public static void jumpMarker(Minecraft mc, boolean forward) {
+        Session s = session;
+        if (s == null) return;
+        long here = s.playback.positionMs();
+        long to = forward ? MemoryEdits.next(s.markerTimes, here, MARKER_SLACK_MS)
+                : MemoryEdits.previous(s.markerTimes, here, MARKER_SLACK_MS);
+        if (to < 0) MemoryNotices.record(forward ? "No marker after this" : "No marker before this");
+        else seek(mc, to);
+    }
+
+    /** Whether Save Range has a range to save. */
+    public static boolean hasRange() {
+        Session s = session;
+        return s != null && (s.edits.inMs >= 0 || s.edits.outMs >= 0);
+    }
+
+    /** Saves the in-to-out range (either end defaulting to the clip's) as a new clip, off the client thread. */
+    public static void saveRange() {
+        Session s = session;
+        if (s == null || !hasRange()) {
+            MemoryNotices.record("Set an in or out point first (I and O)");
+            return;
+        }
+        long in = s.edits.inMs >= 0 ? s.edits.inMs : s.timeline.startMs();
+        long out = s.edits.outMs >= 0 ? s.edits.outMs : s.timeline.endMs();
+        String name = s.file.getFileName().toString();
+        String base = name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) + " trimmed";
+        MemoryRecorder.WORKER.execute(() -> {
+            try {
+                Path trimmed = MemoryClipFile.trim(s.file, in, out, MemoryClips.directory(), base);
+                AuroraClient.LOGGER.info("Memory saved a trimmed clip to {}", trimmed);
+                MemoryNotices.record("Saved " + MemoryNotices.duration(out - in) + " as a new clip");
+            } catch (IOException | RuntimeException e) {
+                AuroraClient.LOGGER.warn("Memory could not save a trimmed clip", e);
+                MemoryNotices.record("Couldn't save the range");
+            }
+        });
+    }
+
+    private static void saveEdits(Session s, String notice) {
+        MemoryNotices.record(notice);
+        MemoryRecorder.WORKER.execute(() -> {
+            try {
+                s.edits.save(s.file);
+            } catch (IOException e) {
+                AuroraClient.LOGGER.warn("Memory could not save edits for {}", s.file, e);
+            }
+        });
     }
 
     /** The world is in place: put the camera where the recorded player is and start the clock. */
@@ -501,14 +596,26 @@ public final class MemoryViewer {
         boolean placeCamera;
         boolean restarting;
         boolean follow;
+        final MemoryEdits edits;
+        /** Recorded and added marker times, in order; rebuilt when a marker is added. */
+        List<Long> markerTimes;
 
-        Session(Path file, MemoryClipFile.Contents contents, MemoryTimeline timeline) {
+        Session(Path file, MemoryClipFile.Contents contents, MemoryTimeline timeline, MemoryEdits edits) {
             this.file = file;
             this.meta = contents.meta();
             this.header = contents.header();
             this.timeline = timeline;
+            this.edits = edits;
+            this.markerTimes = edits.allMarkerTimes(timeline.markers());
         }
 
         long positionFromStart() { return playback.positionMs() - timeline.startMs(); }
+
+        /** {@code recordedMs} as a fraction of the timeline, clamped. */
+        float fraction(long recordedMs) {
+            long duration = timeline.durationMs();
+            if (duration <= 0) return 1f;
+            return Math.max(0f, Math.min(1f, (float) (recordedMs - timeline.startMs()) / duration));
+        }
     }
 }

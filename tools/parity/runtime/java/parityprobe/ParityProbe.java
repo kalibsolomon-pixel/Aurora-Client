@@ -360,6 +360,13 @@ public final class ParityProbe implements ClientModInitializer {
                     case "leave" -> com.aurora.client.memory.MemoryViewer.leave(client);
                     // As Memory's Watch button does: in a world, this asks before leaving it.
                     case "watch-latest" -> com.aurora.client.memory.MemoryViewer.watchLatest(client, NativeUi.screen(client));
+                    // The editor: in and out points, saving the range, markers.
+                    case "in" -> com.aurora.client.memory.MemoryViewer.setIn();
+                    case "out" -> com.aurora.client.memory.MemoryViewer.setOut();
+                    case "save-range" -> com.aurora.client.memory.MemoryViewer.saveRange();
+                    case "marker" -> com.aurora.client.memory.MemoryViewer.addMarker();
+                    case "next-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, true);
+                    case "previous-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, false);
                     default -> throw new IllegalArgumentException("Unknown memory control " + args[1]);
                 }
             }

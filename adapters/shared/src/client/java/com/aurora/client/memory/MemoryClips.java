@@ -90,7 +90,10 @@ public final class MemoryClips {
         Path target = file.resolveSibling(trimmed + MemoryClipFile.EXTENSION);
         if (target.equals(file)) return file;
         try {
-            return java.nio.file.Files.move(file, target);
+            Path moved = java.nio.file.Files.move(file, target);
+            Path edits = MemoryEdits.pathFor(file);
+            if (java.nio.file.Files.exists(edits)) java.nio.file.Files.move(edits, MemoryEdits.pathFor(moved));
+            return moved;
         } catch (java.nio.file.FileAlreadyExistsException taken) {
             MemoryNotices.record("A clip with that name already exists");
         } catch (IOException e) {
@@ -103,6 +106,7 @@ public final class MemoryClips {
     public static boolean delete(Path file) {
         try {
             java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(MemoryEdits.pathFor(file));
             CACHE.remove(file);
             return true;
         } catch (IOException e) {
