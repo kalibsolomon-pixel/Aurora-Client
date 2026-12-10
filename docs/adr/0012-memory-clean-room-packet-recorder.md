@@ -197,14 +197,15 @@ These follow the shape of Flashback's camera tools (its public feature list only
 
 ### Video export
 
-The Export tab renders the range from the in point to the out point, or the whole clip, to a video (owner,
-2026-12-10: video only first, at the window's size).
+The Export tab renders the range from the in point to the out point, or the whole clip, to a video (at the
+window's size), with Minecraft's own in-game sounds and music synced to the export clock.
 
-- **Formats:** MP4 (H.264) or WebM (VP9) through an FFmpeg the player installed and has on `PATH`, or a
-  folder of PNG frames with no FFmpeg at all. Aurora bundles no encoder. Without FFmpeg, a toast says to
-  install it or export PNG frames. Exports go to `memories/exports/`. Frame rate (30 or 60 fps) and quality
-  are Memory settings (`memoryExportFormat`, `memoryExportFrameRate`, `memoryExportQuality`) and are also on
-  the tab.
+- **Formats:** MP4 (H.264 + AAC) or WebM (VP9 + Opus) through an FFmpeg the player installed and has on `PATH`,
+  or a folder of PNG frames (with `audio.wav` beside the frames) with no FFmpeg at all. Aurora bundles no
+  encoder. Without FFmpeg, a toast says to install it or export PNG frames. Exports go to `memories/exports/`.
+  Frame rate (30 or 60 fps), quality and game audio are Memory settings (`memoryExportFormat`,
+  `memoryExportFrameRate`, `memoryExportQuality`, `memoryExportAudio`); format, frame rate and quality are
+  also on the tab.
 - **A steady clock** (`MemoryExportClockMixin`, on `DeltaTracker.Timer.advanceGameTime`): while exporting,
   the game clock moves exactly one video frame per rendered frame instead of by the wall clock. The body is
   vanilla's with the frame's length in place of the elapsed time, so ticks, interpolation, slow motion and
@@ -223,7 +224,18 @@ The Export tab renders the range from the in point to the out point, or the whol
   10 s) before the first frame, plays through, and pauses at the out point. The bar shows the progress. Esc
   cancels and removes the partial output. Losing the window's focus, which also asks the game to pause, does
   not. The interface, the camera path preview and the viewer's keys stay out of the video.
-- **Audio** is a later, separate step.
+- **Game audio** (`MemoryExportAudio`, `core` `MemoryExportAudioPlan` / `MemoryWavWriter`,
+  `MemoryExportAudioLibraryMixin`, `MemoryExportAudioEngineMixin`): captures only Minecraft's own OpenAL
+  output (no microphone or system audio). When `memoryExportAudio` is on, the sound engine reloads onto an
+  OpenAL Soft `ALC_SOFT_loopback` device (48 kHz, 16-bit signed stereo; speakers stay silent while exporting).
+  Catch-up sounds from seeking to the in point are stopped before frame 0. First-play sound decodes settle
+  synchronously during export so `channel.play()` queues before that frame renders, and each captured frame
+  calls `alcRenderSamplesSOFT` on `SoundEngine`'s executor for `sampleRate / fps` samples (carrying any
+  fractional remainder exactly), writing PCM chunks to a WAV file on the export writer thread. Once video
+  encoding finishes, MP4 and WebM run a quick stream-copy FFmpeg mux pass (AAC for MP4, Opus for WebM) and
+  replace the output file atomically, then remove the temporary WAV; PNG-frame exports keep `audio.wav` beside
+  the frames. The real audio device is always restored on finish, cancel, failure, leaving the clip and
+  shutdown. If `ALC_SOFT_loopback` or its hooks are unavailable, the export continues video-only with a toast.
 
 ### Fair play
 

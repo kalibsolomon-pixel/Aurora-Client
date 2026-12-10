@@ -967,5 +967,6 @@
   "memoryRecordingIndicator": true,
   "memoryExportFormat": "MP4",
   "memoryExportFrameRate": "FPS_60",
-  "memoryExportQuality": "HIGH"
+  "memoryExportQuality": "HIGH",
+  "memoryExportAudio": true
 }

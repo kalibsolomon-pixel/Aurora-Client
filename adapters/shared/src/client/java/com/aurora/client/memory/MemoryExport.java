@@ -120,6 +120,7 @@ public final class MemoryExport {
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.speed()),
                 format, cfg.memoryExportQuality, ffmpeg, output);
+        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio, format, output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
         state = State.PREPARING;
         armed = false;
@@ -142,6 +143,7 @@ public final class MemoryExport {
         Job j = job;
         if (j == null) return;
         restoreLimits(j, mc);
+        MemoryExportAudio.restoreDevice(j.audio, mc);
         if (state != State.FINISHING) {
             j.fail("Export cancelled");
             abort(j);
@@ -200,6 +202,7 @@ public final class MemoryExport {
                 j.frameBytes = j.width * j.height * 4;
                 j.maxInFlight = MemoryExportPlan.maxInFlight(j.frameBytes, j.format);
                 j.readback = new MemoryExportReadback(j.width, j.height);
+                MemoryExportAudio.prepareToRecord(j.audio, mc);
                 WRITER.execute(() -> open(j));
                 state = State.RUNNING;
                 MemoryViewer.setPaused(false);
@@ -213,6 +216,7 @@ public final class MemoryExport {
                 if (s.playback.positionMs() >= j.plan.endMs()) {
                     state = State.FINISHING;
                     restoreLimits(j, mc);
+                    MemoryExportAudio.restoreDevice(j.audio, mc);
                     MemoryViewer.setPaused(true);
                 }
             }
@@ -249,6 +253,8 @@ public final class MemoryExport {
                 j.returnFrame(frame);
                 j.finishInFlight();
                 j.fail("Couldn't read the frame back");
+            } else {
+                MemoryExportAudio.captureFrame(j.audio, WRITER);
             }
         } catch (RuntimeException e) {
             j.returnFrame(frame);
@@ -265,6 +271,7 @@ public final class MemoryExport {
         state = State.IDLE;
         armed = false;
         restoreLimits(j, Minecraft.getInstance());
+        MemoryExportAudio.restoreDevice(j.audio, Minecraft.getInstance());
         if (j.readback != null) {
             j.readback.close();
             j.readback = null;
@@ -301,8 +308,10 @@ public final class MemoryExport {
             Files.createDirectories(directory());
             if (j.format == MemoryExportPlan.Format.PNG) {
                 Files.createDirectories(j.output);
+                MemoryExportAudio.openWriter(j.audio);
                 return;
             }
+            MemoryExportAudio.openWriter(j.audio);
             j.log = Files.createTempFile("aurora-ffmpeg", ".log");
             List<String> command = j.plan.ffmpegCommand(j.ffmpeg.toString(), j.width, j.height, j.format, j.quality, j.output);
             j.process = new ProcessBuilder(command)
@@ -369,6 +378,9 @@ public final class MemoryExport {
             j.fail("Export interrupted");
         }
         j.releasePools();
+        if (j.failure == null) {
+            MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.format, j.output, j::fail);
+        }
         if (j.failure != null) {
             discard(j);
         } else {
@@ -379,6 +391,7 @@ public final class MemoryExport {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             restoreLimits(j, mc);
+            MemoryExportAudio.restoreDevice(j.audio, mc);
             if (job == j) {
                 job = null;
                 state = State.IDLE;
@@ -408,6 +421,7 @@ public final class MemoryExport {
             j.awaitInFlightDrain(5_000);
         }
         j.releasePools();
+        MemoryExportAudio.discard(j.audio);
         try {
             if (j.format == MemoryExportPlan.Format.PNG) {
                 if (Files.isDirectory(j.output)) {
@@ -473,6 +487,7 @@ public final class MemoryExport {
         int prevFramerateLimit;
         InactivityFpsLimit prevInactivityLimit;
         MemoryExportReadback readback;
+        MemoryExportAudio audio;
         Process process;
         OutputStream video;
         Path log;

@@ -1511,6 +1511,8 @@ public class AuroraConfig {
     public com.aurora.client.memory.MemoryExportPlan.Format memoryExportFormat = com.aurora.client.memory.MemoryExportPlan.Format.MP4;
     public com.aurora.client.memory.MemoryExportPlan.FrameRate memoryExportFrameRate = com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_60;
     public com.aurora.client.memory.MemoryExportPlan.Quality memoryExportQuality = com.aurora.client.memory.MemoryExportPlan.Quality.HIGH;
+    /** Captures Minecraft's own sounds and music into exports via OpenAL loopback; speakers stay silent during export. */
+    public boolean memoryExportAudio = true;
 
 
     public static AuroraConfig get() { return INSTANCE; }
