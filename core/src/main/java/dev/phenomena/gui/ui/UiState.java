@@ -7,11 +7,13 @@ import java.util.*;
  * Navigation state that survives tab switches and closing/reopening the dashboard during a
  * session. Pure data, independent of Minecraft, so tab behaviour is unit tested.
  *
- * <p>Information architecture: Reach, Aim, Jump Resets, History, Settings. Only Settings has
+ * <p>Information architecture: Overview, Reach, Aim, Jump Resets, History, Settings. Overview
+ * is the landing tab (Pulsar's feature card opens the dashboard directly). Only Settings has
  * sections; there is no deeper navigation.
  */
 public final class UiState {
   public enum Tab {
+    OVERVIEW("Overview"),
     REACH("Reach"),
     AIM("Aim"),
     JUMP("Jump Resets"),
@@ -57,7 +59,7 @@ public final class UiState {
 
   public static final UiState SESSION = new UiState();
 
-  public Tab tab = Tab.REACH;
+  public Tab tab = Tab.OVERVIEW;
   public SettingsSection settings = SettingsSection.CAPTURE;
   public Scope scope = Scope.LAST_25;
   public HistoryQuery.OutcomeFilter outcome = HistoryQuery.OutcomeFilter.ALL;

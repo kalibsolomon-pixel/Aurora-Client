@@ -40,15 +40,36 @@ public final class Content {
   }
 
   public void block(int h, Block block) {
-    var descriptions = block.narration();
-    if (descriptions.isEmpty()) items.add(new Item(null, block, 0, y, width, h, 0, 0));
-    else {
-      var readable = new ReadableBlock(block, descriptions, screen::reveal);
-      readable.setWidth(width);
-      readable.setHeight(h);
-      items.add(new Item(readable, readable, 0, y, width, h, 0, 0));
-    }
+    place(0, width, h, block);
     y += h + gap;
+  }
+
+  /**
+   * Two blocks side by side at half width each, keyboard- and narrator-readable like {@link
+   * #block}. Below {@code minWidth} for a half, they stack instead.
+   */
+  public void pair(int h, int minWidth, Block left, Block right) {
+    int half = (width - gap) / 2;
+    if (half < minWidth) {
+      block(h, left);
+      block(h, right);
+      return;
+    }
+    place(0, half, h, left);
+    place(width - half, half, h, right);
+    y += h + gap;
+  }
+
+  private void place(int x, int w, int h, Block block) {
+    var descriptions = block.narration();
+    if (descriptions.isEmpty()) {
+      items.add(new Item(null, block, x, y, w, h, 0, 0));
+      return;
+    }
+    var readable = new ReadableBlock(block, descriptions, screen::reveal);
+    readable.setWidth(w);
+    readable.setHeight(h);
+    items.add(new Item(readable, readable, x, y, w, h, 0, 0));
   }
 
   public void blockAt(int x, int w, int h, Block block) {

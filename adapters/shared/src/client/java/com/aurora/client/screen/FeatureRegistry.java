@@ -83,9 +83,9 @@ public final class FeatureRegistry {
         addWithSettings("pulsar",
                 "Local combat analytics, recoverable recordings and offline reports. Capture observes vanilla play without changing attacks or network traffic.",
                 () -> cfg.pulsarEnabled, v -> cfg.pulsarEnabled = v,
-                List.of(mappingAction("Open Pulsar", "Review recordings, analytics and capture settings.", screen ->
-                                com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(), new dev.phenomena.gui.screens.PhenomenaScreen(screen))),
-                        new KeybindSetting("Dashboard key", () -> cfg.pulsarKey, v -> cfg.pulsarKey = v).resetDefault(() -> defaults.pulsarKey).keyId("key.aurora.pulsar")
+                // The card opens the dashboard itself (FeatureDetailScreen.destination); these rows
+                // stay for search, profiles and reset, and a search hit opens their Settings section.
+                List.of(new KeybindSetting("Dashboard key", () -> cfg.pulsarKey, v -> cfg.pulsarKey = v).resetDefault(() -> defaults.pulsarKey).keyId("key.aurora.pulsar")
                                 .description("Opens the Pulsar combat analytics dashboard. Press ESC or Backspace while rebinding to clear it."),
                         new BooleanSetting("Automatic capture", () -> cfg.pulsarSettings.tracking, v -> cfg.pulsarSettings.tracking = v).resetDefault(() -> defaults.pulsarSettings.tracking)
                                 .description("Automatically tracks PvP fights while Pulsar is enabled without needing manual start/stop."),

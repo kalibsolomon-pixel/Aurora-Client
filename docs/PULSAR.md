@@ -2,7 +2,7 @@
 
 Pulsar brings [Phenomena](https://github.com/kalibsolomon-pixel/Phenomena) into Aurora as an optional feature. The imported source is pinned at `0f01577a6ab8e475b7d106c7a107137ee074eb8a`. The upstream analytics, event model, recording formats and offline report viewer retain the `dev.phenomena` namespace. Aurora owns feature enablement, configuration, profiles, key bindings, native adapters and dashboard styling.
 
-Pulsar ships **off**, classified as an information advantage because its measurements describe other players. Enable its icon in Features, then open its feature details and choose Open dashboard, press K, or run `/pulsar`. Capture runs while enabled even when the dashboard is closed. Disabling Pulsar finalizes an active recording as Interrupted and continues accepted background saves. Opening the dashboard while disabled allows inspection of local history.
+Pulsar ships **off**, classified as an information advantage because its measurements describe other players. Its feature card opens the dashboard directly: the dashboard is Pulsar's feature detail screen, and its Settings tab holds every Pulsar setting (an Aurora search hit on one opens the Settings section that holds it). K and `/pulsar` open the same window. Pulsar can be turned on from its Features card or from the dashboard's Overview. Capture runs while enabled even when the dashboard is closed. Disabling Pulsar finalizes an active recording as Interrupted and continues accepted background saves. Opening the dashboard while disabled allows inspection of local history.
 
 ## Dashboard and recording
 
@@ -10,13 +10,14 @@ Pulsar records three things: **reach**, **aim** (hitbox placement, hit accuracy 
 
 | Surface | Available workflows |
 |---|---|
+| Overview | Landing tab: capture status with the one action that applies (Turn on, Turn back on after a crash quarantine, Start or End recording); accuracy, average reach, within-target share and jump candidates over the chosen scope; accuracy and reach trends; the five newest recordings, each opening its History details |
 | Reach | Within-target share, average, deviation, target error and maximum reach; histogram and per-weapon split |
 | Aim | Accuracy, attempts, hits, misses, uncertain attacks and confirmed shield blocks; hitbox placement, aim grades and distance from the ideal point |
 | Jump Resets | Attributed incoming hits classed by the nearest actual jump (same tick, within the window, outside it, none) and the experimental post-knockback speed comparison |
 | History | Start/end manual recording, sort and outcome filters, accuracy/reach trend, selection, details, offline report, export and confirmed delete |
 | Settings | Capture (recording, retention, server capture & diagnostics), Combat & thresholds (timeouts, correlation window, reach target and jump window), Appearance, Data & exports, Controls & reset |
 
-Keys 1–5 select tabs. Tab navigates controls; arrow keys operate sliders, lists and tab peers; Enter activates; Page Up/Down and Home/End scroll. Escape and Done return to the invoking Aurora screen. Local command aliases `/phenomena` and `/kwm` remain available with the same recording and diagnostics subcommands. No additional network sends are introduced.
+Keys 1–6 select tabs; tabs share the row by label width. Tab navigates controls; arrow keys operate sliders, lists and tab peers; Enter activates; Page Up/Down and Home/End scroll. Escape and Done return to the invoking Aurora screen. Local command aliases `/phenomena` and `/kwm` remain available with the same recording and diagnostics subcommands. No additional network sends are introduced.
 
 Automatic capture preserves the six upstream server adapters and their evidence rules: MCPvP, CatPvP, Minemen, PvPHQ, FishFFA and PvPLegacy. Unconfigured hosts use generic combat capture. A configured match requires its announcement; inactivity or a death never substitutes for it. Manual sessions continue across arena/world replacement and interruptions produce recoverable records. Fixture coverage does not establish fresh live-server acceptance on these Minecraft versions.
 

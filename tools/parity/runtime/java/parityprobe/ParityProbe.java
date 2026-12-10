@@ -575,8 +575,8 @@ public final class ParityProbe implements ClientModInitializer {
             case "press" -> {
                 String label = text.substring(6);
                 var button = NativeUi.screen(client).children().stream()
-                        .filter(c -> c instanceof Button b && b.getMessage().getString().equals(label))
-                        .map(Button.class::cast).findFirst().orElseThrow(() -> new IllegalStateException("No button " + label));
+                        .filter(c -> c instanceof net.minecraft.client.gui.components.AbstractButton b && b.getMessage().getString().equals(label))
+                        .map(net.minecraft.client.gui.components.AbstractButton.class::cast).findFirst().orElseThrow(() -> new IllegalStateException("No button " + label));
                 button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
             }
             // `server <command>`: run a server command in the disposable world (e.g. `time set noon`).

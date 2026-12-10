@@ -2289,6 +2289,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         if (fm == null || !fm.hasDetail() || this.minecraft == null) return;
         Screen screen = FeatureDetailScreen.destination(this, fm, anchorRectFor(m.id));
         if (screen instanceof FeatureDetailScreen detail) detail.reveal(settingNamed(fm, resultVia.get(m.id)));
+        else if (screen instanceof dev.phenomena.gui.screens.PhenomenaScreen dashboard) dashboard.showSetting(resultVia.get(m.id));
         com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, screen);
     }
 
