@@ -614,6 +614,8 @@ public final class FeatureCatalog {
         mixin("memory.MemoryExportCaptureMixin", "reading frames back for Memory's video export", "memory");
         mixin("memory.MemoryExportAudioLibraryMixin", "switching OpenAL to loopback for Memory's audio export", "memory");
         mixin("memory.MemoryExportAudioEngineMixin", "syncing Minecraft's sound engine during Memory's audio export", "memory");
+        mixin("memory.MemoryExportCameraMixin", "the export aspect ratio of Memory's video export", "memory");
+        mixin("memory.MemoryExportPresentMixin", "the scaled preview of Memory's video export", "memory");
         mixin("CrashReportMixin", "attributing Aurora crashes and quarantining crashing features");
 
         // ---- Feature-level boolean gates (owned exclusively by each feature for crash quarantine) ----

@@ -198,14 +198,33 @@ These follow the shape of Flashback's camera tools (its public feature list only
 ### Video export
 
 The Export tab renders the range from the in point to the out point, or the whole clip, to a video (at the
-window's size), with Minecraft's own in-game sounds and music synced to the export clock.
+window's size or a chosen resolution and orientation), with Minecraft's own in-game sounds and music synced
+to the export clock.
 
 - **Formats:** MP4 (H.264 + AAC) or WebM (VP9 + Opus) through an FFmpeg the player installed and has on `PATH`,
   or a folder of PNG frames (with `audio.wav` beside the frames) with no FFmpeg at all. Aurora bundles no
   encoder. Without FFmpeg, a toast says to install it or export PNG frames. Exports go to `memories/exports/`.
-  Frame rate (30 or 60 fps), quality and game audio are Memory settings (`memoryExportFormat`,
-  `memoryExportFrameRate`, `memoryExportQuality`, `memoryExportAudio`); format, frame rate and quality are
-  also on the tab.
+  Resolution, frame rate (30 or 60 fps), quality and game audio are Memory settings (`memoryExportFormat`,
+  `memoryExportResolution`, `memoryExportFrameRate`, `memoryExportQuality`, `memoryExportAudio`); format,
+  resolution, frame rate and quality are also on the tab.
+- **Resolution and orientation** (`MemoryExportPlan.Resolution`, `MemoryExportCameraMixin`,
+  `MemoryExportPresentMixin`, per-version `MemoryExportPreview`): `memoryExportResolution` offers `Window`
+  (default), `720p` (1280×720), `1080p` (1920×1080), `1440p` (2560×1440), `4K` (3840×2160) and
+  `Vertical 1080×1920` (1080×1920). Target dimensions clamp to the GPU's maximum texture size while preserving
+  aspect ratio and flooring clamped fixed presets to even sizes ≥ 2 for `yuv420p` (odd `Window` sizes keep
+  FFmpeg's even crop). `Window` itself is never mutated so OS swapchain sizing, GUI layout and mouse input
+  stay truthful; instead, `MemoryExportCameraMixin` redirects `Window.getWidth()`/`getHeight()` inside
+  `Camera.update` and `Camera.createProjectionMatrixForCulling` so projection, near-plane math and frustum
+  culling match the export aspect ratio without stretching, while `MemoryExportCaptureMixin` applies the
+  locked export dimensions to `GameRenderer`'s `WindowRenderState` and synchronizes `GameRenderer.resize`
+  across all three lines (including 26.1.2's `isResized` gate). Because vanilla's OpenGL and Vulkan swapchain
+  blits copy 1:1 without scaling, `MemoryExportPreview` draws a centered letterboxed/pillarboxed preview quad
+  into a reusable window-sized `MainTarget` via `RenderPipelines.GUI_TEXTURED`, and `MemoryExportPresentMixin`
+  directs `GuiRenderer` and screen presentation to it so the progress bar stays unclipped on both OpenGL and
+  native Vulkan. Resizing the real OS window mid-export resizes only the preview target while the locked
+  export size continues uninterrupted. Render targets, camera/present overrides, preview buffers and frame
+  limits restore on finish, cancel, failure, leaving the clip and shutdown. If the camera or present mixin
+  fails to apply (ADR 0004), custom resolutions fall back to the window size.
 - **A steady clock** (`MemoryExportClockMixin`, on `DeltaTracker.Timer.advanceGameTime`): while exporting,
   the game clock moves exactly one video frame per rendered frame instead of by the wall clock. The body is
   vanilla's with the frame's length in place of the elapsed time, so ticks, interpolation, slow motion and

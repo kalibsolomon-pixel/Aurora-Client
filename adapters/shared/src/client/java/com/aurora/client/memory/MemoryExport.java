@@ -1,6 +1,7 @@
 package com.aurora.client.memory;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.adapter.MemoryExportPreview;
 import com.aurora.client.adapter.MemoryExportReadback;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
@@ -9,6 +10,8 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.state.WindowRenderState;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -27,16 +30,21 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Renders the clip being watched to a video (ADR 0012): MP4 or WebM through
- * an FFmpeg the player installed, or a folder of PNG frames. Video only, at
- * the window's size (owner, 2026-12-10).
+ * an FFmpeg the player installed, or a folder of PNG frames, at either the
+ * window's size or a chosen resolution preset (720p, 1080p, 1440p, 4K, or
+ * Vertical 1080×1920), with optional synced game audio ({@link MemoryExportAudio}).
  *
  * <p>While it runs, the game clock moves one video frame per rendered frame
- * ({@code MemoryExportClockMixin}), the frame-rate cap, VSync and inactivity
+ * ({@code MemoryExportClockMixin}), the main render target and camera aspect
+ * ratio follow the locked export resolution ({@code MemoryExportCameraMixin},
+ * {@code MemoryExportCaptureMixin}), the frame-rate cap, VSync and inactivity
  * throttle are lifted (and restored afterwards), and each frame is bulk-copied
  * from a pooled GPU staging buffer once the world is drawn, before the
- * interface ({@code MemoryExportCaptureMixin}). Video frames stream in order
- * directly to FFmpeg's stdin ({@code rgb0} + {@code vflip}); PNG frames encode
- * in parallel onto a bounded worker pool.
+ * interface. When the export size differs from the OS window (including if the
+ * window is resized mid-export), a letterboxed preview target shows the export
+ * and progress bar cleanly on screen ({@code MemoryExportPresentMixin}).
+ * Video frames stream in order directly to FFmpeg's stdin ({@code rgb0} +
+ * {@code vflip}); PNG frames encode in parallel onto a bounded worker pool.
  */
 public final class MemoryExport {
     private enum State { IDLE, PREPARING, RUNNING, FINISHING }
@@ -63,11 +71,75 @@ public final class MemoryExport {
     private static Job job;
     /** Set when this frame's clock moved a whole video frame, so it is the next frame of the video. */
     private static boolean armed;
+    /** Locked export framebuffer dimensions while rendering an export, or 0 when inactive. */
+    private static int overrideWidth;
+    private static int overrideHeight;
+    /** True once an export has resized targets and needs cleanup on the next normal frame. */
+    private static boolean releasePreviewPending;
 
     private MemoryExport() {}
 
     /** An export is under way (from pressing Export until the file is closed). */
     public static boolean active() { return state != State.IDLE; }
+
+    /** Export framebuffer width override in pixels, or 0 when using the real window size. */
+    public static int overrideWidth() { return overrideWidth; }
+
+    /** Export framebuffer height override in pixels, or 0 when using the real window size. */
+    public static int overrideHeight() { return overrideHeight; }
+
+    /** Applies the export dimensions to the extracted window state before rendering. */
+    public static void applyWindowState(WindowRenderState windowState) {
+        if (windowState == null || overrideWidth <= 0 || overrideHeight <= 0) return;
+        windowState.width = overrideWidth;
+        windowState.height = overrideHeight;
+    }
+
+    /**
+     * Runs at the start of {@code GameRenderer.render}: clears any preview target
+     * binding from the previous frame, releases preview buffers once export has
+     * ended, and ensures the main render target matches {@code windowState} on
+     * every supported Minecraft version (including 26.1.2's {@code isResized} path).
+     */
+    public static void beforeRender(GameRenderer gameRenderer, WindowRenderState windowState) {
+        MemoryExportPreview.endPresent();
+        if (releasePreviewPending && overrideWidth == 0 && state == State.IDLE) {
+            releasePreviewPending = false;
+            MemoryExportPreview.release();
+        }
+        if (gameRenderer == null || windowState == null) return;
+        if (windowState.width <= 0 || windowState.height <= 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        RenderTarget main = NativeUi.mainTarget(mc);
+        if (main == null) return;
+        if (main.width != windowState.width || main.height != windowState.height) {
+            gameRenderer.resize(windowState.width, windowState.height);
+            MemoryExportPreview.clearResizedFlag(windowState);
+        } else if (overrideWidth > 0) {
+            // An OS window resize mid-export must not force a redundant resize of the locked export target.
+            MemoryExportPreview.clearResizedFlag(windowState);
+        }
+    }
+
+    /**
+     * Runs after {@link #capture()} and before {@code GuiRenderer.render}: when
+     * the main render target differs from the real OS window size (custom preset
+     * or mid-export window resize), renders a letterboxed preview into a
+     * window-sized target so the progress bar and swapchain stay unclipped.
+     */
+    public static void preparePreview(WindowRenderState windowState) {
+        if (windowState == null) return;
+        if (overrideWidth <= 0 && !releasePreviewPending) return;
+        if (MixinHealth.failed("memory.MemoryExportPresentMixin")) return;
+        Minecraft mc = Minecraft.getInstance();
+        RenderTarget main = NativeUi.mainTarget(mc);
+        if (main == null) return;
+        int realW = mc.getWindow().getWidth();
+        int realH = mc.getWindow().getHeight();
+        if (realW > 0 && realH > 0 && (main.width != realW || main.height != realH)) {
+            MemoryExportPreview.beginPreview(mc, main, windowState);
+        }
+    }
 
     /** {@code "Exporting 42%"} and the like, for the viewer's bar. */
     static String status() {
@@ -105,6 +177,13 @@ public final class MemoryExport {
             return;
         }
         AuroraConfig cfg = AuroraConfig.get();
+        MemoryExportPlan.Resolution resolution = cfg.memoryExportResolution == null
+                ? MemoryExportPlan.Resolution.WINDOW : cfg.memoryExportResolution;
+        if (!resolution.isWindow() && (MixinHealth.failed("memory.MemoryExportCameraMixin")
+                || MixinHealth.failed("memory.MemoryExportPresentMixin"))) {
+            MemoryNotices.record("Custom export resolution isn't available this session");
+            return;
+        }
         MemoryExportPlan.Format format = cfg.memoryExportFormat;
         Path ffmpeg = null;
         if (format.needsFfmpeg()) {
@@ -119,7 +198,7 @@ public final class MemoryExport {
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.speed()),
-                format, cfg.memoryExportQuality, ffmpeg, output);
+                format, cfg.memoryExportQuality, resolution, ffmpeg, output);
         job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio, format, output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
         state = State.PREPARING;
@@ -127,7 +206,7 @@ public final class MemoryExport {
         NativeUi.setScreen(mc, null);
         MemoryViewer.setPaused(true);
         MemoryViewer.seek(mc, in);
-        AuroraClient.LOGGER.info("Memory is exporting {} to {}", s.file, output);
+        AuroraClient.LOGGER.info("Memory is exporting {} ({}) to {}", s.file, resolution.label, output);
     }
 
     /** Stops the export and removes what it wrote so far. Once every frame is in, the export finishes regardless. */
@@ -138,9 +217,12 @@ public final class MemoryExport {
         abort(j);
     }
 
-    /** Restores lifted frame-rate limits and cleans up if the client shuts down mid-export. */
+    /** Restores lifted frame-rate limits, resolution override and GPU buffers if the client shuts down mid-export. */
     public static void shutdown(Minecraft mc) {
         Job j = job;
+        clearOverride();
+        MemoryExportPreview.release();
+        releasePreviewPending = false;
         if (j == null) return;
         restoreLimits(j, mc);
         MemoryExportAudio.restoreDevice(j.audio, mc);
@@ -172,13 +254,14 @@ public final class MemoryExport {
         Job j = job;
         if (j == null) return;
         if (state == State.FINISHING) {
-            // Every frame is captured; once the last is written, release GPU staging buffers and close the output.
+            // Every frame is captured; once the last GPU readback finishes, restore the render target and close the output.
             if (j.inFlight.get() == 0 && !j.closing) {
                 j.closing = true;
                 if (j.readback != null) {
                     j.readback.close();
                     j.readback = null;
                 }
+                clearOverride();
                 WRITER.execute(() -> close(j));
             }
             return;
@@ -193,10 +276,32 @@ public final class MemoryExport {
         switch (state) {
             case PREPARING -> {
                 if (s.loading || !s.cameraPlaced || mc.level == null) return;
+                if (!j.overrideLocked) {
+                    int winW = Math.max(2, mc.getWindow().getWidth());
+                    int winH = Math.max(2, mc.getWindow().getHeight());
+                    MemoryExportPlan.Dimensions dims = MemoryExportPlan.resolveDimensions(
+                            j.resolution, winW, winH, MemoryExportPreview.maxTextureSize());
+                    j.targetWidth = dims.width();
+                    j.targetHeight = dims.height();
+                    j.overrideLocked = true;
+                    if (!MixinHealth.failed("memory.MemoryExportCameraMixin")) {
+                        overrideWidth = dims.width();
+                        overrideHeight = dims.height();
+                        releasePreviewPending = true;
+                    }
+                    RenderTarget current = NativeUi.mainTarget(mc);
+                    if (current == null || current.width != dims.width() || current.height != dims.height()) {
+                        // Let the next frame apply the export projection and resized targets before warming up.
+                        return;
+                    }
+                }
+                RenderTarget target = NativeUi.mainTarget(mc);
+                if (target == null || target.width != j.targetWidth || target.height != j.targetHeight) {
+                    return;
+                }
                 if (++j.warmFrames == 1) j.warmStartedMs = System.currentTimeMillis();
                 boolean built = mc.levelRenderer.hasRenderedAllSections();
                 if (j.warmFrames < WARM_UP_FRAMES || (!built && System.currentTimeMillis() - j.warmStartedMs < WARM_UP_MAX_MS)) return;
-                RenderTarget target = NativeUi.mainTarget(mc);
                 j.width = target.width;
                 j.height = target.height;
                 j.frameBytes = j.width * j.height * 4;
@@ -227,7 +332,7 @@ public final class MemoryExport {
     private static void grab(Job j, Minecraft mc) {
         RenderTarget target = NativeUi.mainTarget(mc);
         if (target.width != j.width || target.height != j.height) {
-            j.fail("The window changed size, so the export stopped");
+            j.fail("The render target changed size, so the export stopped");
             return;
         }
         int index = j.captured++;
@@ -270,6 +375,7 @@ public final class MemoryExport {
         job = null;
         state = State.IDLE;
         armed = false;
+        clearOverride();
         restoreLimits(j, Minecraft.getInstance());
         MemoryExportAudio.restoreDevice(j.audio, Minecraft.getInstance());
         if (j.readback != null) {
@@ -278,6 +384,15 @@ public final class MemoryExport {
         }
         MemoryViewer.setPaused(true);
         WRITER.execute(() -> discard(j));
+    }
+
+    /** Clears the export framebuffer override so the next frame restores the real window size. */
+    private static void clearOverride() {
+        if (overrideWidth != 0 || overrideHeight != 0) {
+            overrideWidth = 0;
+            overrideHeight = 0;
+            releasePreviewPending = true;
+        }
     }
 
     /** Lifts VSync, FPS cap and AFK throttling while exporting so frame pacing doesn't cap throughput. */
@@ -390,6 +505,7 @@ public final class MemoryExport {
         }
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
+            clearOverride();
             restoreLimits(j, mc);
             MemoryExportAudio.restoreDevice(j.audio, mc);
             if (job == j) {
@@ -465,6 +581,7 @@ public final class MemoryExport {
         final MemoryExportPlan plan;
         final MemoryExportPlan.Format format;
         final MemoryExportPlan.Quality quality;
+        final MemoryExportPlan.Resolution resolution;
         final Path ffmpeg;
         final Path output;
         final AtomicInteger inFlight = new AtomicInteger();
@@ -474,6 +591,9 @@ public final class MemoryExport {
         final ConcurrentLinkedQueue<MemoryPngWriter.Scratch> pngScratchPool = new ConcurrentLinkedQueue<>();
         volatile String failure;
         volatile boolean poolsClosed;
+        boolean overrideLocked;
+        int targetWidth;
+        int targetHeight;
         int width;
         int height;
         int frameBytes;
@@ -492,10 +612,12 @@ public final class MemoryExport {
         OutputStream video;
         Path log;
 
-        Job(MemoryExportPlan plan, MemoryExportPlan.Format format, MemoryExportPlan.Quality quality, Path ffmpeg, Path output) {
+        Job(MemoryExportPlan plan, MemoryExportPlan.Format format, MemoryExportPlan.Quality quality,
+            MemoryExportPlan.Resolution resolution, Path ffmpeg, Path output) {
             this.plan = plan;
             this.format = format;
             this.quality = quality;
+            this.resolution = resolution;
             this.ffmpeg = ffmpeg;
             this.output = output;
         }

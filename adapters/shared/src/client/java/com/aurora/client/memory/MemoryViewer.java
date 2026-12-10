@@ -225,7 +225,10 @@ public final class MemoryViewer {
     /** The world went away without the viewer asking (a crash screen, another mod). */
     public static void onDisconnect() {
         Session s = session;
-        if (s != null && !s.restarting) session = null;
+        if (s != null && !s.restarting) {
+            MemoryExport.cancel();
+            session = null;
+        }
     }
 
     // ---- Starting and seeking ----

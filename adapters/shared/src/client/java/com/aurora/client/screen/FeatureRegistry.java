@@ -1494,6 +1494,10 @@ public final class FeatureRegistry {
                                 () -> cfg.memoryExportFormat, v -> cfg.memoryExportFormat = v).resetDefault(() -> defaults.memoryExportFormat)
                                 .labels(f -> f.label)
                                 .description("MP4 and WebM need FFmpeg installed on your computer. PNG Frames saves every frame as a picture instead."),
+                        new EnumSetting<>("Resolution", com.aurora.client.memory.MemoryExportPlan.Resolution.class,
+                                () -> cfg.memoryExportResolution, v -> cfg.memoryExportResolution = v).resetDefault(() -> defaults.memoryExportResolution)
+                                .labels(r -> r.label)
+                                .description("Size and orientation of exported videos. Window uses the game window's size; presets render at their own size and aspect ratio."),
                         new EnumSetting<>("Frame Rate", com.aurora.client.memory.MemoryExportPlan.FrameRate.class,
                                 () -> cfg.memoryExportFrameRate, v -> cfg.memoryExportFrameRate = v).resetDefault(() -> defaults.memoryExportFrameRate)
                                 .labels(f -> f.label)

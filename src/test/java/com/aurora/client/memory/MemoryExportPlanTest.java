@@ -66,6 +66,107 @@ class MemoryExportPlanTest {
         assertEquals(MemoryExportPlan.Quality.HIGH, MemoryExportPlan.Quality.SMALL.next());
         assertEquals(MemoryExportPlan.FrameRate.FPS_30, MemoryExportPlan.FrameRate.FPS_60.next());
         assertEquals("60 fps", MemoryExportPlan.FrameRate.FPS_60.label);
+
+        assertEquals(MemoryExportPlan.Resolution.HD_720, MemoryExportPlan.Resolution.WINDOW.next());
+        assertEquals(MemoryExportPlan.Resolution.FHD_1080, MemoryExportPlan.Resolution.HD_720.next());
+        assertEquals(MemoryExportPlan.Resolution.QHD_1440, MemoryExportPlan.Resolution.FHD_1080.next());
+        assertEquals(MemoryExportPlan.Resolution.UHD_4K, MemoryExportPlan.Resolution.QHD_1440.next());
+        assertEquals(MemoryExportPlan.Resolution.VERTICAL_1080, MemoryExportPlan.Resolution.UHD_4K.next());
+        assertEquals(MemoryExportPlan.Resolution.WINDOW, MemoryExportPlan.Resolution.VERTICAL_1080.next());
+        assertTrue(MemoryExportPlan.Resolution.WINDOW.isWindow());
+        assertFalse(MemoryExportPlan.Resolution.VERTICAL_1080.isWindow());
+        assertEquals("Vertical 1080×1920", MemoryExportPlan.Resolution.VERTICAL_1080.label);
+        assertEquals("1080×1920", MemoryExportPlan.Resolution.VERTICAL_1080.shortLabel);
+    }
+
+    @Test void resolvesPresetAndWindowDimensionsWithGpuClamping() {
+        // Window uses the window's exact size (even odd sizes, which FFmpeg crops).
+        assertEquals(new MemoryExportPlan.Dimensions(1280, 720),
+                MemoryExportPlan.resolveDimensions(MemoryExportPlan.Resolution.WINDOW, 1280, 720, 16384));
+        assertEquals(new MemoryExportPlan.Dimensions(853, 481),
+                MemoryExportPlan.resolveDimensions(MemoryExportPlan.Resolution.WINDOW, 853, 481, 16384));
+        assertEquals(new MemoryExportPlan.Dimensions(1280, 720),
+                MemoryExportPlan.resolveDimensions(null, 1280, 720, 16384));
+
+        // Standard landscape and vertical presets keep exact target sizes when within GPU limits.
+        assertEquals(new MemoryExportPlan.Dimensions(1280, 720),
+                MemoryExportPlan.resolveDimensions(MemoryExportPlan.Resolution.HD_720, 854, 480, 16384));
+        assertEquals(new MemoryExportPlan.Dimensions(1920, 1080),
+                MemoryExportPlan.resolveDimensions(MemoryExportPlan.Resolution.FHD_1080, 854, 480, 16384));
+        assertEquals(new MemoryExportPlan.Dimensions(2560, 1440),
+                MemoryExportPlan.resolveDimensions(MemoryExportPlan.Resolution.QHD_1440, 854, 480, 16384));
+        assertEquals(new MemoryExportPlan.Dimensions(3840, 2160),
+                MemoryExportPlan.resolveDimensions(MemoryExportPlan.Resolution.UHD_4K, 854, 480, 16384));
+
+        MemoryExportPlan.Dimensions vertical = MemoryExportPlan.resolveDimensions(
+                MemoryExportPlan.Resolution.VERTICAL_1080, 1280, 720, 16384);
+        assertEquals(new MemoryExportPlan.Dimensions(1080, 1920), vertical);
+        assertTrue(vertical.portrait());
+        assertEquals(9f / 16f, vertical.aspectRatio(), 1e-5f);
+
+        // GPU limit clamping preserves aspect ratio and produces even dimensions <= limit.
+        MemoryExportPlan.Dimensions clamped4k = MemoryExportPlan.resolveDimensions(
+                MemoryExportPlan.Resolution.UHD_4K, 1280, 720, 2048);
+        assertEquals(new MemoryExportPlan.Dimensions(2048, 1152), clamped4k);
+        assertEquals(16f / 9f, clamped4k.aspectRatio(), 1e-4f);
+        assertEquals(0, clamped4k.width() % 2);
+        assertEquals(0, clamped4k.height() % 2);
+
+        MemoryExportPlan.Dimensions clampedVertical = MemoryExportPlan.resolveDimensions(
+                MemoryExportPlan.Resolution.VERTICAL_1080, 1280, 720, 1024);
+        assertEquals(new MemoryExportPlan.Dimensions(576, 1024), clampedVertical);
+        assertTrue(clampedVertical.portrait());
+        assertEquals(9f / 16f, clampedVertical.aspectRatio(), 1e-4f);
+
+        // Odd GPU limits still clamp to even sizes <= limit.
+        MemoryExportPlan.Dimensions oddLimit = MemoryExportPlan.resolveDimensions(
+                MemoryExportPlan.Resolution.FHD_1080, 1280, 720, 1001);
+        assertTrue(oddLimit.width() <= 1001 && oddLimit.height() <= 1001);
+        assertEquals(0, oddLimit.width() % 2);
+        assertEquals(0, oddLimit.height() % 2);
+        assertEquals(16f / 9f, oddLimit.aspectRatio(), 1e-2f);
+
+        // Window mode also clamps proportionally if window exceeds max texture size.
+        MemoryExportPlan.Dimensions clampedWin = MemoryExportPlan.resolveDimensions(
+                MemoryExportPlan.Resolution.WINDOW, 5000, 2500, 4096);
+        assertEquals(new MemoryExportPlan.Dimensions(4096, 2048), clampedWin);
+
+        // Tiny / invalid window dimensions floor safely at 2x2.
+        assertEquals(new MemoryExportPlan.Dimensions(2, 2),
+                MemoryExportPlan.resolveDimensions(MemoryExportPlan.Resolution.WINDOW, 0, -5, 4096));
+    }
+
+    @Test void previewRectFitsAndCentersWithoutStretching() {
+        // Matching aspect ratio fills the entire window.
+        assertEquals(new MemoryExportPlan.PreviewRect(0, 0, 1280, 720),
+                MemoryExportPlan.previewRect(3840, 2160, 1280, 720));
+        assertEquals(new MemoryExportPlan.PreviewRect(0, 0, 1920, 1080),
+                MemoryExportPlan.previewRect(1920, 1080, 1920, 1080));
+
+        // Vertical 9:16 inside landscape 16:9 -> pillarboxed centered.
+        MemoryExportPlan.PreviewRect verticalInLandscape = MemoryExportPlan.previewRect(1080, 1920, 1280, 720);
+        assertEquals(720, verticalInLandscape.height());
+        assertEquals(405, verticalInLandscape.width());
+        assertEquals(0, verticalInLandscape.y());
+        assertEquals((1280 - 405) / 2, verticalInLandscape.x());
+
+        // Landscape 16:9 inside portrait 9:16 -> letterboxed centered.
+        MemoryExportPlan.PreviewRect landscapeInPortrait = MemoryExportPlan.previewRect(1920, 1080, 720, 1280);
+        assertEquals(720, landscapeInPortrait.width());
+        assertEquals(405, landscapeInPortrait.height());
+        assertEquals(0, landscapeInPortrait.x());
+        assertEquals((1280 - 405) / 2, landscapeInPortrait.y());
+
+        // Wider export (21:9) inside 16:9 -> letterboxed top and bottom.
+        MemoryExportPlan.PreviewRect wideIn16x9 = MemoryExportPlan.previewRect(2560, 1080, 1280, 720);
+        assertEquals(1280, wideIn16x9.width());
+        assertEquals(540, wideIn16x9.height());
+        assertEquals(0, wideIn16x9.x());
+        assertEquals(90, wideIn16x9.y());
+
+        // Degenerate dimensions never throw or produce negative sizes.
+        assertEquals(new MemoryExportPlan.PreviewRect(0, 0, 0, 0),
+                MemoryExportPlan.previewRect(1920, 1080, 0, 0));
     }
 
     @Test void findsFfmpegOnThePath(@TempDir Path dir) throws IOException {
