@@ -165,6 +165,8 @@
     "memory.MemoryRollMixin",
     "memory.MemoryNametagMixin",
     "memory.MemoryEntityVisibilityMixin",
+    "memory.MemoryExportClockMixin",
+    "memory.MemoryExportCaptureMixin",
     "CrashReportMixin"
   ],
   "injectors": {

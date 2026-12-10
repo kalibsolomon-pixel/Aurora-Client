@@ -372,13 +372,29 @@ public final class ParityProbe implements ClientModInitializer {
                     case "in" -> com.aurora.client.memory.MemoryViewer.setIn();
                     case "out" -> com.aurora.client.memory.MemoryViewer.setOut();
                     case "save-range" -> com.aurora.client.memory.MemoryViewer.saveRange();
+                    case "clear-range" -> com.aurora.client.memory.MemoryViewer.clearRange();
                     case "marker" -> com.aurora.client.memory.MemoryViewer.addMarker();
                     case "next-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, true);
                     case "previous-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, false);
+                    // Video export: `export [mp4|webm|png] [30|60]`, as the Export tab's button does; `export-cancel` as Esc does.
+                    case "export" -> {
+                        String[] options = args.length > 2 ? args[2].split(" ") : new String[0];
+                        if (options.length > 0) config.memoryExportFormat = switch (options[0]) {
+                            case "webm" -> com.aurora.client.memory.MemoryExportPlan.Format.WEBM;
+                            case "png" -> com.aurora.client.memory.MemoryExportPlan.Format.PNG;
+                            default -> com.aurora.client.memory.MemoryExportPlan.Format.MP4;
+                        };
+                        if (options.length > 1) config.memoryExportFrameRate = options[1].equals("30")
+                                ? com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_30
+                                : com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_60;
+                        com.aurora.client.memory.MemoryExport.start(client);
+                    }
+                    case "export-cancel" -> com.aurora.client.memory.MemoryExport.cancel();
                     default -> throw new IllegalArgumentException("Unknown memory control " + args[1]);
                 }
             }
-            case "memory-state" -> System.out.println("[parity-probe] memory-state " + com.aurora.client.memory.MemoryViewer.describe(client));
+            case "memory-state" -> System.out.println("[parity-probe] memory-state " + com.aurora.client.memory.MemoryViewer.describe(client)
+                    + " export=" + (com.aurora.client.memory.MemoryExport.active() ? "active" : "idle"));
             // Recording and library, as their keys and buttons do.
             case "memory-record" -> com.aurora.client.memory.MemoryRecording.toggle(client);
             case "memory-pause" -> com.aurora.client.memory.MemoryRecording.togglePause();

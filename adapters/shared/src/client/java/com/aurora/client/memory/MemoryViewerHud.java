@@ -28,9 +28,9 @@ public final class MemoryViewerHud {
     /** Paused, it also lists the keys. */
     private static final int PAUSED_HEIGHT = PLAYING_HEIGHT + 4 + 9;
 
-    /** The bar's height now; it only spells out the keys while paused, to cover less of the clip. */
+    /** The bar's height now; it only spells out the keys while paused or exporting, to cover less of the clip. */
     static int height(MemoryViewer.Session s) {
-        return s.playback.paused() ? PAUSED_HEIGHT : PLAYING_HEIGHT;
+        return s.playback.paused() || MemoryExport.active() ? PAUSED_HEIGHT : PLAYING_HEIGHT;
     }
 
     private MemoryViewerHud() {}
@@ -60,7 +60,8 @@ public final class MemoryViewerHud {
         int text = ThemeManager.color(ThemeToken.ON_SURFACE);
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
         int inner = w - 2 * PAD;
-        String state = s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
+        String state = MemoryExport.active() ? MemoryExport.status()
+                : s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
         String left = state + MemoryText.SEPARATOR + MemoryNotices.duration(s.positionFromStart()) + " / " + MemoryNotices.duration(s.timeline.durationMs());
         String right = s.playback.speedLabel() + "  " + MemoryCamera.label(Minecraft.getInstance(), s);
         int rightW = font.width(right);
@@ -74,6 +75,12 @@ public final class MemoryViewerHud {
         if (progress > 0) RenderUtil.drawRoundedRectAA(g, x + PAD, trackY, inner * progress, 3, AuroraTheme.RADIUS, ThemeManager.color(ThemeToken.ACCENT));
         MemoryTimelineMarks.draw(g, s, x + PAD, trackY, inner, 3, 2);
 
+        if (MemoryExport.active()) {
+            // The bar is drawn over the frame after it is recorded, so it never shows in the video.
+            g.text(font, MemoryText.fitParts(font, "Esc cancels" + MemoryText.SEPARATOR + "The game runs slower while exporting", inner),
+                    x + PAD, trackY + 3 + 4, secondary, false);
+            return;
+        }
         if (!s.playback.paused()) return;
         String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · K keyframe · I/O range · M marker · [ ] markers";
         g.text(font, MemoryText.fitParts(font, keys, inner), x + PAD, trackY + 3 + 4, secondary, false);

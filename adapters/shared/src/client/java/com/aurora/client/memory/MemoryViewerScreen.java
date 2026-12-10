@@ -1,6 +1,7 @@
 package com.aurora.client.memory;
 
 import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.Button;
@@ -17,8 +18,8 @@ import net.minecraft.network.chat.Component;
 
 /**
  * The viewer's controls (Esc while watching a clip, instead of the pause menu):
- * a timeline to scrub, play and pause, speed, the camera, the game options
- * and leaving. The clip keeps playing behind it unless paused.
+ * a timeline to scrub, play and pause, speed, the camera, the look, editing,
+ * video export, the game options and leaving. The clip keeps playing behind it unless paused.
  *
  * <p>Compact on purpose (owner, 2026-12-10): a short strip at the bottom with
  * small buttons and no title, and the rest of the screen is not dimmed, so
@@ -49,8 +50,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
     @Override public boolean isPauseScreen() { return false; }
 
-    /** The four groups of controls; the open one is kept while the viewer runs. */
-    private enum Tab { PLAYBACK("Playback"), CAMERA("Camera"), LOOK("Look"), EDIT("Edit");
+    /** The groups of controls; the open one is kept while the viewer runs. */
+    private enum Tab { PLAYBACK("Playback"), CAMERA("Camera"), LOOK("Look"), EDIT("Edit"), EXPORT("Export");
         final String label;
         Tab(String label) { this.label = label; }
     }
@@ -145,7 +146,37 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                         {"Next Marker", "Jumps to the next marker (]).", act(() -> MemoryViewer.jumpMarker(minecraft, true))},
                 }, x + edge, row2, inner, bh, -1);
             }
+            case EXPORT -> {
+                AuroraConfig cfg = AuroraConfig.get();
+                Object[][] options = cfg.memoryExportFormat.needsFfmpeg()
+                        ? new Object[][]{formatButton(cfg), frameRateButton(cfg),
+                                {cfg.memoryExportQuality.label + " Quality", "Higher quality makes larger files.",
+                                        act(() -> { cfg.memoryExportQuality = cfg.memoryExportQuality.next(); AuroraConfig.save(); })}}
+                        : new Object[][]{formatButton(cfg), frameRateButton(cfg)};
+                row(options, x + edge, row1, inner, bh, -1);
+                row(new Object[][]{
+                        {MemoryViewer.hasRange() ? "Export Range" : "Export Clip",
+                                "Renders the range from the in point to the out point, or the whole clip, as a video at the window's size and the playback speed. The game runs slower while it works; Esc cancels.",
+                                (Runnable) () -> MemoryExport.start(minecraft)},
+                        {"Exports Folder", "Opens the folder exported videos are saved in.", (Runnable) () -> {
+                            java.nio.file.Path folder = MemoryExport.directory();
+                            try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }
+                            NativeUi.openPath(folder);
+                        }},
+                }, x + edge, row2, inner, bh, 0);
+            }
         }
+    }
+
+    private Object[] formatButton(AuroraConfig cfg) {
+        return new Object[]{cfg.memoryExportFormat.label,
+                "MP4 and WebM need FFmpeg installed on your computer. PNG Frames saves every frame as a picture instead.",
+                act(() -> { cfg.memoryExportFormat = cfg.memoryExportFormat.next(); AuroraConfig.save(); })};
+    }
+
+    private Object[] frameRateButton(AuroraConfig cfg) {
+        return new Object[]{cfg.memoryExportFrameRate.label, "Frames per second of the exported video.",
+                act(() -> { cfg.memoryExportFrameRate = cfg.memoryExportFrameRate.next(); AuroraConfig.save(); })};
     }
 
     /** An action that refreshes the labels after it runs. */

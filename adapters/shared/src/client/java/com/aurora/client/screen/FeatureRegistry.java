@@ -1489,6 +1489,20 @@ public final class FeatureRegistry {
                         new BooleanSetting("Recording Indicator",
                                 () -> cfg.memoryRecordingIndicator, v -> cfg.memoryRecordingIndicator = v).resetDefault(() -> defaults.memoryRecordingIndicator)
                                 .description("Shows a red dot and the recorded time in the top-right corner while recording."),
+                        new SectionHeaderSetting("Export"),
+                        new EnumSetting<>("Video Format", com.aurora.client.memory.MemoryExportPlan.Format.class,
+                                () -> cfg.memoryExportFormat, v -> cfg.memoryExportFormat = v).resetDefault(() -> defaults.memoryExportFormat)
+                                .labels(f -> f.label)
+                                .description("MP4 and WebM need FFmpeg installed on your computer. PNG Frames saves every frame as a picture instead."),
+                        new EnumSetting<>("Frame Rate", com.aurora.client.memory.MemoryExportPlan.FrameRate.class,
+                                () -> cfg.memoryExportFrameRate, v -> cfg.memoryExportFrameRate = v).resetDefault(() -> defaults.memoryExportFrameRate)
+                                .labels(f -> f.label)
+                                .description("Frames per second of exported videos. Exports are smooth at either, however fast your computer draws the game."),
+                        new EnumSetting<>("Video Quality", com.aurora.client.memory.MemoryExportPlan.Quality.class,
+                                () -> cfg.memoryExportQuality, v -> cfg.memoryExportQuality = v).resetDefault(() -> defaults.memoryExportQuality)
+                                .labels(q -> q.label)
+                                .visibleWhen(() -> cfg.memoryExportFormat.needsFfmpeg())
+                                .description("Higher quality makes larger files."),
                         new SectionHeaderSetting("Library"),
                         ButtonSetting.semantic("Clips and Recordings", "Open", () -> {
                                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -1506,7 +1520,7 @@ public final class FeatureRegistry {
                                     try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }
                                     com.aurora.client.adapter.NativeUi.openPath(folder);
                                 })
-                                .description("Opens the folder your clips and recordings are in.")
+                                .description("Opens the folder your clips and recordings are in. Exported videos are in its exports folder.")
                 ),
                 List.of("memory"));
 

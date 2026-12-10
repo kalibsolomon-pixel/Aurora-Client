@@ -89,9 +89,11 @@ class MixinTargetsTest {
                     }
                     checked++;
                     int paren = member.indexOf('('), colon = member.indexOf(':');
+                    // A bare name matches a method by name alone, for a call whose arguments differ by version.
                     boolean ok = paren >= 0
                             ? hasMethod(cls, member.substring(0, paren), member.substring(paren))
-                            : colon >= 0 && hasField(cls, member.substring(0, colon), member.substring(colon + 1));
+                            : colon >= 0 ? hasField(cls, member.substring(0, colon), member.substring(colon + 1))
+                            : hasMethodNamed(cls, member);
                     if (!ok) problems.add(name + ": target " + target + " does not exist");
                 }
             }
@@ -164,6 +166,17 @@ class MixinTargetsTest {
                 // A class whose members reference something absent from the test classpath.
             }
             if (name.equals("<init>")) break;
+        }
+        return false;
+    }
+
+    private static boolean hasMethodNamed(Class<?> start, String name) {
+        for (Class<?> c : hierarchy(start)) {
+            try {
+                for (Method m : c.getDeclaredMethods()) if (m.getName().equals(name)) return true;
+            } catch (LinkageError ignored) {
+                // A class whose members reference something absent from the test classpath.
+            }
         }
         return false;
     }

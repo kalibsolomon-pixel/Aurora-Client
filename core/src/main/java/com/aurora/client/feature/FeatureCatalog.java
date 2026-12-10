@@ -609,6 +609,8 @@ public final class FeatureCatalog {
         mixin("memory.MemoryRollMixin", "the roll of Memory's camera paths", "memory");
         mixin("memory.MemoryNametagMixin", "hiding nametags in Memory clips", "memory");
         mixin("memory.MemoryEntityVisibilityMixin", "hiding entities in Memory clips", "memory");
+        mixin("memory.MemoryExportClockMixin", "the steady clock of Memory's video export", "memory");
+        mixin("memory.MemoryExportCaptureMixin", "reading frames back for Memory's video export", "memory");
         mixin("CrashReportMixin", "attributing Aurora crashes and quarantining crashing features");
 
         // ---- Feature-level boolean gates (owned exclusively by each feature for crash quarantine) ----

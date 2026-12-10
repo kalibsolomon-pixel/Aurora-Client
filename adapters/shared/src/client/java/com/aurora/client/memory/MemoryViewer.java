@@ -198,6 +198,7 @@ public final class MemoryViewer {
     }
 
     private static void stop(Minecraft mc, Screen next) {
+        MemoryExport.cancel();
         Session s = session;
         session = null;
         if (s != null && mc.level != null) mc.disconnect(next, false);
@@ -318,6 +319,14 @@ public final class MemoryViewer {
         return false;
     }
 
+    /** Pauses or resumes playback (video export). */
+    static void setPaused(boolean paused) {
+        Session s = session;
+        if (s == null || s.playback.paused() == paused) return;
+        s.playback.setPaused(paused);
+        applyClock(s);
+    }
+
     public static void togglePause() {
         Session s = session;
         if (s == null) return;
@@ -345,14 +354,22 @@ public final class MemoryViewer {
 
         if (s.loading) {
             long deadline = System.nanoTime() + LOAD_BUDGET_NANOS;
-            while (s.next < s.timeline.size() && s.timeline.time(s.next) <= s.targetMs && System.nanoTime() < deadline) {
+            // A recording that began as the player joined has an empty first keyframe: the world
+            // arrives as ordinary packets just after it. Loading runs on until it has, or a paused
+            // start at that keyframe would wait on a world that never comes.
+            while (s.next < s.timeline.size() && (s.timeline.time(s.next) <= s.targetMs || mc.level == null)
+                    && System.nanoTime() < deadline) {
                 if (s.timeline.kind(s.next) == MemoryRecordKind.CUT && s.cameraPlaced) {
                     jumpPastCut(mc, s, s.targetMs);
                     return;
                 }
+                if (s.timeline.time(s.next) > s.targetMs) {
+                    s.targetMs = s.timeline.time(s.next);
+                    s.playback.setPositionMs(s.targetMs);
+                }
                 feed(mc, s, s.next++);
             }
-            if (s.next >= s.timeline.size() || s.timeline.time(s.next) > s.targetMs) {
+            if (s.next >= s.timeline.size() || (s.timeline.time(s.next) > s.targetMs && mc.level != null)) {
                 s.loading = false;
                 if (!s.cameraPlaced) ready(mc, s);
                 else applyClock(s);
@@ -360,7 +377,8 @@ public final class MemoryViewer {
             return;
         }
 
-        controls(mc);
+        // An export plays the clip through on its own; the keys would change what it records.
+        if (!MemoryExport.active()) controls(mc);
         long position = Math.min(s.playback.tick(), s.timeline.endMs());
         s.playback.setPositionMs(position);
         while (s.next < s.timeline.size() && s.timeline.time(s.next) <= position) {
