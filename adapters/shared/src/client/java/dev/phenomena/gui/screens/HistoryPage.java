@@ -160,12 +160,18 @@ final class HistoryPage implements PhenomenaScreen.Page {
               + " resets and an offline report.");
       return;
     }
-    var fights = HistoryQuery.apply(PhenomenaClient.history, s.state.outcome, s.state.sort);
+    var opponents = HistoryQuery.opponents(PhenomenaClient.history);
+    if (opponents.stream().noneMatch(o -> o.name().equals(s.state.opponent)))
+      s.state.opponent = null;
+    var fights =
+        HistoryQuery.apply(
+            PhenomenaClient.history, s.state.outcome, s.state.sort, s.state.opponent);
     if (s.state.selectedFight != null
         && fights.stream().noneMatch(x -> x.id().equals(s.state.selectedFight)))
       s.state.selectedFight = null;
     boolean has = selected() != null;
     c.heading("Recordings", "select a row");
+    if (!opponents.isEmpty()) opponentFilter(c, opponents);
     c.row(
         new KButton("Details", () -> open(s.state.selectedFight)).enabled(has).content(),
         new KButton("View report", () -> FightActions.viewInBrowser(selected()))
@@ -191,6 +197,44 @@ final class HistoryPage implements PhenomenaScreen.Page {
     c.text(
         fights.size()
             + " shown. Click a row to select it; click again or press Enter for details.");
+  }
+
+  /** Narrows the list to one opponent and states your record against them. */
+  private void opponentFilter(Content c, List<HistoryQuery.Opponent> opponents) {
+    var shown = opponents.subList(0, Math.min(opponents.size(), 200));
+    List<String> labels = new ArrayList<>(shown.size() + 1);
+    labels.add("All opponents");
+    for (var o : shown) labels.add(o.name() + " (" + o.recordings() + ")");
+    c.setting(
+        "Opponent",
+        "Show only recordings against one opponent, with your record against them",
+        s.dropdown(
+            "opponent",
+            () -> s.state.opponent == null ? "All opponents" : s.state.opponent,
+            labels,
+            () -> {
+              for (int i = 0; i < shown.size(); i++)
+                if (shown.get(i).name().equals(s.state.opponent)) return i + 1;
+              return 0;
+            },
+            i -> {
+              s.state.opponent = i == 0 ? null : shown.get(i - 1).name();
+              s.state.selectedFight = null;
+            }).content());
+    if (s.state.opponent != null)
+      c.text(record(HistoryQuery.against(PhenomenaClient.history, s.state.opponent)));
+  }
+
+  /** "Against PlayerB: 5 wins, 3 losses and 1 other result in 9 recordings." */
+  static String record(HistoryQuery.Opponent o) {
+    String text =
+        "Against " + o.name() + ": " + count(o.wins(), "win") + ", " + count(o.losses(), "loss");
+    if (o.other() > 0) text += " and " + count(o.other(), "other result");
+    return text + " in " + recordings(o.recordings()) + ".";
+  }
+
+  private static String count(int n, String noun) {
+    return n + " " + (n == 1 ? noun : noun.endsWith("s") ? noun + "es" : noun + "s");
   }
 
   private KButton exportButton(boolean enabled) {
@@ -240,6 +284,11 @@ final class HistoryPage implements PhenomenaScreen.Page {
         resultLabel(f) + " / " + duration(f.durationNanos()),
         f.manual() ? "Manual session" : opponent(f.opponentLabel(), f.opponent()));
     c.text(provenance(f.resolution()));
+    String against = HistoryQuery.opponent(f);
+    if (against != null) {
+      var o = HistoryQuery.against(PhenomenaClient.history, against);
+      if (o.recordings() > 1) c.text(record(o));
+    }
     c.stats(
         List.of(
             stat(
