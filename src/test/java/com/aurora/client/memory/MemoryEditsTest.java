@@ -95,4 +95,42 @@ class MemoryEditsTest {
         assertEquals(50_000, t.endMs());
         assertArrayEquals(new byte[]{1}, contents.header());
     }
+
+    @Test void movingKeyframesMarkersAndRangeKeepsOrderAndBounds() {
+        MemoryEdits edits = new MemoryEdits();
+        edits.putKeyframe(new MemoryEdits.CameraKeyframe(10_000, 1, 2, 3, 0, 0, 70, 0, MemoryCameraPath.Interpolation.SMOOTH), 100);
+        edits.putKeyframe(new MemoryEdits.CameraKeyframe(20_000, 4, 5, 6, 0, 0, 70, 0, MemoryCameraPath.Interpolation.LINEAR), 100);
+        edits.putKeyframe(new MemoryEdits.CameraKeyframe(30_000, 7, 8, 9, 0, 0, 70, 0, MemoryCameraPath.Interpolation.HERMITE), 100);
+
+        int newIdx = edits.moveKeyframe(0, 25_000);
+        assertEquals(1, newIdx);
+        assertEquals(List.of(20_000L, 25_000L, 30_000L), edits.camera.stream().map(k -> k.timeMs).toList());
+        assertEquals(1.0, edits.camera.get(1).x, "moved keyframe preserves its pose");
+        assertEquals(-1, edits.moveKeyframe(-1, 5_000));
+        assertEquals(-1, edits.moveKeyframe(9, 5_000));
+        assertTrue(edits.removeKeyframe(1));
+        assertFalse(edits.removeKeyframe(5));
+        assertEquals(List.of(20_000L, 30_000L), edits.camera.stream().map(k -> k.timeMs).toList());
+
+        edits.addMarker(5_000, "First");
+        edits.addMarker(15_000, "Second");
+        int movedMarker = edits.moveMarker(0, 25_000);
+        assertEquals(1, movedMarker);
+        assertEquals(List.of(15_000L, 25_000L), edits.markers.stream().map(m -> m.timeMs).toList());
+        assertEquals("First", edits.markers.get(1).label);
+        assertTrue(edits.removeMarker(0));
+        assertEquals(List.of(25_000L), edits.markers.stream().map(m -> m.timeMs).toList());
+
+        edits.setIn(10_000);
+        edits.setOut(20_000);
+        edits.moveIn(25_000, 50);
+        assertEquals(19_950, edits.inMs, "dragging in handle stops one tick before out instead of clearing out");
+        assertEquals(20_000, edits.outMs);
+        edits.moveOut(15_000, 50);
+        assertEquals(20_000, edits.outMs, "dragging out handle stops one tick after in instead of clearing in");
+        edits.moveIn(12_000, 50);
+        edits.moveOut(30_000, 50);
+        assertEquals(12_000, edits.inMs);
+        assertEquals(30_000, edits.outMs);
+    }
 }

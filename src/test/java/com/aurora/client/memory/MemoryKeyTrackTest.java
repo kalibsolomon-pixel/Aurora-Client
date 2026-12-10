@@ -80,4 +80,23 @@ class MemoryKeyTrackTest {
         assertFalse(MemoryKeyTrack.removeNear(track, 3_400, 500));
         assertEquals(2, track.size());
     }
+
+    @Test void moveReSortsAndRemoveAtBoundsChecks() {
+        List<MemoryKeyTrack.Key> track = keys(1_000, 1.0, 5_000, 2.0, 10_000, 4.0);
+        int moved = MemoryKeyTrack.move(track, 0, 7_500);
+        assertEquals(1, moved);
+        assertEquals(List.of(5_000L, 7_500L, 10_000L), track.stream().map(k -> k.timeMs).toList());
+        assertEquals(1.0, track.get(1).value, "moved key retains its value");
+
+        int movedToEnd = MemoryKeyTrack.move(track, 0, 12_000);
+        assertEquals(2, movedToEnd);
+        assertEquals(List.of(7_500L, 10_000L, 12_000L), track.stream().map(k -> k.timeMs).toList());
+        assertEquals(2.0, track.get(2).value);
+
+        assertEquals(-1, MemoryKeyTrack.move(track, -1, 1_000));
+        assertEquals(-1, MemoryKeyTrack.move(track, 5, 1_000));
+        assertFalse(MemoryKeyTrack.removeAt(track, 3));
+        assertTrue(MemoryKeyTrack.removeAt(track, 1));
+        assertEquals(List.of(7_500L, 12_000L), track.stream().map(k -> k.timeMs).toList());
+    }
 }

@@ -84,6 +84,26 @@ public final class MemoryKeyTrack {
         return nearest != null && keys.remove(nearest);
     }
 
+    /**
+     * Moves the key at {@code index} to {@code newTimeMs} and re-sorts the
+     * list in time order. Returns the key's new index, or -1 if out of range.
+     */
+    public static int move(List<Key> keys, int index, long newTimeMs) {
+        if (index < 0 || index >= keys.size()) return -1;
+        Key moved = keys.get(index);
+        moved.timeMs = newTimeMs;
+        keys.sort(Comparator.comparingLong(k -> k.timeMs));
+        for (int i = 0; i < keys.size(); i++) if (keys.get(i) == moved) return i;
+        return -1;
+    }
+
+    /** Removes the key at {@code index}; false when out of range. */
+    public static boolean removeAt(List<Key> keys, int index) {
+        if (index < 0 || index >= keys.size()) return false;
+        keys.remove(index);
+        return true;
+    }
+
     private static double smooth(double t) {
         t = Math.max(0, Math.min(1, t));
         return t * t * (3 - 2 * t);

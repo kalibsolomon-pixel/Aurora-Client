@@ -1,5 +1,6 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
@@ -8,12 +9,15 @@ import com.aurora.client.ui.component.Button;
 import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
-import com.aurora.client.ui.component.Slider;
 import com.aurora.client.ui.component.ThemedScreen;
+import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.util.AuroraTheme;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -31,21 +35,18 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private static final int PAD = 6;
     private static final int BUTTON_H = 16;
     private static final int INFO_H = 9;
-    private static final int SLIDER_H = 12;
+    private static final int TIMELINE_H = MemoryTimelineWidget.HEIGHT;
     /** Room either side of a tab's label. */
     private static final int TAB_PAD = 6;
-    private static final int KNOB_RESERVE = com.aurora.client.ui.util.SettingRowLayout.KNOB_RESERVE;
 
-    private final Slider timeline;
-    /** Playback position while the timeline is dragged, or -1; the seek happens on release. */
-    private double scrub = -1;
+    private final MemoryTimelineWidget timeline;
     private int x, y, w, h;
 
     public MemoryViewerScreen() {
         super(Component.literal("Memory"));
-        MemoryViewer.Session s = MemoryViewer.session();
-        long duration = s == null ? 1 : Math.max(1, s.timeline.durationMs());
-        timeline = new Slider(this::timelineValue, v -> scrub = v, 0, duration, 250).canonicalStates();
+        this.timeline = new MemoryTimelineWidget(() -> {
+            if (minecraft != null && NativeUi.screen(minecraft) == this) rebuildWidgets();
+        });
     }
 
     @Override public boolean parentGlassOnly() { return true; }
@@ -76,12 +77,13 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         int bh = BUTTON_H;
         int edge = PAD;
         w = Math.min(MAX_WIDTH, width - 12);
-        h = PAD + INFO_H + 3 + SLIDER_H + GAP + 3 * bh + 2 * GAP + PAD;
+        h = PAD + INFO_H + 3 + TIMELINE_H + GAP + 3 * bh + 2 * GAP + PAD;
         x = (width - w) / 2;
         y = height - h - 4;
         int inner = w - 2 * edge;
+        timeline.layout(x + edge, y + PAD + INFO_H + 3, inner);
 
-        int tabsTop = y + PAD + INFO_H + 3 + SLIDER_H + GAP;
+        int tabsTop = y + PAD + INFO_H + 3 + TIMELINE_H + GAP;
         Object[][] tabs = new Object[Tab.values().length][];
         for (Tab t : Tab.values()) {
             tabs[t.ordinal()] = new Object[]{t.label, "Shows the " + t.label.toLowerCase(java.util.Locale.ROOT) + " controls.",
@@ -266,12 +268,6 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         return Math.max(0, screenH - y);
     }
 
-    private double timelineValue() {
-        if (scrub >= 0) return scrub;
-        MemoryViewer.Session s = MemoryViewer.session();
-        return s == null ? 0 : s.positionFromStart();
-    }
-
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         // The clip stays visible behind the controls.
@@ -291,8 +287,11 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         GlassSurface.overlayDimLayer(g, x, y, w, h, radius, 0);
         MaterialSurface.parent(g, x, y, w, h, radius, MaterialSurface.frameInset(radius));
 
-        long shown = scrub >= 0 ? Math.round(scrub) : s.positionFromStart();
-        String time = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(s.timeline.durationMs());
+        long scrubMs = timeline.scrubOffsetMs();
+        long shown = scrubMs >= 0 ? scrubMs : s.positionFromStart();
+        String zoom = s.timelineView.formatZoom();
+        String time = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(s.timeline.durationMs())
+                + (zoom.isEmpty() ? "" : MemoryText.SEPARATOR + zoom);
         int timeW = font.width(time);
         g.text(font, time, x + PAD, y + PAD, ThemeManager.color(ThemeToken.ON_SURFACE), false);
         String status = s.playback.speedLabel() + (s.playback.paused() ? MemoryText.SEPARATOR + "Paused" : "")
@@ -301,39 +300,144 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         String fitted = MemoryText.fitParts(font, status, Math.max(0, w - 2 * PAD - timeW - 8));
         g.text(font, fitted, x + w - PAD - font.width(fitted), y + PAD, ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
 
-        int sliderTop = y + PAD + INFO_H + 3;
-        // The slider's well runs a knob's width past its travel; inset so it stays inside the panel's padding.
-        int sliderX = x + PAD + KNOB_RESERVE;
-        int sliderW = w - 2 * (PAD + KNOB_RESERVE);
-        timeline.layout(sliderX, sliderTop, sliderW, SLIDER_H);
-        timeline.renderShapes(g, sliderX, sliderTop, sliderW, SLIDER_H);
-        timeline.renderOverlay(g, sliderX, sliderTop, sliderW, SLIDER_H, mouseX, mouseY);
-        // The slider's track sits 12 px above its box's bottom and is 4 px tall.
-        MemoryTimelineMarks.draw(g, s, sliderX, sliderTop + SLIDER_H - 12, sliderW, 4, 2);
+        timeline.layout(x + PAD, y + PAD + INFO_H + 3, w - 2 * PAD);
+        timeline.render(g, font, s, y, width, mouseX, mouseY);
         super.extractRenderState(g, mouseX, mouseY, delta);
+        timeline.renderOverlay(g, font, s, y, width);
+        TooltipPresenter.draw(g, 0, 0, width, height);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s != null && timeline.mouseScrolled(s, minecraft, mouseX, mouseY, horizontal, vertical)) return true;
+        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (timeline.mouseClicked(event.x(), event.y(), event.button())) return true;
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s != null && timeline.mouseClicked(s, event.x(), event.y(), event.button())) return true;
         return super.mouseClicked(event, doubleClick);
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (timeline.mouseDragged(event.x(), event.y(), event.button(), dx, dy)) return true;
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s != null && timeline.mouseDragged(s, event.x(), event.y(), event.button())) return true;
         return super.mouseDragged(event, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (timeline.mouseReleased(event.x(), event.y(), event.button())) {
-            MemoryViewer.Session s = MemoryViewer.session();
-            if (s != null && scrub >= 0) MemoryViewer.seek(minecraft, s.timeline.startMs() + Math.round(scrub));
-            scrub = -1;
-            return true;
-        }
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s != null && timeline.mouseReleased(s, minecraft, event.x(), event.y(), event.button())) return true;
         return super.mouseReleased(event);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (event.key() == InputConstants.KEY_ESCAPE && timeline.cancelDrag()) return true;
+        if (event.hasControlDownWithQuirk()) {
+            if (NativeKeyboard.isUndoKey(event)) {
+                MemoryViewer.undo(!event.hasShiftDown());
+                rebuildWidgets();
+                return true;
+            }
+            if (NativeKeyboard.isRedoKey(event)) {
+                MemoryViewer.undo(false);
+                rebuildWidgets();
+                return true;
+            }
+        }
+        return super.keyPressed(event);
+    }
+
+    // ---- Probe hooks (drive the real widget through its own input handlers) ----
+
+    /** Sets timeline zoom factor (anchored at the playhead) and returns a one-line status. */
+    public String timelineZoom(double factor) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) throw new IllegalStateException("Not watching a Memory clip");
+        s.timelineView.syncDuration(s.timeline.durationMs());
+        s.timelineView.setZoom(factor, s.positionFromStart());
+        return String.format(java.util.Locale.ROOT, "zoom=%.2fx view=%.2f..%.2fs",
+                s.timelineView.zoomFactor(), s.timelineView.viewStartMs() / 1000.0, s.timelineView.viewEndMs() / 1000.0);
+    }
+
+    /** Pans the zoomed timeline window to start at {@code startSeconds} from clip start. */
+    public String timelinePan(double startSeconds) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) throw new IllegalStateException("Not watching a Memory clip");
+        s.timelineView.syncDuration(s.timeline.durationMs());
+        s.timelineView.setViewStartMs(startSeconds * 1000.0);
+        return String.format(java.util.Locale.ROOT, "zoom=%.2fx view=%.2f..%.2fs",
+                s.timelineView.zoomFactor(), s.timelineView.viewStartMs() / 1000.0, s.timelineView.viewEndMs() / 1000.0);
+    }
+
+    /**
+     * Drives a real mouse drag on the timeline widget from {@code fromSeconds}
+     * to {@code toSeconds} (clip-relative) for {@code camera|speed|time|marker|in|out|scrub|pan}.
+     */
+    public String timelineDrag(String kindName, double fromSeconds, double toSeconds) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) throw new IllegalStateException("Not watching a Memory clip");
+        s.timelineView.syncDuration(s.timeline.durationMs());
+        if (w <= 0) init();
+
+        String lower = kindName.toLowerCase(java.util.Locale.ROOT);
+        int button = "pan".equals(lower) ? 1 : 0;
+        MemoryTimelineWidget.ItemKind kind = MemoryTimelineWidget.parseKind(lower);
+        long fromMs = kind == MemoryTimelineWidget.ItemKind.NONE
+                ? Math.round(fromSeconds * 1000.0)
+                : timeline.resolveItemOffsetMs(s, kind, Math.round(fromSeconds * 1000.0));
+        long toMs = Math.round(toSeconds * 1000.0);
+
+        double startX = s.timelineView.msToX(fromMs, timeline.trackX(), timeline.trackW());
+        double endX = s.timelineView.msToX(toMs, timeline.trackX(), timeline.trackW());
+        double laneY = timeline.laneCenterY(kind);
+        MouseButtonInfo info = new MouseButtonInfo(button, 0);
+        if (!mouseClicked(new MouseButtonEvent(startX, laneY, info), false)) {
+            throw new IllegalStateException("Timeline declined click for " + kindName + " at " + startX + "," + laneY);
+        }
+        double midX = (startX + endX) * 0.5;
+        mouseDragged(new MouseButtonEvent(midX, laneY, info), midX - startX, 0);
+        mouseDragged(new MouseButtonEvent(endX, laneY, info), endX - midX, 0);
+        mouseReleased(new MouseButtonEvent(endX, laneY, info));
+        return String.format(java.util.Locale.ROOT, "drag %s %.2fs->%.2fs (x %.1f->%.1f y %.1f)",
+                kindName, fromMs / 1000.0, toMs / 1000.0, startX, endX, laneY);
+    }
+
+    /** Drives a real right-click on the timeline item near {@code atSeconds} to remove it. */
+    public String timelineRemove(String kindName, double atSeconds) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) throw new IllegalStateException("Not watching a Memory clip");
+        s.timelineView.syncDuration(s.timeline.durationMs());
+        if (w <= 0) init();
+
+        MemoryTimelineWidget.ItemKind kind = MemoryTimelineWidget.parseKind(kindName);
+        if (kind == MemoryTimelineWidget.ItemKind.NONE) throw new IllegalArgumentException("Unknown timeline item " + kindName);
+        long itemMs = timeline.resolveItemOffsetMs(s, kind, Math.round(atSeconds * 1000.0));
+        double ix = s.timelineView.msToX(itemMs, timeline.trackX(), timeline.trackW());
+        double iy = timeline.laneCenterY(kind);
+        mouseClicked(new MouseButtonEvent(ix, iy, new MouseButtonInfo(1, 0)), false);
+        return String.format(java.util.Locale.ROOT, "remove %s at %.2fs (x %.1f y %.1f)", kindName, itemMs / 1000.0, ix, iy);
+    }
+
+    /** GUI coordinates of the timeline item (or scrub time) for parking the pointer during hover captures. */
+    public double[] timelineItemCoords(String kindName, double atSeconds) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) throw new IllegalStateException("Not watching a Memory clip");
+        s.timelineView.syncDuration(s.timeline.durationMs());
+        if (w <= 0) init();
+
+        MemoryTimelineWidget.ItemKind kind = MemoryTimelineWidget.parseKind(kindName);
+        long itemMs = kind == MemoryTimelineWidget.ItemKind.NONE
+                ? Math.round(atSeconds * 1000.0)
+                : timeline.resolveItemOffsetMs(s, kind, Math.round(atSeconds * 1000.0));
+        double ix = s.timelineView.msToX(itemMs, timeline.trackX(), timeline.trackW());
+        double iy = timeline.laneCenterY(kind);
+        return new double[]{ix, iy};
     }
 
     @Override

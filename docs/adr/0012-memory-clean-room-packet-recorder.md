@@ -149,8 +149,12 @@ Besides the always-on buffer, Memory records whole sessions, as Lunar's Rewind d
 The viewer edits clips without rewriting them. What a player changes is kept beside the clip as `<clip>.edits.json` (`core` `MemoryEdits`); renaming or deleting in the library carries the file along.
 
 - **Markers:** recorded `MARKER` records and markers added in the viewer (M) both show as ticks on the bar and on the controls' timeline. `[` and `]`, or the controls, jump to the previous and next marker. A jump never lands on the marker it starts from.
-- **Range:** I and O set the in and out points, drawn as a band on the timeline. Save Range writes that span as a new clip, `… trimmed` (`MemoryClipFile.trim`). It starts at the keyframe in place by the in point and keeps the span's later keyframes for seeking. `meta.json` gains `startMs`, so the new clip plays from the in point, and its length counts from there.
+- **Range:** I and O set the in and out points, drawn as a band on the timeline with draggable in/out bracket handles on the editor track. Save Range writes that span as a new clip, `… trimmed` (`MemoryClipFile.trim`). It starts at the keyframe in place by the in point and keeps the span's later keyframes for seeking. `meta.json` gains `startMs`, so the new clip plays from the in point, and its length counts from there.
 - **Cuts:** a recording's cuts show as grey ticks.
+- **Interactive timeline** (`MemoryTimelineWidget`, pure viewport/snap math in `core` `MemoryTimelineView`): replaces the plain slider in `MemoryViewerScreen` with a compact 30 px (+18 px over the old 12 px slider) multi-lane track — a 3 px overview/ruler strip (interactive viewport window while zoomed), an 8 px scrub/range/marker lane, and three dedicated key lanes (5 px camera, 4 px speed, 4 px time) so items at the same timestamp stay individually pickable.
+  - **Zoom and pan:** mouse wheel zooms centred on the cursor from the whole clip down to ~5 s visible; right-drag or middle-drag on empty track, Shift+wheel, or dragging the overview strip pans; zoom and pan persist for the clip session.
+  - **Scrub, drag and delete:** left-dragging empty track scrubs and seeks on release; left-dragging a camera key, speed key, time key, viewer-added marker (recorded markers stay fixed), or in/out handle moves it, snapping to whole ticks (50 ms) and magnetically to the playhead when near it; Esc cancels an in-progress drag; right-clicking a key or viewer-added marker removes it. Every move or removal commits once through `editsChanged`, so Ctrl+Z / Ctrl+Y undoes and redoes it cleanly and saves to `<clip>.edits.json`.
+  - **Live readout:** hovering or dragging shows a compact floating pill above the controls with the cursor time or the item's kind and time (`m:ss.cc`).
 
 ### The cinematic camera and visuals
 
@@ -190,7 +194,7 @@ These follow the shape of Flashback's camera tools (its public feature list only
   - both drive the same clock exports use, so a video follows them.
 - **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
 - **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):
-  - the Esc controls are a compact strip with a time and status line, the timeline, six tabs (Playback, Camera, Look, Keys, Edit, Export; each as wide as its label needs) and two rows of 16 px buttons;
+  - the Esc controls are a compact strip with a time and status line (plus zoom factor while zoomed), the 30 px multi-lane editor timeline (+18 px over the old 12 px slider), six tabs (Playback, Camera, Look, Keys, Edit, Export; each as wide as its label needs) and two rows of 16 px buttons; Ctrl+Z / Ctrl+Y also undo and redo while the strip is open;
   - they do not dim the rest of the screen;
   - the playback bar shrinks to one line and the track while playing, and lists the keys only while paused;
   - toasts move above whichever of the two is showing.

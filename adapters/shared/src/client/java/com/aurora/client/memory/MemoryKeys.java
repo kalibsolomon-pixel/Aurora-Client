@@ -62,6 +62,25 @@ public final class MemoryKeys {
         MemoryViewer.editsChanged(s, "Speed keys cleared");
     }
 
+    /** Moves speed key {@code index} to {@code recordedMs} and re-sorts. */
+    static void moveSpeedKey(int index, long recordedMs) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
+        if (MemoryKeyTrack.move(s.edits.speedKeys, index, clamped) >= 0) {
+            MemoryViewer.editsChanged(s, "Speed key moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+        }
+    }
+
+    /** Removes speed key {@code index}. */
+    static void removeSpeedKeyAt(int index) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        if (MemoryKeyTrack.removeAt(s.edits.speedKeys, index)) {
+            MemoryViewer.editsChanged(s, "Speed key removed");
+        }
+    }
+
     // ---- Time keys ----
 
     /** Keeps the time of day shown now (the Time override, or the recorded sky) at this moment. */
@@ -90,6 +109,30 @@ public final class MemoryKeys {
         s.edits.timeKeys.clear();
         MemoryVisuals.apply(s);
         MemoryViewer.editsChanged(s, "Time keys cleared");
+    }
+
+    /** Moves time key {@code index} to {@code recordedMs} and re-sorts. */
+    static void moveTimeKey(int index, long recordedMs) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
+        if (MemoryKeyTrack.move(s.edits.timeKeys, index, clamped) >= 0) {
+            MemoryViewer.editsChanged(s, "Time key moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+        }
+    }
+
+    /** Removes time key {@code index}. */
+    static void removeTimeKeyAt(int index) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        if (MemoryKeyTrack.removeAt(s.edits.timeKeys, index)) {
+            if (s.edits.timeKeys.isEmpty()) MemoryVisuals.apply(s);
+            MemoryViewer.editsChanged(s, "Time key removed");
+        }
+    }
+
+    static String speedLabel(double speed) {
+        return label(speed);
     }
 
     private static String label(double speed) {
