@@ -52,6 +52,10 @@ Aurora windows get their own Menu size and Text size, separate from Minecraft's 
 ([ADR 0011](adr/0011-aurora-menu-scale-separate-from-gui-scale.md), chosen 2026-12-08); the
 layout is unchanged. Implementation follows the ADR's contract and verification list.
 
+Memory (approved 2026-12-09, [ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) ships in
+three PRs: the recorder and Save Clip key, then the viewer with a timeline and free camera, then a clip
+browser. The engine is Aurora's own; no Replay Mod or Flashback code is used.
+
 The current notices reproduce the licenses published by Better Hitreg and
 HitColor. Preserve the vendored hitreg timing core.
 

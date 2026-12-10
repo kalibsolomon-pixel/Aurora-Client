@@ -153,6 +153,10 @@
     "hitreg.NetworkMixin",
     "hitreg.PlayerMixin",
     "hitreg.ServerMixin",
+    "memory.ConnectionMemoryMixin",
+    "memory.PacketProcessorMemoryMixin",
+    "memory.QueuedPacketMemoryMixin",
+    "memory.PlayerInfoUpdatePacketAccessor",
     "CrashReportMixin"
   ],
   "injectors": {

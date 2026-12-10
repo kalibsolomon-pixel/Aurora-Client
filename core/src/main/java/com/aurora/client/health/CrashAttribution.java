@@ -236,6 +236,7 @@ public final class CrashAttribution {
         if (base.startsWith("com.aurora.client.worldmap.")) return "world_map";
         if (base.startsWith("com.aurora.client.waypoint.")) return "waypoints";
         if (base.startsWith("com.aurora.client.media.")) return "media_controls";
+        if (base.startsWith("com.aurora.client.memory.")) return "memory";
         if (base.startsWith("com.aurora.client.performance.")) return "performance";
         if (base.startsWith("com.aurora.client.hud.preview.")) return "container_preview";
         if (base.startsWith("com.aurora.client.resourcepack.")) return "resourcepack_browser";
@@ -298,6 +299,8 @@ public final class CrashAttribution {
             case "com.aurora.client.feature.impl.WorldMapFeature" -> "world_map";
             case "com.aurora.client.feature.impl.MediaControlsFeature",
                  "com.aurora.client.hud.module.NowPlayingModule" -> "media_controls";
+            case "com.aurora.client.feature.impl.MemoryFeature",
+                 "com.aurora.client.adapter.MemoryNative" -> "memory";
             case "com.aurora.client.util.StreamerMode" -> "streamer_mode";
             case "com.aurora.client.screen.AuroraTitleScreen" -> "custom_title";
             case "com.aurora.client.screen.ResourcePackBrowserScreen",

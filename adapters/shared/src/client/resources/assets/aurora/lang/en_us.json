@@ -44,6 +44,7 @@
   "key.aurora.media_next": "Media Next Track",
   "key.aurora.media_prev": "Media Previous Track",
   "key.aurora.media_vol_up": "Media Volume Up",
-  "key.aurora.media_vol_down": "Media Volume Down"
+  "key.aurora.media_vol_down": "Media Volume Down",
+  "key.aurora.memory_clip": "Save Memory Clip"
 }
 

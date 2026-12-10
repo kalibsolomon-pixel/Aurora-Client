@@ -1453,6 +1453,31 @@ public final class FeatureRegistry {
                 ),
                 List.of("media"));
 
+        // Memory (ADR 0012): recorder and Clip key first; the viewer and clip browser follow.
+        addWithSettings("memory",
+                "Keeps the last few minutes of play in memory while it is on, and saves them as a clip when you press the Save Clip key. Clips go to the memories folder in your game directory. Recording starts with the next world or server you join after turning it on. It only reads what the server sends you and never sends anything. Off in a fresh install: clips can be rewatched with a free camera, including while you are still connected.",
+                () -> cfg.memoryEnabled, v -> cfg.memoryEnabled = v,
+                List.of(
+                        new KeybindSetting("Save Clip Key",
+                                () -> cfg.memoryClipKey, v -> cfg.memoryClipKey = v).resetDefault(() -> defaults.memoryClipKey).keyId("key.aurora.memory_clip")
+                                .description("Saves the last Clip Length of play as a clip."),
+                        SliderSetting.ofInt("Clip Length",
+                                () -> cfg.memoryLengthSeconds, v -> cfg.memoryLengthSeconds = v, 30, 600).resetDefault(() -> defaults.memoryLengthSeconds)
+                                .valueFormatter(v -> com.aurora.client.memory.MemoryNotices.duration(Math.round(v) * 1000L))
+                                .description("How much play a clip covers. A clip can start up to 30 seconds earlier, at the last moment Memory can play from."),
+                        SliderSetting.ofInt("RAM Limit",
+                                () -> cfg.memoryBufferMb, v -> cfg.memoryBufferMb = v, 64, 1024).resetDefault(() -> defaults.memoryBufferMb)
+                                .valueFormatter(v -> Math.round(v) + " MB")
+                                .description("The most memory Memory may use. Busy servers and long clips use more; when it runs out, the oldest minutes go first."),
+                        ButtonSetting.semantic("Clips Folder", "Open", () -> {
+                                    java.nio.file.Path folder = com.aurora.client.memory.MemoryClips.directory();
+                                    try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }
+                                    com.aurora.client.adapter.NativeUi.openPath(folder);
+                                })
+                                .description("Opens the folder your saved clips are in.")
+                ),
+                List.of("memory"));
+
 
 
         // ============ SETTINGS TAB ============

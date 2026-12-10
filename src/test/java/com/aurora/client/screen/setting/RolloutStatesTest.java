@@ -213,7 +213,8 @@ class RolloutStatesTest {
             // 18 → 12 on 2026-11-15: Better Hitreg's six keybind rows were
             // removed with everything but its custom hitreg.
             // 12 → 13 Chat Peek Key; 13 → 18 Media Controls' five keybind rows (2026-11-21/22).
-            assertEquals(18, count,
+            // 18 → 19 Memory's Save Clip Key (2026-12-09).
+            assertEquals(19, count,
                     "production KeybindSetting construction sites (inventory drift guard)");
         } catch (java.io.IOException e) {
             fail("FeatureRegistry.java not readable from the test working dir: " + e.getMessage());

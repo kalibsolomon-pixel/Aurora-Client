@@ -352,6 +352,10 @@ public class AuroraClient implements ClientModInitializer {
                 "key.aurora.media_vol_down",
                 com.aurora.client.util.AuroraKey.UNBOUND,
                 () -> cfg.mediaVolDownKey,     v -> cfg.mediaVolDownKey = v);
+        com.aurora.client.util.AuroraKeybinds.register(
+                "key.aurora.memory_clip",
+                com.aurora.client.util.AuroraKey.UNBOUND,
+                () -> cfg.memoryClipKey,       v -> cfg.memoryClipKey = v);
     }
 }
 

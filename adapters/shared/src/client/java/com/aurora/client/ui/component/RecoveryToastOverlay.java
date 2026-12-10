@@ -4,6 +4,7 @@ import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.ConfigRecoveryNotices;
 import com.aurora.client.diagnostics.Timed;
+import com.aurora.client.memory.MemoryNotices;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.util.AuroraTheme;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -13,8 +14,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
 /**
- * Renders queued {@link ConfigRecoveryNotices} using Aurora's own {@link Toast}
- * pill (~2.5 s visible with a 250 ms fade tail).
+ * Renders queued {@link ConfigRecoveryNotices}, then {@link MemoryNotices}, using
+ * Aurora's own {@link Toast} pill (~2.5 s visible with a 250 ms fade tail).
  *
  * <p>Hooked into both {@link ScreenEvents#afterExtract} (so boot-time recovery
  * notices appear on {@code AuroraTitleScreen} or vanilla {@code TitleScreen},
@@ -59,7 +60,7 @@ public final class RecoveryToastOverlay {
     }
 
     private static boolean hasPendingOrActive() {
-        return TOAST.isActive() || !ConfigRecoveryNotices.isEmpty();
+        return TOAST.isActive() || !ConfigRecoveryNotices.isEmpty() || !MemoryNotices.isEmpty();
     }
 
     private static void renderOnScreen(Minecraft mc, GuiGraphicsExtractor graphics, int screenW, int screenH) {
@@ -71,6 +72,7 @@ public final class RecoveryToastOverlay {
     private static void renderActive(Minecraft mc, GuiGraphicsExtractor graphics, int screenW, int screenH) {
         if (!TOAST.isActive()) {
             String next = ConfigRecoveryNotices.poll();
+            if (next == null) next = MemoryNotices.poll();
             if (next == null) return;
             TOAST.flash(next, DISPLAY_DURATION_MS);
         }

@@ -1,0 +1,187 @@
+package com.aurora.client.memory;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MemoryBufferTest {
+    @TempDir Path directory;
+
+    private static byte[] payload(int n) {
+        byte[] b = new byte[n];
+        for (int i = 0; i < n; i++) b[i] = (byte) (i * 31 + n);
+        return b;
+    }
+
+    /** A session that keyframes every {@code keyframeMs} and appends one packet per 50 ms tick. */
+    private static MemoryBuffer session(long untilMs, long keyframeMs, int packetBytes) {
+        return session(untilMs, keyframeMs, packetBytes, null);
+    }
+
+    /** As above; with {@code noise} the packets are incompressible. */
+    private static MemoryBuffer session(long untilMs, long keyframeMs, int packetBytes, Random noise) {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        for (long t = 0; t <= untilMs; t += 50) {
+            if (t % keyframeMs == 0) {
+                buffer.beginKeyframe(t);
+                buffer.append(MemoryRecordKind.STATE, t, payload(8));
+                buffer.endKeyframe(t);
+            }
+            byte[] packet = payload(packetBytes);
+            if (noise != null) noise.nextBytes(packet);
+            buffer.append(MemoryRecordKind.PACKET, t, packet);
+        }
+        return buffer;
+    }
+
+    private static List<MemoryRecords.Record> records(MemoryBuffer.Clip clip) {
+        List<MemoryRecords.Record> out = new ArrayList<>();
+        for (int i = 0; i < clip.segmentCount(); i++) {
+            MemoryRecords.Reader reader = new MemoryRecords.Reader(clip.segment(i));
+            while (reader.hasNext()) out.add(reader.next());
+        }
+        return out;
+    }
+
+    @Test void recordsRoundTripThroughTheByteLayout() {
+        MemoryRecords.Bytes bytes = new MemoryRecords.Bytes(4);
+        bytes.writeRecord(MemoryRecordKind.PACKET, 0, payload(3), 0, 3);
+        bytes.writeRecord(MemoryRecordKind.LOCAL, 1L << 40, payload(300), 0, 300);
+        bytes.writeRecord(MemoryRecordKind.KEYFRAME_END, 7, new byte[0], 0, 0);
+        MemoryRecords.Reader reader = new MemoryRecords.Reader(bytes.toByteArray());
+        MemoryRecords.Record a = reader.next();
+        assertEquals(MemoryRecordKind.PACKET, a.kind());
+        assertArrayEquals(payload(3), a.payload());
+        MemoryRecords.Record b = reader.next();
+        assertEquals(1L << 40, b.timeMs());
+        assertArrayEquals(payload(300), b.payload());
+        assertEquals(0, reader.next().length());
+        assertFalse(reader.hasNext());
+    }
+
+    @Test void clipStartsAtTheNewestCompleteKeyframeBeforeTheWindow() {
+        MemoryBuffer buffer = session(200_000, 30_000, 100);
+        MemoryBuffer.Clip clip = buffer.clip(120_000);
+        // Window starts at 80 s; the keyframe before it is at 60 s.
+        assertEquals(60_000, clip.startMs());
+        assertEquals(200_000, clip.endMs());
+        List<MemoryRecords.Record> records = records(clip);
+        assertEquals(MemoryRecordKind.KEYFRAME_BEGIN, records.get(0).kind());
+        assertEquals(60_000, records.get(0).timeMs());
+        assertEquals(MemoryRecordKind.PACKET, records.get(records.size() - 1).kind());
+    }
+
+    @Test void aYoungSessionClipsFromItsFirstKeyframe() {
+        MemoryBuffer buffer = session(40_000, 30_000, 10);
+        assertEquals(0, buffer.clip(120_000).startMs());
+    }
+
+    @Test void anUnfinishedKeyframeIsNeverAStartingPoint() {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(0);
+        buffer.append(MemoryRecordKind.PACKET, 10_000, payload(4));
+        buffer.beginKeyframe(30_000);
+        buffer.append(MemoryRecordKind.STATE, 30_000, payload(4));
+        buffer.append(MemoryRecordKind.PACKET, 200_000, payload(4));
+        assertTrue(buffer.keyframeInProgress());
+        assertEquals(0, buffer.clip(10_000).startMs());
+        buffer.trim(10_000, Long.MAX_VALUE);
+        assertEquals(0, buffer.clip(10_000).startMs(), "trimming keeps the only complete keyframe");
+    }
+
+    @Test void noClipBeforeTheFirstKeyframeCompletes() {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        buffer.append(MemoryRecordKind.PACKET, 0, payload(4));
+        assertNull(buffer.clip(60_000));
+        buffer.beginKeyframe(10);
+        assertNull(buffer.clip(60_000));
+    }
+
+    @Test void trimmingDropsWholeGroupsBeforeTheWindow() {
+        MemoryBuffer buffer = session(600_000, 30_000, 100);
+        long before = buffer.memoryBytes();
+        assertEquals(0, buffer.trim(120_000, Long.MAX_VALUE));
+        assertTrue(buffer.memoryBytes() < before / 3, "a 2 min window keeps 2 of 10 minutes");
+        MemoryBuffer.Clip clip = buffer.clip(120_000);
+        assertEquals(480_000, clip.startMs());
+        assertEquals(MemoryRecordKind.KEYFRAME_BEGIN, records(clip).get(0).kind());
+    }
+
+    @Test void theMemoryCapDropsTheOldestGroupsButKeepsOne() {
+        // 6 MB of incompressible packets; a 30 s group is about 600 KB.
+        MemoryBuffer buffer = session(300_000, 30_000, 1_000, new Random(7));
+        int dropped = buffer.trim(300_000, 1_000_000);
+        assertTrue(dropped > 0);
+        assertTrue(buffer.memoryBytes() <= 1_000_000, "within the cap");
+        MemoryBuffer.Clip clip = buffer.clip(300_000);
+        assertNotNull(clip);
+        assertEquals(MemoryRecordKind.KEYFRAME_BEGIN, records(clip).get(0).kind());
+
+        MemoryBuffer tiny = session(300_000, 30_000, 1_000, new Random(7));
+        tiny.trim(300_000, 1);
+        assertNotNull(tiny.clip(300_000), "the newest complete group survives any cap");
+    }
+
+    @Test void segmentsAreCompressedAfterTheyClose() {
+        List<Runnable> queued = new ArrayList<>();
+        MemoryBuffer buffer = new MemoryBuffer(queued::add);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(0);
+        byte[] repetitive = new byte[200_000];
+        for (long t = 0; t < 20_000; t += 50) buffer.append(MemoryRecordKind.PACKET, t, repetitive);
+        long uncompressed = buffer.memoryBytes();
+        MemoryBuffer.Clip clip = buffer.clip(60_000);
+        List<MemoryRecords.Record> beforeCompression = records(clip);
+        queued.forEach(Runnable::run);
+        assertTrue(buffer.memoryBytes() < uncompressed / 50);
+        assertEquals(beforeCompression.size(), records(clip).size(), "a clip reads the same before and after");
+    }
+
+    @Test void clearDropsTheHeaderAndEverySegment() {
+        MemoryBuffer buffer = session(60_000, 30_000, 100);
+        buffer.appendHeader(MemoryRecordKind.PACKET, 0, payload(50), 0, 50);
+        buffer.clear();
+        assertEquals(0, buffer.memoryBytes());
+        assertNull(buffer.clip(60_000));
+    }
+
+    @Test void aClipFileRoundTrips() throws Exception {
+        MemoryBuffer buffer = session(90_000, 30_000, 100);
+        buffer.appendHeader(MemoryRecordKind.PACKET, 0, payload(50), 0, 50);
+        MemoryBuffer.Clip clip = buffer.clip(45_000);
+        Instant at = Instant.parse("2026-12-09T12:00:00Z");
+        MemoryClipFile.Meta meta = new MemoryClipFile.Meta("26.3", 777, at, clip.durationMs(), true, null);
+
+        Path first = MemoryClipFile.write(directory, clip, meta);
+        Path second = MemoryClipFile.write(directory, clip, meta);
+        assertNotEquals(first, second, "a second clip in the same second gets its own name");
+        assertTrue(first.getFileName().toString().endsWith(MemoryClipFile.EXTENSION));
+        try (var listing = Files.list(directory)) {
+            assertEquals(2, listing.count(), "no temporary files are left behind");
+        }
+
+        MemoryClipFile.Contents contents = MemoryClipFile.read(first);
+        assertEquals(MemoryClipFile.FORMAT, contents.format());
+        assertEquals(meta, contents.meta());
+        assertArrayEquals(clip.header(), contents.header());
+        ByteArrayOutputStream expected = new ByteArrayOutputStream();
+        for (int i = 0; i < clip.segmentCount(); i++) expected.write(clip.segment(i));
+        assertArrayEquals(expected.toByteArray(), contents.stream());
+    }
+
+    @Test void durationsReadAsMinutesAndSeconds() {
+        assertEquals("2:00", MemoryNotices.duration(120_000));
+        assertEquals("0:30", MemoryNotices.duration(29_600));
+        assertEquals("10:05", MemoryNotices.duration(605_000));
+    }
+}

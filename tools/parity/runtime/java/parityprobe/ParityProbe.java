@@ -337,6 +337,12 @@ public final class ParityProbe implements ClientModInitializer {
                 if (dev.phenomena.PhenomenaClient.isInitialized()) throw new AssertionError("Disabled startup initialized storage");
                 if (Files.exists(client.gameDirectory.toPath().resolve("phenomena"))) throw new AssertionError("Disabled startup touched storage");
             }
+            case "memory-clip" -> {
+                long seconds = args.length > 1 ? Long.parseLong(args[1]) : config.memoryLengthSeconds;
+                var clip = com.aurora.client.memory.MemoryRecorder.clip(seconds * 1000L);
+                if (clip == null) throw new AssertionError("Memory has no complete keyframe yet");
+                com.aurora.client.memory.MemoryClips.save(client, clip);
+            }
             case "settings" -> NativeUi.setScreen(client, AuroraScreen.create());
             case "ui-bounds" -> {
                 if (args.length != 2 || !args[1].matches("[a-zA-Z0-9_-]+"))
