@@ -8,6 +8,7 @@ import dev.phenomena.analytics.*;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.gui.DataCache;
 import dev.phenomena.gui.FightActions;
+import dev.phenomena.gui.MemoryLink;
 import dev.phenomena.gui.components.*;
 import dev.phenomena.gui.components.Blocks.*;
 import dev.phenomena.gui.theme.Theme;
@@ -275,8 +276,24 @@ final class HistoryPage implements PhenomenaScreen.Page {
 
   private void detail(Content c, FightRecord f) {
     var st = f.statistics();
+    var memory =
+        MemoryLink.state(
+            f,
+            () -> {
+              if (s.state.detail && f.id().equals(s.state.selectedFight)) s.rebuild();
+            });
     c.row(
         new KButton("View report", KButton.Style.PRIMARY, () -> FightActions.viewInBrowser(f))
+            .content(),
+        new KButton("Watch in Memory", () -> MemoryLink.watch(f, s))
+            .enabled(memory == MemoryLink.State.FOUND)
+            .tooltip(
+                switch (memory) {
+                  case FOUND -> "Opens the saved Memory clip just before this fight. Watching"
+                      + " leaves the world you are in, after asking.";
+                  case NONE -> "No saved Memory clip shows this fight";
+                  case LOOKING -> "Looking for a Memory clip…";
+                })
             .content(),
         exportButton(true),
         new KButton("Delete", KButton.Style.DANGER, () -> confirmDelete(f)).content());

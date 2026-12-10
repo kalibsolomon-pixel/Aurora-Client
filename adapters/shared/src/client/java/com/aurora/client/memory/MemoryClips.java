@@ -86,6 +86,13 @@ public final class MemoryClips {
         return entries;
     }
 
+    /** Lists the library on Memory's worker and hands the entries to {@code done} on the client thread. */
+    public static void listLater(Minecraft mc, java.util.function.Consumer<java.util.List<Entry>> done) {
+        java.util.concurrent.CompletableFuture.supplyAsync(MemoryClips::list, MemoryRecorder.WORKER)
+                .exceptionally(e -> java.util.List.of())
+                .thenAcceptAsync(done, mc);
+    }
+
     /**
      * Renames a clip's file; returns the new path, or null with a reason in a
      * toast when the name cannot be a file name or is taken.
