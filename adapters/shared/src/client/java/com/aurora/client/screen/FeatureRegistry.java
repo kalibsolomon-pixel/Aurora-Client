@@ -1503,6 +1503,9 @@ public final class FeatureRegistry {
                                 .labels(q -> q.label)
                                 .visibleWhen(() -> cfg.memoryExportFormat.needsFfmpeg())
                                 .description("Higher quality makes larger files."),
+                        new BooleanSetting("Game Audio",
+                                () -> cfg.memoryExportAudio, v -> cfg.memoryExportAudio = v).resetDefault(() -> defaults.memoryExportAudio)
+                                .description("Includes Minecraft's in-game sounds and music in exports, synced to the video clock. Your speakers stay silent while an export with audio runs."),
                         new SectionHeaderSetting("Library"),
                         ButtonSetting.semantic("Clips and Recordings", "Open", () -> {
                                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();

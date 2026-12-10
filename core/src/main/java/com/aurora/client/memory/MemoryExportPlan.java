@@ -12,7 +12,9 @@ import java.util.List;
  * what frame rate and speed, and how FFmpeg encodes it. Export renders the
  * clip on a clock that moves exactly one video frame per rendered frame, so
  * the video is smooth however slowly the game renders while exporting.
- * Video only: audio is a later step (owner, 2026-12-10).
+ * The first FFmpeg pass encodes video only ({@code -an}); when game audio is
+ * enabled, {@link MemoryExportAudioPlan} muxes the captured WAV in a second
+ * stream-copy pass.
  */
 public final class MemoryExportPlan {
     public enum Format {

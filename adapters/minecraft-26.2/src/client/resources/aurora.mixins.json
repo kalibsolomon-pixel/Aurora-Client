@@ -168,6 +168,8 @@
     "memory.MemoryChatMixin",
     "memory.MemoryExportClockMixin",
     "memory.MemoryExportCaptureMixin",
+    "memory.MemoryExportAudioLibraryMixin",
+    "memory.MemoryExportAudioEngineMixin",
     "CrashReportMixin"
   ],
   "injectors": {
