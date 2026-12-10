@@ -397,6 +397,46 @@ public final class ParityProbe implements ClientModInitializer {
                     case "marker" -> com.aurora.client.memory.MemoryViewer.addMarker();
                     case "next-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, true);
                     case "previous-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, false);
+                    case "timeline-zoom" -> {
+                        if (!(NativeUi.screen(client) instanceof com.aurora.client.memory.MemoryViewerScreen controls))
+                            throw new IllegalStateException("MemoryViewerScreen must be open");
+                        System.out.println("[parity-probe] timeline-zoom " + controls.timelineZoom(Double.parseDouble(args[2])));
+                    }
+                    case "timeline-pan" -> {
+                        if (!(NativeUi.screen(client) instanceof com.aurora.client.memory.MemoryViewerScreen controls))
+                            throw new IllegalStateException("MemoryViewerScreen must be open");
+                        System.out.println("[parity-probe] timeline-pan " + controls.timelinePan(Double.parseDouble(args[2])));
+                    }
+                    case "timeline-drag" -> {
+                        if (!(NativeUi.screen(client) instanceof com.aurora.client.memory.MemoryViewerScreen controls))
+                            throw new IllegalStateException("MemoryViewerScreen must be open");
+                        String[] p = args[2].split(" ");
+                        System.out.println("[parity-probe] timeline-drag "
+                                + controls.timelineDrag(p[0], Double.parseDouble(p[1]), Double.parseDouble(p[2])));
+                    }
+                    case "timeline-remove" -> {
+                        if (!(NativeUi.screen(client) instanceof com.aurora.client.memory.MemoryViewerScreen controls))
+                            throw new IllegalStateException("MemoryViewerScreen must be open");
+                        String[] p = args[2].split(" ");
+                        System.out.println("[parity-probe] timeline-remove "
+                                + controls.timelineRemove(p[0], Double.parseDouble(p[1])));
+                    }
+                    case "timeline-hover" -> {
+                        if (!(NativeUi.screen(client) instanceof com.aurora.client.memory.MemoryViewerScreen controls))
+                            throw new IllegalStateException("MemoryViewerScreen must be open");
+                        String[] p = args[2].split(" ");
+                        double[] coords = controls.timelineItemCoords(p[0], Double.parseDouble(p[1]));
+                        float scale = client.getWindow().getGuiScale();
+                        var mouse = client.mouseHandler;
+                        var xField = mouse.getClass().getDeclaredField("xpos");
+                        var yField = mouse.getClass().getDeclaredField("ypos");
+                        xField.setAccessible(true);
+                        yField.setAccessible(true);
+                        xField.setDouble(mouse, coords[0] * scale);
+                        yField.setDouble(mouse, coords[1] * scale);
+                        System.out.println(String.format(java.util.Locale.ROOT, "[parity-probe] timeline-hover %s %.2fs gui=%.1f,%.1f",
+                                p[0], Double.parseDouble(p[1]), coords[0], coords[1]));
+                    }
                     // Video export: `export [mp4|webm|png] [30|60] [window|720p|1080p|1440p|4k|vertical]`, as the Export tab's button does; `export-cancel` as Esc does.
                     case "export" -> {
                         String[] options = args.length > 2 ? args[2].split(" ") : new String[0];

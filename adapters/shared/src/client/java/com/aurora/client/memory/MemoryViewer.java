@@ -511,6 +511,43 @@ public final class MemoryViewer {
         editsChanged(s, "Marker added at " + MemoryNotices.duration(s.positionFromStart()));
     }
 
+    /** Moves the in handle on the timeline without clearing an existing out point. */
+    static void moveIn(long recordedMs) {
+        Session s = session;
+        if (s == null) return;
+        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
+        s.edits.moveIn(clamped, STEP_MS);
+        editsChanged(s, "In point moved to " + MemoryNotices.duration(s.edits.inMs - s.timeline.startMs()));
+    }
+
+    /** Moves the out handle on the timeline without clearing an existing in point. */
+    static void moveOut(long recordedMs) {
+        Session s = session;
+        if (s == null) return;
+        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
+        s.edits.moveOut(clamped, STEP_MS);
+        editsChanged(s, "Out point moved to " + MemoryNotices.duration(s.edits.outMs - s.timeline.startMs()));
+    }
+
+    /** Moves viewer-added marker {@code index} to {@code recordedMs} and re-sorts. */
+    static void moveMarker(int index, long recordedMs) {
+        Session s = session;
+        if (s == null) return;
+        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
+        if (s.edits.moveMarker(index, clamped) >= 0) {
+            editsChanged(s, "Marker moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+        }
+    }
+
+    /** Removes viewer-added marker {@code index}. */
+    static void removeMarker(int index) {
+        Session s = session;
+        if (s == null) return;
+        if (s.edits.removeMarker(index)) {
+            editsChanged(s, "Marker removed");
+        }
+    }
+
     public static void jumpMarker(Minecraft mc, boolean forward) {
         Session s = session;
         if (s == null) return;
@@ -780,6 +817,8 @@ public final class MemoryViewer {
         final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();
         /** Recorded and added marker times, in order; rebuilt when a marker is added. */
         List<Long> markerTimes;
+        /** Editor timeline zoom and pan state, preserved while this clip stays open. */
+        final MemoryTimelineView timelineView;
 
         Session(Path file, MemoryClipFile.Contents contents, MemoryTimeline timeline, MemoryEdits edits) {
             this.file = file;
@@ -789,6 +828,7 @@ public final class MemoryViewer {
             this.edits = edits;
             this.editsJson = edits.toJson();
             this.markerTimes = edits.allMarkerTimes(timeline.markers());
+            this.timelineView = new MemoryTimelineView(timeline.durationMs());
         }
 
         long positionFromStart() { return playback.positionMs() - timeline.startMs(); }

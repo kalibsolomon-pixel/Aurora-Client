@@ -125,6 +125,26 @@ public final class MemoryCamera {
         MemoryViewer.editsChanged(s, "Camera keyframes cleared");
     }
 
+    /** Moves camera keyframe {@code index} to {@code recordedMs} and re-sorts. */
+    static void moveKeyframe(int index, long recordedMs) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
+        if (s.edits.moveKeyframe(index, clamped) >= 0) {
+            MemoryViewer.editsChanged(s, "Camera keyframe moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+        }
+    }
+
+    /** Removes camera keyframe {@code index}. */
+    static void removeKeyframeAt(int index) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        if (s.edits.removeKeyframe(index)) {
+            if (s.mode == Mode.PATH && s.edits.camera.size() < 2) s.mode = Mode.FREE;
+            MemoryViewer.editsChanged(s, "Camera keyframe removed");
+        }
+    }
+
     /** How new keyframes move on to the next. */
     public static void cycleInterpolation() {
         MemoryViewer.Session s = MemoryViewer.session();

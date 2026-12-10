@@ -163,9 +163,49 @@ public final class MemoryEdits {
         return nearest != null && camera.remove(nearest);
     }
 
+    /**
+     * Moves the camera keyframe at {@code index} to {@code newTimeMs} and
+     * re-sorts in time order. Returns the keyframe's new index, or -1 if out of range.
+     */
+    public int moveKeyframe(int index, long newTimeMs) {
+        if (index < 0 || index >= camera.size()) return -1;
+        CameraKeyframe moved = camera.get(index);
+        moved.timeMs = newTimeMs;
+        camera.sort(Comparator.comparingLong(k -> k.timeMs));
+        for (int i = 0; i < camera.size(); i++) if (camera.get(i) == moved) return i;
+        return -1;
+    }
+
+    /** Removes the camera keyframe at {@code index}; false when out of range. */
+    public boolean removeKeyframe(int index) {
+        if (index < 0 || index >= camera.size()) return false;
+        camera.remove(index);
+        return true;
+    }
+
     public void addMarker(long timeMs, String label) {
         markers.add(new Marker(timeMs, label));
         markers.sort(Comparator.comparingLong(m -> m.timeMs));
+    }
+
+    /**
+     * Moves the viewer-added marker at {@code index} to {@code newTimeMs} and
+     * re-sorts in time order. Returns the marker's new index, or -1 if out of range.
+     */
+    public int moveMarker(int index, long newTimeMs) {
+        if (index < 0 || index >= markers.size()) return -1;
+        Marker moved = markers.get(index);
+        moved.timeMs = newTimeMs;
+        markers.sort(Comparator.comparingLong(m -> m.timeMs));
+        for (int i = 0; i < markers.size(); i++) if (markers.get(i) == moved) return i;
+        return -1;
+    }
+
+    /** Removes the viewer-added marker at {@code index}; false when out of range. */
+    public boolean removeMarker(int index) {
+        if (index < 0 || index >= markers.size()) return false;
+        markers.remove(index);
+        return true;
     }
 
     /** Sets the in point; an out point before it is cleared. */
@@ -178,6 +218,18 @@ public final class MemoryEdits {
     public void setOut(long timeMs) {
         outMs = timeMs;
         if (inMs >= 0 && inMs >= outMs) inMs = -1;
+    }
+
+    /** Moves the in handle while keeping at least {@code minGapMs} before an existing out point. */
+    public void moveIn(long timeMs, long minGapMs) {
+        long gap = Math.max(1, minGapMs);
+        inMs = outMs >= 0 ? Math.min(timeMs, outMs - gap) : timeMs;
+    }
+
+    /** Moves the out handle while keeping at least {@code minGapMs} after an existing in point. */
+    public void moveOut(long timeMs, long minGapMs) {
+        long gap = Math.max(1, minGapMs);
+        outMs = inMs >= 0 ? Math.max(timeMs, inMs + gap) : timeMs;
     }
 
     public void clearRange() {
