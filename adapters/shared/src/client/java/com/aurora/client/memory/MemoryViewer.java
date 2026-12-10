@@ -563,8 +563,10 @@ public final class MemoryViewer {
         net.minecraft.world.phys.Vec3 at = eye;
         for (double d = START_DISTANCE; d > 0; d -= 0.5) {
             net.minecraft.world.phys.Vec3 spot = eye.add(back.scale(d)).add(0, START_RISE * d / START_DISTANCE, 0);
-            if (mc.level.getBlockState(net.minecraft.core.BlockPos.containing(spot)).getCollisionShape(mc.level,
-                    net.minecraft.core.BlockPos.containing(spot)).isEmpty()) {
+            // A clear line from their eyes, so no wall stands between the camera and them.
+            net.minecraft.world.phys.BlockHitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, spot,
+                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, recorded));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
                 at = spot;
                 break;
             }

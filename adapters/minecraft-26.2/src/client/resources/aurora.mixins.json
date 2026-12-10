@@ -165,6 +165,7 @@
     "memory.MemoryRollMixin",
     "memory.MemoryNametagMixin",
     "memory.MemoryEntityVisibilityMixin",
+    "memory.MemoryChatMixin",
     "memory.MemoryExportClockMixin",
     "memory.MemoryExportCaptureMixin",
     "CrashReportMixin"
