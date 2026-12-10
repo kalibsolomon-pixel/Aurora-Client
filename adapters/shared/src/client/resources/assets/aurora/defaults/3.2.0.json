@@ -964,5 +964,8 @@
   "memoryMarkerKey": -1,
   "memoryAutoRecord": false,
   "memoryContinueAcrossServers": true,
-  "memoryRecordingIndicator": true
+  "memoryRecordingIndicator": true,
+  "memoryExportFormat": "MP4",
+  "memoryExportFrameRate": "FPS_60",
+  "memoryExportQuality": "HIGH"
 }

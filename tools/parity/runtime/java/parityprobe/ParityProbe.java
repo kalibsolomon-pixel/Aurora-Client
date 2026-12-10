@@ -372,13 +372,29 @@ public final class ParityProbe implements ClientModInitializer {
                     case "in" -> com.aurora.client.memory.MemoryViewer.setIn();
                     case "out" -> com.aurora.client.memory.MemoryViewer.setOut();
                     case "save-range" -> com.aurora.client.memory.MemoryViewer.saveRange();
+                    case "clear-range" -> com.aurora.client.memory.MemoryViewer.clearRange();
                     case "marker" -> com.aurora.client.memory.MemoryViewer.addMarker();
                     case "next-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, true);
                     case "previous-marker" -> com.aurora.client.memory.MemoryViewer.jumpMarker(client, false);
+                    // Video export: `export [mp4|webm|png] [30|60]`, as the Export tab's button does; `export-cancel` as Esc does.
+                    case "export" -> {
+                        String[] options = args.length > 2 ? args[2].split(" ") : new String[0];
+                        if (options.length > 0) config.memoryExportFormat = switch (options[0]) {
+                            case "webm" -> com.aurora.client.memory.MemoryExportPlan.Format.WEBM;
+                            case "png" -> com.aurora.client.memory.MemoryExportPlan.Format.PNG;
+                            default -> com.aurora.client.memory.MemoryExportPlan.Format.MP4;
+                        };
+                        if (options.length > 1) config.memoryExportFrameRate = options[1].equals("30")
+                                ? com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_30
+                                : com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_60;
+                        com.aurora.client.memory.MemoryExport.start(client);
+                    }
+                    case "export-cancel" -> com.aurora.client.memory.MemoryExport.cancel();
                     default -> throw new IllegalArgumentException("Unknown memory control " + args[1]);
                 }
             }
-            case "memory-state" -> System.out.println("[parity-probe] memory-state " + com.aurora.client.memory.MemoryViewer.describe(client));
+            case "memory-state" -> System.out.println("[parity-probe] memory-state " + com.aurora.client.memory.MemoryViewer.describe(client)
+                    + " export=" + (com.aurora.client.memory.MemoryExport.active() ? "active" : "idle"));
             // Recording and library, as their keys and buttons do.
             case "memory-record" -> com.aurora.client.memory.MemoryRecording.toggle(client);
             case "memory-pause" -> com.aurora.client.memory.MemoryRecording.togglePause();
@@ -386,6 +402,15 @@ public final class ParityProbe implements ClientModInitializer {
             case "memory-library" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryLibraryScreen(NativeUi.screen(client)));
             case "memory-panel" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryPanelScreen(NativeUi.screen(client)));
             case "pause-menu" -> client.pauseGame(false);
+            // Esc pressed and released through the keyboard handler's own entry point, as the window's key callback calls it.
+            case "native-escape" -> {
+                var press = net.minecraft.client.KeyboardHandler.class.getDeclaredMethod("keyPress",
+                        long.class, int.class, net.minecraft.client.input.KeyEvent.class);
+                press.setAccessible(true);
+                var event = new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
+                press.invoke(client.keyboardHandler, client.getWindow().handle(), 1, event);
+                press.invoke(client.keyboardHandler, client.getWindow().handle(), 0, event);
+            }
             case "settings" -> NativeUi.setScreen(client, AuroraScreen.create());
             case "ui-bounds" -> {
                 if (args.length != 2 || !args[1].matches("[a-zA-Z0-9_-]+"))

@@ -181,6 +181,33 @@ These follow the shape of Flashback's camera tools (its public feature list only
   - toasts move above whichever of the two is showing.
 - **Hooks:** every viewer mixin is gateless and harmless alone: each acts only while a clip is being watched.
 
+### Video export
+
+The Export tab renders the range from the in point to the out point, or the whole clip, to a video (owner,
+2026-12-10: video only first, at the window's size).
+
+- **Formats:** MP4 (H.264) or WebM (VP9) through an FFmpeg the player installed and has on `PATH`, or a
+  folder of PNG frames with no FFmpeg at all. Aurora bundles no encoder. Without FFmpeg, a toast says to
+  install it or export PNG frames. Exports go to `memories/exports/`. Frame rate (30 or 60 fps) and quality
+  are Memory settings (`memoryExportFormat`, `memoryExportFrameRate`, `memoryExportQuality`) and are also on
+  the tab.
+- **A steady clock** (`MemoryExportClockMixin`, on `DeltaTracker.Timer.advanceGameTime`): while exporting,
+  the game clock moves exactly one video frame per rendered frame instead of by the wall clock. The body is
+  vanilla's with the frame's length in place of the elapsed time, so ticks, interpolation, slow motion and
+  timelapse speeds all follow the video's time. The game runs slower than real time while exporting, and the
+  video still plays at full speed.
+- **Capture** (`MemoryExportCaptureMixin`, on `GameRenderer.render` before the interface is drawn): 26.x
+  builds the interface before it draws the world, so a HUD callback would read back the previous frame with
+  its interface. The hook names `GuiRenderer.render` without its descriptor, which differs on each version.
+  Frames are read back with `Screenshot.takeScreenshot` (opaque, right way up) and written in order on a
+  thread of their own: raw RGBA into FFmpeg's standard input, or PNG files. At most six frames wait; beyond
+  that, the clock holds still until the writer catches up.
+- **Start and end:** the clip pauses at the in point and waits for the world's chunks to be built (at most
+  10 s) before the first frame, plays through, and pauses at the out point. The bar shows the progress. Esc
+  cancels and removes the partial output. Losing the window's focus, which also asks the game to pause, does
+  not. The interface, the camera path preview and the viewer's keys stay out of the video.
+- **Audio** is a later, separate step.
+
 ### Fair play
 
 A free camera over the recent past is a view vanilla does not allow, so Memory is an information advantage

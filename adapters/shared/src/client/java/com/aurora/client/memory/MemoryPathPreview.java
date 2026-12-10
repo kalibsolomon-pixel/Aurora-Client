@@ -25,7 +25,8 @@ final class MemoryPathPreview {
 
     static void render(LevelRenderContext ctx) {
         MemoryViewer.Session s = MemoryViewer.session();
-        if (s == null || s.edits.camera.isEmpty() || s.mode == MemoryCamera.Mode.PATH || s.loading) return;
+        if (s == null || s.edits.camera.isEmpty() || s.mode == MemoryCamera.Mode.PATH || s.loading
+                || MemoryExport.active()) return;
         Minecraft mc = Minecraft.getInstance();
         Camera cam = com.aurora.client.adapter.NativeUi.mainCamera(mc);
         PoseStack matrices = ctx.poseStack();
