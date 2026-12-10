@@ -604,6 +604,11 @@ public final class FeatureCatalog {
         mixin("memory.PlayerInfoUpdatePacketAccessor", "the tab list in Memory keyframes and the viewer's camera", "memory").gates("memoryEnabled");
         // Gateless on purpose (ADR 0004's "harmless alone" arm): it acts only while a clip is being watched.
         mixin("memory.MemoryPauseMixin", "the Memory viewer's controls on Esc", "memory");
+        // Gateless on purpose, like the pause hook: each acts only while a clip is being watched.
+        mixin("memory.MemoryFovMixin", "the field of view of Memory's camera paths", "memory");
+        mixin("memory.MemoryRollMixin", "the roll of Memory's camera paths", "memory");
+        mixin("memory.MemoryNametagMixin", "hiding nametags in Memory clips", "memory");
+        mixin("memory.MemoryEntityVisibilityMixin", "hiding entities in Memory clips", "memory");
         mixin("CrashReportMixin", "attributing Aurora crashes and quarantining crashing features");
 
         // ---- Feature-level boolean gates (owned exclusively by each feature for crash quarantine) ----

@@ -151,6 +151,36 @@ The viewer edits clips without rewriting them. What a player changes is kept bes
 - **Range:** I and O set the in and out points, drawn as a band on the timeline. Save Range writes that span as a new clip, `… trimmed` (`MemoryClipFile.trim`). It starts at the keyframe in place by the in point and keeps the span's later keyframes for seeking. `meta.json` gains `startMs`, so the new clip plays from the in point, and its length counts from there.
 - **Cuts:** a recording's cuts show as grey ticks.
 
+### The cinematic camera and visuals
+
+These follow the shape of Flashback's camera tools (its public feature list only; no code).
+
+- **Camera modes** (`MemoryCamera`):
+  - Free;
+  - Their View, through the target's eyes;
+  - Follow, behind and above the target;
+  - Orbit, circling the target;
+  - Camera Path.
+
+  The target is the recorded player, or any entity picked under the crosshair (T). Follow, Orbit and Path move an invisible marker entity, which the game renders from. It is placed every tick, so the game's own interpolation keeps motion smooth. The marker type comes from `MemoryNative`: `EntityType` on 26.1, `EntityTypes` from 26.2.
+- **Camera keyframes** (`core` `MemoryCameraPath`, stored in the edits file) hold position, yaw, pitch, field of view and roll. Each one moves on to the next by Smooth (eased), Linear or Spline (Catmull-Rom through its neighbours). Yaw turns the short way. The camera holds still before the first keyframe and after the last.
+  - The path is drawn in the world while the camera is not flying it.
+  - FOV and roll are applied per frame through `MemoryFovMixin` (the camera's FOV) and `MemoryRollMixin` (`GameRenderer.bobHurt`, `rotateAround`, ordered ahead of the hurt-camera hooks).
+- **Look:**
+  - **Time of day** (Recorded, Sunrise, Noon, Sunset, Midnight) rewrites the recorded world-clock state with a frozen rate. While it is on, recorded time packets are held back; turning it off restores the newest one.
+  - **Weather** (Recorded, Clear, Rain, Thunder) works the same way with the rain and thunder game events.
+  - **Hiding:**
+    - nametags, through `MemoryNametagMixin`;
+    - every player but the recording one;
+    - a picked target, through `MemoryEntityVisibilityMixin`. It is per version, because `EntityRenderer.shouldRender` gained a partial-tick argument in 26.3.
+- **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
+- **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):
+  - the Esc controls are a compact strip with a time and status line, the timeline, four tabs (Playback, Camera, Look, Edit) and two rows of 16 px buttons;
+  - they do not dim the rest of the screen;
+  - the playback bar shrinks to one line and the track while playing, and lists the keys only while paused;
+  - toasts move above whichever of the two is showing.
+- **Hooks:** every viewer mixin is gateless and harmless alone: each acts only while a clip is being watched.
+
 ### Fair play
 
 A free camera over the recent past is a view vanilla does not allow, so Memory is an information advantage

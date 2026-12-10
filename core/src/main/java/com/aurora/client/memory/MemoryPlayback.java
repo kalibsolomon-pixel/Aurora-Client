@@ -8,7 +8,8 @@ package com.aurora.client.memory;
  * world's tick rate so entities move smoothly in slow motion.
  */
 public final class MemoryPlayback {
-    public static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4};
+    /** Up to 16× for timelapses. */
+    public static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4, 8, 16};
     private static final int NORMAL = 2;
     private static final long TICK_MS = 50;
 

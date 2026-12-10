@@ -40,7 +40,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
         vertices = ring[0];
     }
 
-    static WorldGeometryBuffers begin(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext ctx) {
+    public static WorldGeometryBuffers begin(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext ctx) {
         if (instance == null) instance = new WorldGeometryBuffers();
         return instance;
     }

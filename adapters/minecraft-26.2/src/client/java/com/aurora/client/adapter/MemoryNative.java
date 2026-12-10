@@ -28,4 +28,9 @@ public final class MemoryNative {
     public static WorldSessionTelemetryManager noTelemetry() {
         return new WorldSessionTelemetryManager(TelemetryEventSender.DISABLED, false, null, null, java.util.UUID.randomUUID());
     }
+
+    /** The invisible marker entity type the viewer's camera rig uses (EntityTypes on this version). */
+    public static net.minecraft.world.entity.EntityType<?> markerType() {
+        return net.minecraft.world.entity.EntityTypes.MARKER;
+    }
 }

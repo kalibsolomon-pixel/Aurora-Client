@@ -22,7 +22,16 @@ public final class MemoryViewerHud {
     /** HUD modules' default backdrop. */
     private static final int BACKDROP = 0x90000000;
     private static final int MAX_WIDTH = 340;
-    private static final int PAD = 6;
+    static final int PAD = 6;
+    /** The bar while playing: state, time and progress. */
+    private static final int PLAYING_HEIGHT = PAD + 9 + 5 + 3 + PAD;
+    /** Paused, it also lists the keys. */
+    private static final int PAUSED_HEIGHT = PLAYING_HEIGHT + 4 + 9;
+
+    /** The bar's height now; it only spells out the keys while paused, to cover less of the clip. */
+    static int height(MemoryViewer.Session s) {
+        return s.playback.paused() ? PAUSED_HEIGHT : PLAYING_HEIGHT;
+    }
 
     private MemoryViewerHud() {}
 
@@ -43,7 +52,7 @@ public final class MemoryViewerHud {
 
     private static void render(GuiGraphicsExtractor g, Font font, MemoryViewer.Session s, int screenW, int screenH) {
         int w = Math.min(MAX_WIDTH, screenW - 2 * PAD);
-        int h = PAD + 9 + 5 + 3 + 4 + 9 + PAD;
+        int h = height(s);
         int x = (screenW - w) / 2;
         int y = screenH - h - PAD;
         RenderUtil.drawRoundedRectAA(g, x, y, w, h, AuroraTheme.RADIUS_SMALL, BACKDROP);
@@ -53,7 +62,7 @@ public final class MemoryViewerHud {
         int inner = w - 2 * PAD;
         String state = s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
         String left = state + MemoryText.SEPARATOR + MemoryNotices.duration(s.positionFromStart()) + " / " + MemoryNotices.duration(s.timeline.durationMs());
-        String right = s.playback.speedLabel() + "  " + (s.follow ? "Your view" : "Free camera");
+        String right = s.playback.speedLabel() + "  " + MemoryCamera.label(Minecraft.getInstance(), s);
         int rightW = font.width(right);
         g.text(font, MemoryText.fitParts(font, left, Math.max(0, inner - rightW - 8)), x + PAD, y + PAD, text, false);
         g.text(font, right, x + w - PAD - rightW, y + PAD, secondary, false);
@@ -65,7 +74,8 @@ public final class MemoryViewerHud {
         if (progress > 0) RenderUtil.drawRoundedRectAA(g, x + PAD, trackY, inner * progress, 3, AuroraTheme.RADIUS, ThemeManager.color(ThemeToken.ACCENT));
         MemoryTimelineMarks.draw(g, s, x + PAD, trackY, inner, 3, 2);
 
-        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter pause · I/O range · M marker · [ ] markers";
+        if (!s.playback.paused()) return;
+        String keys = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · K keyframe · I/O range · M marker · [ ] markers";
         g.text(font, MemoryText.fitParts(font, keys, inner), x + PAD, trackY + 3 + 4, secondary, false);
     }
 }

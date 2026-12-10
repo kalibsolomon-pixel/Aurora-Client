@@ -348,15 +348,23 @@ public final class ParityProbe implements ClientModInitializer {
                 if (latest == null) throw new AssertionError("No saved Memory clip");
                 com.aurora.client.memory.MemoryViewer.open(client, latest);
             }
-            // `memory-control pause|faster|slower|follow|seek <seconds from the start>|controls`
+            // `memory-control pause|faster|slower|camera|target|keyframe|time|weather|nametags|players|seek <seconds from the start>|controls`
             case "memory-control" -> {
                 switch (args[1]) {
                     case "pause" -> com.aurora.client.memory.MemoryViewer.togglePause();
                     case "faster" -> com.aurora.client.memory.MemoryViewer.faster();
                     case "slower" -> com.aurora.client.memory.MemoryViewer.slower();
-                    case "follow" -> com.aurora.client.memory.MemoryViewer.toggleFollow(client);
+                    case "camera" -> com.aurora.client.memory.MemoryCamera.cycle(client);
+                    case "target" -> com.aurora.client.memory.MemoryCamera.pickTarget(client);
+                    case "keyframe" -> com.aurora.client.memory.MemoryCamera.addKeyframe(client);
+                    case "time" -> com.aurora.client.memory.MemoryVisuals.cycleTime();
+                    case "weather" -> com.aurora.client.memory.MemoryVisuals.cycleWeather();
+                    case "nametags" -> com.aurora.client.memory.MemoryVisuals.toggleNametags();
+                    case "players" -> com.aurora.client.memory.MemoryVisuals.toggleOtherPlayers();
                     case "seek" -> com.aurora.client.memory.MemoryViewer.seekFromStart(client, Long.parseLong(args[2]) * 1000L);
-                    case "controls" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryViewerScreen());
+                    case "controls" -> NativeUi.setScreen(client, args.length > 2
+                            ? com.aurora.client.memory.MemoryViewerScreen.onTab(args[2])
+                            : new com.aurora.client.memory.MemoryViewerScreen());
                     case "leave" -> com.aurora.client.memory.MemoryViewer.leave(client);
                     // As Memory's Watch button does: in a world, this asks before leaving it.
                     case "watch-latest" -> com.aurora.client.memory.MemoryViewer.watchLatest(client, NativeUi.screen(client));
