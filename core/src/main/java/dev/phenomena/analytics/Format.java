@@ -81,8 +81,10 @@ public final class Format {
       case CONFIRMED_LOSS -> "Loss (confirmed)";
       case INFERRED_WIN -> "Win (inferred)";
       case INFERRED_LOSS -> "Loss (inferred)";
-      case DRAW -> "Draw";
-      case UNKNOWN -> "Unknown";
+      case SET_WIN -> "Win (set by you)";
+      case SET_LOSS -> "Loss (set by you)";
+      case DRAW -> r.corrected() ? "Draw (set by you)" : "Draw";
+      case UNKNOWN -> r.corrected() ? "No result (set by you)" : "Unknown";
       case INTERRUPTED -> "Interrupted";
     };
   }

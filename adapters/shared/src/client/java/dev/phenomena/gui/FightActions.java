@@ -4,6 +4,7 @@ import dev.phenomena.PhenomenaClient;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.platform.SafePaths;
 import dev.phenomena.platform.SystemOpener;
+import dev.phenomena.recording.storage.Corrections;
 import dev.phenomena.sharing.ReportExporter;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -46,12 +47,15 @@ public final class FightActions {
     var c = PhenomenaClient.config;
     var options = new ReportExporter.Options(c.anonymizeExports, c.exportMotion, c.reducedMotion);
     FightRecord inMemory = DataCache.full(fight.id());
+    var correction = PhenomenaClient.corrections.get(fight.id());
     Path data = PhenomenaClient.dataDir;
     Notices.post(progress, Notices.Level.INFO);
     submit(
         () -> {
           FightRecord full = inMemory != null ? inMemory : PhenomenaClient.store.readOne(fight.id());
-          PhenomenaClient.store.persistFinalized(full);
+          // The recording keeps its own result; the report shows the one you set.
+          PhenomenaClient.store.persistFinalized(full.corrected(null));
+          full = full.corrected(correction);
           Path folder = SafePaths.exportFolder(data, full, options.anonymize());
           ReportExporter.export(folder, full, options);
           Path file = SafePaths.reportFile(folder);
@@ -70,6 +74,20 @@ public final class FightActions {
         "Report failed");
   }
 
+  /**
+   * Sets a recording's result by hand, or restores the result Pulsar established when {@code
+   * outcome} is null. The recording file is unchanged; the correction is saved beside it.
+   */
+  public static void correct(String id, FightRecord.Outcome outcome) {
+    if (id == null || PhenomenaClient.dataDir == null) return;
+    var snapshot = PhenomenaClient.corrections.set(id, outcome);
+    PhenomenaClient.history.replaceAll(f -> f.id().equals(id) ? f.corrected(outcome) : f);
+    DataCache.corrected(id, outcome);
+    PhenomenaClient.historyChanged();
+    Path file = PhenomenaClient.correctionsFile();
+    submit(() -> Corrections.write(file, snapshot), "Result not saved");
+  }
+
   /** Deletes only the managed recording; exports are independent copies. */
   public static void delete(String id, Runnable after) {
     if (PhenomenaClient.store == null) return;
@@ -80,6 +98,11 @@ public final class FightActions {
                 .execute(
                     () -> {
                       PhenomenaClient.history.removeIf(f -> f.id().equals(id));
+                      if (PhenomenaClient.corrections.get(id) != null) {
+                        var snapshot = PhenomenaClient.corrections.set(id, null);
+                        Path file = PhenomenaClient.correctionsFile();
+                        submit(() -> Corrections.write(file, snapshot), "Result not saved");
+                      }
                       PhenomenaClient.historyChanged();
                       DataCache.forget(id);
                       Notices.post("Recording deleted", Notices.Level.OK);

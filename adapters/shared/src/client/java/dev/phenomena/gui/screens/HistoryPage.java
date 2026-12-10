@@ -58,7 +58,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
                     s.state.closeDetail();
                     s.rebuild();
                   })
-              .size(screen.getFont().width("Back to list") + 28, 14));
+              .size(screen.getFont().width("Back to list") + 28, 14),
+          resultMenu(screen));
     var filters = HistoryQuery.OutcomeFilter.values();
     var sorts = HistoryQuery.Sort.values();
     return List.of(
@@ -74,6 +75,28 @@ final class HistoryPage implements PhenomenaScreen.Page {
             Arrays.stream(sorts).map(v -> v.label).toList(),
             () -> s.state.sort.ordinal(),
             i -> s.state.sort = sorts[i]));
+  }
+
+  /** The results you can set by hand; the first restores the one Pulsar established. */
+  private static final FightRecord.Outcome[] RESULTS = {
+    null,
+    FightRecord.Outcome.WIN,
+    FightRecord.Outcome.LOSS,
+    FightRecord.Outcome.DRAW,
+    FightRecord.Outcome.UNKNOWN
+  };
+
+  private AbstractWidget resultMenu(PhenomenaScreen screen) {
+    return screen.dropdown(
+        "result",
+        () -> "Change result",
+        List.of("Pulsar's result", "Win", "Loss", "Draw", "No result"),
+        () -> {
+          var f = selected();
+          if (f == null || !f.resolution().corrected()) return 0;
+          return Arrays.asList(RESULTS).indexOf(f.outcome());
+        },
+        i -> FightActions.correct(s.state.selectedFight, RESULTS[i]));
   }
 
   @Override

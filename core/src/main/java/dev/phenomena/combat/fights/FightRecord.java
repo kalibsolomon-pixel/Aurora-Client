@@ -275,6 +275,32 @@ public record FightRecord(
                 session.manualStartTick()));
   }
 
+  /**
+   * This record with your result applied, or with the recording's own result restored when {@code
+   * outcome} is null. The stored file is unchanged; the original resolution travels inside.
+   */
+  public FightRecord corrected(Outcome outcome) {
+    var own = resolution.original();
+    var r = outcome == null ? own : Resolution.corrected(outcome, own);
+    return new FightRecord(
+        schemaVersion,
+        id,
+        startEpochMillis,
+        endEpochMillis,
+        durationNanos,
+        opponent,
+        r.outcome(),
+        reason,
+        statistics,
+        events,
+        policy,
+        evaluations,
+        opponentLabel,
+        matchEvidence,
+        r,
+        session);
+  }
+
   public FightRecord {
     events = List.copyOf(events);
     if (policy == null) policy = Policy.of(new Config());
