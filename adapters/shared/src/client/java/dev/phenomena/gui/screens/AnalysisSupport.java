@@ -39,6 +39,23 @@ final class AnalysisSupport {
     return true;
   }
 
+  /** Critical hits out of confirmed hits; null when the recordings did not count them. */
+  static Blocks.Stat critStat(Integer crits, int hits) {
+    if (crits == null) return stat("crits", dev.phenomena.analytics.Format.NONE, "not recorded");
+    return stat(
+        "crits",
+        Integer.toString(crits),
+        hits == 0 ? "no hits" : dev.phenomena.analytics.Format.percent(100.0 * crits / hits) + " of hits");
+  }
+
+  /** The longest combo and how many there were; null when the recordings did not count them. */
+  static Blocks.Stat comboStat(Integer best, Integer combos) {
+    if (best == null) return stat("bestCombo", dev.phenomena.analytics.Format.NONE, "not recorded");
+    int n = combos == null ? 0 : combos;
+    return stat(
+        "bestCombo", best == 0 ? "None" : best + " hits", n == 1 ? "1 combo" : n + " combos");
+  }
+
   /** A stat card whose label and help come from the metric definitions. */
   static Blocks.Stat stat(String key, String value, String caption) {
     var d = MetricDefs.get(key);

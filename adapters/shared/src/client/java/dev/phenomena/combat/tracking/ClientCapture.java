@@ -11,6 +11,7 @@ import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
 import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -462,6 +463,26 @@ public final class ClientCapture {
         null,
         (block ? "shield block sound" : "shield disable sound") + "; nearest participant",
         Context.shield(block ? "BLOCK" : "DISABLE", opp < local ? "opponent" : "local", nearest));
+  }
+
+  /** The server's critical-hit animation on the opponent during an engagement. */
+  public static void animate(ClientboundAnimatePacket packet) {
+    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    var mc = Minecraft.getInstance();
+    var engine = PhenomenaClient.engine;
+    if (mc.level == null
+        || engine == null
+        || !engine.engaged()
+        || packet.getAction() != ClientboundAnimatePacket.CRITICAL_HIT) return;
+    var entity = mc.level.getEntity(packet.getId());
+    if (entity == null || !entity.getUUID().toString().equals(engine.opponent())) return;
+    emit(
+        Kind.CRIT,
+        null,
+        engine.opponent(),
+        Confidence.CONFIRMED,
+        null,
+        "server critical-hit animation");
   }
 
   /** Death-screen packet the server sends to the dying local player. */
