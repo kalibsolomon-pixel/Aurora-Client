@@ -48,15 +48,20 @@ import java.util.Set;
  * <ul>
  *   <li>A keyframe every {@link #KEYFRAME_INTERVAL_MS}: the retained login and
  *       world state, weather, the tab list and every entity in one tick, then
- *       every loaded chunk a few at a time within {@link #CHUNK_BUDGET_NANOS}
- *       per tick, so no frame stalls.</li>
+ *       every loaded chunk a few at a time: {@link #CHUNK_BUDGET_NANOS} per
+ *       tick, or more only when that would not finish the keyframe within
+ *       {@link #KEYFRAME_SPREAD_TICKS} (very large render distances), so no
+ *       frame stalls.</li>
  *   <li>The local player, whom the server sends nothing about: a spawn after
  *       each keyframe, then movement, head turns, swings, equipment and pose.</li>
  * </ul>
  */
 public final class MemoryCapture {
     static final long KEYFRAME_INTERVAL_MS = 30_000;
-    private static final long CHUNK_BUDGET_NANOS = 500_000;
+    /** Chunk work per tick. 0.5 ms put the 5 s diagnostics windows holding a keyframe at 0.73 ms p95; this halves it. */
+    private static final long CHUNK_BUDGET_NANOS = 200_000;
+    /** A keyframe's chunks are spread over at most this many ticks (15 s), well inside the 30 s interval. */
+    private static final int KEYFRAME_SPREAD_TICKS = 300;
     private static final int MAX_CHUNKS = 4_225;
     private static final EnumSet<ClientboundPlayerInfoUpdatePacket.Action> INFO_ACTIONS = EnumSet.of(
             ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER,
@@ -71,6 +76,7 @@ public final class MemoryCapture {
     /** Set from whichever thread switches protocols; the client thread acts on it. */
     private static volatile boolean resetRequested;
     private static ClientLevel keyframeLevel;
+    private static int keyframeTicks;
     private static long lastKeyframeMs;
 
     private static boolean selfSpawned;
@@ -132,6 +138,7 @@ public final class MemoryCapture {
         localPlayer(player);
 
         keyframeLevel = level;
+        keyframeTicks = 0;
         pendingChunks.clear();
         ChunkPos center = player.chunkPosition();
         int radius = Math.max(2, mc.options.getEffectiveRenderDistance()) + 1;
@@ -150,7 +157,11 @@ public final class MemoryCapture {
             return;
         }
         long deadline = System.nanoTime() + CHUNK_BUDGET_NANOS;
-        while (!pendingChunks.isEmpty() && System.nanoTime() < deadline) {
+        // At least the share that still finishes the keyframe in time, whatever the clock says.
+        int due = (int) Math.ceil((double) pendingChunks.size() / Math.max(1, KEYFRAME_SPREAD_TICKS - keyframeTicks++));
+        int done = 0;
+        while (!pendingChunks.isEmpty() && (done < due || System.nanoTime() < deadline)) {
+            done++;
             ChunkPos pos = pendingChunks.poll();
             LevelChunk chunk = level.getChunkSource().getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false);
             if (chunk == null) continue;
