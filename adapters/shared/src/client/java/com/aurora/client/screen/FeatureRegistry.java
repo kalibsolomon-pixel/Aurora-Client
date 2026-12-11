@@ -511,6 +511,7 @@ public final class FeatureRegistry {
                                 .description("Backdrop style behind the Sprint & Sneak HUD readout."),
                         new ColorSetting("HUD Background Color (when Solid)",
                                 () -> cfg.sprintHudBgColor, v -> cfg.sprintHudBgColor = v).resetDefault(() -> defaults.sprintHudBgColor)
+                                .disabled(() -> cfg.sprintHudBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Sprint & Sneak HUD panel when Background is Solid.")
                 ),
                 List.of("toggleSprintSneak", "toggleSprintKey", "toggleSneakKey", "sprintHud"));
@@ -570,6 +571,7 @@ public final class FeatureRegistry {
                                 .description("Backdrop style behind the Armor Alert HUD module."),
                         new ColorSetting("Armor Module Background Color (when Solid)",
                                 () -> cfg.armorAlertBgColor, v -> cfg.armorAlertBgColor = v).resetDefault(() -> defaults.armorAlertBgColor)
+                                .disabled(() -> cfg.armorAlertBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Armor Alert HUD panel when Background is Solid."),
                         new ColorSetting("Armor Module Text Color", () -> cfg.armorAlertTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.armorAlertTextColor, v -> cfg.armorAlertTextColor = v).resetDefault(() -> cfg.armorAlertTextColor, () -> defaults.armorAlertTextColor, () -> defaults.armorAlertTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.armorAlertTextColor)
                                 .description("Text color for the armor alert module only. Reset restores its default color."),
@@ -584,6 +586,7 @@ public final class FeatureRegistry {
                                 .description("Backdrop style behind the Potion Alert HUD module."),
                         new ColorSetting("Effect Module Background Color (when Solid)",
                                 () -> cfg.effectExpiryBgColor, v -> cfg.effectExpiryBgColor = v).resetDefault(() -> defaults.effectExpiryBgColor)
+                                .disabled(() -> cfg.effectExpiryBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Potion Alert HUD panel when Background is Solid."),
                         new ColorSetting("Effect Module Text Color", () -> cfg.effectExpiryTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.effectExpiryTextColor, v -> cfg.effectExpiryTextColor = v).resetDefault(() -> cfg.effectExpiryTextColor, () -> defaults.effectExpiryTextColor, () -> defaults.effectExpiryTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.effectExpiryTextColor)
                                 .description("Text color for the effect alert module only. Reset restores its default color."),
@@ -787,7 +790,8 @@ public final class FeatureRegistry {
                                 .description("Backdrop drawn behind the HUD text. NONE is transparent; SOLID fills a panel with the color below (best for readability over bright scenery)."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.infoBgColor, v -> cfg.infoBgColor = v).resetDefault(() -> defaults.infoBgColor)
-                                .description("The fill color and opacity used when Background is set to SOLID. Ignored for other background modes."),
+                                .disabled(() -> cfg.infoBgMode != AuroraConfig.HudBackground.SOLID)
+                                .description("The fill color and opacity used when Background is set to Solid. Ignored for other background modes."),
                         // Loose dropdown categories (owner ruling 2026-10-30): the
                         // flat toggle list became four collapsible groups.
                         new SectionHeaderSetting("Performance"),
@@ -853,6 +857,7 @@ public final class FeatureRegistry {
                                 .description("Backdrop style behind the CPS HUD counter."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.cpsBgColor, v -> cfg.cpsBgColor = v).resetDefault(() -> defaults.cpsBgColor)
+                                .disabled(() -> cfg.cpsBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the CPS HUD panel when Background is Solid.")
                 ));
 
@@ -892,6 +897,7 @@ public final class FeatureRegistry {
                                 }),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.armorHudBgColor, v -> cfg.armorHudBgColor = v).resetDefault(() -> defaults.armorHudBgColor)
+                                .disabled(() -> cfg.armorHudBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Armor HUD panel when Background is Solid.")
                 ),
                 List.of("armorHud", "armorHorizontal", "armorShowDurabilityBars", "armorDurabilityFormat"));
@@ -942,6 +948,7 @@ public final class FeatureRegistry {
                                 .description("Backdrop style behind the Reach Display HUD readout."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.reachBgColor, v -> cfg.reachBgColor = v).resetDefault(() -> defaults.reachBgColor)
+                                .disabled(() -> cfg.reachBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Reach Display panel when Background is Solid.")
                 ),
                 List.of("reach"));
@@ -965,6 +972,7 @@ public final class FeatureRegistry {
                                 .description("The list grows from the screen edge toward the centre. After this many effects it starts a new line beside it (a new row when Condensed), so it never runs too far or off the screen."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.potionBgColor, v -> cfg.potionBgColor = v).resetDefault(() -> defaults.potionBgColor)
+                                .disabled(() -> cfg.potionBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Potion HUD panel when Background is Solid.")
                 ),
                 List.of("potion"));
@@ -1034,6 +1042,7 @@ public final class FeatureRegistry {
                                 .description("Backdrop style behind the Totem Pop Counter HUD."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.totemPopBgColor, v -> cfg.totemPopBgColor = v).resetDefault(() -> defaults.totemPopBgColor)
+                                .disabled(() -> cfg.totemPopBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Totem Pop HUD panel when Background is Solid."),
                         // §7.3: destructive actions go last, never interleaved with
                         // adjustable settings. Deliberately NO new section here,
@@ -1231,7 +1240,8 @@ public final class FeatureRegistry {
                                 .description("Backdrop of the scoreboard. VANILLA reproduces the game's own translucent stripes; SOLID fills a panel with the color below; NONE is transparent."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.scoreboardBgColor, v -> cfg.scoreboardBgColor = v).resetDefault(() -> defaults.scoreboardBgColor)
-                                .description("The fill color and opacity used when Background is set to SOLID. Ignored for other background modes."),
+                                .disabled(() -> cfg.scoreboardBackground != AuroraConfig.HudBackground.SOLID)
+                                .description("The fill color and opacity used when Background is set to Solid. Ignored for other background modes."),
                         new ColorSetting("Text Color", () -> cfg.scoreboardTextColor == null ? 0xFFFFFFFF : cfg.scoreboardTextColor, v -> cfg.scoreboardTextColor = v).resetDefault(() -> cfg.scoreboardTextColor, () -> defaults.scoreboardTextColor, () -> defaults.scoreboardTextColor == null ? 0xFFFFFFFF : defaults.scoreboardTextColor)
                                 .description("Base color for the title and names. Score numbers keep vanilla's red, and text the server colors keeps its own color. Reset restores white."),
                         SliderSetting.of("Scale", () -> cfg.scoreboardScale,
@@ -1803,6 +1813,7 @@ public final class FeatureRegistry {
                                 .description("Backdrop style behind the Keystrokes HUD module."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.keystrokesBgColor, v -> cfg.keystrokesBgColor = v).resetDefault(() -> defaults.keystrokesBgColor)
+                                .disabled(() -> cfg.keystrokesBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Keystrokes backdrop when Background is Solid.")
                 ));
 

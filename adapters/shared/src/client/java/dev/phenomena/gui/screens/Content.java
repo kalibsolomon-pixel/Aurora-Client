@@ -169,7 +169,8 @@ public final class Content {
     if (control instanceof KSlider slider) slider.narrate(label);
     else if (control instanceof KToggle toggle) toggle.narrate(label);
     int desired = control instanceof KToggle ? KToggle.W : control instanceof KSlider ? KSlider.ROW_W
-        : Math.max(72, Math.min(130, font.width(control.getMessage()) + 28));
+        // A dropdown already measured itself with its chevron slot; keep that width.
+        : Math.max(72, Math.min(130, Math.max(control.getWidth(), font.width(control.getMessage()) + 28)));
     int controlW = Math.min(desired, width / 2);
     int labelW = Math.max(20, width - controlW - 10);
     var lines = TextLayout.wrap(font, label, labelW - TEXT_INSET);

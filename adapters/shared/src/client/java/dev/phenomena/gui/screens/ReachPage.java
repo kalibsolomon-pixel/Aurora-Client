@@ -46,7 +46,8 @@ final class ReachPage implements PhenomenaScreen.Page {
     int n = all.count;
     c.stats(
         List.of(
-            stat("reachWithin", n == 0 ? NONE : all.within + " / " + n, percent(all.withinPercent())),
+            withLabel(stat("reachWithin", n == 0 ? NONE : all.within + " / " + n, percent(all.withinPercent())),
+                "Within target"),
             stat("averageReach", meters(all.mean), n + " eligible hits"),
             stat("reachDeviation", meters(all.sd), "standard deviation"),
             stat("reachError", meters(all.error), "from " + number(target, 2) + " m"),

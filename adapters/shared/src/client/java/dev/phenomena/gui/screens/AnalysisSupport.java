@@ -65,6 +65,14 @@ final class AnalysisSupport {
         label, value, caption, d.help() + " Evidence: " + d.confidence().toLowerCase(Locale.ROOT) + ".");
   }
 
+  /**
+   * A card whose label is shortened to fit four across without ellipsizing mid-word; its help
+   * keeps the metric's full name.
+   */
+  static Blocks.Stat withLabel(Blocks.Stat stat, String label) {
+    return new Blocks.Stat(label, stat.value(), stat.caption(), stat.help());
+  }
+
   /** An enum-style constant as words: OUTSIDE_WINDOW reads "Outside window". */
   static String title(String s) {
     String t = s.replace('_', ' ');

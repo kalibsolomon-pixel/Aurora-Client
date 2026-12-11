@@ -210,11 +210,9 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         g.text(font, position, BAR_PAD + 8, textY, ThemeManager.color(ThemeToken.ON_SURFACE), false);
         // Right side of the status bar: a transient status message, else the
         // gesture hint (muted; dropped entirely when there is no room).
-        String trailing = status.isEmpty()
-                ? "Drag to pan  \u00b7  Scroll to zoom  \u00b7  Right-click to add  \u00b7  Click a marker to edit  \u00b7  P to follow"
-                : status;
         int trailingRoom = width - 2 * BAR_PAD - 16 - font.width(position) - 16;
-        if (trailingRoom > 40) {
+        String trailing = status.isEmpty() ? gestureHint(trailingRoom) : status;
+        if (trailingRoom > 40 && !trailing.isEmpty()) {
             String fitted = AuroraFontRenderer.ellipsize(font, trailing, trailingRoom, 1);
             g.text(font, fitted, width - BAR_PAD - 8 - font.width(fitted), textY,
                     ThemeManager.color(status.isEmpty() ? ThemeToken.ON_BACKGROUND_MUTED : ThemeToken.ON_SURFACE), false);
@@ -228,6 +226,23 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
             g.text(font, AuroraFontRenderer.ellipsize(font, tooltip, tw - 12, 1), tx + 6, my + 17,
                     ThemeManager.color(ThemeToken.ON_SURFACE), false);
         }
+    }
+
+    private static final String[] GESTURE_HINTS = {
+            "Drag to pan", "Scroll to zoom", "Right-click to add", "Click a marker to edit", "P to follow"};
+
+    /**
+     * The gesture hints that fit {@code room} as whole phrases, most important first; a phrase
+     * that does not fit is dropped rather than cut mid-word (owner overflow rule).
+     */
+    private String gestureHint(int room) {
+        String joined = "";
+        for (String hint : GESTURE_HINTS) {
+            String next = joined.isEmpty() ? hint : joined + "  ·  " + hint;
+            if (font.width(next) > room) break;
+            joined = next;
+        }
+        return joined;
     }
 
     private int screenX(double x) { return (int) Math.floor((x - viewport.x) * viewport.scale() + width * .5); }

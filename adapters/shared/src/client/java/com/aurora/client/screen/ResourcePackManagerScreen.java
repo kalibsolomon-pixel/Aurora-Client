@@ -100,7 +100,6 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     private static final String ICON_CLOSE = "\uE5CD";
     private static final String ICON_CHEVRON = "\uE5CC";
     private static final String ICON_PACK = "\uE1A1";
-    private static final String ICON_SEARCH = "\uE8B6";
 
     private static final String[] SEARCH_HINTS = {
             "Search resource packs across all folders", "Search all folders", "Search"};
@@ -1096,13 +1095,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         renderRightPane(ctx, mouseX, mouseY, onBg, secondary, accent);
 
         // Widgets (buttons & search EditBox)
+        // The shared search field draws its own trailing magnifier.
         super.extractRenderState(ctx, mouseX, mouseY, delta);
-
-        // Subtle search icon inside right edge of search field
-        if (searchField != null) {
-            MaterialIconRenderer.drawIcon(ctx, this.font, ICON_SEARCH,
-                    searchX + searchW - 11f, searchY + searchH / 2f, 11f, secondary);
-        }
 
         // Toast notifications & icon-action tooltips
         toast.render(ctx, this.font, this.width, this.height, Math.round(AuroraTheme.RADIUS_SMALL));

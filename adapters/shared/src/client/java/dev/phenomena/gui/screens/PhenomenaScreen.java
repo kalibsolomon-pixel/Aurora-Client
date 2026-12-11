@@ -201,9 +201,11 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
     var close =
         new KButton("Done", KButton.Style.PRIMARY, this::onClose).tooltip("Escape or the menu key");
-    close.size(48, 16);
-    close.setX(frame.right() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 48);
-    close.setY(frame.y() + com.aurora.client.ui.util.UiDensity.headerTop(16));
+    // The header action every Aurora window uses (was 48x16).
+    int doneW = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W, doneH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
+    close.size(doneW, doneH);
+    close.setX(frame.right() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - doneW);
+    close.setY(frame.y() + com.aurora.client.ui.util.UiDensity.headerTop(doneH));
     addRenderableWidget(close);
     builtVersion = PhenomenaClient.historyVersion;
     builtKey = page.liveKey();

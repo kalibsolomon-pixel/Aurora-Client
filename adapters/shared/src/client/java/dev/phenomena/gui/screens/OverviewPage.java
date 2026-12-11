@@ -192,10 +192,6 @@ final class OverviewPage implements PhenomenaScreen.Page {
             comboStat(a.critFights == 0 ? null : a.bestCombo, a.combos)));
   }
 
-  private static Stat withLabel(Stat stat, String label) {
-    return new Stat(label, stat.value(), stat.caption(), stat.help());
-  }
-
   private void trends(Content c, Aggregate a) {
     c.heading("Trends", "per recording, oldest to newest");
     String[] labels = fightLabels(a);
