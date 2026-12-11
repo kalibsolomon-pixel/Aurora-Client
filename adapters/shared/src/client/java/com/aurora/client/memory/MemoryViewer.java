@@ -831,6 +831,8 @@ public final class MemoryViewer {
         boolean placeCamera;
         boolean restarting;
         MemoryCamera.Mode mode = MemoryCamera.Mode.FREE;
+        /** Recorded time the Camera Path last placed the camera at, or -1; a cut since then snaps it. */
+        long pathMs = -1;
         /** The entity Follow, Orbit and Their View look at; MIN_VALUE for the recorded player. */
         int targetId = Integer.MIN_VALUE;
         MemoryCameraPath.Interpolation interpolation = MemoryCameraPath.Interpolation.SMOOTH;

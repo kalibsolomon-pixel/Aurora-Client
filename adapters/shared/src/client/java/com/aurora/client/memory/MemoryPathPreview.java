@@ -14,7 +14,8 @@ import org.joml.Matrix4f;
 /**
  * Draws the clip's camera path in the world while a clip plays and the
  * camera is not flying it: the path as a line sampled every tenth of a
- * second, and each keyframe as a small box. The sampled polyline and keyframe
+ * second, broken where a Hold keyframe cuts to the next shot, and each
+ * keyframe as a small box. The sampled polyline and keyframe
  * boxes are cached until the clip's edits change, avoiding per-frame
  * interpolation and allocations.
  */
@@ -59,7 +60,7 @@ final class MemoryPathPreview {
             VertexConsumer buf = WorldLineRenderer.getLineBuffer(consumers, sdf);
             Matrix4f model = matrices.last().pose();
             if (points != null && points.length >= 6) {
-                for (int i = 0; i + 5 < points.length; i += 3) {
+                for (int i = 0; i + 5 < points.length; i += 6) {
                     WorldLineRenderer.drawLine(buf, model, camPos,
                             points[i], points[i + 1], points[i + 2],
                             points[i + 3], points[i + 4], points[i + 5],
@@ -98,21 +99,27 @@ final class MemoryPathPreview {
         }
         long from = keys.get(0).timeMs;
         long to = keys.get(keys.size() - 1).timeMs;
+        // Line segments as pairs of points, so a cut leaves a gap instead of a line between shots.
         int steps = (int) Math.max(1, (to - from + STEP_MS - 1) / STEP_MS) + 1;
-        double[] pts = new double[steps * 3];
+        double[] pts = new double[steps * 6];
         int count = 0;
-        MemoryCameraPath.Pose first = MemoryCameraPath.sample(keys, from);
-        if (first != null) {
-            pts[count++] = first.x();
-            pts[count++] = first.y();
-            pts[count++] = first.z();
+        MemoryCameraPath.Pose prev = MemoryCameraPath.sample(keys, from);
+        long prevT = from;
+        if (prev != null) {
             for (long t = from + STEP_MS; t <= to + STEP_MS; t += STEP_MS) {
                 long sampleT = Math.min(t, to);
                 MemoryCameraPath.Pose next = MemoryCameraPath.sample(keys, sampleT);
-                if (count + 3 > pts.length) pts = java.util.Arrays.copyOf(pts, pts.length * 2);
-                pts[count++] = next.x();
-                pts[count++] = next.y();
-                pts[count++] = next.z();
+                if (!MemoryCameraPath.cuts(keys, prevT, sampleT)) {
+                    if (count + 6 > pts.length) pts = java.util.Arrays.copyOf(pts, pts.length * 2);
+                    pts[count++] = prev.x();
+                    pts[count++] = prev.y();
+                    pts[count++] = prev.z();
+                    pts[count++] = next.x();
+                    pts[count++] = next.y();
+                    pts[count++] = next.z();
+                }
+                prev = next;
+                prevT = sampleT;
                 if (sampleT == to) break;
             }
         }

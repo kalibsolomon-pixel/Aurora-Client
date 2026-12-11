@@ -34,7 +34,7 @@ How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) 
 | Free camera | ✓ Flight mode | ✓ | ✓ | ✓ |
 | First-person / follow / orbit a player | ✓ | ✓ spectate | ✓ track entity | ✓ Their View, Follow, Orbit; any entity |
 | Player list (watch, hide) | – | ✓ | ✓ | ✓ |
-| Camera keyframes with interpolation | ✓ | ✓ | ✓ | ✓ Smooth, Linear, Spline |
+| Camera keyframes with interpolation | ✓ | ✓ | ✓ | ✓ Smooth, Linear, Spline, Hold (cut) |
 | FOV and roll per keyframe | ✓ zoom | ✓ | ✓ | ✓ zoom and roll keys |
 | Camera shake | ✓ effect | – | ✓ | ✓ deterministic, same in exports |
 | Speed / timelapse keyframes | – | ✓ time keyframes | ✓ | ✓ speed keys, eased |
