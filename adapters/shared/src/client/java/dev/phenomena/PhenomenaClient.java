@@ -77,6 +77,7 @@ public final class PhenomenaClient {
                   autoReports.tick(ClientCapture.now());
                   exportNotifications.tick(client.player != null, PhenomenaClient::notice);
                 }
+                MemoryPrompt.tick();
               }));
       // A world replacement or a temporarily missing player is not a disconnection.
       ClientPlayConnectionEvents.DISCONNECT.register(
@@ -305,6 +306,7 @@ public final class PhenomenaClient {
 
   private static void completed(FightRecord fight) {
     history.addFirst(corrections.apply(fight));
+    MemoryPrompt.fightEnded(fight);
     trimHistory();
     historyChanged();
     diagnostics.outcome(fight);

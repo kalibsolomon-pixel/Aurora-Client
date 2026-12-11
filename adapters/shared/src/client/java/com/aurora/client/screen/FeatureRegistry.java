@@ -91,6 +91,8 @@ public final class FeatureRegistry {
                                 .description("Automatically tracks PvP fights while Pulsar is enabled without needing manual start/stop."),
                         new BooleanSetting("Record finished fights", () -> cfg.pulsarSettings.recording, v -> cfg.pulsarSettings.recording = v).resetDefault(() -> defaults.pulsarSettings.recording)
                                 .description("Saves completed combat sessions to local Pulsar history so you can review and export reports later."),
+                        new BooleanSetting("Offer to save fights in Memory", () -> cfg.pulsarSettings.memoryPrompt, v -> cfg.pulsarSettings.memoryPrompt = v).resetDefault(() -> defaults.pulsarSettings.memoryPrompt)
+                                .description("After a fight against a player or a manual session, asks in chat whether to save it as a Memory clip. Needs Memory to be on."),
                         new BooleanSetting("Anonymize reports", () -> cfg.pulsarSettings.anonymizeExports, v -> cfg.pulsarSettings.anonymizeExports = v).resetDefault(() -> defaults.pulsarSettings.anonymizeExports)
                                 .description("Replaces player names with generic labels when exporting offline HTML reports.")));
 

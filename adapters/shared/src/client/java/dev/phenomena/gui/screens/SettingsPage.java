@@ -109,6 +109,12 @@ final class SettingsPage implements PhenomenaScreen.Page {
         "Saves JSON and a self-contained HTML report automatically in the background.",
         toggle("Record finished fights", () -> cfg.recording, v -> cfg.recording = v));
     c.setting(
+        "Offer to save fights in Memory",
+        "When a fight against a player or a manual session ends, a chat message offers to save it"
+            + " as a Memory clip from just before it began. Needs Memory to be on.",
+        toggle(
+            "Offer to save fights in Memory", () -> cfg.memoryPrompt, v -> cfg.memoryPrompt = v));
+    c.setting(
         "Recordings kept",
         "Maximum recordings in session history; existing files are preserved.",
         slider(

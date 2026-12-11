@@ -142,6 +142,9 @@ public final class MemoryRecords {
             return true;
         }
 
+        /** Where the record after the current one starts. */
+        public int position() { return pos; }
+
         public byte kind() { return kind; }
         public long timeMs() { return timeMs; }
         public byte[] array() { return data; }
