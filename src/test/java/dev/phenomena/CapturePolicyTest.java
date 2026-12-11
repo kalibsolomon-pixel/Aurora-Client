@@ -168,16 +168,20 @@ class CapturePolicyTest {
   void roundResultsNeverResolveWholeMatchOrLeakIntoNext() {
     var s = new Sim("east.catpvp.net");
     s.chat(0, "Opponent: PlayerB ℹ").hit(3).chat(5, "PlayerB won the round.").tick(10000);
-    assertTrue(s.out.isEmpty());
+    assertEquals(1, s.out.size(), "the round is its own fight");
+    assertEquals(FightRecord.Outcome.LOSS, s.last().outcome());
+    assertEquals(Resolution.Scope.ROUND, s.last().resolution().scope());
+    assertTrue(s.engine.engaged(), "the match continues");
     s.hit(10001).chat(10005, "PlayerA won the game.");
     var f = s.last();
     assertEquals(FightRecord.Outcome.WIN, f.outcome());
+    assertEquals(s.out.getFirst().matchEvidence().matchId(), f.matchEvidence().matchId());
     assertEquals(FightRecord.Outcome.LOSS, f.matchEvidence().rounds().getFirst().outcome());
     assertNull(
         f.matchEvidence().rounds().getLast().outcome(),
         "match victory does not invent round result");
     s.chat(10010, "Opponent: PlayerC ℹ").chat(10011, "PlayerB won the game.");
-    assertEquals(1, s.out.size());
+    assertEquals(2, s.out.size());
     assertTrue(s.engine.engaged());
   }
 
@@ -197,8 +201,12 @@ class CapturePolicyTest {
     s.chat(0, "► Opponent: PlayerB")
         .chat(1, "► Winner: PlayerA (5.3 ❤, 10/18 ⚗) [Click]")
         .tick(10000);
-    assertTrue(s.out.isEmpty());
+    assertEquals(1, s.out.size(), "the round is recorded; no timeout ends the match");
+    assertEquals(Resolution.Scope.ROUND, s.last().resolution().scope());
+    assertTrue(s.engine.engaged());
     s.chat(10001, "🏆 MATCH REPORT 🏆").chat(10001.1, "► Winner: PlayerA (0.9 ❤) [Click]");
+    assertEquals(1, s.out.size(), "the match report adds no empty round");
+    assertFalse(s.engine.engaged());
     assertEquals(FightRecord.Outcome.WIN, s.last().outcome());
     assertTrue(s.last().events().isEmpty());
   }
@@ -291,12 +299,17 @@ class CapturePolicyTest {
               f.get("server").getAsString() + " #" + f.get("match").getAsInt(),
               () -> {
                 var s = replay(f);
-                assertEquals(1, s.out.size(), "one recording per whole match");
                 var record = s.last();
+                assertEquals(
+                    record.matchEvidence().rounds().size(), s.out.size(), "one recording per round");
                 assertEquals(f.get("ownerResult").getAsString(), record.outcome().name());
                 assertEquals(Resolution.Scope.MATCH, record.resolution().scope());
+                for (var round : s.out.subList(0, s.out.size() - 1)) {
+                  assertEquals(Resolution.Scope.ROUND, round.resolution().scope());
+                  assertEquals(record.matchEvidence().matchId(), round.matchEvidence().matchId());
+                }
                 assertFalse(s.engine.engaged());
-                assertEquals(ns(0), record.matchEvidence().timelineStartNanos());
+                assertEquals(ns(0), s.out.getFirst().matchEvidence().timelineStartNanos());
                 Path root = data.resolve(UUID.randomUUID().toString());
                 try (var store = new FightStore(root.resolve("fights"), m -> fail(m))) {
                   var reports = new AutoReports(store, root, m -> {});

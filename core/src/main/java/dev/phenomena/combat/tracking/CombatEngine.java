@@ -17,8 +17,8 @@ import java.util.function.*;
 /**
  * Client-thread confined. Event IDs must increase, times must be monotonic.
  *
- * <p>Configured capture retains the entire match until an environment's end/result. Round outcomes
- * and measurement exchanges are independent. Generic/manual measurement scopes retain ranked
+ * <p>Configured capture follows the match from its start announcement to its end/result and
+ * records each round as its own fight; a round result closes its round. Generic/manual measurement scopes retain ranked
  * conservative endpoint candidates. Each recording finalizes once and is never rewritten.
  */
 public final class CombatEngine {
@@ -47,8 +47,12 @@ public final class CombatEngine {
    */
   static final long LAST_EXCHANGE_NANOS = 3_000_000_000L;
 
-  /** Both players teleporting within this window is one reset, as a duel round ending. */
-  static final long PAIRED_TELEPORT_NANOS = 1_000_000_000L;
+  /**
+   * Both players teleporting within this window is one reset, as a duel round ending. A server
+   * reset moves both in the same tick and the client sees the opponent's move within a few ticks;
+   * two pearls thrown in a chase rarely land this close together.
+   */
+  static final long PAIRED_TELEPORT_NANOS = 500_000_000L;
 
   /**
    * How soon after your hit the opponent must vanish for it to count as a kill. FFA servers respawn
@@ -56,6 +60,9 @@ public final class CombatEngine {
    * ender pearl needs well over a second to carry anyone out of tracking range.
    */
   static final long REMOVAL_AFTER_HIT_NANOS = 1_000_000_000L;
+
+  /** How long generic result text waits for the endpoint observed in the same or next tick. */
+  static final long HELD_RESULT_NANOS = 250_000_000L;
 
   private record Candidate(
       Classification classification,
@@ -87,6 +94,19 @@ public final class CombatEngine {
   private long start, lastActivity, lastSequence = -1, lastTime = -1, startEpoch;
   private State state = State.IDLE;
   private boolean opponentGone;
+
+  /** The passer-by you last hit once during a live exchange, and when; see {@link #holds}. */
+  private String strayTarget;
+
+  private long strayAt = -1;
+
+  /**
+   * Generic result text ("You Won!") that arrived just before the endpoint it needs: chat packets
+   * are handled before the tick that observes the death or removal they announce.
+   */
+  private Announcements.Message heldResult;
+
+  private long heldAt;
   public boolean manualExchanges;
 
   /**
@@ -95,6 +115,9 @@ public final class CombatEngine {
    */
   public boolean keepUnexchanged;
   private boolean configuredMatch, roundClosed, missingEndNoted;
+
+  /** Rounds of the current configured match already recorded as their own fights. */
+  private int roundsRecorded;
   private final List<MatchEvidence.Round> rounds = new ArrayList<>();
   private final LinkedHashMap<String, Long> recentConfiguredResults = new LinkedHashMap<>();
   private String captureLimitation = "Waiting for start evidence";
@@ -169,6 +192,7 @@ public final class CombatEngine {
 
   public void clearMatchContext() {
     configuredMatch = false;
+    roundsRecorded = 0;
     rounds.clear();
     roundClosed = false;
     roundNumber = null;
@@ -500,6 +524,10 @@ public final class CombatEngine {
       if (!scoreOk) scoreNote = "Round score " + total + " does not match round " + roundNumber;
     }
     boolean accepted = context && fresh && participants && scoped && rematchOk && scoreOk;
+    if (!accepted && !m.trusted() && endDeadline < 0 && context && participants && scoreOk) {
+      heldResult = m;
+      heldAt = now;
+    }
     int index = addEvidence(m, now, accepted);
     if (scoreNote != null) notes.add(scoreNote);
     if (!accepted) return;
@@ -625,6 +653,9 @@ public final class CombatEngine {
       endDeadline = now + grace;
       endpointAt = now;
       state = State.ENDING;
+      var held = heldResult;
+      heldResult = null;
+      if (held != null && now - heldAt <= HELD_RESULT_NANOS) result(held, localPlayer, now, true);
     } else if (candidate != before && candidate == c) {
       // Only stronger evidence extends the wait; rank strictly increases, so this is bounded.
       endDeadline = Math.max(endDeadline, now + grace);
@@ -701,11 +732,12 @@ public final class CombatEngine {
     return opponent;
   }
 
+  /** Whether a swing aimed at this entity belongs to the current engagement. */
   public boolean acceptsTarget(String id, String name) {
     return manualExchanges
         || !engaged()
         || (configuredMatch && opponentLabel == null)
-        || roundStart < 0
+        || (roundStart < 0 && !holds(lastTime))
         || Objects.equals(id, opponent)
         || (opponent != null
             && opponent.startsWith("announced:")
@@ -726,7 +758,7 @@ public final class CombatEngine {
     if (e.kind() == Kind.DISCONNECT) {
       if (engaged() && events.size() < 10000) events.add(e);
       if (configuredMatch) {
-        finalizeWith(
+        endMatch(
             e.nanoTime(),
             new Candidate(
                 Classification.INTERRUPTED,
@@ -741,9 +773,11 @@ public final class CombatEngine {
         serverSessionId = null;
         return;
       }
-      if (engaged())
-        endpoint(
-            e.nanoTime(),
+      if (engaged()) {
+        // Nothing more arrives from a closed connection: finish now, keeping any stronger result,
+        // so a quick reconnect or server switch cannot join or relabel this fight.
+        queuedStart = null;
+        offer(
             new Candidate(
                 Classification.INTERRUPTED,
                 Source.DISCONNECT,
@@ -754,9 +788,39 @@ public final class CombatEngine {
                 e.sequence(),
                 RANK_ENDPOINT,
                 "Disconnected: " + e.detail()));
+        finalizeWith(e.nanoTime(), candidate);
+      }
+      serverSessionId = null;
       return;
     }
-    if (engaged() && endDeadline >= 0 && e.kind() == Kind.ATTACK) flush(e.nanoTime(), "Ended");
+    if (e.kind() == Kind.WORLD_CHANGE
+        && engaged()
+        && !configuredMatch
+        && !manualExchanges
+        && roundStart < 0
+        && hasCombat())
+      // An unannounced opponent cannot follow you into another world; the next attack starts a
+      // new fight instead of joining this one.
+      endpoint(
+          e.nanoTime(),
+          new Candidate(
+              Classification.UNKNOWN,
+              Source.DISCONNECT,
+              Confidence.OBSERVED,
+              Scope.ENGAGEMENT,
+              e.nanoTime(),
+              null,
+              e.sequence(),
+              RANK_ENDPOINT,
+              "World changed"));
+    // The next attack on someone ends a pending result's wait, as does a hit from an opponent who
+    // was out: that is their next life and a new fight. Clicking air after a kill does not, so a
+    // server message a moment later can still decide it.
+    if (engaged()
+        && endDeadline >= 0
+        && (e.kind() == Kind.ATTACK && e.target() != null && !AttackObservations.empty(e)
+            || (opponentGone || configuredMatch && roundClosed) && e.attributedTo(opponent)))
+      flush(e.nanoTime(), "Ended");
     if (!engaged()) {
       if (configured()) {
         captureLimitation = "Missing start announcement; combat capture suppressed";
@@ -795,11 +859,15 @@ public final class CombatEngine {
         opponentLabel = labeler.apply(id);
       }
     }
+    // A swing at someone else is a stray, uncounted, when it missed (no attack reached the server)
+    // or is a lone hit during a live exchange; otherwise it starts a fight with them.
+    boolean stray = false;
     if (AttackObservations.outgoing(e)
         && e.target() != null
         && !e.target().equals(opponent)
         && !attacks.duplicate(e)
-        && (roundStart < 0 || manualExchanges)) {
+        && (roundStart < 0 || manualExchanges)
+        && !(stray = !manualExchanges && AttackObservations.empty(e) || straysFrom(e))) {
       if (manualExchanges) {
         finish(e.nanoTime(), Outcome.INTERRUPTED, "Manual exchange target changed");
         clearMatchContext();
@@ -879,7 +947,9 @@ public final class CombatEngine {
     AttackObservations.Observation observation = null;
     if (e.kind() == Kind.ATTACK) {
       if (!AttackObservations.outgoing(e)) return;
-      observation = attacks.observe(e, !configuredMatch || Objects.equals(e.target(), opponent));
+      observation =
+          attacks.observe(
+              e, (!configuredMatch && !stray) || Objects.equals(e.target(), opponent));
       e = observation.event();
       if (observation.upgraded()) {
         var canonical = e;
@@ -918,6 +988,7 @@ public final class CombatEngine {
       case HURT -> confirm(e);
       case DAMAGE_IN -> {
         if (e.attributedTo(opponent)) {
+          opponentGone = false; // They are back.
           lastIncomingTick = e.clientTick();
           lastIncomingAt = e.nanoTime();
           stats.incoming++;
@@ -941,7 +1012,8 @@ public final class CombatEngine {
           if (Objects.equals(e.target(), opponent)) opponentGone = true;
           break; // A death is an observation within a match, never its boundary.
         }
-        if ("local".equals(e.target()))
+        if ("local".equals(e.target())) {
+          if (outlived("death")) break;
           endpoint(
               e.nanoTime(),
               new Candidate(
@@ -954,14 +1026,13 @@ public final class CombatEngine {
                   e.sequence(),
                   RANK_WEAK_RESULT,
                   "Local death observed; killer not confirmed"));
-        else if (Objects.equals(e.target(), opponent)) {
-          opponentGone = true;
+        } else if (Objects.equals(e.target(), opponent))
           opponentOut(e, Source.OPPONENT_DEATH, "Opponent death observed");
-        }
       }
       case SPECTATOR -> {
         if (configuredMatch) break; // The server's announcement decides a configured match.
-        if ("local".equals(e.target()))
+        if ("local".equals(e.target())) {
+          if (outlived("spectator switch")) break;
           endpoint(
               e.nanoTime(),
               new Candidate(
@@ -974,7 +1045,7 @@ public final class CombatEngine {
                   e.sequence(),
                   RANK_LAST_EXCHANGE,
                   "Switched to spectator mode"));
-        else opponentOut(e, Source.OPPONENT_SPECTATOR, "Opponent switched to spectator mode");
+        } else opponentOut(e, Source.OPPONENT_SPECTATOR, "Opponent switched to spectator mode");
       }
       case TELEPORT -> {
         if (!configuredMatch) teleport(e);
@@ -990,12 +1061,42 @@ public final class CombatEngine {
 
   /**
    * The opponent vanished right after your confirmed hit. A removal that follows your own teleport
-   * (a respawn after your death, a server reset) only means you were moved away, and names no one.
+   * after that hit (a respawn after your death, a server reset) only means you were moved away, and
+   * names no one; a pearl you threw before landing the hit does not.
    */
   private boolean killedOnRemoval(long at) {
     return localHitLast(at)
         && at - lastHitAt <= REMOVAL_AFTER_HIT_NANOS
-        && (localTeleportAt < 0 || at - localTeleportAt > PAIRED_TELEPORT_NANOS);
+        && (localTeleportAt < lastHitAt || at - localTeleportAt > PAIRED_TELEPORT_NANOS);
+  }
+
+  /**
+   * Your death or spectator switch after the opponent was already out (an FFA third party catching
+   * you after a kill) is not this opponent's doing and does not decide the fight.
+   */
+  private boolean outlived(String what) {
+    if (!opponentGone) return false;
+    notes.add("Your " + what + " came after the opponent was out; not counted against you");
+    return true;
+  }
+
+  /** You are still trading hits with the opponent: the last exchange is recent and they are here. */
+  private boolean holds(long at) {
+    long last = Math.max(lastHitAt, lastIncomingAt);
+    return !opponentGone && last >= 0 && at - last <= LAST_EXCHANGE_NANOS;
+  }
+
+  /**
+   * One hit on a passer-by during a live exchange stays inside the fight, uncounted, so a brawl does
+   * not split one fight in two. A second hit on the same target soon after means you switched.
+   */
+  private boolean straysFrom(CombatEvent e) {
+    if (manualExchanges || !holds(e.nanoTime())) return false;
+    if (Objects.equals(strayTarget, e.target())
+        && e.nanoTime() - strayAt <= LAST_EXCHANGE_NANOS) return false;
+    strayTarget = e.target();
+    strayAt = e.nanoTime();
+    return true;
   }
 
   /** The opponent's hit on you was the last exchange and landed shortly before {@code at}. */
@@ -1009,6 +1110,7 @@ public final class CombatEngine {
    * A server kill message naming a third party outranks the inference.
    */
   private void opponentOut(CombatEvent e, Source source, String reason) {
+    opponentGone = true;
     boolean credited = localHitLast(e.nanoTime());
     endpoint(
         e.nanoTime(),
@@ -1029,7 +1131,8 @@ public final class CombatEngine {
    * back at once; servers that reset only the loser send them back healed. Either right after an
    * exchange means whoever took the last hit lost. A lone teleport without healing (an ender pearl,
    * chorus fruit) names no one, and a lone opponent teleport is never used because servers can hide
-   * other players' health.
+   * other players' health. Capture reports full health only when the teleport restored it, so a
+   * pearl at full health (absorption hearts took the hit) is not a reset.
    */
   private void teleport(CombatEvent e) {
     boolean local = "local".equals(e.target());
@@ -1041,7 +1144,7 @@ public final class CombatEngine {
             && Math.abs(localTeleportAt - opponentTeleportAt) <= PAIRED_TELEPORT_NANOS;
     boolean healed =
         local && e.context() != null && e.context().health() != null && e.context().health() >= 1;
-    if (!paired && !healed) return;
+    if (!paired && !healed || opponentGone) return; // A reset after they were out names no one.
     long at = paired ? Math.min(localTeleportAt, opponentTeleportAt) : e.nanoTime();
     Classification c =
         opponentHitLast(at)
@@ -1106,6 +1209,7 @@ public final class CombatEngine {
     if (old != null) evaluations.remove(old);
     attacks.classify(match.sequence(), AttackObservations.Classification.HIT);
     stats.hit(match.attack());
+    opponentGone = false; // They are back.
     lastHitAt = e.nanoTime();
     lastActivity = e.nanoTime();
     state = State.ENGAGED;
@@ -1164,10 +1268,6 @@ public final class CombatEngine {
       roundId = null;
       notes.clear();
     }
-    endDeadline = -1;
-    endpointAt = -1;
-    candidate = null;
-    opponentGone = false;
     if (roundStart < 0) {
       matchEntries.clear();
       roundId = null;
@@ -1176,6 +1276,28 @@ public final class CombatEngine {
       notes.clear();
       ambiguousRematch = false;
     }
+    freshRecording(time);
+  }
+
+  /**
+   * A configured match continues after its round was recorded: the next round is its own fight
+   * against the same opponent, with fresh observations and evidence.
+   */
+  private void nextRound(long time) {
+    freshRecording(time);
+    roundId = UUID.randomUUID().toString();
+    matchEntries.clear();
+    notes.clear();
+  }
+
+  private void freshRecording(long time) {
+    endDeadline = -1;
+    endpointAt = -1;
+    candidate = null;
+    opponentGone = false;
+    strayTarget = null;
+    strayAt = -1;
+    heldResult = null;
     start = lastActivity = time;
     startEpoch = System.currentTimeMillis();
     stats = new Statistics();
@@ -1205,8 +1327,9 @@ public final class CombatEngine {
     expirePending(now);
     if (configuredMatch && !manualExchanges) {
       if (!config.tracking) finish(now, Outcome.INTERRUPTED, "Automatic capture disabled");
+      else if (endDeadline >= 0 && now >= endDeadline) finalizeWith(now, candidate);
       else if (queuedStart != null && now - queuedAt >= 2_000_000_000L) {
-        finalizeWith(
+        endMatch(
             now,
             new Candidate(
                 Classification.INTERRUPTED,
@@ -1219,7 +1342,7 @@ public final class CombatEngine {
                 RANK_ENDPOINT,
                 "New named match; previous end announcement missing"));
       } else if (matchEndMarker >= 0 && now - matchEndMarker >= graceNanos()) {
-        finalizeWith(
+        endMatch(
             now,
             new Candidate(
                 Classification.UNKNOWN,
@@ -1270,8 +1393,10 @@ public final class CombatEngine {
     if (!engaged()) return;
     if (candidate != null && candidate.rank() > RANK_ENDPOINT) {
       notes.add("Finalized early: " + reason);
+      String match = matchId;
       finalizeWith(now, candidate);
-      return;
+      // A recorded round leaves its match open for the next round; finishing ends the match too.
+      if (!engaged() || !configuredMatch || !Objects.equals(match, matchId)) return;
     }
     finalizeWith(
         now,
@@ -1287,6 +1412,19 @@ public final class CombatEngine {
             null,
             RANK_ENDPOINT,
             reason));
+  }
+
+  /**
+   * Ends a configured match. A round result still waiting for its grace is recorded first as that
+   * round's fight; the match then closes without recording the empty next round.
+   */
+  private void endMatch(long now, Candidate c) {
+    if (candidate != null && candidate.scope() == Scope.ROUND && candidate.rank() > RANK_ENDPOINT) {
+      String match = matchId;
+      finalizeWith(now, candidate);
+      if (!engaged() || !Objects.equals(match, matchId)) return;
+    }
+    finalizeWith(now, c);
   }
 
   /** A copy of the statistics with critical hits and combos counted from the observations. */
@@ -1305,12 +1443,12 @@ public final class CombatEngine {
 
   /**
    * An unannounced engagement that never became a fight: one hit at most between you, none of yours
-   * landing, or empty-hand hits the opponent never answered (a poke at a passer-by). A fist fight
-   * both sides take part in, such as sumo, is kept.
+   * landing, or one or two empty-hand hits the opponent never answered (a poke at a passer-by). A
+   * fist fight both sides take part in, or a sumo combo of three hits or more, is kept.
    */
   private boolean noExchange() {
     if (stats.hits == 0 || stats.hits + stats.incoming <= 1) return true;
-    if (stats.incoming > 0) return false;
+    if (stats.incoming > 0 || stats.hits >= 3) return false; // three landed hits are a fight
     boolean fist = false;
     for (var e : events)
       if (e.kind() == Kind.ATTACK
@@ -1346,6 +1484,54 @@ public final class CombatEngine {
       }
       return;
     }
+    // A configured match whose last round is already recorded: a result or end arriving after that
+    // round's grace finds an empty next round, which is not a fight.
+    boolean recorded = !(configuredMatch && roundsRecorded > 0 && !hasCombat());
+    if (recorded) record(now, c);
+    endDeadline = -1;
+    endpointAt = -1;
+    candidate = null;
+    matchEndMarker = -1;
+    pending.clear();
+    if (configuredMatch) {
+      if (c.scope() == Scope.ROUND && queuedStart == null) {
+        // Each round is its own fight; the match stays open for the next one.
+        if (recorded) roundsRecorded++;
+        nextRound(now);
+        return;
+      }
+      var next = queuedStart;
+      long nextAt = queuedAt;
+      String nextHost = server, nextLocal = localPlayer;
+      clearMatchContext();
+      captureLimitation = "Waiting for next start announcement";
+      if (next != null
+          && config.tracking
+          && !manualExchanges
+          && (c.source() == Source.SERVER_MATCH_RESULT
+              || c.source() == Source.SERVER_ROUND_RESULT
+              || c.source() == Source.ROUND_BOUNDARY))
+        configuredAnnouncement(nextHost, nextLocal, next, nextAt);
+      return;
+    }
+    if (queuedStart == null) {
+      if (c.scope() == Scope.ROUND && announcedOpponent != null && matchId != null) {
+        // A best-of match continues: the next engagement belongs to the same scoped match even
+        // when the server sends no round-start message (PVPHQ best-of formats).
+        roundStart = now;
+        roundId = UUID.randomUUID().toString();
+        roundNumber = roundNumber == null ? null : roundNumber + 1;
+        matchEntries.clear();
+        notes.clear();
+        ambiguousRematch = false;
+      } else {
+        roundStart = -1;
+        announcedOpponent = null;
+      }
+    }
+  }
+
+  private void record(long now, Candidate c) {
     expirePending(Long.MAX_VALUE);
     stats.jumpCandidates =
         (int)
@@ -1395,42 +1581,9 @@ public final class CombatEngine {
             resolution));
     lastRoundOpponent = opponentLabel != null ? opponentLabel : announcedOpponent;
     lastRoundResolved = decisive(c.classification());
-    endDeadline = -1;
-    endpointAt = -1;
-    candidate = null;
-    matchEndMarker = -1;
-    pending.clear();
-    if (configuredMatch) {
-      var next = queuedStart;
-      long nextAt = queuedAt;
-      String nextHost = server, nextLocal = localPlayer;
-      clearMatchContext();
-      captureLimitation = "Waiting for next start announcement";
-      if (next != null
-          && config.tracking
-          && !manualExchanges
-          && (c.source() == Source.SERVER_MATCH_RESULT || c.source() == Source.ROUND_BOUNDARY))
-        configuredAnnouncement(nextHost, nextLocal, next, nextAt);
-      return;
-    }
-    if (queuedStart == null) {
-      if (c.scope() == Scope.ROUND && announcedOpponent != null && matchId != null) {
-        // A best-of match continues: the next engagement belongs to the same scoped match even
-        // when the server sends no round-start message (PVPHQ best-of formats).
-        roundStart = now;
-        roundId = UUID.randomUUID().toString();
-        roundNumber = roundNumber == null ? null : roundNumber + 1;
-        matchEntries.clear();
-        notes.clear();
-        ambiguousRematch = false;
-      } else {
-        roundStart = -1;
-        announcedOpponent = null;
-      }
-    }
   }
 
-  /** Configured environments own the whole match; measurement exchanges never own its ends. */
+  /** Configured environments own the match and its rounds; measurement exchanges end neither. */
   private void configuredAnnouncement(
       String host, String local, Announcements.Message m, long now) {
     host = Announcements.normalizeHost(host);
@@ -1455,8 +1608,12 @@ public final class CombatEngine {
       if (engaged()) {
         if (roundStarts) {
           int n = m.roundNumber() == null ? roundNumber : m.roundNumber();
-          if (n > roundNumber) openConfiguredRound(n, now);
-          else if (n < roundNumber) {
+          if (n > roundNumber) {
+            String match = matchId;
+            closeRound(now);
+            if (!engaged() || !Objects.equals(match, matchId)) return;
+            openConfiguredRound(n, now);
+          } else if (n < roundNumber) {
             addEvidence(m, now, false);
             decision = "Rejected: stale round number";
             return;
@@ -1562,11 +1719,23 @@ public final class CombatEngine {
                 m.rule(),
                 Confidence.CONFIRMED));
         roundClosed = true;
-        // Reset attack correlation across rounds; retained hits keep their original IDs.
-        pending.clear();
-        jumpWindow.clear();
+        // The round is its own fight. It waits briefly: the match result that often follows the
+        // deciding round upgrades it; the next round's first exchange or start ends the wait.
+        endpoint(
+            now,
+            new Candidate(
+                win ? Classification.CONFIRMED_WIN : Classification.CONFIRMED_LOSS,
+                Source.SERVER_ROUND_RESULT,
+                Confidence.CONFIRMED,
+                Scope.ROUND,
+                now,
+                index,
+                null,
+                RANK_ROUND,
+                "Server round result / " + m.rule()),
+            Math.max(graceNanos(), ROUND_RESULT_GRACE_NANOS));
       }
-      decision = "Accepted round result; whole match remains active";
+      decision = "Accepted round result; recorded as its own fight";
       return;
     }
     decision = "Accepted configured match result";
@@ -1582,6 +1751,27 @@ public final class CombatEngine {
             null,
             RANK_MATCH,
             "Server match result / " + m.rule()));
+  }
+
+  /**
+   * A new round was announced: the previous one is recorded as its own fight, with its result if
+   * one arrived, else without one when it saw combat. A countdown with no combat just continues.
+   */
+  private void closeRound(long now) {
+    if (endDeadline >= 0) finalizeWith(now, candidate);
+    else if (hasCombat())
+      finalizeWith(
+          now,
+          new Candidate(
+              Classification.UNKNOWN,
+              Source.ROUND_BOUNDARY,
+              Confidence.OBSERVED,
+              Scope.ROUND,
+              now,
+              null,
+              null,
+              RANK_ENDPOINT,
+              "New round announced; this round's result was not observed"));
   }
 
   private void openConfiguredRound(int number, long now) {

@@ -131,7 +131,10 @@ class OutcomeFixtureTest {
       if (f.get("server").getAsString().equals("pvphq.com")
           && !label.equals("NONE")
           && texts.stream().noneMatch(t -> t.contains("MATCH REPORT"))) {
-        assertNull(record, "round-only evidence must not produce a completed match");
+        // Each round is recorded as its own fight, but never as the match's result.
+        assertTrue(
+            record == null || record.resolution().scope() == Resolution.Scope.ROUND,
+            "round-only evidence must not produce a completed match");
         roundOnly++;
         continue;
       }

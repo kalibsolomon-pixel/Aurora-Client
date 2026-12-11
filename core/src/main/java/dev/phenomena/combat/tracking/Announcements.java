@@ -429,16 +429,16 @@ public final class Announcements {
     private static final Pattern LEGACY_WIN = Pattern.compile("^" + NAME + " has won the game!$");
     private static final Pattern LEGACY_ROUND_WIN =
         Pattern.compile(
-            "^" + NAME + " has won the round\\. They need to win \\d+ more round to win\\.$");
+            "^" + NAME + " has won the round\\. They need to win \\d+ more rounds? to win\\.$");
     private static final Pattern MCP_RESULT =
         Pattern.compile(
             "^—+ ⚔ Match Complete ⚔ 🗡 "
                 + NAME
-                + " won the round! \\((?:0 - 1|1 - 0|2 - 0)\\) (?:(?:🛡 \\d+ ᴀʀᴍᴏʀ ᴀᴠɢ\\. \\| )?❤"
+                + " won the round! \\(\\d+ - \\d+\\) (?:(?:🛡 \\d+ ᴀʀᴍᴏʀ ᴀᴠɢ\\. \\| )?❤"
                 + " \\d+(?:\\.\\d+)?/20 ʜᴘ|⚗ \\d+ xᴘ \\| 🛡 \\d+ ᴀʀᴍᴏʀ ᴀᴠɢ\\.) —+$");
     private static final Pattern MCP_ROUND =
         Pattern.compile(
-            "^—+ 🗡 " + NAME + " won the round! \\(1 - 0\\) ❤ \\d+(?:\\.\\d+)?/20 ʜᴘ —+$");
+            "^—+ 🗡 " + NAME + " won the round! \\(\\d+ - \\d+\\) ❤ \\d+(?:\\.\\d+)?/20 ʜᴘ —+$");
     private static final Pattern MCP_RESIGNED = Pattern.compile("^" + NAME + " resigned$");
 
     public boolean supports(String host) {

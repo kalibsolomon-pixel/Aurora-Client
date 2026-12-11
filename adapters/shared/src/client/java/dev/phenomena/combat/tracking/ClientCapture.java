@@ -19,6 +19,7 @@ import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.*;
@@ -48,6 +49,7 @@ public final class ClientCapture {
   private static final Vec3[] localTrail = new Vec3[TELEPORT_TICKS];
   private static final Vec3[] targetTrail = new Vec3[TELEPORT_TICKS];
   private static Player trailPlayer;
+  private static double localHealth;
   private static Entity trailTarget;
   private static Item cachedWeaponItem;
   private static int cachedWeaponSlot = -1, cachedWeaponAttrHash;
@@ -281,6 +283,7 @@ public final class ClientCapture {
               mc.player.getBoundingBox().inflate(6),
               entity ->
                   entity != mc.player
+                      && !(entity instanceof ArmorStand)
                       && entity.isAlive()
                       && !entity.isSpectator()
                       && mc.player.hasLineOfSight(entity))) {
@@ -316,12 +319,12 @@ public final class ClientCapture {
   private static void capture(Player player, Entity target, boolean empty) {
     var mc = Minecraft.getInstance();
     if (player != mc.player
-        || !(target instanceof LivingEntity)
+        || !(target instanceof LivingEntity living)
+        || living.isDeadOrDying() // a click on a dying opponent is not a new fight
+        || target.isSpectator()
         || player.isSpectator()
         || (!PhenomenaClient.config.tracking && !PhenomenaClient.recording.manual())) return;
     remember(target);
-    if (PhenomenaClient.engine.acceptsTarget(
-        target.getUUID().toString(), label(target.getUUID().toString()))) trackedTarget = target;
     // Attacks run in Minecraft.tick right after pick(1.0F): measure what that pick measured, the
     // current eye to the current target box, never frame-interpolated positions (PulsarReach).
     var eye = player.getEyePosition(1);
@@ -387,6 +390,9 @@ public final class ClientCapture {
             + "; margin="
             + target.getPickRadius(),
         Context.target(blocking, facing));
+    // Follow whoever the engine now fights; a single stray hit on a passer-by does not move it.
+    if (target.getUUID().toString().equals(PhenomenaClient.engine.opponent()))
+      trackedTarget = target;
   }
 
   /** Called at TAIL, after vanilla's main-thread packet dispatch guard. Reads only. */
@@ -412,7 +418,9 @@ public final class ClientCapture {
               && (opponent == null
                   || causeId.equals(opponent)
                   || (opponent.startsWith("announced:")
-                      && Objects.equals(label(causeId), opponent.substring(10))));
+                      && Objects.equals(label(causeId), opponent.substring(10)))
+                  // A configured match that named no opponent binds the first player to hit you.
+                  || ("announced:?".equals(opponent) && cause instanceof Player));
       Attribution attribution =
           !living
               ? Attribution.UNATTRIBUTED
@@ -602,6 +610,13 @@ public final class ClientCapture {
                   + mc.player.onGround());
         }
         String opponent = engine.opponent();
+        if (trackedTarget != null
+            && trackedTarget.isRemoved()
+            && trackedTarget.getUUID().toString().equals(opponent)) {
+          // An opponent back in view (a pearl out of range and back, a respawn) is a new entity.
+          var back = mc.level.getPlayerByUUID(trackedTarget.getUUID());
+          if (back != null) trackedTarget = back;
+        }
         boolean isOpponent =
             trackedTarget != null
                 && opponent != null
@@ -651,8 +666,20 @@ public final class ClientCapture {
 
   /** Emits a TELEPORT when the local player or the opponent jumps further than any movement can. */
   private static void teleports(Player player, Entity target) {
+    double health = player.getHealth() / Math.max(1, player.getMaxHealth());
     if (player != trailPlayer) {
-      trailPlayer = player; // A new player object is a real respawn, which a death already reports.
+      // A new player object in the same world is a respawn: report it as your teleport, which the
+      // engine needs to tell your reset from the opponent's.
+      if (trailPlayer != null)
+        emit(
+            Kind.TELEPORT,
+            null,
+            "local",
+            Confidence.OBSERVED,
+            null,
+            "local player respawned",
+            Context.teleport("local", jumped(localTrail, player.position()), health));
+      trailPlayer = player;
       java.util.Arrays.fill(localTrail, null);
     }
     if (target != trailTarget) {
@@ -668,8 +695,10 @@ public final class ClientCapture {
           Confidence.OBSERVED,
           null,
           "local position jump",
-          Context.teleport(
-              "local", local, (double) (player.getHealth() / Math.max(1, player.getMaxHealth()))));
+          // Full health counts as a heal only if you were hurt before: a pearl after absorption
+          // hearts took the hit is not a reset.
+          Context.teleport("local", local, health >= 1 && localHealth >= 1 ? null : health));
+    localHealth = health;
     if (target == null) return;
     double opponent = jumped(targetTrail, target.position());
     if (opponent > TELEPORT_BLOCKS)

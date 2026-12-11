@@ -3,6 +3,7 @@ package dev.phenomena;
 import static dev.phenomena.Sim.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.phenomena.combat.events.CombatEvent.Attribution;
 import dev.phenomena.combat.events.Confidence;
 import dev.phenomena.combat.fights.*;
 import dev.phenomena.combat.fights.Resolution.Classification;
@@ -96,13 +97,15 @@ class OutcomeLifecycleTest {
     s.chat(5, "► Winner: PlayerA (5.3 ❤, 10/18 ⚗) [Click]");
     s.chat(5, "► Loser: PlayerB (0 ❤, 11/18 ⚗) [Click]");
     s.tick(14);
-    assertTrue(s.out.isEmpty());
+    assertEquals(1, s.out.size(), "round 1 is its own fight");
+    assertEquals(Classification.CONFIRMED_WIN, s.last().resolution().classification());
+    assertEquals(Scope.ROUND, s.last().resolution().scope());
     assertTrue(s.engine.engaged());
     s.hit(20).incoming(21);
     s.chat(24, "🗡 PlayerA has been killed by PlayerB.");
     s.chat(24.1, "🏆 MATCH REPORT 🏆");
     s.chat(24.2, "► Winner: PlayerB (6 ❤, 18/18 ⚗) [Click]");
-    assertEquals(1, s.out.size());
+    assertEquals(2, s.out.size());
     assertEquals(FightRecord.Outcome.WIN, s.last().matchEvidence().rounds().getFirst().outcome());
     assertEquals(Classification.CONFIRMED_LOSS, s.last().resolution().classification());
     assertEquals(Scope.MATCH, s.last().resolution().scope());
@@ -117,16 +120,40 @@ class OutcomeLifecycleTest {
     s.chat(6, "PlayerB was killed by PlayerA!");
     s.chat(6, "\nPlayerA (8.5❤) won!\n 1 - 0\n");
     s.chat(12, "Round 2 started!");
-    assertTrue(s.out.isEmpty());
+    assertEquals(1, s.out.size(), "the next round's start records round 1");
+    assertEquals(Classification.CONFIRMED_WIN, s.last().resolution().classification());
     assertTrue(s.engine.engaged());
     s.hit(15);
     s.chat(18, "PlayerB was killed by PlayerA!");
     s.chat(18, "\nPlayerA won!\n 2 - 0\n");
     s.chat(18.5, MM_WIN);
-    assertEquals(1, s.out.size());
+    assertEquals(2, s.out.size());
     assertEquals(2, s.last().matchEvidence().rounds().size());
     assertEquals(Scope.MATCH, s.last().resolution().scope());
     assertEquals(Classification.CONFIRMED_WIN, s.last().resolution().classification());
+  }
+
+  @Test
+  void eachConfiguredRoundIsItsOwnFight() {
+    // Leaving during a round's result wait records the round, then ends the match.
+    var left = new Sim("east.catpvp.net");
+    left.chat(0, "Opponent: PlayerB ℹ").hit(3).chat(5, "PlayerA won the round.").disconnect(6);
+    assertEquals(1, left.out.size());
+    assertEquals(Classification.CONFIRMED_WIN, left.last().resolution().classification());
+    assertFalse(left.engine.engaged());
+    var stopped = new Sim("east.catpvp.net");
+    stopped.chat(0, "Opponent: PlayerB ℹ").hit(3).chat(5, "PlayerB won the round.");
+    stopped.engine.finish(ns(6), FightRecord.Outcome.INTERRUPTED, "Client stopped");
+    assertEquals(1, stopped.out.size());
+    assertEquals(Classification.CONFIRMED_LOSS, stopped.last().resolution().classification());
+    assertFalse(stopped.engine.engaged());
+    // A fought round whose result was never announced is still its own fight.
+    var silent = new Sim();
+    silent.chat(0, MM_START).chat(1, "Round 1 started!").hit(3.5).chat(12, "Round 2 started!");
+    assertEquals(1, silent.out.size());
+    assertEquals(Classification.UNKNOWN, silent.last().resolution().classification());
+    assertEquals(Scope.ROUND, silent.last().resolution().scope());
+    assertTrue(silent.engine.engaged());
   }
 
   @Test
@@ -358,8 +385,157 @@ class OutcomeLifecycleTest {
     assertEquals(Source.OPPONENT_REMOVED, s.out.getFirst().resolution().source());
     assertEquals(Classification.UNKNOWN, s.out.getFirst().resolution().classification());
     var t = new Sim("unconfigured.test").discarding();
-    t.hit(1).hit(1.5).attack(2, C, 3, false, false);
+    t.hit(1).hit(1.5).attack(2, C, 3, false, false).attack(2.5, C, 3, false, false);
     assertEquals(Classification.INTERRUPTED, t.out.getFirst().resolution().classification());
+  }
+
+  @Test
+  void aSingleHitOnAPasserByDoesNotSplitTheFight() {
+    var brawl = new Sim("unconfigured.test").discarding();
+    brawl.hit(1).incoming(1.5).attack(2, C, 3, false, false).hurt(2.01, C);
+    brawl.hit(3).incoming(3.5).hit(4);
+    removed(brawl, 4.03).tick(12);
+    assertEquals(1, brawl.out.size());
+    assertEquals(Classification.INFERRED_WIN, brawl.last().resolution().classification());
+    assertEquals(3, brawl.last().statistics().hits, "the stray hit is not counted");
+    // A second hit on the passer-by means you switched to them.
+    var switched = new Sim("unconfigured.test").discarding();
+    switched.hit(1).incoming(1.5);
+    switched.attack(2, C, 3, false, false).hurt(2.01, C);
+    switched.attack(2.5, C, 3, false, false).hurt(2.51, C);
+    switched.incoming(3, C, Attribution.OPPONENT_DIRECT, true).tick(20);
+    assertEquals(List.of("B", "C"), switched.out.stream().map(FightRecord::opponent).toList());
+    assertEquals(Classification.INTERRUPTED, switched.out.getFirst().resolution().classification());
+    // Once the exchange has gone quiet, the first hit on someone else starts their fight.
+    var moved = new Sim("unconfigured.test").discarding();
+    moved.hit(1).incoming(1.5).attack(5, C, 3, false, false).hurt(5.01, C);
+    moved.incoming(5.5, C, Attribution.OPPONENT_DIRECT, true).tick(20);
+    assertEquals(List.of("B", "C"), moved.out.stream().map(FightRecord::opponent).toList());
+    // A swing aimed past a passer-by stays with the opponent while you are trading hits.
+    var aim = new Sim("unconfigured.test");
+    aim.hit(1).incoming(1.5);
+    assertFalse(aim.engine.acceptsTarget(C, "PlayerC"));
+    assertTrue(aim.engine.acceptsTarget(B, "PlayerB"));
+    aim.motion(6, 0, 0);
+    assertTrue(aim.engine.acceptsTarget(C, "PlayerC"));
+  }
+
+  @Test
+  void yourDeathAfterTheOpponentIsOutDoesNotTurnTheWinIntoALoss() {
+    // FFA: a third party catches you right after your kill.
+    var caught = new Sim("unconfigured.test").discarding();
+    caught.incoming(1).hit(2);
+    removed(caught, 2.03);
+    caught.incoming(3, C, Attribution.OTHER_ENTITY, true).death(3.5, "local").tick(10);
+    assertEquals(1, caught.out.size());
+    assertEquals(Classification.INFERRED_WIN, caught.last().resolution().classification());
+    // An opponent who vanished and came back can still beat you.
+    var back = new Sim("unconfigured.test").discarding();
+    back.hit(1).incoming(1.5);
+    removed(back, 1.6);
+    back.incoming(5).incoming(5.6).death(5.7, "local").tick(12);
+    assertEquals(Classification.INFERRED_LOSS, back.last().resolution().classification());
+    var lost = new Sim("unconfigured.test").discarding();
+    lost.hit(1).incoming(1.5).death(1.6, "local").tick(8);
+    assertEquals(Classification.INFERRED_LOSS, lost.last().resolution().classification());
+  }
+
+  private static Sim emptySwing(Sim s, double at, String target) {
+    return s.emit(
+        at,
+        dev.phenomena.combat.events.CombatEvent.Kind.ATTACK,
+        "local",
+        target,
+        Confidence.OBSERVED,
+        target == null ? null : Sim.attack(3.5, "minecraft:diamond_sword"),
+        "empty-swing; plausible recent opponent",
+        null);
+  }
+
+  @Test
+  void missesNeverMoveTheFightOrCutAResultShort() {
+    var aimed = new Sim("unconfigured.test").discarding();
+    aimed.hit(1).incoming(1.5);
+    emptySwing(aimed, 5, C).hit(6).incoming(6.5).tick(20);
+    assertEquals(List.of("B"), aimed.out.stream().map(FightRecord::opponent).toList());
+    var spam = new Sim("unconfigured.test").discarding();
+    spam.incoming(1).hit(2);
+    removed(spam, 2.03);
+    emptySwing(spam, 2.2, null);
+    assertEquals(dev.phenomena.combat.tracking.CombatEngine.State.ENDING, spam.engine.state(), "clicking air keeps the wait");
+    assertTrue(spam.out.isEmpty());
+  }
+
+  @Test
+  void genericResultTextJustBeforeTheKillIsKept() {
+    // Chat is handled before the tick that sees the removal it announces.
+    var won = new Sim("unconfigured.test").discarding();
+    won.incoming(1).hit(2).chat(2.02, "You Won!");
+    removed(won, 2.03).tick(10);
+    assertEquals(Classification.INFERRED_WIN, won.last().resolution().classification());
+    assertEquals(Source.GENERIC_RESULT, won.last().resolution().source());
+    var lost = new Sim("unconfigured.test").discarding();
+    lost.hit(1).incoming(2).chat(2.02, "You Lost!").death(2.03, "local").tick(10);
+    assertEquals(Classification.INFERRED_LOSS, lost.last().resolution().classification());
+    var stale = new Sim("unconfigured.test").discarding();
+    stale.incoming(1).hit(2).chat(2.02, "You Won!");
+    removed(stale, 2.6).tick(10);
+    assertEquals(Source.OPPONENT_REMOVED, stale.last().resolution().source());
+  }
+
+  @Test
+  void pearlsDoNotDecideFights() {
+    // A pearl onto the opponent before the killing hit does not hide the kill.
+    var dive = new Sim("unconfigured.test").discarding();
+    dive.incoming(1).teleport(5, "local", .5).hit(5.5);
+    removed(dive, 5.55).tick(12);
+    assertEquals(Classification.INFERRED_WIN, dive.last().resolution().classification());
+    // Pearls in a chase land too far apart to be one server reset.
+    var chase = new Sim("unconfigured.test").discarding();
+    chase.hit(1).incoming(2).teleport(2.4, B, null).teleport(3, "local", .6);
+    chase.hit(4).incoming(4.5).tick(20);
+    assertEquals(1, chase.out.size());
+    assertEquals(Source.INACTIVITY, chase.last().resolution().source());
+  }
+
+  @Test
+  void leavingTheServerOrWorldEndsTheFightAtOnce() {
+    var dropped = new Sim("unconfigured.test").discarding();
+    dropped.hit(1).incoming(1.5).disconnect(2);
+    assertEquals(1, dropped.out.size(), "no grace wait after the connection closed");
+    assertEquals(Classification.INTERRUPTED, dropped.last().resolution().classification());
+    var wonThenLeft = new Sim("unconfigured.test").discarding();
+    wonThenLeft.incoming(1).hit(2);
+    removed(wonThenLeft, 2.03).disconnect(2.5);
+    assertEquals(Classification.INFERRED_WIN, wonThenLeft.last().resolution().classification());
+    var moved = new Sim("unconfigured.test").discarding();
+    moved.hit(1).incoming(1.5);
+    moved.emit(
+        2,
+        dev.phenomena.combat.events.CombatEvent.Kind.WORLD_CHANGE,
+        "local",
+        null,
+        Confidence.OBSERVED,
+        null,
+        "world changed",
+        null);
+    moved.hit(3).incoming(3.5).tick(20);
+    assertEquals(2, moved.out.size(), "the fight after the world change is its own");
+    assertEquals(Source.DISCONNECT, moved.out.getFirst().resolution().source());
+  }
+
+  @Test
+  void aRespawnedOpponentHittingFirstStartsTheNextFight() {
+    var s = new Sim("unconfigured.test").discarding();
+    s.incoming(1).hit(2);
+    removed(s, 2.03);
+    s.incoming(3).hit(3.5).incoming(4).hit(4.5);
+    removed(s, 4.53).tick(12);
+    assertEquals(2, s.out.size());
+    assertTrue(
+        s.out.stream()
+            .allMatch(f -> f.resolution().classification() == Classification.INFERRED_WIN));
+    assertEquals(1, s.out.getFirst().statistics().incoming, "each life keeps its own exchange");
   }
 
   @Test
@@ -409,6 +585,11 @@ class OutcomeLifecycleTest {
     pokes.attack(1, B, 2, false, false, "fist").hurt(1.01, B);
     pokes.attack(2, B, 2, false, false, "fist").hurt(2.01, B).tick(20);
     assertTrue(pokes.out.isEmpty());
+    var combo = new Sim("unconfigured.test").discarding();
+    for (double t : new double[] {1, 1.6, 2.2})
+      combo.attack(t, B, 2, false, false, "fist").hurt(t + .01, B);
+    combo.tick(20);
+    assertEquals(1, combo.out.size(), "a sumo combo is a fight even unanswered");
     var sumo = new Sim("unconfigured.test").discarding();
     sumo.attack(1, B, 2, false, false, "fist").hurt(1.01, B).incoming(1.5).tick(20);
     assertEquals(1, sumo.out.size());
