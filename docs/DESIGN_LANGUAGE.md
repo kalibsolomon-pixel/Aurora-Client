@@ -93,7 +93,10 @@ The main hierarchy is:
 
 A component must not combine roles just to acquire a preferred appearance. In particular,
 an entire container-like row should not become stained merely to mark selection when a
-compact badge, indicator, or selected control can carry that state.
+compact badge, indicator, or selected control can carry that state. Selected peers in a set of
+cards (the active profile, a selected pack folder) are the exception §11.10 names: they take
+the shared selection treatment, a soft selection wash and one thin accent edge, not an accent
+fill.
 
 ## 3. Color
 
@@ -895,8 +898,9 @@ the accent-filled call to action under its hint.
 - **Purpose:** display/select a color or open a color editor.
 - **Shape:** a square color sample.
 - **Value (2026-11-14):** a colour setting row shows `#RRGGBB` (`#RRGGBBAA` when translucent)
-  in secondary text just before the swatch (`SettingRowLayout.HEX_W` reserved); a
-  swatch near the window tone (the factory graphite background) read as an empty box.
+  just before the swatch (`SettingRowLayout.HEX_W` reserved); a swatch near the window tone (the
+  factory graphite background) read as an empty box. The value is data, in primary text like a
+  slider's value (council 2026-11-18), and muted when the row is disabled.
 - **Material:** represented color is data; surrounding selection/action chrome follows theme.
 - **Geometry:** swatch clipping uses square corners; checkerboard is an
   implementation/data pattern.
@@ -945,8 +949,10 @@ An empty list shows one centred group: an optional 24 px muted icon, a headline 
 `HEADING` role, and one secondary line that names the next action (`ManagerListScreen`'s
 `emptyIcon`/`emptyMessage`/`emptyHint`). A filtered list with no matches keeps a single
 secondary line. A manager whose collection is empty (no waypoints in this world) shows no
-search or filter row at all; it appears with the first item. A list setting inside a page (Keystrokes' Extra Keys) shows a muted "None"
-in its label row's trailing value slot instead, above its Add control.
+search or filter row at all; it appears with the first item. A list setting inside a page (Keystrokes' Extra Keys) carries its Add control in the
+label row's trailing slot while the list is empty (council 2026-11-18: a full-width bar under a
+bare label read as a banner and cost the page a row); the control's own label says what to do,
+so no separate "None" value is shown.
 
 ### 11.11 Tab/sidebar item
 
@@ -1056,8 +1062,15 @@ Do not add subtitles reflexively.
 ### 12.3 Section headers
 
 Every logically distinct settings group receives a `SectionHeader` where grouping is useful.
-It has more space above than below, uses `ON_BACKGROUND_MUTED`, and acts only as a label. It
-has no glass, fill, divider, or button behavior.
+On unified windows it is a collapsible caption in the `HEADING` role with a trailing chevron
+that ends on the rows' control edge. It has more space above than below (`UiDensity.SECTION_GAP`),
+and a non-leading header draws one hairline structural rule (`ON_BACKGROUND` at about 10%) in
+that gap, so groups separate without boxing their rows in cards. An open caption reads as the
+heading of its rows, in primary text; a collapsed one sits between secondary and primary. Hover
+and keyboard focus brighten the caption and chevron (with a peer-hover wash), never an outline
+around the row. It has no glass or fill, and its only behaviour is to open and close its group.
+(Reconciled 2026-12-11 with the unified caption the code has carried since 2026-11; this
+section used to say muted, label-only and no divider.)
 
 ### 12.4 Section footers and body explanation
 

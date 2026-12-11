@@ -1083,10 +1083,13 @@ public final class FeatureRegistry {
             hitregRows.add(SliderSetting.ofInt("Hitreg Delay",
                     () -> cfg.hitregDelayMs, v -> cfg.hitregDelayMs = v, 0, 300, 10).resetDefault(() -> defaults.hitregDelayMs)
                     .valueFormatter(v -> Math.round(v) + " ms")
+                    .disabled(() -> !com.aurora.client.hitreg.settings.Toggle.TOGGLE.get())
                     .description("How long to wait after your swing before playing the client-side feedback. 0 plays it on the very next frame; raise it to approximate a server's typical registration delay. This is a delay, not a switch — Custom Hitreg controls whether it plays at all."));
             hitregRows.add(hitregToggle(com.aurora.client.hitreg.settings.Toggle.SAFE_REGS_ONLY, "Safe Regs Only", () -> defaults.hitregSafeRegsOnly)
+                    .disabled(() -> !com.aurora.client.hitreg.settings.Toggle.TOGGLE.get())
                     .description("Only replace the server's feedback when the hit is very likely to register: skips your first hit on a target, hits right after a ghost, hits while someone else is also hitting them, and hits far from where you last swung."));
             hitregRows.add(hitregToggle(com.aurora.client.hitreg.settings.Toggle.IGNORE_SHIELD_HOLDERS, "Ignore Shield Holders", () -> defaults.hitregIgnoreShieldHolders)
+                    .disabled(() -> !com.aurora.client.hitreg.settings.Toggle.TOGGLE.get())
                     .description("Never use custom hitreg against players holding a shield, raised or not — shield desync is the most common cause of a confidently-played hit that the server then rejects."));
 
             addWithSettings(com.aurora.client.hitreg.BetterHitreg.FEATURE_ID,
