@@ -39,6 +39,26 @@ class MemoryCameraPathTest {
         assertEquals(0, MemoryCameraPath.wrap(mid - 180), 1e-3, "through 180, not through 0");
     }
 
+    @Test void holdStaysOnItsKeyframeThenCutsToTheNext() {
+        List<MemoryEdits.CameraKeyframe> keys = List.of(key(0, 0, 0, HOLD), key(1_000, 10, 90, LINEAR), key(2_000, 20, 90, LINEAR));
+        assertEquals(0, MemoryCameraPath.sample(keys, 999).x(), 1e-9, "no glide before the cut");
+        assertEquals(0, MemoryCameraPath.sample(keys, 999).yaw(), 1e-9);
+        assertEquals(10, MemoryCameraPath.sample(keys, 1_000).x(), 1e-9, "the cut lands on the next keyframe");
+        assertEquals(15, MemoryCameraPath.sample(keys, 1_500).x(), 1e-9, "the next shot moves as it was set to");
+        assertTrue(MemoryCameraPath.cuts(keys, 900, 1_000));
+        assertFalse(MemoryCameraPath.cuts(keys, 1_000, 1_900), "the second keyframe glides");
+        assertFalse(MemoryCameraPath.cuts(keys, 0, 999));
+    }
+
+    @Test void aSplineNeverBendsAcrossACut() {
+        // Spline 0 -> 10 -> 20 after a cut from far away: the far keyframe must not curve the new shot.
+        List<MemoryEdits.CameraKeyframe> cut = List.of(
+                key(0, -500, 0, HOLD), key(1_000, 0, 0, HERMITE), key(2_000, 10, 0, HERMITE), key(3_000, 20, 0, HERMITE));
+        List<MemoryEdits.CameraKeyframe> fresh = List.of(
+                key(1_000, 0, 0, HERMITE), key(2_000, 10, 0, HERMITE), key(3_000, 20, 0, HERMITE));
+        assertEquals(MemoryCameraPath.sample(fresh, 1_500).x(), MemoryCameraPath.sample(cut, 1_500).x(), 1e-9);
+    }
+
     @Test void theSplinePassesThroughEveryKeyframeWithoutStopping() {
         List<MemoryEdits.CameraKeyframe> keys = new ArrayList<>(List.of(
                 key(0, 0, 0, HERMITE), key(1_000, 10, 0, HERMITE), key(2_000, 30, 0, HERMITE)));

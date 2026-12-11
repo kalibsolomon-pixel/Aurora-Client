@@ -134,7 +134,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                                 (Runnable) () -> NativeUi.setScreen(minecraft, new MemoryPlayersScreen(this))},
                         {"Pick Target", "The entity under the crosshair becomes who Their View, Follow and Orbit watch; nothing there picks you again (T).",
                                 act(() -> MemoryCamera.pickTarget(minecraft))},
-                        {"New: " + s.interpolation.label, "How new keyframes move on to the next: Smooth eases, Linear is steady, Spline curves through them.",
+                        {"New: " + s.interpolation.label, "How new keyframes move on to the next: Smooth eases, Linear is steady, Spline curves through them, Hold stays still and then cuts.",
                                 act(MemoryCamera::cycleInterpolation)},
                 }, x + edge, row1, inner, bh, -1);
                 row(new Object[][]{

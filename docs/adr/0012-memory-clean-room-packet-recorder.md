@@ -169,7 +169,7 @@ These follow the shape of Flashback's camera tools (its public feature list only
   - Camera Path.
 
   The target is the recorded player, or any entity picked under the crosshair (T). Follow, Orbit and Path move an invisible marker entity, which the game renders from. It is placed every tick, so the game's own interpolation keeps motion smooth. The marker type comes from `MemoryNative`: `EntityType` on 26.1, `EntityTypes` from 26.2.
-- **Camera keyframes** (`core` `MemoryCameraPath`, stored in the edits file) hold position, yaw, pitch, field of view and roll. Each one moves on to the next by Smooth (eased), Linear or Spline (Catmull-Rom through its neighbours). Yaw turns the short way. The camera holds still before the first keyframe and after the last.
+- **Camera keyframes** (`core` `MemoryCameraPath`, stored in the edits file) hold position, yaw, pitch, field of view and roll. Each one moves on to the next by Smooth (eased), Linear, Spline (Catmull-Rom through its neighbours, never across a cut) or Hold (stays still, then cuts to the next keyframe at its time; the camera snaps there instead of gliding over the frame, and the drawn path breaks). Yaw turns the short way. The camera holds still before the first keyframe and after the last.
   - The path is drawn in the world while the camera is not flying it.
   - FOV and roll are applied per frame through `MemoryFovMixin` (the camera's FOV) and `MemoryRollMixin` (`GameRenderer.bobHurt`, `rotateAround`, ordered ahead of the hurt-camera hooks).
 - **Look:**

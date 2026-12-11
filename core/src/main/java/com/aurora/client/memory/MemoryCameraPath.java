@@ -11,14 +11,17 @@ import java.util.List;
  *   <li>{@link Interpolation#LINEAR}: constant speed.</li>
  *   <li>{@link Interpolation#SMOOTH}: eases out of one keyframe and into the next.</li>
  *   <li>{@link Interpolation#HERMITE}: a Catmull-Rom spline through the keyframes
- *       around it, so a path of several keyframes curves without stopping.</li>
+ *       around it, so a path of several keyframes curves without stopping. A
+ *       cut bounds the curve: keyframes on the other side of one never bend it.</li>
+ *   <li>{@link Interpolation#HOLD}: stays on the keyframe, then cuts to the next
+ *       one at its time, the hard cut between two shots.</li>
  * </ul>
  * Yaw turns the short way round. Before the first keyframe and after the last,
  * the camera holds still.
  */
 public final class MemoryCameraPath {
     public enum Interpolation {
-        SMOOTH("Smooth"), LINEAR("Linear"), HERMITE("Spline");
+        SMOOTH("Smooth"), LINEAR("Linear"), HERMITE("Spline"), HOLD("Hold");
 
         public final String label;
 
@@ -65,9 +68,11 @@ public final class MemoryCameraPath {
         MemoryEdits.CameraKeyframe b = keys.get(i + 1);
         double u = (double) (timeMs - a.timeMs) / Math.max(1, b.timeMs - a.timeMs);
         String mode = a.interpolation;
+        if (HOLD.equals(mode)) return pose(a);
         if ("HERMITE".equals(mode)) {
-            MemoryEdits.CameraKeyframe p0 = i > 0 ? keys.get(i - 1) : a;
-            MemoryEdits.CameraKeyframe p3 = i + 2 < size ? keys.get(i + 2) : b;
+            // A keyframe across a cut belongs to another shot, so the curve ends at the cut.
+            MemoryEdits.CameraKeyframe p0 = i > 0 && !HOLD.equals(keys.get(i - 1).interpolation) ? keys.get(i - 1) : a;
+            MemoryEdits.CameraKeyframe p3 = i + 2 < size && !HOLD.equals(b.interpolation) ? keys.get(i + 2) : b;
             float yaw0 = a.yaw + wrap(p0.yaw - a.yaw);
             float yaw2 = a.yaw + wrap(b.yaw - a.yaw);
             float yaw3 = yaw2 + wrap(p3.yaw - b.yaw);
@@ -87,6 +92,21 @@ public final class MemoryCameraPath {
                 (float) lerp(a.pitch, b.pitch, t),
                 (float) lerp(a.fov, b.fov, t),
                 (float) lerp(a.roll, b.roll, t));
+    }
+
+    private static final String HOLD = Interpolation.HOLD.name();
+
+    /**
+     * Whether a Hold keyframe cuts to the next one after {@code fromMs} and at or before {@code
+     * toMs}: the camera should jump there, not glide. {@code keys} are in time order.
+     */
+    public static boolean cuts(List<MemoryEdits.CameraKeyframe> keys, long fromMs, long toMs) {
+        for (int i = 0; i + 1 < keys.size(); i++) {
+            long at = keys.get(i + 1).timeMs;
+            if (at > toMs) break;
+            if (at > fromMs && HOLD.equals(keys.get(i).interpolation)) return true;
+        }
+        return false;
     }
 
     private static Pose pose(MemoryEdits.CameraKeyframe k) {

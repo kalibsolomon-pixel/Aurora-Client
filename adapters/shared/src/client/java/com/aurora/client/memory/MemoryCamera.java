@@ -182,6 +182,11 @@ public final class MemoryCamera {
                 if (rig == null) return;
                 MemoryCameraPath.Pose pose = pose(mc, s);
                 if (pose == null) return;
+                // A Hold cut (or a jump back in time) must not glide across the frame: snap to the new shot.
+                long now = s.playback.positionMs();
+                boolean snap = s.mode == Mode.PATH
+                        && (s.pathMs < 0 || now < s.pathMs || MemoryCameraPath.cuts(s.edits.camera, s.pathMs, now));
+                s.pathMs = s.mode == Mode.PATH ? now : -1;
                 float[] shake = MemoryCameraPath.shake(s.playback.positionMs(), s.edits.cameraShake);
                 rig.setOldPosAndRot();
                 rig.setPos(pose.x(), pose.y(), pose.z());
@@ -189,6 +194,7 @@ public final class MemoryCamera {
                 rig.setXRot(pose.pitch() + shake[1]);
                 // A turn past ±180 must not make the game's interpolation spin the long way.
                 rig.yRotO = rig.getYRot() - MemoryCameraPath.wrap(rig.getYRot() - rig.yRotO);
+                if (snap) rig.setOldPosAndRot();
                 if (mc.getCameraEntity() != rig) mc.setCameraEntity(rig);
             }
         }
