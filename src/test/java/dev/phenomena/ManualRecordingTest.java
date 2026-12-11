@@ -30,6 +30,7 @@ class ManualRecordingTest {
   long seq;
 
   ManualRecordingTest() {
+    engine.keepUnexchanged = true;
     controller =
         new RecordingController(
             config,

@@ -34,7 +34,8 @@ public final class ClientCapture {
   private static long sequence, clientTick;
   private static boolean jumpHeld, jumpConsumed;
   private static boolean connected, localDeathReported;
-  private static String deadTarget, removedTarget, spectatorTarget;
+  /** The opponent entity each was reported for; a respawned opponent is a new entity. */
+  private static Entity deadTarget, removedTarget, spectatorTarget;
   private static boolean localSpectatorReported;
 
   /**
@@ -605,11 +606,13 @@ public final class ClientCapture {
             trackedTarget != null
                 && opponent != null
                 && opponent.equals(trackedTarget.getUUID().toString());
+        // Your own teleport first: it explains an opponent removed in the same tick.
+        teleports(mc.player, isOpponent && !trackedTarget.isRemoved() ? trackedTarget : null);
         if (isOpponent
-            && !opponent.equals(deadTarget)
+            && trackedTarget != deadTarget
             && trackedTarget instanceof LivingEntity living
             && living.isDeadOrDying()) {
-          deadTarget = opponent;
+          deadTarget = trackedTarget;
           emit(
               Kind.DEATH,
               null,
@@ -618,8 +621,8 @@ public final class ClientCapture {
               null,
               "opponent death; attribution unavailable");
         }
-        if (isOpponent && trackedTarget.isRemoved() && !opponent.equals(removedTarget)) {
-          removedTarget = opponent;
+        if (isOpponent && trackedTarget.isRemoved() && trackedTarget != removedTarget) {
+          removedTarget = trackedTarget;
           emit(
               Kind.REMOVED,
               null,
@@ -629,10 +632,10 @@ public final class ClientCapture {
               "opponent entity removed from client world: " + trackedTarget.getRemovalReason());
         }
         if (isOpponent
-            && !opponent.equals(spectatorTarget)
+            && trackedTarget != spectatorTarget
             && trackedTarget instanceof Player p
             && p.isSpectator()) {
-          spectatorTarget = opponent;
+          spectatorTarget = trackedTarget;
           emit(
               Kind.SPECTATOR,
               null,
@@ -641,7 +644,6 @@ public final class ClientCapture {
               null,
               "opponent switched to spectator mode");
         }
-        teleports(mc.player, isOpponent && !trackedTarget.isRemoved() ? trackedTarget : null);
       }
     }
     PhenomenaClient.recording.tick(now(), clientTick);

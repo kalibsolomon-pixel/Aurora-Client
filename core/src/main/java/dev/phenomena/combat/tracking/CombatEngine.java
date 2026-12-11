@@ -50,6 +50,13 @@ public final class CombatEngine {
   /** Both players teleporting within this window is one reset, as a duel round ending. */
   static final long PAIRED_TELEPORT_NANOS = 1_000_000_000L;
 
+  /**
+   * How soon after your hit the opponent must vanish for it to count as a kill. FFA servers respawn
+   * a killed player at once, so the client sees the entity removed within a tick and no death; an
+   * ender pearl needs well over a second to carry anyone out of tracking range.
+   */
+  static final long REMOVAL_AFTER_HIT_NANOS = 1_000_000_000L;
+
   private record Candidate(
       Classification classification,
       Source source,
@@ -81,6 +88,12 @@ public final class CombatEngine {
   private State state = State.IDLE;
   private boolean opponentGone;
   public boolean manualExchanges;
+
+  /**
+   * Records engagements without an exchange too. Off in play; measurement tests turn it on to keep
+   * their single-hit fixtures.
+   */
+  public boolean keepUnexchanged;
   private boolean configuredMatch, roundClosed, missingEndNoted;
   private final List<MatchEvidence.Round> rounds = new ArrayList<>();
   private final LinkedHashMap<String, Long> recentConfiguredResults = new LinkedHashMap<>();
@@ -916,7 +929,11 @@ public final class CombatEngine {
       }
       case SHIELD -> shield(e);
       case REMOVED -> {
-        if (Objects.equals(e.target(), opponent)) opponentGone = true;
+        if (Objects.equals(e.target(), opponent)) {
+          opponentGone = true;
+          if (!configuredMatch && killedOnRemoval(e.nanoTime()))
+            opponentOut(e, Source.OPPONENT_REMOVED, "Opponent vanished");
+        }
       }
       case JUMP -> updateJumpCandidates();
       case DEATH -> {
@@ -971,15 +988,25 @@ public final class CombatEngine {
     return lastHitAt >= 0 && lastHitAt >= lastIncomingAt && at - lastHitAt <= LAST_EXCHANGE_NANOS;
   }
 
+  /**
+   * The opponent vanished right after your confirmed hit. A removal that follows your own teleport
+   * (a respawn after your death, a server reset) only means you were moved away, and names no one.
+   */
+  private boolean killedOnRemoval(long at) {
+    return localHitLast(at)
+        && at - lastHitAt <= REMOVAL_AFTER_HIT_NANOS
+        && (localTeleportAt < 0 || at - localTeleportAt > PAIRED_TELEPORT_NANOS);
+  }
+
   /** The opponent's hit on you was the last exchange and landed shortly before {@code at}. */
   private boolean opponentHitLast(long at) {
     return lastIncomingAt > lastHitAt && at - lastIncomingAt <= LAST_EXCHANGE_NANOS;
   }
 
   /**
-   * The opponent died or became a spectator. Right after your confirmed hit it is an inferred win,
-   * as vanilla credits the kill to the last attacker; otherwise the killer is unknown. A server kill
-   * message naming a third party outranks the inference.
+   * The opponent died, became a spectator or vanished. Right after your confirmed hit it is an
+   * inferred win, as vanilla credits the kill to the last attacker; otherwise the killer is unknown.
+   * A server kill message naming a third party outranks the inference.
    */
   private void opponentOut(CombatEvent e, Source source, String reason) {
     boolean credited = localHitLast(e.nanoTime());
@@ -1276,11 +1303,38 @@ public final class CombatEngine {
     return false;
   }
 
+  /**
+   * An unannounced engagement that never became a fight: one hit at most between you, none of yours
+   * landing, or empty-hand hits the opponent never answered (a poke at a passer-by). A fist fight
+   * both sides take part in, such as sumo, is kept.
+   */
+  private boolean noExchange() {
+    if (stats.hits == 0 || stats.hits + stats.incoming <= 1) return true;
+    if (stats.incoming > 0) return false;
+    boolean fist = false;
+    for (var e : events)
+      if (e.kind() == Kind.ATTACK
+          && e.attack() != null
+          && e.attack().measurement() != null
+          && Objects.equals(e.target(), opponent)) {
+        if (!"fist".equals(e.attack().measurement().item())) return false;
+        fist = true;
+      }
+    return fist;
+  }
+
   private void finalizeWith(long now, Candidate c) {
     if (!engaged()) return;
     state = State.FINALIZED;
-    if (!configuredMatch && !hasCombat() && !decisive(c.classification()) && roundStart >= 0) {
-      // An announced round with no combat and no result measured nothing; do not record it.
+    boolean discard =
+        !configuredMatch
+            && !decisive(c.classification())
+            && (roundStart >= 0
+                ? !hasCombat()
+                : !manualExchanges && !keepUnexchanged && noExchange());
+    if (discard) {
+      // An announced round with no combat, or an engagement with no exchange, measured nothing
+      // and has no result; do not record it.
       endDeadline = -1;
       endpointAt = -1;
       candidate = null;

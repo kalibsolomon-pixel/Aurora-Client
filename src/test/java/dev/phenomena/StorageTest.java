@@ -106,6 +106,7 @@ class StorageTest {
     var config = new Config();
     List<FightRecord> records = new ArrayList<>();
     var first = new CombatEngine(config, records::add);
+    first.keepUnexchanged = true;
     var a = new CombatEvent.Attack(2.5, .5, .5, 0, true);
     first.accept(
         new CombatEvent(

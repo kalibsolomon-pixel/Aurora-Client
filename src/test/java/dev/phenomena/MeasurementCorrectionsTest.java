@@ -113,6 +113,7 @@ class MeasurementCorrectionsTest {
   @Test
   void duplicateDamageObservationCannotConsumeTwoSameTickAttempts() {
     var e = new CombatEngine(new Config(), f -> {});
+    e.keepUnexchanged = true;
     var a = new Attack(3, .5, .5, 0, true);
     e.accept(new CombatEvent(1, 1, Kind.ATTACK, "local", "target", Confidence.OBSERVED, a, "", 1L));
     e.accept(new CombatEvent(2, 2, Kind.ATTACK, "local", "target", Confidence.OBSERVED, a, "", 1L));
@@ -147,6 +148,7 @@ class MeasurementCorrectionsTest {
   @Test
   void preCombatEarlyJumpCorrelatesToIncoming() {
     var e = new CombatEngine(new Config(), f -> {});
+    e.keepUnexchanged = true;
     e.accept(
         new CombatEvent(
             1, 1, Kind.JUMP, "local", null, Confidence.OBSERVED, null, "actual jump", 10L));
@@ -181,6 +183,7 @@ class MeasurementCorrectionsTest {
   @Test
   void onlyUniqueConfirmedMeleeCountsAsHit() {
     var e = new CombatEngine(new Config(), f -> {});
+    e.keepUnexchanged = true;
     var a = new Attack(3, .5, .5, 0, true);
     e.accept(new CombatEvent(1, 1, Kind.ATTACK, "local", "target", Confidence.OBSERVED, a, ""));
     assertEquals(0, e.stats().hits);

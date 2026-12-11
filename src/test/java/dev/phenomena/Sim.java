@@ -32,6 +32,13 @@ final class Sim {
             config,
             out::add,
             id -> B.equals(id) ? "PlayerB" : C.equals(id) ? "PlayerC" : "Zombie");
+    engine.keepUnexchanged = true; // most scenarios measure a single exchange
+  }
+
+  /** As in play: engagements without an exchange are not recorded. */
+  Sim discarding() {
+    engine.keepUnexchanged = false;
+    return this;
   }
 
   static long ns(double s) {
@@ -78,13 +85,18 @@ final class Sim {
   }
 
   Sim attack(double s, String target, double reach, boolean blocking, boolean facing) {
+    return attack(s, target, reach, blocking, facing, "minecraft:diamond_sword");
+  }
+
+  Sim attack(
+      double s, String target, double reach, boolean blocking, boolean facing, String weapon) {
     return emit(
         s,
         Kind.ATTACK,
         "local",
         target,
         Confidence.OBSERVED,
-        attack(reach, "minecraft:diamond_sword"),
+        attack(reach, weapon),
         "test",
         Context.target(blocking, facing));
   }

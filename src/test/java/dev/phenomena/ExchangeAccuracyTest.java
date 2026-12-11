@@ -158,6 +158,7 @@ class ExchangeAccuracyTest {
     var c = new Config();
     var out = new ArrayList<FightRecord>();
     var e = new CombatEngine(c, out::add);
+    e.keepUnexchanged = true;
     var a = Sim.attack(3, "sword");
     e.accept(input(1, 100, "local", "B", a, ""));
     e.accept(input(2, 101, "local", "B", a, ""));

@@ -22,6 +22,7 @@ class CombatTest {
     c = new Config();
     records = new ArrayList<>();
     engine = new CombatEngine(c, records::add);
+    engine.keepUnexchanged = true;
   }
 
   CombatEvent event(
