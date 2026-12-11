@@ -152,16 +152,63 @@ public final class MemoryClips {
                 SharedConstants.getCurrentVersion().protocolVersion(), Instant.now(), 0, multiplayer, address);
     }
 
+    /**
+     * A clip cut now with everything that describes this moment (its time, thumbnail and the
+     * session's codecs), kept to be saved later or released. Its segments stay in memory while held.
+     */
+    public static final class Held {
+        private final MemoryBuffer.Clip clip;
+        private final MemoryClipFile.Meta meta;
+        private final ProtocolInfo<?> configuration, play;
+        private final MemoryThumbnails.CaptureHandle thumbnail;
+
+        private Held(MemoryBuffer.Clip clip, MemoryClipFile.Meta meta, ProtocolInfo<?> configuration,
+                     ProtocolInfo<?> play, MemoryThumbnails.CaptureHandle thumbnail) {
+            this.clip = clip;
+            this.meta = meta;
+            this.configuration = configuration;
+            this.play = play;
+            this.thumbnail = thumbnail;
+        }
+
+        public long durationMs() { return clip.durationMs(); }
+    }
+
+    /** Cuts the last {@code lengthMs} now and holds it, or returns null when there is no complete keyframe yet. */
+    public static Held hold(Minecraft client, long lengthMs) {
+        MemoryBuffer.Clip clip = MemoryRecorder.clip(lengthMs);
+        if (clip == null) return null;
+        return new Held(clip, meta(client), MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
+                MemoryThumbnails.requestCapture(false));
+    }
+
+    /** Lets go of a held clip that will not be saved. */
+    public static void release(Held held) {
+        if (held != null) MemoryRecorder.WORKER.execute(held.thumbnail::discard);
+    }
+
     /** Writes {@code clip} off the client thread and reports the result in a toast. */
     public static void save(Minecraft client, MemoryBuffer.Clip clip) {
-        MemoryClipFile.Meta meta = meta(client);
-        ProtocolInfo<?> configuration = MemoryRecorder.configurationProtocol();
-        ProtocolInfo<?> play = MemoryRecorder.playProtocol();
-        MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(false);
+        save(new Held(clip, meta(client), MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
+                MemoryThumbnails.requestCapture(false)), null);
+    }
+
+    /**
+     * Writes a held clip off the client thread, named by its time and then {@code suffix} when given
+     * (characters a file name cannot hold are dropped), and reports the result in a toast.
+     */
+    public static void save(Held held, String suffix) {
+        MemoryBuffer.Clip clip = held.clip;
+        MemoryClipFile.Meta meta = held.meta;
+        ProtocolInfo<?> configuration = held.configuration;
+        ProtocolInfo<?> play = held.play;
+        MemoryThumbnails.CaptureHandle thumbnail = held.thumbnail;
+        String extra = suffix == null ? "" : BAD_NAME.matcher(suffix.strip()).replaceAll("");
+        String base = MemoryClipFile.baseName(meta) + (extra.isBlank() ? "" : " " + extra);
         MemoryRecorder.WORKER.execute(() -> {
             Path file = null;
             try {
-                file = MemoryClipFile.write(directory(), clip, meta);
+                file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta);
                 AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(clip.durationMs()), file);
                 MemoryNotices.record("Clip saved (" + MemoryNotices.duration(clip.durationMs()) + ")");
                 if (MemoryRecorder.VERIFY) verify(file, configuration, play);

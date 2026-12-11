@@ -66,7 +66,22 @@ public final class ClientCapture {
         }
       };
 
+  /** Bounded set of entity UUIDs seen as players; local display metadata only. */
+  private static final java.util.Set<String> PLAYERS =
+      java.util.Collections.newSetFromMap(
+          new java.util.LinkedHashMap<>(32, .75f, true) {
+            @Override
+            protected boolean removeEldestEntry(java.util.Map.Entry<String, Boolean> eldest) {
+              return size() > 64;
+            }
+          });
+
   private ClientCapture() {}
+
+  /** Whether the entity with this UUID was a player when capture last saw it. */
+  public static boolean isPlayer(String uuid) {
+    return uuid != null && PLAYERS.contains(uuid);
+  }
 
   public static void startTick() {
     if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
@@ -215,6 +230,7 @@ public final class ClientCapture {
             ? p.getName().getString()
             : entity.getType().getDescription().getString();
     LABELS.put(entity.getUUID().toString(), label);
+    if (entity instanceof Player) PLAYERS.add(entity.getUUID().toString());
   }
 
   public static long now() {
@@ -703,6 +719,7 @@ public final class ClientCapture {
     cachedPlayerName = null;
     jumpHeld = jumpConsumed = localDeathReported = false;
     LABELS.clear();
+    PLAYERS.clear();
   }
 
   public static void disconnected() {

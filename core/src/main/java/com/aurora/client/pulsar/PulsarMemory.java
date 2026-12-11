@@ -15,6 +15,15 @@ public final class PulsarMemory {
     private PulsarMemory() {}
 
     /**
+     * How far back a clip cut at {@code nowMillis} reaches for a fight that began at {@code
+     * fightStartMillis}: the whole fight and the same lead-in Watch in Memory starts from. Memory
+     * caps it at what its buffer still holds.
+     */
+    public static long fightClipMs(long fightStartMillis, long nowMillis) {
+        return Math.max(0, nowMillis - fightStartMillis) + LEAD_IN_MS;
+    }
+
+    /**
      * The wall-clock span {@code meta} covers, or null when it cannot be placed in time. A clip
      * saved from the buffer ends when it was saved; a recording (and each of its parts) starts then.
      * A trimmed copy keeps its source's time, so where its own content falls is unknown.

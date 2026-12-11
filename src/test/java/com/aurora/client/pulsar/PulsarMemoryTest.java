@@ -50,6 +50,15 @@ class PulsarMemoryTest {
     }
 
     @Test
+    void aFightClipReachesBackToJustBeforeTheFight() {
+        assertEquals(45_000 + PulsarMemory.LEAD_IN_MS, PulsarMemory.fightClipMs(T - 45_000, T));
+        assertEquals(PulsarMemory.LEAD_IN_MS, PulsarMemory.fightClipMs(T + 1_000, T), "a clock step back never goes negative");
+        // A clip cut that long reaches the fight's start with the same lead-in Watch in Memory uses.
+        var cut = clip("cut", T, PulsarMemory.fightClipMs(T - 45_000, T));
+        assertEquals(0, PulsarMemory.find(List.of(cut), T - 45_000, T).offsetMs());
+    }
+
+    @Test
     void clipsElsewhereInTimeAndTrimmedCopiesAreNotUsed() {
         assertNull(PulsarMemory.find(List.of(clip("old", T - 3_600_000, 120_000)), T - 60_000, T - 50_000));
         var trimmed = new Clip("trim", clip("buffer", T, 120_000).meta().asTrim(5_000));

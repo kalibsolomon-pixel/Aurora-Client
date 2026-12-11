@@ -11,6 +11,12 @@ public final class Config {
 
   public int schemaVersion = SCHEMA;
   public boolean tracking = true, recording = true;
+
+  /**
+   * After a fight against a player, or a manual session, ends: offer in chat to save it as a Memory
+   * clip. Has an effect only while Memory is on.
+   */
+  public boolean memoryPrompt = true;
   public double perfectReachTarget = 3.0, perfectReachTolerance = .06;
   public double serverInactivitySeconds = 60, resultGraceSeconds = 3;
   public int jumpWindowTicks = 4;

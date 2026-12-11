@@ -21,6 +21,23 @@ public final class RecordingCommands {
                 RecordingCommands::diagnostics,
                 (names, servers) ->
                     PhenomenaClient.diagnostics.export(names, servers, ClientCapture.knownNames())));
+    // The Save link in Pulsar's after-fight chat message. A clicked command reaches Fabric's
+    // client dispatcher before anything is sent, so the click stays on this computer.
+    ClientCommandRegistrationCallback.EVENT.register(
+        (dispatcher, access) ->
+            dispatcher.register(
+                literal("pulsar")
+                    .then(
+                        literal("save-memory")
+                            .then(
+                                net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument(
+                                        "fight",
+                                        com.mojang.brigadier.arguments.StringArgumentType.word())
+                                    .executes(
+                                        ctx ->
+                                            MemoryPrompt.save(
+                                                com.mojang.brigadier.arguments.StringArgumentType
+                                                    .getString(ctx, "fight")))))));
   }
 
   public static void install(
