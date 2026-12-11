@@ -124,6 +124,23 @@ class PulsarAccuracyPassTest {
   }
 
   @Test
+  void hitsTakenInTheAirWithoutAJumpAreNotJudged() {
+    var s = new Sim("unconfigured.test");
+    s.hit(.2);
+    s.incomingAir(1.0); // knocked into the air, no jump anywhere near: not judged
+    s.jump(1.9).incomingAir(2.0); // in the air because of a jump two ticks earlier: an attempt
+    s.incomingAir(3.0).jump(3.1); // landed and jumped two ticks later: an attempt
+    s.incoming(5.5); // on the ground, no jump: a missed reset as before
+    var hits =
+        FightAnalytics.of(s.finish(6.5)).incoming.stream()
+            .filter(FightAnalytics.Incoming::attributed)
+            .toList();
+    assertEquals(
+        List.of("AIRBORNE", "ATTEMPT_CANDIDATE", "ATTEMPT_CANDIDATE", "NO_JUMP"),
+        hits.stream().map(FightAnalytics.Incoming::jumpClass).toList());
+  }
+
+  @Test
   void jumpResetClassesAndEarlyOffset() {
     var s = new Sim("unconfigured.test");
     s.hit(.2);

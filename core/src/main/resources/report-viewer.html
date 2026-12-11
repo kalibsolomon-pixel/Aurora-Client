@@ -173,7 +173,7 @@ const C={text:'#edf2f7',muted:'#9aa6b5',dim:'#738091',grid:'#1e2633',axis:'#2e38
   you:'#4c9aff',opp:'#f06543',good:'#2ec28b',neutral:'#8a96a6',poor:'#d97ab3',ideal:'#56b4e9',peripheral:'#f0c35a',
   window:'rgba(46,194,139,.18)'};
 const gradeColor={IDEAL:C.ideal,GOOD:C.good,PERIPHERAL:C.peripheral,POOR:C.poor,UNAVAILABLE:C.muted};
-const jumpColor={IDEAL_CANDIDATE:C.good,ATTEMPT_CANDIDATE:C.you,OUTSIDE_WINDOW:C.neutral,NO_JUMP:'#59636b',EXCLUDED:C.poor,UNAVAILABLE:'#59636b'};
+const jumpColor={IDEAL_CANDIDATE:C.good,ATTEMPT_CANDIDATE:C.you,OUTSIDE_WINDOW:C.neutral,NO_JUMP:'#59636b',AIRBORNE:C.dim,EXCLUDED:C.poor,UNAVAILABLE:'#59636b'};
 if(ROOT.reducedMotion)document.documentElement.classList.add('reduced');
 
 // ---- formatting ----
@@ -283,7 +283,7 @@ function jumpTimeline(parent,J){
       if(i.offset!=null){const jx=tx(i.tick+i.offset);svg.append(sv('line',{x1:x+w/2,x2:jx+w/2,y1:T+LH,y2:T+LH+G,stroke:c,'stroke-width':1.5}));}
       const r=sv('rect',{x,y:T+6,width:w,height:LH-12,rx:1,fill:c});hoverTip(r,t,box,'Hit taken at tick '+(i.tick-t0)+' · '+cap(i.cls)+(i.offset!=null?' ('+sgn(i.offset,0)+' t)':''));svg.append(r);}
     for(const j of jumps){if(j<a||j>b)continue;const x=tx(j),w=Math.max(6,tx(j+1)-x);const r=sv('path',{d:`M${x} ${T+2*LH+G-7}L${x+w/2} ${T+LH+G+7}L${x+w} ${T+2*LH+G-7}Z`,fill:C.muted});hoverTip(r,t,box,'Jump at tick '+(j-t0));svg.append(r);}
-    legend(holder,[{name:'Same tick',color:C.good},{name:'Within ±'+J.windowTicks+' ticks',color:C.you},{name:'Outside window',color:C.neutral},{name:'Excluded movement',color:C.poor},{name:'No jump',color:'#59636b'}]);}
+    legend(holder,[{name:'Same tick',color:C.good},{name:'Within ±'+J.windowTicks+' ticks',color:C.you},{name:'Outside window',color:C.neutral},{name:'In the air',color:C.dim},{name:'Excluded movement',color:C.poor},{name:'No jump',color:'#59636b'}]);}
   span.oninput=draw;pos.oninput=draw;draw();
 }
 
@@ -390,7 +390,7 @@ else{
   cards(main,[['Successful',jumpOk?J.successful+' / '+J.eligible:NONE,jumpOk?pct(100*J.successful/J.eligible):'no eligible hits'],['Same tick',String(J.ideal),'ideal timing'],['Within ±'+J.windowTicks+' ticks',String(J.attempt),'attempt'],['Outside window',String(J.outside+J.noJump),J.noJump+' with no jump']]);
   if(F.session&&!scopeTitle&&!J.eligible)note(main,'Jump resets are paired with one opponent at a time. Choose an exchange in Scope above to see them.');
   else jumpTimeline(main,J);
-  const ex=[];if(J.excluded)ex.push(J.excluded+' excluded (water, climbing, riding)');if(J.unavailable)ex.push(J.unavailable+' without client ticks');
+  const ex=[];if(J.airborne)ex.push(J.airborne+' taken in the air with no jump near them, not counted');if(J.excluded)ex.push(J.excluded+' excluded (water, climbing, riding)');if(J.unavailable)ex.push(J.unavailable+' without client ticks');
   if(J.effect)ex.push('Experimental: speed after knockback '+num(J.effect.candidateSpeed,3)+' with a reset vs '+num(J.effect.otherSpeed,3)+' without ('+J.effect.candidates+' / '+J.effect.others+' hits)');
   if(ex.length)main.append(el('p',{class:'muted'},ex.join(' · ')+'.'));
   method(main,'Each hit you took from the opponent is paired with your nearest jump on the client-tick clock. A jump on the same tick is ideal; within ±'+J.windowTicks+' ticks is an attempt; both count as successful. Network delay can shift the server\'s view, so these are timing candidates, not proof that knockback was reduced.');
