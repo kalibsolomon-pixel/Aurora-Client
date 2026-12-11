@@ -191,9 +191,10 @@ semantic tokens and must not write legacy statics outside `ResolvedTheme.project
 ## 4. Typography
 
 Aurora uses one practical UI text size for body text. Hierarchy comes first from semantic
-color, position, spacing, alignment, and grouping, and from the two text roles in §4.1.
-The player's Text size setting (§5.4) moves body, heading and title together; it never
-introduces a size chosen by one screen.
+color, position, spacing, alignment, and grouping, and from the text roles in §4.1: two
+above body text and a caption below it for supporting text.
+The player's Text size setting (§5.4) moves caption, body, heading and title together; it
+never introduces a size chosen by one screen.
 
 Equivalent roles must not receive arbitrary local size, shadow, weight, or color treatment.
 Material Symbol sizing is iconography, not typography.
@@ -209,7 +210,7 @@ Measurement always follows drawing: `MixinFont` re-routes width through the same
 
 **SDF text** is how Aurora's custom glyphs are drawn in the GUI (the only path since
 2026-11-19; bitmap text is the fallback when SDF cannot run). It does not change where the
-custom font applies or how it is measured. The 8 px body,
+custom font applies or how it is measured. The 7 px caption, 8 px body,
 9 px body, 11 px title and 20 px wordmark keep their raster metrics. Compare both at
 native pose scale before judging stroke weight; the main gain is at larger pose scales.
 In All Text mode, scaled HUD labels use the same distance-field glyphs in the world and
@@ -221,35 +222,46 @@ World-space text and non-bundled fallback glyphs retain the bitmap path.
 |---|---|
 | Screen title | Primary, `TITLE` role (§4.1), uniquely placed in the title band. |
 | Window identity | "AURORA", text only (owner ruling 2026-10-06), in the `TITLE` role at the top left of the main window. |
-| Feature description | Secondary, body size, one ellipsized line under a detail screen's title with the full description shown on hover (2026-12-06). |
-| Attached subtitle/attribution | Muted (warning when it reports a broken mixin or crash quarantine), body size, after the description. |
+| Feature description | Secondary, `CAPTION` role (§4.1), one ellipsized line under a detail screen's title with the full description shown on hover (2026-12-06; caption 2026-12-11). |
+| Attached subtitle/attribution | Muted (warning when it reports a broken mixin or crash quarantine), `CAPTION` role, after the description. |
 | Settings group heading | Primary, `HEADING` role (§4.1); hovering or keyboard-focusing the heading shows the group hint (`FeatureMetadata.pageSummary`) as a tooltip without adding an icon or underline (2026-12-06). |
 | Settings group summary | Inline only when reporting an active mixin/health warning; healthy group hints live on the heading tooltip so pages stay compact. |
 | Section header | Muted, generally uppercase, more space above than below. |
 | Setting label | Primary, left-aligned to the section content column. |
-| Value/subtitle line | Secondary, beneath the label only when it exposes otherwise hidden state. |
-| Footer/body explanation | Muted, wrapped, left-aligned to the group. |
+| Value/subtitle line | Secondary, `CAPTION` role, beneath the label only when it exposes otherwise hidden state. |
+| Footer/body explanation | Muted, `CAPTION` role, wrapped, left-aligned to the group. |
 | Button/control label | Primary or `ON_ACCENT` according to its material. |
 | Card/tile title | Primary; concise and stable. |
-| Card description | Secondary or muted according to importance; never the only operational instruction if muted. |
+| Card description | Secondary or muted according to importance, `CAPTION` role; never the only operational instruction if muted. |
 | Tooltip | Readable supporting text; it supplements rather than replaces essential labels. |
 | Metadata/status | Secondary by default; semantic color may reinforce status but cannot be its only carrier where practical. |
 
 ### 4.1 Text roles
 
-Two roles sit above body text (UI polish overhaul, 2026-11-14). Both are a heavier cut of the
-user's chosen family, never a pose-scaled glyph (a window's uniform Menu size transform,
-§5.4, is not a per-glyph scale), and both come from
+Two roles sit above body text (UI polish overhaul, 2026-11-14) and one below it (2026-12-11).
+Each is a cut of the user's chosen family, never a pose-scaled glyph (a window's uniform Menu
+size transform, §5.4, is not a per-glyph scale), and each comes from
 `AuroraFontRenderer.role(text, Role)`:
 
 | Role | Cut | Use |
 |---|---|---|
 | `TITLE` | one weight step heavier (Regular/Medium → SemiBold, SemiBold/Bold → Bold), its own 11 px raster (`<font>_<weight>_title`, `tools/build_fonts.py`) | screen titles, window identity |
 | `HEADING` | the same heavier weight at the regular 9 px raster, one step above compact 8 px body text | settings group headings, section captions, empty-state headlines |
+| `CAPTION` | the body weight one size step below body text: 7 px (`<font>_<weight>_7`) at Default, 8 px at Large, 9 px at Largest; 8 px outside a compact Aurora window, where body text is 9 px | supporting text: a description under a title, a row's second line, an empty state's hint, chart axes and legends, stat qualifiers, explanatory notes and footers, status lines |
+
+Supporting text is a caption so it takes less room than the label it supports (owner,
+2026-12-11). It keeps its secondary or muted colour; the size step adds to the colour step, it
+does not replace it. Labels, values, control text and anything the player must read to act
+stay body text, and so does a warning or error that stands alone. A caption replacing a body
+line keeps the body line's position: `AuroraFontRenderer.captionY` keeps its ink top under
+another line, its centre on an axis or swatch, or its baseline beside body or heading text, and
+`labelOverCaptionY`/`captionUnder` centre a name-over-caption pair in a row. Caption text is
+measured, fitted and wrapped as a caption (`ellipsizeCaption`, `captionWidth`).
 
 A role sequence names its own font, so `MixinFont`'s global swap leaves it alone; the role still
-follows the configured family, italic and case. With the vanilla font it falls back to Minecraft
-bold. No other sizes or weights are introduced locally.
+follows the configured family, italic and case. With the vanilla font, `TITLE` and `HEADING`
+fall back to Minecraft bold and `CAPTION` to plain body text, since that font has one size. No
+other sizes or weights are introduced locally.
 
 Text should be ellipsized where a compact control has a fixed width and wrapped where
 explanation is expected. Truncation must use rendered width rather than character count.
@@ -324,9 +336,10 @@ tiles and sidebar keep their size in Aurora units.
 - **Snap in device pixels.** Edges, hairlines, scissors and glass sub-rectangles convert from
   Aurora units to device pixels through the same transform as the draw. A hairline is one
   device pixel, not one unit.
-- **Text size** (Default, Large, Largest) sets body / heading / title to 8/9/11, 9/10/12 or
-  10/11/13 Aurora units, each a generated raster. Body text must never fall below 12 device
-  pixels. Rows grow with the line height (line height + 8 at least) rather than clip.
+- **Text size** (Default, Large, Largest) sets caption / body / heading / title to 7/8/9/11,
+  8/9/10/12 or 9/10/11/13 Aurora units, each a generated raster. Body text must never fall
+  below 12 device pixels, nor a caption below 10 (7 units at the smallest Menu size, 1.5).
+  Rows grow with the line height (line height + 8 at least) rather than clip.
 - **Order of compaction.** Shrink through Menu size first, then remove chrome. Text and click
   targets are never made smaller to fit more content; a click target is at least 18 device
   pixels.

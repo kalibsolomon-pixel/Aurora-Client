@@ -95,7 +95,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         if (this.font == null || summary == null || summary.isBlank()) {
             descriptionLines = List.of();
         } else {
-            descriptionLines = List.of(AuroraFontRenderer.ellipsize(this.font, summary, width, 0));
+            descriptionLines = List.of(AuroraFontRenderer.ellipsizeCaption(this.font, summary, width));
         }
         quarantinedHeader = com.aurora.client.health.CrashQuarantine.isQuarantined(meta.id);
         quarantineBtnW = (quarantinedHeader && this.font != null)
@@ -103,14 +103,15 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 : 0;
         int headerLineW = quarantinedHeader ? Math.max(1, width - quarantineBtnW - 8) : width;
         headerLine = meta.headerLine() == null || meta.headerLine().isEmpty() || this.font == null ? null
-                : AuroraFontRenderer.ellipsize(this.font, meta.headerLine(), headerLineW, 0);
+                : AuroraFontRenderer.ellipsizeCaption(this.font, meta.headerLine(), headerLineW);
         int extraRowH = quarantinedHeader
                 ? Math.max(descriptionPitch(), QUARANTINE_BTN_H + 2)
                 : (headerLine == null ? 0 : descriptionPitch());
         int bodyLinesH = descriptionLines.size() * descriptionPitch() + extraRowH;
         headerH = com.aurora.client.ui.util.UiDensity.HEADER + (bodyLinesH == 0 ? 0 : 4 + bodyLinesH);
     }
-    private int descriptionPitch() { return AuroraFontRenderer.linePitch(this.font); }
+    /** The description and credit lines are captions (§4.1): supporting text a step below body. */
+    private int descriptionPitch() { return AuroraFontRenderer.captionPitch(this.font); }
 
     private final Screen parent;
     private final FeatureMetadata meta;
@@ -909,8 +910,9 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             // Rows fade into the window tint at both clip edges while more content lies beyond.
             int fadeSurface = MaterialSurface.color(ThemeToken.WINDOW_FILL);
             if (totalRowsH == 0)
-                ctx.text(this.font, "This feature has no additional settings.",
-                        com.aurora.client.ui.util.UiDensity.detailTitleX(compactFrame), bodyTop() + 2,
+                ctx.text(this.font, AuroraFontRenderer.caption("This feature has no additional settings."),
+                        com.aurora.client.ui.util.UiDensity.detailTitleX(compactFrame),
+                        AuroraFontRenderer.captionY(this.font, bodyTop() + 2, -1),
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
             com.aurora.client.util.ScrollFade.drawTop(ctx, listX + ROW_LEFT, LIST_W - ROW_LEFT - ROW_RIGHT, bodyTop(),
                     com.aurora.client.util.ScrollFade.FADE_PX, scroll.current(), fadeSurface);
@@ -927,23 +929,24 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             ctx.text(this.font, AuroraFontRenderer.role(breadcrumb, AuroraFontRenderer.Role.TITLE), titleX,
                     AuroraFontRenderer.roleTextY(this.font, compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER_TOP, com.aurora.client.ui.util.UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
                     MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
-            int lineY = AuroraFontRenderer.textY(this.font, compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER + 4,
-                    this.font.lineHeight);
+            int captionH = AuroraFontRenderer.captionLineHeight(this.font);
+            int lineY = AuroraFontRenderer.captionTextY(this.font, compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER + 4,
+                    captionH);
             for (String line : descriptionLines) {
-                ctx.text(this.font, line, titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
-                int lineW = this.font.width(line);
+                ctx.text(this.font, AuroraFontRenderer.caption(line), titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+                int lineW = AuroraFontRenderer.captionWidth(this.font, line);
                 if (fullHeaderDescription != null && !fullHeaderDescription.isBlank()
-                        && com.aurora.client.ui.component.TooltipPresenter.hit(titleX, lineY - 1, lineW, this.font.lineHeight + 2, effMouseX, effMouseY)) {
+                        && com.aurora.client.ui.component.TooltipPresenter.hit(titleX, lineY - 1, lineW, captionH + 2, effMouseX, effMouseY)) {
                     com.aurora.client.ui.component.TooltipPresenter.offer(meta, fullHeaderDescription,
-                            titleX, lineY - 1, lineW, this.font.lineHeight + 2);
+                            titleX, lineY - 1, lineW, captionH + 2);
                 }
                 lineY += descriptionPitch();
             }
             if (headerLine != null) {
                 int headerLineY = (quarantinedHeader && quarantineBtn != null)
-                        ? AuroraFontRenderer.textY(this.font, quarantineBtn.getY(), QUARANTINE_BTN_H)
+                        ? AuroraFontRenderer.captionTextY(this.font, quarantineBtn.getY(), QUARANTINE_BTN_H)
                         : lineY;
-                ctx.text(this.font, headerLine, titleX, headerLineY,
+                ctx.text(this.font, AuroraFontRenderer.caption(headerLine), titleX, headerLineY,
                         com.aurora.client.health.FeatureHealth.headlineFor(meta.id) != null
                                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
             }

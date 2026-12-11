@@ -18,6 +18,7 @@ import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
 import com.aurora.client.ui.interaction.SemanticAction;
 import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.ui.render.blur.BlurPanelRenderer;
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.TextAlignment;
@@ -82,6 +83,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private final Map<MemoryClips.Entry, SemanticActionControl> deleteControls = new HashMap<>();
     private final Map<MemoryClips.Entry, RowTextCache> rowTextCache = new HashMap<>();
     private int cachedRowTextWidth = -1;
+    private int cachedRowTextStyle = -1;
     private boolean cachedRowTextStreamerMode;
 
     private record RowTextCache(boolean otherVersion, String line1, String line2) {}
@@ -327,21 +329,24 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         }
 
         boolean streamerMode = AuroraConfig.get().streamerModeEnabled;
-        if (tw != cachedRowTextWidth || streamerMode != cachedRowTextStreamerMode) {
+        int styleKey = AuroraFontRenderer.styleKey();
+        if (tw != cachedRowTextWidth || styleKey != cachedRowTextStyle || streamerMode != cachedRowTextStreamerMode) {
             cachedRowTextWidth = tw;
+            cachedRowTextStyle = styleKey;
             cachedRowTextStreamerMode = streamerMode;
             rowTextCache.clear();
         }
         RowTextCache text = rowTextCache.computeIfAbsent(row, r -> {
             boolean otherVersion = r.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion();
-            String l1 = MemoryText.fitParts(font, primaryDetails(r, otherVersion), tw);
-            String l2 = MemoryText.fitPartsEllipsizeLastWord(font, secondaryDetails(r, streamerMode), tw);
+            String l1 = MemoryText.fitCaptionParts(font, primaryDetails(r, otherVersion), tw);
+            String l2 = MemoryText.fitCaptionPartsEllipsizeLastWord(font, secondaryDetails(r, streamerMode), tw);
             return new RowTextCache(otherVersion, l1, l2);
         });
-        ctx.text(font, text.line1(), tx, y + DETAILS_Y, text.otherVersion()
+        int detailsY = AuroraFontRenderer.captionY(font, y + DETAILS_Y, -1);
+        ctx.text(font, AuroraFontRenderer.caption(text.line1()), tx, detailsY, text.otherVersion()
                 ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING)
                 : ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
-        ctx.text(font, text.line2(), tx, y + DETAILS_Y + 12,
+        ctx.text(font, AuroraFontRenderer.caption(text.line2()), tx, detailsY + AuroraFontRenderer.captionPitch(font),
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x88), false);
 
         int bh = UiDensity.FIELD_H;

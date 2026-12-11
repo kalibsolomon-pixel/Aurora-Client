@@ -159,9 +159,10 @@ public final class ListStateView {
                     : MaterialSurface.color(ThemeToken.ON_BACKGROUND);
             AuroraFontRenderer.drawCentered(ctx, font, headline, cx, cursorY, titleColor);
             if (hasHint) {
-                String fittedHint = AuroraFontRenderer.ellipsize(font, spec.hint(), maxTextW, 0);
-                AuroraFontRenderer.drawCentered(ctx, font, fittedHint,
-                        cx, cursorY + font.lineHeight + HINT_GAP,
+                // The hint is a caption (§4.1) under the headline.
+                String fittedHint = AuroraFontRenderer.ellipsizeCaption(font, spec.hint(), maxTextW);
+                AuroraFontRenderer.drawCentered(ctx, font, AuroraFontRenderer.caption(fittedHint),
+                        cx, AuroraFontRenderer.captionY(font, cursorY + font.lineHeight + HINT_GAP, -1),
                         ThemeManager.color(ThemeToken.MATERIAL_TEXT_SECONDARY));
             }
         }

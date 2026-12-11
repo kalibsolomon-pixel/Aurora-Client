@@ -2223,7 +2223,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 // click. The hint height must match the walks in
                 // computeMaxScroll and mouseClicked.
                 if (vp.intersects(mx + 4, y, contentWidth() - 4, SETTINGS_HINT_H)) {
-                    g.text(tr, "Click to configure", (int) (mx + 4), (int) (y + 1),
+                    g.text(tr, AuroraFontRenderer.caption("Click to configure"), (int) (mx + 4),
+                            AuroraFontRenderer.captionY(tr, (int) (y + 1), -1),
                             MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
                 }
             } else {
@@ -2410,7 +2411,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     }
 
     /**
-     * A result tile's second line, centred under its name and fitted with a
+     * A result tile's second line, a caption (§4.1) centred under its name and fitted with a
      * bounded ellipsis (the shared ellipsize memo caches it). On a module found
      * through a setting it is a link to that setting: it turns accent while
      * the pointer is in the tile's lower band (the click walk's
@@ -2418,14 +2419,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      */
     private void drawSubtitle(GuiGraphicsExtractor g, Font tr, Module m, String subtitle, int width, float centerX,
                               float y, int mouseX, int mouseY, float cx, float cw, float bottom) {
-        String fitted = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, subtitle, width, 1);
+        String fitted = AuroraFontRenderer.ellipsizeCaption(tr, subtitle, width);
         boolean link = !isSettingsResult(m) && resultVia.containsKey(m.id)
                 && inSubtitleBand(mouseX, mouseY, cx, cw, y, bottom);
         int color = link ? MaterialSurface.color(ThemeToken.ACCENT) : MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED);
-        if (gridLayout) com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(g, tr, fitted, Math.round(centerX), Math.round(y), color);
-        else g.text(tr, fitted, Math.round(centerX - width / 2f), Math.round(y), color, false);
+        Component caption = AuroraFontRenderer.caption(fitted);
+        int captionY = AuroraFontRenderer.captionY(tr, Math.round(y), -1);
+        if (gridLayout) AuroraFontRenderer.drawCentered(g, tr, caption, Math.round(centerX), captionY, color);
+        else g.text(tr, caption, Math.round(centerX - width / 2f), captionY, color, false);
         if (!fitted.equals(subtitle) && contentViewport().contains(mouseX, mouseY)) {
-            int textWidth = tr.width(fitted);
+            int textWidth = tr.width(caption);
             int textX = Math.round(centerX - (gridLayout ? textWidth : width) / 2f);
             FeatureSetting.hoverTooltip(m, subtitle, textX, Math.round(y), textWidth, tr.lineHeight, mouseX, mouseY);
         }

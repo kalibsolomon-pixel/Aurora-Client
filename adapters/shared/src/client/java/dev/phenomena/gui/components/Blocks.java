@@ -1,5 +1,6 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import dev.phenomena.analytics.Format;
 import dev.phenomena.gui.pixel.Pixel;
 import dev.phenomena.gui.theme.Theme;
@@ -8,7 +9,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 
 /**
  * Non-interactive content blocks and charts. Data is prepared once when a page is built; render
@@ -30,6 +30,30 @@ public final class Blocks {
     return Minecraft.getInstance().font;
   }
 
+  // Supporting text (axis labels, qualifiers, explanations) is a caption, one size step below
+  // body text (Aurora design language section 4.1).
+  static Component caption(String s) {
+    return AuroraFontRenderer.caption(s);
+  }
+
+  static int captionWidth(Font f, String s) {
+    return AuroraFontRenderer.captionWidth(f, s);
+  }
+
+  static String fitCaption(Font f, String s, int w) {
+    return AuroraFontRenderer.ellipsizeCaption(f, s, w);
+  }
+
+  /** Caption origin standing in for body text at {@code bodyY}: -1 top, 0 centre, 1 baseline. */
+  static int captionY(Font f, int bodyY, int edge) {
+    return AuroraFontRenderer.captionY(f, bodyY, edge);
+  }
+
+  /** Line pitch of wrapped caption paragraphs: the caption raster plus two, as body text's 10 is 8 plus two. */
+  public static int captionPitch() {
+    return AuroraFontRenderer.captionLineHeight(font()) + 1;
+  }
+
   static boolean hover(int mx, int my, int x, int y, int w, int h) {
     return mx >= x && mx < x + w && my >= y && my < y + h && Viewport.contains(mx, my);
   }
@@ -49,44 +73,46 @@ public final class Blocks {
 
   // ---- text ----------------------------------------------------------------
 
-  /** Wrapped paragraph; height is fixed at build time from the content width. */
+  /** Wrapped caption paragraph; height is fixed at build time from the content width. */
   public static final class Text implements Block {
     private final String text;
-    private final List<FormattedCharSequence> lines;
-    private final int color;
+    private final List<String> lines;
+    private final int color, pitch;
 
     public Text(String text, int width, int color) {
       this.text = text;
-      this.lines = TextLayout.wrap(font(), text, Math.max(20, width));
+      this.lines = TextLayout.captionLines(font(), text, Math.max(20, width));
       this.color = color;
+      this.pitch = captionPitch();
     }
 
     public int height() {
-      return lines.size() * 10;
+      return lines.size() * pitch;
     }
     @Override public List<String> narration() { return List.of(text); }
 
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       for (int i = 0; i < lines.size(); i++)
-        g.text(font(), lines.get(i), x, y + i * 10, color, false);
+        g.text(font(), caption(lines.get(i)), x, y + i * pitch, color, false);
     }
   }
 
   /** Explanatory note with a subtle left rule. */
   public static final class Note implements Block {
     private final String text;
-    private final List<FormattedCharSequence> lines;
-    private final int rule;
+    private final List<String> lines;
+    private final int rule, pitch;
 
     public Note(String text, int width, int rule) {
       this.text = text;
-      this.lines = TextLayout.wrap(font(), text, Math.max(20, width));
+      this.lines = TextLayout.captionLines(font(), text, Math.max(20, width));
       this.rule = rule;
+      this.pitch = captionPitch();
     }
 
     public int height() {
-      return lines.size() * 10;
+      return lines.size() * pitch;
     }
     @Override public List<String> narration() { return List.of(text); }
 
@@ -97,7 +123,7 @@ public final class Blocks {
       // colour still tints the text, so a warning note keeps its meaning.
       int ink = rule == Theme.BORDER() ? Theme.MUTED() : rule;
       for (int i = 0; i < lines.size(); i++)
-        g.text(font(), lines.get(i), x, y + i * 10, ink, false);
+        g.text(font(), caption(lines.get(i)), x, y + i * pitch, ink, false);
     }
   }
 
@@ -120,9 +146,10 @@ public final class Blocks {
       g.text(f, title, x, y + 2, Theme.TEXT(), false);
       int tw = f.width(title) + 6;
       if (right != null && !right.isEmpty()) {
-        String r = KButton.fit(f, right, Math.max(0, w - tw - 10));
-        int rw = f.width(r);
-        g.text(f, r, x + w - rw, y + 2, Theme.DIM(), false);
+        String r = fitCaption(f, right, Math.max(0, w - tw - 10));
+        int rw = captionWidth(f, r);
+        g.text(f, caption(r), x + w - rw, AuroraFontRenderer.captionBaseline(f, y + 2, AuroraFontRenderer.Role.HEADING),
+            Theme.DIM(), false);
       }
     }
   }
@@ -216,8 +243,8 @@ public final class Blocks {
             Format.NONE.equals(s.value()) ? Theme.DIM() : Theme.TEXT(),
             false);
         if (s.caption() != null)
-          g.text(
-              f, KButton.fit(f, s.caption(), cw - 10), cx + 5, cy + 4 + 2 * step, Theme.DIM(), false);
+          g.text(f, caption(fitCaption(f, s.caption(), cw - 10)), cx + 5, captionY(f, cy + 4 + 2 * step, -1),
+              Theme.DIM(), false);
         if (hov) tooltip(this, i, describe(s), cx, cy, cw, ch);
       }
     }
@@ -269,8 +296,8 @@ public final class Blocks {
       for (int i = 0; i < names.length; i++) {
         String label = names[i] + " " + values[i];
         Pixel.rounded(g, lx, y + 17, 6, 6, 2, colors[i]);
-        g.text(f, label, lx + 9, y + 16, Theme.MUTED(), false);
-        lx += f.width(label) + 20;
+        g.text(f, caption(label), lx + 9, captionY(f, y + 16, 0), Theme.MUTED(), false);
+        lx += captionWidth(f, label) + 20;
       }
       if (total == 0) g.text(f, "No attempts recorded", x + 4, y + 1, Theme.DIM(), false);
     }
@@ -378,7 +405,7 @@ public final class Blocks {
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
       String top = yLabel(yMax), mid = yLabel((yMin + yMax) / 2), bottom = yLabel(yMin);
-      int gutter = Math.max(f.width(top), Math.max(f.width(mid), f.width(bottom))) + 6;
+      int gutter = Math.max(captionWidth(f, top), Math.max(captionWidth(f, mid), captionWidth(f, bottom))) + 6;
       int legendH = series.size() > 1 ? 12 : 0;
       int px = x + gutter,
           py = y + 4,
@@ -391,22 +418,22 @@ public final class Blocks {
           Pixel.line(g, px + (i == 0 ? 0 : 2), gy - .5f, px + pw - (i == 0 ? 0 : 2), gy - .5f, 1,
               i == 0 ? Theme.BORDER() : Theme.GRID());
       }
-      g.text(f, top, px - 4 - f.width(top), py - 3, Theme.DIM(), false);
-      g.text(f, mid, px - 4 - f.width(mid), py + ph / 2 - 4, Theme.DIM(), false);
-      g.text(f, bottom, px - 4 - f.width(bottom), py + ph - 4, Theme.DIM(), false);
+      g.text(f, caption(top), px - 4 - captionWidth(f, top), captionY(f, py - 3, 0), Theme.DIM(), false);
+      g.text(f, caption(mid), px - 4 - captionWidth(f, mid), captionY(f, py + ph / 2 - 4, 0), Theme.DIM(), false);
+      g.text(f, caption(bottom), px - 4 - captionWidth(f, bottom), captionY(f, py + ph - 4, 0), Theme.DIM(), false);
       if (zeroLine) {
         int zy = sy(0, py, ph);
         Pixel.line(g, px, zy - .5f, px + pw, zy - .5f, 1, Theme.BORDER());
       }
       if (xLabels != null && xLabels.length > 0) {
         String a = xLabels[0], b = xLabels[xLabels.length - 1];
-        g.text(f, a, px, py + ph + 4, Theme.DIM(), false);
+        g.text(f, caption(a), px, captionY(f, py + ph + 4, -1), Theme.DIM(), false);
         if (xLabels.length > 1)
-          g.text(f, b, px + pw - f.width(b), py + ph + 4, Theme.DIM(), false);
+          g.text(f, caption(b), px + pw - captionWidth(f, b), captionY(f, py + ph + 4, -1), Theme.DIM(), false);
       }
       if (xUnit != null && !xUnit.isEmpty()) {
-        int uw = f.width(xUnit);
-        g.text(f, xUnit, px + (pw - uw) / 2, py + ph + 4, Theme.DIM(), false);
+        int uw = captionWidth(f, xUnit);
+        g.text(f, caption(xUnit), px + (pw - uw) / 2, captionY(f, py + ph + 4, -1), Theme.DIM(), false);
       }
       if (!hasData) {
         String e = KButton.fit(f, empty, pw - 8);
@@ -451,8 +478,8 @@ public final class Blocks {
         for (var s : series) {
           if (s.mark() == Mark.HOLLOW) Pixel.outline(g, lx, py + ph + 15, 6, 6, 2, 1, s.color());
           else Pixel.rounded(g, lx, py + ph + 15, 6, 6, 2, s.color());
-          g.text(f, s.name(), lx + 9, py + ph + 14, Theme.MUTED(), false);
-          lx += f.width(s.name()) + 20;
+          g.text(f, caption(s.name()), lx + 9, captionY(f, py + ph + 14, 0), Theme.MUTED(), false);
+          lx += captionWidth(f, s.name()) + 20;
         }
       }
       if (hs != null) {
@@ -511,11 +538,11 @@ public final class Blocks {
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
       String top = Integer.toString(Math.max(1, max));
-      int gutter = f.width(top) + 6;
+      int gutter = captionWidth(f, top) + 6;
       int px = x + gutter, py = y + 4, pw = w - gutter - 2, ph = h - 18;
       Pixel.line(g, px, py + ph + .5f, px + pw, py + ph + .5f, 1, Theme.BORDER());
-      g.text(f, top, px - 4 - f.width(top), py - 3, Theme.DIM(), false);
-      g.text(f, "0", px - 4 - f.width("0"), py + ph - 4, Theme.DIM(), false);
+      g.text(f, caption(top), px - 4 - captionWidth(f, top), captionY(f, py - 3, 0), Theme.DIM(), false);
+      g.text(f, caption("0"), px - 4 - captionWidth(f, "0"), captionY(f, py + ph - 4, 0), Theme.DIM(), false);
       if (grid()) Pixel.line(g, px, py - .5f, px + pw, py - .5f, 1, Theme.GRID());
       int n = labels.length;
       int slot = Math.max(1, pw / Math.max(1, n));
@@ -536,9 +563,9 @@ public final class Blocks {
         if (hover(mx, my, bx, py, bw, ph + 1))
           tooltip(this, i, labels[i] + " / " + name + ": " + v, bx, py, bw, ph + 1);
         if (i % labelEvery == 0) {
-          String l = KButton.fit(f, labels[i], slot * labelEvery - 2);
-          g.text(
-              f, l, px + i * slot + (slot - f.width(l)) / 2, py + ph + 4, Theme.DIM(), false);
+          String l = fitCaption(f, labels[i], slot * labelEvery - 2);
+          g.text(f, caption(l), px + i * slot + (slot - captionWidth(f, l)) / 2, captionY(f, py + ph + 4, -1),
+              Theme.DIM(), false);
         }
       }
     }
@@ -630,17 +657,17 @@ public final class Blocks {
         }
       }
       int lx = bx + bw + 10;
-      g.text(f, "High", lx, by + bh / 8 - 4, Theme.DIM(), false);
-      g.text(f, "Center / edge", lx, by + bh / 2 - 4, Theme.DIM(), false);
-      g.text(f, "Low", lx, by + bh * 7 / 8 - 4, Theme.DIM(), false);
+      g.text(f, caption("High"), lx, captionY(f, by + bh / 8 - 4, 0), Theme.DIM(), false);
+      g.text(f, caption("Center / edge"), lx, captionY(f, by + bh / 2 - 4, 0), Theme.DIM(), false);
+      g.text(f, caption("Low"), lx, captionY(f, by + bh * 7 / 8 - 4, 0), Theme.DIM(), false);
       String l1 = heat ? "Hit density" : "Confirmed hit";
       int ly = by + bh - 20;
       int rx = x;
       Pixel.rounded(g, rx, ly, 6, 6, 2, heat ? Theme.SEQ_HIGH : Theme.SERIES_1);
-      g.text(f, l1, rx + 9, ly - 1, Theme.MUTED(), false);
+      g.text(f, caption(l1), rx + 9, captionY(f, ly - 1, 0), Theme.MUTED(), false);
       if (!heat) {
         Pixel.outline(g, rx, ly + 12, 6, 6, 2, 1, Theme.SERIES_2);
-        g.text(f, "Contact, unconfirmed", rx + 9, ly + 11, Theme.MUTED(), false);
+        g.text(f, caption("Contact, unconfirmed"), rx + 9, captionY(f, ly + 11, 0), Theme.MUTED(), false);
       }
       if (hits.length == 0 && others.length == 0) {
         String e = "No ray contacts";

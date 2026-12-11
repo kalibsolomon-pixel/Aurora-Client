@@ -120,7 +120,9 @@ final class HistoryPage implements PhenomenaScreen.Page {
           : r.manual() ? "Manual session / " + duration(r.duration(dev.phenomena.combat.tracking.ClientCapture.now()))
           : PhenomenaClient.engine.engaged() ? "Automatic capture active" : "Ready for your next fight";
       var font = Minecraft.getInstance().font;
-      g.text(font, KButton.fit(font, status, w), x, y, Theme.MUTED(), false);
+      g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(
+          com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeCaption(font, status, w)),
+          x, com.aurora.client.ui.util.AuroraFontRenderer.captionY(font, y, -1), Theme.MUTED(), false);
     });
     boolean manual = PhenomenaClient.recording.manual();
     c.row(

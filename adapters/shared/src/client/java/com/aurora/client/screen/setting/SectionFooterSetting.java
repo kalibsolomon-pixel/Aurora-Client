@@ -5,7 +5,6 @@ import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.List;
@@ -41,10 +40,15 @@ public class SectionFooterSetting extends FeatureSetting {
         super(text);
     }
 
+    private int cachedStyle;
+
+    /** The footer is a caption (§4.1), wrapped in the caption's own measure. */
     private void ensureLines(Font tr, int width) {
-        if (width == cachedWidth && !cachedLines.isEmpty()) return;
-        cachedLines = tr.split(Component.literal(label), Math.max(40, width - LABEL_PAD - 4));
+        int style = AuroraFontRenderer.styleKey();
+        if (width == cachedWidth && style == cachedStyle && !cachedLines.isEmpty()) return;
+        cachedLines = tr.split(AuroraFontRenderer.caption(label), Math.max(40, width - LABEL_PAD - 4));
         cachedWidth = width;
+        cachedStyle = style;
     }
 
     @Override
@@ -52,7 +56,7 @@ public class SectionFooterSetting extends FeatureSetting {
         Font tr = Minecraft.getInstance().font;
         if (tr == null) return PAD_ABOVE + PAD_BELOW + 9;
         ensureLines(tr, lastWidth);
-        return PAD_ABOVE + PAD_BELOW + cachedLines.size() * (AuroraFontRenderer.linePitch(tr));
+        return PAD_ABOVE + PAD_BELOW + cachedLines.size() * (AuroraFontRenderer.captionPitch(tr));
     }
 
     @Override
@@ -67,7 +71,7 @@ public class SectionFooterSetting extends FeatureSetting {
         int ty = y + PAD_ABOVE;
         for (FormattedCharSequence line : cachedLines) {
             ctx.text(tr, line, x + LABEL_PAD, ty, AuroraTheme.TEXT_DIM, false);
-            ty += AuroraFontRenderer.linePitch(tr);
+            ty += AuroraFontRenderer.captionPitch(tr);
         }
     }
 

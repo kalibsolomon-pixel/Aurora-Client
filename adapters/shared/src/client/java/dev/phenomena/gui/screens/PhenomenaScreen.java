@@ -569,14 +569,21 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     // only repeats the selected tab is dropped and its context takes the column ("Repetition is
     // not hierarchy", DESIGN_LANGUAGE section 1.5); a recording's own title still shows.
     int contextX = frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X;
-    if (!page().title().equals(state.tab.label)) {
+    boolean titled = !page().title().equals(state.tab.label);
+    if (titled) {
       Component title = com.aurora.client.ui.util.AuroraFontRenderer.role(page().title(), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
       g.text(font, title, contextX, titleY, Theme.TEXT(), false);
       contextX += 6 + font.width(title);
     }
+    // The context is a caption: on the page title's baseline, or centred on the toolbar row alone.
     String context = page().context();
     if (context != null && toolsLeft - contextX > 40)
-      g.text(font, KButton.fit(font, context, toolsLeft - contextX - 6), contextX, titleY + 1, Theme.DIM(), false);
+      g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(
+              com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeCaption(font, context, toolsLeft - contextX - 6)),
+          contextX, titled
+              ? com.aurora.client.ui.util.AuroraFontRenderer.captionBaseline(font, titleY, com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING)
+              : com.aurora.client.ui.util.AuroraFontRenderer.captionY(font, titleY + 1, 0),
+          Theme.DIM(), false);
     super.extractRenderState(g, mx, my, delta);
 
     g.enableScissor(viewport.x(), viewport.y(), viewport.right(), viewport.bottom());
@@ -621,8 +628,12 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     } else {
       String footer = keyCapture != null ? "Press a key. Escape cancels."
           : Notices.recent() ? Notices.text : liveStatus();
-      // The status line is free text, in the title's column like the page's own text.
-      g.text(font, KButton.fit(font, footer, frame.w() - com.aurora.client.ui.util.UiDensity.TITLE_X - com.aurora.client.ui.util.UiDensity.FRAME_EDGE), frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X, frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 8,
+      // The status line is a caption in the title's column, like the page's own supporting text.
+      int footerW = frame.w() - com.aurora.client.ui.util.UiDensity.TITLE_X - com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
+      g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(
+              com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeCaption(font, footer, footerW)),
+          frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X,
+          com.aurora.client.ui.util.AuroraFontRenderer.captionY(font, frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 8, 1),
           Notices.recent() && Notices.level == Notices.Level.ERROR ? Theme.ERROR() : Theme.MUTED(), false);
     }
     if (closingDropdown != null && closingDropdown.finished()) closingDropdown = null;

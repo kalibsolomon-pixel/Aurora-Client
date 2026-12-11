@@ -348,9 +348,11 @@ public class EffectExpiryListSetting extends FeatureSetting {
         }
 
         if (showsEmptyState()) {
-            ctx.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr,
-                    "No effects added yet — search above to add one.", width - 24, 1),
-                    x + 12, currentY, ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED), false);
+            String hint = com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeCaption(tr,
+                    "No effects added yet — search above to add one.", width - 24);
+            ctx.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.caption(hint),
+                    x + 12, com.aurora.client.ui.util.AuroraFontRenderer.captionY(tr, currentY, -1),
+                    ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED), false);
         }
 
         // 2. Added-effects list — alphabetical (ItemScale sorts its ids the

@@ -792,8 +792,10 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
             String label = AuroraFontRenderer.ellipsize(this.font, entry.displayName(), cw - 12, 0);
             ctx.text(this.font, label, cx + 6, cy + CARD_THUMB_H + 2, onBg, false);
+            // The file size is a caption (§4.1) under the name.
             String meta = ScreenshotIndex.formatSize(entry.sizeBytes());
-            ctx.text(this.font, meta, cx + 6, cy + CARD_THUMB_H + 13, muted, false);
+            ctx.text(this.font, AuroraFontRenderer.caption(meta), cx + 6,
+                    AuroraFontRenderer.captionY(this.font, cy + CARD_THUMB_H + 13, -1), muted, false);
         }
         ctx.disableScissor();
 
@@ -878,8 +880,9 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void drawPreviewCaption(GuiGraphicsExtractor ctx, String text, int y, int color) {
-        String fitted = AuroraFontRenderer.ellipsize(this.font, text, Math.max(0, bodyW - 12), 0);
-        AuroraFontRenderer.drawCentered(ctx, this.font, fitted, bodyX + bodyW / 2, y, color);
+        String fitted = AuroraFontRenderer.ellipsizeCaption(this.font, text, Math.max(0, bodyW - 12));
+        AuroraFontRenderer.drawCentered(ctx, this.font, AuroraFontRenderer.caption(fitted), bodyX + bodyW / 2,
+                AuroraFontRenderer.captionY(this.font, y, 0), color);
     }
 
     private void drawMask(GuiGraphicsExtractor ctx, ScreenshotRedaction.Rect mask, boolean active) {

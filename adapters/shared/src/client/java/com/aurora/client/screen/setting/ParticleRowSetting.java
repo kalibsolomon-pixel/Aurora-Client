@@ -37,8 +37,12 @@ import java.util.List;
  * toggle it). Each owns its own pointer zone; the switch zone wins.
  */
 public class ParticleRowSetting extends FeatureSetting {
-    /** Card height and the inset that aligns cards with the search field above them. */
-    private static final int CARD_H = 34, INSET = 12;
+    /**
+     * Card height and the inset that aligns cards with the search field above them. 32 since the
+     * summary became a caption (2026-12-11), on the 4 px grid; the name-over-caption pair is
+     * shorter than the two body lines it replaced.
+     */
+    private static final int CARD_H = 32, INSET = 12;
     /** Right-edge slot for the chevron, and the gap before the switch. */
     private static final int CHEV_SLOT = 18, GAP = 6;
     /** Material expand_more, rotated a quarter turn to point right. */
@@ -226,11 +230,13 @@ public class ParticleRowSetting extends FeatureSetting {
             fittedWidth = textW;
             fittedFont = font;
             fittedTitle = AuroraFontRenderer.ellipsize(tr, label, textW, 1);
-            fittedSummary = AuroraFontRenderer.ellipsize(tr, line, textW, 1);
+            fittedSummary = AuroraFontRenderer.ellipsizeCaption(tr, line, textW);
         }
-        int labelY = AuroraFontRenderer.blockY(tr, y, CARD_H, 2);
+        // The summary is a caption (§4.1), a step below the name.
+        int labelY = AuroraFontRenderer.labelOverCaptionY(tr, y, CARD_H);
         ctx.text(tr, fittedTitle, textX, labelY, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
-        ctx.text(tr, fittedSummary, textX, labelY + AuroraFontRenderer.linePitch(tr), MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
+        ctx.text(tr, AuroraFontRenderer.caption(fittedSummary), textX, AuroraFontRenderer.captionUnder(tr, labelY),
+                MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
 
         toggle.layout(tx, ty, tw, th);
         toggle.renderShapes(ctx, tx, ty, tw, th);
