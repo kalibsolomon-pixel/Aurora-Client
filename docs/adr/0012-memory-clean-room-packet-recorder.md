@@ -125,8 +125,9 @@ Memory buffer survives this, so a clip can still be saved afterwards.
   keyframe (the first always) and all of its live packets, so it can still be seeked, at coarser points.
 - **Controls:** a timeline bar along the bottom while the clip plays. Esc opens the controls screen instead
   of the pause menu: a timeline to scrub, five seconds back and forward, pause, speed, camera, Minecraft's
-  options and Leave Clip. The arrow keys seek and change speed, and Enter pauses. Until the clip browser
-  (part 3), Memory's settings have a Watch button for the latest clip.
+  options and Leave Clip, a red button standing apart above the strip's right end. The arrow keys seek
+  and change speed, and Enter pauses. Until the clip browser (part 3), Memory's settings have a Watch
+  button for the latest clip.
 
 ### Recordings and the library
 
