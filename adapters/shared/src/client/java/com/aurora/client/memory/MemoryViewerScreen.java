@@ -3,6 +3,7 @@ package com.aurora.client.memory;
 import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.screen.IconCatalog;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.Button;
@@ -23,11 +24,14 @@ import net.minecraft.network.chat.Component;
 /**
  * The viewer's controls (Esc while watching a clip, instead of the pause menu):
  * a timeline to scrub, play and pause, speed, the camera, the look, editing,
- * video export, the game options and leaving. The clip keeps playing behind it unless paused.
+ * video export and the game options. The clip keeps playing behind it unless paused.
  *
  * <p>Compact on purpose (owner, 2026-12-10): a short strip at the bottom with
  * small buttons and no title, and the rest of the screen is not dimmed, so
- * the clip stays in view while it is controlled.
+ * the clip stays in view while it is controlled. Leave Clip is not one of the
+ * strip's buttons (owner, 2026-12-10): it stands alone above the strip's right
+ * end, red, so it is easy to find and hard to hit by mistake. The screen's
+ * corners are left to the HUD (Keystrokes sits top-left by default).
  */
 public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private static final int MAX_WIDTH = 360;
@@ -38,9 +42,13 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private static final int TIMELINE_H = MemoryTimelineWidget.HEIGHT;
     /** Room either side of a tab's label. */
     private static final int TAB_PAD = 6;
+    /** Space between the strip and Leave Clip above it. */
+    private static final int LEAVE_GAP = 6;
+    private static final String LEAVE = "Leave Clip";
 
     private final MemoryTimelineWidget timeline;
     private int x, y, w, h;
+    private int leaveY;
 
     // Header text memoization (zero per-frame string allocations on steady frames).
     private long lastShownSec = Long.MIN_VALUE;
@@ -106,6 +114,13 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         }
         tabRow(tabs, x + edge, tabsTop, inner, bh, tab.ordinal());
 
+        // The icon and label share the face: the label's room is the width less 10 and two icon slots (Button).
+        int leaveW = font.width(LEAVE) + 10 + 2 * (Button.ICON_EM + Button.ICON_GAP);
+        leaveY = y - LEAVE_GAP - bh;
+        addRenderableWidget(ButtonWidget.semantic(x + w - leaveW, leaveY, leaveW, bh, Component.literal(LEAVE),
+                "Stops watching and returns to the title screen.", () -> MemoryViewer.leave(minecraft))
+                .destructive(true).icon(IconCatalog.glyph("logout")));
+
         int row1 = tabsTop + bh + GAP;
         int row2 = row1 + bh + GAP;
         switch (tab) {
@@ -123,7 +138,6 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                                 (Runnable) () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))},
                         {MemoryVisuals.guides() ? "Guides: On" : "Guides: Off", "Rule-of-thirds lines for framing shots. They never appear in exports.",
                                 act(MemoryVisuals::toggleGuides)},
-                        {"Leave Clip", "Returns to the title screen.", (Runnable) () -> MemoryViewer.leave(minecraft)},
                 }, x + edge, row2, inner, bh, -1);
             }
             case CAMERA -> {
@@ -278,9 +292,9 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         }
     }
 
-    /** The panel's height plus its gap to the bottom edge. */
+    /** The panel's height, Leave Clip above it, and the gap to the bottom edge. */
     int reservedHeight(int screenH) {
-        return Math.max(0, screenH - y);
+        return Math.max(0, screenH - leaveY);
     }
 
     @Override

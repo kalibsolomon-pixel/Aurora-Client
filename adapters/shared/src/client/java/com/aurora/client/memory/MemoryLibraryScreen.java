@@ -55,6 +55,9 @@ import java.util.concurrent.CompletableFuture;
 public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Entry> {
     private static final int ROW_H = 48;
     private static final int ROW_INSET = 6;
+    /** The name line; the rename field (16 high, its text 4 below its top) sits on it and ends above the details at {@link #DETAILS_Y}. */
+    private static final int NAME_Y = 6;
+    private static final int DETAILS_Y = 20;
     private static final int THUMB_W = 64;
     private static final int THUMB_H = 36;
     private static final int THUMB_GAP = 8;
@@ -180,7 +183,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override protected int rowGap() { return 6; }
     @Override protected int nameColumnWidth() { return nameWidth(); }
     @Override protected int editorFieldX(int listX) { return listX + textDx(); }
-    @Override protected int editorFieldYOffset() { return 4; }
+    @Override protected int editorFieldYOffset() { return NAME_Y - 4; }
     @Override protected String rowLayoutId(MemoryClips.Entry row) { return "memory/" + row.file().getFileName(); }
     @Override protected String headerTitle() { return "Memories"; }
 
@@ -308,7 +311,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         int tx = x + textDx();
         int tw = nameWidth();
         if (!editing(row)) {
-            ctx.text(font, fitName(row.name()), tx, y + 6, ThemeManager.color(ThemeToken.ON_BACKGROUND), false);
+            ctx.text(font, fitName(row.name()), tx, y + NAME_Y, ThemeManager.color(ThemeToken.ON_BACKGROUND), false);
         }
 
         boolean streamerMode = AuroraConfig.get().streamerModeEnabled;
@@ -323,10 +326,10 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             String l2 = MemoryText.fitPartsEllipsizeLastWord(font, secondaryDetails(r, streamerMode), tw);
             return new RowTextCache(otherVersion, l1, l2);
         });
-        ctx.text(font, text.line1(), tx, y + 19, text.otherVersion()
+        ctx.text(font, text.line1(), tx, y + DETAILS_Y, text.otherVersion()
                 ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING)
                 : ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
-        ctx.text(font, text.line2(), tx, y + 32,
+        ctx.text(font, text.line2(), tx, y + DETAILS_Y + 12,
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x88), false);
 
         int bh = UiDensity.FIELD_H;
