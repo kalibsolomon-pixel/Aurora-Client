@@ -59,8 +59,10 @@ public final class MaterialLighting {
     }
 
     /** Largest share of a face's shorter side the bevel band may take, so small controls keep a
-     * flat plateau for their text (a 14 px field gets ~3 px, not 4). Domes are exempt. */
-    public static final double MAX_BAND_SHARE = .22;
+     * flat plateau for their text. 12% (2026-12-11, was 22%) keeps a compact control's facets
+     * near the launcher's proportion: a 16 px button gets ~1.9 px, not 2.25; cards and windows
+     * are unaffected. Domes are exempt. */
+    public static final double MAX_BAND_SHARE = .12;
 
     public static double bevelWidth(double radius, int scale, Profile profile, double shorterSide) {
         double band = bevelWidth(radius, scale, profile);

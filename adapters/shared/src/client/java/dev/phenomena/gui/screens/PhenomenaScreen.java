@@ -76,7 +76,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   private final List<Content.Item> items = new ArrayList<>();
   private final List<KButton> tabButtons = new ArrayList<>();
   private Rect frame, viewport, panel;
-  private int contentHeight, scroll, headerH, tabsY, titleY;
+  private int contentHeight, scroll, headerH, tabsY, titleY, toolY;
   private final SmoothScroll focusScroll = new SmoothScroll(60).boundedMotion();
   private Popup popup;
   private Popup.Dropdown closingDropdown;
@@ -140,21 +140,23 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     titleY = tabsY + tabH + (compact ? 6 : 9);
     var page = page();
 
-    // Toolbar widgets right-aligned on the title row.
+    // Toolbar widgets right-aligned on the title row, as tall as the page's own buttons and Done
+    // and centred on the title's line.
     int tx = frame.right() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
-    int toolH = compact ? 13 : 14;
+    int toolH = compact ? 14 : 16;
+    toolY = titleY + 4 - toolH / 2;
     var tools = page.toolbar(this);
     for (int i = tools.size() - 1; i >= 0; i--) {
       var w = tools.get(i);
       tx -= w.getWidth();
       w.setX(tx);
-      w.setY(titleY - 3);
+      w.setY(toolY);
       w.setHeight(toolH);
       addRenderableWidget(w);
       tx -= 4;
     }
 
-    int y = titleY + (compact ? 12 : 14);
+    int y = toolY + toolH + (compact ? 3 : 4);
     var sections = page.sections();
     if (!sections.isEmpty()) {
       var rects =
@@ -299,7 +301,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
         new KButton(
             id,
             KButton.Style.NORMAL,
-            () -> label.get() + " v",
+            label,
             () -> {
               var b = self[0];
               popup =
@@ -313,7 +315,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
                       },
                       frame);
             });
-    self[0].setWidth(font.width(label.get() + " v") + 28);
+    self[0].chevron();
+    self[0].setWidth(font.width(label.get()) + 20 + KButton.CHEVRON_SLOT);
     return self[0];
   }
 
@@ -550,12 +553,13 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
             com.aurora.client.ui.util.AuroraFontRenderer.Role.TITLE), Theme.TEXT(), false);
     int toolsLeft = frame.right();
     for (var child : children())
-      if (child instanceof AbstractWidget widget && widget.getY() == titleY - 3)
+      if (child instanceof AbstractWidget widget && widget.getY() == toolY)
         toolsLeft = Math.min(toolsLeft, widget.getX());
+    // The page title shares the window title's column, as the page's free text does.
     Component title = com.aurora.client.ui.util.AuroraFontRenderer.role(page().title(), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
-    g.text(font, title, frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, titleY, Theme.TEXT(), false);
+    g.text(font, title, frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X, titleY, Theme.TEXT(), false);
     String context = page().context();
-    int contextX = frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE + 6 + font.width(title);
+    int contextX = frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X + 6 + font.width(title);
     if (context != null && toolsLeft - contextX > 40)
       g.text(font, KButton.fit(font, context, toolsLeft - contextX - 6), contextX, titleY + 1, Theme.DIM(), false);
     super.extractRenderState(g, mx, my, delta);
