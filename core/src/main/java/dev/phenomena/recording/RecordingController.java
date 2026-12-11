@@ -190,6 +190,10 @@ public final class RecordingController {
     engine.announcement(host, player, message, now);
   }
 
+  public void chat(String host, String player, String text, Announcements.Origin origin, long now) {
+    engine.chat(Announcements.normalizeHost(host), player, text, origin, now);
+  }
+
   public void tick(long now, long tick) {
     engine.tick(now);
     if (manual() && now >= nextCheckpoint) {

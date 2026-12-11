@@ -277,7 +277,7 @@ class OutcomeLifecycleTest {
   }
 
   @Test
-  void configuredDeathWaitsWhileGenericDeathNeedsTheLastHit() {
+  void configuredDeathWaitsWhileGenericOpponentDeathIsInferredWin() {
     var s = duel();
     s.death(5, "local").tick(1000);
     assertTrue(s.out.isEmpty());
@@ -285,12 +285,13 @@ class OutcomeLifecycleTest {
     t.hit(1).hit(2).death(3, B).tick(7);
     assertEquals(Classification.INFERRED_WIN, t.last().resolution().classification());
     assertEquals(Source.OPPONENT_DEATH, t.last().resolution().source());
+    // Vantage verdict: opponent dying during your fight is a win even after a delay or a trade.
     var late = new Sim("unconfigured.test");
     late.hit(1).hit(2).death(5.5, B).tick(10);
-    assertEquals(Classification.UNKNOWN, late.last().resolution().classification());
+    assertEquals(Classification.INFERRED_WIN, late.last().resolution().classification());
     var traded = new Sim("unconfigured.test");
     traded.hit(1).incoming(1.5).death(2, B).tick(6);
-    assertEquals(Classification.UNKNOWN, traded.last().resolution().classification());
+    assertEquals(Classification.INFERRED_WIN, traded.last().resolution().classification());
   }
 
   @Test
@@ -317,17 +318,21 @@ class OutcomeLifecycleTest {
   }
 
   @Test
-  void loneTeleportNeedsHealingAndNeverNamesAWin() {
-    var pearl = new Sim("unconfigured.test");
-    pearl.hit(1).incoming(2).teleport(2.5, "local", .6).tick(20);
-    assertEquals(Classification.UNKNOWN, pearl.last().resolution().classification());
-    assertEquals(Source.INACTIVITY, pearl.last().resolution().source());
+  void loneRespawnTeleportsInferWinOrLossAndStaleTeleportsDoNot() {
+    // Vantage verdict: a respawn teleport right after taking a hit is a loss even without healing.
+    var lost = new Sim("unconfigured.test");
+    lost.hit(1).incoming(2).teleport(2.5, "local", .6).tick(7);
+    assertEquals(Classification.INFERRED_LOSS, lost.last().resolution().classification());
+    assertEquals(Source.RESPAWN_TELEPORT, lost.last().resolution().source());
     var reset = new Sim("unconfigured.test");
     reset.hit(1).incoming(2).teleport(2.5, "local", 1.0).tick(7);
     assertEquals(Classification.INFERRED_LOSS, reset.last().resolution().classification());
-    var opponentPearl = new Sim("unconfigured.test");
-    opponentPearl.incoming(1).hit(2).teleport(2.5, B, null).tick(20);
-    assertEquals(Classification.UNKNOWN, opponentPearl.last().resolution().classification());
+    // Opponent teleporting back to FFA spawn right after your hit is an inferred win.
+    var oppRespawn = new Sim("unconfigured.test");
+    oppRespawn.incoming(1).hit(2).teleport(2.5, B, null).tick(7);
+    assertEquals(Classification.INFERRED_WIN, oppRespawn.last().resolution().classification());
+    assertEquals(Source.RESPAWN_TELEPORT, oppRespawn.last().resolution().source());
+    // Stale teleports (>3 s after the last exchange) never decide a fight.
     var stale = new Sim("unconfigured.test");
     stale.hit(1).incoming(2).hit(3).teleport(8, "local", 1.0).teleport(8.1, B, null).tick(30);
     assertEquals(Source.INACTIVITY, stale.last().resolution().source());
@@ -377,16 +382,19 @@ class OutcomeLifecycleTest {
   }
 
   @Test
-  void opponentGoneThenNewTargetIsUnknownNotInterrupted() {
+  void undecidedTargetSwitchIsDiscardedUnlessResolved() {
+    // Opponent vanished within 2 s of your hit -> inferred win, kept when switching to C.
     var s = new Sim("unconfigured.test").discarding();
     s.hit(1).incoming(1.5);
-    removed(s, 3);
+    removed(s, 2.5);
     s.attack(4, C, 3, false, false);
+    assertEquals(1, s.out.size());
     assertEquals(Source.OPPONENT_REMOVED, s.out.getFirst().resolution().source());
-    assertEquals(Classification.UNKNOWN, s.out.getFirst().resolution().classification());
+    assertEquals(Classification.INFERRED_WIN, s.out.getFirst().resolution().classification());
+    // Switching targets mid-fight without any win/loss discards the undecided fight.
     var t = new Sim("unconfigured.test").discarding();
-    t.hit(1).hit(1.5).attack(2, C, 3, false, false).attack(2.5, C, 3, false, false);
-    assertEquals(Classification.INTERRUPTED, t.out.getFirst().resolution().classification());
+    t.hit(1).hit(1.5).attack(2, C, 3, false, false).attack(2.5, C, 3, false, false).tick(20);
+    assertTrue(t.out.isEmpty(), "undecided automatic fights are not saved");
   }
 
   @Test
@@ -398,19 +406,20 @@ class OutcomeLifecycleTest {
     assertEquals(1, brawl.out.size());
     assertEquals(Classification.INFERRED_WIN, brawl.last().resolution().classification());
     assertEquals(3, brawl.last().statistics().hits, "the stray hit is not counted");
-    // A second hit on the passer-by means you switched to them.
+    // A second hit on the passer-by means you switched to them; the undecided B fight is dropped
+    // and only the decided C fight is recorded.
     var switched = new Sim("unconfigured.test").discarding();
     switched.hit(1).incoming(1.5);
     switched.attack(2, C, 3, false, false).hurt(2.01, C);
     switched.attack(2.5, C, 3, false, false).hurt(2.51, C);
-    switched.incoming(3, C, Attribution.OPPONENT_DIRECT, true).tick(20);
-    assertEquals(List.of("B", "C"), switched.out.stream().map(FightRecord::opponent).toList());
-    assertEquals(Classification.INTERRUPTED, switched.out.getFirst().resolution().classification());
+    switched.incoming(3, C, Attribution.OPPONENT_DIRECT, true).death(3.2, C).tick(10);
+    assertEquals(List.of("C"), switched.out.stream().map(FightRecord::opponent).toList());
+    assertEquals(Classification.INFERRED_WIN, switched.last().resolution().classification());
     // Once the exchange has gone quiet, the first hit on someone else starts their fight.
     var moved = new Sim("unconfigured.test").discarding();
     moved.hit(1).incoming(1.5).attack(5, C, 3, false, false).hurt(5.01, C);
-    moved.incoming(5.5, C, Attribution.OPPONENT_DIRECT, true).tick(20);
-    assertEquals(List.of("B", "C"), moved.out.stream().map(FightRecord::opponent).toList());
+    moved.incoming(5.5, C, Attribution.OPPONENT_DIRECT, true).death(5.7, C).tick(12);
+    assertEquals(List.of("C"), moved.out.stream().map(FightRecord::opponent).toList());
     // A swing aimed past a passer-by stays with the opponent while you are trading hits.
     var aim = new Sim("unconfigured.test");
     aim.hit(1).incoming(1.5);
@@ -422,11 +431,15 @@ class OutcomeLifecycleTest {
 
   @Test
   void yourDeathAfterTheOpponentIsOutDoesNotTurnTheWinIntoALoss() {
-    // FFA: a third party catches you right after your kill.
+    // FFA: a third party catches you right after your kill (including via chat death line).
     var caught = new Sim("unconfigured.test").discarding();
     caught.incoming(1).hit(2);
     removed(caught, 2.03);
-    caught.incoming(3, C, Attribution.OTHER_ENTITY, true).death(3.5, "local").tick(10);
+    caught
+        .incoming(3, C, Attribution.OTHER_ENTITY, true)
+        .chat(3.4, "PlayerA was killed by PlayerC.")
+        .death(3.5, "local")
+        .tick(10);
     assertEquals(1, caught.out.size());
     assertEquals(Classification.INFERRED_WIN, caught.last().resolution().classification());
     // An opponent who vanished and came back can still beat you.
@@ -456,7 +469,7 @@ class OutcomeLifecycleTest {
   void missesNeverMoveTheFightOrCutAResultShort() {
     var aimed = new Sim("unconfigured.test").discarding();
     aimed.hit(1).incoming(1.5);
-    emptySwing(aimed, 5, C).hit(6).incoming(6.5).tick(20);
+    emptySwing(aimed, 5, C).hit(6).incoming(6.5).death(6.7, B).tick(12);
     assertEquals(List.of("B"), aimed.out.stream().map(FightRecord::opponent).toList());
     var spam = new Sim("unconfigured.test").discarding();
     spam.incoming(1).hit(2);
@@ -467,47 +480,49 @@ class OutcomeLifecycleTest {
   }
 
   @Test
-  void genericResultTextJustBeforeTheKillIsKept() {
-    // Chat is handled before the tick that sees the removal it announces.
+  void genericResultTextDecidesUnconfiguredFights() {
     var won = new Sim("unconfigured.test").discarding();
     won.incoming(1).hit(2).chat(2.02, "You Won!");
-    removed(won, 2.03).tick(10);
+    assertEquals(1, won.out.size());
     assertEquals(Classification.INFERRED_WIN, won.last().resolution().classification());
     assertEquals(Source.GENERIC_RESULT, won.last().resolution().source());
     var lost = new Sim("unconfigured.test").discarding();
-    lost.hit(1).incoming(2).chat(2.02, "You Lost!").death(2.03, "local").tick(10);
+    lost.hit(1).incoming(2).chat(2.02, "You Lost!");
+    assertEquals(1, lost.out.size());
     assertEquals(Classification.INFERRED_LOSS, lost.last().resolution().classification());
-    var stale = new Sim("unconfigured.test").discarding();
-    stale.incoming(1).hit(2).chat(2.02, "You Won!");
-    removed(stale, 2.6).tick(10);
-    assertEquals(Source.OPPONENT_REMOVED, stale.last().resolution().source());
   }
 
   @Test
-  void pearlsDoNotDecideFights() {
+  void pearlsDoNotDecideFightsWhenCombatContinues() {
     // A pearl onto the opponent before the killing hit does not hide the kill.
     var dive = new Sim("unconfigured.test").discarding();
     dive.incoming(1).teleport(5, "local", .5).hit(5.5);
     removed(dive, 5.55).tick(12);
     assertEquals(Classification.INFERRED_WIN, dive.last().resolution().classification());
-    // Pearls in a chase land too far apart to be one server reset.
+    // Pearls in a chase where combat resumes with the same opponent cancel the tentative teleport
+    // and keep everything as one fight.
     var chase = new Sim("unconfigured.test").discarding();
-    chase.hit(1).incoming(2).teleport(2.4, B, null).teleport(3, "local", .6);
-    chase.hit(4).incoming(4.5).tick(20);
+    chase.hit(1).incoming(2).teleport(2.4, B, null).hit(3.2).teleport(3.6, "local", .6);
+    chase.hit(4).incoming(4.5).death(5, B).tick(12);
     assertEquals(1, chase.out.size());
-    assertEquals(Source.INACTIVITY, chase.last().resolution().source());
+    assertEquals(Classification.INFERRED_WIN, chase.last().resolution().classification());
+    assertEquals(Source.OPPONENT_DEATH, chase.last().resolution().source());
+    assertEquals(3, chase.last().statistics().hits, "all hits stayed in one fight");
   }
 
   @Test
-  void leavingTheServerOrWorldEndsTheFightAtOnce() {
+  void leavingTheServerOrWorldDropsUndecidedAndKeepsDecidedFights() {
+    // Disconnecting with no result drops the undecided fight rather than saving Interrupted.
     var dropped = new Sim("unconfigured.test").discarding();
     dropped.hit(1).incoming(1.5).disconnect(2);
-    assertEquals(1, dropped.out.size(), "no grace wait after the connection closed");
-    assertEquals(Classification.INTERRUPTED, dropped.last().resolution().classification());
+    assertTrue(dropped.out.isEmpty(), "undecided fight on disconnect is not saved");
+    // A win already observed before leaving is kept immediately.
     var wonThenLeft = new Sim("unconfigured.test").discarding();
     wonThenLeft.incoming(1).hit(2);
     removed(wonThenLeft, 2.03).disconnect(2.5);
+    assertEquals(1, wonThenLeft.out.size());
     assertEquals(Classification.INFERRED_WIN, wonThenLeft.last().resolution().classification());
+    // A world change separates fights; only fights decided as Win/Loss are saved.
     var moved = new Sim("unconfigured.test").discarding();
     moved.hit(1).incoming(1.5);
     moved.emit(
@@ -519,9 +534,9 @@ class OutcomeLifecycleTest {
         null,
         "world changed",
         null);
-    moved.hit(3).incoming(3.5).tick(20);
-    assertEquals(2, moved.out.size(), "the fight after the world change is its own");
-    assertEquals(Source.DISCONNECT, moved.out.getFirst().resolution().source());
+    moved.hit(3).incoming(3.5).death(3.7, B).tick(12);
+    assertEquals(1, moved.out.size(), "undecided pre-world-change fight dropped; decided one saved");
+    assertEquals(Classification.INFERRED_WIN, moved.last().resolution().classification());
   }
 
   @Test
@@ -555,51 +570,164 @@ class OutcomeLifecycleTest {
     assertTrue(
         rematch.out.stream()
             .allMatch(f -> f.resolution().classification() == Classification.INFERRED_WIN));
+    // Vantage verdict: removal within 2 s of your hit is a win even after a hit trade.
     var traded = new Sim("unconfigured.test").discarding();
     traded.hit(1).incoming(1.5);
-    removed(traded, 1.6).tick(20);
-    assertEquals(Classification.UNKNOWN, traded.last().resolution().classification());
-    var pearled = new Sim("unconfigured.test").discarding();
-    pearled.incoming(1).hit(2);
-    removed(pearled, 3.5).tick(20);
-    assertEquals(Classification.UNKNOWN, pearled.last().resolution().classification());
-    var sentAway = new Sim("unconfigured.test").discarding();
-    sentAway.incoming(1).hit(2).teleport(2.5, "local", .5);
-    removed(sentAway, 2.5).tick(20);
-    assertEquals(Classification.UNKNOWN, sentAway.last().resolution().classification());
+    removed(traded, 1.6).tick(8);
+    assertEquals(Classification.INFERRED_WIN, traded.last().resolution().classification());
+    // Removal more than 2 s after your last hit is undecided and not saved.
+    var lateRemoved = new Sim("unconfigured.test").discarding();
+    lateRemoved.incoming(1).hit(2);
+    removed(lateRemoved, 4.5).tick(20);
+    assertTrue(lateRemoved.out.isEmpty());
+    // Paired reset (you teleported + opponent removed) credits whoever landed the last hit.
+    var sentAwayWon = new Sim("unconfigured.test").discarding();
+    sentAwayWon.incoming(1).hit(2).teleport(2.5, "local", .5);
+    removed(sentAwayWon, 2.5).tick(8);
+    assertEquals(Classification.INFERRED_WIN, sentAwayWon.last().resolution().classification());
+    assertEquals(Source.RESPAWN_TELEPORT, sentAwayWon.last().resolution().source());
+    var sentAwayLost = new Sim("unconfigured.test").discarding();
+    sentAwayLost.hit(1).incoming(2).teleport(2.5, "local", .5);
+    removed(sentAwayLost, 2.5).tick(8);
+    assertEquals(Classification.INFERRED_LOSS, sentAwayLost.last().resolution().classification());
   }
 
   @Test
-  void engagementsWithoutAnExchangeAreNotRecorded() {
+  void onlyDecidedWinOrLossAutomaticFightsAreRecorded() {
     var tap = new Sim("unconfigured.test").discarding();
     tap.attack(1, B, 2, false, false, "fist").hurt(1.01, B).attack(4, C, 3, false, false);
     tap.tick(30);
-    assertTrue(tap.out.stream().noneMatch(f -> "B".equals(f.opponent())));
+    assertTrue(tap.out.isEmpty());
     var hitOnce = new Sim("unconfigured.test").discarding();
     hitOnce.incoming(1).tick(20);
     assertTrue(hitOnce.out.isEmpty());
-    var beaten = new Sim("unconfigured.test").discarding();
-    beaten.incoming(1).incoming(1.6).attack(2).incoming(2.2).tick(20);
-    assertTrue(beaten.out.isEmpty());
-    var pokes = new Sim("unconfigured.test").discarding();
-    pokes.attack(1, B, 2, false, false, "fist").hurt(1.01, B);
-    pokes.attack(2, B, 2, false, false, "fist").hurt(2.01, B).tick(20);
-    assertTrue(pokes.out.isEmpty());
-    var combo = new Sim("unconfigured.test").discarding();
-    for (double t : new double[] {1, 1.6, 2.2})
-      combo.attack(t, B, 2, false, false, "fist").hurt(t + .01, B);
-    combo.tick(20);
-    assertEquals(1, combo.out.size(), "a sumo combo is a fight even unanswered");
-    var sumo = new Sim("unconfigured.test").discarding();
-    sumo.attack(1, B, 2, false, false, "fist").hurt(1.01, B).incoming(1.5).tick(20);
-    assertEquals(1, sumo.out.size());
     var chase = new Sim("unconfigured.test").discarding();
     chase.hit(1).hit(2).tick(20);
-    assertEquals(1, chase.out.size());
+    assertTrue(chase.out.isEmpty(), "inactivity with no win or loss is not recorded");
     var knockout = new Sim("unconfigured.test").discarding();
     knockout.attack(1, B, 2, false, false, "fist").hurt(1.01, B);
     removed(knockout, 1.05).tick(8);
+    assertEquals(1, knockout.out.size());
     assertEquals(Classification.INFERRED_WIN, knockout.last().resolution().classification());
+  }
+
+  @Test
+  void vantageChatVerdictsResolvePvphqAndGenericServers() {
+    // play.pvphq.com kill feed and match report lines resolve immediately.
+    var pvphqKill = new Sim("play.pvphq.com").discarding();
+    pvphqKill.hit(1).incoming(1.5).chat(2, "🗡 PlayerB has been killed by PlayerA.");
+    assertEquals(1, pvphqKill.out.size());
+    assertEquals(Classification.INFERRED_WIN, pvphqKill.last().resolution().classification());
+    assertEquals(Source.SERVER_KILL_MESSAGE, pvphqKill.last().resolution().source());
+    // Follow-up winner/loser lines after the kill do not create a duplicate fight.
+    pvphqKill.chat(2.05, "► Winner: PlayerA (7.9 ❤) [Click]").chat(2.06, "► Loser: PlayerB [Click]");
+    assertEquals(1, pvphqKill.out.size());
+
+    var pvphqWinner = new Sim("play.pvphq.com").discarding();
+    pvphqWinner.hit(1).incoming(1.5).chat(2, "► Winner: PlayerB (5.3 ❤, 10/18 ⚗) [Click]");
+    assertEquals(1, pvphqWinner.out.size());
+    assertEquals(Classification.INFERRED_LOSS, pvphqWinner.last().resolution().classification());
+
+    // Cancelled lethal damage event: melee ATTACK without HURT followed by removal/teleport.
+    var cancelledLethal = new Sim("play.pvphq.com").discarding();
+    cancelledLethal.incoming(1).attack(2);
+    removed(cancelledLethal, 2.05).tick(8);
+    assertEquals(1, cancelledLethal.out.size());
+    assertEquals(Classification.INFERRED_WIN, cancelledLethal.last().resolution().classification());
+
+    // Health drop (noteLocalHurt) + unhealed respawn teleport infers a loss.
+    var hurtTeleport = new Sim("play.pvphq.com").discarding();
+    hurtTeleport.hit(1);
+    hurtTeleport.engine.noteLocalHurt(ns(2));
+    hurtTeleport.teleport(2.2, "local", .4).tick(8);
+    assertEquals(1, hurtTeleport.out.size());
+    assertEquals(Classification.INFERRED_LOSS, hurtTeleport.last().resolution().classification());
+  }
+
+  @Test
+  void lateKillChatWithinSixSecondsResolvesUndecidedFightWithoutAffectingNextFight() {
+    // FFA: you switch from B to C, then 1.5 s later chat announces B was killed by you.
+    var s = new Sim("play.pvphq.com").discarding();
+    s.hit(1).incoming(1.5);
+    s.attack(2, C, 3, false, false).hurt(2.01, C);
+    s.attack(2.5, C, 3, false, false).hurt(2.51, C); // switches to C; B held for 6 s
+    assertTrue(s.out.isEmpty(), "undecided B is held, not saved as Interrupted");
+    s.chat(3.5, "🗡 PlayerB has been killed by PlayerA.");
+    assertEquals(1, s.out.size(), "late kill message resolves and saves B");
+    assertEquals(B, s.out.getFirst().opponent());
+    assertEquals(Classification.INFERRED_WIN, s.out.getFirst().resolution().classification());
+    assertTrue(s.engine.engaged(), "active fight against C continues unaffected");
+    assertEquals(C, s.engine.opponent());
+    s.chat(5, "🗡 PlayerA has been killed by PlayerC.");
+    assertEquals(2, s.out.size());
+    assertEquals(C, s.last().opponent());
+    assertEquals(Classification.INFERRED_LOSS, s.last().resolution().classification());
+
+    // A kill message arriving after the 6 s window expires is ignored.
+    var expired = new Sim("play.pvphq.com").discarding();
+    expired.hit(1).incoming(1.5).tick(20);
+    assertTrue(expired.out.isEmpty());
+    expired.chat(27, "🗡 PlayerB has been killed by PlayerA.");
+    assertTrue(expired.out.isEmpty());
+  }
+
+  @Test
+  void readChatHandlesKillFormatsAndRejectsSpoofingOrThirdParties() {
+    var sys = Origin.SYSTEM;
+    assertEquals(
+        FightRecord.Outcome.WIN,
+        Announcements.readChat("🗡 zerangee has been killed by Spxcterr.", "Spxcterr", "zerangee", sys)
+            .orElseThrow()
+            .outcome());
+    assertEquals(
+        FightRecord.Outcome.LOSS,
+        Announcements.readChat("🗡 Spxcterr has been killed by zerangee.", "Spxcterr", "zerangee", sys)
+            .orElseThrow()
+            .outcome());
+    assertEquals(
+        FightRecord.Outcome.WIN,
+        Announcements.readChat("► Winner: Spxcterr (7.9 ❤) [Click]", "Spxcterr", "zerangee", sys)
+            .orElseThrow()
+            .outcome());
+    assertEquals(
+        FightRecord.Outcome.WIN,
+        Announcements.readChat("► Loser: zerangee [Click]", "Spxcterr", "zerangee", sys)
+            .orElseThrow()
+            .outcome());
+    assertEquals(
+        FightRecord.Outcome.WIN,
+        Announcements.readChat("Spxcterr defeated zerangee", "Spxcterr", "zerangee", sys)
+            .orElseThrow()
+            .outcome());
+    assertEquals(
+        FightRecord.Outcome.WIN,
+        Announcements.readChat("zerangee fell into the void", "Spxcterr", "zerangee", sys)
+            .orElseThrow()
+            .outcome());
+    assertEquals(
+        FightRecord.Outcome.LOSS,
+        Announcements.readChat("You died!", "Spxcterr", "zerangee", sys).orElseThrow().outcome());
+    assertEquals(
+        FightRecord.Outcome.WIN,
+        Announcements.readChat("VICTORY!", "Spxcterr", "zerangee", Origin.TITLE)
+            .orElseThrow()
+            .outcome());
+    // Player chat spoofing and third-party kills must not decide the fight.
+    assertTrue(
+        Announcements.readChat("<zerangee> You died!", "Spxcterr", "zerangee", sys).isEmpty());
+    assertTrue(
+        Announcements.readChat("zerangee: you lost", "Spxcterr", "zerangee", sys).isEmpty());
+    assertTrue(
+        Announcements.readChat("zerangee was slain by RandomGuy", "Spxcterr", "zerangee", sys)
+            .isEmpty());
+    assertTrue(
+        Announcements.readChat("RandomGuy was slain by zerangee", "Spxcterr", "zerangee", sys)
+            .isEmpty());
+    assertTrue(
+        Announcements.readChat("RandomGuy was slain by Spxcterr", "Spxcterr", "zerangee", sys)
+            .isEmpty());
+    // Word boundary safety: "bob" must not match "bobby".
+    assertTrue(Announcements.readChat("bobby died", "PlayerA", "bob", sys).isEmpty());
   }
 
   @Test

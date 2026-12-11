@@ -118,11 +118,12 @@ class CombatTest {
   }
 
   @Test
-  void uncreditedOpponentDeathIsNotWin() {
+  void opponentDeathIsInferredWinEvenWithoutConfirmedHurt() {
     attack(1);
     engine.accept(event(30, Kind.DEATH, null, "opponent", Confidence.OBSERVED, null, ""));
     engine.tick(4_000_000_000L);
-    assertEquals(FightRecord.Outcome.UNKNOWN, records.getFirst().outcome());
+    assertEquals(FightRecord.Outcome.WIN, records.getFirst().outcome());
+    assertEquals(Confidence.INFERRED, records.getFirst().resolution().confidence());
   }
 
   @Test

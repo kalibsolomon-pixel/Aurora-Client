@@ -50,6 +50,7 @@ public final class ClientCapture {
   private static final Vec3[] targetTrail = new Vec3[TELEPORT_TICKS];
   private static Player trailPlayer;
   private static double localHealth;
+  private static float lastPlayerHealth = -1f;
   private static Entity trailTarget;
   private static Item cachedWeaponItem;
   private static int cachedWeaponSlot = -1, cachedWeaponAttrHash;
@@ -212,8 +213,13 @@ public final class ClientCapture {
     PhenomenaClient.recording.context(
         host, mc.player.getName().getString(), currentWorld(), now, clientTick);
     var m = Announcements.interpret(host, text, origin).orElse(null);
-    if (m != null)
-      PhenomenaClient.recording.announcement(host, mc.player.getName().getString(), m, now);
+    String local = mc.player.getName().getString();
+    if (m != null) PhenomenaClient.recording.announcement(host, local, m, now);
+    if ((m == null || m.kind() == Announcements.Kind.NOTE)
+        && (origin == Announcements.Origin.SYSTEM
+            || origin == Announcements.Origin.TITLE
+            || origin == Announcements.Origin.SUBTITLE))
+      PhenomenaClient.recording.chat(host, local, text, origin, now);
     PhenomenaClient.diagnostics.announcement(
         host,
         text,
@@ -550,6 +556,7 @@ public final class ClientCapture {
       clearTrails();
       trackedTarget = null;
       lastLevel = null;
+      lastPlayerHealth = -1f;
       PhenomenaClient.recording.tick(now(), clientTick);
       return;
     }
@@ -574,7 +581,11 @@ public final class ClientCapture {
     connected = true;
     if (PhenomenaClient.config.tracking || PhenomenaClient.recording.manual()) {
       var engine = PhenomenaClient.engine;
-      if (mc.player.isDeadOrDying()) {
+      float hp = mc.player.getHealth();
+      if (engine.engaged() && lastPlayerHealth >= 0 && hp < lastPlayerHealth)
+        engine.noteLocalHurt(now());
+      lastPlayerHealth = hp;
+      if (mc.player.isDeadOrDying() || hp <= 0) {
         if (!localDeathReported)
           emit(Kind.DEATH, null, "local", Confidence.OBSERVED, null, "local death");
         localDeathReported = true;
@@ -617,6 +628,11 @@ public final class ClientCapture {
           var back = mc.level.getPlayerByUUID(trackedTarget.getUUID());
           if (back != null) trackedTarget = back;
         }
+        if (opponent != null
+            && (trackedTarget == null || !opponent.equals(trackedTarget.getUUID().toString()))) {
+          Player resolved = resolveOpponent(mc.level, opponent);
+          if (resolved != null) trackedTarget = resolved;
+        }
         boolean isOpponent =
             trackedTarget != null
                 && opponent != null
@@ -626,7 +642,7 @@ public final class ClientCapture {
         if (isOpponent
             && trackedTarget != deadTarget
             && trackedTarget instanceof LivingEntity living
-            && living.isDeadOrDying()) {
+            && (living.isDeadOrDying() || living.getHealth() <= 0)) {
           deadTarget = trackedTarget;
           emit(
               Kind.DEATH,
@@ -733,6 +749,21 @@ public final class ClientCapture {
     java.util.Arrays.fill(targetTrail, null);
   }
 
+  private static Player resolveOpponent(
+      net.minecraft.client.multiplayer.ClientLevel level, String opponent) {
+    if (opponent.startsWith("announced:")) {
+      String name = opponent.substring(10);
+      if (name.isEmpty() || "?".equals(name)) return null;
+      for (var p : level.players()) if (name.equals(p.getName().getString())) return p;
+      return null;
+    }
+    try {
+      return level.getPlayerByUUID(java.util.UUID.fromString(opponent));
+    } catch (IllegalArgumentException ignored) {
+      return null;
+    }
+  }
+
   /** Drops capture-only state at a feature transition, without inventing a disconnect. */
   public static void reset() {
     connected = false;
@@ -740,6 +771,7 @@ public final class ClientCapture {
     trackedTarget = null;
     deadTarget = removedTarget = spectatorTarget = null;
     localSpectatorReported = false;
+    lastPlayerHealth = -1f;
     clearTrails();
     cachedWeaponItem = null;
     cachedWeaponSlot = -1;
