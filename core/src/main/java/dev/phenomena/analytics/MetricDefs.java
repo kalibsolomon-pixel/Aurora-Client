@@ -65,6 +65,20 @@ public final class MetricDefs {
               "Actual jumps within the signed client-tick window around incoming damage. Same tick"
                   + " is an ideal candidate; success is unavailable."),
           new Def(
+              "crits",
+              "Critical hits",
+              "%",
+              "Confirmed source / inferred match",
+              "Confirmed hits the server showed with its critical-hit animation on the opponent in"
+                  + " the same moment. Recordings made before crits were counted again show none."),
+          new Def(
+              "bestCombo",
+              "Longest combo",
+              "",
+              "Confirmed source",
+              "Most confirmed hits in a row the opponent did not answer. A hit by the opponent, a"
+                  + " same-tick trade or 3 s without a hit ends a combo, which is two or more hits."),
+          new Def(
               "shieldBlocks",
               "Confirmed shield blocks",
               "",

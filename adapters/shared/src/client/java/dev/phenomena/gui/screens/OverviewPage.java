@@ -187,7 +187,9 @@ final class OverviewPage implements PhenomenaScreen.Page {
             // The card's label is shortened to fit four across; its help keeps the full name.
             withLabel(stat("reachWithin", n == 0 ? NONE : percent(100.0 * within / n),
                 number(target, 2) + " ± " + number(tolerance, 2) + " m"), "Within target"),
-            stat("jumpCandidates", Integer.toString(a.jumpCandidates), "success not measured")));
+            stat("jumpCandidates", Integer.toString(a.jumpCandidates), "success not measured"),
+            critStat(a.critFights == 0 ? null : a.crits, a.critHits),
+            comboStat(a.critFights == 0 ? null : a.bestCombo, a.combos)));
   }
 
   private static Stat withLabel(Stat stat, String label) {

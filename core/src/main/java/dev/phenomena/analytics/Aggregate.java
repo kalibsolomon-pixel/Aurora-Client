@@ -16,6 +16,12 @@ public final class Aggregate {
   public final double reachSum, maxReach;
   public final int reachCount;
 
+  /**
+   * Critical hits and combos over the recordings that counted them ({@code critFights}); {@code
+   * critHits} is the confirmed hits of those recordings, the crit rate's denominator.
+   */
+  public final int critFights, crits, critHits, combos, bestCombo;
+
   /** Fights oldest first, for per-fight trend series. */
   public final List<FightRecord> chronological;
 
@@ -37,6 +43,7 @@ public final class Aggregate {
       java.util.function.Function<FightRecord, FightAnalytics> analytics) {
     fights = newestFirst.size();
     int at = 0, h = 0, em = 0, un = 0, sb = 0, ju = 0, rc = 0;
+    int cf = 0, cr = 0, ch = 0, co = 0, bc = 0;
     double rs = 0, mr = 0;
     for (var f : newestFirst) {
       Statistics s = f.statistics();
@@ -49,7 +56,19 @@ public final class Aggregate {
       rs += s.reachSum;
       rc += s.reachCount;
       mr = Math.max(mr, s.maxReach);
+      if (s.crits != null) {
+        cf++;
+        cr += s.crits;
+        ch += s.hits;
+        co += s.combos == null ? 0 : s.combos;
+        bc = Math.max(bc, s.bestCombo == null ? 0 : s.bestCombo);
+      }
     }
+    critFights = cf;
+    crits = cr;
+    critHits = ch;
+    combos = co;
+    bestCombo = bc;
     attempts = at;
     hits = h;
     emptyMisses = em;
@@ -110,6 +129,11 @@ public final class Aggregate {
    * Conservative accuracy percentage: correlated hits / (all attempts minus confirmed shield
    * blocks). Uncertain attacks stay in the denominator.
    */
+  /** Share of confirmed hits that were critical, NaN when no recording counted them. */
+  public double critRate() {
+    return critFights == 0 || critHits == 0 ? Double.NaN : 100.0 * crits / critHits;
+  }
+
   public double accuracy() {
     return 100 * ratio(hits, attempts - shieldBlocks);
   }

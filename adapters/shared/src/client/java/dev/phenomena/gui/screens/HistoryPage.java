@@ -316,7 +316,9 @@ final class HistoryPage implements PhenomenaScreen.Page {
                 "averageReach",
                 meters(Aggregate.trendValue(f, TrendMetric.REACH)),
                 "max " + meters(st.reachCount == 0 ? Double.NaN : st.maxReach)),
-            stat("jumpCandidates", Integer.toString(st.jumpCandidates), "success not measured")));
+            stat("jumpCandidates", Integer.toString(st.jumpCandidates), "success not measured"),
+            critStat(st.crits, st.hits),
+            comboStat(st.bestCombo, st.combos)));
 
     var full = DataCache.full(f.id());
     if (full == null) {

@@ -58,7 +58,7 @@ public record CombatEvent(
     JUMP_RESET,
     /** Shield block or shield disable sound attributed to the local player or the opponent. */
     SHIELD,
-    /** Server critical-hit animation; no longer captured, kept so older recordings decode. */
+    /** Server critical-hit animation on the opponent; target is the opponent. */
     CRIT,
     /** Local health change; no longer captured, kept so older recordings decode. */
     HEALTH,

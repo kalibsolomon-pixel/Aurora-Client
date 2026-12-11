@@ -5,8 +5,9 @@ import com.aurora.client.pulsar.PulsarReach;
 import dev.phenomena.combat.events.CombatEvent.Attack;
 
 /**
- * Frozen per-recording counters for accuracy, reach and jump resets. Recordings written by older
- * versions also stored combo, timing, critical-hit and health counters; readers ignore them.
+ * Frozen per-recording counters for accuracy, reach, jump resets, critical hits and combos.
+ * Recordings written before 2026-12-06 also stored combo, timing, critical-hit and health counters
+ * under other names and rules; readers ignore them.
  */
 public final class Statistics {
   private static final com.google.gson.Gson SUMMARY_JSON =
@@ -57,6 +58,18 @@ public final class Statistics {
   public int shieldBlocks, estimatedShieldBlocks;
   public double reachSum, maxReach;
   public int reachCount;
+
+  /**
+   * Confirmed hits the server showed as critical, combos (runs of two or more of your confirmed hits
+   * the opponent did not answer) and the longest run. Null on recordings made without them, which
+   * show as unavailable rather than zero.
+   */
+  public Integer crits, combos, bestCombo;
+
+  /** Starts counting critical hits and combos for a new recording. */
+  public void countCritsAndCombos() {
+    crits = combos = bestCombo = 0;
+  }
 
   public void attempt(Attack a) {
     attempt(a, a == null);
@@ -139,5 +152,11 @@ public final class Statistics {
     reachSum += s.reachSum;
     reachCount += s.reachCount;
     maxReach = Math.max(maxReach, s.maxReach);
+    if (s.crits != null) {
+      if (crits == null) countCritsAndCombos();
+      crits += s.crits;
+      combos += s.combos == null ? 0 : s.combos;
+      bestCombo = Math.max(bestCombo, s.bestCombo == null ? 0 : s.bestCombo);
+    }
   }
 }
