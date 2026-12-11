@@ -289,8 +289,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
             .enabled(memory == MemoryLink.State.FOUND)
             .tooltip(
                 switch (memory) {
-                  case FOUND -> "Opens the saved Memory clip just before this fight. Watching"
-                      + " leaves the world you are in, after asking.";
+                  case FOUND -> "Opens the saved Memory clip just before this fight, following"
+                      + " you. Watching leaves the world you are in, after asking.";
                   case NONE -> "No saved Memory clip shows this fight";
                   case LOOKING -> "Looking for a Memory clip…";
                 })

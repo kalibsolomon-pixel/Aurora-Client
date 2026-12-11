@@ -183,8 +183,14 @@ public final class MemoryViewer {
 
     /** As {@link #watch(Minecraft, Screen, Path)}, starting {@code offsetMs} into the clip. */
     public static void watch(Minecraft mc, Screen parent, Path file, long offsetMs) {
-        if (mc.level != null && session == null) NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, file, offsetMs)));
-        else open(mc, file, offsetMs);
+        watch(mc, parent, file, offsetMs, MemoryCamera.Mode.FREE);
+    }
+
+    /** As {@link #watch(Minecraft, Screen, Path, long)}, starting with the {@code camera} mode. */
+    public static void watch(Minecraft mc, Screen parent, Path file, long offsetMs, MemoryCamera.Mode camera) {
+        if (mc.level != null && session == null)
+            NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, file, offsetMs, camera)));
+        else open(mc, file, offsetMs, camera);
     }
 
     /** Leaves the current world, if any, and plays {@code file}. */
@@ -194,6 +200,14 @@ public final class MemoryViewer {
 
     /** As {@link #open(Minecraft, Path)}, starting {@code offsetMs} into the clip. */
     public static void open(Minecraft mc, Path file, long offsetMs) {
+        open(mc, file, offsetMs, MemoryCamera.Mode.FREE);
+    }
+
+    /**
+     * As {@link #open(Minecraft, Path, long)}, starting with the {@code camera} mode. Camera Path
+     * needs keyframes the clip may not have, so it starts as Free Camera.
+     */
+    public static void open(Minecraft mc, Path file, long offsetMs, MemoryCamera.Mode camera) {
         Screen opening = new MemoryLoadingScreen("Opening clip…");
         if (session != null) stop(mc, opening);
         else if (mc.level != null) {
@@ -210,6 +224,7 @@ public final class MemoryViewer {
                 return;
             }
             session = loaded;
+            if (camera != MemoryCamera.Mode.PATH) loaded.mode = camera;
             MemoryTimeline t = loaded.timeline;
             start(mc, loaded, t.startMs() + Math.max(0, Math.min(t.durationMs(), offsetMs)));
         }, mc);

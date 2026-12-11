@@ -52,11 +52,17 @@ public final class MemoryLink {
         });
   }
 
-  /** Opens the clip at the fight, asking first when a world is open. */
+  /** Opens the clip at the fight, following your player, asking first when a world is open. */
   public static void watch(FightRecord f, Screen parent) {
     var found = FOUND.get(f.id());
     if (found == null || found.match() == null) return;
     var m = found.match();
-    MemoryViewer.watch(Minecraft.getInstance(), parent, m.item().file(), m.offsetMs());
+    // Follow, so the fight is on screen at once; the viewer's C key switches camera as usual.
+    MemoryViewer.watch(
+        Minecraft.getInstance(),
+        parent,
+        m.item().file(),
+        m.offsetMs(),
+        com.aurora.client.memory.MemoryCamera.Mode.FOLLOW);
   }
 }
