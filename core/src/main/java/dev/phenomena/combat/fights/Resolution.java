@@ -8,7 +8,8 @@ import java.util.List;
  * How a recording's result was established. The classification is kept separate from the evidence
  * source and its confidence, and names the observation that established it (a match-evidence entry
  * index and/or a combat event sequence). Recordings made before 0.1.3 receive a resolution derived
- * read-only from their stored outcome, marked {@code derived}.
+ * read-only from their stored outcome, marked {@code derived}. A result you set by hand keeps the
+ * recording's own resolution in {@code replaced}; recordings themselves are never rewritten.
  */
 public record Resolution(
     Classification classification,
@@ -19,12 +20,15 @@ public record Resolution(
     Integer evidenceIndex,
     Long eventSequence,
     List<String> notes,
-    boolean derived) {
+    boolean derived,
+    Resolution replaced) {
   public enum Classification {
     CONFIRMED_WIN("Confirmed server-declared win"),
     CONFIRMED_LOSS("Confirmed server-declared loss"),
     INFERRED_WIN("Inferred win"),
     INFERRED_LOSS("Inferred loss"),
+    SET_WIN("Win set by you"),
+    SET_LOSS("Loss set by you"),
     DRAW("Draw"),
     UNKNOWN("Unknown"),
     INTERRUPTED("Interrupted");
@@ -37,8 +41,8 @@ public record Resolution(
 
     public Outcome outcome() {
       return switch (this) {
-        case CONFIRMED_WIN, INFERRED_WIN -> Outcome.WIN;
-        case CONFIRMED_LOSS, INFERRED_LOSS -> Outcome.LOSS;
+        case CONFIRMED_WIN, INFERRED_WIN, SET_WIN -> Outcome.WIN;
+        case CONFIRMED_LOSS, INFERRED_LOSS, SET_LOSS -> Outcome.LOSS;
         case DRAW -> Outcome.DRAW;
         case UNKNOWN -> Outcome.UNKNOWN;
         case INTERRUPTED -> Outcome.INTERRUPTED;
@@ -78,6 +82,7 @@ public record Resolution(
     CLIENT("Client stopped or reset"),
     EXTERNAL("External finalization"),
     MANUAL("Ended by you"),
+    CORRECTED("Set by you"),
     LEGACY("Older recording");
 
     public final String label;
@@ -94,8 +99,33 @@ public record Resolution(
     ENGAGEMENT
   }
 
+  public Resolution(
+      Classification classification,
+      Source source,
+      Confidence confidence,
+      Scope scope,
+      Long establishedNanos,
+      Integer evidenceIndex,
+      Long eventSequence,
+      List<String> notes,
+      boolean derived) {
+    this(
+        classification,
+        source,
+        confidence,
+        scope,
+        establishedNanos,
+        evidenceIndex,
+        eventSequence,
+        notes,
+        derived,
+        null);
+  }
+
   public Resolution {
     notes = notes == null ? List.of() : List.copyOf(notes);
+    // One level only: correcting a correction keeps the recording's own result inside.
+    if (replaced != null && replaced.replaced() != null) replaced = replaced.replaced();
     if (classification == null) classification = Classification.UNKNOWN;
     if (source == null) source = Source.EXTERNAL;
     if (confidence == null) confidence = Confidence.OBSERVED;
@@ -104,6 +134,33 @@ public record Resolution(
 
   public Outcome outcome() {
     return classification.outcome();
+  }
+
+  public boolean corrected() {
+    return source == Source.CORRECTED;
+  }
+
+  /** The result the recording established, before any correction. */
+  public Resolution original() {
+    return replaced != null ? replaced : this;
+  }
+
+  /**
+   * The result you set by hand: WIN, LOSS, DRAW or UNKNOWN (no result). The recording's own
+   * resolution stays inside it, so removing the correction restores it exactly.
+   */
+  public static Resolution corrected(Outcome outcome, Resolution original) {
+    var c =
+        switch (outcome) {
+          case WIN -> Classification.SET_WIN;
+          case LOSS -> Classification.SET_LOSS;
+          case DRAW -> Classification.DRAW;
+          case UNKNOWN, INTERRUPTED -> Classification.UNKNOWN;
+        };
+    var own = original.original();
+    return new Resolution(
+        c, Source.CORRECTED, Confidence.CONFIRMED, own.scope(), null, null, null, own.notes(),
+        false, own);
   }
 
   /** Read-only interpretation of a recording made before resolutions were stored. */

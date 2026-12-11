@@ -100,7 +100,7 @@ public final class DataCache {
                   () -> {
                     LOADING.remove(id);
                     if (result != null) {
-                      FULL.put(id, result);
+                      FULL.put(id, PhenomenaClient.corrections.apply(result));
                       ANALYTICS.remove(id);
                       PhenomenaClient.historyChanged();
                     }
@@ -109,6 +109,12 @@ public final class DataCache {
                   });
             });
     if (!queued) LOADING.remove(id);
+  }
+
+  /** Applies a result you set (null restores Pulsar's) to a loaded timeline. */
+  public static void corrected(String id, FightRecord.Outcome outcome) {
+    FULL.computeIfPresent(id, (k, f) -> f.corrected(outcome));
+    ANALYTICS.remove(id);
   }
 
   public static void forget(String id) {

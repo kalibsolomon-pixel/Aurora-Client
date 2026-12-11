@@ -121,6 +121,12 @@ final class AnalysisSupport {
 
   /** The result's source, confidence and scope as one plain sentence. */
   static String provenance(dev.phenomena.combat.fights.Resolution r) {
+    if (r.corrected())
+      return "You set this result. Pulsar's own result was "
+          + dev.phenomena.analytics.Format.result(r.original())
+          + ", from "
+          + r.original().source().label.toLowerCase(java.util.Locale.ROOT)
+          + ".";
     String confidence = switch (r.confidence()) {
       case CONFIRMED -> "confirmed by the server";
       case OBSERVED -> "observed by the client";

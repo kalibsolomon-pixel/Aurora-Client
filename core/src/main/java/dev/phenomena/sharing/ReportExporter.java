@@ -208,7 +208,13 @@ public final class ReportExporter {
   }
 
   private static dev.phenomena.combat.fights.Resolution redactResolution(FightRecord f) {
-    var r = f.resolution();
+    return redactResolution(f.resolution(), f);
+  }
+
+  /** Redacts a resolution and the recording's own result inside a correction. */
+  private static dev.phenomena.combat.fights.Resolution redactResolution(
+      dev.phenomena.combat.fights.Resolution r, FightRecord f) {
+    if (r == null) return null;
     return new dev.phenomena.combat.fights.Resolution(
         r.classification(),
         r.source(),
@@ -218,7 +224,8 @@ public final class ReportExporter {
         r.evidenceIndex(),
         r.eventSequence(),
         r.notes().stream().map(n -> redact(n, f)).toList(),
-        r.derived());
+        r.derived(),
+        redactResolution(r.replaced(), f));
   }
 
   private static String redact(String text, FightRecord f) {

@@ -38,6 +38,9 @@ public final class PhenomenaClient {
   public static String status = "Local by default / Enable Pulsar in Aurora";
   public static final List<FightRecord> history = new ArrayList<>();
   public static long historyVersion;
+
+  /** Results you set by hand; applied to every recording as it enters history. */
+  public static final Corrections corrections = new Corrections();
   public static final ExportNotifications exportNotifications =
       new ExportNotifications(System::nanoTime);
 
@@ -139,12 +142,21 @@ public final class PhenomenaClient {
         loaded -> {
           var fights = recoverBounded(loaded);
           autoReports.recover(fights, options);
+          Map<String, FightRecord.Outcome> results = Map.of();
+          try {
+            results = Corrections.read(correctionsFile());
+          } catch (IOException ex) {
+            notice(ex.getMessage());
+          }
+          var corrected = results;
           Minecraft.getInstance()
               .execute(
                   () -> {
+                    corrections.replaceAll(corrected);
                     Set<String> ids = new HashSet<>();
                     for (var fight : history) ids.add(fight.id());
-                    for (var fight : fights) if (ids.add(fight.id())) history.add(fight);
+                    for (var fight : fights)
+                      if (ids.add(fight.id())) history.add(corrections.apply(fight));
                     history.sort(Comparator.comparingLong(FightRecord::startEpochMillis).reversed());
                     trimHistory();
                     historyChanged();
@@ -265,6 +277,10 @@ public final class PhenomenaClient {
     return records;
   }
 
+  public static Path correctionsFile() {
+    return dataDir.resolve("corrections.json");
+  }
+
   public static void historyChanged() {
     historyVersion++;
   }
@@ -288,7 +304,7 @@ public final class PhenomenaClient {
   }
 
   private static void completed(FightRecord fight) {
-    history.addFirst(fight);
+    history.addFirst(corrections.apply(fight));
     trimHistory();
     historyChanged();
     diagnostics.outcome(fight);
