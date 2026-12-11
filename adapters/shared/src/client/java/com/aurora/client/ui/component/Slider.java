@@ -99,6 +99,9 @@ public class Slider extends Widget {
      */
     /** Number of positions past the first: {@code (max - min) / step}, rounded. */
     public int steps() { return step <= 0 ? Integer.MAX_VALUE : (int) Math.round((max - min) / step); }
+    public double min() { return min; }
+    public double max() { return max; }
+    public double step() { return step; }
 
     public Slider canonicalStates() {
         this.canonical = true;
@@ -307,7 +310,17 @@ public class Slider extends Widget {
     }
 
     private double snap(double raw) {
-        double v = Math.round(raw / step) * step;
+        double v;
+        if (step <= 0) {
+            v = raw;
+        } else {
+            double inv = Math.rint(1.0 / step);
+            if (step < 1.0 && inv >= 1.0 && Math.abs(inv * step - 1.0) < 1e-9) {
+                v = Math.round(raw * inv) / inv;
+            } else {
+                v = Math.round(raw / step) * step;
+            }
+        }
         if (v < min) v = min;
         if (v > max) v = max;
         return v;

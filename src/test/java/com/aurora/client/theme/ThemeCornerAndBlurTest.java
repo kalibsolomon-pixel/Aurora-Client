@@ -64,6 +64,21 @@ class ThemeCornerAndBlurTest {
         ThemeDefinition def = new ThemeDefinition();
         def.blurRadius = -3;
         assertEquals(ThemeDefinition.MIN_BLUR_RADIUS, def.copy().blurRadius);
+        def.blurRadius = 32;
+        assertEquals(ThemeDefinition.MAX_BLUR_RADIUS, def.copy().blurRadius);
+    }
+
+    @Test void migrationClampsLegacyHighBlurRadiusInConfigsAndProfiles() {
+        assertEquals(10, ThemeDefinition.MAX_BLUR_RADIUS);
+        String migrated = ThemeMigrator.migrateConfigJson("{\"theme\":{\"blurRadius\":24}}", LOG);
+        JsonObject theme = JsonParser.parseString(migrated).getAsJsonObject().getAsJsonObject("theme");
+        assertEquals(10, theme.get("blurRadius").getAsInt());
+        assertEquals(migrated, ThemeMigrator.migrateConfigJson(migrated, LOG));
+
+        var fields = new HashMap<String, JsonElement>();
+        fields.put("theme", JsonParser.parseString("{\"blurRadius\":12}"));
+        ThemeMigrator.migrateProfileFields(fields, LOG);
+        assertEquals(10, fields.get("theme").getAsJsonObject().get("blurRadius").getAsInt());
     }
 
     @Test void releaseDefaultsKeepFactoryBlurAndHaveNoCornerSetting() throws Exception {
@@ -73,9 +88,7 @@ class ThemeCornerAndBlurTest {
                     .getAsJsonObject().getAsJsonObject("theme");
             assertFalse(theme.has("roundness"));
             assertFalse(theme.has("cornerRadius"));
-            // The original factory blur at 42% opacity rounded to 12 px.
-            assertEquals(Math.round(ThemeDefinition.DEFAULT_BLUR_RADIUS * theme.get("backgroundOpacity").getAsDouble()),
-                    theme.get("blurRadius").getAsInt());
+            assertEquals(ThemeDefinition.MAX_BLUR_RADIUS, theme.get("blurRadius").getAsInt());
         }
     }
 }

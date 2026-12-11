@@ -116,7 +116,7 @@ public final class FeatureRegistry {
                                 () -> cfg.worldMapCaptureBudget, v -> cfg.worldMapCaptureBudget = v, 1, 8).resetDefault(() -> defaults.worldMapCaptureBudget)
                                 .description("Maximum changed or newly observed chunks captured per tick. Both maps share this work; default 2. World access stays on the client thread."),
                         SliderSetting.ofInt("Region Cache",
-                                () -> cfg.worldMapCacheRegions, v -> cfg.worldMapCacheRegions = v, 8, 192).resetDefault(() -> defaults.worldMapCacheRegions)
+                                () -> cfg.worldMapCacheRegions, v -> cfg.worldMapCacheRegions = v, 8, 192, 8).resetDefault(() -> defaults.worldMapCacheRegions)
                                 .description("Full-detail tiles per active dimension, approximately 1 MiB CPU plus up to 1 MiB GPU each. Applied when a context opens. Far zoom uses bounded 64x64 overview tiles."),
                         new SectionHeaderSetting("Related Settings & Data"),
                         mappingAction("Minimap Settings", "Shape, zoom, position and overlays.", screen ->
@@ -135,10 +135,10 @@ public final class FeatureRegistry {
                                 () -> cfg.zoomKey, v -> cfg.zoomKey = v).resetDefault(() -> defaults.zoomKey).keyId("key.aurora.zoom")
                                 .description("The key you hold to activate zoom. Release to return to normal view instantly. Press ESC or Backspace while rebinding to clear it."),
                         SliderSetting.of("Zoom Level",
-                                () -> cfg.zoomLevel, v -> cfg.zoomLevel = v, 1.5, 50.0).resetDefault(() -> defaults.zoomLevel)
+                                () -> cfg.zoomLevel, v -> cfg.zoomLevel = v, 1.5, 25.0, 0.5).resetDefault(() -> defaults.zoomLevel)
                                 .description("How far the zoom magnifies. Higher values pull distant objects much closer but make the view more sensitive to mouse movement and harder to hold steady. 4-8x suits general spotting; 20x+ is for scouting far terrain."),
                         SliderSetting.of("Smoothness",
-                                () -> cfg.zoomSmoothness, v -> cfg.zoomSmoothness = v, 0.01, 2.0).resetDefault(() -> defaults.zoomSmoothness)
+                                () -> cfg.zoomSmoothness, v -> cfg.zoomSmoothness = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.zoomSmoothness)
                                 .description("How gradually the zoom eases in and out when you press/release the key. Low values snap instantly; higher values give a smooth cinematic glide. Purely a feel preference — no effect on performance.")
                 ));
 
@@ -148,7 +148,7 @@ public final class FeatureRegistry {
                 List.of(
                         SliderSetting.ofInt("Brightness %",
                                 () -> cfg.fullBrightGamma,
-                                v -> cfg.fullBrightGamma = v, 100, 1500).resetDefault(() -> defaults.fullBrightGamma)
+                                v -> cfg.fullBrightGamma = v, 100, 1500, 50).resetDefault(() -> defaults.fullBrightGamma)
                                 .description("How aggressively darkness is lifted. 100% is vanilla 'Bright'; higher values flatten shadows further until even unlit caves are clearly readable. Very high values wash out the world's contrast — most players prefer 500-1000%.")
                 ));
 
@@ -158,7 +158,7 @@ public final class FeatureRegistry {
                 List.of(
                         SliderSetting.of("Distance Multiplier",
                                 () -> cfg.fogDistanceMultiplier,
-                                v -> cfg.fogDistanceMultiplier = v, 1.0, 100.0).resetDefault(() -> defaults.fogDistanceMultiplier)
+                                v -> cfg.fogDistanceMultiplier = v, 1.0, 20.0, 1.0).resetDefault(() -> defaults.fogDistanceMultiplier)
                                 .description("Multiplies how far the fog starts. 1x is vanilla; higher values progressively clear the haze for a longer view distance. The visible range is still capped by your Render Distance, so increases beyond that point only reduce fog density, not draw distance.")
                 ),
                 List.of("noFog", "fogDistanceMultiplier"));
@@ -212,12 +212,12 @@ public final class FeatureRegistry {
                         new SectionHeaderSetting("Post-Processing"),
                         SliderSetting.of("Motion Blur",
                                 () -> cfg.motionBlurStrength,
-                                v -> cfg.motionBlurStrength = v, 0.0, 0.85).resetDefault(() -> defaults.motionBlurStrength)
+                                v -> cfg.motionBlurStrength = v, 0.0, 0.85, 0.05).resetDefault(() -> defaults.motionBlurStrength)
                                 .valueFormatter(v -> v <= 0.001 ? "Off" : Math.round(v * 100.0) + "%")
                                 .description("Frame-rate-independent temporal motion blur applied to the world only — HUD and menus stay sharp. 0% turns it off with zero shader cost."),
                         SliderSetting.of("Colour Saturation",
                                 () -> cfg.colorSaturation,
-                                v -> cfg.colorSaturation = v, 0.0, 2.0).resetDefault(() -> defaults.colorSaturation).percent()
+                                v -> cfg.colorSaturation = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.colorSaturation).percent()
                                 .description("Adjusts world colour vibrance from 0% (grayscale) through 100% (vanilla) up to 200% (vivid). Leaves HUD and menus untouched."),
 
                         new SectionHeaderSetting("Local Time & Weather"),
@@ -227,7 +227,7 @@ public final class FeatureRegistry {
                                 .description("Locks your client-side sky and lighting to a fixed time of day without affecting servers. Off in a fresh install."),
                         SliderSetting.ofInt("Time of Day (ticks)",
                                 () -> cfg.localTimeTicks,
-                                v -> cfg.localTimeTicks = v, 0, 23999).resetDefault(() -> defaults.localTimeTicks)
+                                v -> cfg.localTimeTicks = v, 0, 23500, 500).resetDefault(() -> defaults.localTimeTicks)
                                 .valueFormatter(v -> {
                                     int t = v.intValue();
                                     if (t == 0) return "0 (Sunrise)";
@@ -284,7 +284,7 @@ public final class FeatureRegistry {
                                 .description("Shows or hides the starfield at night."),
                         SliderSetting.of("Star Brightness",
                                 () -> cfg.customSkyStarBrightness,
-                                v -> cfg.customSkyStarBrightness = v, 0.0, 3.0).resetDefault(() -> defaults.customSkyStarBrightness)
+                                v -> cfg.customSkyStarBrightness = v, 0.0, 3.0, 0.25).resetDefault(() -> defaults.customSkyStarBrightness)
                                 .valueFormatter(v -> String.format(java.util.Locale.ROOT, "%.2fx", v))
                                 .disabled(() -> !cfg.customSkyShowStars)
                                 .description("Boosts or dims star visibility in the night sky."),
@@ -300,13 +300,13 @@ public final class FeatureRegistry {
                                 .description("Hides the first-person on-fire overlay without enabling Lava Clarity."),
                         SliderSetting.of("Fire Height Offset",
                                 () -> cfg.fireOverlayHeight,
-                                v -> cfg.fireOverlayHeight = v, -0.50, 0.20).resetDefault(() -> defaults.fireOverlayHeight)
+                                v -> cfg.fireOverlayHeight = v, -0.50, 0.20, 0.05).resetDefault(() -> defaults.fireOverlayHeight)
                                 .valueFormatter(v -> String.format(java.util.Locale.ROOT, "%+.2f", v))
                                 .disabled(() -> cfg.fireOverlayHide)
                                 .description("Lowers (negative) or raises (positive) the first-person fire flames. Try -0.30 for classic PvP low fire."),
                         SliderSetting.of("Fire Opacity",
                                 () -> cfg.fireOverlayOpacity,
-                                v -> cfg.fireOverlayOpacity = v, 0.0, 1.0).resetDefault(() -> defaults.fireOverlayOpacity).percent()
+                                v -> cfg.fireOverlayOpacity = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.fireOverlayOpacity).percent()
                                 .disabled(() -> cfg.fireOverlayHide)
                                 .description("Opacity of the first-person fire overlay (90% is vanilla)."),
                         new BooleanSetting("Hurt Camera",
@@ -315,14 +315,14 @@ public final class FeatureRegistry {
                                 .description("Turn off to remove camera tilt/shake completely whenever you take damage."),
                         SliderSetting.of("Hurt Camera Strength",
                                 () -> cfg.hurtCamStrength,
-                                v -> cfg.hurtCamStrength = v, 0.0, 2.0).resetDefault(() -> defaults.hurtCamStrength).percent()
+                                v -> cfg.hurtCamStrength = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.hurtCamStrength).percent()
                                 .disabled(() -> !cfg.hurtCamEnabled)
                                 .description("Scales the intensity of the damage camera shake (100% is vanilla)."),
 
                         new SectionHeaderSetting("Totem Particles"),
                         SliderSetting.ofInt("Totem Particle Size %",
                                 () -> cfg.totemParticleScale,
-                                v -> cfg.totemParticleScale = v, 25, 100).resetDefault(() -> defaults.totemParticleScale)
+                                v -> cfg.totemParticleScale = v, 25, 100, 5).resetDefault(() -> defaults.totemParticleScale)
                                 .description("Shrinks the burst of totem particles that erupts when you pop a Totem of Undying. Lower values clear the screen faster so you can see the fight again sooner after a pop — a common competitive preference. 100% is vanilla size."),
 
                         new SectionHeaderSetting("Shield"),
@@ -358,11 +358,11 @@ public final class FeatureRegistry {
                         new SectionHeaderSetting("Environment / Clarity"),
                         SliderSetting.of("Underwater Fog Multiplier",
                                 () -> cfg.underwaterFogMultiplier,
-                                v -> cfg.underwaterFogMultiplier = v, 1.0, 50.0).resetDefault(() -> defaults.underwaterFogMultiplier)
+                                v -> cfg.underwaterFogMultiplier = v, 1.0, 20.0, 1.0).resetDefault(() -> defaults.underwaterFogMultiplier)
                                 .description("Free in lakes/rivers. May cost FPS in deep ocean — tune down to 4-8x there."),
                         SliderSetting.of("Lava Fog Multiplier",
                                 () -> cfg.lavaFogMultiplier,
-                                v -> cfg.lavaFogMultiplier = v, 1.0, 50.0).resetDefault(() -> defaults.lavaFogMultiplier)
+                                v -> cfg.lavaFogMultiplier = v, 1.0, 50.0, 1.0).resetDefault(() -> defaults.lavaFogMultiplier)
                                 .description("Pushes back the thick orange fog when your head is submerged in lava, letting you see further through it. Invaluable for spotting ancient debris or an exit while swimming lava in the Nether. Higher = clearer.")
                 ),
                 // Prefixes match camelCase config field names via
@@ -438,7 +438,7 @@ public final class FeatureRegistry {
                         SliderSetting.of("Camera Sensitivity",
                                 () -> cfg.freeLookSensitivity,
                                 v -> cfg.freeLookSensitivity = v,
-                                0.1, 3.0).resetDefault(() -> defaults.freeLookSensitivity)
+                                0.1, 3.0, 0.1).resetDefault(() -> defaults.freeLookSensitivity)
                                 .description("Multiplier on top of vanilla MouseHandler sensitivity. 1.0 = native feel.")
                 ));
 
@@ -460,7 +460,7 @@ public final class FeatureRegistry {
                                 .description("Color and opacity of the block selection outline."),
                         SliderSetting.of("Outline Width",
                                 () -> cfg.blockOverlayLineWidth,
-                                v -> cfg.blockOverlayLineWidth = v, 1.0, 6.0).resetDefault(() -> defaults.blockOverlayLineWidth)
+                                v -> cfg.blockOverlayLineWidth = v, 1.0, 6.0, 0.5).resetDefault(() -> defaults.blockOverlayLineWidth)
                                 .description("Thickness of the outline in screen pixels. Uses a GPU-side line expansion shader, so lines render cleanly at any width on all GPUs."),
                         new BooleanSetting("Show Fill",
                                 () -> cfg.blockOverlayFillEnabled,
@@ -476,7 +476,7 @@ public final class FeatureRegistry {
                                 .description("STATIC uses the fixed colors you picked above; RAINBOW cycles the hue automatically over time for a lively animated highlight. Rainbow ignores the manual color pickers."),
                         SliderSetting.of("Rainbow Speed",
                                 () -> (double) cfg.blockOverlayRainbowSpeed,
-                                v -> cfg.blockOverlayRainbowSpeed = (float) v, 0.1, 10.0).resetDefault(() -> (double) defaults.blockOverlayRainbowSpeed)
+                                v -> cfg.blockOverlayRainbowSpeed = (float) v, 0.25, 10.0, 0.25).resetDefault(() -> (double) defaults.blockOverlayRainbowSpeed)
                                 .description("How fast the hue cycles when Color Mode is RAINBOW. Low values drift slowly through the spectrum; high values strobe quickly. Has no effect in STATIC mode.")
                 ));
 
@@ -538,7 +538,7 @@ public final class FeatureRegistry {
                                 .description("Warns when an active potion effect is about to run out, so you can re-apply it before it's gone. Master switch for everything in this section: with it off, no effect ever alerts, regardless of the per-effect list below."),
                         SliderSetting.ofInt("Expiry Threshold (seconds)",
                                 () -> cfg.effectExpiryThresholdSeconds,
-                                v -> cfg.effectExpiryThresholdSeconds = v, 1, 60).resetDefault(() -> defaults.effectExpiryThresholdSeconds)
+                                v -> cfg.effectExpiryThresholdSeconds = v, 1, 60, 5).resetDefault(() -> defaults.effectExpiryThresholdSeconds)
                                 .description("How many seconds before an effect expires the alert should fire. 10 seconds gives you time to re-buff; lower values alert closer to the wire."),
 
                         new SectionHeaderSetting("Per-Effect Alerts"),
@@ -555,7 +555,7 @@ public final class FeatureRegistry {
                                 .description("When on, low-durability warnings also fire for the item in your main and off hands (sword, pickaxe, etc.), not just armor."),
                         SliderSetting.ofInt("Threshold (%)",
                                 () -> cfg.armorAlertThresholdPct,
-                                v -> cfg.armorAlertThresholdPct = v, 1, 100).resetDefault(() -> defaults.armorAlertThresholdPct)
+                                v -> cfg.armorAlertThresholdPct = v, 1, 100, 5).resetDefault(() -> defaults.armorAlertThresholdPct)
                                 .description("Durability percentage at which the warning fires. Higher values warn you earlier (more lead time to react); lower values only alert at the last moment. Around 10-15% gives a good balance."),
 
                         new SectionHeaderSetting("Alert HUD Modules"),
@@ -646,7 +646,7 @@ public final class FeatureRegistry {
                                         () -> cfg.crosshairAttackIndicatorEnabled, v -> cfg.crosshairAttackIndicatorEnabled = v).resetDefault("crosshairAttackIndicatorEnabled", () -> defaults.crosshairAttackIndicatorEnabled)
                                         .description("Vanilla's attack cooldown beneath the crosshair, plus a ready marker when aiming at a living target."),
                                 SliderSetting.ofInt("Attack Indicator Size", () -> cfg.crosshairAttackIndicatorSize,
-                                        v -> cfg.crosshairAttackIndicatorSize = v, 25, 300).resetDefault(() -> defaults.crosshairAttackIndicatorSize)
+                                        v -> cfg.crosshairAttackIndicatorSize = v, 25, 300, 25).resetDefault(() -> defaults.crosshairAttackIndicatorSize)
                                         .valueFormatter(v -> v.intValue() + "%")
                                         .description("Scales the attack indicator independently. 100% is vanilla size. It stays in its vanilla position unless the crosshair overlaps it, then moves below the crosshair with vanilla spacing.")
                                         .visibleWhen(() -> cfg.crosshairAttackIndicatorEnabled)),
@@ -698,14 +698,14 @@ public final class FeatureRegistry {
                                 () -> cfg.hitboxLookDirection, v -> cfg.hitboxLookDirection = v).resetDefault("hitboxLookDirection", () -> defaults.hitboxLookDirection)
                                 .description("Draws a line from the entity's eye showing which way it's facing."),
                         SliderSetting.of("Look Length",
-                                () -> cfg.hitboxLookLength, v -> cfg.hitboxLookLength = v, 0.1, 20.0).resetDefault(() -> defaults.hitboxLookLength)
+                                () -> cfg.hitboxLookLength, v -> cfg.hitboxLookLength = v, 0.1, 20.0, 0.5).resetDefault(() -> defaults.hitboxLookLength)
                                 .description("Length of the look-direction line, in blocks.")
                                 .disabled(() -> !cfg.hitboxLookDirection && !cfg.hitboxTargetLookDirection),
 
                         new SectionHeaderSetting("Appearance"),
                         SliderSetting.of("Line Width",
                                 () -> cfg.hitboxLineWidth,
-                                v -> cfg.hitboxLineWidth = v, 0.1, 6.0).resetDefault(() -> defaults.hitboxLineWidth)
+                                v -> cfg.hitboxLineWidth = v, 0.5, 6.0, 0.5).resetDefault(() -> defaults.hitboxLineWidth)
                                 .description("Thickness of the hitbox outline in screen pixels. Uses a GPU-side line expansion shader, so lines render cleanly at any width on all GPUs."),
                         new ColorSetting("Hitbox Color",
                                 () -> cfg.hitboxColor, v -> cfg.hitboxColor = v).resetDefault(() -> defaults.hitboxColor)
@@ -720,7 +720,7 @@ public final class FeatureRegistry {
                                 .description("Color used for projectile hitboxes when separate projectile coloring is enabled."),
                         SliderSetting.of("Projectile Line Width",
                                 () -> cfg.hitboxProjectileLineWidth,
-                                v -> cfg.hitboxProjectileLineWidth = v, 0.1, 6.0).resetDefault(() -> defaults.hitboxProjectileLineWidth)
+                                v -> cfg.hitboxProjectileLineWidth = v, 0.5, 6.0, 0.5).resetDefault(() -> defaults.hitboxProjectileLineWidth)
                                 .description("Line thickness of projectile hitboxes."),
 
                         new SectionHeaderSetting("Targeted Entity"),
@@ -766,7 +766,7 @@ public final class FeatureRegistry {
                                 v -> cfg.glintColorAlternative = v).resetDefault("glintColorAlternative", () -> defaults.glintColorAlternative)
                                 .description("Uses the enchantment texture as a moving pattern mask, so dark colors can cast shadows and light colors can create highlights at the same intensity. Black becomes a visible shadow glint. Turn off to use the original additive shimmer."),
                         SliderSetting.ofInt("Intensity (%)", () -> cfg.glintColorIntensity,
-                                v -> cfg.glintColorIntensity = v, 0, 100).resetDefault(() -> defaults.glintColorIntensity)
+                                v -> cfg.glintColorIntensity = v, 0, 100, 5).resetDefault(() -> defaults.glintColorIntensity)
                                 .description("Strength of the glint, multiplied by the selected color's opacity and Minecraft's glint strength. Alternative Glint makes this equally effective for dark and light colors."),
                         new BooleanSetting("Tint Armor",
                                 () -> cfg.glintColorTintArmor,
@@ -1065,7 +1065,7 @@ public final class FeatureRegistry {
             hitregRows.add(hitregToggle(com.aurora.client.hitreg.settings.Toggle.TOGGLE, "Custom Hitreg", () -> defaults.hitregCustomHitreg)
                     .description("Plays your own hit feedback — the attack sound, the target's hurt animation and crit/sharpness particles — the moment you swing, instead of waiting for the server to confirm the hit. The server's own feedback for that hit is suppressed so you never hear it twice. This is the original mod's master switch; the card toggle above it turns the whole feature off."));
             hitregRows.add(SliderSetting.ofInt("Hitreg Delay (ms)",
-                    () -> cfg.hitregDelayMs, v -> cfg.hitregDelayMs = v, 0, 300).resetDefault(() -> defaults.hitregDelayMs)
+                    () -> cfg.hitregDelayMs, v -> cfg.hitregDelayMs = v, 0, 300, 10).resetDefault(() -> defaults.hitregDelayMs)
                     .description("How long to wait after your swing before playing the client-side feedback. 0 plays it on the very next frame; raise it to approximate a server's typical registration delay. This is a delay, not a switch — Custom Hitreg controls whether it plays at all."));
             hitregRows.add(hitregToggle(com.aurora.client.hitreg.settings.Toggle.SAFE_REGS_ONLY, "Safe Regs Only", () -> defaults.hitregSafeRegsOnly)
                     .description("Only replace the server's feedback when the hit is very likely to register: skips your first hit on a target, hits right after a ghost, hits while someone else is also hitting them, and hits far from where you last swung."));
@@ -1111,7 +1111,7 @@ public final class FeatureRegistry {
                                 () -> cfg.waypointDisplay, v -> cfg.waypointDisplay = v).resetDefault(() -> defaults.waypointDisplay)
                                 .description("BEAM = beacon column. BLOCK = highlight the exact block(s). BOTH = both."),
                         SliderSetting.of("Beam Width",
-                                () -> cfg.waypointBeamWidth, v -> cfg.waypointBeamWidth = v, 0.1, 1.0).resetDefault(() -> defaults.waypointBeamWidth)
+                                () -> cfg.waypointBeamWidth, v -> cfg.waypointBeamWidth = v, 0.1, 1.0, 0.1).resetDefault(() -> defaults.waypointBeamWidth)
                                 .description("Width of vertical waypoint beacon beams in world space."),
                         SliderSetting.ofInt("Block Highlight Radius",
                                 () -> cfg.waypointBlockRadius, v -> cfg.waypointBlockRadius = v, 0, 4).resetDefault(() -> defaults.waypointBlockRadius)
@@ -1120,7 +1120,7 @@ public final class FeatureRegistry {
                                 () -> cfg.waypointShowLabel, v -> cfg.waypointShowLabel = v).resetDefault("waypointShowLabel", () -> defaults.waypointShowLabel)
                                 .description("Billboarded name + distance above the beam."),
                         SliderSetting.of("Label Scale",
-                                () -> cfg.waypointLabelScale, v -> cfg.waypointLabelScale = v, 0.5, 2.5).resetDefault(() -> defaults.waypointLabelScale)
+                                () -> cfg.waypointLabelScale, v -> cfg.waypointLabelScale = v, 0.5, 2.5, 0.1).resetDefault(() -> defaults.waypointLabelScale)
                                 .description("Text scale of floating in-world waypoint name and distance labels."),
                         new BooleanSetting("Death Waypoint",
                                 () -> cfg.deathWaypointEnabled, v -> cfg.deathWaypointEnabled = v).resetDefault("deathWaypointEnabled", () -> defaults.deathWaypointEnabled)
@@ -1134,13 +1134,13 @@ public final class FeatureRegistry {
                                 .description("How many death waypoints to keep when Replace Previous is off; the oldest is pruned automatically. Death waypoints live in the Waypoints feature's list and also appear on the World Map as X markers."),
                         new SectionHeaderSetting("Visibility & Limits"),
                         SliderSetting.ofInt("Visible Marker Limit", () -> cfg.waypointMaxVisible,
-                                v -> cfg.waypointMaxVisible = v, 8, 128).resetDefault(() -> defaults.waypointMaxVisible)
+                                v -> cfg.waypointMaxVisible = v, 8, 128, 8).resetDefault(() -> defaults.waypointMaxVisible)
                                 .description("Nearest-first marker budget shared by map views and in-world rendering. Navigation selection has priority."),
                         SliderSetting.ofInt("World Beam Limit", () -> cfg.waypointWorldMarkerLimit,
-                                v -> cfg.waypointWorldMarkerLimit = v, 1, 64).resetDefault(() -> defaults.waypointWorldMarkerLimit)
+                                v -> cfg.waypointWorldMarkerLimit = v, 1, 64, 4).resetDefault(() -> defaults.waypointWorldMarkerLimit)
                                 .description("Limits in-world beam/block geometry. Labels avoid overlap and navigation selection is drawn first."),
                         SliderSetting.ofInt("In-World Range", () -> cfg.waypointMaxDistance,
-                                v -> cfg.waypointMaxDistance = v, 64, 30000).resetDefault(() -> defaults.waypointMaxDistance)
+                                v -> cfg.waypointMaxDistance = v, 64, 30000, 500).resetDefault(() -> defaults.waypointMaxDistance)
                                 .description("Maximum horizontal distance for minimap and in-world markers. The world map follows its viewport."),
                         new ColorSetting("Death Waypoint Color",
                                 () -> cfg.deathWaypointColor, v -> cfg.deathWaypointColor = v).resetDefault(() -> defaults.deathWaypointColor)
@@ -1158,7 +1158,7 @@ public final class FeatureRegistry {
 
                         new SectionHeaderSetting("Shape & Size"),
                         SliderSetting.ofInt("Size (px)",
-                                () -> cfg.minimapSize, v -> cfg.minimapSize = v, 64, 256).resetDefault(() -> defaults.minimapSize)
+                                () -> cfg.minimapSize, v -> cfg.minimapSize = v, 64, 256, 8).resetDefault(() -> defaults.minimapSize)
                                 .description("Edge length of the minimap in pixels. Larger shows more detail but takes more screen space. 128 is a good default for most resolutions."),
                         new BooleanSetting("Circular",
                                 () -> cfg.minimapCircular, v -> cfg.minimapCircular = v).resetDefault("minimapCircular", () -> defaults.minimapCircular)
@@ -1172,7 +1172,7 @@ public final class FeatureRegistry {
                                 () -> cfg.minimapShowTerrain, v -> cfg.minimapShowTerrain = v).resetDefault("minimapShowTerrain", () -> defaults.minimapShowTerrain)
                                 .description("Draws block colors sampled from loaded chunks. Turn off for a blank map with just the overlays."),
                         SliderSetting.of("Terrain Alpha",
-                                () -> cfg.minimapTerrainAlpha, v -> cfg.minimapTerrainAlpha = v, 0.0, 1.0).resetDefault(() -> defaults.minimapTerrainAlpha)
+                                () -> cfg.minimapTerrainAlpha, v -> cfg.minimapTerrainAlpha = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.minimapTerrainAlpha)
                                 .description("Opacity of the terrain layer. Lower values make the terrain translucent so the background shows through."),
                         new SectionFooterSetting("Both maps share captured terrain and persistent exploration. Capture continues while either map needs it."),
 
@@ -1209,7 +1209,7 @@ public final class FeatureRegistry {
 
                         new SectionHeaderSetting("Zoom"),
                         SliderSetting.ofInt("Zoom (blocks across)",
-                                () -> cfg.minimapZoom, v -> cfg.minimapZoom = v, 16, 256).resetDefault(() -> defaults.minimapZoom)
+                                () -> cfg.minimapZoom, v -> cfg.minimapZoom = v, 16, 256, 8).resetDefault(() -> defaults.minimapZoom)
                                 .description("How many blocks fit across the minimap's diameter. Lower = more zoomed in (more detail per pixel); higher = wider view of the surrounding area."),
 
                         new SectionHeaderSetting("Appearance"),
@@ -1235,7 +1235,7 @@ public final class FeatureRegistry {
                         new ColorSetting("Text Color", () -> cfg.scoreboardTextColor == null ? 0xFFFFFFFF : cfg.scoreboardTextColor, v -> cfg.scoreboardTextColor = v).resetDefault(() -> cfg.scoreboardTextColor, () -> defaults.scoreboardTextColor, () -> defaults.scoreboardTextColor == null ? 0xFFFFFFFF : defaults.scoreboardTextColor)
                                 .description("Base color for the title and names. Score numbers keep vanilla's red, and text the server colors keeps its own color. Reset restores white."),
                         SliderSetting.of("Scale", () -> cfg.scoreboardScale,
-                                v -> cfg.scoreboardScale = v, 0.5, 3.0).resetDefault(() -> defaults.scoreboardScale)
+                                v -> cfg.scoreboardScale = v, 0.5, 3.0, 0.1).resetDefault(() -> defaults.scoreboardScale)
                                 .description("Extra size on top of the universal HUD scale, which the HUD editor controls. The scoreboard's width and height follow its live rows, so this only enlarges everything uniformly."),
                         new SectionHeaderSetting("Layout"),
                         // The universal HUD editor (drag, resize, lock, hide) owns
@@ -1312,7 +1312,7 @@ public final class FeatureRegistry {
                                 .description("When the item touches the ground, kill the bob and lay the sprite face-up."),
                         SliderSetting.of("Air Tumble Strength",
                                 () -> cfg.itemPhysicsTumbleStrength,
-                                v -> cfg.itemPhysicsTumbleStrength = v, 0.0, 2.0).resetDefault(() -> defaults.itemPhysicsTumbleStrength)
+                                v -> cfg.itemPhysicsTumbleStrength = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.itemPhysicsTumbleStrength)
                                 .description("Adds an X-axis flip scaled by motion while the item is airborne. 0 disables.")
                 ));
 
@@ -1346,11 +1346,11 @@ public final class FeatureRegistry {
                 List.of(
                         SliderSetting.of("Main-Hand Default Scale",
                                 () -> (double) cfg.mainHandDefaultScale,
-                                v -> cfg.mainHandDefaultScale = (float) v, 0.5, 1.5).resetDefault(() -> (double) defaults.mainHandDefaultScale).percent()
+                                v -> cfg.mainHandDefaultScale = (float) v, 0.5, 1.5, 0.05).resetDefault(() -> (double) defaults.mainHandDefaultScale).percent()
                                 .description("Fallback scale for any item held in the main hand that doesn't have a specific scale override below."),
                         SliderSetting.of("Off-Hand Default Scale",
                                 () -> (double) cfg.offHandDefaultScale,
-                                v -> cfg.offHandDefaultScale = (float) v, 0.5, 1.5).resetDefault(() -> (double) defaults.offHandDefaultScale).percent()
+                                v -> cfg.offHandDefaultScale = (float) v, 0.5, 1.5, 0.05).resetDefault(() -> (double) defaults.offHandDefaultScale).percent()
                                 .description("Fallback scale for any item held in the off hand that doesn't have a specific scale override below."),
                         new ItemScaleSetting()
                 ),
@@ -1437,7 +1437,7 @@ public final class FeatureRegistry {
                                 .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
                                 .description("Hides the HUD completely when no desktop media is playing."),
                         SliderSetting.ofInt("Max Width",
-                                () -> cfg.mediaHudMaxWidth, v -> cfg.mediaHudMaxWidth = v, 120, 280).resetDefault(() -> defaults.mediaHudMaxWidth)
+                                () -> cfg.mediaHudMaxWidth, v -> cfg.mediaHudMaxWidth = v, 120, 280, 10).resetDefault(() -> defaults.mediaHudMaxWidth)
                                 .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
                                 .description("Maximum width of the Now Playing HUD in pixels."),
                         new EnumSetting<>("Background", AuroraConfig.HudBackground.class,
@@ -1465,11 +1465,11 @@ public final class FeatureRegistry {
                                 () -> cfg.memoryClipKey, v -> cfg.memoryClipKey = v).resetDefault(() -> defaults.memoryClipKey).keyId("key.aurora.memory_clip")
                                 .description("Saves the last Clip Length of play as a clip."),
                         SliderSetting.ofInt("Clip Length",
-                                () -> cfg.memoryLengthSeconds, v -> cfg.memoryLengthSeconds = v, 30, 600).resetDefault(() -> defaults.memoryLengthSeconds)
+                                () -> cfg.memoryLengthSeconds, v -> cfg.memoryLengthSeconds = v, 30, 600, 30).resetDefault(() -> defaults.memoryLengthSeconds)
                                 .valueFormatter(v -> com.aurora.client.memory.MemoryNotices.duration(Math.round(v) * 1000L))
                                 .description("How much play a clip covers. A clip can start up to 30 seconds earlier, at the last moment Memory can play from."),
                         SliderSetting.ofInt("RAM Limit",
-                                () -> cfg.memoryBufferMb, v -> cfg.memoryBufferMb = v, 64, 1024).resetDefault(() -> defaults.memoryBufferMb)
+                                () -> cfg.memoryBufferMb, v -> cfg.memoryBufferMb = v, 64, 1024, 64).resetDefault(() -> defaults.memoryBufferMb)
                                 .valueFormatter(v -> Math.round(v) + " MB")
                                 .description("The most RAM the clip buffer may use. Busy servers and long clips use more; when it runs out, the oldest minutes go first."),
                         new SectionHeaderSetting("Recording"),
@@ -1656,7 +1656,7 @@ public final class FeatureRegistry {
                                 }),
                         SliderSetting.of("Hand Sway",
                                 () -> cfg.animHandSway,
-                                v -> cfg.animHandSway = v, 0.0, 1.0).resetDefault(() -> defaults.animHandSway).percent()
+                                v -> cfg.animHandSway = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.animHandSway).percent()
                                 .description("How far your hands lag behind when you turn or look up and down. 100% is vanilla; 0% keeps them fixed to the view."),
                         new BooleanSetting("Idle Sway",
                                 () -> cfg.idleSwayEnabled, v -> cfg.idleSwayEnabled = v).resetDefault("idleSwayEnabled", () -> defaults.idleSwayEnabled)
@@ -1676,7 +1676,7 @@ public final class FeatureRegistry {
                                 .description("Movement curve shaping the idle sway oscillation. Some curves look far more dramatic at high intensity than others."),
                         SliderSetting.of("Idle Sway Strength",
                                 () -> cfg.idleSwayStrength,
-                                v -> cfg.idleSwayStrength = v, 0.0, 10.0).resetDefault(() -> defaults.idleSwayStrength)
+                                v -> cfg.idleSwayStrength = v, 0.0, 10.0, 0.5).resetDefault(() -> defaults.idleSwayStrength)
                                 .description("How pronounced the idle sway is. 1.0 is a gentle breath; 5.0+ is dramatic drift. Some curves (Circular, Lissajous) shine at high values."),
 
                         new SectionHeaderSetting("Using & Switching Items"),
@@ -1706,14 +1706,14 @@ public final class FeatureRegistry {
                         new SectionHeaderSetting("Camera & Body"),
                         SliderSetting.of("View Bob Amplitude",
                                 () -> cfg.viewBobAmplitude,
-                                v -> cfg.viewBobAmplitude = v, 0.0, 2.0).resetDefault(() -> defaults.viewBobAmplitude).percent()
+                                v -> cfg.viewBobAmplitude = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.viewBobAmplitude).percent()
                                 .description("Scales the camera head-bob strength. 100% is vanilla, 0% cancels the bob, 200% doubles it. Requires vanilla View Bobbing to be on."),
                         new BooleanSetting("Classic Damage Tilt",
                                 () -> cfg.damageTiltEnabled, v -> cfg.damageTiltEnabled = v).resetDefault("damageTiltEnabled", () -> defaults.damageTiltEnabled)
                                 .description("When you are hurt, the camera always rolls the same way, as in 1.7 and 1.8, instead of toward the hit."),
                         SliderSetting.of("Damage Tilt Strength",
                                 () -> cfg.damageTiltStrength,
-                                v -> cfg.damageTiltStrength = v, 0.0, 1.0).resetDefault(() -> defaults.damageTiltStrength).percent()
+                                v -> cfg.damageTiltStrength = v, 0.0, 1.0, 0.1).resetDefault(() -> defaults.damageTiltStrength).percent()
                                 .description("How far the classic tilt rolls. 100% is the full 1.8 roll; Minecraft's own Damage Tilt option still scales it.")
                                 .disabled(() -> !cfg.damageTiltEnabled),
                         new ToggleGroupSetting("Player Models", List.of(
@@ -1778,7 +1778,7 @@ public final class FeatureRegistry {
                                 .description("The color a key turns while pressed. Defaults to following your theme accent; pick an explicit color to override it. Reset via \"Reset to defaults\"."),
                         SliderSetting.of("Panel Opacity",
                                 () -> cfg.keystrokesBgOpacity,
-                                v -> cfg.keystrokesBgOpacity = v, 0.0, 1.0).resetDefault(() -> defaults.keystrokesBgOpacity).percent()
+                                v -> cfg.keystrokesBgOpacity = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.keystrokesBgOpacity).percent()
                                 .description("Opacity of the backing panel only — key labels stay fully legible even at 0%."),
                         SliderSetting.of("Scale",
                                 () -> {
@@ -1795,7 +1795,8 @@ public final class FeatureRegistry {
                                     }
                                 },
                                 com.aurora.client.hud.module.HudModule.MIN_SCALE,
-                                com.aurora.client.hud.module.HudModule.MAX_SCALE)
+                                com.aurora.client.hud.module.HudModule.MAX_SCALE,
+                                0.1)
                                 .noReset("HUD layout scale belongs to the HUD editor, not a plain config field")
                                 .description("Uniform size multiplier for the whole cluster. You can also drag the module's corner in the HUD editor (Right Shift) to resize."),
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
@@ -1817,7 +1818,7 @@ public final class FeatureRegistry {
                                 .description("Merges repeated chat messages within the lookback window into a single line with a [xN] counter."),
                         SliderSetting.ofInt("Duplicate Lookback",
                                 () -> cfg.chatCompactWindow,
-                                v -> cfg.chatCompactWindow = v, 1, 50).resetDefault(() -> defaults.chatCompactWindow)
+                                v -> cfg.chatCompactWindow = v, 1, 50, 5).resetDefault(() -> defaults.chatCompactWindow)
                                 .description("How many recent messages to scan when collapsing repeated chat lines.")
                                 .disabled(() -> !cfg.chatCompactDuplicates),
                         new BooleanSetting("Timestamps",
@@ -1856,7 +1857,7 @@ public final class FeatureRegistry {
                         new SectionHeaderSetting("History"),
                         SliderSetting.ofInt("Chat History Limit",
                                 () -> cfg.chatHistoryLimit,
-                                v -> cfg.chatHistoryLimit = v, 100, 5000).resetDefault(() -> defaults.chatHistoryLimit)
+                                v -> cfg.chatHistoryLimit = v, 100, 5000, 250).resetDefault(() -> defaults.chatHistoryLimit)
                                 .description("Maximum number of chat lines retained in memory (vanilla default is 100)."),
                         new BooleanSetting("Per-Server Chat History",
                                 () -> cfg.chatPerServerHistory,
@@ -1864,7 +1865,7 @@ public final class FeatureRegistry {
                                 .description("Saves recent chat lines per server/world locally and restores them above a session divider when you rejoin."),
                         SliderSetting.ofInt("Saved Lines Per Server",
                                 () -> cfg.chatPerServerMaxSaved,
-                                v -> cfg.chatPerServerMaxSaved = v, 50, 500).resetDefault(() -> defaults.chatPerServerMaxSaved)
+                                v -> cfg.chatPerServerMaxSaved = v, 50, 500, 50).resetDefault(() -> defaults.chatPerServerMaxSaved)
                                 .description("Maximum number of chat lines stored on disk for each server or singleplayer world.")
                                 .disabled(() -> !cfg.chatPerServerHistory)
                 ),
@@ -1901,7 +1902,7 @@ public final class FeatureRegistry {
                 () -> cfg.tabListCustomBackground, v -> cfg.tabListCustomBackground = v).resetDefault("tabListCustomBackground", () -> defaults.tabListCustomBackground)
                 .description("Overrides vanilla's tab-list backdrop opacity with the slider below.");
         FeatureSetting tabListBgOpacity = SliderSetting.of("Background Opacity",
-                () -> cfg.tabListBgOpacity, v -> cfg.tabListBgOpacity = v, 0.0, 1.0).resetDefault(() -> defaults.tabListBgOpacity).percent()
+                () -> cfg.tabListBgOpacity, v -> cfg.tabListBgOpacity = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.tabListBgOpacity).percent()
                 .disabled(() -> !cfg.tabListCustomBackground)
                 .description("Opacity of the tab-list container and row fills. 0% removes the backing panels completely; 50% matches vanilla.");
 
@@ -1915,12 +1916,12 @@ public final class FeatureRegistry {
                 () -> cfg.nametagStyleCustomBackground, v -> cfg.nametagStyleCustomBackground = v).resetDefault("nametagStyleCustomBackground", () -> defaults.nametagStyleCustomBackground)
                 .description("Overrides vanilla's nametag background box opacity instead of using Minecraft's global Text Background Opacity.");
         FeatureSetting nametagBgOpacity = SliderSetting.of("Background Opacity",
-                () -> cfg.nametagStyleBgOpacity, v -> cfg.nametagStyleBgOpacity = v, 0.0, 1.0).resetDefault(() -> defaults.nametagStyleBgOpacity).percent()
+                () -> cfg.nametagStyleBgOpacity, v -> cfg.nametagStyleBgOpacity = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.nametagStyleBgOpacity).percent()
                 .disabled(() -> !cfg.nametagStyleCustomBackground)
                 .description("Opacity of the dark plate behind floating nametags. 0% hides the box completely; 25% matches vanilla.");
         FeatureSetting nametagScale = SliderSetting.of("Nametag Scale",
-                () -> cfg.nametagStyleScale, v -> cfg.nametagStyleScale = v, 0.5, 2.0).resetDefault(() -> defaults.nametagStyleScale)
-                .valueFormatter(v -> String.format(java.util.Locale.ROOT, "%.2fx", v))
+                () -> cfg.nametagStyleScale, v -> cfg.nametagStyleScale = v, 0.5, 2.0, 0.1).resetDefault(() -> defaults.nametagStyleScale)
+                .valueFormatter(v -> String.format(java.util.Locale.ROOT, "%.1fx", v))
                 .description("Uniform size multiplier for floating entity and player nametags.");
 
         FeatureSetting soundVolumesEnabled = new BooleanSetting("Enabled",

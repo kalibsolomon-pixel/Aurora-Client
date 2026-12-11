@@ -926,7 +926,7 @@ public class AuroraConfig {
     }
 
     public boolean noFogEnabled = false;
-    public double fogDistanceMultiplier = 4.0; // 1x = vanilla, 100x = effectively no fog
+    public double fogDistanceMultiplier = 4.0; // 1x = vanilla, 20x = effectively no fog
     public boolean underwaterClarityEnabled = false;
     public double underwaterFogMultiplier = 8.0;
 

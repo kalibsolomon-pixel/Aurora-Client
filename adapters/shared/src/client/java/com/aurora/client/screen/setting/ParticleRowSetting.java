@@ -77,7 +77,7 @@ public class ParticleRowSetting extends FeatureSetting {
                     return s == null ? 1.0 : s.doubleValue();
                 },
                 v -> AuroraConfig.get().particleScale.put(particleId, (float) v),
-                0.0, 1.5).percent();
+                0.0, 1.5, 0.05).percent();
         scaleRow.description("The " + displayName + " particle's size. 100% is vanilla.");
         ColorSetting color = new ColorSetting("Color Overlay",
                 () -> {

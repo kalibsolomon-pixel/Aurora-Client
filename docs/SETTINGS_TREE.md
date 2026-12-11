@@ -100,8 +100,8 @@ The default shown after each card title is its card toggle in a fresh install. A
 #### Zoom · on `{card:zoom}`
 Narrow your view while a key is held, like a spyglass.
 - **Hold Key**: key · C · hold to zoom. `{zoomKey}`
-- **Zoom Level**: slider 1.5–50 · 4× · how far it magnifies. `{zoomLevel}`
-- **Smoothness**: slider 0.01–2 · 0.2 · how gradually it eases in and out. `{zoomSmoothness}`
+- **Zoom Level**: slider 1.5–25 (step 0.5) · 4× · how far it magnifies. `{zoomLevel}`
+- **Smoothness**: slider 0–2 (step 0.1) · 0.2 · how gradually it eases in and out. `{zoomSmoothness}`
 - *(Scroll wheel adjusts zoom while held; no setting.)* `{always:zoomScroll}`
 
 #### Full Bright · off `{card:full_bright}`
@@ -110,7 +110,7 @@ Brightness past the vanilla maximum.
 
 #### No Fog · off `{card:no_fog}`
 Pushes distance fog back.
-- **Distance Multiplier**: slider 1–100 · 4×. `{fogDistanceMultiplier}`
+- **Distance Multiplier**: slider 1–20 (step 1) · 4×. `{fogDistanceMultiplier}`
 
 #### Pack Tweaks · off · combined `{card:pack_tweaks}`
 Small visual tweaks: totem particles, shield, fluid clarity.
@@ -123,8 +123,8 @@ Small visual tweaks: totem particles, shield, fluid clarity.
   - **Available Color**: color · green, 40% opacity. `{shieldStatusAvailableColor}`
   - **Disabled Color**: color · red, 40% opacity · shown after an axe disables your shield. `{shieldStatusDisabledColor}`
 - *Environment / Clarity*
-  - **Underwater Fog Multiplier**: slider 1–50 · 8×. `{underwaterFogMultiplier}`
-  - **Lava Fog Multiplier**: slider 1–50 · 8×. `{lavaFogMultiplier}`
+  - **Underwater Fog Multiplier**: slider 1–20 (step 1) · 8×. `{underwaterFogMultiplier}`
+  - **Lava Fog Multiplier**: slider 1–50 (step 1) · 8×. `{lavaFogMultiplier}`
 - >> Hidden parts of the card switch with no row of their own: totem tweaks on/off `{totemTweaksEnabled}`, underwater clarity on/off `{underwaterClarityEnabled}`, lava clarity on/off `{lavaClarityEnabled}`.
 
 #### Health Indicators · off · combined `{card:player_health}`
@@ -156,7 +156,7 @@ Restyles the outline of the block you are looking at.
 - **Show Fill**: toggle · off. `{blockOverlayFillEnabled}`
 - **Fill Color**: color · white, 25% opacity. `{blockOverlayFillColor}`
 - **Color Mode**: dropdown Solid / Rainbow · Solid. `{blockOverlayMode}`
-- **Rainbow Speed**: slider 0.1–10 · 1. `{blockOverlayRainbowSpeed}`
+- **Rainbow Speed**: slider 0.25–10 (step 0.25) · 1. `{blockOverlayRainbowSpeed}`
 
 #### Sprint & Sneak · off `{card:toggle_sprint_sneak}`
 Press once to sprint or sneak instead of holding. The sprint toggle, this card's or vanilla's Sprint: Toggle (which works with the card off), is remembered across worlds, servers, respawns and restarts.
@@ -219,12 +219,12 @@ Draws entity hitboxes like F3+B, with your colors.
   - **Show Look Direction**: toggle · off. `{hitboxLookDirection}`
   - **Look Length**: slider 0.1–20 blocks · 0.1. `{hitboxLookLength}`
 - *Appearance*
-  - **Line Width**: slider 0.1–6 · 2. `{hitboxLineWidth}`
+  - **Line Width**: slider 0.5–6 (step 0.5) · 2. `{hitboxLineWidth}`
   - **Hitbox Color**: color · yellow. `{hitboxColor}`
 - *Projectiles*
   - **Separate Projectile Color**: toggle · on. `{hitboxProjectileColorEnabled}`
   - **Projectile Color**: color · yellow. `{hitboxProjectileColor}`
-  - **Projectile Line Width**: slider 0.1–6 · 2. `{hitboxProjectileLineWidth}`
+  - **Projectile Line Width**: slider 0.5–6 (step 0.5) · 2. `{hitboxProjectileLineWidth}`
 - *Targeted Entity*
   - **Targeted Eye-Level Line**: toggle · off. `{hitboxTargetEyeLine}`
   - **Targeted Look Direction**: toggle · off. `{hitboxTargetLookDirection}`
@@ -500,8 +500,8 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **Accent Color**: swatch grid + picker · indigo (#5C6BC0), the logo's family. `{theme.accent}`
   - **Background Color**: swatch grid + picker · graphite (#16171D). `{theme.background}`
   - *Surfaces* (the sliders grouped under one caption)
-    - **Background Opacity**: slider 0–100% · 42% (new installs; was 33%) · the tint's density only. `{theme.backgroundOpacity}`
-    - **Blur Radius**: slider Off–32 px (GUI pixels) · 12 px (new installs; was 9) · how blurred the backdrop behind glass is. `{theme.blurRadius}`
+    - **Background Opacity**: slider 0–100% (step 5%) · 42% (new installs; was 33%) · the tint's density only. `{theme.backgroundOpacity}`
+    - **Blur Radius**: slider Off–10 px (GUI pixels, step 1 px) · 10 px (new installs; capped from 32) · how blurred the backdrop behind glass is. `{theme.blurRadius}`
 - *Text & Fonts* · no switch `{card:text_fonts}` · font, weight, modifiers and case apply wherever the Text Renderer does
   - **Text Renderer**: dropdown Off / Aurora UI Only / All Text · All Text · Aurora UI Only styles text on Aurora's own windows (Pulsar's dashboard included), never the in-game HUD or vanilla screens; All Text adds the HUD and every vanilla string. `{textRendererMode}`
   - **Font**: dropdown Inter / JetBrains Mono / Roboto / Poppins / Oswald / Nunito / Quicksand / Fira Sans / SansSerif · Fira Sans. Inter Italic is now Inter with Italic on (migrated). `{activeFont}`
@@ -528,7 +528,7 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
   - **Custom Background**: toggle · off; **Background Opacity**: slider · 50%. `{tabListCustomBackground}` `{tabListBgOpacity}`
 - *Nametags* `{card:nametags}`
   - **Show Own Nametag (3rd Person)** / **Text Shadow** / **Custom Background**: toggles · off. `{nametagStyleShowSelf}` `{nametagStyleTextShadow}` `{nametagStyleCustomBackground}`
-  - **Background Opacity**: slider · 25%; **Nametag Scale**: slider · 1.00x. `{nametagStyleBgOpacity}` `{nametagStyleScale}`
+  - **Background Opacity**: slider · 25%; **Nametag Scale**: slider · 1.0x. `{nametagStyleBgOpacity}` `{nametagStyleScale}`
 
 #### Sub-tab: Performance `{subtab:performance}`
 
