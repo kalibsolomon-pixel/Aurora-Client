@@ -1,0 +1,59 @@
+package com.aurora.client.pulsar;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.aurora.client.memory.MemoryClipFile;
+import com.aurora.client.memory.MemoryLibrary;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Which saved Memory clip shows a Pulsar recording, and where in it the fight starts. */
+class PulsarMemoryTest {
+    private static final long T = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli();
+
+    private record Clip(String name, MemoryClipFile.Meta meta) implements MemoryLibrary.Item {
+        @Override public long bytes() { return 1; }
+    }
+
+    private static Clip clip(String name, long savedAt, long durationMs) {
+        return new Clip(name, new MemoryClipFile.Meta("26.3", 777, Instant.ofEpochMilli(savedAt), durationMs, true, null));
+    }
+
+    private static Clip recording(String name, long startedAt, long durationMs) {
+        return new Clip(name, new MemoryClipFile.Meta("26.3", 777, Instant.ofEpochMilli(startedAt), durationMs, true, null)
+                .asRecording(1));
+    }
+
+    @Test
+    void clipSavedAfterTheFightOpensJustBeforeIt() {
+        // Saved at T with 120 s of buffer: it covers T-120 s to T. The fight ran from T-60 s for 10 s.
+        var m = PulsarMemory.find(List.of(clip("buffer", T, 120_000)), T - 60_000, T - 50_000);
+        assertNotNull(m);
+        assertEquals(60_000 - PulsarMemory.LEAD_IN_MS, m.offsetMs());
+    }
+
+    @Test
+    void recordingsStartWhenTheyWereStarted() {
+        var m = PulsarMemory.find(List.of(recording("rec", T, 600_000)), T + 30_000, T + 40_000);
+        assertEquals(30_000 - PulsarMemory.LEAD_IN_MS, m.offsetMs());
+        var early = PulsarMemory.find(List.of(recording("rec", T, 600_000)), T + 1_000, T + 5_000);
+        assertEquals(0, early.offsetMs(), "lead-in never goes before the first frame");
+    }
+
+    @Test
+    void theClipShowingMostOfTheFightWins() {
+        var partial = clip("partial", T - 55_000, 30_000); // covers T-85..T-55: 5 s of the fight
+        var whole = clip("whole", T, 120_000);
+        var m = PulsarMemory.find(List.of(partial, whole), T - 60_000, T - 50_000);
+        assertEquals("whole", m.item().name());
+    }
+
+    @Test
+    void clipsElsewhereInTimeAndTrimmedCopiesAreNotUsed() {
+        assertNull(PulsarMemory.find(List.of(clip("old", T - 3_600_000, 120_000)), T - 60_000, T - 50_000));
+        var trimmed = new Clip("trim", clip("buffer", T, 120_000).meta().asTrim(5_000));
+        assertNull(PulsarMemory.find(List.of(trimmed), T - 60_000, T - 50_000));
+        assertNull(PulsarMemory.find(List.of(), T, T + 1));
+    }
+}

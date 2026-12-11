@@ -178,12 +178,22 @@ public final class MemoryViewer {
 
     /** Plays {@code file}, asking first when a world (other than a clip) is open. */
     public static void watch(Minecraft mc, Screen parent, Path file) {
-        if (mc.level != null && session == null) NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, file)));
-        else open(mc, file);
+        watch(mc, parent, file, 0);
+    }
+
+    /** As {@link #watch(Minecraft, Screen, Path)}, starting {@code offsetMs} into the clip. */
+    public static void watch(Minecraft mc, Screen parent, Path file, long offsetMs) {
+        if (mc.level != null && session == null) NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, file, offsetMs)));
+        else open(mc, file, offsetMs);
     }
 
     /** Leaves the current world, if any, and plays {@code file}. */
     public static void open(Minecraft mc, Path file) {
+        open(mc, file, 0);
+    }
+
+    /** As {@link #open(Minecraft, Path)}, starting {@code offsetMs} into the clip. */
+    public static void open(Minecraft mc, Path file, long offsetMs) {
         Screen opening = new MemoryLoadingScreen("Opening clip…");
         if (session != null) stop(mc, opening);
         else if (mc.level != null) {
@@ -200,7 +210,8 @@ public final class MemoryViewer {
                 return;
             }
             session = loaded;
-            start(mc, loaded, loaded.timeline.startMs());
+            MemoryTimeline t = loaded.timeline;
+            start(mc, loaded, t.startMs() + Math.max(0, Math.min(t.durationMs(), offsetMs)));
         }, mc);
     }
 
