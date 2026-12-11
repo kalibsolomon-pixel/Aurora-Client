@@ -60,7 +60,7 @@ final class ReachPage implements PhenomenaScreen.Page {
                     + " thresholds.")));
     c.heading("Reach distribution", "eligible hits per 0.05-block bin");
     c.block(
-        c.chartHeight() + 26,
+        c.chartHeight(26) + 26,
         new FlowCharts.ReachHistogram(
             values.stream().mapToDouble(Double::doubleValue).toArray(), target, tolerance));
     c.note(

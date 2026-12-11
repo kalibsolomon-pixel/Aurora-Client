@@ -76,7 +76,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   private final List<Content.Item> items = new ArrayList<>();
   private final List<KButton> tabButtons = new ArrayList<>();
   private Rect frame, viewport, panel;
-  private int contentHeight, scroll, headerH, tabsY, titleY, toolY;
+  private int contentHeight, scroll, headerH, tabsY, titleY, toolY, footerRule;
   private final SmoothScroll focusScroll = new SmoothScroll(60).boundedMotion();
   private Popup popup;
   private Popup.Dropdown closingDropdown;
@@ -186,9 +186,15 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     viewport = new Rect(frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, y, frame.w() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - com.aurora.client.ui.util.UiDensity.scrollRightInset(), Math.max(20, frame.bottom() - footerH - y - 4));
     Viewport.set(viewport);
 
-    var content = new Content(this, viewport.w(), compact);
+    footerRule = viewport.bottom() + 2;
+    var content = new Content(this, viewport.w(), viewport.h(), compact);
     page.build(content);
     contentHeight = content.height();
+    // A chart that cannot fit above the fold starts whole below it: the resting viewport ends
+    // before its heading instead of through its axes (DESIGN_LANGUAGE section 13.0).
+    if (content.restBottom > 0 && content.restBottom < viewport.h())
+      viewport = new Rect(viewport.x(), viewport.y(), viewport.w(), content.restBottom);
+    Viewport.set(viewport);
     for (var item : content.items) {
       items.add(item);
       if (item.widget() != null) addWidget(item.widget());
@@ -592,7 +598,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
           com.aurora.client.theme.ThemeToken.ON_BACKGROUND);
     }
     // Hairline at the top of the footer band: the status line is not clipped content.
-    int rule = viewport.y() + viewport.h() + 2;
+    // The footer's hairline stays put when the resting viewport ends early.
+    int rule = footerRule;
     Pixel.fillLogical(g, frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, rule, frame.x() + frame.w() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE, rule + 1, Theme.BORDER());
     if (keyCapture == null && getFocused() instanceof ReadableBlock readable && KButton.keyboardFocus(readable)) {
       // The keyboard readout has its own band: the footer, never over content.

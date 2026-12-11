@@ -450,6 +450,16 @@ public abstract class FeatureSetting {
 
     public abstract int baseHeight();
 
+    /**
+     * The largest clean place to end a resting viewport inside this setting, as an offset from its
+     * top no greater than {@code limit} when laid out {@code width} wide, or -1 when the setting is
+     * one atomic block (the default).
+     * A tall composite setting (a searchable list, a pixel canvas) offers its own row boundaries,
+     * so a detail screen that cannot show it whole still rests on a row, not through one
+     * (DESIGN_LANGUAGE section 13.0).
+     */
+    public int restCut(int limit, int width) { return -1; }
+
     private boolean headerPinned;
     public int fixedHeaderHeight() { return 0; }
     public final void pinHeader(boolean pinned) { headerPinned = pinned; }

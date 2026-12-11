@@ -357,6 +357,26 @@ public class PixelCanvasSetting extends FeatureSetting {
     }
 
     @Override public int baseHeight() { return getControlH(); }
+
+    /**
+     * Beside its controls the canvas can only end on a cell row: the controls column when it is the
+     * taller part, else the last whole row of cells within {@code limit}.
+     */
+    @Override public int restCut(int limit, int width) {
+        // The row's real width: the resting fit runs at layout, before the first render sets lastWidth.
+        Layout l = layoutFor(0, 0, width, Minecraft.getInstance().font);
+        int controlsBottom = l.clearBtnY() + CLEAR_BTN_H;
+        int cell = getCellPx();
+        int top = l.canvasY() + CANVAS_PAD;
+        int cut = controlsBottom <= limit ? controlsBottom : -1;
+        if (cell <= 0) return cut;
+        for (int row = 1; row <= currentDims().h; row++) {
+            int bottom = top + row * cell;
+            if (bottom > limit) break;
+            cut = Math.max(cut, bottom);
+        }
+        return cut;
+    }
     @Override public int height()    { return getControlH() + descriptionHeight(lastWidth); }
 
     /**
