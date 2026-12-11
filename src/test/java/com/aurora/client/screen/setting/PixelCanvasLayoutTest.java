@@ -1,0 +1,63 @@
+package com.aurora.client.screen.setting;
+
+import com.aurora.client.ui.util.CanvasTexture;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Geometry and compactness checks for the custom crosshair and indicator
+ * pixel-canvas editor rows ({@link PixelCanvasSetting} + {@link CanvasTexture}).
+ */
+class PixelCanvasLayoutTest {
+
+    @Test
+    void canvasScaleStaysCompactAcrossCommonGridSizes() {
+        for (int side : new int[]{5, 7, 9, 11, 15, 16, 25, 33}) {
+            int cell = CanvasTexture.cellPxFor(side, side);
+            assertTrue(cell >= 1 && cell <= CanvasTexture.MAX_CELL_PX,
+                    side + "x" + side + " cell scale out of bounds: " + cell);
+            int inner = side * cell;
+            assertTrue(inner <= CanvasTexture.MAX_GRID_PX,
+                    side + "x" + side + " inner extent too large: " + inner);
+        }
+        assertTrue(CanvasTexture.bordersVisible(CanvasTexture.cellPxFor(15, 15)),
+                "vanilla 15x15 grid should keep visible cell borders");
+        assertTrue(CanvasTexture.bordersVisible(CanvasTexture.cellPxFor(25, 25)),
+                "25x25 grid should keep visible cell borders");
+    }
+
+    @Test
+    void sideBySideLayoutAlignsControlsAndCanvasWithoutOverlap() {
+        int cw = 9 * CanvasTexture.cellPxFor(9, 9) + 8;
+        int ch = 9 * CanvasTexture.cellPxFor(9, 9) + 8;
+        for (int width : new int[]{300, 360, 440}) {
+            var lo = PixelCanvasSetting.Layout.compute(20, 40, width, cw, ch, 0, 11, false);
+            assertTrue(lo.sideBySide(), "width " + width + " should lay out side-by-side");
+            assertEquals(20 + 12, lo.contentLeft(), "left edge matches SettingRowLayout (+12)");
+            assertEquals(lo.contentLeft(), lo.wx());
+            assertEquals(lo.contentLeft(), lo.clearBtnX());
+            assertEquals(lo.applyBtnX() + 46, lo.defaultBtnX() + 58,
+                    "size row and action row share the same right edge");
+            assertEquals(20 + width - 8, lo.canvasX() + lo.canvasW(),
+                    "canvas sits flush with the shared right control edge (-8)");
+            assertTrue(lo.applyBtnX() + 46 + 12 <= lo.canvasX(), "size row clears canvas");
+            assertTrue(lo.defaultBtnX() + 58 + 12 <= lo.canvasX(), "action row clears canvas");
+            assertTrue(lo.contentLeft() + lo.labelMaxW() + 12 <= lo.canvasX(), "label column clears canvas");
+            assertTrue(lo.totalH() <= 130, "compact height for 9x9 canvas, got " + lo.totalH());
+        }
+    }
+
+    @Test
+    void narrowWidthStacksCleanlyWithoutOverlap() {
+        int cw = 15 * CanvasTexture.cellPxFor(15, 15) + 8;
+        int ch = 15 * CanvasTexture.cellPxFor(15, 15) + 8;
+        var lo = PixelCanvasSetting.Layout.compute(10, 20, 220, cw, ch, 1, 11, true);
+        assertFalse(lo.sideBySide(), "narrow width stacks cleanly");
+        assertTrue(lo.canvasY() >= lo.clearBtnY() + 16 + 8, "canvas sits below action buttons");
+        assertTrue(lo.statusY() >= lo.canvasY() + lo.canvasH(), "status sits below canvas");
+        assertTrue(lo.warnPanelY() > lo.statusY(), "warning panel sits below status");
+        assertTrue(lo.canvasX() >= lo.contentLeft() && lo.canvasX() + lo.canvasW() <= 10 + 220 - 8,
+                "stacked canvas stays within content bounds");
+    }
+}

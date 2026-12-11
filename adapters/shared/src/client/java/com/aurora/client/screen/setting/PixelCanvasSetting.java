@@ -80,20 +80,126 @@ public class PixelCanvasSetting extends FeatureSetting {
 
     private static final int CANVAS_PAD = 4;
 
-    private static final int CLEAR_BTN_W = 56;
-    private static final int CLEAR_BTN_H = 16;
+    /** Content margins matching SettingRowLayout (label at +12, right controls at width - 8). */
+    private static final int LEFT_PAD = 12;
+    private static final int RIGHT_PAD = 8;
+    private static final int TOP_PAD = 6;
+    private static final int BOT_PAD = 6;
+    private static final int COL_GAP = 12;
+    private static final int ROW_GAP = 6;
+    private static final int BTN_GAP = 6;
 
-    private static final int LABEL_H = 22;   // top label area (incl. clear button)
+    private static final int LABEL_H = 14;
     private static final int SIZE_ROW_H = 18;
     private static final int WARN_PANEL_H = 56;
 
-    private static final int FIELD_W = 30;
+    // Both control rows share the exact same total width (122 px):
+    //   Size row:   [FIELD_W 28] + [SEP_W 14] + [FIELD_W 28] + [BTN_GAP 6] + [APPLY_W 46] = 122
+    //   Action row: [CLEAR_BTN_W 58] + [BTN_GAP 6] + [DEFAULT_W 58]                       = 122
+    private static final int FIELD_W = 28;
     private static final int FIELD_H = 16;
+    private static final int SEP_W = 14;
     private static final int APPLY_W = 46;
-    private static final int DEFAULT_W = 56;
+    private static final int CLEAR_BTN_W = 58;
+    private static final int DEFAULT_W = 58;
+    private static final int CLEAR_BTN_H = 16;
+    static final int CONTROLS_W = FIELD_W + SEP_W + FIELD_W + BTN_GAP + APPLY_W;
 
     private static final int STATUS_ERR  = 0xFFFF6B6B;
     private static final int STATUS_INFO = 0xFF9AA5B8;
+
+    /** Pure row geometry shared by renderGlassPass, render, height, and input. */
+    record Layout(
+            boolean sideBySide,
+            int contentLeft,
+            int contentW,
+            int labelY,
+            int labelMaxW,
+            int sizeRowY,
+            int wx,
+            int sepCenterX,
+            int hx,
+            int fieldY,
+            int applyBtnX,
+            int applyBtnY,
+            int clearBtnX,
+            int clearBtnY,
+            int defaultBtnX,
+            int defaultBtnY,
+            int canvasX,
+            int canvasY,
+            int canvasW,
+            int canvasH,
+            int statusX,
+            int statusY,
+            int statusMaxW,
+            int warnPanelX,
+            int warnPanelY,
+            int warnPanelW,
+            int totalH) {
+
+        static Layout compute(int x, int y, int width, int canvasW, int canvasH,
+                              int statusLines, int statusLinePitch, boolean hasWarn) {
+            int contentLeft = x + LEFT_PAD;
+            int contentRight = x + width - RIGHT_PAD;
+            int contentW = Math.max(1, contentRight - contentLeft);
+            boolean sideBySide = contentW >= CONTROLS_W + COL_GAP + canvasW;
+
+            int labelY = y + TOP_PAD;
+            int sizeRowY = labelY + LABEL_H + ROW_GAP;
+            int fieldY = sizeRowY + (SIZE_ROW_H - FIELD_H) / 2;
+            int wx = contentLeft;
+            int sepCenterX = wx + FIELD_W + SEP_W / 2;
+            int hx = wx + FIELD_W + SEP_W;
+            int applyBtnX = hx + FIELD_W + BTN_GAP;
+            int applyBtnY = sizeRowY + (SIZE_ROW_H - CLEAR_BTN_H) / 2;
+
+            int actionRowY = sizeRowY + SIZE_ROW_H + ROW_GAP;
+            int clearBtnX = contentLeft;
+            int clearBtnY = actionRowY;
+            int defaultBtnX = contentLeft + CLEAR_BTN_W + BTN_GAP;
+            int defaultBtnY = actionRowY;
+
+            int statusH = statusLines > 0 ? 5 + statusLines * statusLinePitch : 0;
+            int labelMaxW;
+            int canvasX, canvasY;
+            int statusX, statusY, statusMaxW;
+            int bodyBottom;
+
+            if (sideBySide) {
+                int leftColW = contentW - COL_GAP - canvasW;
+                labelMaxW = leftColW;
+                statusX = contentLeft;
+                statusY = actionRowY + CLEAR_BTN_H + 5;
+                statusMaxW = leftColW;
+                int controlsH = (actionRowY + CLEAR_BTN_H - labelY) + statusH;
+                int bodyH = Math.max(canvasH, controlsH);
+                canvasX = contentRight - canvasW;
+                canvasY = labelY + (bodyH - canvasH) / 2;
+                bodyBottom = labelY + bodyH;
+            } else {
+                labelMaxW = contentW;
+                canvasX = contentLeft + Math.max(0, (contentW - canvasW) / 2);
+                canvasY = actionRowY + CLEAR_BTN_H + 8;
+                statusX = contentLeft;
+                statusY = canvasY + canvasH + 5;
+                statusMaxW = contentW;
+                bodyBottom = canvasY + canvasH + statusH;
+            }
+
+            int warnPanelY = bodyBottom + 6;
+            int totalH = (bodyBottom - y) + BOT_PAD + (hasWarn ? WARN_PANEL_H + 6 : 0);
+            return new Layout(
+                    sideBySide, contentLeft, contentW,
+                    labelY, labelMaxW,
+                    sizeRowY, wx, sepCenterX, hx, fieldY,
+                    applyBtnX, applyBtnY,
+                    clearBtnX, clearBtnY, defaultBtnX, defaultBtnY,
+                    canvasX, canvasY, canvasW, canvasH,
+                    statusX, statusY, statusMaxW,
+                    contentLeft, warnPanelY, contentW, totalH);
+        }
+    }
 
     /**
      * The vanilla crosshair shape: 15×15, a 1-px-thick plus with 9-px
@@ -131,6 +237,7 @@ public class PixelCanvasSetting extends FeatureSetting {
     private int clearBtnX, clearBtnY;
     private int sizeRowY;
     private int defaultBtnX, defaultBtnY;
+    private int warnPanelX, warnPanelY, warnPanelW;
 
     // §8.3 canonical symmetric hover (Phase B): enter animates from rest,
     // exit mirrors raw progress — the legacy snap-in constructors are gone.
@@ -228,11 +335,24 @@ public class PixelCanvasSetting extends FeatureSetting {
     private int getCanvasW() { return currentDims().w * getCellPx() + CANVAS_PAD * 2; }
     private int getCanvasH() { return currentDims().h * getCellPx() + CANVAS_PAD * 2; }
 
+    private java.util.List<String> statusLinesFor(Font tr, int maxW) {
+        if (status == null || status.isEmpty() || tr == null) return java.util.List.of();
+        return com.aurora.client.ui.util.WordWrap.lines(status, Math.max(40, maxW), 2, tr::width);
+    }
+
+    private Layout layoutFor(int x, int y, int width, Font tr) {
+        int cw = getCanvasW();
+        int ch = getCanvasH();
+        boolean hasWarn = warnPending != null || benchPending != null;
+        int pitch = tr != null ? com.aurora.client.ui.util.AuroraFontRenderer.linePitch(tr) : 11;
+        // First pass finds status column width; status wraps within it (0..2 lines).
+        Layout probe = Layout.compute(x, y, width, cw, ch, 0, pitch, hasWarn);
+        int lines = statusLinesFor(tr, probe.statusMaxW()).size();
+        return lines == 0 ? probe : Layout.compute(x, y, width, cw, ch, lines, pitch, hasWarn);
+    }
+
     private int getControlH() {
-        // +16 below the canvas: breathing room + the transient status line
-        int h = LABEL_H + SIZE_ROW_H + 8 + getCanvasH() + 16;
-        if (warnPending != null || benchPending != null) h += WARN_PANEL_H + 6;
-        return h;
+        return layoutFor(0, 0, lastWidth, Minecraft.getInstance().font).totalH();
     }
 
     @Override public int baseHeight() { return getControlH(); }
@@ -251,18 +371,15 @@ public class PixelCanvasSetting extends FeatureSetting {
         if (isDisabled()) return;
         Font tr = Minecraft.getInstance().font;
         if (tr == null) return;
-        int sizeRowY = y + LABEL_H;
-        int fieldY = sizeRowY + (SIZE_ROW_H - FIELD_H) / 2;
-        int wx = x + 14;
-        widthField.setX(wx);
-        widthField.setY(fieldY);
+        Layout lo = layoutFor(x, y, width, tr);
+        widthField.setX(lo.wx());
+        widthField.setY(lo.fieldY());
         widthField.setWidth(FIELD_W);
-        int hx = wx + FIELD_W + 2 + tr.width("×") + 4;
-        heightField.setX(hx);
-        heightField.setY(fieldY);
+        heightField.setX(lo.hx());
+        heightField.setY(lo.fieldY());
         heightField.setWidth(FIELD_W);
-        ((com.aurora.client.ui.component.GlassEditBox) widthField).aurora$renderGlassPass(ctx);
-        ((com.aurora.client.ui.component.GlassEditBox) heightField).aurora$renderGlassPass(ctx);
+        if (widthField instanceof com.aurora.client.ui.component.GlassEditBox gw) gw.aurora$renderGlassPass(ctx);
+        if (heightField instanceof com.aurora.client.ui.component.GlassEditBox gh) gh.aurora$renderGlassPass(ctx);
     }
 
     @Override
@@ -276,13 +393,45 @@ public class PixelCanvasSetting extends FeatureSetting {
         consumeBenchmarkResult();
         decideBenchmark();
 
-        // Label
-        renderLabelWithTooltip(ctx, label, x + 12, com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, y, LABEL_H),
+        Layout lo = layoutFor(x, y, width, tr);
+        sizeRowY = lo.sizeRowY();
+        applyBtnX = lo.applyBtnX();
+        applyBtnY = lo.applyBtnY();
+        clearBtnX = lo.clearBtnX();
+        clearBtnY = lo.clearBtnY();
+        defaultBtnX = lo.defaultBtnX();
+        defaultBtnY = lo.defaultBtnY();
+        canvasX = lo.canvasX();
+        canvasY = lo.canvasY();
+        warnPanelX = lo.warnPanelX();
+        warnPanelY = lo.warnPanelY();
+        warnPanelW = lo.warnPanelW();
+
+        // Label (fitted within left column so it never collides with the canvas)
+        String fittedLabel = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, label, lo.labelMaxW(), 0);
+        renderLabelWithTooltip(ctx, fittedLabel, lo.contentLeft(),
+                com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, lo.labelY(), LABEL_H),
                 AuroraTheme.TEXT_PRIMARY, mouseX, mouseY, disabled);
 
-        // Clear button
-        clearBtnX = x + width - CLEAR_BTN_W - 14;
-        clearBtnY = y + (LABEL_H - CLEAR_BTN_H) / 2;
+        // ---- Free-form resolution row: [W] × [H] [Apply] ----
+        widthField.setX(lo.wx());
+        widthField.setY(lo.fieldY());
+        widthField.setWidth(FIELD_W);
+        int sepW = tr.width("×");
+        ctx.text(tr, "×", lo.sepCenterX() - sepW / 2,
+                com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, lo.sizeRowY(), SIZE_ROW_H),
+                AuroraTheme.TEXT_SECONDARY, false);
+        heightField.setX(lo.hx());
+        heightField.setY(lo.fieldY());
+        heightField.setWidth(FIELD_W);
+        drawApplyButton(ctx, tr, mouseX, mouseY, disabled);
+
+        if (!disabled) {
+            widthField.extractRenderState(ctx, mouseX, mouseY, 0f);
+            heightField.extractRenderState(ctx, mouseX, mouseY, 0f);
+        }
+
+        // ---- Action row: [Clear] [Default] — flush left and right with the size row above ----
         boolean clearHover = !disabled && Widget.inBounds(mouseX, mouseY, clearBtnX, clearBtnY, CLEAR_BTN_W, CLEAR_BTN_H);
         float chT = clearHoverAnim.update(clearHover);
 
@@ -297,49 +446,23 @@ public class PixelCanvasSetting extends FeatureSetting {
         clearControl.updatePointer(mouseX, mouseY);
         drawFocusHairline(ctx, clearControl, clearBtnX, clearBtnY, CLEAR_BTN_W, CLEAR_BTN_H, disabled);
 
-        // ---- Free-form resolution row: [W] × [H] [Apply] ----
-        sizeRowY = y + LABEL_H;
-        int wx = x + 14;
-        widthField.setX(wx);
-        widthField.setY(sizeRowY + (SIZE_ROW_H - FIELD_H) / 2);
-        widthField.setWidth(FIELD_W);
-        int sepX = wx + FIELD_W + 2;
-        ctx.text(tr, "×", sepX + 1, com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, sizeRowY, SIZE_ROW_H),
-                AuroraTheme.TEXT_SECONDARY, false);
-        int hx = sepX + tr.width("×") + 4;
-        heightField.setX(hx);
-        heightField.setY(sizeRowY + (SIZE_ROW_H - FIELD_H) / 2);
-        heightField.setWidth(FIELD_W);
-        applyBtnX = hx + FIELD_W + 8;
-        applyBtnY = sizeRowY + (SIZE_ROW_H - CLEAR_BTN_H) / 2;
-        drawApplyButton(ctx, tr, mouseX, mouseY, disabled);
-
-        // Default button — restores the vanilla 15×15 crosshair shape.
-        defaultBtnX = x + width - DEFAULT_W - 14;
-        defaultBtnY = sizeRowY + (SIZE_ROW_H - CLEAR_BTN_H) / 2;
         drawDefaultButton(ctx, tr, mouseX, mouseY, disabled);
 
-        if (!disabled) {
-            widthField.extractRenderState(ctx, mouseX, mouseY, 0f);
-            heightField.extractRenderState(ctx, mouseX, mouseY, 0f);
-        }
-
-        // Canvas origin — assigned BEFORE anything reads it this frame
-        // (the status line below draws under the canvas; reading a stale
-        // first-frame/previous-frame canvasY mispositioned it).
-        canvasX = x + (width - getCanvasW()) / 2;
-        canvasY = sizeRowY + SIZE_ROW_H + 8;
-
-        // Status line — drawn under the canvas (never overlaps the fields
-        // or buttons; transient until the next action).
-        if (status != null) {
-            ctx.text(tr, status, x + 14, canvasY + getCanvasH() + 5,
-                    statusIsError ? STATUS_ERR : STATUS_INFO, false);
+        // Status line — wrapped cleanly in its column, never colliding with the canvas
+        java.util.List<String> statusLines = statusLinesFor(tr, lo.statusMaxW());
+        if (!statusLines.isEmpty()) {
+            int pitch = com.aurora.client.ui.util.AuroraFontRenderer.linePitch(tr);
+            int sy = lo.statusY();
+            int color = statusIsError ? STATUS_ERR : STATUS_INFO;
+            for (String line : statusLines) {
+                ctx.text(tr, line, lo.statusX(), sy, color, false);
+                sy += pitch;
+            }
         }
 
         // ---- Canvas ----
-        AuroraShapes.panel(ctx, canvasX, canvasY, getCanvasW(), getCanvasH(), AuroraTheme.PANEL_INSET, 0);
-        AuroraShapes.outline(ctx, canvasX, canvasY, getCanvasW(), getCanvasH(), disabled ? 0x33FFFFFF : AuroraTheme.BORDER_OFF, 0);
+        AuroraShapes.panel(ctx, canvasX, canvasY, lo.canvasW(), lo.canvasH(), AuroraTheme.PANEL_INSET, 0);
+        AuroraShapes.outline(ctx, canvasX, canvasY, lo.canvasW(), lo.canvasH(), disabled ? 0x33FFFFFF : AuroraTheme.BORDER_OFF, 0);
 
         boolean[] pixels = pixels();
         GridDims dims = currentDims();
@@ -363,10 +486,11 @@ public class PixelCanvasSetting extends FeatureSetting {
 
         // ---- Warning panel (bench running / measured cost over threshold) ----
         if (benchPending != null || warnPending != null) {
-            int wpy = canvasY + getCanvasH() + 6;
-            int wpw = width - 28;
-            RenderUtil.drawSquircle(ctx, x + 14, wpy, wpw, WARN_PANEL_H, AuroraTheme.RADIUS_SMALL, 0x66301808);
-            RenderUtil.drawSquircleOutline(ctx, x + 14, wpy, wpw, WARN_PANEL_H, AuroraTheme.RADIUS_SMALL, 1.0f, 0xFFB98900);
+            int wpx = warnPanelX;
+            int wpy = warnPanelY;
+            int wpw = warnPanelW;
+            RenderUtil.drawSquircle(ctx, wpx, wpy, wpw, WARN_PANEL_H, AuroraTheme.RADIUS_SMALL, 0x66301808);
+            RenderUtil.drawSquircleOutline(ctx, wpx, wpy, wpw, WARN_PANEL_H, AuroraTheme.RADIUS_SMALL, 1.0f, 0xFFB98900);
             String l1;
             if (benchPending != null) {
                 l1 = "Measuring render cost at " + benchPending[0] + "×" + benchPending[1] + "…";
@@ -375,12 +499,15 @@ public class PixelCanvasSetting extends FeatureSetting {
                         + String.format(java.util.Locale.ROOT, "%.1f", warnMeasuredMs)
                         + " ms per redraw — may impact FPS while editing.";
             }
-            ctx.text(tr, l1, x + 22, wpy + 6, AuroraTheme.TEXT_PRIMARY, false);
+            int textW = Math.max(40, wpw - 16);
+            ctx.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, l1, textW, 0),
+                    wpx + 8, wpy + 6, AuroraTheme.TEXT_PRIMARY, false);
             String l2 = hardwareContext();
-            ctx.text(tr, l2, x + 22, wpy + 6 + tr.lineHeight + 2, STATUS_INFO, false);
+            ctx.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, l2, textW, 0),
+                    wpx + 8, wpy + 6 + tr.lineHeight + 2, STATUS_INFO, false);
 
             warnBtnY = wpy + 6 + (tr.lineHeight + 2) * 2 + 2;
-            warnBtnApplyX = x + 22;
+            warnBtnApplyX = wpx + 8;
             warnBtnCancelX = warnBtnApplyX + 92;
             drawWarnButton(ctx, tr, warnBtnApplyX, warnBtnY, 86, 16, "Apply Anyway",
                     mouseX, mouseY, warnPending == null);
@@ -388,7 +515,7 @@ public class PixelCanvasSetting extends FeatureSetting {
                     mouseX, mouseY, warnPending == null);
         }
 
-        renderDescription(ctx, x, y + getControlH(), width);
+        renderDescription(ctx, x, y + lo.totalH(), width);
     }
 
     private void drawApplyButton(GuiGraphicsExtractor ctx, Font tr, int mouseX, int mouseY, boolean disabled) {
@@ -726,9 +853,9 @@ public class PixelCanvasSetting extends FeatureSetting {
         // else (the pre-C-8 fall-through let a measuring-state click on
         // the disabled buttons escape the panel).
         if ((warnPending != null || benchPending != null) && button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
-            int wpy = canvasY + getCanvasH() + 6;
-            int wpx = rowX + 14;
-            int wpw = rowWidth - 28;
+            int wpy = warnPanelY;
+            int wpx = warnPanelX;
+            int wpw = warnPanelW;
             if (mouseX >= wpx && mouseX < wpx + wpw && mouseY >= wpy && mouseY < wpy + WARN_PANEL_H) {
                 if (warnPending != null && mouseY >= warnBtnY && mouseY < warnBtnY + 16) {
                     if (mouseX >= warnBtnApplyX && mouseX < warnBtnApplyX + 86) {
