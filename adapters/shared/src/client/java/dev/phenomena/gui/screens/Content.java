@@ -168,7 +168,7 @@ public final class Content {
     // A control is announced by the label shown beside it, never by its internal id.
     if (control instanceof KSlider slider) slider.narrate(label);
     else if (control instanceof KToggle toggle) toggle.narrate(label);
-    int desired = control instanceof KToggle ? KToggle.W : control instanceof KSlider ? 155
+    int desired = control instanceof KToggle ? KToggle.W : control instanceof KSlider ? KSlider.ROW_W
         : Math.max(72, Math.min(130, font.width(control.getMessage()) + 28));
     int controlW = Math.min(desired, width / 2);
     int labelW = Math.max(20, width - controlW - 10);

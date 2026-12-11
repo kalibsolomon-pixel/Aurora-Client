@@ -68,14 +68,28 @@ public final class KSlider extends AbstractSliderButton {
 
   @Override
   public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
-    if (!Viewport.contains(e.x(), e.y()) || e.x() > getX() + trackWidth() + 4) return false;
+    if (!Viewport.contains(e.x(), e.y()) || e.x() < trackX() - KNOB_RESERVE) return false;
     return super.mouseClicked(e, doubleClick);
   }
 
-  private int trackWidth() { return Math.max(20, Math.min(84, width - 71)); }
+  // Aurora's inline slider row (SettingRowLayout): the value right-aligned in its column, then a
+  // bounded track whose knob ends a knob radius inside the control edge every switch ends on.
+  private static final int KNOB_RESERVE = com.aurora.client.ui.util.SettingRowLayout.KNOB_RESERVE,
+      VALUE_W = com.aurora.client.ui.util.SettingRowLayout.VALUE_W, GAP = 8;
+  /** The width a setting row gives a slider: value column, gap and a full-length track. */
+  public static final int ROW_W =
+      VALUE_W + GAP + 2 * KNOB_RESERVE + com.aurora.client.ui.util.SettingRowLayout.TRACK_W;
+
+  private int trackWidth() {
+    int steps = step > 0 ? (int) Math.round((max - min) / step) : 0;
+    int cap = com.aurora.client.ui.util.SettingRowLayout.trackWidth(steps);
+    return Math.max(20, Math.min(cap, width - VALUE_W - GAP - 2 * KNOB_RESERVE));
+  }
+
+  private int trackX() { return getRight() - KNOB_RESERVE - trackWidth(); }
 
   private void fromMouse(MouseButtonEvent event) {
-    setValue((event.x() - getX()) / trackWidth());
+    setValue((event.x() - trackX()) / trackWidth());
   }
 
   @Override public void onClick(MouseButtonEvent event, boolean doubleClick) { fromMouse(event); }
@@ -102,11 +116,12 @@ public final class KSlider extends AbstractSliderButton {
   public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float d) {
     if (painter == null) painter = new com.aurora.client.ui.component.Slider(() -> value, v -> {}, 0, 1, 0).canonicalStates();
     painter.disabled(!active).focusedVisual(KButton.keyboardFocus(this));
-    int valueWidth = 65;
-    painter.render(g, getX(), getY(), trackWidth(), height, mx, my);
+    int trackX = trackX();
+    painter.render(g, trackX, getY(), trackWidth(), height, mx, my);
     var font = Minecraft.getInstance().font;
-    String text = KButton.fit(font, format.apply(current()), valueWidth);
-    g.text(font, text, getRight() - font.width(text), getY() + (height - 8) / 2, Theme.TEXT(), false);
+    int valueRight = trackX - KNOB_RESERVE - GAP;
+    String text = KButton.fit(font, format.apply(current()), Math.max(0, valueRight - getX()));
+    g.text(font, text, valueRight - font.width(text), getY() + (height - 8) / 2, Theme.TEXT(), false);
   }
 
   private com.aurora.client.ui.component.Slider painter;

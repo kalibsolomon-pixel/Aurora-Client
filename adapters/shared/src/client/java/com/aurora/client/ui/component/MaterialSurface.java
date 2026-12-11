@@ -197,23 +197,42 @@ public final class MaterialSurface {
     public static void inset(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,boolean disabled) {
         depth(g,x,y,w,h,radius,ThemeManager.color(disabled ? ThemeToken.MATERIAL_PANEL : ThemeToken.MATERIAL_SUNKEN),
                 0,240,disabled ? Light.FLAT : Light.INSET,1);
+        if(disabled) disabledWell(g,x,y,w,h,radius);
     }
 
     /** Slider wells use the brighter +3 -> +7 recipe; accent fill remains the caller's. */
     public static void sliderTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,boolean disabled) {
         depth(g,x,y,w,h,radius,ThemeManager.color(disabled ? ThemeToken.MATERIAL_PANEL : ThemeToken.MATERIAL_SUNKEN),
                 0,241,disabled ? Light.FLAT : Light.TRACK,1);
+        if(disabled) disabledWell(g,x,y,w,h,radius);
+    }
+
+    /** Wash on the OFF well: a step lighter than the glass it sits in, so the well reads. */
+    private static final int WELL_WASH_ALPHA = 0x16;
+
+    /**
+     * A disabled well keeps its outline (polish sweep 2026-12-11): the flat panel fill alone matched
+     * the window, so a disabled switch or slider showed only its knob and read as a stray square,
+     * and a disabled text field vanished.
+     */
+    private static void disabledWell(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius) {
+        RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),WELL_WASH_ALPHA));
     }
 
     /** OFF inset and the existing flat accent ON fill, with cached hover wash endpoints. */
     public static void switchTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
                                    float on,float hover,boolean disabled) {
         if(disabled || on<1) inset(g,x,y,w,h,radius,disabled);
-        if(disabled) return;
+        if(disabled) {
+            // A disabled ON switch keeps an accent residue, so its value still reads while inert.
+            if(on>0) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
+                    ThemeManager.withAlpha(color(ThemeToken.ACCENT),Math.round(0x59*on)));
+            return;
+        }
         // The OFF well a step lighter than the glass it sits in, so its outline reads at GUI scale 2
         // without a stroke (council 2026-11-18: near-black on near-black left only the knob).
         if(on<1) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
-                ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),Math.round(0x16*(1-on))));
+                ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),Math.round(WELL_WASH_ALPHA*(1-on))));
         // ON is the same recessed well filled with the accent (2026-11-17): a flat accent over
         // a dished OFF track read as two different materials.
         if(on>0) depth(g,x,y,w,h,radius,color(ThemeToken.ACCENT),0,280,Light.INSET,on);

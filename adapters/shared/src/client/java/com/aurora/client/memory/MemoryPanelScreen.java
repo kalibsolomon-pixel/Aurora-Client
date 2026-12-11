@@ -49,7 +49,9 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
     protected void init() {
         var frame = UiDensity.window(width, height);
         w = frame.width(); h = frame.height(); x = frame.x(); y = frame.y();
-        int edge = UiDensity.TITLE_X;
+        // Buttons are boxes: they sit on the frame edge, where the header's Done ends; the title and
+        // status text keep the title column (polish sweep 2026-12-11).
+        int edge = UiDensity.FRAME_EDGE;
         int inner = w - 2 * edge;
         int bh = UiDensity.HEADER_BUTTON_H;
         int top = y + UiDensity.HEADER + 8 + 2 * 11 + 10;
@@ -83,8 +85,11 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
                 Component.literal("Library"), "Browse, watch, rename and delete your clips and recordings.",
                 () -> NativeUi.setScreen(minecraft, new MemoryLibraryScreen(this))));
 
-        addRenderableWidget(ButtonWidget.semantic(x + w - UiDensity.FRAME_EDGE - 64, y + h - UiDensity.FRAME_EDGE - bh, 64, bh,
-                Component.literal("Done"), "Back to the game menu.", this::onClose));
+        // Done sits in the header and carries the accent, as on every Aurora window.
+        addRenderableWidget(ButtonWidget.semantic(x + w - UiDensity.FRAME_EDGE - UiDensity.HEADER_BUTTON_W,
+                y + UiDensity.headerTop(bh), UiDensity.HEADER_BUTTON_W, bh,
+                Component.literal("Done"), "Back to the game menu.", this::onClose)
+                .glassStyle(Button.GlassStyle.STAINED).primary(true));
     }
 
     @Override

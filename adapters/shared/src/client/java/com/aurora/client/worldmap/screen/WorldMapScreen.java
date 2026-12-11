@@ -87,7 +87,8 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
                 "Center the map at the entered block coordinates.", this::goToCoordinates));
         int doneX = right - doneW, doneY = wide ? row1 : row2;
         addRenderableWidget(ButtonWidget.semantic(doneX, doneY, doneW, CTRL_H,
-                Component.literal("Done"), "Close the map.", this::onClose));
+                Component.literal("Done"), "Close the map.", this::onClose)
+                .glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true));
         int actionsRight = wide ? doneX - GAP : right;
         int ax = actionsRight - 3 * actionW - 2 * GAP;
         addRenderableWidget(ButtonWidget.semantic(ax, row1, actionW, CTRL_H,
