@@ -64,6 +64,9 @@ public final class UiState {
   public Scope scope = Scope.LAST_25;
   public HistoryQuery.OutcomeFilter outcome = HistoryQuery.OutcomeFilter.ALL;
   public HistoryQuery.Sort sort = HistoryQuery.Sort.NEWEST;
+
+  /** History opponent filter (the name recordings are filed under); null shows everyone. */
+  public String opponent;
   public boolean aimHeatmap;
 
   /** Weapon filter (registry id) for the reach and aim views; null shows every weapon. */
