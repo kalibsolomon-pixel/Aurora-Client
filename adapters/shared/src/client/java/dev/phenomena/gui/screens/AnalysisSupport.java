@@ -73,10 +73,28 @@ final class AnalysisSupport {
     return new Blocks.Stat(label, stat.value(), stat.caption(), stat.help());
   }
 
+  /**
+   * Copy, not identifiers: an item or server word in sentence case ("diamond sword" reads
+   * "Diamond sword"), like the "All weapons" chip beside it.
+   */
+  static String sentence(String s) {
+    return s == null || s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+  }
+
   /** An enum-style constant as words: OUTSIDE_WINDOW reads "Outside window". */
   static String title(String s) {
     String t = s.replace('_', ' ');
     return t.charAt(0) + t.substring(1).toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * What the selected scope covers, or null when that only repeats the scope dropdown ("Last 25
+   * recordings" over exactly 25, all with per-hit detail): DESIGN_LANGUAGE section 12.5, do not
+   * duplicate state an obvious control already shows.
+   */
+  static String coverage(Aggregate a, Scope scope) {
+    if (a.timelineFights == a.fights && a.fights == scope.limit) return null;
+    return coverage(a);
   }
 
   static String coverage(Aggregate a) {
@@ -110,7 +128,7 @@ final class AnalysisSupport {
           new KButton(
                   "weapon:" + w,
                   KButton.Style.CHIP,
-                  () -> Interpretation.shortItem(w),
+                  () -> sentence(Interpretation.shortItem(w)),
                   () -> {
                     s.state.weapon = w;
                     s.rebuild();

@@ -124,8 +124,8 @@ public final class Content {
   }
 
   public void note(String text, int rule) {
-    var n = new Blocks.Note(text, width, rule);
-    block(n.height(), n);
+    var n = new Blocks.Note(text, width - TEXT_INSET, rule);
+    textBlock(n.height(), n);
   }
 
   public void stats(List<Blocks.Stat> stats) {

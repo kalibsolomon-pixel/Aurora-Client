@@ -32,7 +32,7 @@ final class ReachPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
-    c.heading("Reach and spacing", coverage(a));
+    c.heading("Reach and spacing", coverage(a, s.state.scope));
     weaponFilter(c, s, new HashSet<>(Arrays.asList(a.reachWeapons)));
     double target = Double.isNaN(a.reachTarget) ? 3 : a.reachTarget;
     double tolerance = Double.isNaN(a.reachTolerance) ? .06 : a.reachTolerance;

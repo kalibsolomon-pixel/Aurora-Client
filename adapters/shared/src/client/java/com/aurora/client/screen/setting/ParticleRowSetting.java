@@ -196,12 +196,12 @@ public class ParticleRowSetting extends FeatureSetting {
         float cx = x + INSET, cw = width - 2f * INSET, right = cx + cw;
         float radius = AuroraTheme.RADIUS_SMALL;
 
-        // Right cluster, right to left: chevron, switch, On/Off label.
+        // Right cluster, right to left: chevron, switch. The switch shows on/off itself and the
+        // summary says "Hidden" when off, so no On/Off word beside it (DESIGN_LANGUAGE section
+        // 12.5: do not duplicate state an obvious control already shows; polish sweep 2026-12-11).
         float tw = UiDensity.TOGGLE_W, th = UiDensity.TOGGLE_H;
         float tx = right - CHEV_SLOT - tw, ty = y + (CARD_H - th) / 2f;
-        String state = visible() ? "On" : "Off";
-        int stateX = Math.round(tx - GAP - tr.width(state));
-        int zoneX = stateX - 4, zoneR = Math.round(tx + tw + 4);
+        int zoneX = Math.round(tx) - GAP, zoneR = Math.round(tx + tw + 4);
 
         boolean overCard = mouseX >= cx && mouseX < right && mouseY >= y && mouseY < y + CARD_H;
         float hoverT = hover.update(overCard);
@@ -232,8 +232,6 @@ public class ParticleRowSetting extends FeatureSetting {
         ctx.text(tr, fittedTitle, textX, labelY, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
         ctx.text(tr, fittedSummary, textX, labelY + AuroraFontRenderer.linePitch(tr), MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
 
-        ctx.text(tr, state, stateX, AuroraFontRenderer.textY(tr, y, CARD_H),
-                MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
         toggle.layout(tx, ty, tw, th);
         toggle.renderShapes(ctx, tx, ty, tw, th);
         toggle.renderOverlay(ctx, tx, ty, tw, th, mouseX, mouseY);

@@ -1243,7 +1243,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                 boolean focused = ctrl != null && ctrl.isFocused();
                 PackSelectionModel.Entry entry = item.originalIndex() >= 0 && item.originalIndex() < unselectedEntries.size()
                         ? unselectedEntries.get(item.originalIndex()) : null;
-                drawAvailablePackRow(ctx, leftX, y, cardW, item, entry, hover, focused, onBg, secondary, accent);
+                drawAvailablePackRow(ctx, leftX, y, cardW, item, entry, hover, focused, onBg, secondary, accent, mouseX, mouseY);
             }
 
             if (currentView.folders().isEmpty() && currentView.packs().isEmpty()) {
@@ -1378,7 +1378,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     private void drawAvailablePackRow(GuiGraphicsExtractor ctx, int x, int y, int w,
                                       PackFolderTree.PackItem item, PackSelectionModel.Entry entry,
-                                      boolean hover, boolean focused, int onBg, int secondary, int accent) {
+                                      boolean hover, boolean focused, int onBg, int secondary, int accent,
+                                      int mouseX, int mouseY) {
         float r = AuroraTheme.RADIUS_SMALL;
         // Not applied, so it wears the OFF feature card's flat face (owner, 2026-12-09).
         // Focus uses the canonical 1 px accent hairline only — never tinting the row surface.
@@ -1406,8 +1407,10 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                 currentView != null && currentView.searching());
         int subColor = entry != null && !entry.getCompatibility().isCompatible()
                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : secondary;
-        ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, sub, textMax, 0),
+        String fittedSub = AuroraFontRenderer.ellipsize(this.font, sub, textMax, 0);
+        ctx.text(this.font, fittedSub,
                 textX, lineY + AuroraFontRenderer.linePitch(this.font), subColor, false);
+        offerFullText("pack-text:" + item.id(), item.title(), title, sub, fittedSub, textX, y, textMax, mouseX, mouseY);
 
         if (entry != null && entry.canSelect()) {
             MaterialSurface.control(ctx, addX, addY, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL,
@@ -1415,6 +1418,19 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             MaterialIconRenderer.drawIcon(ctx, this.font, ICON_ADD,
                     addX + ACTION_BTN / 2f, addY + ACTION_BTN / 2f, 12f, hover ? accent : onBg);
         }
+    }
+
+    /**
+     * The full name and description when either line was cut to fit (DESIGN_LANGUAGE section 4.1:
+     * truncated text is exposed through a tooltip). Only over the text, so the row's buttons keep
+     * their own tooltips.
+     */
+    private static void offerFullText(String key, String title, String fittedTitle, String sub, String fittedSub,
+                                      int textX, int y, int textMax, int mouseX, int mouseY) {
+        if (title.equals(fittedTitle) && sub.equals(fittedSub)) return;
+        if (mouseX < textX || mouseX >= textX + textMax || mouseY < y || mouseY >= y + ROW_H) return;
+        com.aurora.client.ui.component.TooltipPresenter.offer(key, sub.isEmpty() ? title : title + ": " + sub,
+                textX, y, textMax, ROW_H);
     }
 
     private void drawSelectedPackRow(GuiGraphicsExtractor ctx, int x, int y, int w,
@@ -1446,8 +1462,11 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         String sub = buildSubtitle(folder, entry.getDescription().getString(), entry.getCompatibility(), !folder.isEmpty());
         int subColor = !entry.getCompatibility().isCompatible()
                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : secondary;
-        ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, sub, textMax, 0),
+        String fittedSub = AuroraFontRenderer.ellipsize(this.font, sub, textMax, 0);
+        ctx.text(this.font, fittedSub,
                 textX, lineY + AuroraFontRenderer.linePitch(this.font), subColor, false);
+        offerFullText("pack-text:" + entry.getId(), entry.getTitle().getString(), title, sub, fittedSub,
+                textX, y, textMax, mouseX, mouseY);
 
         if (hasControls) {
             if (entry.canMoveUp()) {

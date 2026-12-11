@@ -918,7 +918,7 @@ the accent-filled call to action under its hint.
   the explicit elevation rule below.
 - **Feature on/off (owner ruling, 2026-11-17):** elevation is the primary state cue, including
   in greyscale. ON is an opaque lit raised face with a shallow black soft shadow; OFF is an
-  opaque flat `MATERIAL_RAISED` face at -3 HSL lightness points. The icon remains accent on /
+  opaque flat `MATERIAL_RAISED` face at -5 HSL lightness points (`MODULE_OFF`; it was written -3 here, but the tuned value pinned by `MaterialLightingTest` keeps ON and OFF at least 8 greyscale points apart). The icon remains accent on /
   secondary grey off, and names stay primary in both states. Hover lifts either face by +5
   lightness points (owner, 2026-11-18; was +2, which reviewers could not see at GUI scale 2)
   and only that; there is no resting/hover perimeter outline, accent wash/edge or

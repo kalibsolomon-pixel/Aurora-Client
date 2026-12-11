@@ -310,7 +310,8 @@ public abstract class EditBoxMixin implements GlassEditBox {
         }
 
         // --- 2. Text / hint rendering, vertically centered ---
-        int textCol = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
+        // A disabled field's value is muted like its row label (DESIGN_LANGUAGE section 8.6).
+        int textCol = MaterialSurface.color(self.isActive() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_MUTED);
         int innerX = (int) x + TEXT_LEFT;
         int innerRight = (int) x + aurora$textRight();
         if (aurora$search()) {

@@ -40,6 +40,8 @@ public class ButtonSetting extends FeatureSetting {
     private final SemanticActionControl interactionControl;
     /** True = icon-only navigation face; false = the explicit text label. */
     private final boolean iconFace;
+    /** The icon face's glyph: the navigation arrow unless the action has its own symbol. */
+    private String faceGlyph = NAVIGATE_GLYPH;
 
     private int lastWidth = 240;
 
@@ -102,6 +104,15 @@ public class ButtonSetting extends FeatureSetting {
     }
 
     @Override public ButtonSetting description(String desc) { super.description(desc); return this; }
+
+    /**
+     * An in-place action with its own Material Symbol (play_pause, skip_next): the arrow means
+     * "goes to another screen", so an action that stays here should not borrow it.
+     */
+    public ButtonSetting icon(String name) { faceGlyph = com.aurora.client.screen.IconCatalog.glyph(name); return this; }
+
+    /** A destructive action rests with a red label and commits to solid red on hover/press. */
+    public ButtonSetting destructive() { button.destructive(true); return this; }
     @Override public ButtonSetting description(java.util.function.Supplier<String> desc) { super.description(desc); return this; }
 
     @Override public int baseHeight() { return compactRow == null ? CONTROL_H : compactRow.height(); }
@@ -125,8 +136,8 @@ public class ButtonSetting extends FeatureSetting {
         int color = isDisabled()
                 ? com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND_MUTED)
                 : com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.MATERIAL_TEXT);
-        com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, tr, NAVIGATE_GLYPH,
-                btnX + w / 2f, btnY + h / 2f, 9, color);
+        com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, tr, faceGlyph,
+                btnX + w / 2f, btnY + h / 2f, faceGlyph.equals(NAVIGATE_GLYPH) ? 9 : 11, color);
     }
 
     /**

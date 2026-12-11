@@ -351,10 +351,11 @@ final class SettingsPage implements PhenomenaScreen.Page {
     return List.of(
         "Recording: " + (r.manual() ? "Manual session active" : words(r.state())) + " / "
             + Format.duration(r.duration(ClientCapture.now())),
-        "Server: " + Objects.toString(r.server(), "No world")
+        // An address stays as typed; only the "singleplayer" marker reads as a word.
+        "Server: " + ("singleplayer".equals(r.server()) ? "Singleplayer" : Objects.toString(r.server(), "No world"))
             + " / Opponent: " + Objects.toString(r.opponent(), "Unknown"),
-        "Automatic capture: " + (PhenomenaClient.config.tracking ? "Enabled" : "Disabled")
-            + " / Policy: " + words(policy.mode()),
+        // The Automatic capture switch above already shows on/off (DESIGN_LANGUAGE section 12.5).
+        "Capture policy: " + words(policy.mode()),
         "Environment: " + (policy.environment() == null
             ? "Generic combat"
             : policy.environment().name() + " / adapter v" + policy.environment().version()),

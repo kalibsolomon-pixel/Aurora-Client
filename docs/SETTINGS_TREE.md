@@ -172,7 +172,7 @@ Press once to sprint or sneak instead of holding. The sprint toggle, this card's
 Warnings for expiring effects and low durability, shown as two HUD modules (Armor Alert, Potion Alert) instead of a shared popup.
 - *Effect Expiry*
   - **Effect Expiry Alert**: toggle · off · master for this section. `{effectExpiryAlertEnabled}`
-  - **Expiry Threshold (seconds)**: slider 1–60 · 10. `{effectExpiryThresholdSeconds}`
+  - **Expiry Threshold**: slider 1–60 · 10. `{effectExpiryThresholdSeconds}`
 - *Per-Effect Alerts*
   - **Effect list**: search and add the effects that should alert · empty. `{effectExpiryIncludedEffects}`
 - *Armor & Tools*
@@ -234,14 +234,14 @@ Draws entity hitboxes like F3+B, with your colors.
 Plays your hit feedback after a latency you choose. Original project by Jass.
 - *Hitreg*
   - **Custom Hitreg**: toggle · on · the original mod's master switch. `{hitregCustomHitreg}`
-  - **Hitreg Delay (ms)**: slider 0–300 · 0. `{hitregDelayMs}`
+  - **Hitreg Delay**: slider 0–300 · 0. `{hitregDelayMs}`
   - **Safe Regs Only**: toggle · on · only when the hit very likely registers. `{hitregSafeRegsOnly}`
   - **Ignore Shield Holders**: toggle · off. `{hitregIgnoreShieldHolders}`
 
 #### Hit Color · on `{card:hit_color}`
 Recolors the damage flash.
 - **Flash Color**: color · red, 40%. `{hitColor}`
-- **Flash Length (ticks)**: slider · 10 (1–10). `{hitColorFlashTicks}`
+- **Flash Length**: slider · 10 (1–10). `{hitColorFlashTicks}`
 - **Tint Armor**: toggle · on. `{hitColorTintArmor}`
 - **Tint Armor Trims**: toggle · on · needs Tint Armor. `{hitColorTintArmorTrims}`
 
@@ -323,7 +323,7 @@ Counts totem pops.
 - **Text Color**: color · HUD default. `{totemPopTextColor}`
 - **Reset Counter Key**: key · K. `{totemResetKey}`
 - **Show Other Players**: toggle · off. `{totemShowOthers}`
-- **Top N Others**: slider 1–10 · 3. `{totemTopOthers}`
+- **Max Other Players**: slider 1–10 · 3. `{totemTopOthers}`
 - **Reset On Death**: toggle · on. `{totemResetOnDeath}`
 - **Show in Player Nametags**: toggle · off. `{nametagTotemPopsEnabled}`
 - **Background**: dropdown · None. `{totemPopBgMode}`

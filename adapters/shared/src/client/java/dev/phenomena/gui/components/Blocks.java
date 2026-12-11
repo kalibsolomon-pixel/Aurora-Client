@@ -81,21 +81,23 @@ public final class Blocks {
 
     public Note(String text, int width, int rule) {
       this.text = text;
-      this.lines = TextLayout.wrap(font(), text, Math.max(20, width - 12));
+      this.lines = TextLayout.wrap(font(), text, Math.max(20, width));
       this.rule = rule;
     }
 
     public int height() {
-      return lines.size() * 10 + 8;
+      return lines.size() * 10;
     }
     @Override public List<String> narration() { return List.of(text); }
 
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
-      Pixel.rounded(g, x, y, w, h, Theme.radiusSmall(), Theme.alpha(Theme.SURFACE_2(), 0xA0));
-      Pixel.rounded(g, x, y, 2.5f, h, Theme.radiusSmall(), rule);
+      // A group's explanation is muted text at the row indent, with no box or left indicator bar
+      // (DESIGN_LANGUAGE sections 12.4 and 7.3; polish sweep 2026-12-11). A non-neutral rule
+      // colour still tints the text, so a warning note keeps its meaning.
+      int ink = rule == Theme.BORDER() ? Theme.MUTED() : rule;
       for (int i = 0; i < lines.size(); i++)
-        g.text(font(), lines.get(i), x + 8, y + 5 + i * 10, Theme.MUTED(), false);
+        g.text(font(), lines.get(i), x, y + i * 10, ink, false);
     }
   }
 

@@ -39,7 +39,7 @@ final class AimPage implements PhenomenaScreen.Page {
   }
 
   private void accuracy(Content c, Aggregate a) {
-    c.heading("Accuracy", coverage(a));
+    c.heading("Accuracy", coverage(a, s.state.scope));
     c.stats(
         List.of(
             stat("accuracy", percent(a.accuracy()), a.hits + " / " + a.accuracyDenominator()),

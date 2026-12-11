@@ -178,7 +178,7 @@ public final class FlowCharts {
       int w1 = px + (int) Math.round((RANGE + window + 1) * slot);
       Pixel.fillLogical(g, w0, py, w1, py + ph, Theme.alpha(GOOD, 0x28));
       int c0 = px + (int) Math.round(RANGE * slot);
-      Pixel.outline(g, c0, py, Math.max(2, (int) Math.round(slot)), ph, 2, 1, GOOD);
+      Pixel.outline(g, c0, py, Math.max(2, (int) Math.round(slot)), ph, 0, 1, GOOD); // square chrome (DESIGN_LANGUAGE 5.1)
       Pixel.fillLogical(g, px, py + ph, px + pw, py + ph + 1, Theme.BORDER());
       int dot = Math.max(2, Math.min(5, (int) (slot / 2)));
       for (int i = 0; i < counts.length; i++) {

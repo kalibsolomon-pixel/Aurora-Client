@@ -155,6 +155,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     }
 
     int y = toolY + toolH + (compact ? 3 : 4);
+    // With no title of its own (it would repeat the tab), no context and no toolbar, the title row
+    // holds nothing: the page starts under the tabs instead of below an empty band.
+    if (tools.isEmpty() && page.context() == null && page.title().equals(state.tab.label))
+      y = tabsY + tabH + (compact ? 4 : 6);
     var sections = page.sections();
     if (!sections.isEmpty()) {
       var rects =
@@ -561,11 +565,16 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     for (var child : children())
       if (child instanceof AbstractWidget widget && widget.getY() == toolY)
         toolsLeft = Math.min(toolsLeft, widget.getX());
-    // The page title shares the window title's column, as the page's free text does.
-    Component title = com.aurora.client.ui.util.AuroraFontRenderer.role(page().title(), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
-    g.text(font, title, frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X, titleY, Theme.TEXT(), false);
+    // The page title shares the window title's column, as the page's free text does. A title that
+    // only repeats the selected tab is dropped and its context takes the column ("Repetition is
+    // not hierarchy", DESIGN_LANGUAGE section 1.5); a recording's own title still shows.
+    int contextX = frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X;
+    if (!page().title().equals(state.tab.label)) {
+      Component title = com.aurora.client.ui.util.AuroraFontRenderer.role(page().title(), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
+      g.text(font, title, contextX, titleY, Theme.TEXT(), false);
+      contextX += 6 + font.width(title);
+    }
     String context = page().context();
-    int contextX = frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X + 6 + font.width(title);
     if (context != null && toolsLeft - contextX > 40)
       g.text(font, KButton.fit(font, context, toolsLeft - contextX - 6), contextX, titleY + 1, Theme.DIM(), false);
     super.extractRenderState(g, mx, my, delta);

@@ -457,10 +457,12 @@ public final class FeatureRegistry {
                         new ColorSetting("Outline Color",
                                 () -> cfg.blockOverlayOutlineColor,
                                 v -> cfg.blockOverlayOutlineColor = v).resetDefault(() -> defaults.blockOverlayOutlineColor)
+                                .disabled(() -> !cfg.blockOverlayOutlineEnabled)
                                 .description("Color and opacity of the block selection outline."),
                         SliderSetting.of("Outline Width",
                                 () -> cfg.blockOverlayLineWidth,
                                 v -> cfg.blockOverlayLineWidth = v, 1.0, 6.0).resetDefault(() -> defaults.blockOverlayLineWidth)
+                                .disabled(() -> !cfg.blockOverlayOutlineEnabled)
                                 .description("Thickness of the outline in screen pixels. Uses a GPU-side line expansion shader, so lines render cleanly at any width on all GPUs."),
                         new BooleanSetting("Show Fill",
                                 () -> cfg.blockOverlayFillEnabled,
@@ -469,15 +471,17 @@ public final class FeatureRegistry {
                         new ColorSetting("Fill Color",
                                 () -> cfg.blockOverlayFillColor,
                                 v -> cfg.blockOverlayFillColor = v).resetDefault(() -> defaults.blockOverlayFillColor)
+                                .disabled(() -> !cfg.blockOverlayFillEnabled)
                                 .description("Color and opacity used to fill the targeted block's exterior faces."),
                         new EnumSetting<>("Color Mode", AuroraConfig.BlockOverlayMode.class,
                                 () -> cfg.blockOverlayMode, v -> cfg.blockOverlayMode = v).resetDefault(() -> defaults.blockOverlayMode)
                                 .glassButton(true) // glass pilot: block_overlay detail screen
-                                .description("STATIC uses the fixed colors you picked above; RAINBOW cycles the hue automatically over time for a lively animated highlight. Rainbow ignores the manual color pickers."),
+                                .description("Solid uses the fixed colors you picked above; Rainbow cycles the hue automatically over time for a lively animated highlight. Rainbow ignores the manual color pickers."),
                         SliderSetting.of("Rainbow Speed",
                                 () -> (double) cfg.blockOverlayRainbowSpeed,
                                 v -> cfg.blockOverlayRainbowSpeed = (float) v, 0.1, 10.0).resetDefault(() -> (double) defaults.blockOverlayRainbowSpeed)
-                                .description("How fast the hue cycles when Color Mode is RAINBOW. Low values drift slowly through the spectrum; high values strobe quickly. Has no effect in STATIC mode.")
+                                .disabled(() -> cfg.blockOverlayMode != AuroraConfig.BlockOverlayMode.RAINBOW)
+                                .description("How fast the hue cycles when Color Mode is Rainbow. Low values drift slowly through the spectrum; high values strobe quickly. Has no effect in STATIC mode.")
                 ));
 
         addWithSettings("toggle_sprint_sneak",
@@ -537,9 +541,10 @@ public final class FeatureRegistry {
                                 () -> cfg.effectExpiryAlertEnabled,
                                 v -> cfg.effectExpiryAlertEnabled = v).resetDefault("effectExpiryAlertEnabled", () -> defaults.effectExpiryAlertEnabled)
                                 .description("Warns when an active potion effect is about to run out, so you can re-apply it before it's gone. Master switch for everything in this section: with it off, no effect ever alerts, regardless of the per-effect list below."),
-                        SliderSetting.ofInt("Expiry Threshold (seconds)",
+                        SliderSetting.ofInt("Expiry Threshold",
                                 () -> cfg.effectExpiryThresholdSeconds,
                                 v -> cfg.effectExpiryThresholdSeconds = v, 1, 60).resetDefault(() -> defaults.effectExpiryThresholdSeconds)
+                                .valueFormatter(v -> Math.round(v) + " s")
                                 .description("How many seconds before an effect expires the alert should fire. 10 seconds gives you time to re-buff; lower values alert closer to the wire."),
 
                         new SectionHeaderSetting("Per-Effect Alerts"),
@@ -744,8 +749,9 @@ public final class FeatureRegistry {
                 List.of(
                         new ColorSetting("Flash Color", () -> cfg.hitColor, v -> cfg.hitColor = v).resetDefault(() -> defaults.hitColor)
                                 .description("The color (and opacity) of the damage flash. Pick something that pops against the mobs you fight most — e.g. bright white or cyan reads more clearly than the default dim red."),
-                        SliderSetting.ofInt("Flash Length (ticks)", () -> cfg.hitColorFlashTicks,
+                        SliderSetting.ofInt("Flash Length", () -> cfg.hitColorFlashTicks,
                                 v -> cfg.hitColorFlashTicks = v, 1, 10).resetDefault(() -> defaults.hitColorFlashTicks)
+                                .valueFormatter(v -> Math.round(v) + (Math.round(v) == 1 ? " tick" : " ticks"))
                                 .description("How long the flash stays on an entity after it is hit, in game ticks (20 per second). 10 is the vanilla length; lower values give a shorter, snappier flash."),
                         new BooleanSetting("Tint Armor",
                                 () -> cfg.hitColorTintArmor,
@@ -1028,8 +1034,9 @@ public final class FeatureRegistry {
                         new BooleanSetting("Show Other Players",
                                 () -> cfg.totemShowOthers, v -> cfg.totemShowOthers = v).resetDefault("totemShowOthers", () -> defaults.totemShowOthers)
                                 .description("Adds extra HUD lines for nearby players' pop counts."),
-                        SliderSetting.ofInt("Top N Others",
+                        SliderSetting.ofInt("Max Other Players",
                                 () -> cfg.totemTopOthers, v -> cfg.totemTopOthers = v, 1, 10).resetDefault(() -> defaults.totemTopOthers)
+                                .disabled(() -> !cfg.totemShowOthers)
                                 .description("Maximum number of other players shown on the Totem Pop HUD list."),
                         new BooleanSetting("Reset On Death",
                                 () -> cfg.totemResetOnDeath, v -> cfg.totemResetOnDeath = v).resetDefault("totemResetOnDeath", () -> defaults.totemResetOnDeath)
@@ -1073,8 +1080,9 @@ public final class FeatureRegistry {
             hitregRows.add(new SectionHeaderSetting("Hitreg"));
             hitregRows.add(hitregToggle(com.aurora.client.hitreg.settings.Toggle.TOGGLE, "Custom Hitreg", () -> defaults.hitregCustomHitreg)
                     .description("Plays your own hit feedback — the attack sound, the target's hurt animation and crit/sharpness particles — the moment you swing, instead of waiting for the server to confirm the hit. The server's own feedback for that hit is suppressed so you never hear it twice. This is the original mod's master switch; the card toggle above it turns the whole feature off."));
-            hitregRows.add(SliderSetting.ofInt("Hitreg Delay (ms)",
+            hitregRows.add(SliderSetting.ofInt("Hitreg Delay",
                     () -> cfg.hitregDelayMs, v -> cfg.hitregDelayMs = v, 0, 300).resetDefault(() -> defaults.hitregDelayMs)
+                    .valueFormatter(v -> Math.round(v) + " ms")
                     .description("How long to wait after your swing before playing the client-side feedback. 0 plays it on the very next frame; raise it to approximate a server's typical registration delay. This is a delay, not a switch — Custom Hitreg controls whether it plays at all."));
             hitregRows.add(hitregToggle(com.aurora.client.hitreg.settings.Toggle.SAFE_REGS_ONLY, "Safe Regs Only", () -> defaults.hitregSafeRegsOnly)
                     .description("Only replace the server's feedback when the hit is very likely to register: skips your first hit on a target, hits right after a ghost, hits while someone else is also hitting them, and hits far from where you last swung."));
@@ -1121,9 +1129,11 @@ public final class FeatureRegistry {
                                 .description("BEAM = beacon column. BLOCK = highlight the exact block(s). BOTH = both."),
                         SliderSetting.of("Beam Width",
                                 () -> cfg.waypointBeamWidth, v -> cfg.waypointBeamWidth = v, 0.1, 1.0).resetDefault(() -> defaults.waypointBeamWidth)
+                                .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BLOCK)
                                 .description("Width of vertical waypoint beacon beams in world space."),
                         SliderSetting.ofInt("Block Highlight Radius",
                                 () -> cfg.waypointBlockRadius, v -> cfg.waypointBlockRadius = v, 0, 4).resetDefault(() -> defaults.waypointBlockRadius)
+                                .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BEAM)
                                 .description("Widens the floor slab on the horizontal plane only — the highlight is always one block tall. 0 = single block, 1 = 3×3 slab, etc. Only used when display style includes BLOCK."),
                         new BooleanSetting("Show Label",
                                 () -> cfg.waypointShowLabel, v -> cfg.waypointShowLabel = v).resetDefault("waypointShowLabel", () -> defaults.waypointShowLabel)
@@ -1403,12 +1413,15 @@ public final class FeatureRegistry {
                         new SectionHeaderSetting("Quick Controls"),
                         ButtonSetting.semantic("Play / Pause",
                                 () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.PLAY_PAUSE))
+                                .icon("play_pause")
                                 .description("Toggles playback in your active desktop media player."),
                         ButtonSetting.semantic("Next Track",
                                 () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.NEXT))
+                                .icon("skip_next")
                                 .description("Skips to the next track."),
                         ButtonSetting.semantic("Previous Track",
                                 () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.PREVIOUS))
+                                .icon("skip_previous")
                                 .description("Returns to the previous track."),
                         new SectionHeaderSetting("Keybinds"),
                         new KeybindSetting("Play / Pause Key",
@@ -1683,10 +1696,12 @@ public final class FeatureRegistry {
                                     case PENDULUM -> "Triple-harmonic pendulum — rich, organic, pendulum-like sway.";
                                     case CIRCULAR -> "Circular orbit — the item traces a clean circle (very dramatic at high intensity).";
                                 })
-                                .description("Movement curve shaping the idle sway oscillation. Some curves look far more dramatic at high intensity than others."),
+                                .description("Movement curve shaping the idle sway oscillation. Some curves look far more dramatic at high intensity than others.")
+                                .disabled(() -> !cfg.idleSwayEnabled),
                         SliderSetting.of("Idle Sway Strength",
                                 () -> cfg.idleSwayStrength,
                                 v -> cfg.idleSwayStrength = v, 0.0, 10.0).resetDefault(() -> defaults.idleSwayStrength)
+                                .disabled(() -> !cfg.idleSwayEnabled)
                                 .description("How pronounced the idle sway is. 1.0 is a gentle breath; 5.0+ is dramatic drift. Some curves (Circular, Lissajous) shine at high values."),
 
                         new SectionHeaderSetting("Using & Switching Items"),
@@ -1964,7 +1979,7 @@ public final class FeatureRegistry {
                 () -> {
                     if (cfg.soundVolumes != null) cfg.soundVolumes.clear();
                     AuroraConfig.save();
-                })
+                }).destructive()
                 .disabled(() -> cfg.soundVolumes == null || cfg.soundVolumes.isEmpty())
                 .description("Restores every customized sound back to 100% vanilla volume.");
 

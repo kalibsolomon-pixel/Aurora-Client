@@ -209,7 +209,7 @@ public final class FightList extends AbstractWidget {
       drawCells(g, font, row.cells, ry + (rowHeight - 8) / 2, -1);
     }
     if (KButton.keyboardFocus(this))
-      Pixel.outline(g, x, y, width, height, 2, 1, Theme.alpha(Theme.accent(), 0x90));
+      Pixel.outline(g, x, y, width, height, 0, 1, Theme.alpha(Theme.accent(), 0x90));
   }
 
   private void drawCells(GuiGraphicsExtractor g, Font font, String[] cells, int ty, int color) {

@@ -159,7 +159,7 @@ public abstract class FeatureSetting {
                 com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND_MUTED),
                 com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND_SECONDARY), .5f);
         var box = compactRow.label();
-        if (isModified() && !resetRoom) {
+        if (showsReset() && !resetRoom) {
             renderResetLabel(ctx, label, x + box.x(), y + box.y(), box.width(),
                     box.height() - valueLineHeight(font), color, mouseX, mouseY, isDisabled());
             drawValueLine(ctx, x + box.x(), AuroraFontRenderer.blockY(font, y + box.y(), box.height(), 2) + AuroraFontRenderer.linePitch(font), isDisabled());
@@ -178,7 +178,7 @@ public abstract class FeatureSetting {
                 box.width(), textY - textTop + 2);
         else if (!isDisabled() && isSettingFocused()) TooltipPresenter.offerFocused(tooltipKey(), currentDescription(),
                 textX, textTop - 1, box.width(), textY - textTop + 2);
-        if (resetRoom && isModified() && !compactRow.lines().isEmpty()) {
+        if (resetRoom && showsReset() && !compactRow.lines().isEmpty()) {
             // The action follows the label's last line, in the room withResetRoom left it.
             ensureResetAction();
             int size = com.aurora.client.ui.util.SettingRowLayout.RESET_W;
@@ -229,9 +229,15 @@ public abstract class FeatureSetting {
     public final boolean hasResetDefault() { return differsFromDefault != null; }
     public final boolean isModified() { return hasResetDefault() && differsFromDefault.getAsBoolean(); }
 
+    /**
+     * The reset action shows only where it can act: a modified row that is not disabled
+     * (DESIGN_LANGUAGE section 12.5, "Disabled rows cannot reset"; polish sweep 2026-12-11).
+     */
+    private boolean showsReset() { return isModified() && !isDisabled(); }
+
     /** Hidden resets leave traversal and narration together, without rebuilding the host's children. */
     public boolean controlVisible(com.aurora.client.ui.interaction.SemanticActionControl control) {
-        return resetAction == null || control != resetAction.interactionControl() || isModified();
+        return resetAction == null || control != resetAction.interactionControl() || showsReset();
     }
 
     /** Explicit audit marker for a simple-looking row that edits non-config domain data. */
@@ -272,7 +278,7 @@ public abstract class FeatureSetting {
     }
 
     protected final boolean resetMouseClicked(double mouseX, double mouseY, int button) {
-        return isModified() && resetAction != null && resetAction.clicked(mouseX, mouseY, button);
+        return showsReset() && resetAction != null && resetAction.clicked(mouseX, mouseY, button);
     }
 
     /** A reset's selection key precedes stale slider/editor focus; active key capture still owns input. */
@@ -781,7 +787,7 @@ public abstract class FeatureSetting {
                                       int color, int mouseX, int mouseY, boolean disabled) {
         Font font = Minecraft.getInstance().font;
         if (font == null || width <= 0) return;
-        if (isModified()) {
+        if (showsReset()) {
             renderResetLabel(ctx, text, x, y - 2, width, font.lineHeight + 4,
                     disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : color, mouseX, mouseY, disabled);
             return;

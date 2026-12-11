@@ -41,7 +41,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
 
   @Override
   public String context() {
-    return PhenomenaClient.history.isEmpty() ? null : coverage(aggregate(s));
+    return PhenomenaClient.history.isEmpty() ? null : coverage(aggregate(s), s.state.scope);
   }
 
   @Override

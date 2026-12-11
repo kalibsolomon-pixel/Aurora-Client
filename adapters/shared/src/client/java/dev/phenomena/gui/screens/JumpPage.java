@@ -33,7 +33,7 @@ final class JumpPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
-    c.heading("Jump resets", coverage(a));
+    c.heading("Jump timing", coverage(a, s.state.scope));
     Map<String, Integer> classes = new HashMap<>();
     List<Long> offsets = new ArrayList<>();
     for (var in : a.incomingSamples) {
