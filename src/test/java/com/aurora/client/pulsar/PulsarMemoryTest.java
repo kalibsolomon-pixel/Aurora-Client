@@ -58,6 +58,25 @@ class PulsarMemoryTest {
         assertEquals(0, PulsarMemory.find(List.of(cut), T - 45_000, T).offsetMs());
     }
 
+    private static dev.phenomena.combat.events.CombatEvent event(long seq, double s,
+            dev.phenomena.combat.events.CombatEvent.Kind kind) {
+        return new dev.phenomena.combat.events.CombatEvent(seq, (long) (s * 1e9), kind, "local", "B",
+                dev.phenomena.combat.events.Confidence.OBSERVED, null, "test");
+    }
+
+    @Test
+    void aFightEndsAtItsLastActionNotItsLastMovement() {
+        var events = List.of(
+                event(1, 1, dev.phenomena.combat.events.CombatEvent.Kind.ATTACK),
+                event(2, 1.01, dev.phenomena.combat.events.CombatEvent.Kind.HURT),
+                event(3, 2, dev.phenomena.combat.events.CombatEvent.Kind.DAMAGE_IN),
+                event(4, 2.5, dev.phenomena.combat.events.CombatEvent.Kind.DEATH),
+                event(5, 6, dev.phenomena.combat.events.CombatEvent.Kind.MOTION),
+                event(6, 9, dev.phenomena.combat.events.CombatEvent.Kind.VELOCITY));
+        assertEquals(2_500_000_000L, PulsarMemory.lastActionNanos(events));
+        assertEquals(-1, PulsarMemory.lastActionNanos(List.of(event(1, 3, dev.phenomena.combat.events.CombatEvent.Kind.MOTION))));
+    }
+
     @Test
     void clipsElsewhereInTimeAndTrimmedCopiesAreNotUsed() {
         assertNull(PulsarMemory.find(List.of(clip("old", T - 3_600_000, 120_000)), T - 60_000, T - 50_000));

@@ -179,6 +179,35 @@ class MemoryBufferTest {
         assertArrayEquals(expected.toByteArray(), contents.stream());
     }
 
+    @Test void aClipCanEndBeforeItsLastRecord() throws Exception {
+        MemoryRecords.Bytes first = new MemoryRecords.Bytes(32);
+        first.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 0, new byte[0], 0, 0);
+        first.writeRecord(MemoryRecordKind.PACKET, 1_000, payload(20), 0, 20);
+        first.writeRecord(MemoryRecordKind.MARKER, 2_000, "Hit".getBytes(), 0, 3);
+        MemoryRecords.Bytes second = new MemoryRecords.Bytes(32);
+        second.writeRecord(MemoryRecordKind.PACKET, 3_000, payload(20), 0, 20);
+        second.writeRecord(MemoryRecordKind.PACKET, 6_000, payload(20), 0, 20);
+        second.writeRecord(MemoryRecordKind.MARKER, 7_000, "Late".getBytes(), 0, 4);
+        byte[][] raw = {first.toByteArray(), second.toByteArray()};
+        MemoryClipFile.Segments segments = new MemoryClipFile.Segments() {
+            @Override public int segmentCount() { return raw.length; }
+            @Override public byte[] segment(int i) { return raw[i]; }
+        };
+        MemoryClipFile.Meta meta = new MemoryClipFile.Meta("26.3", 777, Instant.parse("2026-12-10T12:00:00Z"), 0, true, null);
+
+        Path cut = MemoryClipFile.write(directory, "cut", new byte[0], segments, meta, 3_000);
+        MemoryClipFile.Contents contents = MemoryClipFile.read(cut);
+        assertEquals(3_000, contents.meta().durationMs(), "the clip ends at the cut");
+        assertEquals(List.of(2_000L), contents.meta().markers(), "markers after the cut are left out");
+        List<Long> times = new ArrayList<>();
+        MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(contents.stream());
+        while (cursor.next()) times.add(cursor.timeMs());
+        assertEquals(List.of(0L, 1_000L, 2_000L, 3_000L), times, "whole records up to the cut, nothing after");
+
+        Path whole = MemoryClipFile.write(directory, "whole", new byte[0], segments, meta);
+        assertEquals(7_000, MemoryClipFile.read(whole).meta().durationMs());
+    }
+
     @Test void durationsReadAsMinutesAndSeconds() {
         assertEquals("2:00", MemoryNotices.duration(120_000));
         assertEquals("0:30", MemoryNotices.duration(29_600));

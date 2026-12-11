@@ -110,6 +110,15 @@ public final class MemoryClipFile {
      * record runs. Its duration and markers are read from the records.
      */
     public static Path write(Path dir, String base, byte[] header, Segments segments, Meta meta) throws IOException {
+        return write(dir, base, header, segments, meta, Long.MAX_VALUE);
+    }
+
+    /**
+     * As {@link #write(Path, String, byte[], Segments, Meta)}, keeping only records recorded at or
+     * before {@code untilMs}, the same end cut {@link #trim} makes.
+     */
+    public static Path write(Path dir, String base, byte[] header, Segments segments, Meta meta, long untilMs)
+            throws IOException {
         Files.createDirectories(dir);
         Path part = Files.createTempFile(dir, "memory", ".part");
         try {
@@ -123,16 +132,23 @@ public final class MemoryClipFile {
                 zip.write(header);
                 zip.closeEntry();
                 zip.putNextEntry(new ZipEntry("stream.bin"));
-                for (int i = 0; i < segments.segmentCount(); i++) {
+                boolean ended = false;
+                for (int i = 0; i < segments.segmentCount() && !ended; i++) {
                     byte[] raw = segments.segment(i);
                     MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(raw);
+                    int keep = 0;
                     while (cursor.next()) {
                         long t = cursor.timeMs();
+                        if (t > untilMs) {
+                            ended = true;
+                            break;
+                        }
                         if (first < 0) first = t;
                         if (t > last) last = t;
                         if (cursor.kind() == MemoryRecordKind.MARKER) markers.add(t);
+                        keep = cursor.position();
                     }
-                    zip.write(raw);
+                    zip.write(raw, 0, keep);
                 }
                 zip.closeEntry();
                 // Last, once the records have been read for it; readers find entries by name.

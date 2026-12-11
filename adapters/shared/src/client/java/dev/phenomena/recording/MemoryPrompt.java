@@ -17,16 +17,24 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 
 /**
- * Offers in chat to save a finished fight as a Memory clip. The clip is cut as the fight ends, from
- * just before it began, and held until its Save link is clicked, a newer fight pushes it out or the
- * offer expires; saving later therefore still keeps the whole fight and its real time. The link runs
- * a local client command, so clicking it sends nothing to the server.
+ * Offers in chat to save a finished fight as a Memory clip. The clip runs from just before the
+ * fight began to 1 s after its last action (a manual session's end is when it was ended). It is cut
+ * as soon as that moment has passed, ending early when the fight was filed later, and held until its
+ * Save link is clicked, a newer fight pushes it out or the offer expires; saving later therefore
+ * still keeps the whole fight and its real time. The link runs a local client command, so clicking it
+ * sends nothing to the server.
  */
 public final class MemoryPrompt {
   static final long OFFER_MILLIS = 5 * 60_000L;
   static final int OFFERS = 2;
 
   private record Offer(MemoryClips.Held clip, String name, long at) {}
+
+  /** A fight whose clip ends in the future (a manual session just ended), cut at {@code endMillis}. */
+  private record Due(FightRecord fight, long endMillis) {}
+
+  /** Client-thread confined. */
+  private static final java.util.ArrayDeque<Due> DUE = new java.util.ArrayDeque<>();
 
   /** Client-thread confined, oldest first. */
   private static final LinkedHashMap<String, Offer> OFFERED = new LinkedHashMap<>();
@@ -56,11 +64,24 @@ public final class MemoryPrompt {
     var s = f.statistics();
     if (s.hits == 0 && s.incoming == 0) return;
     if (!f.manual() && !ClientCapture.isPlayer(f.opponent())) return;
+    long now = System.currentTimeMillis();
+    long last = f.manual() ? -1 : PulsarMemory.lastActionNanos(f.events());
+    // Events are on capture's clock; the gap since the last action places it on the wall clock.
+    long ended = last < 0 ? now : now - Math.max(0, ClientCapture.now() - last) / 1_000_000;
+    long end = ended + PulsarMemory.TAIL_MS;
+    if (end > now) DUE.add(new Due(f, end));
+    else offer(f, end, now);
+  }
+
+  /** Cuts the clip of {@code f} ending at {@code endMillis} and posts its offer. */
+  private static void offer(FightRecord f, long endMillis, long now) {
+    var mc = Minecraft.getInstance();
+    if (mc.player == null || mc.level == null) return;
     var held =
-        MemoryClips.hold(mc, PulsarMemory.fightClipMs(f.startEpochMillis(), System.currentTimeMillis()));
+        MemoryClips.hold(mc, PulsarMemory.fightClipMs(f.startEpochMillis(), now), now - endMillis);
     if (held == null) return;
     String name = f.manual() ? "manual session" : "vs " + Format.opponent(f.opponentLabel(), f.opponent());
-    OFFERED.put(f.id(), new Offer(held, name, System.currentTimeMillis()));
+    OFFERED.put(f.id(), new Offer(held, name, now));
     while (OFFERED.size() > OFFERS) release(OFFERED.keySet().iterator().next());
     NativeUi.chat(mc).addClientSystemMessage(message(f, held.durationMs()));
   }
@@ -69,8 +90,14 @@ public final class MemoryPrompt {
     String what =
         f.manual()
             ? "Manual session ended."
-            : "Fight vs " + Format.opponent(f.opponentLabel(), f.opponent()) + " ended: "
-                + Format.result(f) + ".";
+            : "Fight vs "
+                + Format.opponent(f.opponentLabel(), f.opponent())
+                + switch (f.outcome()) {
+                  case WIN -> " ended: Win.";
+                  case LOSS -> " ended: Loss.";
+                  case DRAW -> " ended: Draw.";
+                  default -> " ended.";
+                };
     var save =
         Component.literal("[Save]")
             .withStyle(
@@ -84,8 +111,8 @@ public final class MemoryPrompt {
                                 Component.literal(
                                     "Saves "
                                         + MemoryNotices.duration(durationMs)
-                                        + " to Memory's library, from just before the fight to its"
-                                        + " end. Offered for 5 minutes."))));
+                                        + " to Memory's library, from just before the fight to 1 s"
+                                        + " after it ended. Offered for 5 minutes."))));
     return Component.literal("[Pulsar] " + what + " Save it as a Memory clip? ").append(save);
   }
 
@@ -106,13 +133,28 @@ public final class MemoryPrompt {
     return 1;
   }
 
+  /** Each client tick: cuts clips whose end has passed, then lets go of expired offers. */
+  public static void tick() {
+    if (DUE.isEmpty() && OFFERED.isEmpty()) return;
+    boolean off = off();
+    long now = System.currentTimeMillis();
+    while (!DUE.isEmpty() && (off || now >= DUE.peekFirst().endMillis())) {
+      var due = DUE.removeFirst();
+      if (!off) offer(due.fight(), due.endMillis(), now);
+    }
+    expire();
+  }
+
+  private static boolean off() {
+    return !PhenomenaClient.config.memoryPrompt
+        || !AuroraConfig.get().pulsarEnabled
+        || !AuroraConfig.get().memoryEnabled;
+  }
+
   /** Lets go of offers that expired, or all of them when the setting, Pulsar or Memory is off. */
-  public static void expire() {
+  private static void expire() {
     if (OFFERED.isEmpty()) return;
-    boolean off =
-        !PhenomenaClient.config.memoryPrompt
-            || !AuroraConfig.get().pulsarEnabled
-            || !AuroraConfig.get().memoryEnabled;
+    boolean off = off();
     long now = System.currentTimeMillis();
     for (var it = OFFERED.entrySet().iterator(); it.hasNext(); ) {
       var offer = it.next().getValue();
