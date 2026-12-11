@@ -153,6 +153,46 @@ class LifecycleCorrectionsTest {
   }
 
   @Test
+  void mcpvpMatchesDecidedInTheLastRoundComplete() {
+    var s = new Sim("mcpvp.club");
+    s.title(0, "⚔ FIGHT! ⚔").hit(1);
+    s.chat(
+        2,
+        "——————————————————————\n"
+            + "🗡 PlayerB won the round! (0 - 1)\n\n"
+            + "❤ 4/20 ʜᴘ\n"
+            + "——————————————————————");
+    s.title(3, "⚔ FIGHT! ⚔").hit(4);
+    s.chat(
+        5,
+        "——————————————————————\n"
+            + "🗡 PlayerA won the round! (1 - 1)\n\n"
+            + "❤ 7/20 ʜᴘ\n"
+            + "——————————————————————");
+    s.title(6, "⚔ FIGHT! ⚔").hit(7);
+    s.chat(
+        8,
+        "——————————————————————\n"
+            + "⚔ Match Complete ⚔\n\n"
+            + "🗡 PlayerA won the round! (2 - 1)\n\n"
+            + "❤ 2.0/20 ʜᴘ\n"
+            + "——————————————————————");
+    assertEquals(1, s.out.size());
+    assertEquals(FightRecord.Outcome.WIN, s.last().outcome());
+    assertEquals(3, s.last().matchEvidence().rounds().size());
+  }
+
+  @Test
+  void pvplegacyLongerMatchesNamePluralRounds() {
+    assertTrue(
+        Announcements.interpret(
+                "pvplegacy.net",
+                "PlayerA has won the round. They need to win 2 more rounds to win.",
+                Announcements.Origin.SYSTEM)
+            .isPresent());
+  }
+
+  @Test
   void mcpvpObservedXpArmorResults() {
     var s = new Sim("mcpvp.club");
     s.title(0, "⚔ FIGHT! ⚔").hit(1);

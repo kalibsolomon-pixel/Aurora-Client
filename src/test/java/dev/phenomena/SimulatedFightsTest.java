@@ -222,7 +222,7 @@ class SimulatedFightsTest {
     assertEquals(0, f.statistics().incoming, "a third party's hit is not retaliation");
     consistent(f);
     var t = new Sim("unconfigured.test");
-    t.hit(1).attack(2, C, 3, false, false);
+    t.hit(1).attack(2, C, 3, false, false).attack(2.5, C, 3, false, false); // a second hit switches
     assertEquals(Classification.INTERRUPTED, t.out.getFirst().resolution().classification());
   }
 
