@@ -591,16 +591,17 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     Pixel.fillLogical(g, frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, rule, frame.x() + frame.w() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE, rule + 1, Theme.BORDER());
     if (keyCapture == null && getFocused() instanceof ReadableBlock readable && KButton.keyboardFocus(readable)) {
       // The keyboard readout has its own band: the footer, never over content.
-      var lines = TextLayout.lines(font, readable.description(), frame.w() - 2 * com.aurora.client.ui.util.UiDensity.FRAME_EDGE, 2);
+      var lines = TextLayout.lines(font, readable.description(), frame.w() - com.aurora.client.ui.util.UiDensity.TITLE_X - com.aurora.client.ui.util.UiDensity.FRAME_EDGE, 2);
       int ly = lines.size() == 1 ? frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 8 : Math.min(rule + 3, frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 18);
       for (var line : lines) {
-        g.text(font, line, frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, ly, Theme.TEXT(), false);
+        g.text(font, line, frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X, ly, Theme.TEXT(), false);
         ly += 10;
       }
     } else {
       String footer = keyCapture != null ? "Press a key. Escape cancels."
           : Notices.recent() ? Notices.text : liveStatus();
-      g.text(font, KButton.fit(font, footer, frame.w() - 2 * com.aurora.client.ui.util.UiDensity.FRAME_EDGE), frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 8,
+      // The status line is free text, in the title's column like the page's own text.
+      g.text(font, KButton.fit(font, footer, frame.w() - com.aurora.client.ui.util.UiDensity.TITLE_X - com.aurora.client.ui.util.UiDensity.FRAME_EDGE), frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X, frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 8,
           Notices.recent() && Notices.level == Notices.Level.ERROR ? Theme.ERROR() : Theme.MUTED(), false);
     }
     if (closingDropdown != null && closingDropdown.finished()) closingDropdown = null;
