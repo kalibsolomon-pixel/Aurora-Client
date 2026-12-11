@@ -17,8 +17,8 @@ import java.util.function.*;
 /**
  * Client-thread confined. Event IDs must increase, times must be monotonic.
  *
- * <p>Configured capture retains the entire match until an environment's end/result. Round outcomes
- * and measurement exchanges are independent. Generic/manual measurement scopes retain ranked
+ * <p>Configured capture follows the match from its start announcement to its end/result and
+ * records each round as its own fight; a round result closes its round. Generic/manual measurement scopes retain ranked
  * conservative endpoint candidates. Each recording finalizes once and is never rewritten.
  */
 public final class CombatEngine {
@@ -115,6 +115,9 @@ public final class CombatEngine {
    */
   public boolean keepUnexchanged;
   private boolean configuredMatch, roundClosed, missingEndNoted;
+
+  /** Rounds of the current configured match already recorded as their own fights. */
+  private int roundsRecorded;
   private final List<MatchEvidence.Round> rounds = new ArrayList<>();
   private final LinkedHashMap<String, Long> recentConfiguredResults = new LinkedHashMap<>();
   private String captureLimitation = "Waiting for start evidence";
@@ -189,6 +192,7 @@ public final class CombatEngine {
 
   public void clearMatchContext() {
     configuredMatch = false;
+    roundsRecorded = 0;
     rounds.clear();
     roundClosed = false;
     roundNumber = null;
@@ -754,7 +758,7 @@ public final class CombatEngine {
     if (e.kind() == Kind.DISCONNECT) {
       if (engaged() && events.size() < 10000) events.add(e);
       if (configuredMatch) {
-        finalizeWith(
+        endMatch(
             e.nanoTime(),
             new Candidate(
                 Classification.INTERRUPTED,
@@ -815,7 +819,8 @@ public final class CombatEngine {
     if (engaged()
         && endDeadline >= 0
         && (e.kind() == Kind.ATTACK && e.target() != null && !AttackObservations.empty(e)
-            || opponentGone && e.attributedTo(opponent))) flush(e.nanoTime(), "Ended");
+            || (opponentGone || configuredMatch && roundClosed) && e.attributedTo(opponent)))
+      flush(e.nanoTime(), "Ended");
     if (!engaged()) {
       if (configured()) {
         captureLimitation = "Missing start announcement; combat capture suppressed";
@@ -1263,13 +1268,6 @@ public final class CombatEngine {
       roundId = null;
       notes.clear();
     }
-    endDeadline = -1;
-    endpointAt = -1;
-    candidate = null;
-    opponentGone = false;
-    strayTarget = null;
-    strayAt = -1;
-    heldResult = null;
     if (roundStart < 0) {
       matchEntries.clear();
       roundId = null;
@@ -1278,6 +1276,28 @@ public final class CombatEngine {
       notes.clear();
       ambiguousRematch = false;
     }
+    freshRecording(time);
+  }
+
+  /**
+   * A configured match continues after its round was recorded: the next round is its own fight
+   * against the same opponent, with fresh observations and evidence.
+   */
+  private void nextRound(long time) {
+    freshRecording(time);
+    roundId = UUID.randomUUID().toString();
+    matchEntries.clear();
+    notes.clear();
+  }
+
+  private void freshRecording(long time) {
+    endDeadline = -1;
+    endpointAt = -1;
+    candidate = null;
+    opponentGone = false;
+    strayTarget = null;
+    strayAt = -1;
+    heldResult = null;
     start = lastActivity = time;
     startEpoch = System.currentTimeMillis();
     stats = new Statistics();
@@ -1307,8 +1327,9 @@ public final class CombatEngine {
     expirePending(now);
     if (configuredMatch && !manualExchanges) {
       if (!config.tracking) finish(now, Outcome.INTERRUPTED, "Automatic capture disabled");
+      else if (endDeadline >= 0 && now >= endDeadline) finalizeWith(now, candidate);
       else if (queuedStart != null && now - queuedAt >= 2_000_000_000L) {
-        finalizeWith(
+        endMatch(
             now,
             new Candidate(
                 Classification.INTERRUPTED,
@@ -1321,7 +1342,7 @@ public final class CombatEngine {
                 RANK_ENDPOINT,
                 "New named match; previous end announcement missing"));
       } else if (matchEndMarker >= 0 && now - matchEndMarker >= graceNanos()) {
-        finalizeWith(
+        endMatch(
             now,
             new Candidate(
                 Classification.UNKNOWN,
@@ -1372,8 +1393,10 @@ public final class CombatEngine {
     if (!engaged()) return;
     if (candidate != null && candidate.rank() > RANK_ENDPOINT) {
       notes.add("Finalized early: " + reason);
+      String match = matchId;
       finalizeWith(now, candidate);
-      return;
+      // A recorded round leaves its match open for the next round; finishing ends the match too.
+      if (!engaged() || !configuredMatch || !Objects.equals(match, matchId)) return;
     }
     finalizeWith(
         now,
@@ -1389,6 +1412,19 @@ public final class CombatEngine {
             null,
             RANK_ENDPOINT,
             reason));
+  }
+
+  /**
+   * Ends a configured match. A round result still waiting for its grace is recorded first as that
+   * round's fight; the match then closes without recording the empty next round.
+   */
+  private void endMatch(long now, Candidate c) {
+    if (candidate != null && candidate.scope() == Scope.ROUND && candidate.rank() > RANK_ENDPOINT) {
+      String match = matchId;
+      finalizeWith(now, candidate);
+      if (!engaged() || !Objects.equals(match, matchId)) return;
+    }
+    finalizeWith(now, c);
   }
 
   /** A copy of the statistics with critical hits and combos counted from the observations. */
@@ -1448,6 +1484,54 @@ public final class CombatEngine {
       }
       return;
     }
+    // A configured match whose last round is already recorded: a result or end arriving after that
+    // round's grace finds an empty next round, which is not a fight.
+    boolean recorded = !(configuredMatch && roundsRecorded > 0 && !hasCombat());
+    if (recorded) record(now, c);
+    endDeadline = -1;
+    endpointAt = -1;
+    candidate = null;
+    matchEndMarker = -1;
+    pending.clear();
+    if (configuredMatch) {
+      if (c.scope() == Scope.ROUND && queuedStart == null) {
+        // Each round is its own fight; the match stays open for the next one.
+        if (recorded) roundsRecorded++;
+        nextRound(now);
+        return;
+      }
+      var next = queuedStart;
+      long nextAt = queuedAt;
+      String nextHost = server, nextLocal = localPlayer;
+      clearMatchContext();
+      captureLimitation = "Waiting for next start announcement";
+      if (next != null
+          && config.tracking
+          && !manualExchanges
+          && (c.source() == Source.SERVER_MATCH_RESULT
+              || c.source() == Source.SERVER_ROUND_RESULT
+              || c.source() == Source.ROUND_BOUNDARY))
+        configuredAnnouncement(nextHost, nextLocal, next, nextAt);
+      return;
+    }
+    if (queuedStart == null) {
+      if (c.scope() == Scope.ROUND && announcedOpponent != null && matchId != null) {
+        // A best-of match continues: the next engagement belongs to the same scoped match even
+        // when the server sends no round-start message (PVPHQ best-of formats).
+        roundStart = now;
+        roundId = UUID.randomUUID().toString();
+        roundNumber = roundNumber == null ? null : roundNumber + 1;
+        matchEntries.clear();
+        notes.clear();
+        ambiguousRematch = false;
+      } else {
+        roundStart = -1;
+        announcedOpponent = null;
+      }
+    }
+  }
+
+  private void record(long now, Candidate c) {
     expirePending(Long.MAX_VALUE);
     stats.jumpCandidates =
         (int)
@@ -1497,42 +1581,9 @@ public final class CombatEngine {
             resolution));
     lastRoundOpponent = opponentLabel != null ? opponentLabel : announcedOpponent;
     lastRoundResolved = decisive(c.classification());
-    endDeadline = -1;
-    endpointAt = -1;
-    candidate = null;
-    matchEndMarker = -1;
-    pending.clear();
-    if (configuredMatch) {
-      var next = queuedStart;
-      long nextAt = queuedAt;
-      String nextHost = server, nextLocal = localPlayer;
-      clearMatchContext();
-      captureLimitation = "Waiting for next start announcement";
-      if (next != null
-          && config.tracking
-          && !manualExchanges
-          && (c.source() == Source.SERVER_MATCH_RESULT || c.source() == Source.ROUND_BOUNDARY))
-        configuredAnnouncement(nextHost, nextLocal, next, nextAt);
-      return;
-    }
-    if (queuedStart == null) {
-      if (c.scope() == Scope.ROUND && announcedOpponent != null && matchId != null) {
-        // A best-of match continues: the next engagement belongs to the same scoped match even
-        // when the server sends no round-start message (PVPHQ best-of formats).
-        roundStart = now;
-        roundId = UUID.randomUUID().toString();
-        roundNumber = roundNumber == null ? null : roundNumber + 1;
-        matchEntries.clear();
-        notes.clear();
-        ambiguousRematch = false;
-      } else {
-        roundStart = -1;
-        announcedOpponent = null;
-      }
-    }
   }
 
-  /** Configured environments own the whole match; measurement exchanges never own its ends. */
+  /** Configured environments own the match and its rounds; measurement exchanges end neither. */
   private void configuredAnnouncement(
       String host, String local, Announcements.Message m, long now) {
     host = Announcements.normalizeHost(host);
@@ -1557,8 +1608,12 @@ public final class CombatEngine {
       if (engaged()) {
         if (roundStarts) {
           int n = m.roundNumber() == null ? roundNumber : m.roundNumber();
-          if (n > roundNumber) openConfiguredRound(n, now);
-          else if (n < roundNumber) {
+          if (n > roundNumber) {
+            String match = matchId;
+            closeRound(now);
+            if (!engaged() || !Objects.equals(match, matchId)) return;
+            openConfiguredRound(n, now);
+          } else if (n < roundNumber) {
             addEvidence(m, now, false);
             decision = "Rejected: stale round number";
             return;
@@ -1664,11 +1719,23 @@ public final class CombatEngine {
                 m.rule(),
                 Confidence.CONFIRMED));
         roundClosed = true;
-        // Reset attack correlation across rounds; retained hits keep their original IDs.
-        pending.clear();
-        jumpWindow.clear();
+        // The round is its own fight. It waits briefly: the match result that often follows the
+        // deciding round upgrades it; the next round's first exchange or start ends the wait.
+        endpoint(
+            now,
+            new Candidate(
+                win ? Classification.CONFIRMED_WIN : Classification.CONFIRMED_LOSS,
+                Source.SERVER_ROUND_RESULT,
+                Confidence.CONFIRMED,
+                Scope.ROUND,
+                now,
+                index,
+                null,
+                RANK_ROUND,
+                "Server round result / " + m.rule()),
+            Math.max(graceNanos(), ROUND_RESULT_GRACE_NANOS));
       }
-      decision = "Accepted round result; whole match remains active";
+      decision = "Accepted round result; recorded as its own fight";
       return;
     }
     decision = "Accepted configured match result";
@@ -1684,6 +1751,27 @@ public final class CombatEngine {
             null,
             RANK_MATCH,
             "Server match result / " + m.rule()));
+  }
+
+  /**
+   * A new round was announced: the previous one is recorded as its own fight, with its result if
+   * one arrived, else without one when it saw combat. A countdown with no combat just continues.
+   */
+  private void closeRound(long now) {
+    if (endDeadline >= 0) finalizeWith(now, candidate);
+    else if (hasCombat())
+      finalizeWith(
+          now,
+          new Candidate(
+              Classification.UNKNOWN,
+              Source.ROUND_BOUNDARY,
+              Confidence.OBSERVED,
+              Scope.ROUND,
+              now,
+              null,
+              null,
+              RANK_ENDPOINT,
+              "New round announced; this round's result was not observed"));
   }
 
   private void openConfiguredRound(int number, long now) {

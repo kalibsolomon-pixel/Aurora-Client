@@ -97,13 +97,15 @@ class OutcomeLifecycleTest {
     s.chat(5, "► Winner: PlayerA (5.3 ❤, 10/18 ⚗) [Click]");
     s.chat(5, "► Loser: PlayerB (0 ❤, 11/18 ⚗) [Click]");
     s.tick(14);
-    assertTrue(s.out.isEmpty());
+    assertEquals(1, s.out.size(), "round 1 is its own fight");
+    assertEquals(Classification.CONFIRMED_WIN, s.last().resolution().classification());
+    assertEquals(Scope.ROUND, s.last().resolution().scope());
     assertTrue(s.engine.engaged());
     s.hit(20).incoming(21);
     s.chat(24, "🗡 PlayerA has been killed by PlayerB.");
     s.chat(24.1, "🏆 MATCH REPORT 🏆");
     s.chat(24.2, "► Winner: PlayerB (6 ❤, 18/18 ⚗) [Click]");
-    assertEquals(1, s.out.size());
+    assertEquals(2, s.out.size());
     assertEquals(FightRecord.Outcome.WIN, s.last().matchEvidence().rounds().getFirst().outcome());
     assertEquals(Classification.CONFIRMED_LOSS, s.last().resolution().classification());
     assertEquals(Scope.MATCH, s.last().resolution().scope());
@@ -118,16 +120,40 @@ class OutcomeLifecycleTest {
     s.chat(6, "PlayerB was killed by PlayerA!");
     s.chat(6, "\nPlayerA (8.5❤) won!\n 1 - 0\n");
     s.chat(12, "Round 2 started!");
-    assertTrue(s.out.isEmpty());
+    assertEquals(1, s.out.size(), "the next round's start records round 1");
+    assertEquals(Classification.CONFIRMED_WIN, s.last().resolution().classification());
     assertTrue(s.engine.engaged());
     s.hit(15);
     s.chat(18, "PlayerB was killed by PlayerA!");
     s.chat(18, "\nPlayerA won!\n 2 - 0\n");
     s.chat(18.5, MM_WIN);
-    assertEquals(1, s.out.size());
+    assertEquals(2, s.out.size());
     assertEquals(2, s.last().matchEvidence().rounds().size());
     assertEquals(Scope.MATCH, s.last().resolution().scope());
     assertEquals(Classification.CONFIRMED_WIN, s.last().resolution().classification());
+  }
+
+  @Test
+  void eachConfiguredRoundIsItsOwnFight() {
+    // Leaving during a round's result wait records the round, then ends the match.
+    var left = new Sim("east.catpvp.net");
+    left.chat(0, "Opponent: PlayerB ℹ").hit(3).chat(5, "PlayerA won the round.").disconnect(6);
+    assertEquals(1, left.out.size());
+    assertEquals(Classification.CONFIRMED_WIN, left.last().resolution().classification());
+    assertFalse(left.engine.engaged());
+    var stopped = new Sim("east.catpvp.net");
+    stopped.chat(0, "Opponent: PlayerB ℹ").hit(3).chat(5, "PlayerB won the round.");
+    stopped.engine.finish(ns(6), FightRecord.Outcome.INTERRUPTED, "Client stopped");
+    assertEquals(1, stopped.out.size());
+    assertEquals(Classification.CONFIRMED_LOSS, stopped.last().resolution().classification());
+    assertFalse(stopped.engine.engaged());
+    // A fought round whose result was never announced is still its own fight.
+    var silent = new Sim();
+    silent.chat(0, MM_START).chat(1, "Round 1 started!").hit(3.5).chat(12, "Round 2 started!");
+    assertEquals(1, silent.out.size());
+    assertEquals(Classification.UNKNOWN, silent.last().resolution().classification());
+    assertEquals(Scope.ROUND, silent.last().resolution().scope());
+    assertTrue(silent.engine.engaged());
   }
 
   @Test

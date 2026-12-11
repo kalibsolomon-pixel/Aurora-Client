@@ -147,7 +147,8 @@ class LifecycleCorrectionsTest {
             + "🗡 PlayerA won the round! (2 - 0)\n\n"
             + "❤ 2.0/20 ʜᴘ\n"
             + "——————————————————————");
-    assertEquals(1, s.out.size());
+    assertEquals(2, s.out.size(), "each round is its own fight");
+    assertEquals(FightRecord.Outcome.WIN, s.out.getFirst().outcome());
     assertEquals(FightRecord.Outcome.WIN, s.last().outcome());
     assertEquals(2, s.last().matchEvidence().rounds().size());
   }
@@ -177,8 +178,10 @@ class LifecycleCorrectionsTest {
             + "🗡 PlayerA won the round! (2 - 1)\n\n"
             + "❤ 2.0/20 ʜᴘ\n"
             + "——————————————————————");
-    assertEquals(1, s.out.size());
-    assertEquals(FightRecord.Outcome.WIN, s.last().outcome());
+    assertEquals(
+        List.of(FightRecord.Outcome.LOSS, FightRecord.Outcome.WIN, FightRecord.Outcome.WIN),
+        s.out.stream().map(FightRecord::outcome).toList());
+    assertEquals(1, s.out.stream().map(f -> f.matchEvidence().matchId()).distinct().count());
     assertEquals(3, s.last().matchEvidence().rounds().size());
   }
 
