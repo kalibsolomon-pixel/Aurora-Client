@@ -110,7 +110,9 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
         int lineY = y + UiDensity.HEADER + 8;
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
         g.text(font, status(), x + edge, lineY, ThemeManager.color(ThemeToken.ON_SURFACE), false);
-        g.text(font, AuroraFontRenderer.ellipsize(font, clipStatus(), w - 2 * edge, 1), x + edge, lineY + 11, secondary, false);
+        // The clip length is a caption (§4.1) under the recording state.
+        g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, clipStatus(), w - 2 * edge)),
+                x + edge, AuroraFontRenderer.captionY(font, lineY + 11, -1), secondary, false);
         super.extractRenderState(g, mx, my, delta);
     }
 

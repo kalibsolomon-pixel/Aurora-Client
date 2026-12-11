@@ -128,8 +128,11 @@ final class OverviewPage implements PhenomenaScreen.Page {
         int tx = x + pad + 10;
         g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.role(KButton.fit(font, now.title(), textW),
             com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING), tx, mid - 10, Theme.TEXT(), false);
-        g.text(font, KButton.fit(font, now.detail(), textW), tx, mid + 2, Theme.MUTED(), false);
-        if (font.width(now.detail()) > textW && Viewport.contains(mx, my)
+        // The detail under the status headline is a caption (Aurora design language section 4.1).
+        g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(
+                com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeCaption(font, now.detail(), textW)),
+            tx, com.aurora.client.ui.util.AuroraFontRenderer.captionY(font, mid + 2, -1), Theme.MUTED(), false);
+        if (com.aurora.client.ui.util.AuroraFontRenderer.captionWidth(font, now.detail()) > textW && Viewport.contains(mx, my)
             && com.aurora.client.ui.component.TooltipPresenter.hit(x, y, w - buttonW - pad, h2, mx, my))
           com.aurora.client.ui.component.TooltipPresenter.offer(this, now.title() + ". " + now.detail(), x, y, w, h2);
       }

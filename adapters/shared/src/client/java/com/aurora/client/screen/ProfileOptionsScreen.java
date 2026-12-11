@@ -466,15 +466,16 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                 colX + iconWell / 2f, iconRowY + iconWell / 2f, iconWell >= ICON_WELL_FULL ? 28f : 22f, ThemeManager.color(ThemeToken.ACCENT));
         String iconName = IconCatalog.glyph(icon).isEmpty() ? "Default" : icon.replace('_', ' ');
         int changeBtnY = iconRowY + Math.max(0, (iconWell - ROW_H) / 2 - 4);
-        ctx.text(this.font, AuroraFontRenderer.ellipsize(this.font, iconName, colW - iconWell - 14, 0),
-                colX + iconWell + 14, changeBtnY + ROW_H + 4, secondary, false);
+        ctx.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, iconName, colW - iconWell - 14)),
+                colX + iconWell + 14, AuroraFontRenderer.captionY(this.font, changeBtnY + ROW_H + 4, -1), secondary, false);
 
         ctx.text(this.font, "Name", colX, AuroraFontRenderer.textY(this.font, nameRowY, ROW_H), secondary, false);
         ctx.text(this.font, "Hotkey", colX, AuroraFontRenderer.textY(this.font, hotkeyRowY, ROW_H), secondary, false);
         ctx.text(this.font, "Servers", colX, AuroraFontRenderer.textY(this.font, serversRowY, ROW_H), secondary, false);
-        String hintText = AuroraFontRenderer.ellipsize(this.font,
-                "Auto-switches on join, restores on disconnect (* wildcards)", colW - LABEL_W, 0);
-        ctx.text(this.font, hintText, colX + LABEL_W, serversRowY + ROW_H + 3,
+        String hintText = AuroraFontRenderer.ellipsizeCaption(this.font,
+                "Auto-switches on join, restores on disconnect (* wildcards)", colW - LABEL_W);
+        ctx.text(this.font, AuroraFontRenderer.caption(hintText), colX + LABEL_W,
+                AuroraFontRenderer.captionY(this.font, serversRowY + ROW_H + 3, -1),
                 ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED), false);
 
         super.extractRenderState(ctx, mouseX, mouseY, delta);

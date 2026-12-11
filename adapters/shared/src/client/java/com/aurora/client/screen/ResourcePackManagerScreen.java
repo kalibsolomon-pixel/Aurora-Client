@@ -1398,7 +1398,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         int textX = iconX + ICON_SIZE + 8;
         int textMax = Math.max(24, addX - textX - 6);
 
-        int lineY = AuroraFontRenderer.blockY(this.font, y, ROW_H, 2);
+        // Name over a caption (§4.1): the folder, description or compatibility note.
+        int lineY = AuroraFontRenderer.labelOverCaptionY(this.font, y, ROW_H);
         String title = AuroraFontRenderer.ellipsize(this.font, item.title(), textMax, 0);
         ctx.text(this.font, title, textX, lineY, onBg, false);
 
@@ -1407,9 +1408,9 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                 currentView != null && currentView.searching());
         int subColor = entry != null && !entry.getCompatibility().isCompatible()
                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : secondary;
-        String fittedSub = AuroraFontRenderer.ellipsize(this.font, sub, textMax, 0);
-        ctx.text(this.font, fittedSub,
-                textX, lineY + AuroraFontRenderer.linePitch(this.font), subColor, false);
+        String fittedSub = AuroraFontRenderer.ellipsizeCaption(this.font, sub, textMax);
+        ctx.text(this.font, AuroraFontRenderer.caption(fittedSub),
+                textX, AuroraFontRenderer.captionUnder(this.font, lineY), subColor, false);
         offerFullText("pack-text:" + item.id(), item.title(), title, sub, fittedSub, textX, y, textMax, mouseX, mouseY);
 
         if (entry != null && entry.canSelect()) {
@@ -1454,7 +1455,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         int textX = iconX + ICON_SIZE + 8;
         int textMax = Math.max(24, controlsLeft - textX - 6);
 
-        int lineY = AuroraFontRenderer.blockY(this.font, y, ROW_H, 2);
+        int lineY = AuroraFontRenderer.labelOverCaptionY(this.font, y, ROW_H);
         String title = AuroraFontRenderer.ellipsize(this.font, entry.getTitle().getString(), textMax, 0);
         ctx.text(this.font, title, textX, lineY, onBg, false);
 
@@ -1462,9 +1463,9 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         String sub = buildSubtitle(folder, entry.getDescription().getString(), entry.getCompatibility(), !folder.isEmpty());
         int subColor = !entry.getCompatibility().isCompatible()
                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : secondary;
-        String fittedSub = AuroraFontRenderer.ellipsize(this.font, sub, textMax, 0);
-        ctx.text(this.font, fittedSub,
-                textX, lineY + AuroraFontRenderer.linePitch(this.font), subColor, false);
+        String fittedSub = AuroraFontRenderer.ellipsizeCaption(this.font, sub, textMax);
+        ctx.text(this.font, AuroraFontRenderer.caption(fittedSub),
+                textX, AuroraFontRenderer.captionUnder(this.font, lineY), subColor, false);
         offerFullText("pack-text:" + entry.getId(), entry.getTitle().getString(), title, sub, fittedSub,
                 textX, y, textMax, mouseX, mouseY);
 

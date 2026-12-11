@@ -94,6 +94,26 @@ class SdfTextStyleTest {
         }
     }
 
+    @Test void captionRoleUsesBodyWeightOneStepBelowBodyAndFallsBackCleanly() {
+        config.activeFont = AuroraConfig.FontType.INTER;
+        config.textWeight = AuroraConfig.TextWeight.MEDIUM;
+        config.textItalic = false;
+        // Outside compactUi (no screen open), body is 9 px ("") so caption takes 8 px ("_ui").
+        assertEquals(new FontDescription.Resource(Identifier.fromNamespaceAndPath("aurora", "inter_medium_ui_sdf")),
+                AuroraFontRenderer.roleStyle(AuroraFontRenderer.Role.CAPTION).getFont());
+        try {
+            HealthTestAccess.fail("SdfGlyphRenderStateMixin");
+            assertEquals(new FontDescription.Resource(Identifier.fromNamespaceAndPath("aurora", "inter_medium_ui")),
+                    AuroraFontRenderer.roleStyle(AuroraFontRenderer.Role.CAPTION).getFont());
+        } finally {
+            HealthTestAccess.reset(null);
+        }
+        config.activeFont = AuroraConfig.FontType.SANSSERIF;
+        var vanilla = AuroraFontRenderer.roleStyle(AuroraFontRenderer.Role.CAPTION);
+        assertEquals(net.minecraft.network.chat.Style.EMPTY, vanilla,
+                "vanilla caption stays plain body text rather than bold");
+    }
+
     private void assertRaster(AuroraConfig.FontType family, AuroraConfig.TextWeight textWeight,
                               boolean textItalic, String expected) {
         config.activeFont = family;

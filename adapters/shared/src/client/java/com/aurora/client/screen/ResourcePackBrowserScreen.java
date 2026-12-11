@@ -1302,17 +1302,19 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             PackIconCache.requestAsync(p.iconUrl);
         }
 
-        // Text
+        // Text: title in body, author / downloads / summary as captions (§4.1).
         int textX = tx + THUMB_SIZE + THUMB_PAD;
         int textW = cardW() - (textX - x) - THUMB_PAD;
         g.text(this.font, fitText("t:" + p.projectId, p.title, textW),
                 textX, y + 8, AuroraTheme.TEXT_PRIMARY, false);
-        g.text(this.font, "by " + fitText("a:" + p.projectId, p.author, textW),
-                textX, y + 8 + this.font.lineHeight + 1, AuroraTheme.TEXT_SECONDARY, false);
-        g.text(this.font, formatCount(p.downloads) + " downloads",
-                textX, y + 8 + (this.font.lineHeight + 1) * 2, AuroraTheme.TEXT_DIM, false);
-        g.text(this.font, fitText("d:" + p.projectId, p.description, textW),
-                textX, y + 8 + (this.font.lineHeight + 1) * 3, AuroraTheme.TEXT_SECONDARY, false);
+        int capStep = AuroraFontRenderer.captionPitch(this.font);
+        int subY = AuroraFontRenderer.captionY(this.font, y + 8 + this.font.lineHeight + 1, -1);
+        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, "by " + p.author, textW)),
+                textX, subY, AuroraTheme.TEXT_SECONDARY, false);
+        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, formatCount(p.downloads) + " downloads", textW)),
+                textX, subY + capStep, AuroraTheme.TEXT_DIM, false);
+        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, p.description, textW)),
+                textX, subY + capStep * 2, AuroraTheme.TEXT_SECONDARY, false);
 
         // Install button — the shared glass Button painter (the same
         // implementation ButtonWidget wraps for the Done button), laid out
@@ -1565,11 +1567,12 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // truncateToWidth loop is exactly the per-frame font.width() cost
         // the cache exists to avoid.
         g.text(this.font, fitText("dt:" + p.projectId, p.title, textW), textX, my + pad + 2, AuroraTheme.TEXT_PRIMARY, false);
-        g.text(this.font, "by " + fitText("da:" + p.projectId, p.author, textW),
-                textX, my + pad + 4 + this.font.lineHeight, AuroraTheme.TEXT_SECONDARY, false);
-        g.text(this.font, formatCount(p.downloads) + " downloads  ·  "
-                        + formatCount(p.followers) + " followers",
-                textX, my + pad + 6 + this.font.lineHeight * 2, AuroraTheme.TEXT_DIM, false);
+        int modalSubY = AuroraFontRenderer.captionY(this.font, my + pad + 4 + this.font.lineHeight, -1);
+        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, "by " + p.author, textW)),
+                textX, modalSubY, AuroraTheme.TEXT_SECONDARY, false);
+        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font,
+                        formatCount(p.downloads) + " downloads  ·  " + formatCount(p.followers) + " followers", textW)),
+                textX, modalSubY + AuroraFontRenderer.captionPitch(this.font), AuroraTheme.TEXT_DIM, false);
 
         // Description block (wrapped).
         int descY = my + pad + thumbSize + 14;

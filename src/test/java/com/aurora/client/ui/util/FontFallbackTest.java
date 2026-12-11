@@ -36,8 +36,8 @@ class FontFallbackTest {
             }
         }
         // 8 families x 4 weights, italics for the 6 that have them, each with
-        // its 6 raster sizes (8, 9, 10, 11, 12, 13 px — ADR 0011): (8*4 + 6*4) * 6,
-        // plus the title wordmark.
-        assertEquals(337, checked, "every family, weight and italic across all 6 provider sizes, plus the title wordmark");
+        // its 7 raster sizes (7, 8, 9, 10, 11, 12, 13 px — ADR 0011, the 7 px caption
+        // 2026-12-11): (8*4 + 6*4) * 7, plus the title wordmark.
+        assertEquals(393, checked, "every family, weight and italic across all 7 provider sizes, plus the title wordmark");
     }
 }

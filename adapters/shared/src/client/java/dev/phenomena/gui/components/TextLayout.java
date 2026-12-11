@@ -1,5 +1,6 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
@@ -18,16 +19,26 @@ public final class TextLayout {
 
   /** The same whole-word lines as plain strings. */
   public static List<String> lines(Font font, String text, int width) {
+    return lines(font, text, width, false);
+  }
+
+  /** Whole-word lines measured as captions (draw each with {@code AuroraFontRenderer.caption}). */
+  public static List<String> captionLines(Font font, String text, int width) {
+    return lines(font, text, width, true);
+  }
+
+  private static List<String> lines(Font font, String text, int width, boolean caption) {
     var lines = new ArrayList<String>();
     for (String paragraph : text.split("\\n", -1)) {
       String line = "";
       for (String word : paragraph.strip().split("\\s+")) {
         String candidate = line.isEmpty() ? word : line + " " + word;
-        if (!line.isEmpty() && font.width(candidate) > width) {
+        int candidateW = caption ? AuroraFontRenderer.captionWidth(font, candidate) : font.width(candidate);
+        if (!line.isEmpty() && candidateW > width) {
           lines.add(line);
           line = "";
         }
-        String fitted = KButton.fit(font, word, width);
+        String fitted = caption ? AuroraFontRenderer.ellipsizeCaption(font, word, width) : KButton.fit(font, word, width);
         line = line.isEmpty() ? fitted : line + " " + fitted;
       }
       lines.add(line);

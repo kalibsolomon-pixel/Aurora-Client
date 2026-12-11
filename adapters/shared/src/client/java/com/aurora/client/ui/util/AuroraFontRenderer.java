@@ -115,6 +115,7 @@ public class AuroraFontRenderer {
         if (fraction >= 1f) { ix++; fraction = 0; }
         if (fraction != 0) { graphics.pose().pushMatrix(); graphics.pose().translate(fraction, 0); }
         if (text instanceof FormattedCharSequence sequence) graphics.text(font, sequence, ix, y, color, false);
+        else if (text instanceof Component component) graphics.text(font, component, ix, y, color, false);
         else graphics.text(font, String.valueOf(text), ix, y, color, false);
         if (fraction != 0) graphics.pose().popMatrix();
     }
@@ -595,9 +596,9 @@ public class AuroraFontRenderer {
         drawInkCentered(graphics, font, text, cx, y, color);
     }
 
-    /** Centered component on a fractional centre (its visual-order text is cached by the component). */
+    /** Centered component on a fractional centre (cached in INK_MID by Component equality). */
     public static void drawCentered(GuiGraphicsExtractor graphics, Font font, Component text, float cx, int y, int color) {
-        drawCentered(graphics, font, text.getVisualOrderText(), cx, y, color);
+        drawInkCentered(graphics, font, text, cx, y, color);
     }
 
     /** Centered sequence on a fractional centre: rounds once, after ink centring. */
@@ -612,7 +613,7 @@ public class AuroraFontRenderer {
 
     /** Centered, non-shadowed component. {@code cx} is the center x. */
     public static void drawCentered(GuiGraphicsExtractor graphics, Font font, Component text, int cx, int y, int color) {
-        drawCentered(graphics, font, text.getVisualOrderText(), cx, y, color);
+        drawInkCentered(graphics, font, text, cx, y, color);
     }
 
     /**
@@ -645,25 +646,31 @@ public class AuroraFontRenderer {
     }
 
     /**
-     * Text roles above body text (design language §4.1). Hierarchy is carried by a heavier
-     * cut of the active family, never by pose scaling: {@code TITLE} takes its own 11 px raster,
-     * {@code HEADING} the regular 9 px one, a step above the compact 8 px body. A sequence that names its own font is left alone by {@code MixinFont}, so the
-     * role survives the global font swap.
+     * Text roles beside body text (design language §4.1). Hierarchy is carried by the cut of the
+     * active family, never by pose scaling: {@code TITLE} takes a heavier cut at its own 11 px
+     * raster, {@code HEADING} the heavier cut at the regular 9 px one, a step above the compact
+     * 8 px body, and {@code CAPTION} the body weight one step below it (7 px) for supporting
+     * text. A sequence that names its own font is left alone by {@code MixinFont}, so the role
+     * survives the global font swap.
      */
-    public enum Role { TITLE, HEADING }
+    public enum Role { TITLE, HEADING, CAPTION }
 
     private static final net.minecraft.network.chat.Style[] roleStyles = new net.minecraft.network.chat.Style[Role.values().length];
-    private static final int[] roleKeys = {-1, -1};
+    private static final int[] roleKeys = {-1, -1, -1};
 
-    /** The style of {@code role} for the current frame; vanilla bold when no custom font applies. */
+    /**
+     * The style of {@code role} for the current frame. With no custom font, titles and headings
+     * fall back to vanilla bold and captions to plain body text: Minecraft's font has one size.
+     */
     public static net.minecraft.network.chat.Style roleStyle(Role role) {
         net.minecraft.network.chat.Style base = getActiveStyle();
-        if (base == null) return net.minecraft.network.chat.Style.EMPTY.withBold(true);
+        if (base == null) return role == Role.CAPTION ? net.minecraft.network.chat.Style.EMPTY
+                : net.minecraft.network.chat.Style.EMPTY.withBold(true);
         AuroraConfig cfg = AuroraConfig.get();
         int key = styleKey(cfg, compactUi());
         if (roleKeys[role.ordinal()] == key) return roleStyles[role.ordinal()];
         AuroraConfig.TextWeight weight = cfg.textWeight == null ? AuroraConfig.TextWeight.MEDIUM : cfg.textWeight;
-        AuroraConfig.TextWeight heavier = switch (weight) {
+        AuroraConfig.TextWeight cut = role == Role.CAPTION ? weight : switch (weight) {
             case REGULAR, MEDIUM -> AuroraConfig.TextWeight.SEMIBOLD;
             case SEMIBOLD, BOLD -> AuroraConfig.TextWeight.BOLD;
         };
@@ -671,11 +678,16 @@ public class AuroraFontRenderer {
         boolean italic = (cfg.textItalic || cfg.activeFont == AuroraConfig.FontType.INTER_ITALIC)
                 && hasItalicFile(cfg.activeFont);
         // Role raster sizes follow tools/build_fonts.py PROVIDER_SIZES and ADR 0011 TextSize:
-        // Default 8/9/11, Large 9/10/12, Largest 10/11/13.
+        // caption/body/heading/title Default 7/8/9/11, Large 8/9/10/12, Largest 9/10/11/13.
+        // Outside a compact Aurora surface body text is the regular 9 px, so captions take 8.
         AuroraConfig.TextSize textSize = compactUi() && cfg.textSize != null
                 ? cfg.textSize : AuroraConfig.TextSize.DEFAULT;
-        String size = role == Role.TITLE ? textSize.titleSuffix() : textSize.headingSuffix();
-        String path = family + "_" + heavier.suffix() + (italic ? "_italic" : "") + size
+        String size = switch (role) {
+            case TITLE -> textSize.titleSuffix();
+            case HEADING -> textSize.headingSuffix();
+            case CAPTION -> compactUi() ? textSize.captionSuffix() : AuroraConfig.TextSize.DEFAULT.bodySuffix();
+        };
+        String path = family + "_" + cut.suffix() + (italic ? "_italic" : "") + size
                 + (useSdf(cfg) ? "_sdf" : "");
         net.minecraft.network.chat.Style style = base.withFont(new net.minecraft.network.chat.FontDescription.Resource(
                 net.minecraft.resources.Identifier.fromNamespaceAndPath("aurora", path)));
@@ -691,10 +703,68 @@ public class AuroraFontRenderer {
 
     private static final TextFit.Memo ROLE_FIT = new TextFit.Memo(128);
 
+    private static final int ROLE_COUNT = Role.values().length;
+
     /** Fit role text using the same font, weight and case which will actually be drawn. */
     public static String ellipsizeRole(Font font, String text, int width, Role role) {
-        return ROLE_FIT.fit(text, width, 0, styleKey() * 2 + role.ordinal(),
+        return ROLE_FIT.fit(text, width, 0, styleKey() * ROLE_COUNT + role.ordinal(),
                 value -> font.width(role(value, role)));
+    }
+
+    /** {@code text} as a caption: supporting text one size step below body (§4.1). */
+    public static Component caption(String text) {
+        return role(text, Role.CAPTION);
+    }
+
+    public static int captionWidth(Font font, String text) {
+        return font.width(caption(text));
+    }
+
+    public static String ellipsizeCaption(Font font, String text, int width) {
+        return ellipsizeRole(font, text, width, Role.CAPTION);
+    }
+
+    /** Line height of caption text: its raster plus one, like {@link #bodyLineHeight}; vanilla's 9 without a custom font. */
+    public static int captionLineHeight(Font font) {
+        if (getActiveStyle() == null) return font.lineHeight;
+        AuroraConfig.TextSize size = AuroraConfig.get().textSize;
+        int px = compactUi() ? (size == null ? AuroraConfig.TextSize.DEFAULT : size).captionPx()
+                : AuroraConfig.TextSize.DEFAULT.bodyPx();
+        return px + 1;
+    }
+
+    public static int captionPitch(Font font) { return captionLineHeight(font) + TextAlignment.DESCRIPTOR_GAP; }
+
+    public static int captionTextY(Font font, float y, float height) {
+        return roleTextY(font, y, height, Role.CAPTION);
+    }
+
+    /**
+     * Where a caption goes in place of body text drawn at {@code bodyY}: {@code edge} -1 keeps the
+     * ink's top (a line under another), 0 its centre (axis labels), 1 its baseline (beside body
+     * text). Without a custom font the caption is body text, so {@code bodyY} comes back.
+     */
+    public static int captionY(Font font, int bodyY, int edge) {
+        TextAlignment.Ink body = ink(font, getActiveStyle()), caption = ink(font, roleStyle(Role.CAPTION));
+        float shift = edge < 0 ? body.top() - caption.top()
+                : edge == 0 ? body.center() - caption.center() : body.bottom() - caption.bottom();
+        return Math.round(bodyY + shift);
+    }
+
+    /** Caption origin for the line under body text drawn at {@code labelY}, one line pitch down. */
+    public static int captionUnder(Font font, int labelY) {
+        return captionY(font, labelY + linePitch(font), -1);
+    }
+
+    /** Origin of a body label whose caption follows at {@link #captionUnder}, the pair optically centred in {@code height}. */
+    public static int labelOverCaptionY(Font font, float y, float height) {
+        TextAlignment.Ink body = ink(font, getActiveStyle()), caption = ink(font, roleStyle(Role.CAPTION));
+        return Math.round(y + height / 2 - (2 * body.top() + linePitch(font) + caption.height()) / 2);
+    }
+
+    /** Caption origin on the baseline of {@code role} text drawn at {@code roleY}. */
+    public static int captionBaseline(Font font, int roleY, Role role) {
+        return Math.round(roleY + ink(font, roleStyle(role)).bottom() - ink(font, roleStyle(Role.CAPTION)).bottom());
     }
 
     // Keep compatibility wrappers

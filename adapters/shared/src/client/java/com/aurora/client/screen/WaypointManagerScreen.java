@@ -16,6 +16,7 @@ import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
 import com.aurora.client.ui.interaction.SemanticAction;
 import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.ui.render.blur.BlurPanelRenderer;
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.util.WorldScope;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.Minecraft;
@@ -430,7 +431,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         }
         cx += nameWidth() + CONTROL_GAP;
 
-        // Coords (clickable: click to copy).
+        // Coords (clickable: click to copy), a caption (§4.1) beneath the waypoint name.
         String coords = wp.x + ", " + wp.y + ", " + wp.z;
         var player = Minecraft.getInstance().player;
         if (player != null && Minecraft.getInstance().level != null
@@ -438,9 +439,9 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
             coords += " · " + Math.round(Math.sqrt(com.aurora.client.worldmap.WaypointQuery.distanceSquared(
                     wp, player.getX(), player.getZ()))) + "m";
         else coords += " · " + wp.dimension;
-        coords = this.font.plainSubstrByWidth(coords, nameWidth());
-        ctx.text(this.font, coords,
-                x + ROW_INSET + SWATCH_W + CONTROL_GAP, y + 19,
+        coords = AuroraFontRenderer.ellipsizeCaption(this.font, coords, nameWidth());
+        ctx.text(this.font, AuroraFontRenderer.caption(coords),
+                x + ROW_INSET + SWATCH_W + CONTROL_GAP, AuroraFontRenderer.captionY(this.font, y + 19, -1),
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x88), false);
         cx += COORDS_W + CONTROL_GAP;
 

@@ -26,11 +26,11 @@ public final class FlowCharts {
     var f = font();
     int lx = x;
     for (int i = 0; i < names.length; i++) {
-      if (lx + 9 + f.width("...") > right) break;
-      String name = KButton.fit(f, names[i], right - lx - 9);
+      if (lx + 9 + captionWidth(f, "...") > right) break;
+      String name = fitCaption(f, names[i], right - lx - 9);
       Pixel.fillLogical(g, lx, y + 1, lx + 6, y + 7, colors[i]);
-      g.text(f, name, lx + 9, y, Theme.MUTED(), false);
-      lx += f.width(name) + 20;
+      g.text(f, caption(name), lx + 9, captionY(f, y, 0), Theme.MUTED(), false);
+      lx += captionWidth(f, name) + 20;
     }
   }
 
@@ -90,7 +90,7 @@ public final class FlowCharts {
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
       String top = Integer.toString(Math.max(1, max));
-      int gutter = f.width(top) + 6;
+      int gutter = captionWidth(f, top) + 6;
       int px = x + gutter, py = y + 4, pw = w - gutter - 2, ph = h - 32;
       int n = bins.length;
       double slot = pw / (double) n;
@@ -99,8 +99,8 @@ public final class FlowCharts {
       int wx0 = px + (int) Math.round(xOf(a) * slot), wx1 = px + (int) Math.round(xOf(b) * slot);
       Pixel.fillLogical(g, wx0, py, Math.max(wx0 + 1, wx1), py + ph, Theme.alpha(GOOD, 0x30));
       Pixel.fillLogical(g, px, py + ph, px + pw, py + ph + 1, Theme.BORDER());
-      g.text(f, top, px - 4 - f.width(top), py - 3, Theme.DIM(), false);
-      g.text(f, "0", px - 4 - f.width("0"), py + ph - 4, Theme.DIM(), false);
+      g.text(f, caption(top), px - 4 - captionWidth(f, top), captionY(f, py - 3, 0), Theme.DIM(), false);
+      g.text(f, caption("0"), px - 4 - captionWidth(f, "0"), captionY(f, py + ph - 4, 0), Theme.DIM(), false);
       for (int i = 0; i < n; i++) {
         int bx = px + (int) Math.round(i * slot), bw = Math.max(1, (int) Math.round(slot) - 1);
         int bh = max == 0 ? 0 : (int) Math.round((ph - 2) * bins[i] / (double) max);
@@ -116,15 +116,16 @@ public final class FlowCharts {
       for (double v = LO; v <= HI + 1e-9; v += .5) {
         String l = Format.number(v, 1);
         int lx = px + (int) Math.round(xOf(v) * slot);
-        g.text(f, l, lx - f.width(l) / 2, py + ph + 3, Theme.DIM(), false);
+        g.text(f, caption(l), lx - captionWidth(f, l) / 2, captionY(f, py + ph + 3, -1), Theme.DIM(), false);
       }
       String unit = "reach (blocks, eye to hitbox)";
-      g.text(f, unit, px + pw - f.width(unit), py + ph + 13, Theme.DIM(), false);
+      int unitW = captionWidth(f, unit);
+      g.text(f, caption(unit), px + pw - unitW, captionY(f, py + ph + 13, 0), Theme.DIM(), false);
       legend(
           g,
           px,
           py + ph + 13,
-          px + pw - f.width(unit) - 8,
+          px + pw - unitW - 8,
           new String[] {"In window", "Outside", "Target " + Format.number(target, 2) + " m"},
           new int[] {GOOD, LOCAL, Theme.TEXT()});
       if (total == 0) emptyState(g, px, py, pw, ph, "No eligible confirmed hits (ray contact)");
@@ -207,10 +208,10 @@ public final class FlowCharts {
       for (int o : new int[] {-RANGE, -window, 0, window, RANGE}) {
         String l = (o > 0 ? "+" : "") + o;
         int lx = px + (int) Math.round((o + RANGE + .5) * slot);
-        g.text(f, l, lx - f.width(l) / 2, py + ph + 3, Theme.DIM(), false);
+        g.text(f, caption(l), lx - captionWidth(f, l) / 2, captionY(f, py + ph + 3, -1), Theme.DIM(), false);
       }
       String unit = "jump tick minus incoming-hit tick (early is negative)";
-      g.text(f, KButton.fit(f, unit, pw), px, py + ph + 14, Theme.DIM(), false);
+      g.text(f, caption(fitCaption(f, unit, pw)), px, captionY(f, py + ph + 14, -1), Theme.DIM(), false);
       if (max == 0) emptyState(g, px, py, pw, ph, "No actual jumps near attributed incoming hits");
     }
   }

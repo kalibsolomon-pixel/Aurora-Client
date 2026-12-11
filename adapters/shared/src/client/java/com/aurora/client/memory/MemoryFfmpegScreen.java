@@ -106,15 +106,16 @@ public final class MemoryFfmpegScreen extends Screen implements ThemedScreen {
         int edge = UiDensity.TITLE_X;
         w = Math.min(MAX_WIDTH, width - 2 * UiDensity.WINDOW_MARGIN);
         int inner = Math.max(1, w - 2 * edge);
-        intro = wrap(introText(), inner);
-        footnote = platform.supportsDownload() ? wrap(LICENCE, inner) : List.of();
+        intro = wrap(introText(), inner, false);
+        footnote = platform.supportsDownload() ? wrap(LICENCE, inner, true) : List.of();
+        int captionStep = AuroraFontRenderer.captionPitch(font);
 
         int body = intro.size() * LINE + GAP;
         if (platform.isMacOs()) body += 22 + GAP;
         if (platform.supportsDownload()) {
             body += downloading ? LINE + 4 + BAR_H + GAP : 3 * ROW + GAP;
             if (!downloading && lastFailure() != null) body += LINE;
-            body += footnote.size() * LINE + GAP;
+            body += footnote.size() * captionStep + GAP;
         }
         h = Math.min(height - 2 * UiDensity.FRAME_GAP,
                 UiDensity.HEADER + UiDensity.HEADER_BODY_GAP + body + UiDensity.HEADER_BUTTON_H + UiDensity.FRAME_EDGE);
@@ -212,9 +213,11 @@ public final class MemoryFfmpegScreen extends Screen implements ThemedScreen {
             }
             lineY += GAP;
         }
+        int captionStep = AuroraFontRenderer.captionPitch(font);
+        int footY = AuroraFontRenderer.captionY(font, lineY, -1);
         for (String line : footnote) {
-            g.text(font, line, left, lineY, muted, false);
-            lineY += LINE;
+            g.text(font, AuroraFontRenderer.caption(line), left, footY, muted, false);
+            footY += captionStep;
         }
         super.extractRenderState(g, mx, my, delta);
     }
@@ -223,12 +226,13 @@ public final class MemoryFfmpegScreen extends Screen implements ThemedScreen {
      * Whole words per line, measured with the font that draws them (vanilla's
      * splitter measures its own glyphs and wraps Aurora's text early).
      */
-    private List<String> wrap(String text, int width) {
+    private List<String> wrap(String text, int width, boolean caption) {
         List<String> lines = new java.util.ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : text.split(" ")) {
             String next = line.isEmpty() ? word : line + " " + word;
-            if (!line.isEmpty() && font.width(next) > width) {
+            int nextW = caption ? AuroraFontRenderer.captionWidth(font, next) : font.width(next);
+            if (!line.isEmpty() && nextW > width) {
                 lines.add(line.toString());
                 line.setLength(0);
                 line.append(word);

@@ -27,7 +27,7 @@ class TextOptionsTest {
             boolean italics = font != AuroraConfig.FontType.OSWALD && font != AuroraConfig.FontType.QUICKSAND;
             for (AuroraConfig.TextWeight weight : AuroraConfig.TextWeight.values()) {
                 for (boolean italic : italics ? new boolean[]{false, true} : new boolean[]{false}) {
-                    for (String ui : new String[]{"", "_ui", "_10", "_title", "_12", "_13"}) {
+                    for (String ui : new String[]{"", "_ui", "_7", "_10", "_title", "_12", "_13"}) {
                         String id = provider + "_" + weight.suffix() + (italic ? "_italic" : "") + ui;
                         Path json = FONTS.resolve(id + ".json");
                         assertTrue(Files.exists(json), id);
@@ -74,6 +74,24 @@ class TextOptionsTest {
         assertEquals(2, fresh.searchTypoTolerance);
         assertFalse(java.util.Arrays.asList(AuroraConfig.FontType.choices()).contains(AuroraConfig.FontType.INTER_ITALIC),
                 "the picker no longer offers Inter Italic");
+    }
+
+    @Test void captionStepSitsOneSizeBelowBodyAcrossAllTextSizes() throws Exception {
+        for (AuroraConfig.TextSize size : AuroraConfig.TextSize.values()) {
+            assertEquals(size.bodyPx() - 1, size.captionPx(), size + " caption is one unit below body");
+            assertTrue(size.captionPx() * 1.5f >= 10f, size + " caption stays at least 10 device px at smallest Menu size");
+            Path sample = FONTS.resolve("inter_medium" + size.captionSuffix() + ".json");
+            assertTrue(Files.exists(sample), "provider exists for " + size + " caption: " + sample);
+            double providerSize = JsonParser.parseString(Files.readString(sample)).getAsJsonObject()
+                    .getAsJsonArray("providers").get(0).getAsJsonObject().get("size").getAsDouble();
+            assertEquals(size.captionPx(), providerSize, 0.01, "provider raster size matches " + size + ".captionPx()");
+        }
+        assertEquals(7, AuroraConfig.TextSize.DEFAULT.captionPx());
+        assertEquals("_7", AuroraConfig.TextSize.DEFAULT.captionSuffix());
+        assertEquals(8, AuroraConfig.TextSize.LARGE.captionPx());
+        assertEquals("_ui", AuroraConfig.TextSize.LARGE.captionSuffix());
+        assertEquals(9, AuroraConfig.TextSize.LARGEST.captionPx());
+        assertEquals("", AuroraConfig.TextSize.LARGEST.captionSuffix());
     }
 
     @Test void auroraFontsRasterizeAtTheScreensPixelSize() throws Exception {

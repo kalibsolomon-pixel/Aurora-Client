@@ -472,13 +472,14 @@ public class ItemScaleSetting extends FeatureSetting {
                 textPadX = x + 20 + ICON_SIZE + 4;
             }
             String labelStr = humanizeItemId(idStr);
-            // §4 subtitle block: the label sits at the top of a 20px block
-            // (label + gap + subtitle) centered in the row, mirroring
-            // FeatureSetting.drawValueLine's beneath-label placement.
-            int textTop = AuroraFontRenderer.blockY(tr, rowY, ITEM_ROW_H, expanded ? 1 : 2);
+            // §4.1 label-over-caption pair: collapsed rows centre the name and
+            // live-value caption together; expanded rows centre the name alone.
+            int textTop = expanded
+                    ? AuroraFontRenderer.textY(tr, rowY, ITEM_ROW_H)
+                    : AuroraFontRenderer.labelOverCaptionY(tr, rowY, ITEM_ROW_H);
             ctx.text(tr, labelStr, textPadX, textTop, AuroraTheme.IOS_LABEL, false);
 
-            // §4 live-value subtitle: collapsed rows hide all seven
+            // §4.1 live-value caption: collapsed rows hide all seven
             // configured values behind the expand chevron, so the headline
             // figure — the scale this feature is named for — surfaces under
             // the label (same idiom/color as FeatureSetting.drawValueLine,
@@ -490,8 +491,8 @@ public class ItemScaleSetting extends FeatureSetting {
             if (!expanded) {
                 AuroraConfig.ItemScaleData d = cfg.itemScales.get(idStr);
                 if (d != null) {
-                    ctx.text(tr, String.format(java.util.Locale.ROOT, "Scale %.2f\u00d7", d.scale),
-                            textPadX, textTop + AuroraFontRenderer.linePitch(tr), AuroraTheme.TEXT_SECONDARY, false);
+                    ctx.text(tr, AuroraFontRenderer.caption(String.format(java.util.Locale.ROOT, "Scale %.2f\u00d7", d.scale)),
+                            textPadX, AuroraFontRenderer.captionUnder(tr, textTop), AuroraTheme.TEXT_SECONDARY, false);
                 }
             }
 

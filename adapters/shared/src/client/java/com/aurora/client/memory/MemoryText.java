@@ -21,7 +21,12 @@ final class MemoryText {
 
     /** Whole parts from the left while they fit; a bounded ellipsis only when the first part alone does not. */
     static String fitParts(Font font, String text, int width) {
-        return fit(font, text, width, false);
+        return fit(font, text, width, false, false);
+    }
+
+    /** Same as {@link #fitParts}, measured in the caption role (§4.1). */
+    static String fitCaptionParts(Font font, String text, int width) {
+        return fit(font, text, width, false, true);
     }
 
     /**
@@ -30,11 +35,17 @@ final class MemoryText {
      * a bounded ellipsis to that word instead of dropping it entirely.
      */
     static String fitPartsEllipsizeLastWord(Font font, String text, int width) {
-        return fit(font, text, width, true);
+        return fit(font, text, width, true, false);
     }
 
-    private static String fit(Font font, String text, int width, boolean ellipsizeLastWord) {
-        String key = (ellipsizeLastWord ? "1:" : "0:") + width + "\u0000" + text;
+    /** Same as {@link #fitPartsEllipsizeLastWord}, measured in the caption role (§4.1). */
+    static String fitCaptionPartsEllipsizeLastWord(Font font, String text, int width) {
+        return fit(font, text, width, true, true);
+    }
+
+    private static String fit(Font font, String text, int width, boolean ellipsizeLastWord, boolean caption) {
+        String key = (caption ? "c" : "b") + (ellipsizeLastWord ? "1:" : "0:") + AuroraFontRenderer.styleKey()
+                + ":" + width + "\u0000" + text;
         String fitted = FITTED.get(key);
         if (fitted != null) return fitted;
         String[] parts = SPLIT.split(text);
@@ -42,11 +53,15 @@ final class MemoryText {
         for (int i = 0; i < parts.length; i++) {
             String part = parts[i];
             String next = b.isEmpty() ? part : b + SEPARATOR + part;
-            if (font.width(next) > width) {
+            int nextW = caption ? AuroraFontRenderer.captionWidth(font, next) : font.width(next);
+            if (nextW > width) {
                 if (ellipsizeLastWord && !b.isEmpty() && i == parts.length - 1 && part.indexOf(' ') < 0) {
-                    int remaining = width - font.width(b + SEPARATOR);
+                    int prefixW = caption ? AuroraFontRenderer.captionWidth(font, b + SEPARATOR) : font.width(b + SEPARATOR);
+                    int remaining = width - prefixW;
                     if (remaining >= MIN_ELLIPSIS_ROOM) {
-                        String shortPart = AuroraFontRenderer.ellipsize(font, part, remaining, 1);
+                        String shortPart = caption
+                                ? AuroraFontRenderer.ellipsizeCaption(font, part, remaining)
+                                : AuroraFontRenderer.ellipsize(font, part, remaining, 1);
                         if (!shortPart.isEmpty()) b.append(SEPARATOR).append(shortPart);
                     }
                 }
@@ -55,7 +70,10 @@ final class MemoryText {
             b.setLength(0);
             b.append(next);
         }
-        fitted = b.isEmpty() ? AuroraFontRenderer.ellipsize(font, parts[0], width, 1) : b.toString();
+        fitted = b.isEmpty()
+                ? (caption ? AuroraFontRenderer.ellipsizeCaption(font, parts[0], width)
+                        : AuroraFontRenderer.ellipsize(font, parts[0], width, 1))
+                : b.toString();
         FITTED.put(key, fitted);
         return fitted;
     }

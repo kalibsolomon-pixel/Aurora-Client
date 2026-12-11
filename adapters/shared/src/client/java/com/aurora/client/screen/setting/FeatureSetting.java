@@ -725,7 +725,9 @@ public abstract class FeatureSetting {
         if (valueLine == null || disabled) return;
         String v = valueLine.get();
         if (v != null && !v.isEmpty()) {
-            ctx.text(Minecraft.getInstance().font, v, x, y,
+            // A caption (§4.1) whose ink starts where a body line at y would.
+            Font font = Minecraft.getInstance().font;
+            ctx.text(font, AuroraFontRenderer.caption(v), x, AuroraFontRenderer.captionY(font, y, -1),
                     com.aurora.client.util.AuroraTheme.TEXT_SECONDARY, false);
         }
     }
@@ -735,9 +737,9 @@ public abstract class FeatureSetting {
         String value = valueLine.get();
         if (value == null || value.isEmpty()) return;
         Font font = Minecraft.getInstance().font;
-        String fitted = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, value, width, 0);
-        ctx.text(font, fitted, x + (width - font.width(fitted)) / 2, y,
-                MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        String fitted = AuroraFontRenderer.ellipsizeCaption(font, value, width);
+        ctx.text(font, AuroraFontRenderer.caption(fitted), x + (width - AuroraFontRenderer.captionWidth(font, fitted)) / 2,
+                AuroraFontRenderer.captionY(font, y, -1), MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
     }
     protected Object tooltipKey() { return this; }
 
