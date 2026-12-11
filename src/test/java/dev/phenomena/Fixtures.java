@@ -23,6 +23,7 @@ final class Fixtures {
 
   Fixtures(String label) {
     engine = new CombatEngine(config, out::add, id -> label);
+    engine.keepUnexchanged = true;
   }
 
   /** Cooldown, sprint and critical flags are no longer measured; call sites keep them as labels. */

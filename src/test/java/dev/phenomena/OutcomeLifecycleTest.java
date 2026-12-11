@@ -337,12 +337,9 @@ class OutcomeLifecycleTest {
     assertEquals(Classification.INTERRUPTED, s.last().resolution().classification());
   }
 
-  @Test
-  void opponentGoneThenNewTargetIsUnknownNotInterrupted() {
-    var s = new Sim("unconfigured.test");
-    s.hit(1);
-    s.emit(
-        2,
+  private static Sim removed(Sim s, double at) {
+    return s.emit(
+        at,
         dev.phenomena.combat.events.CombatEvent.Kind.REMOVED,
         null,
         B,
@@ -350,11 +347,78 @@ class OutcomeLifecycleTest {
         null,
         "removed",
         null);
-    s.attack(3, C, 3, false, false);
+  }
+
+  @Test
+  void opponentGoneThenNewTargetIsUnknownNotInterrupted() {
+    var s = new Sim("unconfigured.test").discarding();
+    s.hit(1).incoming(1.5);
+    removed(s, 3);
+    s.attack(4, C, 3, false, false);
     assertEquals(Source.OPPONENT_REMOVED, s.out.getFirst().resolution().source());
-    var t = new Sim("unconfigured.test");
-    t.hit(1).attack(2, C, 3, false, false);
+    assertEquals(Classification.UNKNOWN, s.out.getFirst().resolution().classification());
+    var t = new Sim("unconfigured.test").discarding();
+    t.hit(1).hit(1.5).attack(2, C, 3, false, false);
     assertEquals(Classification.INTERRUPTED, t.out.getFirst().resolution().classification());
+  }
+
+  @Test
+  void opponentVanishingRightAfterYourHitIsAnInferredWin() {
+    // FFA servers respawn a killed player at once: the client sees a removal, never a death.
+    var won = new Sim("unconfigured.test").discarding();
+    won.incoming(1).hit(2);
+    removed(won, 2.03).tick(8);
+    assertEquals(Classification.INFERRED_WIN, won.last().resolution().classification());
+    assertEquals(Source.OPPONENT_REMOVED, won.last().resolution().source());
+    var rematch = new Sim("unconfigured.test").discarding();
+    rematch.incoming(1).hit(2);
+    removed(rematch, 2.03);
+    rematch.hit(5).incoming(5.5).hit(6);
+    removed(rematch, 6.03).tick(12);
+    assertEquals(2, rematch.out.size());
+    assertTrue(
+        rematch.out.stream()
+            .allMatch(f -> f.resolution().classification() == Classification.INFERRED_WIN));
+    var traded = new Sim("unconfigured.test").discarding();
+    traded.hit(1).incoming(1.5);
+    removed(traded, 1.6).tick(20);
+    assertEquals(Classification.UNKNOWN, traded.last().resolution().classification());
+    var pearled = new Sim("unconfigured.test").discarding();
+    pearled.incoming(1).hit(2);
+    removed(pearled, 3.5).tick(20);
+    assertEquals(Classification.UNKNOWN, pearled.last().resolution().classification());
+    var sentAway = new Sim("unconfigured.test").discarding();
+    sentAway.incoming(1).hit(2).teleport(2.5, "local", .5);
+    removed(sentAway, 2.5).tick(20);
+    assertEquals(Classification.UNKNOWN, sentAway.last().resolution().classification());
+  }
+
+  @Test
+  void engagementsWithoutAnExchangeAreNotRecorded() {
+    var tap = new Sim("unconfigured.test").discarding();
+    tap.attack(1, B, 2, false, false, "fist").hurt(1.01, B).attack(4, C, 3, false, false);
+    tap.tick(30);
+    assertTrue(tap.out.stream().noneMatch(f -> "B".equals(f.opponent())));
+    var hitOnce = new Sim("unconfigured.test").discarding();
+    hitOnce.incoming(1).tick(20);
+    assertTrue(hitOnce.out.isEmpty());
+    var beaten = new Sim("unconfigured.test").discarding();
+    beaten.incoming(1).incoming(1.6).attack(2).incoming(2.2).tick(20);
+    assertTrue(beaten.out.isEmpty());
+    var pokes = new Sim("unconfigured.test").discarding();
+    pokes.attack(1, B, 2, false, false, "fist").hurt(1.01, B);
+    pokes.attack(2, B, 2, false, false, "fist").hurt(2.01, B).tick(20);
+    assertTrue(pokes.out.isEmpty());
+    var sumo = new Sim("unconfigured.test").discarding();
+    sumo.attack(1, B, 2, false, false, "fist").hurt(1.01, B).incoming(1.5).tick(20);
+    assertEquals(1, sumo.out.size());
+    var chase = new Sim("unconfigured.test").discarding();
+    chase.hit(1).hit(2).tick(20);
+    assertEquals(1, chase.out.size());
+    var knockout = new Sim("unconfigured.test").discarding();
+    knockout.attack(1, B, 2, false, false, "fist").hurt(1.01, B);
+    removed(knockout, 1.05).tick(8);
+    assertEquals(Classification.INFERRED_WIN, knockout.last().resolution().classification());
   }
 
   @Test
