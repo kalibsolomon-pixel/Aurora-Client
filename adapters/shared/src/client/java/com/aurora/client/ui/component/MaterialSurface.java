@@ -207,6 +207,21 @@ public final class MaterialSurface {
         if(disabled) disabledWell(g,x,y,w,h,radius);
     }
 
+    /**
+     * Aurora Launcher's groove between rows and groups (polish sweep 2026-12-11): one dark device
+     * pixel (black 45%) over one light device pixel (white 6%), a cut into the surface rather than
+     * a drawn line. Snapped to device pixels at any Menu size; {@code y} is the groove's top.
+     */
+    public static void groove(GuiGraphicsExtractor g, float x, float y, float w) {
+        float s = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+        int dx = Math.round(x * s), dy = Math.round(y * s), dr = Math.round((x + w) * s);
+        g.pose().pushMatrix();
+        g.pose().scale(1 / s, 1 / s);
+        g.fill(dx, dy, dr, dy + 1, 0x73000000);
+        g.fill(dx, dy + 1, dr, dy + 2, 0x0FFFFFFF);
+        g.pose().popMatrix();
+    }
+
     /** Wash on the OFF well: a step lighter than the glass it sits in, so the well reads. */
     private static final int WELL_WASH_ALPHA = 0x16;
 
@@ -238,6 +253,13 @@ public final class MaterialSurface {
         if(on>0) depth(g,x,y,w,h,radius,color(ThemeToken.ACCENT),0,280,Light.INSET,on);
         if(hover>0) depth(g,x,y,w,h,radius,color(ThemeToken.ON_BACKGROUND),0,281,Light.FLAT,SWITCH_HOVER_ALPHA*hover);
     }
+
+    /**
+     * The switch and slider knob's face (2026-12-11): Aurora Launcher's soft silver rather than pure
+     * white. White left the ceramic lip and sheen no headroom, so every knob clipped to a flat
+     * sticker brighter than the text; at about 87% lightness the upper-left light resolves.
+     */
+    public static final int KNOB_FACE = 0xFFD6DAE6;
 
     /** Same-size dome: circular SDF at capsule radius, machined square at radius zero. */
     public static void knob(GuiGraphicsExtractor g,float x,float y,float size,float radius,int fill,boolean disabled) {

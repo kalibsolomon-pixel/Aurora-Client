@@ -265,8 +265,11 @@ public class SegmentedControl extends Widget {
                         !disabled && inBounds(mouseX, mouseY, selSx, y, selSw, trackH) ? 1 : 0, now, reduced);
                 float px = x + Math.max(1f, Math.min(w - pillW.value() - 1f, pillRelX.value()));
                 float pw = Math.max(2f, pillW.value());
+                // Aurora Launcher's tab strip (2026-12-11): the selected cell is a neutral raised
+                // face in the well, with primary text; no accent wash or edge, so the window keeps
+                // one accent selection (the sidebar) and pick-one groups read as quiet controls.
                 MaterialSurface.control(g,px,y+1,pw,trackH-2,
-                        Math.max(0,radius-1),true,disabled,false,selHover,0);
+                        Math.max(0,radius-1),false,disabled,false,selHover,0);
             }
         }
 

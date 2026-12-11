@@ -852,8 +852,10 @@ the accent-filled call to action under its hint.
 
 - **Purpose:** choose one item from a small mutually exclusive set.
 - **Material (2026-11-17):** one opaque dished well (+1 → +5 HSL points) behind the pick-one group. Unselected
-  segments are text only (faint neutral hover lift); the selected cell is raised, with a 1 px
-  inner margin, `SELECTION_SOFT` wash and existing thin accent edge. Independent toggle groups
+  segments are text only in secondary (faint neutral hover lift); the selected cell is a neutral
+  raised face with a 1 px inner margin and primary text, Aurora Launcher's tab strip (2026-12-11;
+  it used to add the `SELECTION_SOFT` wash and a thin accent edge, which competed with the
+  sidebar's one accent selection). Independent toggle groups
   (Italic / Underline) instead use separate raised chips with gaps and no divider or shared
   well. ON chips add the same selected treatment and a leading `check` glyph. Labels, or the
   check-plus-label group, stay centred and fit the active font and actual segment width.
@@ -1071,6 +1073,28 @@ and keyboard focus brighten the caption and chevron (with a peer-hover wash), ne
 around the row. It has no glass or fill, and its only behaviour is to open and close its group.
 (Reconciled 2026-12-11 with the unified caption the code has carried since 2026-11; this
 section used to say muted, label-only and no divider.)
+
+### 12.3a Launcher parity (2026-12-11)
+
+Aurora Launcher is the reference for the shared identity (owner, 2026-12-11). These adopt its
+treatment; each supersedes the client wording it names.
+
+- **Groove:** section dividers and table row separators are the launcher's groove, one dark
+  device pixel (black 45%) over one light device pixel (white 6%), not a light hairline
+  (`MaterialSurface.groove`; amends 12.3's rule).
+- **Icon rail:** the selected rail square is the launcher's `NAV_ICON` tile, the ceramic accent
+  face with its glyph in `ON_ACTION`; the labelled sidebar keeps the selected-peer face (amends
+  11.11). It is still the window's one accent selection.
+- **Knobs:** switch and slider knobs are soft silver (`MaterialSurface.KNOB_FACE`, #D6DAE6), so
+  the ceramic lip and sheen resolve instead of clipping to flat white (amends 11.4 and 11.5).
+- **Scrollbar:** the thumb rests 2 units wide, centred in the 3-unit lane, and is full width
+  while dragged; the lane, its faint stripe and the hit area are unchanged.
+- **Dark backgrounds:** a near-black Background Color keeps its window fill and canvas, but the
+  control family (raised, hover, pressed, sunken, borders) is derived from at least a 7% base
+  (`UnifiedPalette.MIN_CONTROL_BASE`), so faces, wells and OFF tiles keep the launcher's tonal
+  ladder instead of all clamping to black.
+- **Pulsar wells:** stat cards, chart plots, the history table and the Overview status panel are
+  the cached sunken well (`MaterialSurface.inset`), as the launcher's charts and lists are.
 
 ### 12.4 Section footers and body explanation
 

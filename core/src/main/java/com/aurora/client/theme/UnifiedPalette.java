@@ -83,6 +83,13 @@ public final class UnifiedPalette {
     static final double MAX_PANEL_LIGHTNESS = .28;
     /** Primary text against a tinted panel (before window translucency). */
     static final double MIN_TEXT_CONTRAST = 7;
+    /**
+     * The least base lightness the control family (raised, hover, pressed, sunken, borders) is
+     * derived from (polish sweep 2026-12-11). A near-black Background Color keeps its exact window
+     * fill and canvas, but controls keep Aurora Launcher's tonal ladder above it: on #000000 every
+     * neutral used to clamp to within a point of black, so faces, wells and off tiles merged.
+     */
+    static final double MIN_CONTROL_BASE = .07;
     /** Reversible owner-review tuning (2026-11-17), only for custom-background raised faces. */
     static final double RAISED_SATURATION_FACTOR = .35, MAX_RAISED_SATURATION = .10;
 
@@ -104,9 +111,11 @@ public final class UnifiedPalette {
         int text = c[ThemeToken.MATERIAL_TEXT.ordinal()];
         while (target > .04 && contrast(rgb(tint[0], tint[1], target), text) < MIN_TEXT_CONTRAST) target -= .01;
         double stock = toHsl(panel)[2];
+        double controlTarget = Math.max(target, MIN_CONTROL_BASE);
         for (ThemeToken token : TINTED_NEUTRALS) {
             int i = token.ordinal();
-            double lightness = clamp(toHsl(c[i])[2] - stock + target, .02, .90);
+            boolean window = token == ThemeToken.MATERIAL_PANEL || token == ThemeToken.MATERIAL_CANVAS;
+            double lightness = clamp(toHsl(c[i])[2] - stock + (window ? target : controlTarget), .02, .90);
             boolean raised = token == ThemeToken.MATERIAL_RAISED || token == ThemeToken.MATERIAL_HOVER
                     || token == ThemeToken.MATERIAL_PRESSED;
             double saturation = raised ? Math.min(tint[1] * RAISED_SATURATION_FACTOR, MAX_RAISED_SATURATION) : tint[1];
