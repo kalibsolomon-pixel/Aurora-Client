@@ -501,6 +501,13 @@ public final class FightAnalytics {
                   ? "IDEAL_CANDIDATE"
                   : Math.abs(offset) <= window ? "ATTEMPT_CANDIDATE" : "OUTSIDE_WINDOW";
         }
+        // A hit taken in the air cannot be jump-reset until you land. Without a jump near it, it
+        // is not judged at all rather than counted as a reset you missed; with one (you were in the
+        // air because you had just jumped, or you landed and jumped), it is classified as usual.
+        if (ctx != null
+            && Boolean.FALSE.equals(ctx.ground())
+            && ("NO_JUMP".equals(jumpClass) || "OUTSIDE_WINDOW".equals(jumpClass)))
+          jumpClass = "AIRBORNE";
       }
       out.add(
           new Incoming(

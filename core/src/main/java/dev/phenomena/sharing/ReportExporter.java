@@ -25,7 +25,7 @@ import java.util.*;
  */
 public final class ReportExporter {
   public static final String PLACEHOLDER = "__PHENOMENA_PAYLOAD__";
-  public static final int FORMAT_VERSION = 9;
+  public static final int FORMAT_VERSION = 10;
   private static final Gson COMPACT = new GsonBuilder().disableHtmlEscaping().create();
   private static volatile String cachedTemplate;
 
@@ -386,7 +386,7 @@ public final class ReportExporter {
    * excluded movement and hits without client ticks are not eligible.
    */
   private static Map<String, Object> jumpResets(FightRecord full, FightAnalytics a) {
-    int ideal = 0, attempt = 0, outside = 0, noJump = 0, excluded = 0, unavailable = 0;
+    int ideal = 0, attempt = 0, outside = 0, noJump = 0, airborne = 0, excluded = 0, unavailable = 0;
     List<Map<String, Object>> hits = new ArrayList<>();
     for (var in : a.incoming) {
       if (!in.attributed()) continue;
@@ -396,6 +396,7 @@ public final class ReportExporter {
         case "ATTEMPT_CANDIDATE" -> attempt++;
         case "OUTSIDE_WINDOW" -> outside++;
         case "NO_JUMP" -> noJump++;
+        case "AIRBORNE" -> airborne++;
         case "EXCLUDED" -> excluded++;
         default -> unavailable++;
       }
@@ -416,6 +417,7 @@ public final class ReportExporter {
     j.put("attempt", attempt);
     j.put("outside", outside);
     j.put("noJump", noJump);
+    j.put("airborne", airborne);
     j.put("excluded", excluded);
     j.put("unavailable", unavailable);
     j.put("windowTicks", full.policy().jumpWindowTicks());

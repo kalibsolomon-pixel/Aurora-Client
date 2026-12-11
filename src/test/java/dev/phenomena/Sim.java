@@ -129,6 +129,20 @@ final class Sim {
             validMovement));
   }
 
+  /** An attributed opponent hit taken in the air. */
+  Sim incomingAir(double s) {
+    return emit(
+        s,
+        Kind.DAMAGE_IN,
+        B,
+        "local",
+        Confidence.CONFIRMED,
+        null,
+        "server damage event",
+        Context.incoming(
+            Attribution.OPPONENT_DIRECT, "minecraft:player_attack", true, false, false, true));
+  }
+
   Sim unattributed(double s) {
     return incoming(s, null, Attribution.UNATTRIBUTED, true);
   }

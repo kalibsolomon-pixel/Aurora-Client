@@ -259,7 +259,7 @@ class ReportViewerTest {
    */
   @Test
   void formatVersionCarriesReachAimJumpResetsCritsAndCombos() throws Exception {
-    assertEquals(9, ReportExporter.FORMAT_VERSION);
+    assertEquals(10, ReportExporter.FORMAT_VERSION);
     var p = payload(export("breakdown", Fixtures.sample()));
     assertEquals(
         Set.of(

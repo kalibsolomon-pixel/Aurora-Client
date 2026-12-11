@@ -51,6 +51,9 @@ final class JumpPage implements PhenomenaScreen.Page {
             count(classes, "OUTSIDE_WINDOW", "Outside window", "not candidates",
                 "Nearest jump further than the window but within 20 ticks."),
             count(classes, "NO_JUMP", "No jump", "within 20 ticks", "No actual jump near the hit."),
+            count(classes, "AIRBORNE", "In the air", "not counted",
+                "Taken in the air with no jump near it. You cannot jump until you land, so it is"
+                    + " not judged."),
             count(classes, "EXCLUDED", "Excluded", "water, climbing, riding",
                 "Movement state at the hit did not allow a normal jump."),
             count(classes, "UNAVAILABLE", "Unavailable", "no client ticks",
