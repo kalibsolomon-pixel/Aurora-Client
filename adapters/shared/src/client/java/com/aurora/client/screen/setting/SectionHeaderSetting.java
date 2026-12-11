@@ -180,9 +180,9 @@ public class SectionHeaderSetting extends FeatureSetting {
         if (gap > 0 && MaterialSurface.unified()) {
             // Subtle structural rule in the gap above a non-leading section so groups separate clearly
             // without boxing rows in cards.
+            // The launcher's groove (a dark over a light device pixel) instead of a light hairline.
             int ruleY = y + gap / 2;
-            ctx.fill(x + LABEL_PAD, ruleY, x + width - 8, ruleY + 1,
-                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x1A));
+            MaterialSurface.groove(ctx, x + LABEL_PAD, ruleY, width - 8 - LABEL_PAD);
         }
         interactionControl.setBounds(x, top, width, h);
         interactionControl.updatePointer(mouseX, mouseY);

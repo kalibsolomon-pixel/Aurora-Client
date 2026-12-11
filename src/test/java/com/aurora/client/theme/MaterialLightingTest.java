@@ -165,7 +165,9 @@ class MaterialLightingTest {
         assertEquals(top, at.apply(w * .7, band * .8), 1e-9);
         // Each facet faces the upper-left light at its own angle.
         assertTrue(top > left && left > right && right > bottom, top + " " + left + " " + right + " " + bottom);
-        assertTrue(top - bottom > 15, "facets must read: " + (top - bottom));
+        // Softer since 2026-12-11 (owner): about the launcher's spread (white 11% top over black 32%
+        // bottom is roughly 14 points on a dark face), still clearly faceted.
+        assertTrue(top - bottom > 12, "facets must read: " + (top - bottom));
         // From a 2 GUI px radius the profile is the pillowed roll-off again.
         assertEquals(1, MaterialLighting.facetBlend(2 * scale, scale), 1e-9);
         assertEquals(0, MaterialLighting.facetBlend(0, scale), 1e-9);

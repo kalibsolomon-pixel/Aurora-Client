@@ -206,7 +206,7 @@ public final class Blocks {
         int ch = cardH, step = cardH == 36 ? 11 : 9;
         int cx = x + (i % columns) * (cw + GAP), cy = y + (i / columns) * (ch + GAP);
         boolean hov = hover(mx, my, cx, cy, cw, ch);
-        Pixel.rounded(g, cx, cy, cw, ch, Theme.radius(), Theme.INSET());
+        com.aurora.client.ui.component.MaterialSurface.inset(g, cx, cy, cw, ch, Theme.radius(), false); // the launcher's bevelled well
         g.text(f, KButton.fit(f, s.label(), cw - 10), cx + 5, cy + 4, Theme.MUTED(), false);
         g.text(
             f,
@@ -384,7 +384,7 @@ public final class Blocks {
           py = y + 4,
           pw = Math.max(10, w - gutter - 4),
           ph = Math.max(10, h - 18 - legendH);
-      Pixel.rounded(g, px, py, pw, ph, Theme.radiusSmall(), Theme.alpha(Theme.INSET(), 0xB8));
+      com.aurora.client.ui.component.MaterialSurface.inset(g, px, py, pw, ph, Theme.radiusSmall(), false); // a sunken plot well
       for (int i = 0; i <= 2; i++) {
         int gy = py + ph - i * ph / 2;
         if (grid || i == 0)

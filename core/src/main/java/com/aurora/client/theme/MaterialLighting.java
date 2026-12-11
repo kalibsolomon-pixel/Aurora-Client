@@ -6,7 +6,9 @@ public final class MaterialLighting {
 
     // Owner tuning 2026-11-17: keep the rim-and-ramp style, slightly more pronounced (rim 14 -> 20,
     // specular 8 -> 10, bevel band widened so SQUARE corners show their facets).
-    public static final double SLOPE_GAIN = 1.0, RIM_GAIN = 20, SPEC_GAIN = 10;
+    // Owner, 2026-12-11: softer bevels toward Aurora Launcher's facets (white 11%/6%, black
+    // 20%/32%): rim 20 -> 12, specular 10 -> 5. The facets and their crisp diagonals remain.
+    public static final double SLOPE_GAIN = 1.0, RIM_GAIN = 12, SPEC_GAIN = 5;
     /** Share of the rim gain on rounded faces turned from the light (2026-11-18 council pass): the
      * lower rim stays a soft ramp instead of a near-black base. Gem facets keep the full gain. */
     public static final double SHADE_GAIN = .35;
@@ -34,8 +36,10 @@ public final class MaterialLighting {
      * a faint bounce on the bottom edge. Pressed and inset faces carry none.
      */
     public record Glaze(double lip, double sheen, double bounce) {
-        public static final Glaze NONE = new Glaze(0, 0, 0), SATIN = new Glaze(7, 0, 0),
-                CERAMIC = new Glaze(10, 8, 4);
+        // Owner, 2026-12-11: keep the tiers but make the gloss faint, as the launcher's reads
+        // (satin lip 7 -> 4; ceramic 10/8/4 -> 6/5/2).
+        public static final Glaze NONE = new Glaze(0, 0, 0), SATIN = new Glaze(4, 0, 0),
+                CERAMIC = new Glaze(6, 5, 2);
         public boolean none() { return lip == 0 && sheen == 0 && bounce == 0; }
     }
 

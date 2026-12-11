@@ -122,7 +122,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
       @Override
       public void render(net.minecraft.client.gui.GuiGraphicsExtractor g, int x, int y, int w, int h2, int mx, int my) {
         Status now = current();
-        Pixel.rounded(g, x, y, w, h2, Theme.radius(), Theme.INSET());
+        com.aurora.client.ui.component.MaterialSurface.inset(g, x, y, w, h2, Theme.radius(), false);
         int mid = y + h2 / 2;
         Pixel.rounded(g, x + pad, mid - 9, 6, 6, 3, now.dot()); // centred on the title line
         int tx = x + pad + 10;

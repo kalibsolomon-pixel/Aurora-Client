@@ -248,7 +248,7 @@ public class Slider extends Widget {
         // Disabled: halfway from muted text to the raised face, so the knob recedes with its row
         // instead of reading as a live grip (council 2026-11-18).
         return disabled ? com.aurora.client.util.AuroraAnim.lerpArgb(MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED),
-                MaterialSurface.color(ThemeToken.MATERIAL_RAISED), .5f) : 0xFFFFFFFF;
+                MaterialSurface.color(ThemeToken.MATERIAL_RAISED), .5f) : MaterialSurface.KNOB_FACE;
     }
 
     /** The pointer target: the track and knob, padded 6 px above and below and 4 px at the ends, as laid out last. */

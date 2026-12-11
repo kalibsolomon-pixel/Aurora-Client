@@ -1633,8 +1633,13 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             // cached face with the selected-peer wash and accent edge; the others rest flat and
             // show the neutral face only while hovered, like the list/grid pair (owner,
             // 2026-12-09). Legacy glass keeps its flat fallback.
+            // On the icon rail the selected square is Aurora Launcher's NAV_ICON tile (2026-12-11):
+            // the ceramic accent face with the glyph in ON_ACTION, the window's one accent selection.
+            boolean accentTile = sel && railNavigation() && MaterialSurface.unified();
             if(MaterialSurface.unified()) {
-                if (sel) MaterialSurface.control(g,catX,catY,navW(),TAB_H,ctrlRadius,true,false,false,
+                if (accentTile) MaterialSurface.control(g,catX,catY,navW(),TAB_H,ctrlRadius,false,false,true,
+                        hoverT,navPress(i,hover));
+                else if (sel) MaterialSurface.control(g,catX,catY,navW(),TAB_H,ctrlRadius,true,false,false,
                         hoverT,navPress(i,hover));
                 else MaterialSurface.selection(g,catX,catY,navW(),TAB_H,ctrlRadius,false,hoverT,true);
             }
@@ -1648,7 +1653,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                                     ThemeManager.surfaceColor(ThemeToken.SURFACE_VARIANT), hoverT));
                 }
             }
-            int txt = chipGlass[i] && sel ? MaterialSurface.color(ThemeToken.ON_ACCENT)
+            int txt = accentTile ? MaterialSurface.color(ThemeToken.ON_ACTION)
+                    : chipGlass[i] && sel ? MaterialSurface.color(ThemeToken.ON_ACCENT)
                     : sel ? MaterialSurface.color(ThemeToken.ON_BACKGROUND)
                     : AuroraAnim.lerpArgb(
                             MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),

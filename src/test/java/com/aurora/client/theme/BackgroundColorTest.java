@@ -100,6 +100,18 @@ class BackgroundColorTest {
         }
     }
 
+    @Test void blackBackgroundKeepsItsWindowButControlsKeepTheirLadder() {
+        ResolvedTheme black = resolve(0xFF000000);
+        assertTrue(lightness(black.color(ThemeToken.WINDOW_FILL)) <= .025, "the window stays black (the existing 2% floor)");
+        double raised = lightness(black.color(ThemeToken.MATERIAL_RAISED));
+        double sunken = lightness(black.color(ThemeToken.MATERIAL_SUNKEN));
+        double hover = lightness(black.color(ThemeToken.MATERIAL_HOVER));
+        assertTrue(raised >= .09, "raised faces stay visibly above black: " + raised);
+        assertTrue(raised - sunken >= .05, "faces and wells stay apart");
+        assertTrue(hover > raised, "hover still lifts");
+        assertTrue(sunken > 0, "a well is not pure black");
+    }
+
     @Test void ownerBackgroundAndWindowDensityRemainStoredExactly() {
         var def=ThemeDefinition.defaults();def.background=0xff201525;def.backgroundOpacity=.19;
         var theme=ThemeResolver.resolve(def,true);

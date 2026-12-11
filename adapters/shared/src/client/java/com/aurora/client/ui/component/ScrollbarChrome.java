@@ -49,7 +49,10 @@ public final class ScrollbarChrome {
                             ThemeToken foreground) {
         int alpha = emphasized ? 0x80 : 0x50; // readable at rest on the graphite window (2026-11-14; was 0x55/0x30)
         int color = ThemeManager.withAlpha(ThemeManager.color(foreground), alpha);
-        RenderUtil.drawRoundedRectAA(g, x, (float) thumb.y(), 3, (float) thumb.height(),
+        // Aurora Launcher's thumb (2026-12-11): narrower at rest, centred in the 3-unit lane, and
+        // full width while dragged. The lane, its faint stripe and the hit area are unchanged.
+        float w = emphasized ? 3 : 2;
+        RenderUtil.drawRoundedRectAA(g, x + (3 - w) / 2f, (float) thumb.y(), w, (float) thumb.height(),
                 AuroraTheme.RADIUS, color);
     }
 }
