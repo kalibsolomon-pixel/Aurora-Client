@@ -141,6 +141,16 @@ public class ButtonWidget extends AbstractButton {
         return this;
     }
 
+    /**
+     * Shows only {@code glyph} on the face. The label stays the widget's
+     * message, so narration and the semantic action keep their name.
+     */
+    public ButtonWidget iconOnly(String glyph) {
+        painter.label(Component.empty());
+        painter.icon(glyph);
+        return this;
+    }
+
     /** Trailing width kept clear for a painted control (see {@link Button#trailingSlot}). */
     public ButtonWidget trailingSlot(int px) {
         painter.trailingSlot(px);

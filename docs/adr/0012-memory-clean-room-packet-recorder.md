@@ -125,7 +125,7 @@ Memory buffer survives this, so a clip can still be saved afterwards.
   keyframe (the first always) and all of its live packets, so it can still be seeked, at coarser points.
 - **Controls:** a timeline bar along the bottom while the clip plays. Esc opens the controls screen instead
   of the pause menu: a timeline to scrub, five seconds back and forward, pause, speed, camera, Minecraft's
-  options and Leave Clip, a red button standing apart above the strip's right end. The arrow keys seek
+  options (above the strip's left end) and Leave Clip, a red button standing apart above its right end. The arrow keys seek
   and change speed, and Enter pauses. Until the clip browser (part 3), Memory's settings have a Watch
   button for the latest clip.
 
@@ -187,16 +187,17 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **Guides:** rule-of-thirds lines for framing, drawn with the interface, so never exported.
 - **Start view:** a clip opens with the free camera behind and above the recorded player rather than at their eyes, which put it inside their head.
 - **Keys:** vanilla keys that open screens with nothing to show in a clip (chat on T, which picks the target; social interactions; advancements; inventory; saved hotbars on C) are swallowed while watching.
-- **Keyframe jumps** (Shift+[ and Shift+], or ‹ Key and Key › on the Keys tab): to the previous or next keyframe of any kind (camera, speed, time).
-- **Undo** (Ctrl+Z, Ctrl+Y to redo, or Undo on the Edit tab): every change to a clip's edits (keyframes, keys, markers, range, looks) is kept as a snapshot of the edits file, 50 deep for the session, after FlashbackNH's keyframe undo.
+- **Keyframe jumps** (Shift+[ and Shift+]): to the previous or next keyframe of any kind (camera, speed, time). The controls' Previous and Next buttons also stop at markers.
+- **Undo** (Ctrl+Z, Ctrl+Y to redo, or the Undo and Redo buttons beside the tabs): every change to a clip's edits (keyframes, keys, markers, range, looks) is kept as a snapshot of the edits file, 50 deep for the session, after FlashbackNH's keyframe undo.
 - **The lens** (`-`/`=` zoom in 5° steps, `Z`/`X` roll, `R` level): field of view and roll for the cameras the player steers (Free, Follow, Orbit), through the same FOV and roll hooks Camera Path uses. A new camera keyframe keeps the lens, so a path can zoom and tilt from key to key. Their View keeps the recorded player's own view. While paused, `,` and `.` step one tick back or forward (a step back may reload from a keyframe).
-- **Speed and time keys** (Keys tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
+- **Speed and time keys** (Edit tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
   - a speed key keeps the speed chosen with Slower and Faster at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
   - a time key keeps the time of day chosen with Time (or the sky on screen), and the sky turns forwards from one to the next, through midnight when the next is earlier in the day;
   - both drive the same clock exports use, so a video follows them.
 - **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
 - **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):
-  - the Esc controls are a compact strip with a time and status line (plus zoom factor while zoomed), the 30 px multi-lane editor timeline (+18 px over the old 12 px slider), six tabs (Playback, Camera, Look, Keys, Edit, Export; each as wide as its label needs) and two rows of 16 px buttons; Ctrl+Z / Ctrl+Y also undo and redo while the strip is open;
+  - the Esc controls are a compact strip: a top line with the time (plus zoom factor while zoomed and the lens when set), the transport (previous and next marker or keyframe, five seconds back and forward, play/pause) and Slower, the speed and Faster; the 30 px multi-lane editor timeline (+18 px over the old 12 px slider); four tabs (Camera, Look, Edit, Export) with Undo and Redo beside them; and two rows of 16 px buttons, each as wide as its label needs (on a narrow window a row wraps between whole buttons and the strip grows, rather than cutting labels); Ctrl+Z / Ctrl+Y also undo and redo while the strip is open;
+  - cleaned up for clarity (owner, 2026-12-11): playback is always in view instead of on a tab, the Keys tab joined Edit, toggles read `Name: State`, buttons that add something start with Add, every button explains itself (with its key) on hover, and single keyframes, keys and markers are dragged and right-click removed on the timeline instead of having buttons of their own (Delete still removes the camera keyframe near the playhead);
   - they do not dim the rest of the screen;
   - the playback bar shrinks to one line and the track while playing, and lists the keys only while paused;
   - toasts move above whichever of the two is showing.

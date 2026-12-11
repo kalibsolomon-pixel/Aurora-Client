@@ -111,6 +111,20 @@ public final class MemoryKeys {
         MemoryViewer.editsChanged(s, "Time keys cleared");
     }
 
+    /** Removes every speed and time key in one step, so one Undo puts them all back. */
+    public static void clearKeys() {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        if (s.edits.speedKeys.isEmpty() && s.edits.timeKeys.isEmpty()) {
+            MemoryNotices.record("No speed or time keys to clear");
+            return;
+        }
+        s.edits.speedKeys.clear();
+        s.edits.timeKeys.clear();
+        MemoryVisuals.apply(s);
+        MemoryViewer.editsChanged(s, "Speed and time keys cleared");
+    }
+
     /** Moves time key {@code index} to {@code recordedMs} and re-sorts. */
     static void moveTimeKey(int index, long recordedMs) {
         MemoryViewer.Session s = MemoryViewer.session();

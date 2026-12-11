@@ -608,6 +608,21 @@ public final class MemoryViewer {
         else seek(mc, to);
     }
 
+    /** Jumps to the previous or next marker or keyframe of any kind (the controls' Previous and Next). */
+    public static void jumpMoment(Minecraft mc, boolean forward) {
+        Session s = session;
+        if (s == null) return;
+        List<Long> times = new java.util.ArrayList<>(s.markerTimes);
+        for (MemoryEdits.CameraKeyframe k : s.edits.camera) times.add(k.timeMs);
+        for (MemoryKeyTrack.Key k : s.edits.speedKeys) times.add(k.timeMs);
+        for (MemoryKeyTrack.Key k : s.edits.timeKeys) times.add(k.timeMs);
+        java.util.Collections.sort(times);
+        long here = s.playback.positionMs();
+        long to = forward ? MemoryEdits.next(times, here, MARKER_SLACK_MS) : MemoryEdits.previous(times, here, MARKER_SLACK_MS);
+        if (to < 0) MemoryNotices.record(forward ? "No marker or keyframe after this" : "No marker or keyframe before this");
+        else seek(mc, to);
+    }
+
     /** Whether Save Range has a range to save. */
     public static boolean hasRange() {
         Session s = session;
