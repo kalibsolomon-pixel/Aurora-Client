@@ -323,7 +323,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         int height = rowHeight(), rowGap = rowGap(), colGap = columnGap();
         int top = listTop(), clipTop = listClipTop(), clipBottom = listClipBottom(), width = listWidth();
         int cellWidth = (width - colGap * (cols - 1)) / cols;
-        double scale = this.minecraft.getWindow().getGuiScale();
+        double scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
         long fontKey = com.aurora.client.screen.setting.FeatureSetting.compactMeasurementKey();
         ClipBand band = rowsLayout.viewport();
         if (sameRows(rows) && layoutLead == lead && layoutTop == top && layoutCols == cols
@@ -822,7 +822,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
      * deliberately absent: rows differ only by blit position.
      */
     private long rowTemplateVersion() {
-        int guiScale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+        int guiScale = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         return ThemeManager.generation() * 1_000_003L
                 ^ (long) guiScale * 65537L
                 ^ (long) cellWidth() * 7919L
@@ -835,9 +835,9 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         long version = rowTemplateVersion();
         if (cache == null) cache = new UiLayerCache();
         if (!cache.isCurrent(version)) {
-            int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
-            cache.ensureSize((cellWidth() + 2 * ROW_TPL_PAD) * scale,
-                    (rowHeight() + 2 * ROW_TPL_PAD) * scale);
+            float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+            cache.ensureSize(Math.max(1, Math.round((cellWidth() + 2 * ROW_TPL_PAD) * scale)),
+                    Math.max(1, Math.round((rowHeight() + 2 * ROW_TPL_PAD) * scale)));
             cache.clear();
             RenderUtil.RectSink prev = RenderUtil.beginCapture(cache.sink());
             try {
@@ -894,7 +894,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
 
     private ScrollbarChrome.Thumb thumb(double maxScroll, int trackH) {
         return ScrollbarChrome.thumb(scroll, listClipTop(), trackH, maxScroll, 24,
-                this.minecraft.getWindow().getGuiScale());
+                com.aurora.client.ui.util.MenuScaleContext.activeScale());
     }
 
     /**

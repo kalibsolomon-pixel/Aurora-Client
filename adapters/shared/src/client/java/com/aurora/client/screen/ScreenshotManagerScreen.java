@@ -799,7 +799,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
         if (maxScroll > 0 && this.minecraft != null) {
             int sx = bodyX + bodyW + 3;
-            double scale = this.minecraft.getWindow().getGuiScale();
+            double scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
             ScrollbarChrome.track(ctx, sx, bodyY, bodyH, ThemeToken.ON_OVERLAY);
             ScrollbarChrome.draw(ctx, sx, ScrollbarChrome.thumb(scroll, bodyY, bodyH, maxScroll, 24.0, scale),
                     false, ThemeToken.ON_OVERLAY);

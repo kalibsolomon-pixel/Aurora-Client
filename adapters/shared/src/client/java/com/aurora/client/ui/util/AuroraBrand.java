@@ -40,7 +40,6 @@ public final class AuroraBrand {
     }
 
     private static int guiScale() {
-        Minecraft mc = Minecraft.getInstance();
-        return mc != null && mc.getWindow() != null ? Math.max(1, (int) mc.getWindow().getGuiScale()) : 2;
+        return MenuScaleContext.activeScaleInt();
     }
 }

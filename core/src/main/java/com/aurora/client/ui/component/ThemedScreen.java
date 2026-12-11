@@ -28,4 +28,7 @@ public interface ThemedScreen {
 
     /** Windowed Aurora screens use the compact UI text size; open-canvas screens opt out. */
     default boolean compactText() { return parentGlassOnly(); }
+
+    /** Windowed Aurora screens lay out in Aurora units scaled by Menu size (ADR 0011). */
+    default boolean usesMenuScale() { return parentGlassOnly(); }
 }

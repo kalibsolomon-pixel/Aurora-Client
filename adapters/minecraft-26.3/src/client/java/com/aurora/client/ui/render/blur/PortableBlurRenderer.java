@@ -108,7 +108,7 @@ final class PortableBlurRenderer {
 
     static boolean render(GuiGraphicsExtractor graphics, Output output, RenderTarget main,
                           int x, int y, int rx, int ry, int rw, int rh,
-                          int width, int height, int scale, float radius, float corner,
+                          int width, int height, float scale, float radius, float corner,
                           BlurPanelRenderer.Lighting lighting, boolean unified,
                           BlurPanelRenderer.CaptureSource capture) {
         RenderSystem.assertOnRenderThread();
@@ -177,10 +177,13 @@ final class PortableBlurRenderer {
             pass(output, 3, BLUR, b.getTextureView(), c, blurY);
             pass(output, 4, COMPOSITE, c.getTextureView(), result, composite);
         });
+        graphics.pose().pushMatrix();
+        graphics.pose().scale(1f / scale, 1f / scale);
         graphics.blit(RenderPipelines.GUI_TEXTURED, result.id,
-                Math.round(x / (float) scale), Math.round(y / (float) scale), 0f, 0f,
-                Math.round(width / (float) scale), Math.round(height / (float) scale),
+                x, y, 0f, 0f,
+                width, height,
                 width, height, width, height, -1);
+        graphics.pose().popMatrix();
         return true;
     }
 

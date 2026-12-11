@@ -69,6 +69,8 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
             value = new UiDensity.Rect(valueX, 0, VALUE_W, h);
         }
         labelW = Math.max(1, labelW - 4); // previous design's 12px text inset
+        // ADR 0011: rows take the larger of the UiDensity token or lineHeight + 8.
+        h = Math.max(h, lineHeight + 8);
         List<String> lines = WordWrap.lines(text, labelW, 2, measure);
         if (lines.size() > 1) h = Math.max(h, Math.max(UiDensity.STACKED_ROW, lines.size() * (lineHeight + 1) + 4));
         int labelH = h;

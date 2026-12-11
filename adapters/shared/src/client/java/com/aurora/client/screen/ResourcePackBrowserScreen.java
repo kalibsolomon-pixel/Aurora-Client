@@ -547,8 +547,8 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         long version = cardTemplateVersion();
         if (cardTpl == null) cardTpl = new UiLayerCache();
         if (!cardTpl.isCurrent(version)) {
-            int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
-            cardTpl.ensureSize(cardW() * scale, CARD_H * scale);
+            float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+            cardTpl.ensureSize(Math.max(1, Math.round(cardW() * scale)), Math.max(1, Math.round(CARD_H * scale)));
             cardTpl.clear();
             RenderUtil.RectSink prev = RenderUtil.beginCapture(cardTpl.sink());
             try {
@@ -574,7 +574,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     }
 
     private long cardTemplateVersion() {
-        int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+        int scale = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         return ThemeManager.generation() * 1_000_003L
                 ^ (long) scale * 65537L
                 ^ (long) cardW() * 7919L

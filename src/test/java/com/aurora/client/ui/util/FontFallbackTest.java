@@ -36,9 +36,8 @@ class FontFallbackTest {
             }
         }
         // 8 families x 4 weights, italics for the 6 that have them, each with
-        // its compact UI variant (2026-11-12) and its 11 px title-role variant
-        // (2026-11-14): (8*4 + 6*4) * 3, plus the title wordmark.
-        // + 2: the experimental Inter Medium SDF definitions (regular and compact UI).
-        assertEquals(169, checked, "every family, weight and italic, their compact UI and title variants, and the title wordmark");
+        // its 6 raster sizes (8, 9, 10, 11, 12, 13 px — ADR 0011): (8*4 + 6*4) * 6,
+        // plus the title wordmark.
+        assertEquals(337, checked, "every family, weight and italic across all 6 provider sizes, plus the title wordmark");
     }
 }

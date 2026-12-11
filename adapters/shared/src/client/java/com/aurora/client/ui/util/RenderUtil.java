@@ -93,7 +93,7 @@ public class RenderUtil {
         if (capture == null) {
             g.fill(x1, y1, x2, y2, argb);
         } else if (capture != DISCARD_SINK) {
-            float scale = (float) Minecraft.getInstance().getWindow().getGuiScale();
+            float scale = MenuScaleContext.activeScale();
             capture.rect(Math.round(x1 * scale), Math.round(y1 * scale),
                     Math.round(x2 * scale), Math.round(y2 * scale), argb);
         }
@@ -113,7 +113,7 @@ public class RenderUtil {
     public static long fillsSubmitted() { return FILLS_SUBMITTED.get(); }
 
     public static void drawTriangleAA(GuiGraphicsExtractor g, float ax, float ay, float bx, float by, float cx, float cy, int color) {
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        float scale = MenuScaleContext.activeScale();
         g.pose().pushMatrix();
         g.pose().scale(1 / scale, 1 / scale);
         try {
@@ -124,7 +124,7 @@ public class RenderUtil {
     }
 
     public static void drawRoundedRectAA(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float radius, int color) {
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        float scale = MenuScaleContext.activeScale();
         if (CAPTURE_SINK.get() == null && NativeShapeRenderer.draw(graphics, scale, x, y, width, height, radius, 0, color, false)) return;
         graphics.pose().pushMatrix();
         graphics.pose().scale(1 / scale, 1 / scale);
@@ -146,7 +146,7 @@ public class RenderUtil {
      */
     public static void drawRoundedRectGradientAA(GuiGraphicsExtractor graphics, float x, float y, float width,
                                                  float height, float radius, int from, int to, boolean horizontal) {
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        float scale = MenuScaleContext.activeScale();
         if (from == to) { drawRoundedRectAA(graphics, x, y, width, height, radius, from); return; }
         float shaderRadius = Math.max(radius, 0.125f / Math.max(1f, scale));
         if (CAPTURE_SINK.get() == null && NativeShapeRenderer.drawGradient(graphics, scale, x, y, width, height,
@@ -155,7 +155,7 @@ public class RenderUtil {
     }
 
     public static void drawCircleAA(GuiGraphicsExtractor graphics, float x, float y, float width, float height, int color) {
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        float scale = MenuScaleContext.activeScale();
         float diameter = Math.min(width, height);
         if (CAPTURE_SINK.get() == null && NativeShapeRenderer.draw(graphics, scale,
                 x + (width - diameter) / 2, y + (height - diameter) / 2,
@@ -170,7 +170,7 @@ public class RenderUtil {
     }
 
     public static void drawRoundedOutlineAA(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float radius, float thickness, int color) {
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        float scale = MenuScaleContext.activeScale();
         if (thickness > 0 && CAPTURE_SINK.get() == null && NativeShapeRenderer.draw(graphics, scale, x, y, width, height, radius, thickness, color, false)) return;
         graphics.pose().pushMatrix();
         graphics.pose().scale(1 / scale, 1 / scale);
@@ -182,7 +182,7 @@ public class RenderUtil {
     }
 
     public static void drawSquircle(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float radius, int color) {
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        float scale = MenuScaleContext.activeScale();
         if (CAPTURE_SINK.get() == null && NativeShapeRenderer.draw(graphics, scale, x, y, width, height, radius, 0, color, true)) return;
         graphics.pose().pushMatrix();
         graphics.pose().scale(1 / scale, 1 / scale);
@@ -194,7 +194,7 @@ public class RenderUtil {
     }
 
     public static void drawSquircleOutline(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float radius, float thickness, int color) {
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        float scale = MenuScaleContext.activeScale();
         if (thickness > 0 && CAPTURE_SINK.get() == null && NativeShapeRenderer.draw(graphics, scale, x, y, width, height, radius, thickness, color, true)) return;
         graphics.pose().pushMatrix();
         graphics.pose().scale(1 / scale, 1 / scale);

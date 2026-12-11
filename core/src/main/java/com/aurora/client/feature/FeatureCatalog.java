@@ -448,6 +448,8 @@ public final class FeatureCatalog {
         // is not working AURORA_ONLY falls back to the open-screen check and
         // this binding makes FeatureHealth report that on Text & Fonts.
         mixin("ScreenTextScopeMixin", "scoping the custom font to Aurora windows", "text_fonts");
+        mixin("ScreenMenuScaleMixin", "scaling Aurora windows independently of Minecraft's GUI scale", "theme");
+        mixin("MouseMenuScaleMixin", "converting pointer coordinates for Aurora's Menu size", "theme");
         mixin("TrueTypeProviderDefinitionMixin", "crisp Aurora fonts at every GUI scale", "text_fonts");
         // Distance-field text is the only text path; raster text is the fallback while these are not working.
         // ImmediatelyFast needs no stand-down: its font_atlas_resizing enlarges Aurora's SDF pages too,

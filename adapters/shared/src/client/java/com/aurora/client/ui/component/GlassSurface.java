@@ -176,8 +176,9 @@ public final class GlassSurface {
         TooltipPresenter.beginFrame(com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance()));
         com.aurora.client.ui.util.MaterialIconRenderer.beginFrame();
         com.aurora.client.ui.util.AuroraFontQuality.beginFrame();
-        // Closes a window text scope an exception left open last frame.
+        // Closes a window text scope or menu-scale scope an exception left open last frame.
         com.aurora.client.ui.util.AuroraFontRenderer.beginTextFrame();
+        com.aurora.client.ui.util.MenuScaleContext.beginFrame();
         com.aurora.client.ui.text.SdfTextSupport.beginFrame();
         if (!pendingRims.isEmpty()) {
             report("glass pass opened (beginGlassPass) but overlayDim never painted — "
@@ -484,7 +485,7 @@ public final class GlassSurface {
      */
     private static float themeBlurPx() {
         return ThemeManager.current().blurRadius()
-                * (float) Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+                * com.aurora.client.ui.util.MenuScaleContext.activeScale();
     }
 
     /**

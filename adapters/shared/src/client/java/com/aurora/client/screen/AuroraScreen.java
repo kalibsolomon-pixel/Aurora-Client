@@ -1176,7 +1176,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     }
 
     private void arrangeModules(List<Module> modules) {
-        double scale = this.minecraft.getWindow().getGuiScale();
+        double scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
         if (laidOutModules == modules && laidOutModulesBand == measuredContent && laidOutGrid == gridLayout
                 && modulesScale == scale) return;
         laidOutModules = modules;
@@ -1224,7 +1224,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     private void arrangeSettings() {
         List<FeatureMetadata> entries = pageEntries();
-        double scale = this.minecraft.getWindow().getGuiScale();
+        double scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
         long fontKey = FeatureSetting.compactMeasurementKey();
         boolean changed = laidOutPage != entries || laidOutSettingsBand != measuredContent
                 || settingsFontKey != fontKey || settingsScale != scale;
@@ -2671,7 +2671,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     private ScrollbarChrome.Thumb thumb(double maxScroll) {
         return ScrollbarChrome.thumb(scrolls[selectedCategory], viewTop(), viewBot() - viewTop(),
-                maxScroll, 24, this.minecraft.getWindow().getGuiScale());
+                maxScroll, 24, com.aurora.client.ui.util.MenuScaleContext.activeScale());
     }
 
     private void drawScrollbar(GuiGraphicsExtractor g) {

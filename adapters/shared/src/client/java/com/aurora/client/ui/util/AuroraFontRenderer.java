@@ -110,8 +110,8 @@ public class AuroraFontRenderer {
                                         float centerX, int y, int color) {
         float x = centerX - inkMid(font, text);
         int ix = (int) Math.floor(x);
-        int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
-        float fraction = Math.round((x - ix) * scale) / (float) scale;
+        float scale = MenuScaleContext.activeScale();
+        float fraction = Math.round((x - ix) * scale) / scale;
         if (fraction >= 1f) { ix++; fraction = 0; }
         if (fraction != 0) { graphics.pose().pushMatrix(); graphics.pose().translate(fraction, 0); }
         if (text instanceof FormattedCharSequence sequence) graphics.text(font, sequence, ix, y, color, false);
@@ -133,7 +133,18 @@ public class AuroraFontRenderer {
         return TextAlignment.textY(y, height, ink(font, roleStyle(role)));
     }
 
-    public static int linePitch(Font font) { return font.lineHeight + TextAlignment.DESCRIPTOR_GAP; }
+    /**
+     * Effective line height for body text in the active space. Vanilla {@code font.lineHeight}
+     * is fixed at 9, whereas bundled Text size options (ADR 0011) use 8/9/10-unit body rasters.
+     */
+    public static int bodyLineHeight(Font font) {
+        if (!compactUi() || getActiveStyle() == null) return font.lineHeight;
+        AuroraConfig.TextSize size = AuroraConfig.get().textSize;
+        int bodyPx = (size == null ? AuroraConfig.TextSize.DEFAULT : size).bodyPx();
+        return Math.max(font.lineHeight, bodyPx + 1);
+    }
+
+    public static int linePitch(Font font) { return bodyLineHeight(font) + TextAlignment.DESCRIPTOR_GAP; }
     public static int blockY(Font font, float y, float height, int lines) {
         return TextAlignment.blockY(y, height, lines, ink(font, getActiveStyle()), linePitch(font));
     }
@@ -308,8 +319,10 @@ public class AuroraFontRenderer {
         AuroraConfig.TextWeight weight = cfg.textWeight == null ? AuroraConfig.TextWeight.MEDIUM : cfg.textWeight;
         boolean italic = cfg.textItalic || active == AuroraConfig.FontType.INTER_ITALIC;
         boolean realItalic = italic && hasItalicFile(active);
-        // Provider ids follow tools/build_fonts.py: <family>_<weight>[_italic][_ui].
-        String path = family + "_" + weight.suffix() + (realItalic ? "_italic" : "") + (compact ? "_ui" : "");
+        AuroraConfig.TextSize textSize = cfg.textSize == null ? AuroraConfig.TextSize.DEFAULT : cfg.textSize;
+        String sizeSuffix = compact ? textSize.bodySuffix() : "";
+        // Provider ids follow tools/build_fonts.py: <family>_<weight>[_italic][sizeSuffix].
+        String path = family + "_" + weight.suffix() + (realItalic ? "_italic" : "") + sizeSuffix;
         if (sdf) path += "_sdf";
         net.minecraft.network.chat.Style style = net.minecraft.network.chat.Style.EMPTY.withFont(
                 new net.minecraft.network.chat.FontDescription.Resource(
@@ -351,6 +364,7 @@ public class AuroraFontRenderer {
         key = key * 2 + (cfg.textItalic ? 1 : 0);
         key = key * 2 + (cfg.textUnderline ? 1 : 0);
         key = key * 16 + AuroraFontQuality.rasterScale(); // a re-raster changes advances
+        key = key * 4 + (cfg.textSize == null ? 0 : cfg.textSize.ordinal());
         key = key * 2 + (compact ? 1 : 0);
         return key * 2 + (sdf ? 1 : 0);
     }
@@ -656,9 +670,11 @@ public class AuroraFontRenderer {
         String family = familyPath(cfg.activeFont);
         boolean italic = (cfg.textItalic || cfg.activeFont == AuroraConfig.FontType.INTER_ITALIC)
                 && hasItalicFile(cfg.activeFont);
-        // TITLE has its own 11 px raster (tools/build_fonts.py PROVIDER_SIZES); HEADING takes the
-        // regular 9 px raster, one step above compact 8 px body text (2026-11-14).
-        String size = role == Role.TITLE ? "_title" : "";
+        // Role raster sizes follow tools/build_fonts.py PROVIDER_SIZES and ADR 0011 TextSize:
+        // Default 8/9/11, Large 9/10/12, Largest 10/11/13.
+        AuroraConfig.TextSize textSize = compactUi() && cfg.textSize != null
+                ? cfg.textSize : AuroraConfig.TextSize.DEFAULT;
+        String size = role == Role.TITLE ? textSize.titleSuffix() : textSize.headingSuffix();
         String path = family + "_" + heavier.suffix() + (italic ? "_italic" : "") + size
                 + (useSdf(cfg) ? "_sdf" : "");
         net.minecraft.network.chat.Style style = base.withFont(new net.minecraft.network.chat.FontDescription.Resource(

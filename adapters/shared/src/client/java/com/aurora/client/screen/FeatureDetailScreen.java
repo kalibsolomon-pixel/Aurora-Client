@@ -220,7 +220,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             rowHeights[index] = measured;
         }
         fixedHeaderSetting = pinned;
-        double scale = this.minecraft.getWindow().getGuiScale();
+        double scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
         int listX = (this.width - LIST_W) / 2;
         int top = bodyTop();
         if (!changed && !sectionAnimating && layoutFontKey == fontKey && layoutWidth == LIST_W && layoutTop == top
@@ -715,10 +715,11 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // Bounds invalidate moved/resized captures. Chrome needs the theme
         // and raster scale; rows additionally depend on scroll and shapes.
         // Glass availability never changes the unified cached face or rows.
-        int guiScale = Math.max(1, (int) this.minecraft.getWindow().getGuiScale());
+        float guiScale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
         int rowX = listX + ROW_LEFT, rowY = bodyTop();
         int rowW = LIST_W - ROW_LEFT - ROW_RIGHT, rowH = Math.max(1, bodyBottom() - rowY);
-        rowCache.ensureRegion(rowX * guiScale, rowY * guiScale, rowW * guiScale, rowH * guiScale);
+        rowCache.ensureRegion(Math.round(rowX * guiScale), Math.round(rowY * guiScale),
+                Math.max(1, Math.round(rowW * guiScale)), Math.max(1, Math.round(rowH * guiScale)));
         int fingerprint = 0;
         for (FeatureSetting s : meta.settings) if (s.isVisible()) fingerprint = fingerprint * 31 + s.shapeFingerprint();
         long baseVersion = ThemeManager.generation() * 1_000_003L ^ ((long) guiScale * 65537L);
@@ -938,7 +939,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             ctx.fill(titleX, ruleY, listX + LIST_W - ROW_RIGHT, ruleY + 1,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18));
             if (maxScroll > 0) {
-                var thumb = com.aurora.client.ui.component.ScrollbarChrome.thumb(scroll, bodyTop(), bodyBottom() - bodyTop(), maxScroll, 24, this.minecraft.getWindow().getGuiScale());
+                var thumb = com.aurora.client.ui.component.ScrollbarChrome.thumb(scroll, bodyTop(), bodyBottom() - bodyTop(), maxScroll, 24, com.aurora.client.ui.util.MenuScaleContext.activeScale());
                 // Centred in the 8 px band between the control edge and the window border
                 // (2026-11-14): at LIST_W - 4 the bar touched the border.
                 com.aurora.client.ui.component.ScrollbarChrome.track(ctx, listX + LIST_W - SCROLLBAR_INSET, bodyTop(), bodyBottom() - bodyTop(), ThemeToken.ON_BACKGROUND);

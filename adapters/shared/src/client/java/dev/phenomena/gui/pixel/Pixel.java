@@ -7,7 +7,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /** Dashboard primitives delegate to Aurora's native shape pipeline. */
 public final class Pixel {
   private Pixel() {}
-  public static float scale() { return Minecraft.getInstance().getWindow().getGuiScale(); }
+  public static float scale() { return com.aurora.client.ui.util.MenuScaleContext.activeScale(); }
   public static long fillsSubmitted() { return RenderUtil.fillsSubmitted(); }
   public static void fillLogical(GuiGraphicsExtractor g, float x1, float y1, float x2, float y2, int color) {
     RenderUtil.fillLogical(g, Math.round(x1), Math.round(y1), Math.round(x2), Math.round(y2), color);

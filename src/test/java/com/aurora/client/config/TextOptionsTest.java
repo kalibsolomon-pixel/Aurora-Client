@@ -27,7 +27,7 @@ class TextOptionsTest {
             boolean italics = font != AuroraConfig.FontType.OSWALD && font != AuroraConfig.FontType.QUICKSAND;
             for (AuroraConfig.TextWeight weight : AuroraConfig.TextWeight.values()) {
                 for (boolean italic : italics ? new boolean[]{false, true} : new boolean[]{false}) {
-                    for (String ui : new String[]{"", "_ui"}) {
+                    for (String ui : new String[]{"", "_ui", "_10", "_title", "_12", "_13"}) {
                         String id = provider + "_" + weight.suffix() + (italic ? "_italic" : "") + ui;
                         Path json = FONTS.resolve(id + ".json");
                         assertTrue(Files.exists(json), id);
@@ -41,7 +41,7 @@ class TextOptionsTest {
             }
         }
         String renderer = SourceTree.read("ui/util/AuroraFontRenderer.java");
-        assertTrue(renderer.contains("family + \"_\" + weight.suffix() + (realItalic ? \"_italic\" : \"\") + (compact ? \"_ui\" : \"\")"),
+        assertTrue(renderer.contains("family + \"_\" + weight.suffix() + (realItalic ? \"_italic\" : \"\") + sizeSuffix"),
                 "the renderer resolves the same ids tools/build_fonts.py writes");
         assertFalse(Files.exists(FONTS.resolve("inter-frozen-medium.ttf")), "the single-weight files are gone");
     }

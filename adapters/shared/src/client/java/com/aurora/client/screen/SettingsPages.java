@@ -74,6 +74,41 @@ public final class SettingsPages {
                 entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."),
                 entry("streamer_mode").pageSummary("Hides your name, skin, coordinates and server address on screen."))));
 
+        // Menu size and Text size (ADR 0011): machine settings kept out of profiles and defaults JSON.
+        // Menu size holds a pending slider index during drag and commits on release so the window
+        // never resizes under the cursor.
+        int[] pendingMenuSizeIndex = { -1 };
+        FeatureSetting menuSize = SliderSetting.ofInt("Menu Size",
+                        () -> pendingMenuSizeIndex[0] >= 0 ? pendingMenuSizeIndex[0] : menuScaleToIndex(cfg.menuScale),
+                        v -> pendingMenuSizeIndex[0] = v,
+                        0, 19)
+                .valueFormatter(v -> com.aurora.client.ui.util.MenuScale.formatConfigured(indexToMenuScale((int) Math.round(v))))
+                .onCommit(() -> {
+                    int idx = pendingMenuSizeIndex[0];
+                    pendingMenuSizeIndex[0] = -1;
+                    if (idx >= 0) {
+                        cfg.menuScale = indexToMenuScale(idx);
+                        com.aurora.client.ui.util.MenuScaleContext.applyToOpenScreen();
+                    }
+                })
+                .resetDefault(() -> (double) menuScaleToIndex(defaults.menuScale))
+                .description("Scales Aurora's windows independently of Minecraft's GUI scale (Auto, or 1.5× to 6× in quarter steps). Applies when you release the slider. The HUD and vanilla screens keep Minecraft's GUI scale. Saved per computer, not in profiles.");
+        java.util.function.BooleanSupplier textSizeDisabled = () -> cfg.textRendererMode == AuroraConfig.TextRendererMode.OFF
+                || cfg.activeFont == null || cfg.activeFont == AuroraConfig.FontType.SANSSERIF;
+        FeatureSetting textSize = new SegmentedSetting<>("Text Size", AuroraConfig.TextSize.class,
+                        () -> cfg.textSize == null ? AuroraConfig.TextSize.DEFAULT : cfg.textSize,
+                        v -> {
+                            cfg.textSize = v;
+                            AuroraConfig.save();
+                            com.aurora.client.ui.util.MenuScaleContext.applyToOpenScreen();
+                        },
+                        AuroraConfig.TextSize::getLabel)
+                .resetDefault(() -> defaults.textSize)
+                .disabled(textSizeDisabled)
+                .description(() -> textSizeDisabled.getAsBoolean()
+                        ? "Text Size applies to Aurora's bundled fonts. Choose a bundled font under Text & Fonts to change it."
+                        : "Changes the size of text in Aurora's windows (Default, Large, Largest). Saved per computer, not in profiles.");
+
         FeatureSetting reducedMotion = new BooleanSetting("Reduced Motion",
                 () -> cfg.reducedMotion, value -> { cfg.reducedMotion = value; AuroraConfig.save(); })
                 .resetDefault("reducedMotion", () -> defaults.reducedMotion)
@@ -87,6 +122,8 @@ public final class SettingsPages {
                 .description("Puts the feature cards back in Aurora's default order.")
                 .disabled(() -> !com.aurora.client.module.ModuleManager.getInstance().hasCustomOrder());
         PAGES.add(new Page("Appearance", List.of(
+                group("menu_scale", "Size", menuSize, textSize)
+                        .pageSummary("The scale and text size of Aurora's windows, separate from Minecraft's GUI scale."),
                 entry("theme").pageSummary("The accent, window tint and glass of every Aurora screen."),
                 entry("text_fonts").pageSummary("The typeface and style of Aurora's text, and where it applies."),
                 entry("custom_title").pageSummary("Aurora's own title screen in place of the vanilla one."),
@@ -196,6 +233,18 @@ public final class SettingsPages {
                 return;
             }
         }
+    }
+
+    /** Menu Size slider index (0 = Auto, 1..19 = 1.5x..6.0x in 0.25x steps). */
+    private static int menuScaleToIndex(float configured) {
+        float clean = com.aurora.client.ui.util.MenuScale.sanitize(configured);
+        if (clean <= 0f) return 0;
+        return Math.max(1, Math.min(19, Math.round((clean - 1.25f) * 4f)));
+    }
+
+    private static float indexToMenuScale(int index) {
+        if (index <= 0) return com.aurora.client.ui.util.MenuScale.AUTO;
+        return Math.min(com.aurora.client.ui.util.MenuScale.MAX, 1.25f + index * 0.25f);
     }
 
     /** Search Typo Tolerance's segments; the ordinal is the stored value (0–3). */

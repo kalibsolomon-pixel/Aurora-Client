@@ -69,6 +69,8 @@ public class SliderSetting extends FeatureSetting {
     private EditBox valueField;
     /** Readout text transform (e.g. the frame cap's "Off" at 0); null = raw value text. */
     private Function<Double, String> valueFormat = null;
+    /** Optional hook invoked at commit points (release, key adjust, value-field commit, reset). */
+    private Runnable commitAction = null;
     private int lastReadoutRight, lastReadoutW;
 
     private long cachedKey = Long.MIN_VALUE;
@@ -136,7 +138,11 @@ public class SliderSetting extends FeatureSetting {
         editingValue = false;
         slider.mouseReleased(0, 0, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
         resetSetter.accept(value); // release defaults may be finer than the interactive step
+        if (commitAction != null) commitAction.run();
     }
+
+    /** Runs {@code action} at commit points (mouse release, keyboard step, value edit, reset), never mid-drag. */
+    public SliderSetting onCommit(Runnable action) { this.commitAction = action; return this; }
 
     @Override public SliderSetting description(String desc) { super.description(desc); return this; }
     @Override public SliderSetting description(Supplier<String> desc) { super.description(desc); return this; }
@@ -367,6 +373,7 @@ public class SliderSetting extends FeatureSetting {
             try {
                 double parsed = intMode ? Integer.parseInt(text) : Double.parseDouble(text);
                 slider.setValue(parsed); // snap + clamp + setter — the exact drag path
+                if (commitAction != null) commitAction.run();
                 AuroraConfig.save();
             } catch (NumberFormatException ignored) {
                 // reverted — stripped characters can't produce this for ints,
@@ -482,6 +489,7 @@ public class SliderSetting extends FeatureSetting {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (slider.mouseReleased(mouseX, mouseY, button)) {
+            if (commitAction != null) commitAction.run();
             AuroraConfig.save();
             return true;
         }
@@ -497,6 +505,7 @@ public class SliderSetting extends FeatureSetting {
     public boolean onKeyPress(int keyCode, int modifiers) {
         if (isDisabled()) return false;
         if (slider.onKeyPress(keyCode, modifiers)) {
+            if (commitAction != null) commitAction.run();
             AuroraConfig.save();
             return true;
         }

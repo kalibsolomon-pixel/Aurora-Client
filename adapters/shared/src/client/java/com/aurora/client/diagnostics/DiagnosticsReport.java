@@ -153,7 +153,8 @@ public final class DiagnosticsReport {
                 version(loader, "fabricloader"),
                 NativeUi.gpuBackend(),
                 gpu(),
-                mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + ", GUI scale " + mc.getWindow().getGuiScale(),
+                mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + ", GUI scale " + mc.getWindow().getGuiScale()
+                        + ", " + com.aurora.client.ui.util.MenuScaleContext.diagnosticsSummary(),
                 measuredOn(mc),
                 mc.level != null && NativeUi.screen(mc) == null,
                 settings(mc),

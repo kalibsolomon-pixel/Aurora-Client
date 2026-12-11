@@ -63,7 +63,10 @@ public final class ProfileFieldSet {
             // Whether sprint is toggled on right now: runtime state remembered across
             // restarts, which a profile switch must neither save nor turn off.
             "sprintToggledAurora",
-            "sprintToggledVanilla"
+            "sprintToggledVanilla",
+            // Menu size and Text size (ADR 0011) describe the display, not a loadout.
+            "menuScale",
+            "textSize"
     );
 
     /**

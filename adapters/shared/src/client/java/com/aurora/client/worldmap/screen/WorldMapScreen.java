@@ -34,6 +34,8 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
     /** The window owns the one backdrop capture; child buttons/rows use cached faces
      *  (a per-button blur tinted each control by whatever sat behind it). */
     @Override public boolean parentGlassOnly() { return true; }
+    /** Full-screen world map stays in Minecraft's GUI units (ADR 0011). */
+    @Override public boolean usesMenuScale() { return false; }
     private final MapViewport viewport = new MapViewport();
     private boolean follow = true, dragging;
     private ButtonWidget dimensionButton;

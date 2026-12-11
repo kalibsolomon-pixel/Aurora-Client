@@ -269,14 +269,15 @@ public class ColorSwatch extends Widget {
     }
 
     private static float edgeWidth() {
-        return 1f / Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+        return 1f / com.aurora.client.ui.util.MenuScaleContext.activeScale();
     }
 
     private static void blitSwatchTemplate(GuiGraphicsExtractor g, float x, float y, float w, float h,
                                            int color, float radius, boolean checkerboard) {
-        int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+        float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+        int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         long key = ThemeManager.generation() * 1_000_003L
-                ^ (long) scale * 65537L
+                ^ (long) scaleKey * 65537L
                 ^ (long) Math.round(w) * 7919L
                 ^ (long) Math.round(h) * 104729L
                 ^ (color & 0xFFFFFFFFL) * 31L
@@ -288,7 +289,7 @@ public class ColorSwatch extends Widget {
         }
         if (!cache.isCurrent(key)) {
             int iw = Math.round(w) + 2, ih = Math.round(h) + 2;
-            cache.ensureSize(iw * scale, ih * scale);
+            cache.ensureSize(Math.max(1, Math.round(iw * scale)), Math.max(1, Math.round(ih * scale)));
             cache.clear();
             RenderUtil.RectSink prev = RenderUtil.beginCapture(cache.sink());
             try {
