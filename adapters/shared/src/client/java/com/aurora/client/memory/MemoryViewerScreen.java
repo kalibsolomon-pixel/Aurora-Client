@@ -21,49 +21,68 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * The viewer's controls (Esc while watching a clip, instead of the pause menu):
- * a timeline to scrub, play and pause, speed, the camera, the look, editing,
- * video export and the game options. The clip keeps playing behind it unless paused.
+ * The viewer's controls (Esc while watching a clip, instead of the pause menu).
+ * The top line always holds the clip's time, the transport (previous and next
+ * marker or keyframe, five seconds back and forward, play and pause) and the
+ * speed; below it are the timeline, four tabs (Camera, Look, Edit, Export)
+ * with Undo and Redo beside them, and the open tab's two rows (more on a narrow
+ * window, where a row wraps between whole buttons). The clip keeps playing
+ * behind it unless paused.
  *
  * <p>Compact on purpose (owner, 2026-12-10): a short strip at the bottom with
  * small buttons and no title, and the rest of the screen is not dimmed, so
  * the clip stays in view while it is controlled. Leave Clip is not one of the
  * strip's buttons (owner, 2026-12-10): it stands alone above the strip's right
- * end, red, so it is easy to find and hard to hit by mistake. The screen's
- * corners are left to the HUD (Keystrokes sits top-left by default).
+ * end, red, so it is easy to find and hard to hit by mistake; the game's
+ * Options sit above its left end. The screen's corners are left to the HUD
+ * (Keystrokes sits top-left by default).
+ *
+ * <p>Cleaned up for clarity (owner, 2026-12-11): toggles read
+ * {@code Name: State}, buttons that add something start with Add, every button
+ * explains itself (with its key) on hover, and single keyframes, keys and
+ * markers are moved by dragging and removed by right-clicking them on the
+ * timeline rather than by buttons of their own.
  */
 public final class MemoryViewerScreen extends Screen implements ThemedScreen {
-    private static final int MAX_WIDTH = 360;
+    private static final int MAX_WIDTH = 400;
     private static final int GAP = 4;
     private static final int PAD = 6;
     private static final int BUTTON_H = 16;
-    private static final int INFO_H = 9;
     private static final int TIMELINE_H = MemoryTimelineWidget.HEIGHT;
-    /** Room either side of a tab's label. */
-    private static final int TAB_PAD = 6;
-    /** Space between the strip and Leave Clip above it. */
+    /** Room either side of a label: {@link Button} ellipsizes a label past its width less 20. */
+    private static final int LABEL_PAD = 10;
+    /** An icon-only button's width. */
+    private static final int ICON_W = 20;
+    /** Space between the strip and the buttons above it. */
     private static final int LEAVE_GAP = 6;
     private static final String LEAVE = "Leave Clip";
+    private static final String OPTIONS = "Options";
+    /** The widest speed shown, so the speed buttons stay put while the speed changes. */
+    private static final String SPEED_SAMPLE = "Keyed 0.25×";
 
     private final MemoryTimelineWidget timeline;
     private int x, y, w, h;
     private int leaveY;
+    /** The top line: where the time may run to, and the speed readout's box. */
+    private int timeRoom;
+    private int speedX, speedW;
+    private ButtonWidget playButton;
+    private boolean playShowsPlay;
 
-    // Header text memoization (zero per-frame string allocations on steady frames).
+    // Top-line text memoization (zero per-frame string allocations on steady frames).
     private long lastShownSec = Long.MIN_VALUE;
     private long lastDurSec = Long.MIN_VALUE;
     private double lastZoomSpan = Double.NaN;
-    private String lastSpeed = "";
-    private boolean lastPaused;
-    private String lastCamLabel = "";
     private float lastLensFov = Float.NaN;
     private float lastLensRoll = Float.NaN;
-    private int lastHeaderW = -1;
+    private int lastTimeRoom = -1;
     private String cachedTime = "";
-    private int cachedTimeW;
-    private String cachedStatusFitted = "";
-    private int cachedStatusW;
+    private String lastSpeed = "";
+    private int cachedSpeedW;
 
     public MemoryViewerScreen() {
         super(Component.literal("Memory"));
@@ -77,17 +96,24 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     @Override public boolean isPauseScreen() { return false; }
 
     /** The groups of controls; the open one is kept while the viewer runs. */
-    private enum Tab { PLAYBACK("Playback"), CAMERA("Camera"), LOOK("Look"), KEYS("Keys"), EDIT("Edit"), EXPORT("Export");
+    private enum Tab { CAMERA("Camera"), LOOK("Look"), EDIT("Edit"), EXPORT("Export");
         final String label;
         Tab(String label) { this.label = label; }
     }
 
-    private static Tab tab = Tab.PLAYBACK;
+    private static Tab tab = Tab.CAMERA;
 
     /** Opens the controls on a tab by its label (the acceptance probe). */
     public static MemoryViewerScreen onTab(String label) {
         for (Tab t : Tab.values()) if (t.label.equalsIgnoreCase(label)) tab = t;
         return new MemoryViewerScreen();
+    }
+
+    /** One button: its label (also its accessible name), what it does (shown on hover), the action, and whether it is stained. */
+    private record Control(String label, String tip, Runnable action, boolean primary) {
+        Control(String label, String tip, Runnable action) {
+            this(label, tip, action, false);
+        }
     }
 
     @Override
@@ -98,154 +124,208 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             return;
         }
         int bh = BUTTON_H;
-        int edge = PAD;
         w = Math.min(MAX_WIDTH, width - 12);
-        h = PAD + INFO_H + 3 + TIMELINE_H + GAP + 3 * bh + 2 * GAP + PAD;
+        int left0 = (width - w) / 2 + PAD;
+        int inner = w - 2 * PAD;
+        // A row too wide for a narrow window wraps between whole buttons, and the strip grows to hold it.
+        List<Control[]> lines = new ArrayList<>();
+        for (Control[] r : tabRows(s)) wrap(r, inner, lines);
+        h = PAD + bh + GAP + TIMELINE_H + GAP + bh + lines.size() * (GAP + bh) + PAD;
         x = (width - w) / 2;
         y = height - h - 4;
-        int inner = w - 2 * edge;
-        timeline.layout(x + edge, y + PAD + INFO_H + 3, inner);
+        int left = left0;
+        timeline.layout(left, timelineY(), inner);
 
-        int tabsTop = y + PAD + INFO_H + 3 + TIMELINE_H + GAP;
-        Object[][] tabs = new Object[Tab.values().length][];
-        for (Tab t : Tab.values()) {
-            tabs[t.ordinal()] = new Object[]{t.label, "Shows the " + t.label.toLowerCase(java.util.Locale.ROOT) + " controls.",
-                    (Runnable) () -> { tab = t; rebuildWidgets(); }};
-        }
-        tabRow(tabs, x + edge, tabsTop, inner, bh, tab.ordinal());
-
-        // The icon and label share the face: the label's room is the width less 10 and two icon slots (Button).
-        int leaveW = font.width(LEAVE) + 10 + 2 * (Button.ICON_EM + Button.ICON_GAP);
+        // Above the strip and apart from it: the game's options on the left, Leave Clip on the right.
         leaveY = y - LEAVE_GAP - bh;
-        addRenderableWidget(ButtonWidget.semantic(x + w - leaveW, leaveY, leaveW, bh, Component.literal(LEAVE),
-                "Stops watching and returns to the title screen.", () -> MemoryViewer.leave(minecraft))
+        addRenderableWidget(button(new Control(OPTIONS, "Minecraft's options: render distance, controls and the rest.",
+                () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))),
+                x, leaveY, iconLabelWidth(OPTIONS), bh).icon(IconCatalog.glyph("settings")));
+        int leaveW = iconLabelWidth(LEAVE);
+        addRenderableWidget(button(new Control(LEAVE, "Stops watching and returns to the title screen.",
+                () -> MemoryViewer.leave(minecraft)), x + w - leaveW, leaveY, leaveW, bh)
                 .destructive(true).icon(IconCatalog.glyph("logout")));
 
-        int row1 = tabsTop + bh + GAP;
-        int row2 = row1 + bh + GAP;
-        switch (tab) {
-            case PLAYBACK -> {
-                String play = s.playback.paused() ? "Play" : "Pause";
-                row(new Object[][]{
-                        {"−5 s", "Back five seconds (←).", act(() -> MemoryViewer.seek(minecraft, s.playback.positionMs() - MemoryViewer.SEEK_STEP_MS))},
-                        {play, "Pauses or resumes the clip (Enter). The camera still moves while it is paused.", act(MemoryViewer::togglePause)},
-                        {"+5 s", "Forward five seconds (→).", act(() -> MemoryViewer.seek(minecraft, s.playback.positionMs() + MemoryViewer.SEEK_STEP_MS))},
-                        {"Slower", "Halves the playback speed, down to a quarter (↓).", act(MemoryViewer::slower)},
-                        {"Faster", "Doubles the playback speed, up to 16 times for timelapses (↑).", act(MemoryViewer::faster)},
-                }, x + edge, row1, inner, bh, -1);
-                row(new Object[][]{
-                        {"Options", "Minecraft's options: render distance, controls and the rest.",
-                                (Runnable) () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))},
-                        {MemoryVisuals.guides() ? "Guides: On" : "Guides: Off", "Rule-of-thirds lines for framing shots. They never appear in exports.",
-                                act(MemoryVisuals::toggleGuides)},
-                }, x + edge, row2, inner, bh, -1);
-            }
-            case CAMERA -> {
-                row(new Object[][]{
-                        {MemoryCamera.label(minecraft, s), "Cycles Free Camera, Their View, Follow, Orbit and Camera Path (C). Camera Path needs two keyframes.",
-                                act(() -> MemoryCamera.cycle(minecraft))},
-                        {"Players", "Lists the players in the clip: watch through their eyes, follow them, or hide them (P).",
-                                (Runnable) () -> NativeUi.setScreen(minecraft, new MemoryPlayersScreen(this))},
-                        {"Pick Target", "The entity under the crosshair becomes who Their View, Follow and Orbit watch; nothing there picks you again (T).",
-                                act(() -> MemoryCamera.pickTarget(minecraft))},
-                        {"New: " + s.interpolation.label, "How new keyframes move on to the next: Smooth eases, Linear is steady, Spline curves through them, Hold stays still and then cuts.",
-                                act(MemoryCamera::cycleInterpolation)},
-                }, x + edge, row1, inner, bh, -1);
-                row(new Object[][]{
-                        {"Add Key", "Adds a camera keyframe: the camera's place, view and field of view at this moment (K).", act(() -> MemoryCamera.addKeyframe(minecraft))},
-                        {"Remove Key", "Removes the camera keyframe within a second of this moment (Delete).", act(MemoryCamera::removeKeyframe)},
-                        {"Clear Path", "Removes every camera keyframe.", act(MemoryCamera::clearKeyframes)},
-                        {"Shake: " + MemoryCamera.shakeLabel(s), "Handheld camera shake on Follow, Orbit and Camera Path; the same every time the clip plays, so exports match.",
-                                act(MemoryCamera::cycleShake)},
-                }, x + edge, row2, inner, bh, -1);
-            }
-            case LOOK -> {
-                row(new Object[][]{
-                        {"Time: " + MemoryVisuals.timeLabel(s), "Shows the clip at another time of day, or as recorded.", act(MemoryVisuals::cycleTime)},
-                        {"Weather: " + MemoryVisuals.weatherLabel(s), "Shows the clip clear, raining, thundering, or as recorded.", act(MemoryVisuals::cycleWeather)},
-                        {s.edits.nightVision ? "Night Vision: On" : "Night Vision: Off", "Lights dark places and night scenes; kept with the clip and in exports.",
-                                act(() -> MemoryVisuals.toggleNightVision(minecraft))},
-                }, x + edge, row1, inner, bh, -1);
-                row(new Object[][]{
-                        {s.edits.hideNametags ? "Show Nametags" : "Hide Nametags", "Shows or hides every nametag.", act(MemoryVisuals::toggleNametags)},
-                        {s.edits.hideOtherPlayers ? "Show Players" : "Hide Players", "Shows or hides every player but you.", act(MemoryVisuals::toggleOtherPlayers)},
-                        {s.targetId == Integer.MIN_VALUE ? "Show Hidden" : "Hide Target", "Hides the picked target, or shows it again; with no target picked, shows everything hidden (H).",
-                                act(() -> MemoryVisuals.toggleTargetHidden(minecraft))},
-                        {s.edits.showOverlays ? "Overlays: On" : "Overlays: Off", "Aurora's hitboxes and waypoints in the clip and its exports. Off by default, for clean footage.",
-                                act(MemoryVisuals::toggleOverlays)},
-                }, x + edge, row2, inner, bh, -1);
-            }
-            case EDIT -> {
-                row(new Object[][]{
-                        {"Set In", "Starts the range to save here (I).", act(MemoryViewer::setIn)},
-                        {"Set Out", "Ends the range to save here (O).", act(MemoryViewer::setOut)},
-                        {"Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)},
-                        {"Save Range", "Saves from the in point to the out point as a new clip. Either end defaults to the clip's own.",
-                                act(MemoryViewer::saveRange)},
-                }, x + edge, row1, inner, bh, -1);
-                row(new Object[][]{
-                        {"‹ Marker", "Jumps to the marker before this moment ([).", act(() -> MemoryViewer.jumpMarker(minecraft, false))},
-                        {"Add Marker", "Marks this moment on the timeline (M). Markers are kept with the clip.", act(MemoryViewer::addMarker)},
-                        {"Marker ›", "Jumps to the next marker (]).", act(() -> MemoryViewer.jumpMarker(minecraft, true))},
-                        {"Undo", "Steps back the last change to this clip's edits: keyframes, keys, markers, range and looks (Ctrl+Z; Ctrl+Y redoes).",
-                                act(() -> MemoryViewer.undo(true))},
-                }, x + edge, row2, inner, bh, -1);
-            }
-            case KEYS -> {
-                row(new Object[][]{
-                        {"‹ Key", "Jumps to the keyframe before this moment, of any kind (Shift+[).", act(() -> MemoryViewer.jumpKey(minecraft, false))},
-                        {"Add Speed Key", "Keeps the speed set with Slower and Faster (↑/↓) at this moment. Playback eases from one speed key to the next: ramps into slow motion, timelapses. Exports follow them.",
-                                act(MemoryKeys::addSpeedKey)},
-                        {"Add Time Key", "Keeps the time of day shown now (choose one with Time on the Look tab) at this moment. The sky turns forward from one time key to the next.",
-                                act(MemoryKeys::addTimeKey)},
-                        {"Key ›", "Jumps to the next keyframe, of any kind (Shift+]).", act(() -> MemoryViewer.jumpKey(minecraft, true))},
-                }, x + edge, row1, inner, bh, -1);
-                row(new Object[][]{
-                        {"Remove Speed", "Removes the speed key within a second of this moment.", act(MemoryKeys::removeSpeedKey)},
-                        {"Clear Speed", "Removes every speed key; Slower and Faster set the speed again.", act(MemoryKeys::clearSpeedKeys)},
-                        {"Remove Time", "Removes the time key within a second of this moment.", act(MemoryKeys::removeTimeKey)},
-                        {"Clear Time", "Removes every time key; the sky follows the Time option again.", act(MemoryKeys::clearTimeKeys)},
-                }, x + edge, row2, inner, bh, -1);
-            }
+        topLine(s, left, y + PAD, inner, bh);
+
+        int tabsTop = timelineY() + TIMELINE_H + GAP;
+        tabs(left, tabsTop, inner, bh);
+        int top = tabsTop + bh + GAP;
+        for (Control[] line : lines) {
+            row(line, left, top, inner, bh);
+            top += bh + GAP;
+        }
+    }
+
+    /** The open tab's rows of buttons. */
+    private Control[][] tabRows(MemoryViewer.Session s) {
+        return switch (tab) {
+            case CAMERA -> new Control[][]{
+                new Control[]{
+                        new Control(MemoryCamera.label(minecraft, s),
+                                "The camera (C): Free Camera, Their View, Follow, Orbit, or Camera Path (needs two keyframes).",
+                                act(() -> MemoryCamera.cycle(minecraft))),
+                        new Control("Players", "Lists the players in the clip: watch through their eyes, follow them, or hide them (P).",
+                                () -> NativeUi.setScreen(minecraft, new MemoryPlayersScreen(this))),
+                        new Control("Pick Target", "The entity under the crosshair becomes who Their View, Follow and Orbit watch; nothing there picks you again (T).",
+                                act(() -> MemoryCamera.pickTarget(minecraft))),
+                        new Control(hideTargetLabel(s), "Hides the picked target, or shows it again; with no target picked, shows everything hidden (H).",
+                                act(() -> MemoryVisuals.toggleTargetHidden(minecraft))),
+                },
+                new Control[]{
+                        new Control("Add Key", "Adds a camera keyframe here: the camera's place, view and field of view (K). Drag one on the timeline to move it; right-click it, or press Delete near it, to remove it.",
+                                act(() -> MemoryCamera.addKeyframe(minecraft))),
+                        new Control("Clear Path", "Removes every camera keyframe.", act(MemoryCamera::clearKeyframes)),
+                        new Control("Motion: " + s.interpolation.label, "How new keyframes move on to the next: Smooth eases, Linear is steady, Spline curves through them, Hold stays still and then cuts.",
+                                act(MemoryCamera::cycleInterpolation)),
+                        new Control("Shake: " + MemoryCamera.shakeLabel(s), "Handheld camera shake on Follow, Orbit and Camera Path; the same every time the clip plays, so exports match.",
+                                act(MemoryCamera::cycleShake)),
+                },
+            };
+            case LOOK -> new Control[][]{
+                new Control[]{
+                        new Control("Time: " + MemoryVisuals.timeLabel(s), "Shows the clip at another time of day, or as recorded. With time keys, chooses what the next one keeps.",
+                                act(MemoryVisuals::cycleTime)),
+                        new Control("Weather: " + MemoryVisuals.weatherLabel(s), "Shows the clip clear, raining, thundering, or as recorded.",
+                                act(MemoryVisuals::cycleWeather)),
+                        new Control("Night Vision: " + onOff(s.edits.nightVision), "Lights dark places and night scenes; kept with the clip and in exports.",
+                                act(() -> MemoryVisuals.toggleNightVision(minecraft))),
+                },
+                new Control[]{
+                        new Control("Nametags: " + onOff(!s.edits.hideNametags), "Shows or hides every nametag.", act(MemoryVisuals::toggleNametags)),
+                        new Control("Players: " + onOff(!s.edits.hideOtherPlayers), "Shows or hides every player but you.", act(MemoryVisuals::toggleOtherPlayers)),
+                        new Control("Overlays: " + onOff(s.edits.showOverlays), "Aurora's hitboxes and waypoints in the clip and its exports. Off by default, for clean footage.",
+                                act(MemoryVisuals::toggleOverlays)),
+                        new Control("Guides: " + onOff(MemoryVisuals.guides()), "Rule-of-thirds lines for framing shots. They never appear in exports.",
+                                act(MemoryVisuals::toggleGuides)),
+                },
+            };
+            case EDIT -> new Control[][]{
+                new Control[]{
+                        new Control("Set In", "Starts the range to save or export here (I). Drag its handle on the timeline to move it.", act(MemoryViewer::setIn)),
+                        new Control("Set Out", "Ends the range to save or export here (O). Drag its handle on the timeline to move it.", act(MemoryViewer::setOut)),
+                        new Control("Save Range", "Saves from the in point to the out point as a new clip. Either end defaults to the clip's own.",
+                                act(MemoryViewer::saveRange)),
+                        new Control("Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)),
+                },
+                new Control[]{
+                        new Control("Add Marker", "Marks this moment on the timeline (M); [ and ] jump between markers. Right-click a marker to remove it.",
+                                act(MemoryViewer::addMarker)),
+                        new Control("Add Speed Key", "Keeps the speed shown at the top at this moment. Playback eases from one speed key to the next: ramps into slow motion, timelapses. Exports follow them. Right-click a key to remove it.",
+                                act(MemoryKeys::addSpeedKey)),
+                        new Control("Add Time Key", "Keeps the time of day shown now (choose one with Time on the Look tab) at this moment. The sky turns from one time key to the next. Right-click a key to remove it.",
+                                act(MemoryKeys::addTimeKey)),
+                        new Control("Clear Keys", "Removes every speed and time key; the speed and the Time option apply again.",
+                                act(MemoryKeys::clearKeys)),
+                },
+            };
             case EXPORT -> {
                 AuroraConfig cfg = AuroraConfig.get();
-                Object[][] options = cfg.memoryExportFormat.hasQuality()
-                        ? new Object[][]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg),
-                                {cfg.memoryExportQuality.label + " Quality", "Higher quality makes larger files.",
-                                        act(() -> { cfg.memoryExportQuality = cfg.memoryExportQuality.next(); AuroraConfig.save(); })}}
-                        : new Object[][]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg)};
-                tabRow(options, x + edge, row1, inner, bh, -1);
-                row(new Object[][]{
-                        {MemoryViewer.hasRange() ? "Export Range" : "Export Clip",
+                Control[] options = cfg.memoryExportFormat.hasQuality()
+                        ? new Control[]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg),
+                                new Control(cfg.memoryExportQuality.label + " Quality", "Higher quality makes larger files.",
+                                        act(() -> { cfg.memoryExportQuality = cfg.memoryExportQuality.next(); AuroraConfig.save(); }))}
+                        : new Control[]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg)};
+                yield new Control[][]{options, new Control[]{
+                        new Control(MemoryViewer.hasRange() ? "Export Range" : "Export Clip",
                                 "Renders the range from the in point to the out point, or the whole clip, as a video at the chosen resolution and playback speed. The game runs slower while it works; Esc cancels.",
-                                (Runnable) () -> MemoryExport.start(minecraft)},
-                        {"Exports Folder", "Opens the folder exported videos are saved in.", (Runnable) () -> {
+                                () -> MemoryExport.start(minecraft), true),
+                        new Control("Exports Folder", "Opens the folder exported videos are saved in.", () -> {
                             java.nio.file.Path folder = MemoryExport.directory();
                             try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }
                             NativeUi.openPath(folder);
-                        }},
-                }, x + edge, row2, inner, bh, 0);
+                        }),
+                }};
             }
+        };
+    }
+
+    private int timelineY() {
+        return y + PAD + BUTTON_H + GAP;
+    }
+
+    /**
+     * The top line: the time on the left (drawn each frame), the transport in
+     * the middle, and Slower, the speed and Faster on the right. On a narrow
+     * window the transport gives way to the speed and the time is shortened.
+     */
+    private void topLine(MemoryViewer.Session s, int left, int top, int width, int bh) {
+        speedW = font.width(SPEED_SAMPLE);
+        int fasterX = left + width - ICON_W;
+        speedX = fasterX - GAP - speedW;
+        int slowerX = speedX - GAP - ICON_W;
+        addRenderableWidget(iconButton(new Control("Slower", "Halves the playback speed, down to a quarter (↓).", act(MemoryViewer::slower)),
+                "remove", slowerX, top, bh));
+        addRenderableWidget(iconButton(new Control("Faster", "Doubles the playback speed, up to 16 times for timelapses (↑).", act(MemoryViewer::faster)),
+                "add", fasterX, top, bh));
+
+        Control[] transport = {
+                new Control("Previous", "Jumps to the marker or keyframe before this moment.", act(() -> MemoryViewer.jumpMoment(minecraft, false))),
+                new Control("Back 5 Seconds", "Back five seconds (←).",
+                        act(() -> MemoryViewer.seek(minecraft, s.playback.positionMs() - MemoryViewer.SEEK_STEP_MS))),
+                new Control("Play or Pause", "Plays or pauses the clip (Enter). The camera still moves while it is paused.", act(MemoryViewer::togglePause)),
+                new Control("Forward 5 Seconds", "Forward five seconds (→).",
+                        act(() -> MemoryViewer.seek(minecraft, s.playback.positionMs() + MemoryViewer.SEEK_STEP_MS))),
+                new Control("Next", "Jumps to the next marker or keyframe.", act(() -> MemoryViewer.jumpMoment(minecraft, true))),
+        };
+        playShowsPlay = s.playback.paused();
+        String[] icons = {"skip_previous", "replay_5", playIcon(playShowsPlay), "forward_5", "skip_next"};
+        int groupW = transport.length * ICON_W + (transport.length - 1) * GAP;
+        int bx = Math.min(left + (width - groupW) / 2, slowerX - 2 * GAP - groupW);
+        timeRoom = Math.max(0, bx - 2 * GAP - left);
+        for (int i = 0; i < transport.length; i++) {
+            ButtonWidget b = iconButton(transport[i], icons[i], bx, top, bh);
+            if (i == 2) playButton = b;
+            addRenderableWidget(b);
+            bx += ICON_W + GAP;
         }
     }
 
-    private Object[] formatButton(AuroraConfig cfg) {
-        return new Object[]{cfg.memoryExportFormat.label,
-                "MP4, WebM and GIF need FFmpeg installed on your computer. GIF makes a small looping clip for sharing (no sound, at most 20 fps and 640 px wide). PNG Frames saves every frame as a picture instead.",
-                act(() -> { cfg.memoryExportFormat = cfg.memoryExportFormat.next(); AuroraConfig.save(); })};
+    /** The tabs, with Undo and Redo at the row's right end: they step through edits made on any tab. */
+    private void tabs(int left, int top, int width, int bh) {
+        int redoX = left + width - ICON_W;
+        int undoX = redoX - GAP - ICON_W;
+        Control[] tabs = new Control[Tab.values().length];
+        for (Tab t : Tab.values()) tabs[t.ordinal()] = new Control(t.label, null, () -> { tab = t; rebuildWidgets(); }, t == tab);
+        row(tabs, left, top, undoX - 2 * GAP - left, bh);
+        addRenderableWidget(iconButton(new Control("Undo", "Steps back the last change to this clip's edits: keyframes, keys, markers, range and looks (Ctrl+Z).",
+                act(() -> MemoryViewer.undo(true))), "undo", undoX, top, bh));
+        addRenderableWidget(iconButton(new Control("Redo", "Puts back the last change undone (Ctrl+Y).",
+                act(() -> MemoryViewer.undo(false))), "redo", redoX, top, bh));
     }
 
-    private Object[] resolutionButton(AuroraConfig cfg) {
+    private Control formatButton(AuroraConfig cfg) {
+        return new Control(cfg.memoryExportFormat.label,
+                "MP4, WebM and GIF need FFmpeg installed on your computer. GIF makes a small looping clip for sharing (no sound, at most 20 fps and 640 px wide). PNG Frames saves every frame as a picture instead.",
+                act(() -> { cfg.memoryExportFormat = cfg.memoryExportFormat.next(); AuroraConfig.save(); }));
+    }
+
+    private Control resolutionButton(AuroraConfig cfg) {
         MemoryExportPlan.Resolution res = cfg.memoryExportResolution == null
                 ? MemoryExportPlan.Resolution.WINDOW : cfg.memoryExportResolution;
-        return new Object[]{res.shortLabel,
+        return new Control(res.shortLabel,
                 "Export size and orientation (" + res.label + "). Window uses the game window's size; presets render at their own size and aspect ratio.",
-                act(() -> { cfg.memoryExportResolution = res.next(); AuroraConfig.save(); })};
+                act(() -> { cfg.memoryExportResolution = res.next(); AuroraConfig.save(); }));
     }
 
-    private Object[] frameRateButton(AuroraConfig cfg) {
-        return new Object[]{cfg.memoryExportFrameRate.label, "Frames per second of the exported video.",
-                act(() -> { cfg.memoryExportFrameRate = cfg.memoryExportFrameRate.next(); AuroraConfig.save(); })};
+    private Control frameRateButton(AuroraConfig cfg) {
+        return new Control(cfg.memoryExportFrameRate.label, "Frames per second of the exported video.",
+                act(() -> { cfg.memoryExportFrameRate = cfg.memoryExportFrameRate.next(); AuroraConfig.save(); }));
+    }
+
+    private static String onOff(boolean on) {
+        return on ? "On" : "Off";
+    }
+
+    /** The play button's icon name: play while paused, pause while playing. */
+    private static String playIcon(boolean paused) {
+        return paused ? "play_arrow" : "pause";
+    }
+
+    /** What Hide Target does now: hide or show the picked target, or with none picked show everything hidden. */
+    private static String hideTargetLabel(MemoryViewer.Session s) {
+        if (s.targetId != Integer.MIN_VALUE) return s.edits.hiddenEntities.contains(s.targetId) ? "Show Target" : "Hide Target";
+        return s.edits.hiddenEntities.isEmpty() ? "Hide Target" : "Show Hidden";
     }
 
     /** An action that refreshes the labels after it runs. */
@@ -256,43 +336,83 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         };
     }
 
+    /** A button whose description shows on hover and is read as its hint. */
+    private ButtonWidget button(Control c, int bx, int by, int bw, int bh) {
+        ButtonWidget b = ButtonWidget.semantic(bx, by, bw, bh, Component.literal(c.label()), null, c.action());
+        if (c.tip() != null) b.tooltip(Component.literal(c.tip()));
+        return b;
+    }
+
+    /** A button showing only the icon named {@code icon}; its label stays its accessible name and leads its hover text. */
+    private ButtonWidget iconButton(Control c, String icon, int bx, int by, int bh) {
+        ButtonWidget b = button(new Control(c.label(), c.label() + ": " + c.tip(), c.action()), bx, by, ICON_W, bh);
+        return b.iconOnly(IconCatalog.glyph(icon));
+    }
+
+    /** A button with a leading icon: the label's room is the width less 10 and two icon slots ({@link Button}). */
+    private int iconLabelWidth(String label) {
+        return font.width(label) + 10 + 2 * (Button.ICON_EM + Button.ICON_GAP);
+    }
+
+    /** The width a button needs to show its whole label. */
+    private int need(Control c) {
+        return font.width(c.label()) + 2 * LABEL_PAD;
+    }
+
     /**
-     * The tabs: each as wide as its label needs plus an equal share of what is
-     * left, so six of them fit the compact strip without cutting "Playback".
+     * Adds {@code row} to {@code lines}, split into as few lines of nearly
+     * equal button counts as fit {@code width}: wrapping falls between whole
+     * buttons, so labels keep their words on a narrow window.
      */
-    private void tabRow(Object[][] buttons, int left, int top, int width, int bh, int primary) {
+    private void wrap(Control[] row, int width, List<Control[]> lines) {
+        int n = row.length;
+        for (int k = 1; k <= n; k++) {
+            List<Control[]> split = new ArrayList<>(k);
+            boolean fits = true;
+            for (int i = 0, from = 0; i < k; i++) {
+                int to = from + (n - from) / (k - i);
+                Control[] line = java.util.Arrays.copyOfRange(row, from, to);
+                int used = (line.length - 1) * GAP;
+                for (Control c : line) used += need(c);
+                fits &= used <= width || line.length == 1;
+                split.add(line);
+                from = to;
+            }
+            if (fits) {
+                lines.addAll(split);
+                return;
+            }
+        }
+    }
+
+    /**
+     * Lays out a row of buttons, each as wide as its label needs plus an equal
+     * share of what is left. When the labels need more than the row has, every
+     * button shrinks in proportion and the longest labels end in an ellipsis.
+     * A control marked primary is stained.
+     */
+    private void row(Control[] buttons, int left, int top, int width, int bh) {
         int n = buttons.length;
+        int room = width - (n - 1) * GAP;
         int[] need = new int[n];
         int total = 0;
         for (int i = 0; i < n; i++) {
-            need[i] = font.width((String) buttons[i][0]) + 2 * TAB_PAD;
+            need[i] = need(buttons[i]);
             total += need[i];
         }
-        int spare = Math.max(0, width - (n - 1) * GAP - total);
+        int spare = room - total;
         int bx = left;
         for (int i = 0; i < n; i++) {
-            int bw = i == n - 1 ? left + width - bx : need[i] + spare / n;
-            ButtonWidget b = ButtonWidget.semantic(bx, top, bw, bh, Component.literal((String) buttons[i][0]),
-                    (String) buttons[i][1], (Runnable) buttons[i][2]);
-            if (i == primary) b.glassStyle(Button.GlassStyle.STAINED).primary(true);
+            int bw = i == n - 1 ? left + width - bx
+                    : spare >= 0 ? need[i] + spare / n : Math.max(1, need[i] * room / total);
+            ButtonWidget b = button(buttons[i], bx, top, bw, bh);
+            if (buttons[i].primary()) b.glassStyle(Button.GlassStyle.STAINED).primary(true);
             addRenderableWidget(b);
             bx += bw + GAP;
         }
     }
 
-    /** Lays out a row of equal buttons; the one at {@code primary} (or none, at -1) is stained. */
-    private void row(Object[][] buttons, int left, int top, int width, int bh, int primary) {
-        int n = buttons.length;
-        int bw = (width - (n - 1) * GAP) / n;
-        for (int i = 0; i < n; i++) {
-            ButtonWidget b = ButtonWidget.semantic(left + i * (bw + GAP), top, i == n - 1 ? width - i * (bw + GAP) : bw, bh,
-                    Component.literal((String) buttons[i][0]), (String) buttons[i][1], (Runnable) buttons[i][2]);
-            if (i == primary) b.glassStyle(Button.GlassStyle.STAINED).primary(true);
-            addRenderableWidget(b);
-        }
-    }
-
-    /** The panel's height, Leave Clip above it, and the gap to the bottom edge. */
+    /** The panel's height, the buttons above it, and the gap to the bottom edge. */
     int reservedHeight(int screenH) {
         return Math.max(0, screenH - leaveY);
     }
@@ -316,45 +436,47 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         GlassSurface.overlayDimLayer(g, x, y, w, h, radius, 0);
         MaterialSurface.parent(g, x, y, w, h, radius, MaterialSurface.frameInset(radius));
 
+        // Enter pauses with the controls open too: the play button follows without a rebuild.
+        boolean paused = s.playback.paused();
+        if (playButton != null && paused != playShowsPlay) {
+            playShowsPlay = paused;
+            playButton.icon(IconCatalog.glyph(playIcon(paused)));
+        }
+
         long scrubMs = timeline.scrubOffsetMs();
         long shown = scrubMs >= 0 ? scrubMs : s.positionFromStart();
         long durMs = s.timeline.durationMs();
         long shownSec = Math.max(0L, (shown + 500L) / 1000L);
         long durSec = Math.max(0L, (durMs + 500L) / 1000L);
         double viewSpan = s.timelineView.viewSpanMs();
-        String speed = s.playback.speedLabel();
-        boolean paused = s.playback.paused();
-        String camLabel = MemoryCamera.label(minecraft, s);
         float lensFov = s.lensFov;
         float lensRoll = s.lensRoll;
-        if (shownSec != lastShownSec || durSec != lastDurSec || viewSpan != lastZoomSpan || w != lastHeaderW
-                || !speed.equals(lastSpeed) || paused != lastPaused || !camLabel.equals(lastCamLabel)
+        if (shownSec != lastShownSec || durSec != lastDurSec || viewSpan != lastZoomSpan || timeRoom != lastTimeRoom
                 || lensFov != lastLensFov || lensRoll != lastLensRoll) {
             lastShownSec = shownSec;
             lastDurSec = durSec;
             lastZoomSpan = viewSpan;
-            lastHeaderW = w;
-            lastSpeed = speed;
-            lastPaused = paused;
-            lastCamLabel = camLabel;
+            lastTimeRoom = timeRoom;
             lastLensFov = lensFov;
             lastLensRoll = lensRoll;
 
             String zoom = s.timelineView.formatZoom();
-            cachedTime = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(durMs)
-                    + (zoom.isEmpty() ? "" : MemoryText.SEPARATOR + zoom);
-            cachedTimeW = font.width(cachedTime);
             String lens = MemoryCamera.lensLabel(s);
-            String status = speed + (paused ? MemoryText.SEPARATOR + "Paused" : "")
-                    + MemoryText.SEPARATOR + camLabel
+            String time = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(durMs)
+                    + (zoom.isEmpty() ? "" : MemoryText.SEPARATOR + "Zoom " + zoom)
                     + (lens.isEmpty() ? "" : MemoryText.SEPARATOR + lens);
-            cachedStatusFitted = MemoryText.fitParts(font, status, Math.max(0, w - 2 * PAD - cachedTimeW - 8));
-            cachedStatusW = font.width(cachedStatusFitted);
+            cachedTime = MemoryText.fitParts(font, time, timeRoom);
         }
-        g.text(font, cachedTime, x + PAD, y + PAD, ThemeManager.color(ThemeToken.ON_SURFACE), false);
-        g.text(font, cachedStatusFitted, x + w - PAD - cachedStatusW, y + PAD, ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        String speed = s.playback.speedLabel();
+        if (!speed.equals(lastSpeed)) {
+            lastSpeed = speed;
+            cachedSpeedW = font.width(speed);
+        }
+        int textY = y + PAD + (BUTTON_H - 8) / 2;
+        g.text(font, cachedTime, x + PAD, textY, ThemeManager.color(ThemeToken.ON_SURFACE), false);
+        g.text(font, lastSpeed, speedX + (speedW - cachedSpeedW) / 2, textY, ThemeManager.color(ThemeToken.ON_SURFACE), false);
 
-        timeline.layout(x + PAD, y + PAD + INFO_H + 3, w - 2 * PAD);
+        timeline.layout(x + PAD, timelineY(), w - 2 * PAD);
         timeline.render(g, font, s, y, width, mouseX, mouseY);
         super.extractRenderState(g, mouseX, mouseY, delta);
         timeline.renderOverlay(g, font, s, y, width);
