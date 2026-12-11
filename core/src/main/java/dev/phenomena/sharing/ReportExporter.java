@@ -7,6 +7,7 @@ import dev.phenomena.analytics.FightAnalytics;
 import dev.phenomena.combat.events.CombatEvent;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.combat.fights.MatchEvidence;
+import dev.phenomena.combat.metrics.CritsAndCombos;
 import dev.phenomena.recording.storage.AtomicJson;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -24,7 +25,7 @@ import java.util.*;
  */
 public final class ReportExporter {
   public static final String PLACEHOLDER = "__PHENOMENA_PAYLOAD__";
-  public static final int FORMAT_VERSION = 8;
+  public static final int FORMAT_VERSION = 9;
   private static final Gson COMPACT = new GsonBuilder().disableHtmlEscaping().create();
   private static volatile String cachedTemplate;
 
@@ -276,6 +277,45 @@ public final class ReportExporter {
     m.put("label", r.classification().label);
     m.put("source", r.source().label);
     m.put("derived", r.derived());
+    m.put("corrected", r.corrected());
+    if (r.corrected()) {
+      // A result you set keeps the one the recording established; the report shows both.
+      var own = r.original();
+      m.put(
+          "original",
+          Map.of(
+              "classification", own.classification().name(),
+              "label", own.classification().label,
+              "source", own.source().label));
+    }
+    return m;
+  }
+
+  /**
+   * Your critical hits and combos, and each combo's hits in time order, for recordings that counted
+   * them; null otherwise, so the viewer shows them as unavailable rather than zero.
+   */
+  private static Map<String, Object> critsAndCombos(
+      FightRecord full, FightAnalytics a, CritsAndCombos.Result cc) {
+    var s = full.statistics();
+    if (s.crits == null) return null;
+    Map<Long, Double> hitTime = new HashMap<>();
+    for (var h : a.hits) hitTime.put(h.attackSequence(), h.time());
+    List<Map<String, Object>> combos = new ArrayList<>();
+    for (var combo : cc == null ? List.<List<Long>>of() : cc.combos()) {
+      List<Double> times = new ArrayList<>();
+      for (long seq : combo) times.add(hitTime.get(seq));
+      combos.add(Map.of("hits", combo.size(), "times", times));
+    }
+    List<Double> incoming = new ArrayList<>();
+    for (var in : a.incoming) if (in.attributed()) incoming.add(in.time());
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("crits", s.crits);
+    m.put("hits", s.hits);
+    m.put("combos", s.combos);
+    m.put("best", s.bestCombo);
+    m.put("comboList", combos);
+    m.put("incoming", incoming);
     return m;
   }
 
@@ -393,8 +433,11 @@ public final class ReportExporter {
     return j;
   }
 
-  /** One row per eligible attempt in time order: hit or miss, reach and aim grade. */
-  private static List<Map<String, Object>> attacks(FightAnalytics a) {
+  /**
+   * One row per eligible attempt in time order: hit or miss, reach and aim grade, and for hits
+   * whether it was critical and which combo it belongs to.
+   */
+  private static List<Map<String, Object>> attacks(FightAnalytics a, CritsAndCombos.Result cc) {
     Map<Long, String> grade = new HashMap<>();
     for (var sm : a.aim.samples()) grade.put(sm.sequence(), sm.grade());
     List<Map<String, Object>> rows = new ArrayList<>();
@@ -404,6 +447,11 @@ public final class ReportExporter {
       m.put("outcome", "HIT");
       m.put("reach", h.reach() >= 0 ? h.reach() : null);
       m.put("grade", grade.get(h.attackSequence()));
+      if (cc != null) {
+        m.put("crit", cc.crits().contains(h.attackSequence()));
+        int combo = cc.comboOf(h.attackSequence());
+        m.put("combo", combo == 0 ? null : combo);
+      }
       rows.add(m);
     }
     for (var miss : a.misses) {
@@ -462,6 +510,8 @@ public final class ReportExporter {
     summary.put("shieldBlocks", full.schemaVersion() >= 3 ? s.shieldBlocks : null);
     summary.put("measurementVersion", s.measurementVersion);
     summary.put("contextAvailable", a.contextAvailable);
+    // Per-hit marks need one opponent; a whole manual session shows its exchanges' totals only.
+    var cc = s.crits == null || full.manual() ? null : CritsAndCombos.of(full);
 
     Map<String, Object> derived = new LinkedHashMap<>();
     derived.put("schema", full.schemaVersion());
@@ -470,7 +520,8 @@ public final class ReportExporter {
     derived.put("reach", reach(a));
     derived.put("aim", aim(a));
     derived.put("jumpResets", jumpResets(full, a));
-    derived.put("attacks", attacks(a));
+    derived.put("critsAndCombos", critsAndCombos(full, a, cc));
+    derived.put("attacks", attacks(a, cc));
 
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("format", "phenomena-report");
