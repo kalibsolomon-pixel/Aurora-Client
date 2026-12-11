@@ -28,7 +28,7 @@ public final class Content {
     this.width = width;
     this.compact = compact;
     this.gap = compact ? 4 : 6;
-    this.rowH = compact ? 14 : 16;
+    this.rowH = compact ? 16 : com.aurora.client.ui.util.UiDensity.FIELD_H; // Aurora's compact control height (was 16)
   }
 
   public int y() {

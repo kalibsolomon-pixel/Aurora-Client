@@ -22,6 +22,8 @@ public class KButton extends ButtonWidget {
   /** Trailing width a dropdown keeps for its chevron; the label centres in the rest of the face. */
   public static final int CHEVRON_SLOT = 12;
   private static final String EXPAND = com.aurora.client.screen.IconCatalog.glyph("expand_more");
+  /** Thickness of a selected tab's underline, Aurora's sub-tab rule. */
+  private static final float TAB_RULE = 1.5f;
 
   public KButton(String id, Style style, Supplier<String> label, Runnable action) {
     super(0, 0, 60, 16, Component.literal(label.get()), action, style == Style.PRIMARY);
@@ -65,14 +67,19 @@ public class KButton extends ButtonWidget {
     }
     boolean selected = isSelected();
     boolean focus = keyboardFocus(this);
-    if (style == Style.CHIP && selected || isHovered())
+    if (isHovered() && !selected)
       Pixel.rounded(g, getX(), getY(), width, height, Theme.radiusSmall(), Theme.SURFACE_2());
     if (focus) focusRing(g, getX(), getY(), width, height);
     var font = Minecraft.getInstance().font;
     Component fitted = Component.literal(fit(font, text, width - 8));
-    if (selected) fitted = AuroraFontRenderer.role(fitted.getString(), AuroraFontRenderer.Role.HEADING);
-    g.text(font, fitted, getX() + (width - font.width(fitted)) / 2, getY() + (height - 8) / 2,
-        active ? selected ? Theme.TEXT() : Theme.MUTED() : Theme.DIM(), false);
+    int ink = active ? selected ? Theme.TEXT() : Theme.MUTED() : Theme.DIM();
+    int textX = getX() + (width - font.width(fitted)) / 2;
+    g.text(font, fitted, textX, getY() + (height - 8) / 2, ink, false);
+    // A selected tab or section keeps the body weight (a heavier label shifted every label as the
+    // selection moved) and takes primary text plus a neutral underline, as Aurora's Settings
+    // sub-tabs do (DESIGN_LANGUAGE section 11.11). Done owns the window's accent.
+    if (selected && style != Style.SUBTLE)
+      Pixel.rounded(g, textX, getY() + height - TAB_RULE, font.width(fitted), TAB_RULE, TAB_RULE / 2f, ink);
   }
   public static boolean keyboardFocus(net.minecraft.client.gui.components.AbstractWidget widget) {
     return widget.isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard();

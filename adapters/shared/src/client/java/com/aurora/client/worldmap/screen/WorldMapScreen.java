@@ -79,11 +79,12 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
                     follow = false; markerRevision = -1;
                     dimensionButton.setMessage(Component.literal(dimensionLabel(dimensionButton.getWidth())));
                 }));
-        int coordX = wide ? left + dimW + GAP : left, coordY = (wide ? row1 : row2) + 2;
-        coordinates = new EditBox(font, coordX, coordY, coordW, 18, Component.literal("Go to X Z"));
+        // The field shares the row's control height and gap, so it lines up with Go and Done.
+        int coordX = wide ? left + dimW + GAP : left, coordY = wide ? row1 : row2;
+        coordinates = new EditBox(font, coordX, coordY, coordW - (GAP - 4), CTRL_H, Component.literal("Go to X Z"));
         coordinates.setMaxLength(40); coordinates.setHint(Component.literal("Go to X Z"));
         addRenderableWidget(coordinates);
-        addRenderableWidget(ButtonWidget.semantic(coordX + coordW + 4, coordY - 2, goW, CTRL_H, Component.literal("Go"),
+        addRenderableWidget(ButtonWidget.semantic(coordX + coordW + 4, coordY, goW, CTRL_H, Component.literal("Go"),
                 "Center the map at the entered block coordinates.", this::goToCoordinates));
         int doneX = right - doneW, doneY = wide ? row1 : row2;
         addRenderableWidget(ButtonWidget.semantic(doneX, doneY, doneW, CTRL_H,

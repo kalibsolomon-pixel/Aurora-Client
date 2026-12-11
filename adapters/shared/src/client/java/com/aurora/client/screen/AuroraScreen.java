@@ -1098,10 +1098,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     /** Toolbar start, relative to the frame: past the sidebar, or with the rail just past the AURORA title. */
     private int toolbarLeft() {
         if (!railNavigation()) return UiDensity.SIDEBAR + UiDensity.INSET;
-        int titleRight = UiDensity.FRAME_EDGE + 8 + this.font.width(com.aurora.client.ui.util.AuroraFontRenderer.role(
+        int titleRight = titleX() + this.font.width(com.aurora.client.ui.util.AuroraFontRenderer.role(
                 "AURORA", com.aurora.client.ui.util.AuroraFontRenderer.Role.TITLE));
         return Math.max(UiDensity.contentLeft(frameRect), titleRight + UiDensity.INSET);
     }
+    /**
+     * The AURORA title's column: the labelled sidebar's label column beside that sidebar, else the
+     * title column every other window uses (polish sweep 2026-12-11; the icon rail has no labels
+     * to align with, and the title sat 4 units right of every other window's).
+     */
+    private int titleX() { return railNavigation() ? UiDensity.TITLE_X : UiDensity.FRAME_EDGE + 8; }
     private float navX(int index) { return chromeLayout.at(index).x(); }
     private float navY(int index) { return chromeLayout.at(index).top(); }
     private int contentWidth() { return contentViewport().width; }
@@ -1601,9 +1607,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         float ctrlRadius = AuroraTheme.RADIUS_SMALL;
 
         // Window identity: AURORA text only (owner ruling 2026-10-06), in the title role,
-        // left-aligned to the sidebar items' label column and optically centred on the toolbar row.
+        // optically centred on the toolbar row (see titleX for its column).
         g.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.role("AURORA", com.aurora.client.ui.util.AuroraFontRenderer.Role.TITLE),
-                (int) bx + UiDensity.FRAME_EDGE + 8, AuroraFontRenderer.roleTextY(tr, by + UiDensity.HEADER_TOP, TOOL, com.aurora.client.ui.util.AuroraFontRenderer.Role.TITLE), MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+                (int) bx + titleX(), AuroraFontRenderer.roleTextY(tr, by + UiDensity.HEADER_TOP, TOOL, com.aurora.client.ui.util.AuroraFontRenderer.Role.TITLE), MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
 
         String[] cats = {"Features", "Settings"};
         for (int i = 0; i < 2; i++) {

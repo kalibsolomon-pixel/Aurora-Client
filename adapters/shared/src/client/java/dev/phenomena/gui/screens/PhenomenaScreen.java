@@ -120,12 +120,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     tabsY = frame.y() + headerH + com.aurora.client.ui.util.UiDensity.FRAME_GAP;
     int tabH = compact ? 16 : 18;
-    // Tabs share the row by label width (a selected label is measured in its heading weight), so
-    // six tabs fit a shrunk window before any label ellipsizes.
+    // Tabs share the row by label width (a selected tab keeps the body weight), so six tabs fit
+    // a shrunk window before any label ellipsizes.
     int[] labels = new int[Tab.values().length];
-    for (var t : Tab.values())
-      labels[t.ordinal()] = font.width(com.aurora.client.ui.util.AuroraFontRenderer.role(t.label,
-          com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING)) + 12;
+    for (var t : Tab.values()) labels[t.ordinal()] = font.width(t.label) + 12;
     var tabRects = Layout.fitted(frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabsY, frame.w() - 2 * com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabH, labels, 2);
     for (var t : Tab.values()) {
       var r = tabRects.get(t.ordinal());
@@ -143,7 +141,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     // Toolbar widgets right-aligned on the title row, as tall as the page's own buttons and Done
     // and centred on the title's line.
     int tx = frame.right() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
-    int toolH = compact ? 14 : 16;
+    int toolH = compact ? 16 : com.aurora.client.ui.util.UiDensity.FIELD_H;
     toolY = titleY + 4 - toolH / 2;
     var tools = page.toolbar(this);
     for (int i = tools.size() - 1; i >= 0; i--) {
@@ -584,9 +582,14 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
         com.aurora.client.util.ScrollFade.BOTTOM_FADE_PX, Math.max(0, contentHeight - viewport.h()) - scroll, surface);
     var track = scrollTrack();
     if (track != null) {
-      Pixel.rounded(g, track.x(), track.y(), 3, track.h(), Theme.radiusSmall(), Theme.INSET());
+      // Aurora's shared scrollbar chrome, so Pulsar's thumb has the same muted weight as every
+      // other window's (it was the bright MUTED text tone).
+      com.aurora.client.ui.component.ScrollbarChrome.track(g, track.x(), track.y(), track.h(),
+          com.aurora.client.theme.ThemeToken.ON_BACKGROUND);
       var thumb = Layout.thumb(track, contentHeight, scroll);
-      if (thumb != null) Pixel.rounded(g, track.x(), thumb.y(), 3, thumb.h(), Theme.radiusSmall(), Theme.MUTED());
+      if (thumb != null) com.aurora.client.ui.component.ScrollbarChrome.draw(g, track.x(),
+          new com.aurora.client.ui.component.ScrollbarChrome.Thumb(thumb.y(), thumb.h()), draggingBar,
+          com.aurora.client.theme.ThemeToken.ON_BACKGROUND);
     }
     // Hairline at the top of the footer band: the status line is not clipped content.
     int rule = viewport.y() + viewport.h() + 2;
