@@ -227,7 +227,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
                             "icons", searchField != null ? searchField.getValue() : ""));
         }
         if (maxScroll > 0) {
-            int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+            double scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
             int barX = panelX + panelW - UiDensity.FRAME_EDGE - UiDensity.SCROLLBAR_W;
             ScrollbarChrome.track(ctx, barX, gridY, gridH, ThemeToken.ON_BACKGROUND);
             ScrollbarChrome.draw(ctx, barX,

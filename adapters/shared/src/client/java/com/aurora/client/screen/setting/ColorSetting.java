@@ -82,7 +82,7 @@ public class ColorSetting extends FeatureSetting {
     /** Stable version contribution for a float. */
     private static long bits(float f) { return Float.floatToIntBits(f) & 0xFFFFFFFFL; }
     private static int guiScale() {
-        return Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+        return com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
     }
 
     /** Shared themed swatch — owns the checkerboard + fill + ring/halo rendering. */

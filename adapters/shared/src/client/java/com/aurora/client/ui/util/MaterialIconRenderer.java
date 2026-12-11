@@ -108,6 +108,7 @@ public final class MaterialIconRenderer {
     private static int rasterizedThisFrame;
     private static long lastFrameNs;
     private static int cachedGuiScale = -1;
+    private static int cachedScaleKey = -1;
 
     /** One rasterized icon: a registered {@link DynamicTexture} of the glyph's ink at device-pixel density. */
     private record Raster(Identifier id, int width, int height) {}
@@ -163,9 +164,10 @@ public final class MaterialIconRenderer {
         if (icon == null || icon.isEmpty()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return false;
-        int guiScale = mc.getWindow().getGuiScale();
-        if (guiScale <= 0) return false;
-        int emPx = Math.max(1, Math.min(MAX_EM_PX, Math.round(emGui * guiScale)));
+        float scale = MenuScaleContext.activeScale();
+        if (scale <= 0f) return false;
+        int scaleKey = MenuScaleContext.activeScaleKey();
+        int emPx = Math.max(1, Math.min(MAX_EM_PX, Math.round(emGui * scale)));
 
         Raster r;
         synchronized (LOCK) {
@@ -177,10 +179,11 @@ public final class MaterialIconRenderer {
                 lastFrameNs = System.nanoTime();
                 if (PENDING_RELEASE.size() > MAX_RASTERS) releasePendingLocked();
             }
-            if (cachedGuiScale != guiScale) {
+            if (cachedScaleKey != scaleKey) {
                 PENDING_RELEASE.addAll(RASTERS.values());
                 RASTERS.clear();
-                cachedGuiScale = guiScale;
+                cachedScaleKey = scaleKey;
+                cachedGuiScale = Math.max(1, Math.round(scale));
             }
             long key = key(icon.codePointAt(0), emPx);
             r = RASTERS.get(key);
@@ -209,13 +212,14 @@ public final class MaterialIconRenderer {
             }
         }
 
-        int guiW = r.width() / guiScale;
-        int guiH = r.height() / guiScale;
-        int x = Math.round(cx - guiW / 2f);
-        int y = Math.round(cy - guiH / 2f);
-        g.blit(RenderPipelines.GUI_TEXTURED, r.id(), x, y, 0f, 0f,
-                guiW, guiH,
+        int devX = Math.round(cx * scale - r.width() / 2f);
+        int devY = Math.round(cy * scale - r.height() / 2f);
+        g.pose().pushMatrix();
+        g.pose().scale(1f / scale, 1f / scale);
+        g.blit(RenderPipelines.GUI_TEXTURED, r.id(), devX, devY, 0f, 0f,
+                r.width(), r.height(),
                 r.width(), r.height(), r.width(), r.height(), argb);
+        g.pose().popMatrix();
         return true;
     }
 

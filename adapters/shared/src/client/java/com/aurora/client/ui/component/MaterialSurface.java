@@ -94,17 +94,18 @@ public final class MaterialSurface {
         var theme = ThemeManager.current();
         int windowFill = theme.color(ThemeToken.WINDOW_FILL);
         int fill = tintBody ? windowFill : 0;
-        int guiScale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+        float guiScale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+        int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         int outline = theme.color(ThemeToken.MATERIAL_BORDER_STRONG);
         int pad = WindowBevel.SHADOW_PAD;
         int logicalW = Math.round(w) + 2 * pad, logicalH = Math.round(h) + 2 * pad;
         double scale = Math.min(guiScale, Math.sqrt((double) WINDOW_PIXEL_BUDGET / ((double) logicalW * logicalH)));
-        int width = Math.max(1, (int) (logicalW * scale)), height = Math.max(1, (int) (logicalH * scale));
+        int width = Math.max(1, (int) Math.round(logicalW * scale)), height = Math.max(1, (int) Math.round(logicalH * scale));
         double pixelSize = Math.max((double) logicalW / width, (double) logicalH / height);
         float band = (float) WindowBevel.rasterBandWidth(Math.min(w, h), radius, contentInset, pixelSize);
         // The next glass pass bends the backdrop across exactly this band (windows with their own capture).
         if (tintBody) WindowBevel.rememberBand(x, y, w, h, band);
-        long version = ThemeManager.generation() * 65537L + guiScale;
+        long version = ThemeManager.generation() * 65537L + scaleKey;
         int recipe = Float.floatToIntBits(band) | Integer.MIN_VALUE;
         var cache = TEMPLATES.get(version, width, height, w, h, radius, recipe, true, fill, outline);
         if (!cache.isCurrent(version)) {
@@ -287,8 +288,8 @@ public final class MaterialSurface {
      * scale 3 and 4, 1 at scale 2.
      */
     static float selectedEdge() {
-        int scale=Math.max(1,(int)Minecraft.getInstance().getWindow().getGuiScale());
-        return Math.max(1,Math.round(scale*.5f))/(float)scale;
+        float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+        return Math.max(1, Math.round(scale * .5f)) / scale;
     }
 
     /**
@@ -315,8 +316,7 @@ public final class MaterialSurface {
             if(TEMPLATES.size()>0) disposeTemplates();
             return;
         }
-        var window=mc.getWindow();
-        int scale=Math.max(1,(int)window.getGuiScale());
+        int scale = com.aurora.client.ui.util.MenuScaleContext.spaceFor(com.aurora.client.adapter.NativeUi.screen(mc)).scaleKey();
         int radius=AuroraTheme.RADIUS;
         long generation=ThemeManager.generation();
         if(templateScale!=scale || templateRadius!=radius || templateGeneration!=generation) {
@@ -345,17 +345,19 @@ public final class MaterialSurface {
 
     private static void cached(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
                                int fill,int border,int kind,boolean shadow,float opacity,Light light) {
-        var mc=Minecraft.getInstance();
-        int scale=Math.max(1,(int)mc.getWindow().getGuiScale());
+        float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+        int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         // No accent halos (Spxctra simplification, 2026-10-30): selection is the wash and
         // one accent edge; a primary action is its strong fill. Glow added no information.
         int pad=shadow ? 10 : light==Light.LIFT ? 14 : light.elevation>0 ? (light==Light.MODULE_SHADOW ? 5 : 3) : 2;
         int width=Math.round(w), height=Math.round(h), round=Math.round(radius);
+        int devW = Math.max(1, Math.round((width + pad * 2) * scale));
+        int devH = Math.max(1, Math.round((height + pad * 2) * scale));
         kind += light.ordinal()*1024;
-        long version=((ThemeManager.generation()*65537L+scale)*31+fill)*31+border;
-        var cache=TEMPLATES.get(version,(width+pad*2)*scale,(height+pad*2)*scale,w,h,radius,kind,shadow,fill,border);
+        long version=((ThemeManager.generation()*65537L+scaleKey)*31+fill)*31+border;
+        var cache=TEMPLATES.get(version,devW,devH,w,h,radius,kind,shadow,fill,border);
         if(!cache.isCurrent(version)) {
-            cache.ensureSize((width+pad*2)*scale,(height+pad*2)*scale); cache.clear();
+            cache.ensureSize(devW,devH); cache.clear();
             var previous=RenderUtil.beginCapture(cache.sink());
             try {
                 if(shadow) AuroraShapes.dropShadow(g,pad,pad+3,width,height,round,.25f);
@@ -363,9 +365,9 @@ public final class MaterialSurface {
                     RenderUtil.drawRoundedRectAA(g,pad,pad,w,h,radius,fill);
                     // Preserve pre-pass owner-themed cards and tooltips; window bodies stay flat.
                     if(shadow && kind!=120 && light==Light.FLAT)
-                        cache.shadeVertical(pad*scale,pad*scale,width*scale,height*scale,3);
+                        cache.shadeVertical(Math.round(pad*scale),Math.round(pad*scale),Math.round(width*scale),Math.round(height*scale),3);
                     if (light != Light.FLAT)
-                        cache.lightFace(pad*scale,pad*scale,w*scale,h*scale,radius*scale,scale,
+                        cache.lightFace(Math.round(pad*scale),Math.round(pad*scale),w*scale,h*scale,radius*scale,scale,
                                 light.top,light.bottom,light.profile,light.glaze());
                 }
 

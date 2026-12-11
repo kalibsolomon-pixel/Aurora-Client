@@ -295,7 +295,7 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
             return;
         }
 
-        int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+        int scale = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         UiLayerCache.drawSurface(ctx, padCache,
                 scale * 31L ^ padSize ^ bits(hue), padX, padY, padSize, padSize,
                 () -> drawPadInto(ctx, 0, 0));
@@ -354,9 +354,9 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     /** Version helper: stable key contribution for a float. */
     private static long bits(float f) { return Float.floatToIntBits(f) & 0xFFFFFFFFL; }
 
-    /** Current GUI scale as an int ≥ 1. */
-    private static int guiScale() {
-        return Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+    /** Active scale (device pixels per logical unit). */
+    private static float activeScale() {
+        return com.aurora.client.ui.util.MenuScaleContext.activeScale();
     }
 
     /**
@@ -368,15 +368,15 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
      * only the structural white frame goes through the capture sink.
      */
     private void drawPadInto(GuiGraphicsExtractor ctx, int ox, int oy) {
-        int scale = guiScale();
-        int dev = padSize * scale;
+        float scale = activeScale();
+        int dev = Math.max(1, Math.round(padSize * scale));
         padCache.writeArgb((px, py) -> ColorEntryHelper.hslaToArgb(hue,
                 (px + 0.5f) / dev, 1f - (py + 0.5f) / dev, 1f));
         // Rounded data-surface corners at the theme's small radius
         // (ColorSwatch's clipRounded discipline — same silhouette as the
         // outline drawn on top below).
         int radius = stripRadius();
-        padCache.clipRounded(0, 0, dev, dev, radius * scale);
+        padCache.clipRounded(0, 0, dev, dev, Math.round(radius * scale));
         // Content-frame white around the pad — structural neutral (see class
         // javadoc).
         RenderUtil.drawRoundedOutlineAA(ctx, ox, oy, padSize, padSize, radius, 1.0f, 0xFFFFFFFF);
@@ -384,11 +384,11 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
 
     /** Hue strip at local coordinates — one exact hue per device pixel row. */
     private void drawHueInto(GuiGraphicsExtractor ctx, int ox, int oy) {
-        int scale = guiScale();
-        int devW = hueW * scale, devH = hueH * scale;
+        float scale = activeScale();
+        int devW = Math.max(1, Math.round(hueW * scale)), devH = Math.max(1, Math.round(hueH * scale));
         hueCache.writeArgb((px, py) -> ColorEntryHelper.hslaToArgb((py + 0.5f) / devH, 1f, 0.5f, 1f));
         int radius = stripRadius();
-        hueCache.clipRounded(0, 0, devW, devH, radius * scale);
+        hueCache.clipRounded(0, 0, devW, devH, Math.round(radius * scale));
         // Content-frame white around the hue strip — structural neutral.
         RenderUtil.drawRoundedOutlineAA(ctx, ox, oy, hueW, hueH, radius, 1.0f, 0xFFFFFFFF);
     }
@@ -396,14 +396,15 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     /** Alpha strip (checkerboard + gradient) at local coordinates — the
      *  gradient is composited over the checker per device pixel. */
     private void drawAlphaInto(GuiGraphicsExtractor ctx, int ox, int oy) {
-        int scale = guiScale();
-        int devW = alphaW * scale, devH = alphaH * scale, cell = 4 * scale;
+        float scale = activeScale();
+        int devW = Math.max(1, Math.round(alphaW * scale)), devH = Math.max(1, Math.round(alphaH * scale));
+        int cell = Math.max(1, Math.round(4 * scale));
         alphaCache.writeArgb((px, py) -> {
             int bg = ((px / cell) + (py / cell)) % 2 == 0 ? 0xFF555555 : 0xFFAAAAAA;
             return compositeOver(ColorEntryHelper.hslaToArgb(hue, sat, lit, 1f - (py + 0.5f) / devH), bg);
         });
         int radius = stripRadius();
-        alphaCache.clipRounded(0, 0, devW, devH, radius * scale);
+        alphaCache.clipRounded(0, 0, devW, devH, Math.round(radius * scale));
         // Content-frame white around the alpha strip — structural neutral.
         RenderUtil.drawRoundedOutlineAA(ctx, ox, oy, alphaW, alphaH, radius, 1.0f, 0xFFFFFFFF);
     }

@@ -83,6 +83,8 @@
     "SdfGlyphRenderStateMixin",
     "ShaderManagerAppliedMixin",
     "ScreenTextScopeMixin",
+    "ScreenMenuScaleMixin",
+    "MouseMenuScaleMixin",
     "TrueTypeProviderDefinitionMixin",
     "FontManagerAccessor",
     "FontSetAccessor",

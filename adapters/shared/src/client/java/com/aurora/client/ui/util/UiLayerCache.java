@@ -188,14 +188,14 @@ public final class UiLayerCache implements RenderUtil.RectSink {
 
     /** Per-pixel SDF height-field lighting, baked before selection ink/shadows. Coverage is immutable.
      * Geometry is the face's own device-space rectangle, including fractional knob sizes. */
-    public void lightFace(int x, int y, float width, float height, float radius, int scale,
+    public void lightFace(int x, int y, float width, float height, float radius, float scale,
                           float top, float bottom, com.aurora.client.theme.MaterialLighting.Profile profile) {
         lightFace(x, y, width, height, radius, scale, top, bottom, profile,
                 com.aurora.client.theme.MaterialLighting.Glaze.NONE);
     }
 
     /** As above, with the face's ceramic glaze tier baked in the same pass. */
-    public void lightFace(int x, int y, float width, float height, float radius, int scale,
+    public void lightFace(int x, int y, float width, float height, float radius, float scale,
                           float top, float bottom, com.aurora.client.theme.MaterialLighting.Profile profile,
                           com.aurora.client.theme.MaterialLighting.Glaze glaze) {
         if (image == null || width <= 0 || height <= 0) return;
@@ -206,7 +206,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         if (scaledRow == null || scaledRow.length < span) scaledRow = new int[Math.max(w, span)];
         int[] row = scaledRow;
         IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
-        var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width, height, radius, scale, top, bottom, profile, glaze);
+        var bake = new com.aurora.client.theme.MaterialLighting.FaceBake(width, height, radius, Math.max(1, Math.round(scale)), top, bottom, profile, glaze);
         for (int py = topY; py < bottomY; py++) {
             int offset = py * w + left;
             pixels.get(offset, row, 0, span);
@@ -322,8 +322,8 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     public static void drawSurface(GuiGraphicsExtractor g, UiLayerCache cache, long version,
                                    int x, int y, int wLogical, int hLogical, int tint, Runnable raster) {
         if (!cache.isCurrent(version)) {
-            int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
-            cache.ensureSize(wLogical * scale, hLogical * scale);
+            float scale = MenuScaleContext.activeScale();
+            cache.ensureSize(Math.max(1, Math.round(wLogical * scale)), Math.max(1, Math.round(hLogical * scale)));
             cache.clear();
             RenderUtil.RectSink prev = RenderUtil.beginCapture(cache.sink());
             try {
@@ -420,7 +420,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
                 if (right > left) for (int y = Math.max(0, y1); y < Math.min(h, y2); y++)
                     Arrays.fill(coverage, y * w + left, y * w + right, (byte) (argb >>> 24));
             });
-            float scale = Minecraft.getInstance().getWindow().getGuiScale();
+            float scale = MenuScaleContext.activeScale();
             try {
                 if (circle) RenderUtil.drawCircleAA(g, 0, 0, w / scale, h / scale, -1);
                 else RenderUtil.drawRoundedRectAA(g, 0, 0, w / scale, h / scale, radiusPixels / scale, -1);

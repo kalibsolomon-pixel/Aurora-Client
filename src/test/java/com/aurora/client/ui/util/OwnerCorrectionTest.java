@@ -22,7 +22,7 @@ class OwnerCorrectionTest {
     @Test void nativeBlitUsesPaddedRastersAndBothAddOwnersUseAntialiasedSurfaces() throws Exception {
         String renderer = source("ui/util/MaterialIconRenderer.java");
         assertTrue(renderer.contains("NativeIconGeometry.canvasSize(w, cachedGuiScale)"));
-        assertTrue(renderer.contains("int guiW = r.width() / guiScale"));
+        assertTrue(renderer.contains("g.pose().scale(1f / scale, 1f / scale)"));
         assertFalse(renderer.contains("Math.round(guiW)"));
         for (String owner : new String[]{"ItemScaleSetting", "EffectExpiryListSetting"}) {
             String row = source("screen/setting/" + owner + ".java");

@@ -77,6 +77,8 @@
     "ShieldSpecialRendererMixin",
     "MixinFont",
     "ScreenTextScopeMixin",
+    "ScreenMenuScaleMixin",
+    "MouseMenuScaleMixin",
     "TrueTypeProviderDefinitionMixin",
     "SdfFontManagerMixin",
     "SdfGuiTextMixin",

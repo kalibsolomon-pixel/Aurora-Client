@@ -52,7 +52,7 @@ class DepthPassContractTest {
     @Test void controlsUseCachedRasterStatesAndRecipeIsPartOfKey() throws Exception {
         String material=read("ui/component/MaterialSurface.java");
         assertTrue(material.contains("kind += light.ordinal()*1024"));
-        assertTrue(material.contains("+scale)*31+fill)*31+border"));
+        assertTrue(material.contains("+scaleKey)*31+fill)*31+border"));
         assertTrue(material.contains("cache.lightFace("));
         assertFalse(material.contains("cache.edgeLine("),"SDF curvature replaces separate bevel lines");
         assertTrue(material.contains("cache.softShadow("));

@@ -352,7 +352,7 @@ public class Button extends Widget {
     private static final Map<Long, UiLayerCache> SURFACE_TEMPLATES = new HashMap<>();
 
     private static long templateKey(float w, float h, int kind) {
-        int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+        int scale = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         return ThemeManager.generation() * 1_000_003L
                 ^ (long) scale * 65537L
                 ^ (long) Math.round(w) * 7919L
@@ -376,9 +376,9 @@ public class Button extends Widget {
             SURFACE_TEMPLATES.put(key, cache);
         }
         if (!cache.isCurrent(key)) {
-            int scale = Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+            float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
             int iw = Math.round(w) + 2, ih = Math.round(h) + 2; // +1 logical AA margin
-            cache.ensureSize(iw * scale, ih * scale);
+            cache.ensureSize(Math.max(1, Math.round(iw * scale)), Math.max(1, Math.round(ih * scale)));
             cache.clear();
             RenderUtil.RectSink prev = RenderUtil.beginCapture(cache.sink());
             try {

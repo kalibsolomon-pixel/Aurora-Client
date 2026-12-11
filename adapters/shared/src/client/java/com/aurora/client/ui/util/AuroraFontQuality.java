@@ -56,6 +56,9 @@ public final class AuroraFontQuality {
     private static int guiScale() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return 2;
+        if (com.aurora.client.config.AuroraConfig.get().textRendererMode == com.aurora.client.config.AuroraConfig.TextRendererMode.AURORA_ONLY) {
+            return Math.max(1, Math.min(8, Math.round(MenuScaleContext.resolveCurrent().menuScale())));
+        }
         return Math.max(1, Math.min(8, (int) mc.getWindow().getGuiScale()));
     }
 

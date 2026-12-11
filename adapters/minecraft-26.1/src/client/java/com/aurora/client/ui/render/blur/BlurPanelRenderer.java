@@ -698,7 +698,7 @@ public final class BlurPanelRenderer {
         if (alpha <= 0) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return;
-        int scale = Math.max(1, (int) mc.getWindow().getGuiScale());
+        float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
         int devX = Math.round(x * scale);
         int devY = Math.round(y * scale);
         int devW = Math.round(w * scale);
@@ -749,7 +749,7 @@ public final class BlurPanelRenderer {
         long lastEpoch = -1L;
     }
 
-    private static RimMask rimMask(int devW, int devH, int devRadius, int scale) {
+    private static RimMask rimMask(int devW, int devH, int devRadius, float scale) {
         long key = ((long) devW << 42) | ((long) devH << 16) | devRadius;
         RimMask mask = rimMasks.get(key);
         if (mask != null) { mask.lastEpoch = poolEpoch; return mask; }
@@ -809,7 +809,7 @@ public final class BlurPanelRenderer {
      * and hue are applied later via the blit tint, so they act as a modifier
      * ON the directional falloff, never a replacement for it.
      */
-    private static RimMask rasterizeRimMask(int devW, int devH, int devRadius, int scale) {
+    private static RimMask rasterizeRimMask(int devW, int devH, int devRadius, float scale) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return null;
         NativeImage image = new NativeImage(NativeImage.Format.RGBA, devW, devH, false);
@@ -978,24 +978,12 @@ public final class BlurPanelRenderer {
 
         long perfStart = GlassStats.ENABLED ? System.nanoTime() : 0L;
         try {
-            int scale = Math.max(1, (int) mc.getWindow().getGuiScale());
+            float scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
 
-            // Panel rect in device pixels, clamped to the framebuffer.
-            // Derived from (int)guiX * scale — the SAME quantization the
-            // final GuiGraphicsExtractor.blit applies (it can only place the quad at
-            // integer GUI coordinates) — NOT round(guiX * scale). HISTORY:
-            // round() disagreed with the blit grid by up to one GUI pixel
-            // for fractional panel positions (e.g. a centered panel at odd
-            // GUI widths: (int)93.5 -> 186 device vs round(187.0) -> 187),
-            // a constant ~2-device-px shift of the whole blurred backdrop
-            // against the unblurred surroundings. With both sides derived
-            // from the same quantization, the capture samples exactly the
-            // region the quad covers and the backdrop pattern continues
-            // pixel-exactly across the panel edge.
-            int devX = (int) guiX * scale;
-            int devY = (int) guiY * scale;
-            int devW = (int) guiW * scale;
-            int devH = (int) guiH * scale;
+            int devX = Math.round(guiX * scale);
+            int devY = Math.round(guiY * scale);
+            int devW = Math.round(guiW * scale);
+            int devH = Math.round(guiH * scale);
             int x0 = Math.max(0, devX);
             int y0 = Math.max(0, devY);
             int x1 = Math.min(main.width, devX + devW);
@@ -1049,7 +1037,7 @@ public final class BlurPanelRenderer {
         final int regW, regH;      // padded capture region size (device px)
         final int cw, ch;          // chain texture size
         final int panW, panH;      // panel size (device px)
-        final int scale;
+        final float scale;
         final float radius;
         final float cornerRadiusGui;
         /** Lighting params, or null for the plain blur+tint look. */
@@ -1069,7 +1057,7 @@ public final class BlurPanelRenderer {
 
         Frame(RenderTarget main, int x0, int y0, int regX, int regY,
               int regW, int regH, int cw, int ch, int panW, int panH,
-              int scale, float radius, float cornerRadiusGui, Lighting lighting,
+              float scale, float radius, float cornerRadiusGui, Lighting lighting,
               Priority priority, CaptureSource capture, boolean unified) {
             this.main = main; this.x0 = x0; this.y0 = y0;
             this.regX = regX; this.regY = regY;
@@ -1515,10 +1503,13 @@ public final class BlurPanelRenderer {
             // panels (integer GUI coords, integer scale) these values are
             // bit-identical to the previous (int)guiX/(int)guiW form that
             // the alignment verification depended on.
+            g.pose().pushMatrix();
+            g.pose().scale(1f / scale, 1f / scale);
             g.blit(RenderPipelines.GUI_TEXTURED, out.id,
-                    Math.round(x0 / (float) scale), Math.round(y0 / (float) scale), 0f, 0f,
-                    Math.round(panW / (float) scale), Math.round(panH / (float) scale),
+                    x0, y0, 0f, 0f,
+                    panW, panH,
                     panW, panH, panW, panH, -1);
+            g.pose().popMatrix();
         }
 
     }
@@ -2281,7 +2272,7 @@ public final class BlurPanelRenderer {
     private static float refractBendOut, refractBandOut;
 
     /** Sets {@link #refractBendOut}/{@link #refractBandOut} (device px) for a panel at this GUI rect. */
-    private static void refraction(float guiX, float guiY, float guiW, float guiH, int scale) {
+    private static void refraction(float guiX, float guiY, float guiW, float guiH, float scale) {
         float band = com.aurora.client.theme.WindowBevel.rememberedBand(guiX, guiY, guiW, guiH);
         if (band <= 0) {
             refractBendOut = 0; refractBandOut = 0;

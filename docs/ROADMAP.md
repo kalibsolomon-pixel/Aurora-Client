@@ -48,9 +48,9 @@ background vertex copy) and occlusion culling. The development machine is
 CPU-bound and cannot show their gains; see the
 [world-render report](reports/2026-11-12-perf-world-render.md).
 
-Aurora windows get their own Menu size and Text size, separate from Minecraft's GUI scale
-([ADR 0011](adr/0011-aurora-menu-scale-separate-from-gui-scale.md), chosen 2026-12-08); the
-layout is unchanged. Implementation follows the ADR's contract and verification list.
+Aurora windows have their own Menu size and Text size, separate from Minecraft's GUI scale
+([ADR 0011](adr/0011-aurora-menu-scale-separate-from-gui-scale.md), chosen 2026-12-08,
+implemented 2026-12-11); the layout is unchanged.
 
 Memory (approved 2026-12-09, [ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) ships as a stack
 of six PRs: the recorder and Save Clip key; the viewer with a timeline and free camera; recordings and the

@@ -121,9 +121,10 @@ public abstract class FeatureSetting {
         int trackW = pageTrackW > 0 ? pageTrackW
                 : this instanceof SliderSetting ss ? com.aurora.client.ui.util.SettingRowLayout.trackWidth(ss.steps())
                 : com.aurora.client.ui.util.SettingRowLayout.TRACK_W;
-        compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, label, width, font.lineHeight, font::width, trackW);
-        if (subH > 0) compactRow = compactRow.withSubtitle(subH, font.lineHeight);
-        if (resetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(label, font.lineHeight, font::width);
+        int lineHeight = AuroraFontRenderer.bodyLineHeight(font);
+        compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, label, width, lineHeight, font::width, trackW);
+        if (subH > 0) compactRow = compactRow.withSubtitle(subH, lineHeight);
+        if (resetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(label, lineHeight, font::width);
         compactWidth = width;
         compactFontKey = key;
         compactSubtitleH = subH;
