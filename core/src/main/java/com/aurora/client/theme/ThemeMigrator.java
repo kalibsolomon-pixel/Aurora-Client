@@ -159,16 +159,20 @@ public final class ThemeMigrator {
         dirty |= theme.remove("roundness") != null;
         dirty |= sanitizeIntMember(theme, "blurRadius", log);
         dirty |= seedBlurRadius(theme, log);
+        dirty |= clampBlurRadius(theme, log);
         // Window Bevel levels were retired on 2026-11-18: the frame has one strength.
         dirty |= theme.remove("windowBevel") != null;
         return dirty;
     }
 
+    /** Pre-slider full-opacity blur scale (GUI px), retained only to seed legacy configs without a blurRadius key. */
+    private static final int LEGACY_FULL_BLUR_RADIUS = 28;
+
     /**
      * Themes saved before the Blur Radius slider blurred glass at 28 GUI
      * pixels scaled by Background Opacity. Seed the new member with that effective
-     * radius so the look does not change on upgrade; from then on opacity
-     * only sets the tint's alpha.
+     * radius (clamped to the current range) so the look carries over on upgrade;
+     * from then on opacity only sets the tint's alpha.
      */
     private static boolean seedBlurRadius(JsonObject theme, Logger log) {
         if (theme.has("blurRadius")) return false;
@@ -181,9 +185,20 @@ public final class ThemeMigrator {
             }
         }
         int radius = ThemeDefinition.normalizedBlurRadius((int) Math.round(
-                ThemeDefinition.DEFAULT_BLUR_RADIUS * ThemeDefinition.normalizedOpacity(opacity)));
+                LEGACY_FULL_BLUR_RADIUS * ThemeDefinition.normalizedOpacity(opacity)));
         theme.addProperty("blurRadius", radius);
         log.info("Theme config: blur radius seeded at {} px from Background Opacity", radius);
+        return true;
+    }
+
+    /** Clamp persisted blur radii (e.g. legacy 12..32 px saves) into the current 0..10 px range. */
+    private static boolean clampBlurRadius(JsonObject theme, Logger log) {
+        Integer stored = tryAsInt(theme.get("blurRadius"));
+        if (stored == null) return false;
+        int clamped = ThemeDefinition.normalizedBlurRadius(stored);
+        if (clamped == stored) return false;
+        theme.addProperty("blurRadius", clamped);
+        log.info("Theme config: clamped blur radius from {} px to {} px", stored, clamped);
         return true;
     }
 

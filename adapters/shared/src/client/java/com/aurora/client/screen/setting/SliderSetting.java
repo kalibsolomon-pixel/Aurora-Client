@@ -84,14 +84,24 @@ public class SliderSetting extends FeatureSetting {
      * sites state their range type.
      */
     public static SliderSetting ofInt(String label, IntSupplier getter, IntConsumer setter, int min, int max) {
+        return ofInt(label, getter, setter, min, max, 1);
+    }
+
+    /** Integer-range slider row with an explicit step interval. */
+    public static SliderSetting ofInt(String label, IntSupplier getter, IntConsumer setter, int min, int max, int step) {
         DoubleConsumer write = v -> setter.accept((int) Math.round(v));
-        Slider slider = new Slider(getter::getAsInt, write, min, max, 1);
+        Slider slider = new Slider(getter::getAsInt, write, min, max, Math.max(1, step));
         return new SliderSetting(label, slider, true, write);
     }
 
-    /** Double-range slider row (two-decimal readout; see {@link #percent()}). */
+    /** Double-range slider row (default 0.01 step; see {@link #percent()}). */
     public static SliderSetting of(String label, DoubleSupplier getter, DoubleConsumer setter, double min, double max) {
-        return new SliderSetting(label, getter, setter, min, max, false);
+        return of(label, getter, setter, min, max, STEP);
+    }
+
+    /** Double-range slider row with an explicit step interval. */
+    public static SliderSetting of(String label, DoubleSupplier getter, DoubleConsumer setter, double min, double max, double step) {
+        return new SliderSetting(label, getter, setter, min, max, step, false);
     }
 
     private SliderSetting(String label, Slider slider, boolean intMode, DoubleConsumer setter) {
@@ -108,10 +118,14 @@ public class SliderSetting extends FeatureSetting {
     }
 
     SliderSetting(String label, DoubleSupplier getter, DoubleConsumer setter, double min, double max, boolean intMode) {
+        this(label, getter, setter, min, max, intMode ? 1.0 : STEP, intMode);
+    }
+
+    SliderSetting(String label, DoubleSupplier getter, DoubleConsumer setter, double min, double max, double step, boolean intMode) {
         super(unitless(label));
         this.unit = unitOf(label);
         this.intMode = intMode;
-        this.slider = createSlider(getter, setter, min, max);
+        this.slider = createSlider(getter, setter, min, max, step);
         this.resetSetter = setter;
         // See the private constructor's note — factory-wide canonical.
         this.slider.canonicalStates();
@@ -124,8 +138,8 @@ public class SliderSetting extends FeatureSetting {
      * state — capturing it inside the returned slider's lambdas is fine
      * (they evaluate at render time).
      */
-    protected Slider createSlider(DoubleSupplier getter, DoubleConsumer setter, double min, double max) {
-        return new Slider(getter, setter, min, max, STEP);
+    protected Slider createSlider(DoubleSupplier getter, DoubleConsumer setter, double min, double max, double step) {
+        return new Slider(getter, setter, min, max, step);
     }
     public SliderSetting resetDefault(DoubleSupplier supplier) {
         double value = supplier.getAsDouble();
@@ -183,6 +197,7 @@ public class SliderSetting extends FeatureSetting {
 
     /** The slider's positions past the first; picks its track length ({@code SettingRowLayout.trackWidth}). */
     public int steps() { return slider.steps(); }
+    public double step() { return slider.step(); }
 
     @Override public int baseHeight() { return compactRow == null ? CONTROL_H : compactRow.height(); }
     @Override public int height() { return baseHeight() + descriptionHeight(lastWidth); }
@@ -287,7 +302,7 @@ public class SliderSetting extends FeatureSetting {
     }
 
     private long valueKey(double v) {
-        return intMode ? (long) v : Math.round(v * 100.0);
+        return intMode ? Math.round(v) : Math.round(v * 100.0);
     }
 
     /**
@@ -308,8 +323,20 @@ public class SliderSetting extends FeatureSetting {
 
     private String valueText(double v) {
         if (valueFormat != null) return valueFormat.apply(v);
-        if (intMode) return (int) v + unit;
-        return percent ? Math.round(v * 100.0) + "%" : String.format("%.2f", v);
+        if (intMode) return Math.round(v) + unit;
+        if (percent) return Math.round(v * 100.0) + "%";
+        double s = slider.step();
+        if (s > 0 && isWhole(s) && isWhole(v)) {
+            return Math.round(v) + unit;
+        }
+        if (s > 0 && isWhole(s * 10.0) && isWhole(v * 10.0)) {
+            return String.format(java.util.Locale.ROOT, "%.1f", v) + unit;
+        }
+        return String.format(java.util.Locale.ROOT, "%.2f", v) + unit;
+    }
+
+    private static boolean isWhole(double v) {
+        return Math.abs(v - Math.rint(v)) < 1e-5;
     }
 
     // ------------------------------------------------------------------

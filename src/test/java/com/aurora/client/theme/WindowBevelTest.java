@@ -13,8 +13,8 @@ class WindowBevelTest {
     private static final int OUTLINE = 0xff777777;
 
     @Test void finishesDistinguishClearGlassTintedGemAndTightMetal() {
-        var glass = resolvedFinish(0xff16171d, .18, 24);
-        var gem = resolvedFinish(0xff67249b, .50, 12);
+        var glass = resolvedFinish(0xff16171d, .18, 10);
+        var gem = resolvedFinish(0xff67249b, .50, 5);
         var metal = resolvedFinish(0xff777777, .85, 2);
         assertTrue(gem.specGain() > glass.specGain());
         assertTrue(metal.specGain() > gem.specGain());
@@ -24,7 +24,7 @@ class WindowBevelTest {
         // The rim follows its window's own fill (owner, 2026-11-17): clear glass, solid metal.
         assertTrue((glass.color() >>> 24) < (metal.color() >>> 24));
         assertTrue((metal.color() >>> 24) <= 0xeb);
-        assertTrue(resolvedFinish(0xff777777, .85, 32).specPower() < metal.specPower());
+        assertTrue(resolvedFinish(0xff777777, .85, 10).specPower() < metal.specPower());
     }
 
     private static WindowBevel.Finish resolvedFinish(int color, double opacity, int blur) {

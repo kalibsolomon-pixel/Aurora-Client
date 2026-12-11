@@ -17,15 +17,13 @@ public class ThemeDefinition {
     public static final double DEFAULT_BACKGROUND_OPACITY = 1.0;
 
     /** Supported glass blur radius range, in GUI pixels (0 = no blur). */
-    public static final int MIN_BLUR_RADIUS = 0, MAX_BLUR_RADIUS = 32;
+    public static final int MIN_BLUR_RADIUS = 0, MAX_BLUR_RADIUS = 10;
 
     /**
-     * Initializer blur radius, in GUI pixels. Before the Blur Radius slider
-     * glass blurred at 28 GUI pixels scaled by Background Opacity, so 28
-     * matches the initializer's full opacity; the release defaults pair 0.42
-     * opacity with 12 (0.33 with 9 before 2026-11-18).
+     * Initializer blur radius, in GUI pixels (full blur within the 9-tap
+     * quarter-resolution Gaussian kernel's noticeable range, 0..10).
      */
-    public static final int DEFAULT_BLUR_RADIUS = 28;
+    public static final int DEFAULT_BLUR_RADIUS = 10;
 
     /** Legacy persistence member; supported rendering and migrated preferences are DARK. */
     public ThemeMode mode = ThemeMode.DARK;

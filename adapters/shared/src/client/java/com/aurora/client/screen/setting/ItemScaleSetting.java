@@ -561,7 +561,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.scale = (float) v;
-                    }, 0.1, 2.0));
+                    }, 0.1, 2.0, 0.05));
 
             list.add(SliderSetting.of("Translation X",
                     () -> {
@@ -571,7 +571,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.translationX = (float) v;
-                    }, -2.0, 2.0));
+                    }, -2.0, 2.0, 0.1));
 
             list.add(SliderSetting.of("Translation Y",
                     () -> {
@@ -581,7 +581,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.translationY = (float) v;
-                    }, -2.0, 2.0));
+                    }, -2.0, 2.0, 0.1));
 
             list.add(SliderSetting.of("Translation Z",
                     () -> {
@@ -591,7 +591,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.translationZ = (float) v;
-                    }, -2.0, 2.0));
+                    }, -2.0, 2.0, 0.1));
 
             list.add(SliderSetting.of("Pitch",
                     () -> {
@@ -601,7 +601,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.pitch = (float) v;
-                    }, -180.0, 180.0));
+                    }, -180.0, 180.0, 15.0).valueFormatter(v -> Math.round(v) + "\u00b0"));
 
             list.add(SliderSetting.of("Yaw",
                     () -> {
@@ -611,7 +611,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.yaw = (float) v;
-                    }, -180.0, 180.0));
+                    }, -180.0, 180.0, 15.0).valueFormatter(v -> Math.round(v) + "\u00b0"));
 
             list.add(SliderSetting.of("Roll",
                     () -> {
@@ -621,7 +621,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.roll = (float) v;
-                    }, -180.0, 180.0));
+                    }, -180.0, 180.0, 15.0).valueFormatter(v -> Math.round(v) + "\u00b0"));
 
             return list;
         });

@@ -411,7 +411,7 @@ blur work and uses each consumer's complete flat/translucent fallback. Wireframe
 refractive clear-glass mode.
 
 **Current implementation note:** the blur radius is its own theme value, the Blur Radius
-slider (0–32 GUI pixels, factory 9; 0 is no blur). Since 2026-11-12 it no longer follows
+slider (0–10 GUI pixels, factory 10; 0 is no blur). Since 2026-11-12 it no longer follows
 Background Opacity, which only sets the tint's alpha; themes saved earlier were seeded with the
 blur they rendered (28 GUI pixels × opacity). Stained tint currently keeps a
 centrally defined alpha floor so selected/primary controls remain identifiable at low window
