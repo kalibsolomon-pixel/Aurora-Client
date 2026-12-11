@@ -398,12 +398,12 @@ public class ItemScaleSetting extends FeatureSetting {
     @Override public void renderFixedHeaderGlass(GuiGraphicsExtractor ctx, int x, int y, int width) {
         if (!GlassSurface.passOpen()) return; // legacy frame order — render paints in place
         glassPassFrame = GlassSurface.frame();
-        int searchW = width - 56;
+        int searchW = width - 50; // one 6-unit gap before the "+"
         searchField.setX(x + 12);
         searchField.setY(y + 6);
         searchField.setWidth(searchW);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
-        int plusX = x + width - 36;
+        int plusX = x + width - 32; // ends on the row's 8-unit control edge, like the switches below (was 36)
         int plusY = y + 5;
         float plusR = Math.min(20 / 2f, AuroraTheme.RADIUS_SMALL);
         passDrewPlus = GlassSurface.control(ctx, plusX, plusY, 24, 20, plusR);
@@ -635,7 +635,7 @@ public class ItemScaleSetting extends FeatureSetting {
         // outline are all drawn by EditBoxMixin (which fully replaces
         // the vanilla EditBox render on FeatureDetailScreen), so we
         // just position the field and let it render itself.
-        int searchW = width - 56;
+        int searchW = width - 50; // one 6-unit gap before the "+"
         searchField.setX(x + 12);
         searchField.setY(y + 6);
         searchField.setWidth(searchW);
@@ -652,7 +652,7 @@ public class ItemScaleSetting extends FeatureSetting {
         // (identical calls). C-4 rollout: the canonical hover (one
         // animator) drives the material face AND the glyph — the whole
         // action eases (was an immediate boolean).
-        int plusX = x + width - 36;
+        int plusX = x + width - 32; // ends on the row's 8-unit control edge, like the switches below (was 36)
         int plusY = y + 5;
         addAction.syncChannels(plusX, plusY, 24, 20, mouseX, mouseY);
         float plusT = addAction.hoverT();
@@ -686,7 +686,7 @@ public class ItemScaleSetting extends FeatureSetting {
         // the can-add state, so a no-match or already-listed click falls
         // through to the legacy fallback and stays unconsumed exactly
         // as a no-match click always did.
-        int plusX = rowX + rowWidth - 36, plusY = rowY + 5;
+        int plusX = rowX + rowWidth - 32, plusY = rowY + 5;
         if (mouseX >= plusX && mouseX < plusX + 24 && mouseY >= plusY && mouseY < plusY + 20) {
             searchField.setFocused(false);
             addAction.pressPulse();
@@ -702,7 +702,7 @@ public class ItemScaleSetting extends FeatureSetting {
         // ([rowY+6, rowY+24); the old [rowY+5, rowY+25) band was 2px taller
         // than the painted field — C-8, half-open at both edges).
         if (mouseY >= searchField.getY() && mouseY < searchField.getY() + searchField.getHeight()) {
-            int searchW = rowWidth - 56;
+            int searchW = rowWidth - 50;
             if (mouseX >= rowX + 12 && mouseX < rowX + 12 + searchW) {
                 searchField.setFocused(true);
                 requestFocus();

@@ -280,7 +280,19 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             ScreenLayout.Box box = rowsLayout.bounds(setting);
             if (box == null) continue;
             int bottom = (int) (box.top() + box.height()) - top;
-            if (bottom > body) break;
+            if (bottom > body) {
+                // A tall composite setting (a searchable list, the pixel canvas) may still end on
+                // one of its own rows; an atomic one keeps the boundary before it.
+                // A pinned setting's box starts below its fixed header (settingY), so its own
+                // offsets are shifted by that header.
+                int settingTop = (int) box.top() - top - (setting == fixedHeaderSetting ? setting.fixedHeaderHeight() : 0);
+                int inner = setting.restCut(body - settingTop, LIST_W - ROW_LEFT - ROW_RIGHT);
+                if (inner > 0 && settingTop + inner > fit) {
+                    fit = settingTop + inner;
+                    lastIsCaption = false;
+                }
+                break;
+            }
             // A collapsed caption is a complete row (its section reads as closed), not an orphan.
             lastIsCaption = setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting caption
                     && caption.expanded();

@@ -158,6 +158,20 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         return h;
     }
 
+    /** A row boundary: the bottom of the last whole row that ends within {@code limit}. */
+    @Override
+    public int restCut(int limit, int width) {
+        recomputeFiltered();
+        int cut = -1, y = SEARCH_H;
+        for (T row : filtered) {
+            int bottom = y + row.height();
+            if (bottom > limit) break;
+            cut = bottom;
+            y = bottom + ROW_GAP;
+        }
+        return cut;
+    }
+
     /** No description on this container — height equals base height. */
     @Override
     public int height() { return baseHeight(); }

@@ -138,7 +138,7 @@ Health shown above mobs (and optionally players), and your own on the HUD; each 
   - **Show on HUD**: toggle · off · your health to two decimals (20.00), absorption added to the same number (28.00 after a golden apple), a draggable HUD module; works without the labels above entities. `{playerHealthHudEnabled}`
   - **Text Color**: color · HUD default. `{playerHealthHudTextColor}`
   - **Background**: dropdown None / Solid · None. `{playerHealthHudBgMode}`
-  - **Background Color (when SOLID)**: color · 50% black. `{playerHealthHudBgColor}`
+  - **Background Color (when Solid)**: color · 50% black. `{playerHealthHudBgColor}`
 
 #### Free Look · off `{card:free_look}`
 Look around without turning your character.
@@ -166,13 +166,13 @@ Press once to sprint or sneak instead of holding. The sprint toggle, this card's
 - **Show Status HUD**: toggle · on. `{toggleSprintSneakHudEnabled}`
 - **HUD Display Mode**: dropdown Both / Individual / Bracketed Text · Both. `{toggleSprintSneakDisplayMode}`
 - **HUD Background**: dropdown None / Solid · None. `{sprintHudBgMode}` *(VANILLA folded to Solid; see Armor HUD.)*
-- **HUD Background Color (when SOLID)**: color · black, 50%. `{sprintHudBgColor}`
+- **HUD Background Color (when Solid)**: color · black, 50%. `{sprintHudBgColor}`
 
 #### Alerts · off · combined `{card:alerts}`
 Warnings for expiring effects and low durability, shown as two HUD modules (Armor Alert, Potion Alert) instead of a shared popup.
 - *Effect Expiry*
   - **Effect Expiry Alert**: toggle · off · master for this section. `{effectExpiryAlertEnabled}`
-  - **Expiry Threshold (seconds)**: slider 1–60 · 10. `{effectExpiryThresholdSeconds}`
+  - **Expiry Threshold**: slider 1–60 · 10. `{effectExpiryThresholdSeconds}`
 - *Per-Effect Alerts*
   - **Effect list**: search and add the effects that should alert · empty. `{effectExpiryIncludedEffects}`
 - *Armor & Tools*
@@ -182,11 +182,11 @@ Warnings for expiring effects and low durability, shown as two HUD modules (Armo
 - *Alert HUD Modules*
   - **Armor Alert Module**: toggle · off · the Armor Alert row in the HUD editor, one row per latched low-durability item. `{armorAlertHudEnabled}`
   - **Armor Module Background**: dropdown None / Solid · None. `{armorAlertBgMode}`
-  - **Armor Module Background Color (when SOLID)**: color · black, 50%. `{armorAlertBgColor}`
+  - **Armor Module Background Color (when Solid)**: color · black, 50%. `{armorAlertBgColor}`
   - **Armor Module Text Color**: color · HUD default. `{armorAlertTextColor}`
   - **Effect Alert Module**: toggle · off · the Potion Alert row in the HUD editor, one row per latched effect with its sprite, name and seconds left. `{effectExpiryHudEnabled}`
   - **Effect Module Background**: dropdown None / Solid · None. `{effectExpiryBgMode}`
-  - **Effect Module Background Color (when SOLID)**: color · black, 50%. `{effectExpiryBgColor}`
+  - **Effect Module Background Color (when Solid)**: color · black, 50%. `{effectExpiryBgColor}`
   - **Effect Module Text Color**: color · HUD default. `{effectExpiryTextColor}`
 - *Sound*
   - **Play Sound**: toggle · on. `{armorAlertSound}`
@@ -234,14 +234,14 @@ Draws entity hitboxes like F3+B, with your colors.
 Plays your hit feedback after a latency you choose. Original project by Jass.
 - *Hitreg*
   - **Custom Hitreg**: toggle · on · the original mod's master switch. `{hitregCustomHitreg}`
-  - **Hitreg Delay (ms)**: slider 0–300 · 0. `{hitregDelayMs}`
+  - **Hitreg Delay**: slider 0–300 · 0. `{hitregDelayMs}`
   - **Safe Regs Only**: toggle · on · only when the hit very likely registers. `{hitregSafeRegsOnly}`
   - **Ignore Shield Holders**: toggle · off. `{hitregIgnoreShieldHolders}`
 
 #### Hit Color · on `{card:hit_color}`
 Recolors the damage flash.
 - **Flash Color**: color · red, 40%. `{hitColor}`
-- **Flash Length (ticks)**: slider · 10 (1–10). `{hitColorFlashTicks}`
+- **Flash Length**: slider · 10 (1–10). `{hitColorFlashTicks}`
 - **Tint Armor**: toggle · on. `{hitColorTintArmor}`
 - **Tint Armor Trims**: toggle · on · needs Tint Armor. `{hitColorTintArmorTrims}`
 
@@ -256,7 +256,7 @@ Recolors the enchantment glint.
 Corner readout of FPS, coordinates and more.
 - **Text Color**: color · orange. `{infoModuleTextColor}`
 - **Background**: dropdown None / Solid · None. `{infoBgMode}` *(VANILLA folded to Solid; see Armor HUD.)*
-- **Background Color (when SOLID)**: color · black, 50%. `{infoBgColor}`
+- **Background Color (when Solid)**: color · black, 50%. `{infoBgColor}`
 - *Performance*
   - **Show FPS**: toggle · on. `{showFps}`
   - **Show Frame Time**: toggle · off. `{infoShowFrameTime}`
@@ -282,7 +282,7 @@ Corner readout of FPS, coordinates and more.
 Clicks-per-second counter.
 - **Text Color**: color · HUD default. `{cpsTextColor}`
 - **Background**: dropdown · None. `{cpsBgMode}`
-- **Background Color (when SOLID)**: color · black, 50%. `{cpsBgColor}`
+- **Background Color (when Solid)**: color · black, 50%. `{cpsBgColor}`
 
 #### Armor HUD · on `{card:armor_hud}`
 Your armor — and optionally your hands — and its durability. Slots are always square: a readout too wide for its slot is drawn smaller. It grows away from the screen centre along its layout (beside the hotbar, extra pieces extend outward); its position places a full four-piece set.
@@ -293,13 +293,13 @@ Your armor — and optionally your hands — and its durability. Slots are alway
 - **Show Main Hand**: toggle · off · the main hand in the strip when it holds something. `{armorHudShowMainHand}`
 - **Show Off Hand**: toggle · off · the off hand in the strip when it holds something. `{armorHudShowOffHand}`
 - **Background**: dropdown None / Solid / Vanilla · Vanilla (one hotbar-strip graphic; VANILLA is offered only here and on Potion HUD). `{armorHudBgMode}`
-- **Background Color (when SOLID)**: color · black, 50%. `{armorHudBgColor}`
+- **Background Color (when Solid)**: color · black, 50%. `{armorHudBgColor}`
 
 #### Reach Display · off `{card:reach_display}`
 Distance of your last hit.
 - **Text Color**: color · HUD default. `{reachDisplayTextColor}`
 - **Background**: dropdown · None. `{reachBgMode}`
-- **Background Color (when SOLID)**: color · black, 50%. `{reachBgColor}`
+- **Background Color (when Solid)**: color · black, 50%. `{reachBgColor}`
 
 #### Potion HUD · on `{card:potion_hud}`
 Active effects with timers (replaces vanilla's effect icons). It grows from the screen edge toward the centre, the first effect nearest the edge, and wraps into a new line nearer the centre (a new row when Condensed, a new column otherwise).
@@ -307,13 +307,13 @@ Active effects with timers (replaces vanilla's effect icons). It grows from the 
 - **Background**: dropdown · Vanilla (vanilla's status-effect container behind each icon; VANILLA is offered only here and on Armor HUD). `{potionBgMode}`
 - **Vanilla Layout**: segmented Standard / Condensed · Standard; Vanilla background only. Standard lists names and timers beside the icons; Condensed is a vanilla-style row with the time in each container's corner (4m, then 59s). `{potionVanillaLayout}`
 - **Effects per Line**: slider 1–12 · 6 · effects before the list wraps; also capped to what fits on screen. `{potionMaxPerLine}`
-- **Background Color (when SOLID)**: color · black, 50%. `{potionBgColor}`
+- **Background Color (when Solid)**: color · black, 50%. `{potionBgColor}`
 
 #### Ping · off · combined `{card:ping}`
 Latency as numbers.
 - **Text Color**: color · follows latency (green, yellow, red) until set. `{pingHudTextColor}`
 - **Background**: dropdown None / Solid · None. `{pingHudBgMode}`
-- **Background Color (when SOLID)**: color · 50% black. `{pingHudBgColor}`
+- **Background Color (when Solid)**: color · 50% black. `{pingHudBgColor}`
 - **Show Ping HUD**: toggle · off. `{pingHudEnabled}`
 - **Show in Tab List**: toggle · off. `{tabPingEnabled}`
 - **Show in Player Nametags**: toggle · off. `{nametagPingEnabled}`
@@ -323,11 +323,11 @@ Counts totem pops.
 - **Text Color**: color · HUD default. `{totemPopTextColor}`
 - **Reset Counter Key**: key · K. `{totemResetKey}`
 - **Show Other Players**: toggle · off. `{totemShowOthers}`
-- **Top N Others**: slider 1–10 · 3. `{totemTopOthers}`
+- **Max Other Players**: slider 1–10 · 3. `{totemTopOthers}`
 - **Reset On Death**: toggle · on. `{totemResetOnDeath}`
 - **Show in Player Nametags**: toggle · off. `{nametagTotemPopsEnabled}`
 - **Background**: dropdown · None. `{totemPopBgMode}`
-- **Background Color (when SOLID)**: color · black, 50%. `{totemPopBgColor}`
+- **Background Color (when Solid)**: color · black, 50%. `{totemPopBgColor}`
 - **Reset Now**: button · clears all counts. `{action:totemResetNow}`
 
 #### Waypoints · off `{card:waypoints}`
@@ -413,7 +413,7 @@ Shows your key and mouse presses.
 - **Panel Opacity**: slider 0–100% · 0%. `{keystrokesBgOpacity}`
 - **Scale**: slider · about 1.29 (same as resizing in the HUD Editor). `{hud:keystrokes.scale}`
 - **Background**: dropdown · Solid. `{keystrokesBgMode}`
-- **Background Color (when SOLID)**: color · near-black. `{keystrokesBgColor}`
+- **Background Color (when Solid)**: color · near-black. `{keystrokesBgColor}`
 
 #### Minimap · off `{card:minimap}`
 Top-down map in a HUD corner.

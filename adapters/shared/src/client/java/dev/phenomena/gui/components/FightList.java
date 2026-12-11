@@ -26,7 +26,10 @@ import net.minecraft.network.chat.Component;
 public final class FightList extends AbstractWidget {
   private record Row(FightRecord fight, String[] cells) {}
 
-  private record Column(String title, int width, boolean right) {}
+  /** {@code inset}: room after the text; a right-aligned column before left-aligned text keeps a wider gutter. */
+  private record Column(String title, int width, boolean right, int inset) {}
+
+  private static final int INSET = 6, GUTTER = 14;
 
   public static final int HEADER = 13;
   private final List<Row> rows = new ArrayList<>();
@@ -70,8 +73,11 @@ public final class FightList extends AbstractWidget {
     return HEADER + Math.max(1, count) * rowHeight;
   }
 
+  private static final boolean[] RIGHT = {false, true, false, false, true, true};
+
   /** Chooses visible columns for the current width: least important columns drop first. */
   private void layoutColumns(Font font) {
+    boolean[] right = RIGHT;
     int style = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
     if (columnsWidth == width && columnsStyle == style) return;
     columnsWidth = width;
@@ -82,9 +88,9 @@ public final class FightList extends AbstractWidget {
     };
     int[] widths = new int[titles.length];
     for (int i = 0; i < titles.length; i++)
-      widths[i] = Math.max(font.width(titles[i]), font.width(samples[i])) + (i >= 4 ? 12 : 8);
+      widths[i] = Math.max(font.width(titles[i]), font.width(samples[i])) + (i >= 4 ? 12 : 8)
+          + (right[i] && i + 1 < titles.length && !right[i + 1] ? GUTTER - INSET : 0);
     widths[2] = Math.max(widths[2], 78);
-    boolean[] right = {false, true, false, false, true, true};
     int[] dropOrder = {1, 5, 0, 3};
     shown = new boolean[titles.length];
     Arrays.fill(shown, true);
@@ -103,8 +109,14 @@ public final class FightList extends AbstractWidget {
     if (shown[2]) widths[2] += spare;
     else if (shown[0]) widths[0] += spare;
     List<Column> cols = new ArrayList<>();
-    for (int i = 0; i < titles.length; i++)
-      cols.add(new Column(titles[i], shown[i] ? widths[i] : 0, right[i]));
+    for (int i = 0; i < titles.length; i++) {
+      // Duration (right-aligned) beside Opponent (left-aligned) read as one run; a wider gutter
+      // separates them when the next shown column starts its text at its left edge.
+      int next = i + 1;
+      while (next < titles.length && !shown[next]) next++;
+      int inset = right[i] && next < titles.length && !right[next] ? GUTTER : INSET;
+      cols.add(new Column(titles[i], shown[i] ? widths[i] : 0, right[i], inset));
+    }
     columns = cols;
   }
 
@@ -197,7 +209,7 @@ public final class FightList extends AbstractWidget {
       drawCells(g, font, row.cells, ry + (rowHeight - 8) / 2, -1);
     }
     if (KButton.keyboardFocus(this))
-      Pixel.outline(g, x, y, width, height, 2, 1, Theme.alpha(Theme.accent(), 0x90));
+      Pixel.outline(g, x, y, width, height, 0, 1, Theme.alpha(Theme.accent(), 0x90));
   }
 
   private void drawCells(GuiGraphicsExtractor g, Font font, String[] cells, int ty, int color) {
@@ -205,7 +217,7 @@ public final class FightList extends AbstractWidget {
     for (int c = 0; c < columns.size(); c++) {
       var col = columns.get(c);
       if (col.width == 0) continue;
-      String text = KButton.fit(font, cells[c], col.width - 6);
+      String text = KButton.fit(font, cells[c], col.width - col.inset);
       int ink = color;
       if (ink == -1) {
         ink = c == 0 || c >= 4 ? Theme.TEXT() : Theme.MUTED();
@@ -215,7 +227,7 @@ public final class FightList extends AbstractWidget {
         if (confirmed && text.startsWith("Win")) ink = Theme.OK();
         else if (confirmed && text.startsWith("Loss")) ink = Theme.ERROR();
       }
-      int tx = col.right ? cx + col.width - 6 - font.width(text) : cx;
+      int tx = col.right ? cx + col.width - col.inset - font.width(text) : cx;
       g.text(font, text, tx, ty, ink, false);
       cx += col.width;
     }

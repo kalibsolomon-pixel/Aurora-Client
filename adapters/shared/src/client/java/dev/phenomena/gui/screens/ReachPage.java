@@ -32,7 +32,7 @@ final class ReachPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
-    c.heading("Reach and spacing", coverage(a));
+    c.heading("Reach and spacing", coverage(a, s.state.scope));
     weaponFilter(c, s, new HashSet<>(Arrays.asList(a.reachWeapons)));
     double target = Double.isNaN(a.reachTarget) ? 3 : a.reachTarget;
     double tolerance = Double.isNaN(a.reachTolerance) ? .06 : a.reachTolerance;
@@ -46,7 +46,8 @@ final class ReachPage implements PhenomenaScreen.Page {
     int n = all.count;
     c.stats(
         List.of(
-            stat("reachWithin", n == 0 ? NONE : all.within + " / " + n, percent(all.withinPercent())),
+            withLabel(stat("reachWithin", n == 0 ? NONE : all.within + " / " + n, percent(all.withinPercent())),
+                "Within target"),
             stat("averageReach", meters(all.mean), n + " eligible hits"),
             stat("reachDeviation", meters(all.sd), "standard deviation"),
             stat("reachError", meters(all.error), "from " + number(target, 2) + " m"),
@@ -59,7 +60,7 @@ final class ReachPage implements PhenomenaScreen.Page {
                     + " thresholds.")));
     c.heading("Reach distribution", "eligible hits per 0.05-block bin");
     c.block(
-        c.chartHeight() + 26,
+        c.chartHeight(26) + 26,
         new FlowCharts.ReachHistogram(
             values.stream().mapToDouble(Double::doubleValue).toArray(), target, tolerance));
     c.note(

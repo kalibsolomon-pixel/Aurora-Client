@@ -122,7 +122,7 @@ public abstract class Popup {
       if (options.size() > visible) {
         int th = Math.max(6, rect.h() * visible / options.size());
         int ty = rect.y() + (rect.h() - th) * offset / Math.max(1, options.size() - visible);
-        Pixel.rounded(g, rect.right() - 3, ty, 2, th, 1, AuroraAnim.scaleAlpha(Theme.BORDER(), progress));
+        Pixel.rounded(g, rect.right() - 3, ty, 2, th, 0, AuroraAnim.scaleAlpha(Theme.BORDER(), progress));
       }
       if (posed) g.pose().popMatrix();
     }

@@ -41,7 +41,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
 
   @Override
   public String context() {
-    return PhenomenaClient.history.isEmpty() ? null : coverage(aggregate(s));
+    return PhenomenaClient.history.isEmpty() ? null : coverage(aggregate(s), s.state.scope);
   }
 
   @Override
@@ -190,10 +190,6 @@ final class OverviewPage implements PhenomenaScreen.Page {
             stat("jumpCandidates", Integer.toString(a.jumpCandidates), "success not measured"),
             critStat(a.critFights == 0 ? null : a.crits, a.critHits),
             comboStat(a.critFights == 0 ? null : a.bestCombo, a.combos)));
-  }
-
-  private static Stat withLabel(Stat stat, String label) {
-    return new Stat(label, stat.value(), stat.caption(), stat.help());
   }
 
   private void trends(Content c, Aggregate a) {

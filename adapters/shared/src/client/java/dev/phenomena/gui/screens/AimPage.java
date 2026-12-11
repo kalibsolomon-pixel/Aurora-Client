@@ -39,7 +39,7 @@ final class AimPage implements PhenomenaScreen.Page {
   }
 
   private void accuracy(Content c, Aggregate a) {
-    c.heading("Accuracy", coverage(a));
+    c.heading("Accuracy", coverage(a, s.state.scope));
     c.stats(
         List.of(
             stat("accuracy", percent(a.accuracy()), a.hits + " / " + a.accuracyDenominator()),
@@ -47,7 +47,8 @@ final class AimPage implements PhenomenaScreen.Page {
             stat("hits", Integer.toString(a.hits), "confirmed source"),
             stat("emptyMisses", Integer.toString(a.emptyMisses), "aimed, no hit"),
             stat("uncertain", Integer.toString(a.uncertain), "not proven misses"),
-            stat("shieldBlocks", Integer.toString(a.shieldBlocks), "not in denominator")));
+            withLabel(stat("shieldBlocks", Integer.toString(a.shieldBlocks), "not in denominator"),
+                "Shield blocks")));
     c.block(
         StackBar.height(),
         new StackBar(

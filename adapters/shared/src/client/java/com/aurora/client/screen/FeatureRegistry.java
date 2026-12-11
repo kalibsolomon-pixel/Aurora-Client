@@ -422,7 +422,7 @@ public final class FeatureRegistry {
                                 () -> cfg.playerHealthHudBgMode, v -> cfg.playerHealthHudBgMode = v).resetDefault(() -> defaults.playerHealthHudBgMode)
                                 .disabled(() -> !cfg.playerHealthHudEnabled)
                                 .description("Backdrop style behind the Health HUD readout (None or Solid color)."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.playerHealthHudBgColor, v -> cfg.playerHealthHudBgColor = v).resetDefault(() -> defaults.playerHealthHudBgColor)
                                 .disabled(() -> !cfg.playerHealthHudEnabled || cfg.playerHealthHudBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Health HUD panel when Background is set to Solid.")
@@ -457,10 +457,12 @@ public final class FeatureRegistry {
                         new ColorSetting("Outline Color",
                                 () -> cfg.blockOverlayOutlineColor,
                                 v -> cfg.blockOverlayOutlineColor = v).resetDefault(() -> defaults.blockOverlayOutlineColor)
+                                .disabled(() -> !cfg.blockOverlayOutlineEnabled)
                                 .description("Color and opacity of the block selection outline."),
                         SliderSetting.of("Outline Width",
                                 () -> cfg.blockOverlayLineWidth,
                                 v -> cfg.blockOverlayLineWidth = v, 1.0, 6.0, 0.5).resetDefault(() -> defaults.blockOverlayLineWidth)
+                                .disabled(() -> !cfg.blockOverlayOutlineEnabled)
                                 .description("Thickness of the outline in screen pixels. Uses a GPU-side line expansion shader, so lines render cleanly at any width on all GPUs."),
                         new BooleanSetting("Show Fill",
                                 () -> cfg.blockOverlayFillEnabled,
@@ -469,15 +471,17 @@ public final class FeatureRegistry {
                         new ColorSetting("Fill Color",
                                 () -> cfg.blockOverlayFillColor,
                                 v -> cfg.blockOverlayFillColor = v).resetDefault(() -> defaults.blockOverlayFillColor)
+                                .disabled(() -> !cfg.blockOverlayFillEnabled)
                                 .description("Color and opacity used to fill the targeted block's exterior faces."),
                         new EnumSetting<>("Color Mode", AuroraConfig.BlockOverlayMode.class,
                                 () -> cfg.blockOverlayMode, v -> cfg.blockOverlayMode = v).resetDefault(() -> defaults.blockOverlayMode)
                                 .glassButton(true) // glass pilot: block_overlay detail screen
-                                .description("STATIC uses the fixed colors you picked above; RAINBOW cycles the hue automatically over time for a lively animated highlight. Rainbow ignores the manual color pickers."),
+                                .description("Solid uses the fixed colors you picked above; Rainbow cycles the hue automatically over time for a lively animated highlight. Rainbow ignores the manual color pickers."),
                         SliderSetting.of("Rainbow Speed",
                                 () -> (double) cfg.blockOverlayRainbowSpeed,
                                 v -> cfg.blockOverlayRainbowSpeed = (float) v, 0.25, 10.0, 0.25).resetDefault(() -> (double) defaults.blockOverlayRainbowSpeed)
-                                .description("How fast the hue cycles when Color Mode is RAINBOW. Low values drift slowly through the spectrum; high values strobe quickly. Has no effect in STATIC mode.")
+                                .disabled(() -> cfg.blockOverlayMode != AuroraConfig.BlockOverlayMode.RAINBOW)
+                                .description("How fast the hue cycles when Color Mode is Rainbow. Low values drift slowly through the spectrum; high values strobe quickly. Has no effect in Solid mode.")
                 ));
 
         addWithSettings("toggle_sprint_sneak",
@@ -509,8 +513,9 @@ public final class FeatureRegistry {
                         new EnumSetting<>("HUD Background", FLAT_BACKGROUNDS,
                                 () -> cfg.sprintHudBgMode, v -> cfg.sprintHudBgMode = v).resetDefault(() -> defaults.sprintHudBgMode)
                                 .description("Backdrop style behind the Sprint & Sneak HUD readout."),
-                        new ColorSetting("HUD Background Color (when SOLID)",
+                        new ColorSetting("HUD Background Color (when Solid)",
                                 () -> cfg.sprintHudBgColor, v -> cfg.sprintHudBgColor = v).resetDefault(() -> defaults.sprintHudBgColor)
+                                .disabled(() -> cfg.sprintHudBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Sprint & Sneak HUD panel when Background is Solid.")
                 ),
                 List.of("toggleSprintSneak", "toggleSprintKey", "toggleSneakKey", "sprintHud"));
@@ -536,9 +541,10 @@ public final class FeatureRegistry {
                                 () -> cfg.effectExpiryAlertEnabled,
                                 v -> cfg.effectExpiryAlertEnabled = v).resetDefault("effectExpiryAlertEnabled", () -> defaults.effectExpiryAlertEnabled)
                                 .description("Warns when an active potion effect is about to run out, so you can re-apply it before it's gone. Master switch for everything in this section: with it off, no effect ever alerts, regardless of the per-effect list below."),
-                        SliderSetting.ofInt("Expiry Threshold (seconds)",
+                        SliderSetting.ofInt("Expiry Threshold",
                                 () -> cfg.effectExpiryThresholdSeconds,
                                 v -> cfg.effectExpiryThresholdSeconds = v, 1, 60, 5).resetDefault(() -> defaults.effectExpiryThresholdSeconds)
+                                .valueFormatter(v -> Math.round(v) + " s")
                                 .description("How many seconds before an effect expires the alert should fire. 10 seconds gives you time to re-buff; lower values alert closer to the wire."),
 
                         new SectionHeaderSetting("Per-Effect Alerts"),
@@ -568,8 +574,9 @@ public final class FeatureRegistry {
                                         AuroraConfig.HudBackground.NONE, AuroraConfig.HudBackground.SOLID },
                                 () -> cfg.armorAlertBgMode, v -> cfg.armorAlertBgMode = v).resetDefault(() -> defaults.armorAlertBgMode)
                                 .description("Backdrop style behind the Armor Alert HUD module."),
-                        new ColorSetting("Armor Module Background Color (when SOLID)",
+                        new ColorSetting("Armor Module Background Color (when Solid)",
                                 () -> cfg.armorAlertBgColor, v -> cfg.armorAlertBgColor = v).resetDefault(() -> defaults.armorAlertBgColor)
+                                .disabled(() -> cfg.armorAlertBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Armor Alert HUD panel when Background is Solid."),
                         new ColorSetting("Armor Module Text Color", () -> cfg.armorAlertTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.armorAlertTextColor, v -> cfg.armorAlertTextColor = v).resetDefault(() -> cfg.armorAlertTextColor, () -> defaults.armorAlertTextColor, () -> defaults.armorAlertTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.armorAlertTextColor)
                                 .description("Text color for the armor alert module only. Reset restores its default color."),
@@ -582,8 +589,9 @@ public final class FeatureRegistry {
                                         AuroraConfig.HudBackground.NONE, AuroraConfig.HudBackground.SOLID },
                                 () -> cfg.effectExpiryBgMode, v -> cfg.effectExpiryBgMode = v).resetDefault(() -> defaults.effectExpiryBgMode)
                                 .description("Backdrop style behind the Potion Alert HUD module."),
-                        new ColorSetting("Effect Module Background Color (when SOLID)",
+                        new ColorSetting("Effect Module Background Color (when Solid)",
                                 () -> cfg.effectExpiryBgColor, v -> cfg.effectExpiryBgColor = v).resetDefault(() -> defaults.effectExpiryBgColor)
+                                .disabled(() -> cfg.effectExpiryBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Potion Alert HUD panel when Background is Solid."),
                         new ColorSetting("Effect Module Text Color", () -> cfg.effectExpiryTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.effectExpiryTextColor, v -> cfg.effectExpiryTextColor = v).resetDefault(() -> cfg.effectExpiryTextColor, () -> defaults.effectExpiryTextColor, () -> defaults.effectExpiryTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.effectExpiryTextColor)
                                 .description("Text color for the effect alert module only. Reset restores its default color."),
@@ -741,8 +749,9 @@ public final class FeatureRegistry {
                 List.of(
                         new ColorSetting("Flash Color", () -> cfg.hitColor, v -> cfg.hitColor = v).resetDefault(() -> defaults.hitColor)
                                 .description("The color (and opacity) of the damage flash. Pick something that pops against the mobs you fight most — e.g. bright white or cyan reads more clearly than the default dim red."),
-                        SliderSetting.ofInt("Flash Length (ticks)", () -> cfg.hitColorFlashTicks,
+                        SliderSetting.ofInt("Flash Length", () -> cfg.hitColorFlashTicks,
                                 v -> cfg.hitColorFlashTicks = v, 1, 10).resetDefault(() -> defaults.hitColorFlashTicks)
+                                .valueFormatter(v -> Math.round(v) + (Math.round(v) == 1 ? " tick" : " ticks"))
                                 .description("How long the flash stays on an entity after it is hit, in game ticks (20 per second). 10 is the vanilla length; lower values give a shorter, snappier flash."),
                         new BooleanSetting("Tint Armor",
                                 () -> cfg.hitColorTintArmor,
@@ -785,9 +794,10 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.infoBgMode, v -> cfg.infoBgMode = v).resetDefault(() -> defaults.infoBgMode)
                                 .description("Backdrop drawn behind the HUD text. NONE is transparent; SOLID fills a panel with the color below (best for readability over bright scenery)."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.infoBgColor, v -> cfg.infoBgColor = v).resetDefault(() -> defaults.infoBgColor)
-                                .description("The fill color and opacity used when Background is set to SOLID. Ignored for other background modes."),
+                                .disabled(() -> cfg.infoBgMode != AuroraConfig.HudBackground.SOLID)
+                                .description("The fill color and opacity used when Background is set to Solid. Ignored for other background modes."),
                         // Loose dropdown categories (owner ruling 2026-10-30): the
                         // flat toggle list became four collapsible groups.
                         new SectionHeaderSetting("Performance"),
@@ -851,8 +861,9 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.cpsBgMode, v -> cfg.cpsBgMode = v).resetDefault(() -> defaults.cpsBgMode)
                                 .description("Backdrop style behind the CPS HUD counter."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.cpsBgColor, v -> cfg.cpsBgColor = v).resetDefault(() -> defaults.cpsBgColor)
+                                .disabled(() -> cfg.cpsBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the CPS HUD panel when Background is Solid.")
                 ));
 
@@ -890,8 +901,9 @@ public final class FeatureRegistry {
                                     case SOLID -> "Fills a panel behind the armor icons with the color below.";
                                     case VANILLA -> "The pieces sit on one continuous Minecraft hotbar-strip graphic, exactly where vanilla draws hotbar items; durability text appears beside it.";
                                 }),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.armorHudBgColor, v -> cfg.armorHudBgColor = v).resetDefault(() -> defaults.armorHudBgColor)
+                                .disabled(() -> cfg.armorHudBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Armor HUD panel when Background is Solid.")
                 ),
                 List.of("armorHud", "armorHorizontal", "armorShowDurabilityBars", "armorDurabilityFormat"));
@@ -907,7 +919,7 @@ public final class FeatureRegistry {
                                     case SOLID -> "Draws a translucent panel with subtle slot dividers using the color below.";
                                     case VANILLA -> "Uses Minecraft's own inventory panel and slot textures so resource packs theme it automatically.";
                                 }),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.inventoryHudBgColor, v -> cfg.inventoryHudBgColor = v).resetDefault(() -> defaults.inventoryHudBgColor)
                                 .disabled(() -> cfg.inventoryHudBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Inventory HUD panel when Background is Solid."),
@@ -940,8 +952,9 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.reachBgMode, v -> cfg.reachBgMode = v).resetDefault(() -> defaults.reachBgMode)
                                 .description("Backdrop style behind the Reach Display HUD readout."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.reachBgColor, v -> cfg.reachBgColor = v).resetDefault(() -> defaults.reachBgColor)
+                                .disabled(() -> cfg.reachBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Reach Display panel when Background is Solid.")
                 ),
                 List.of("reach"));
@@ -963,8 +976,9 @@ public final class FeatureRegistry {
                         SliderSetting.ofInt("Effects per Line",
                                 () -> cfg.potionMaxPerLine, v -> cfg.potionMaxPerLine = v, 1, 12).resetDefault(() -> defaults.potionMaxPerLine)
                                 .description("The list grows from the screen edge toward the centre. After this many effects it starts a new line beside it (a new row when Condensed), so it never runs too far or off the screen."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.potionBgColor, v -> cfg.potionBgColor = v).resetDefault(() -> defaults.potionBgColor)
+                                .disabled(() -> cfg.potionBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Potion HUD panel when Background is Solid.")
                 ),
                 List.of("potion"));
@@ -979,7 +993,7 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.pingHudBgMode, v -> cfg.pingHudBgMode = v).resetDefault(() -> defaults.pingHudBgMode)
                                 .description("Backdrop style behind the Ping HUD readout."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.pingHudBgColor, v -> cfg.pingHudBgColor = v).resetDefault(() -> defaults.pingHudBgColor)
                                 .disabled(() -> cfg.pingHudBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Ping HUD panel when Background is Solid."),
@@ -1020,8 +1034,9 @@ public final class FeatureRegistry {
                         new BooleanSetting("Show Other Players",
                                 () -> cfg.totemShowOthers, v -> cfg.totemShowOthers = v).resetDefault("totemShowOthers", () -> defaults.totemShowOthers)
                                 .description("Adds extra HUD lines for nearby players' pop counts."),
-                        SliderSetting.ofInt("Top N Others",
+                        SliderSetting.ofInt("Max Other Players",
                                 () -> cfg.totemTopOthers, v -> cfg.totemTopOthers = v, 1, 10).resetDefault(() -> defaults.totemTopOthers)
+                                .disabled(() -> !cfg.totemShowOthers)
                                 .description("Maximum number of other players shown on the Totem Pop HUD list."),
                         new BooleanSetting("Reset On Death",
                                 () -> cfg.totemResetOnDeath, v -> cfg.totemResetOnDeath = v).resetDefault("totemResetOnDeath", () -> defaults.totemResetOnDeath)
@@ -1032,8 +1047,9 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.totemPopBgMode, v -> cfg.totemPopBgMode = v).resetDefault(() -> defaults.totemPopBgMode)
                                 .description("Backdrop style behind the Totem Pop Counter HUD."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.totemPopBgColor, v -> cfg.totemPopBgColor = v).resetDefault(() -> defaults.totemPopBgColor)
+                                .disabled(() -> cfg.totemPopBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Totem Pop HUD panel when Background is Solid."),
                         // §7.3: destructive actions go last, never interleaved with
                         // adjustable settings. Deliberately NO new section here,
@@ -1064,8 +1080,9 @@ public final class FeatureRegistry {
             hitregRows.add(new SectionHeaderSetting("Hitreg"));
             hitregRows.add(hitregToggle(com.aurora.client.hitreg.settings.Toggle.TOGGLE, "Custom Hitreg", () -> defaults.hitregCustomHitreg)
                     .description("Plays your own hit feedback — the attack sound, the target's hurt animation and crit/sharpness particles — the moment you swing, instead of waiting for the server to confirm the hit. The server's own feedback for that hit is suppressed so you never hear it twice. This is the original mod's master switch; the card toggle above it turns the whole feature off."));
-            hitregRows.add(SliderSetting.ofInt("Hitreg Delay (ms)",
+            hitregRows.add(SliderSetting.ofInt("Hitreg Delay",
                     () -> cfg.hitregDelayMs, v -> cfg.hitregDelayMs = v, 0, 300, 10).resetDefault(() -> defaults.hitregDelayMs)
+                    .valueFormatter(v -> Math.round(v) + " ms")
                     .description("How long to wait after your swing before playing the client-side feedback. 0 plays it on the very next frame; raise it to approximate a server's typical registration delay. This is a delay, not a switch — Custom Hitreg controls whether it plays at all."));
             hitregRows.add(hitregToggle(com.aurora.client.hitreg.settings.Toggle.SAFE_REGS_ONLY, "Safe Regs Only", () -> defaults.hitregSafeRegsOnly)
                     .description("Only replace the server's feedback when the hit is very likely to register: skips your first hit on a target, hits right after a ghost, hits while someone else is also hitting them, and hits far from where you last swung."));
@@ -1112,9 +1129,11 @@ public final class FeatureRegistry {
                                 .description("BEAM = beacon column. BLOCK = highlight the exact block(s). BOTH = both."),
                         SliderSetting.of("Beam Width",
                                 () -> cfg.waypointBeamWidth, v -> cfg.waypointBeamWidth = v, 0.1, 1.0, 0.1).resetDefault(() -> defaults.waypointBeamWidth)
+                                .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BLOCK)
                                 .description("Width of vertical waypoint beacon beams in world space."),
                         SliderSetting.ofInt("Block Highlight Radius",
                                 () -> cfg.waypointBlockRadius, v -> cfg.waypointBlockRadius = v, 0, 4).resetDefault(() -> defaults.waypointBlockRadius)
+                                .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BEAM)
                                 .description("Widens the floor slab on the horizontal plane only — the highlight is always one block tall. 0 = single block, 1 = 3×3 slab, etc. Only used when display style includes BLOCK."),
                         new BooleanSetting("Show Label",
                                 () -> cfg.waypointShowLabel, v -> cfg.waypointShowLabel = v).resetDefault("waypointShowLabel", () -> defaults.waypointShowLabel)
@@ -1229,9 +1248,10 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Background", AuroraConfig.HudBackground.class,
                                 () -> cfg.scoreboardBackground, v -> cfg.scoreboardBackground = v).resetDefault(() -> defaults.scoreboardBackground)
                                 .description("Backdrop of the scoreboard. VANILLA reproduces the game's own translucent stripes; SOLID fills a panel with the color below; NONE is transparent."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.scoreboardBgColor, v -> cfg.scoreboardBgColor = v).resetDefault(() -> defaults.scoreboardBgColor)
-                                .description("The fill color and opacity used when Background is set to SOLID. Ignored for other background modes."),
+                                .disabled(() -> cfg.scoreboardBackground != AuroraConfig.HudBackground.SOLID)
+                                .description("The fill color and opacity used when Background is set to Solid. Ignored for other background modes."),
                         new ColorSetting("Text Color", () -> cfg.scoreboardTextColor == null ? 0xFFFFFFFF : cfg.scoreboardTextColor, v -> cfg.scoreboardTextColor = v).resetDefault(() -> cfg.scoreboardTextColor, () -> defaults.scoreboardTextColor, () -> defaults.scoreboardTextColor == null ? 0xFFFFFFFF : defaults.scoreboardTextColor)
                                 .description("Base color for the title and names. Score numbers keep vanilla's red, and text the server colors keeps its own color. Reset restores white."),
                         SliderSetting.of("Scale", () -> cfg.scoreboardScale,
@@ -1393,12 +1413,15 @@ public final class FeatureRegistry {
                         new SectionHeaderSetting("Quick Controls"),
                         ButtonSetting.semantic("Play / Pause",
                                 () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.PLAY_PAUSE))
+                                .icon("play_pause")
                                 .description("Toggles playback in your active desktop media player."),
                         ButtonSetting.semantic("Next Track",
                                 () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.NEXT))
+                                .icon("skip_next")
                                 .description("Skips to the next track."),
                         ButtonSetting.semantic("Previous Track",
                                 () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.PREVIOUS))
+                                .icon("skip_previous")
                                 .description("Returns to the previous track."),
                         new SectionHeaderSetting("Keybinds"),
                         new KeybindSetting("Play / Pause Key",
@@ -1673,10 +1696,12 @@ public final class FeatureRegistry {
                                     case PENDULUM -> "Triple-harmonic pendulum — rich, organic, pendulum-like sway.";
                                     case CIRCULAR -> "Circular orbit — the item traces a clean circle (very dramatic at high intensity).";
                                 })
-                                .description("Movement curve shaping the idle sway oscillation. Some curves look far more dramatic at high intensity than others."),
+                                .description("Movement curve shaping the idle sway oscillation. Some curves look far more dramatic at high intensity than others.")
+                                .disabled(() -> !cfg.idleSwayEnabled),
                         SliderSetting.of("Idle Sway Strength",
                                 () -> cfg.idleSwayStrength,
                                 v -> cfg.idleSwayStrength = v, 0.0, 10.0, 0.5).resetDefault(() -> defaults.idleSwayStrength)
+                                .disabled(() -> !cfg.idleSwayEnabled)
                                 .description("How pronounced the idle sway is. 1.0 is a gentle breath; 5.0+ is dramatic drift. Some curves (Circular, Lissajous) shine at high values."),
 
                         new SectionHeaderSetting("Using & Switching Items"),
@@ -1802,8 +1827,9 @@ public final class FeatureRegistry {
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.keystrokesBgMode, v -> cfg.keystrokesBgMode = v).resetDefault(() -> defaults.keystrokesBgMode)
                                 .description("Backdrop style behind the Keystrokes HUD module."),
-                        new ColorSetting("Background Color (when SOLID)",
+                        new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.keystrokesBgColor, v -> cfg.keystrokesBgColor = v).resetDefault(() -> defaults.keystrokesBgColor)
+                                .disabled(() -> cfg.keystrokesBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Keystrokes backdrop when Background is Solid.")
                 ));
 
@@ -1954,7 +1980,7 @@ public final class FeatureRegistry {
                 () -> {
                     if (cfg.soundVolumes != null) cfg.soundVolumes.clear();
                     AuroraConfig.save();
-                })
+                }).destructive()
                 .disabled(() -> cfg.soundVolumes == null || cfg.soundVolumes.isEmpty())
                 .description("Restores every customized sound back to 100% vanilla volume.");
 

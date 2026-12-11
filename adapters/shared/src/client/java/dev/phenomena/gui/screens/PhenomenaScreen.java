@@ -76,7 +76,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   private final List<Content.Item> items = new ArrayList<>();
   private final List<KButton> tabButtons = new ArrayList<>();
   private Rect frame, viewport, panel;
-  private int contentHeight, scroll, headerH, tabsY, titleY, toolY;
+  private int contentHeight, scroll, headerH, tabsY, titleY, toolY, footerRule;
   private final SmoothScroll focusScroll = new SmoothScroll(60).boundedMotion();
   private Popup popup;
   private Popup.Dropdown closingDropdown;
@@ -120,12 +120,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     tabsY = frame.y() + headerH + com.aurora.client.ui.util.UiDensity.FRAME_GAP;
     int tabH = compact ? 16 : 18;
-    // Tabs share the row by label width (a selected label is measured in its heading weight), so
-    // six tabs fit a shrunk window before any label ellipsizes.
+    // Tabs share the row by label width (a selected tab keeps the body weight), so six tabs fit
+    // a shrunk window before any label ellipsizes.
     int[] labels = new int[Tab.values().length];
-    for (var t : Tab.values())
-      labels[t.ordinal()] = font.width(com.aurora.client.ui.util.AuroraFontRenderer.role(t.label,
-          com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING)) + 12;
+    for (var t : Tab.values()) labels[t.ordinal()] = font.width(t.label) + 12;
     var tabRects = Layout.fitted(frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabsY, frame.w() - 2 * com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabH, labels, 2);
     for (var t : Tab.values()) {
       var r = tabRects.get(t.ordinal());
@@ -143,7 +141,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     // Toolbar widgets right-aligned on the title row, as tall as the page's own buttons and Done
     // and centred on the title's line.
     int tx = frame.right() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
-    int toolH = compact ? 14 : 16;
+    int toolH = compact ? 16 : com.aurora.client.ui.util.UiDensity.FIELD_H;
     toolY = titleY + 4 - toolH / 2;
     var tools = page.toolbar(this);
     for (int i = tools.size() - 1; i >= 0; i--) {
@@ -157,6 +155,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     }
 
     int y = toolY + toolH + (compact ? 3 : 4);
+    // With no title of its own (it would repeat the tab), no context and no toolbar, the title row
+    // holds nothing: the page starts under the tabs instead of below an empty band.
+    if (tools.isEmpty() && page.context() == null && page.title().equals(state.tab.label))
+      y = tabsY + tabH + (compact ? 4 : 6);
     var sections = page.sections();
     if (!sections.isEmpty()) {
       var rects =
@@ -188,9 +190,15 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     viewport = new Rect(frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, y, frame.w() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - com.aurora.client.ui.util.UiDensity.scrollRightInset(), Math.max(20, frame.bottom() - footerH - y - 4));
     Viewport.set(viewport);
 
-    var content = new Content(this, viewport.w(), compact);
+    footerRule = viewport.bottom() + 2;
+    var content = new Content(this, viewport.w(), viewport.h(), compact);
     page.build(content);
     contentHeight = content.height();
+    // A chart that cannot fit above the fold starts whole below it: the resting viewport ends
+    // before its heading instead of through its axes (DESIGN_LANGUAGE section 13.0).
+    if (content.restBottom > 0 && content.restBottom < viewport.h())
+      viewport = new Rect(viewport.x(), viewport.y(), viewport.w(), content.restBottom);
+    Viewport.set(viewport);
     for (var item : content.items) {
       items.add(item);
       if (item.widget() != null) addWidget(item.widget());
@@ -201,9 +209,11 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
     var close =
         new KButton("Done", KButton.Style.PRIMARY, this::onClose).tooltip("Escape or the menu key");
-    close.size(48, 16);
-    close.setX(frame.right() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 48);
-    close.setY(frame.y() + com.aurora.client.ui.util.UiDensity.headerTop(16));
+    // The header action every Aurora window uses (was 48x16).
+    int doneW = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W, doneH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
+    close.size(doneW, doneH);
+    close.setX(frame.right() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - doneW);
+    close.setY(frame.y() + com.aurora.client.ui.util.UiDensity.headerTop(doneH));
     addRenderableWidget(close);
     builtVersion = PhenomenaClient.historyVersion;
     builtKey = page.liveKey();
@@ -555,11 +565,16 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     for (var child : children())
       if (child instanceof AbstractWidget widget && widget.getY() == toolY)
         toolsLeft = Math.min(toolsLeft, widget.getX());
-    // The page title shares the window title's column, as the page's free text does.
-    Component title = com.aurora.client.ui.util.AuroraFontRenderer.role(page().title(), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
-    g.text(font, title, frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X, titleY, Theme.TEXT(), false);
+    // The page title shares the window title's column, as the page's free text does. A title that
+    // only repeats the selected tab is dropped and its context takes the column ("Repetition is
+    // not hierarchy", DESIGN_LANGUAGE section 1.5); a recording's own title still shows.
+    int contextX = frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X;
+    if (!page().title().equals(state.tab.label)) {
+      Component title = com.aurora.client.ui.util.AuroraFontRenderer.role(page().title(), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
+      g.text(font, title, contextX, titleY, Theme.TEXT(), false);
+      contextX += 6 + font.width(title);
+    }
     String context = page().context();
-    int contextX = frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X + 6 + font.width(title);
     if (context != null && toolsLeft - contextX > 40)
       g.text(font, KButton.fit(font, context, toolsLeft - contextX - 6), contextX, titleY + 1, Theme.DIM(), false);
     super.extractRenderState(g, mx, my, delta);
@@ -582,12 +597,18 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
         com.aurora.client.util.ScrollFade.BOTTOM_FADE_PX, Math.max(0, contentHeight - viewport.h()) - scroll, surface);
     var track = scrollTrack();
     if (track != null) {
-      Pixel.rounded(g, track.x(), track.y(), 3, track.h(), Theme.radiusSmall(), Theme.INSET());
+      // Aurora's shared scrollbar chrome, so Pulsar's thumb has the same muted weight as every
+      // other window's (it was the bright MUTED text tone).
+      com.aurora.client.ui.component.ScrollbarChrome.track(g, track.x(), track.y(), track.h(),
+          com.aurora.client.theme.ThemeToken.ON_BACKGROUND);
       var thumb = Layout.thumb(track, contentHeight, scroll);
-      if (thumb != null) Pixel.rounded(g, track.x(), thumb.y(), 3, thumb.h(), Theme.radiusSmall(), Theme.MUTED());
+      if (thumb != null) com.aurora.client.ui.component.ScrollbarChrome.draw(g, track.x(),
+          new com.aurora.client.ui.component.ScrollbarChrome.Thumb(thumb.y(), thumb.h()), draggingBar,
+          com.aurora.client.theme.ThemeToken.ON_BACKGROUND);
     }
     // Hairline at the top of the footer band: the status line is not clipped content.
-    int rule = viewport.y() + viewport.h() + 2;
+    // The footer's hairline stays put when the resting viewport ends early.
+    int rule = footerRule;
     Pixel.fillLogical(g, frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, rule, frame.x() + frame.w() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE, rule + 1, Theme.BORDER());
     if (keyCapture == null && getFocused() instanceof ReadableBlock readable && KButton.keyboardFocus(readable)) {
       // The keyboard readout has its own band: the footer, never over content.

@@ -33,7 +33,7 @@ final class JumpPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
-    c.heading("Jump resets", coverage(a));
+    c.heading("Jump timing", coverage(a, s.state.scope));
     Map<String, Integer> classes = new HashMap<>();
     List<Long> offsets = new ArrayList<>();
     for (var in : a.incomingSamples) {
@@ -59,7 +59,7 @@ final class JumpPage implements PhenomenaScreen.Page {
             count(classes, "UNAVAILABLE", "Unavailable", "no client ticks",
                 "Older recordings without tick numbers.")));
     c.heading("Tick offsets", "jump minus attributed incoming hit");
-    c.block(c.chartHeight() + 18, new FlowCharts.OffsetStrip(offsets, window));
+    c.block(c.chartHeight(18) + 18, new FlowCharts.OffsetStrip(offsets, window));
     var latest = a.latestTimeline;
     if (latest != null) {
       c.heading(latestLabel(latest), dateTime(latest.fight.startEpochMillis()));

@@ -293,7 +293,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         int pillX = (this.width - pillW) / 2;
         // Clear of the vanilla hotbar (22) and the armor readouts that sit above it (12), plus 8
         // of air (council 2026-11-18: the pill covered the readouts).
-        int pillY = this.height - 22 - 12 - 8 - pillH;
+        int pillY = clearOfModules(pillX, this.height - 22 - 12 - 8 - pillH, pillW, pillH);
         // Fades out quickly while the cursor is over it, so modules can be placed and
         // configured in the space it covers (owner, 2026-11-18).
         boolean over = mouseX >= pillX && mouseX < pillX + pillW && mouseY >= pillY && mouseY < pillY + pillH;
@@ -312,6 +312,32 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         // Below ~4 the font treats alpha as opaque; skip the text instead.
         if (textAlpha >= 8) com.aurora.client.ui.util.RenderUtil.drawCenteredLines(this.font, ctx, guideLines,
                 (this.width - hintWidth) / 2, pillY + 5, hintWidth, ThemeManager.withAlpha(text, textAlpha));
+    }
+
+    /**
+     * The instructions' resting top: above the hotbar, raised past any shown module it would
+     * cover (polish sweep 2026-12-11: it hid the Health readout above the hunger bar), but never
+     * into the Aurora Settings button over the crosshair; if no such spot exists it keeps the
+     * default, where hovering fades it out.
+     */
+    private int clearOfModules(int pillX, int pillY, int pillW, int pillH) {
+        HudModuleManager mgr = AuroraClient.modules();
+        if (mgr == null) return pillY;
+        int floor = this.height / 2 + 10 + 4; // below the centred 20 px Aurora Settings button
+        int y = pillY;
+        for (int pass = 0; pass < 8; pass++) {
+            int top = Integer.MAX_VALUE;
+            for (HudModule m : mgr.all()) {
+                if (!m.isConfigEnabled() || !m.enabled) continue;
+                int w = m.getScaledWidth(), h = m.getScaledHeight();
+                int x = m.screenX(this.width, w), my = m.screenY(this.height, h);
+                if (x < pillX + pillW && x + w > pillX && my < y + pillH && my + h > y) top = Math.min(top, my);
+            }
+            if (top == Integer.MAX_VALUE) return y;
+            y = top - 4 - pillH;
+            if (y < floor) return pillY;
+        }
+        return pillY;
     }
 
     @Override
@@ -456,7 +482,10 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             if (m.showsNothing()) {
                 String name = m.displayName();
                 int nameW = this.font.width(name);
-                int nx = x + (w - nameW) / 2, ny = y + (h - this.font.lineHeight) / 2 + 1;
+                // Centred on the frame, but clamped on-screen like the hover label: a narrow frame
+                // docked to an edge pushed the plate past it.
+                int nx = Math.max(6, Math.min(this.width - nameW - 6, x + (w - nameW) / 2));
+                int ny = y + (h - this.font.lineHeight) / 2 + 1;
                 // On the same plate as the hover label, so it reads over bright sky and snow.
                 ctx.fill(nx - 4, ny - 3, nx + nameW + 4, ny + this.font.lineHeight + 2, labelBg());
                 ctx.text(this.font, name, nx, ny, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);

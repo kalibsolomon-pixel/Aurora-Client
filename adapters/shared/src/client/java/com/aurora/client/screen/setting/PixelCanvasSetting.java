@@ -97,12 +97,13 @@ public class PixelCanvasSetting extends FeatureSetting {
     //   Size row:   [FIELD_W 28] + [SEP_W 14] + [FIELD_W 28] + [BTN_GAP 6] + [APPLY_W 46] = 122
     //   Action row: [CLEAR_BTN_W 58] + [BTN_GAP 6] + [DEFAULT_W 58]                       = 122
     private static final int FIELD_W = 28;
-    private static final int FIELD_H = 16;
+    // The compact control height other rows use (UiDensity.FIELD_H; was 16).
+    private static final int FIELD_H = com.aurora.client.ui.util.UiDensity.FIELD_H;
     private static final int SEP_W = 14;
     private static final int APPLY_W = 46;
     private static final int CLEAR_BTN_W = 58;
     private static final int DEFAULT_W = 58;
-    private static final int CLEAR_BTN_H = 16;
+    private static final int CLEAR_BTN_H = FIELD_H;
     static final int CONTROLS_W = FIELD_W + SEP_W + FIELD_W + BTN_GAP + APPLY_W;
 
     private static final int STATUS_ERR  = 0xFFFF6B6B;
@@ -356,6 +357,26 @@ public class PixelCanvasSetting extends FeatureSetting {
     }
 
     @Override public int baseHeight() { return getControlH(); }
+
+    /**
+     * Beside its controls the canvas can only end on a cell row: the controls column when it is the
+     * taller part, else the last whole row of cells within {@code limit}.
+     */
+    @Override public int restCut(int limit, int width) {
+        // The row's real width: the resting fit runs at layout, before the first render sets lastWidth.
+        Layout l = layoutFor(0, 0, width, Minecraft.getInstance().font);
+        int controlsBottom = l.clearBtnY() + CLEAR_BTN_H;
+        int cell = getCellPx();
+        int top = l.canvasY() + CANVAS_PAD;
+        int cut = controlsBottom <= limit ? controlsBottom : -1;
+        if (cell <= 0) return cut;
+        for (int row = 1; row <= currentDims().h; row++) {
+            int bottom = top + row * cell;
+            if (bottom > limit) break;
+            cut = Math.max(cut, bottom);
+        }
+        return cut;
+    }
     @Override public int height()    { return getControlH() + descriptionHeight(lastWidth); }
 
     /**

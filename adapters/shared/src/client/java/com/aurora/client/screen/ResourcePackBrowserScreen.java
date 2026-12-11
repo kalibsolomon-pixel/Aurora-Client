@@ -604,7 +604,8 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 this.width - com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W - com.aurora.client.ui.util.UiDensity.FRAME_EDGE, com.aurora.client.ui.util.UiDensity.headerTop(com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H), com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W, com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H,
                 Component.literal("Done"),
                 "Close this screen and return.",
-                this::onClose).glassBackground(true);
+                this::onClose).glassBackground(true)
+                .glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true);
         this.addRenderableWidget(doneBtn);
 
         int retryW = Math.max(76, this.font.width("Retry") + 38);

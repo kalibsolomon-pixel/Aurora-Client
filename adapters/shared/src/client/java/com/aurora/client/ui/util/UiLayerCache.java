@@ -498,6 +498,20 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     /** Alpha-modulated reuse of a stable template (floating material fades). */
     public void blitAt(GuiGraphicsExtractor g,int x,int y,int logicalW,int logicalH,int tint) {
         if (tex == null || w <= 0 || h <= 0) return;
+        float s = MenuScaleContext.activeScale();
+        // At a fractional Menu size (1.5, 2.75) an integer unit can fall on half a device pixel,
+        // where point sampling picks either neighbouring texel row along the quad: a selected
+        // segment's one-pixel accent edge came and went along its length (polish sweep
+        // 2026-12-11). A template rasterized at one texel per device pixel is drawn on whole
+        // device pixels at exactly its texel size instead.
+        if (s != Math.round(s) && Math.abs(w - logicalW * s) <= 1.01f && Math.abs(h - logicalH * s) <= 1.01f) {
+            g.pose().pushMatrix();
+            g.pose().translate(Math.round(x * s) / s, Math.round(y * s) / s);
+            g.pose().scale(1 / s, 1 / s);
+            g.blit(RenderPipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f, w, h, w, h, w, h, tint);
+            g.pose().popMatrix();
+            return;
+        }
         g.blit(RenderPipelines.GUI_TEXTURED, texId,
                 x, y, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
     }

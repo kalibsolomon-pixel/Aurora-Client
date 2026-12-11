@@ -8,7 +8,8 @@ import net.minecraft.network.chat.Component;
 
 /** Native keyboard/narration routing around Aurora's shared opaque switch. */
 public final class KToggle extends ButtonWidget {
-  public static final int W = 24, H = 12;
+  // Aurora's switch size, so Pulsar's rows match Aurora's (polish sweep 2026-12-11; was 24x12).
+  public static final int W = com.aurora.client.ui.util.UiDensity.TOGGLE_W, H = com.aurora.client.ui.util.UiDensity.TOGGLE_H;
   public final String id;
   /** What the narrator says before the state; the visible setting label once placed in a row. */
   private String spoken;

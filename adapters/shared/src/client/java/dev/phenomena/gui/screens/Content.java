@@ -22,13 +22,26 @@ public final class Content {
   public final boolean compact;
   public final int gap, rowH;
   int y;
+  /** The viewport's height: where the page is cut at rest, before any scrolling. */
+  private final int fold;
+  /** The y just before the latest heading, or -1 when the latest block was not a heading. */
+  private int headingTop = -1;
+  /**
+   * Where a resting page should end instead of through a chart that cannot fit above the fold, or
+   * Integer.MAX_VALUE when no chart crosses it (DESIGN_LANGUAGE section 13.0).
+   */
+  int restBottom = Integer.MAX_VALUE;
 
-  Content(PhenomenaScreen screen, int width, boolean compact) {
+  /** The least plot height a chart keeps when it shrinks to end on the fold. */
+  private static final int MIN_CHART = 64;
+
+  Content(PhenomenaScreen screen, int width, int fold, boolean compact) {
     this.screen = screen;
     this.width = width;
+    this.fold = fold;
     this.compact = compact;
     this.gap = compact ? 4 : 6;
-    this.rowH = compact ? 14 : 16;
+    this.rowH = compact ? 16 : com.aurora.client.ui.util.UiDensity.FIELD_H; // Aurora's compact control height (was 16)
   }
 
   public int y() {
@@ -42,6 +55,7 @@ public final class Content {
   public void block(int h, Block block) {
     place(0, width, h, block);
     y += h + gap;
+    headingTop = -1;
   }
 
   /**
@@ -94,8 +108,10 @@ public final class Content {
   }
 
   public void heading(String text, String right) {
+    int top = y;
     if (y > 0) y += compact ? 2 : 4;
     textBlock(11, new Blocks.Heading(text, right));
+    headingTop = top;
   }
 
   public void text(String text) {
@@ -108,8 +124,8 @@ public final class Content {
   }
 
   public void note(String text, int rule) {
-    var n = new Blocks.Note(text, width, rule);
-    block(n.height(), n);
+    var n = new Blocks.Note(text, width - TEXT_INSET, rule);
+    textBlock(n.height(), n);
   }
 
   public void stats(List<Blocks.Stat> stats) {
@@ -131,7 +147,23 @@ public final class Content {
   }
 
   public int chartHeight() {
-    return compact ? 92 : 112;
+    return chartHeight(0);
+  }
+
+  /**
+   * A chart's plot height, for a block of that plus {@code extra}. The first chart that reaches
+   * past the resting fold shrinks to end on it while it stays readable; one that cannot keeps
+   * its size, and the resting page ends before it (and before its heading) instead of through
+   * its axes.
+   */
+  public int chartHeight(int extra) {
+    int full = compact ? 92 : 112;
+    if (restBottom != Integer.MAX_VALUE || y >= fold) return full;
+    int room = fold - y - extra;
+    if (room >= full) return full;
+    if (room >= MIN_CHART) return room;
+    restBottom = headingTop >= 0 ? headingTop : y;
+    return full;
   }
 
   /** Places a widget at full width. */
@@ -168,8 +200,9 @@ public final class Content {
     // A control is announced by the label shown beside it, never by its internal id.
     if (control instanceof KSlider slider) slider.narrate(label);
     else if (control instanceof KToggle toggle) toggle.narrate(label);
-    int desired = control instanceof KToggle ? KToggle.W : control instanceof KSlider ? 155
-        : Math.max(72, Math.min(130, font.width(control.getMessage()) + 28));
+    int desired = control instanceof KToggle ? KToggle.W : control instanceof KSlider ? KSlider.ROW_W
+        // A dropdown already measured itself with its chevron slot; keep that width.
+        : Math.max(72, Math.min(130, Math.max(control.getWidth(), font.width(control.getMessage()) + 28)));
     int controlW = Math.min(desired, width / 2);
     int labelW = Math.max(20, width - controlW - 10);
     var lines = TextLayout.wrap(font, label, labelW - TEXT_INSET);
@@ -189,6 +222,7 @@ public final class Content {
   }
 
   void add(AbstractWidget w, int x, int y, int width, int height) {
+    headingTop = -1;
     if (w instanceof KToggle) {
       // Switches keep their intrinsic size, vertically centered on the row.
       w.setWidth(KToggle.W);

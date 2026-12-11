@@ -238,9 +238,21 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected void paintHeaderGlassPass(GuiGraphicsExtractor ctx) {
         layoutHeader();
+        boolean tools = toolsShown();
+        searchField.visible = tools;
+        searchField.active = tools;
+        for (SemanticActionControl control : sortControls) control.setAvailable(tools);
+        if (!tools) return;
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
         sortControl.renderGlassPass(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);
-        for (SemanticActionControl control : sortControls) control.setAvailable(true);
+    }
+
+    /**
+     * Search and sort appear with the first clip (DESIGN_LANGUAGE section 11.10a): an empty
+     * library shows only its empty state. A leftover query keeps them, so it can be cleared.
+     */
+    private boolean toolsShown() {
+        return !allRows.isEmpty() || !query().isEmpty();
     }
 
     @Override
@@ -494,7 +506,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     @Override
     protected boolean rowAreaClickFirst(double mouseX, double mouseY) {
-        if (sortControl.mouseClicked(mouseX, mouseY, InputConstants.MOUSE_BUTTON_LEFT)) {
+        if (toolsShown() && sortControl.mouseClicked(mouseX, mouseY, InputConstants.MOUSE_BUTTON_LEFT)) {
             commitEditors();
             if (searchField != null) searchField.setFocused(false);
             return true;
@@ -593,8 +605,10 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     @Override
     protected void paintTail(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta, List<MemoryClips.Entry> rows, int listX) {
-        sortControl.renderShapes(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);
-        sortControl.renderOverlay(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H, mouseX, mouseY);
+        if (toolsShown()) {
+            sortControl.renderShapes(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);
+            sortControl.renderOverlay(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H, mouseX, mouseY);
+        }
         renderToast(ctx);
         EditBox editor = layoutRenameField();
         if (editor != null && renameEditorVisible()) {

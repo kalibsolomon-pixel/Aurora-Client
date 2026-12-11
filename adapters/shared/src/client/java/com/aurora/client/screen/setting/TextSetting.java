@@ -29,11 +29,13 @@ import java.util.function.Supplier;
  * (obeying glass rule 4: non-search text fields are always opaque, never glass).
  */
 public class TextSetting extends FeatureSetting {
-    private static final int MIN_ROW_H = 30;
+    // The simple-row height other single-line controls use (was 30, a taller row than its neighbours).
+    private static final int MIN_ROW_H = com.aurora.client.ui.util.UiDensity.SIMPLE_ROW;
     private static final int FIELD_W = 132;
     private static final int FIELD_H = 18;
     private static final int LABEL_PAD = 12;
-    private static final int RIGHT_PAD = 14;
+    /** The row's right padding, so the field ends on the edge every switch and dropdown ends on. */
+    private static final int RIGHT_PAD = 8;
 
     private final Supplier<String> getter;
     private final Consumer<String> setter;
@@ -109,7 +111,7 @@ public class TextSetting extends FeatureSetting {
         cachedStyleKey = styleKey;
         cachedLines = com.aurora.client.ui.util.WordWrap.lines(label, labelArea, 2, tr::width);
         int blockH = cachedLines.size() * AuroraFontRenderer.linePitch(tr);
-        cachedBaseHeight = cachedLines.isEmpty() ? MIN_ROW_H : Math.max(MIN_ROW_H, blockH + 12);
+        cachedBaseHeight = cachedLines.isEmpty() ? MIN_ROW_H : Math.max(MIN_ROW_H, blockH + 8);
         cachedLabelArea = labelArea;
     }
 
