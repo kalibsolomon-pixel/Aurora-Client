@@ -226,6 +226,23 @@ final class Sim {
         retired(null, null, 20.0));
   }
 
+  /** A teleport as capture reports it; {@code health} is the local health fraction or null. */
+  Sim teleport(double s, String target, Double health) {
+    return emit(
+        s,
+        Kind.TELEPORT,
+        null,
+        target,
+        Confidence.OBSERVED,
+        null,
+        "position jump",
+        Context.teleport("local".equals(target) ? "local" : "opponent", 20, health));
+  }
+
+  Sim spectator(double s, String target) {
+    return emit(s, Kind.SPECTATOR, null, target, Confidence.OBSERVED, null, "spectator", null);
+  }
+
   Sim chat(double s, String text) {
     Announcements.interpret(host, text, Announcements.Origin.SYSTEM)
         .ifPresent(m -> engine.announcement(host, "PlayerA", m, ns(s)));

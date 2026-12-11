@@ -106,11 +106,20 @@ class CombatTest {
   }
 
   @Test
-  void opponentDeathIsNotWin() {
+  void opponentDeathIsAWinOnlyRightAfterYourHit() {
     attack(1);
     hit(20);
     engine.accept(event(30, Kind.DEATH, null, "opponent", Confidence.OBSERVED, null, ""));
     assertTrue(records.isEmpty(), "death waits for a scoped result announcement");
+    engine.tick(4_000_000_000L);
+    assertEquals(FightRecord.Outcome.WIN, records.getFirst().outcome());
+    assertEquals(Confidence.INFERRED, records.getFirst().resolution().confidence());
+  }
+
+  @Test
+  void uncreditedOpponentDeathIsNotWin() {
+    attack(1);
+    engine.accept(event(30, Kind.DEATH, null, "opponent", Confidence.OBSERVED, null, ""));
     engine.tick(4_000_000_000L);
     assertEquals(FightRecord.Outcome.UNKNOWN, records.getFirst().outcome());
   }

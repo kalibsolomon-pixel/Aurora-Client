@@ -62,10 +62,15 @@ public record CombatEvent(
     CRIT,
     /** Local health change; no longer captured, kept so older recordings decode. */
     HEALTH,
-    /** Large single-tick position change; no longer captured, kept so older recordings decode. */
+    /**
+     * Large single-tick position change of the local player or the opponent. Context: subject,
+     * distance, and health as a fraction of maximum health (local player only).
+     */
     TELEPORT,
     /** The tracked opponent entity disappeared from the client world. */
-    REMOVED
+    REMOVED,
+    /** The local player or the opponent switched to spectator mode. */
+    SPECTATOR
   }
 
   /** Who an incoming damage event can be attributed to, from the server-reported source. */
@@ -138,6 +143,16 @@ public record CombatEvent(
       return new Context(
           null, null, null, null, null, null, null, null, null, null, null, shield, subject, null,
           null, distance);
+    }
+
+    /**
+     * {@code subject} is local or opponent; {@code healthFraction} is the local player's health
+     * over its maximum after the teleport, null for the opponent.
+     */
+    public static Context teleport(String subject, double distance, Double healthFraction) {
+      return new Context(
+          null, null, null, healthFraction, null, null, null, null, null, null, null, null,
+          subject, null, null, distance);
     }
 
     public static Context target(boolean blocking, boolean facing) {
