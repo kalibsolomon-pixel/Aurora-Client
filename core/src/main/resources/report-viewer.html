@@ -287,6 +287,24 @@ function jumpTimeline(parent,J){
   span.oninput=draw;pos.oninput=draw;draw();
 }
 
+function hitStrip(parent,hits,K,duration){
+  if(!hits.length){note(parent,'No confirmed hits in this recording.');return;}
+  const holder=el('div');parent.append(holder);
+  const end=Math.max(duration||0,1,...hits.map(h=>h.t),...(K.incoming||[]));
+  const W=cw(),narrow=W<560,H=114,L=narrow?64:96,R=10,T=10,LH=34,G=12;
+  const{box,svg,t}=chartBox(holder,W,H,'Your hits, critical hits and combos, and the hits you took, over the recording');const tx=v=>L+(W-L-R)*v/end;
+  svgText(svg,0,T+LH/2+4,'Your hits');svgText(svg,0,T+LH+G+LH/2+4,'Hits taken');
+  for(const y of[T,T+LH+G])laneBg(svg,L,y,W-L-R,LH);
+  const step=niceStep(end,W-L-R,70);for(let k=0;k<=end+1e-9;k+=step){const x=tx(k);svg.append(sv('line',{x1:x,x2:x,y1:T,y2:T+2*LH+G,stroke:C.grid}));svgText(svg,x,T+2*LH+G+16,num(k,step<1?1:0)+' s',{'text-anchor':'middle'});}
+  (K.comboList||[]).forEach((c,i)=>{const ts=(c.times||[]).filter(fin);if(!ts.length)return;const x0=tx(Math.min(...ts))-6,x1=tx(Math.max(...ts))+6;
+    const r=sv('rect',{x:x0,y:T+5,width:Math.max(12,x1-x0),height:LH-10,rx:(LH-10)/2,fill:C.window,stroke:C.good,'stroke-width':1});hoverTip(r,t,box,'Combo '+(i+1)+' · '+c.hits+' hits');svg.append(r);});
+  for(const h of hits){const x=tx(h.t),y=T+LH/2,crit=!!h.crit;
+    const d=crit?sv('path',{d:`M${x} ${y-7}L${x+7} ${y}L${x} ${y+7}L${x-7} ${y}Z`,fill:C.peripheral}):sv('circle',{cx:x,cy:y,r:4,fill:C.you});
+    hoverTip(d,t,box,num(h.t,2)+' s · '+(crit?'Critical hit':'Hit')+(h.combo?' · combo '+h.combo:'')+(fin(h.reach)?' · '+m2(h.reach):''));svg.append(d);}
+  for(const v of K.incoming||[]){const r=sv('rect',{x:tx(v)-1.5,y:T+LH+G+8,width:3,height:LH-16,rx:1,fill:C.opp});hoverTip(r,t,box,'Hit taken at '+num(v,2)+' s');svg.append(r);}
+  legend(holder,[{name:'Hit',color:C.you},{name:'Critical hit',color:C.peripheral},{name:'Combo',color:C.good},{name:'Hit taken',color:C.opp}]);
+}
+
 // ---- report ----
 function render(P,scopeTitle){
 for(const id of['meta','headline','coverage','result-line','facts','main'])$(id).replaceChildren();
@@ -295,10 +313,12 @@ const main=$('main');
 
 const R=D.resolution||{classification:'UNKNOWN',label:'Result unknown',source:''};
 const cls=R.classification||'';
-const short={CONFIRMED_WIN:'Win',INFERRED_WIN:'Win · inferred',CONFIRMED_LOSS:'Loss',INFERRED_LOSS:'Loss · inferred',DRAW:'Draw',UNKNOWN:'Result unknown',INTERRUPTED:'Interrupted'}[cls]||R.label||'Result unknown';
+const short=R.corrected?({SET_WIN:'Win',SET_LOSS:'Loss',DRAW:'Draw'}[cls]||'No result')+' · set by you'
+  :{CONFIRMED_WIN:'Win',INFERRED_WIN:'Win · inferred',CONFIRMED_LOSS:'Loss',INFERRED_LOSS:'Loss · inferred',DRAW:'Draw',UNKNOWN:'Result unknown',INTERRUPTED:'Interrupted'}[cls]||R.label||'Result unknown';
 const tone=cls.endsWith('WIN')?'win':cls.endsWith('LOSS')?'loss':cls==='INTERRUPTED'?'interrupted':'neutral';
 const opp=P.opponentLabel||'Opponent';
-$('result-line').append(el('span',{class:'result '+tone},short),el('span',{class:'result-detail'},[R.label,R.source].filter(Boolean).join(' · ')));
+const O=R.original;
+$('result-line').append(el('span',{class:'result '+tone},short),el('span',{class:'result-detail'},R.corrected&&O?'Pulsar\'s own result: '+[O.label,O.source].filter(Boolean).join(' · '):[R.label,R.source].filter(Boolean).join(' · ')));
 const title=scopeTitle||(F.session?'Manual recording session':'Fight vs '+opp);
 $('title').textContent=title;
 document.title=title+' · '+short+' · Aurora Pulsar';
@@ -349,6 +369,20 @@ stack(right,[{name:'Ideal',v:g[0],color:C.ideal},{name:'Good',v:g[1],color:C.goo
 aimView(main,A.samples||[]);
 method(main,['Accuracy = confirmed hits / (eligible attempts − confirmed shield blocks'+(S.shieldBlocks?', '+S.shieldBlocks+' here':'')+'). Attacks without a server report stay in the denominator as unconfirmed; noncombat swings and duplicate observations are excluded.','Dots are measured ray intersections with the target hitbox. The shaded regions are derived for the selected hit: the ideal point follows the nearest reachable surface and changes with elevation and pose. Missed swings have no impact point.']);
 
+// Crits and combos
+const K=D.critsAndCombos,hitRows=(D.attacks||[]).filter(r=>r.outcome==='HIT');
+h2(main,'Crits and combos','your confirmed hits');
+if(!K)note(main,'This recording was made before Pulsar counted critical hits and combos again, so they are shown as “—”, not zero.');
+else{
+  const inCombos=(K.comboList||[]).reduce((n,c)=>n+c.hits,0),whole=F.session&&!scopeTitle;
+  cards(main,[['Critical hits',String(K.crits),K.hits?pct(100*K.crits/K.hits)+' of '+K.hits+' hits':'no confirmed hits'],
+    ['Combos',String(K.combos),!K.combos?'no runs of two or more hits':whole?'over all exchanges':inCombos+' of '+K.hits+' hits in combos'],
+    ['Longest combo',K.best?K.best+' hits':NONE,K.best?'in a row, unanswered':'no combos']]);
+  if(whole)note(main,'Crits and combos are marked hit by hit for one opponent at a time. Choose an exchange in Scope above to see them.');
+  else hitStrip(main,hitRows,K,S.duration);
+  method(main,['A critical hit is a confirmed hit that the server showed with its critical-hit animation on your opponent within one client tick of it.','A combo is two or more of your confirmed hits in a row. It ends when the opponent hits you or after 3 s without a hit. Hits from both sides in the same tick cannot be ordered, so a trade extends neither combo.']);
+}
+
 // Jump resets
 h2(main,'Jump resets','jump timing against hits you took');
 if(!S.contextAvailable)note(main,'This recording was made before 0.1.3 and has no jump timing.');
@@ -366,7 +400,8 @@ else{
 const rows=D.attacks||[];
 if(rows.length){const d=el('details');d.append(el('summary',null,'Every attack ('+rows.length+')'));main.append(d);
   const outcome=o=>o==='HIT'?ink('Hit','ink-win'):o==='EMPTY'||o==='MISS'?ink('Miss','ink-loss'):ink('Unconfirmed','ink-dim');
-  table(d,['Time','Result','Reach','Aim'],rows.map(r=>[num(r.t,2)+' s',outcome(r.outcome),m2(r.reach),r.grade&&r.grade!=='UNAVAILABLE'?cap(r.grade):NONE]),[true,false,true,false]);}
+  const marks=rows.some(r=>'crit' in r),mark=r=>r.outcome!=='HIT'?'':[r.crit?'Crit':'',r.combo?'Combo '+r.combo:''].filter(Boolean).join(' · ');
+  table(d,['Time','Result','Reach','Aim'].concat(marks?['Crit / combo']:[]),rows.map(r=>[num(r.t,2)+' s',outcome(r.outcome),m2(r.reach),r.grade&&r.grade!=='UNAVAILABLE'?cap(r.grade):NONE].concat(marks?[mark(r)||NONE]:[])),[true,false,true,false].concat(marks?[false]:[]));}
 }
 
 let current=[ROOT,undefined],lastW=0;

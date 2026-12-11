@@ -258,8 +258,8 @@ class ReportViewerTest {
    * header and manual-session scopes. The full recording stays in report.json.
    */
   @Test
-  void formatVersionCarriesOnlyReachAimAndJumpResets() throws Exception {
-    assertEquals(8, ReportExporter.FORMAT_VERSION);
+  void formatVersionCarriesReachAimJumpResetsCritsAndCombos() throws Exception {
+    assertEquals(9, ReportExporter.FORMAT_VERSION);
     var p = payload(export("breakdown", Fixtures.sample()));
     assertEquals(
         Set.of(
@@ -272,13 +272,54 @@ class ReportViewerTest {
             "fight",
             "derived"),
         p.keySet());
-    assertEquals(
-        Set.of("schema", "resolution", "summary", "reach", "aim", "jumpResets", "attacks"),
-        p.getAsJsonObject("derived").keySet());
+    var sections =
+        Set.of(
+            "schema", "resolution", "summary", "reach", "aim", "jumpResets", "critsAndCombos",
+            "attacks");
+    assertEquals(sections, p.getAsJsonObject("derived").keySet());
+    var uncounted = Fixtures.sample();
+    uncounted.statistics().crits = null;
+    var older = payload(export("uncounted", uncounted)).getAsJsonObject("derived");
+    assertTrue(
+        !older.has("critsAndCombos") || older.get("critsAndCombos").isJsonNull(),
+        "a recording made without the counts has no section, not zeros");
     assertFalse(p.getAsJsonObject("fight").has("events"), "events stay in report.json only");
     String html = Files.readString(dir.resolve("breakdown/index.html"));
     assertTrue(html.contains("Aurora Pulsar"), "report branded as Aurora Pulsar");
     assertFalse(html.contains("Minecraft 1.21.11"), "no stale Minecraft version reference");
+  }
+
+  @Test
+  void critsCombosAndAResultYouSetReachTheReport() throws Exception {
+    var s = new Sim("unconfigured.test");
+    s.hit(1).crit(1.02, "opponent").hit(1.5).hit(2).incoming(2.5).hit(3).tick(4).death(4.1, Sim.B);
+    s.tick(20);
+    var fight = s.last().corrected(dev.phenomena.combat.fights.FightRecord.Outcome.LOSS);
+    var p = payload(export("crits", fight));
+    var derived = p.getAsJsonObject("derived");
+    var k = derived.getAsJsonObject("critsAndCombos");
+    assertEquals(1, k.get("crits").getAsInt());
+    assertEquals(1, k.get("combos").getAsInt());
+    assertEquals(3, k.get("best").getAsInt());
+    assertEquals(3, k.getAsJsonArray("comboList").get(0).getAsJsonObject().get("hits").getAsInt());
+    assertEquals(1, k.getAsJsonArray("incoming").size());
+    int crits = 0, inCombo = 0;
+    for (var row : derived.getAsJsonArray("attacks")) {
+      var r = row.getAsJsonObject();
+      if (!"HIT".equals(r.get("outcome").getAsString())) continue;
+      if (r.get("crit").getAsBoolean()) crits++;
+      if (r.has("combo") && !r.get("combo").isJsonNull()) inCombo++;
+    }
+    assertEquals(1, crits);
+    assertEquals(3, inCombo);
+    var resolution = derived.getAsJsonObject("resolution");
+    assertTrue(resolution.get("corrected").getAsBoolean());
+    assertEquals("SET_LOSS", resolution.get("classification").getAsString());
+    assertEquals(
+        "INFERRED_WIN",
+        resolution.getAsJsonObject("original").get("classification").getAsString());
+    String html = Files.readString(dir.resolve("crits/index.html"));
+    assertTrue(html.contains("function hitStrip("), "the viewer draws the hit strip");
   }
 
   @Test

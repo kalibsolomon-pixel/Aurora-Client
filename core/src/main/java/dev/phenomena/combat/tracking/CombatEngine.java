@@ -7,6 +7,7 @@ import dev.phenomena.combat.fights.FightRecord.Outcome;
 import dev.phenomena.combat.fights.Resolution.Classification;
 import dev.phenomena.combat.fights.Resolution.Scope;
 import dev.phenomena.combat.fights.Resolution.Source;
+import dev.phenomena.combat.metrics.CritsAndCombos;
 import dev.phenomena.combat.metrics.Statistics;
 import dev.phenomena.combat.quality.*;
 import dev.phenomena.config.Config;
@@ -49,9 +50,6 @@ public final class CombatEngine {
   /** Both players teleporting within this window is one reset, as a duel round ending. */
   static final long PAIRED_TELEPORT_NANOS = 1_000_000_000L;
 
-  /** No hit by either side for this long ends a combo. */
-  static final long COMBO_GAP_NANOS = 3_000_000_000L;
-
   private record Candidate(
       Classification classification,
       Source source,
@@ -79,18 +77,6 @@ public final class CombatEngine {
   private String opponent, opponentLabel;
   private Long lastConfirmedTick, lastIncomingTick;
   private long lastHitAt = -1, lastIncomingAt = -1, localTeleportAt = -1, opponentTeleportAt = -1;
-
-  // Critical hits: the server's crit animation on the opponent, within a tick of a confirmed hit.
-  private Long pendingCritTick;
-  private boolean lastHitCrit;
-
-  // The current run of unanswered confirmed hits, and what its last hit changed, so a hit found
-  // to have traded with the opponent's in the same tick can be taken back.
-  private int comboRun;
-  private long comboLastAt = -1;
-  private Long comboTick;
-  private int bestBefore;
-  private boolean madeCombo;
   private long start, lastActivity, lastSequence = -1, lastTime = -1, startEpoch;
   private State state = State.IDLE;
   private boolean opponentGone;
@@ -142,7 +128,7 @@ public final class CombatEngine {
         opponent,
         Outcome.INTERRUPTED,
         "Active exchange at checkpoint",
-        stats.copy(),
+        countedStats(),
         List.copyOf(events),
         policy,
         List.copyOf(evaluations),
@@ -921,7 +907,6 @@ public final class CombatEngine {
         if (e.attributedTo(opponent)) {
           lastIncomingTick = e.clientTick();
           lastIncomingAt = e.nanoTime();
-          comboAnswered(e);
           stats.incoming++;
           updateJumpCandidates();
           lastActivity = e.nanoTime();
@@ -930,7 +915,6 @@ public final class CombatEngine {
         else stats.unattributedIncoming++;
       }
       case SHIELD -> shield(e);
-      case CRIT -> crit(e);
       case REMOVED -> {
         if (Objects.equals(e.target(), opponent)) opponentGone = true;
       }
@@ -980,54 +964,6 @@ public final class CombatEngine {
       }
       default -> {}
     }
-  }
-
-  private static boolean sameMoment(Long a, Long b) {
-    return a != null && b != null && Math.abs(a - b) <= 1;
-  }
-
-  /** A confirmed hit; a crit animation already seen in the same moment makes it a critical hit. */
-  private void critHit(Long tick) {
-    lastHitCrit = sameMoment(pendingCritTick, tick);
-    if (lastHitCrit) stats.crits++;
-    pendingCritTick = null;
-  }
-
-  /** The server's crit animation on the opponent, before or after the hit it belongs to. */
-  private void crit(CombatEvent e) {
-    if (e.clientTick() == null) return;
-    if (!lastHitCrit && sameMoment(lastConfirmedTick, e.clientTick())) {
-      lastHitCrit = true;
-      stats.crits++;
-    } else pendingCritTick = e.clientTick();
-  }
-
-  /** Your confirmed hit extends the run, unless it traded with the opponent's or followed a pause. */
-  private void comboHit(CombatEvent e) {
-    if (e.clientTick() != null && e.clientTick().equals(lastIncomingTick)) {
-      comboRun = 0; // A same-tick trade extends neither side.
-      comboTick = null;
-    } else {
-      if (comboLastAt < 0 || e.nanoTime() - comboLastAt > COMBO_GAP_NANOS) comboRun = 0;
-      comboRun++;
-      comboTick = e.clientTick();
-      bestBefore = stats.bestCombo;
-      madeCombo = comboRun == 2;
-      if (madeCombo) stats.combos++;
-      if (comboRun >= 2) stats.bestCombo = Math.max(stats.bestCombo, comboRun);
-    }
-    comboLastAt = e.nanoTime();
-  }
-
-  /** The opponent's hit ends your run; in the same tick as your last hit, that hit was a trade. */
-  private void comboAnswered(CombatEvent e) {
-    if (comboTick != null && comboTick.equals(e.clientTick())) {
-      if (madeCombo) stats.combos--;
-      stats.bestCombo = bestBefore;
-    }
-    comboRun = 0;
-    comboTick = null;
-    comboLastAt = e.nanoTime();
   }
 
   /** Your confirmed hit was the last exchange and landed shortly before {@code at}. */
@@ -1144,8 +1080,6 @@ public final class CombatEngine {
     attacks.classify(match.sequence(), AttackObservations.Classification.HIT);
     stats.hit(match.attack());
     lastHitAt = e.nanoTime();
-    critHit(e.clientTick());
-    comboHit(e);
     lastActivity = e.nanoTime();
     state = State.ENGAGED;
     evaluations.add(
@@ -1236,11 +1170,6 @@ public final class CombatEngine {
     lastConfirmedTick = null;
     lastIncomingTick = null;
     lastHitAt = lastIncomingAt = localTeleportAt = opponentTeleportAt = -1;
-    pendingCritTick = null;
-    lastHitCrit = false;
-    comboRun = 0;
-    comboLastAt = -1;
-    comboTick = null;
     state = State.ENGAGED;
   }
 
@@ -1333,6 +1262,13 @@ public final class CombatEngine {
             reason));
   }
 
+  /** A copy of the statistics with critical hits and combos counted from the observations. */
+  private Statistics countedStats() {
+    var copy = stats.copy();
+    CritsAndCombos.of(events, evaluations, opponent).countInto(copy);
+    return copy;
+  }
+
   private boolean hasCombat() {
     for (var e : events)
       if (e.kind() == Kind.ATTACK || e.kind() == Kind.HURT || e.kind() == Kind.DAMAGE_IN)
@@ -1386,7 +1322,7 @@ public final class CombatEngine {
             opponent,
             c.classification().outcome(),
             c.reason(),
-            stats.copy(),
+            countedStats(),
             List.copyOf(events),
             policy,
             List.copyOf(evaluations),
