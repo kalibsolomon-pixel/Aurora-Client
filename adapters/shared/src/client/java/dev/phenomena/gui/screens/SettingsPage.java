@@ -133,7 +133,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
   private void serverCapture(Content c) {
     var cfg = c();
     c.heading("Live capture status");
-    c.block(Blocks.Lines.height(9), new Blocks.Lines(SettingsPage::liveStatus));
+    c.textBlock(Blocks.Lines.height(9), new Blocks.Lines(SettingsPage::liveStatus));
     c.heading("Capture environments", "how capture starts and ends");
     c.text(
         "Six configured servers are recognized from their announcements and measured with"

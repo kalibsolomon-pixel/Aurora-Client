@@ -45,6 +45,19 @@ public final class Content {
   }
 
   /**
+   * Free text (headings, paragraphs, status lines, setting labels) starts in the window title's
+   * column, where text inside the boxes beside it starts; boxes keep the frame edge.
+   */
+  public static final int TEXT_INSET =
+      com.aurora.client.ui.util.UiDensity.TITLE_X - com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
+
+  /** A full-width text block in the free-text column ({@link #TEXT_INSET}). */
+  public void textBlock(int h, Block block) {
+    place(TEXT_INSET, width - TEXT_INSET, h, block);
+    y += h + gap;
+  }
+
+  /**
    * Two blocks side by side at half width each, keyboard- and narrator-readable like {@link
    * #block}. Below {@code minWidth} for a half, they stack instead.
    */
@@ -82,12 +95,12 @@ public final class Content {
 
   public void heading(String text, String right) {
     if (y > 0) y += compact ? 2 : 4;
-    block(11, new Blocks.Heading(text, right));
+    textBlock(11, new Blocks.Heading(text, right));
   }
 
   public void text(String text) {
-    var t = new Blocks.Text(text, width, Theme.MUTED());
-    block(t.height(), t);
+    var t = new Blocks.Text(text, width - TEXT_INSET, Theme.MUTED());
+    textBlock(t.height(), t);
   }
 
   public void note(String text) {
@@ -159,11 +172,11 @@ public final class Content {
         : Math.max(72, Math.min(130, font.width(control.getMessage()) + 28));
     int controlW = Math.min(desired, width / 2);
     int labelW = Math.max(20, width - controlW - 10);
-    var lines = TextLayout.wrap(font, label, labelW);
+    var lines = TextLayout.wrap(font, label, labelW - TEXT_INSET);
     int height = Math.max(control instanceof KSlider ? 20 : 18, lines.size() * 10 + 4);
     int top = y;
     String tip = help == null ? null : label + ". " + help;
-    blockAt(0, labelW, height, (g, x, yy, w, h, mx, my) -> {
+    blockAt(TEXT_INSET, labelW - TEXT_INSET, height, (g, x, yy, w, h, mx, my) -> {
       for (int i = 0; i < lines.size(); i++)
         g.text(font, lines.get(i), x, yy + (height - (lines.size() - 1) * 10 - 8) / 2 + i * 10, control.active ? Theme.TEXT() : Theme.DIM(), false);
       if (tip != null && Viewport.contains(mx, my) && (com.aurora.client.ui.component.TooltipPresenter.hit(x, yy, w, h, mx, my)

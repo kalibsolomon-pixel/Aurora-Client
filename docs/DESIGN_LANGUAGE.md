@@ -1694,9 +1694,10 @@ chamfer whose four sides are flat 45-degree facets, each lit at its own angle (t
 then left, right, bottom), with crisp creases on the corner diagonals. `facetBlend =
 clamp(radius / (2 * scale), 0, 1)` blends band width and slope from the facet (0) to the
 pillowed roll-off (1) for generic rounded shapes. The pillow's slope is its own
-`h'(t)` (the bevel is as tall as it is wide), capped at 3 at the silhouette. The band never exceeds 22% of the face's shorter side
-(domes exempt), so small controls keep a flat plateau for their text: a 14 px field gets about
-3 px of bevel. With `t = clamp(-d / band, 0, 1)`, height is
+`h'(t)` (the bevel is as tall as it is wide), capped at 3 at the silhouette. The band never exceeds 12% of the face's shorter side
+(domes exempt; 22% until 2026-12-11), so small controls keep a flat plateau for their text and
+their facets stay near Aurora Launcher's proportion (2 px on a 24-28 px control): a 14 px field
+gets about 1.7 px of bevel. Cards and windows are wide enough that the cap does not bind. With `t = clamp(-d / band, 0, 1)`, height is
 `sqrt(1 - (1-t)^2)`, negated for inset faces. Pressed scales height to .4 and disables
 specular. Domes use a `.55 * radiusDevice` band (plateau radius .45 of the radius), while
 SQUARE knobs use the gem chamfer. The physical outward normal is

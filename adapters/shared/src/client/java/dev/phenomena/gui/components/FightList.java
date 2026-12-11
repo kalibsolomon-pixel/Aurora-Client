@@ -164,6 +164,9 @@ public final class FightList extends AbstractWidget {
     var font = Minecraft.getInstance().font;
     layoutColumns(font);
     int x = getX(), y = getY();
+    // The table sits in one sunken well, as Pulsar's charts and stat cards do, so its rows read
+    // as a group; hairlines separate rows instead of alternating stripes.
+    Pixel.rounded(g, x, y, width, height, Theme.radiusSmall(), Theme.INSET());
     Pixel.fillLogical(g, x, y, x + width, y + HEADER - 1, Theme.SURFACE_2());
     drawCells(
         g, font, TITLES, y + 2, Theme.DIM());
@@ -190,7 +193,7 @@ public final class FightList extends AbstractWidget {
         Pixel.rounded(g, x + 1, ry + 2, 2, rowHeight - 4, Theme.radiusSmall(), Theme.accent());
       } else if (i == hovered)
         Pixel.rounded(g, x + 1, ry + 1, width - 2, rowHeight - 2, Theme.radiusSmall(), Theme.SURFACE_2());
-      else if (i % 2 == 1) Pixel.fillLogical(g, x + 1, ry, x + width - 1, ry + rowHeight, 0x0CFFFFFF);
+      else if (i > 0) Pixel.fillLogical(g, x + 4, ry, x + width - 4, ry + 1, Theme.BORDER_SOFT());
       drawCells(g, font, row.cells, ry + (rowHeight - 8) / 2, -1);
     }
     if (KButton.keyboardFocus(this))

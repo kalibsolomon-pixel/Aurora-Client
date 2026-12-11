@@ -42,8 +42,8 @@ public final class LegacyMaterialLighting {
     }
 
     /** Largest share of a face's shorter side the bevel band may take, so small controls keep a
-     * flat plateau for their text (a 14 px field gets ~3 px, not 4). Domes are exempt. */
-    public static final double MAX_BAND_SHARE = .22;
+     * flat plateau for their text. Domes are exempt. A tuning value, so it comes from production. */
+    public static final double MAX_BAND_SHARE = com.aurora.client.theme.MaterialLighting.MAX_BAND_SHARE;
 
     public static double bevelWidth(double radius, int scale, Profile profile, double shorterSide) {
         double band = bevelWidth(radius, scale, profile);

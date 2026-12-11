@@ -113,7 +113,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
 
   /** Live recording status, manual Start/End recording, and the two managed folders. */
   private void recording(Content c) {
-    c.block(12, (g, x, y, w, h, mx, my) -> {
+    c.textBlock(12, (g, x, y, w, h, mx, my) -> {
       var r = PhenomenaClient.recording;
       String status = !com.aurora.client.config.AuroraConfig.get().pulsarEnabled
           ? "Capture is off. Turn Pulsar on in Overview."

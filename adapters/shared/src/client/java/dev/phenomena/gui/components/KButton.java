@@ -17,8 +17,11 @@ public class KButton extends ButtonWidget {
   private final Style style;
   private Supplier<String> label;
   private BooleanSupplier selected = () -> false;
-  private boolean content;
+  private boolean content, chevron;
   private String shown = "";
+  /** Trailing width a dropdown keeps for its chevron; the label centres in the rest of the face. */
+  public static final int CHEVRON_SLOT = 12;
+  private static final String EXPAND = com.aurora.client.screen.IconCatalog.glyph("expand_more");
 
   public KButton(String id, Style style, Supplier<String> label, Runnable action) {
     super(0, 0, 60, 16, Component.literal(label.get()), action, style == Style.PRIMARY);
@@ -31,6 +34,8 @@ public class KButton extends ButtonWidget {
   public KButton tooltip(String text) { tooltip(Component.literal(text)); return this; }
   public KButton enabled(boolean enabled) { active = enabled; return this; }
   public KButton content() { content = true; return this; }
+  /** Marks a dropdown: an expand chevron at the trailing end, as Aurora's own dropdowns draw it. */
+  public KButton chevron() { chevron = true; trailingSlot(CHEVRON_SLOT); return this; }
   public boolean isContent() { return content; }
   public void setLabel(Supplier<String> supplier) { label = supplier; }
   public KButton size(int w, int h) { setWidth(w); setHeight(h); return this; }
@@ -46,7 +51,17 @@ public class KButton extends ButtonWidget {
     String text = label.get();
     if (!text.equals(shown)) { shown = text; setMessage(Component.literal(text)); }
     if (style != Style.TAB && style != Style.CHIP && style != Style.SUBTLE) {
-      super.extractContents(g, mx, my, delta); return;
+      super.extractContents(g, mx, my, delta);
+      if (chevron) {
+        var font = Minecraft.getInstance().font;
+        int ink = com.aurora.client.ui.component.MaterialSurface.color(active
+            ? com.aurora.client.theme.ThemeToken.MATERIAL_TEXT
+            : com.aurora.client.theme.ThemeToken.ON_BACKGROUND_MUTED);
+        com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g, font, EXPAND,
+            getX() + width - 4 - CHEVRON_SLOT / 2f,
+            com.aurora.client.ui.util.TextAlignment.iconCenter(getY(), height), 9, ink);
+      }
+      return;
     }
     boolean selected = isSelected();
     boolean focus = keyboardFocus(this);
