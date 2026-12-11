@@ -27,7 +27,7 @@ class CeramicGlazeTest {
             double w = 60 * scale, h = 14 * scale, r = 3 * scale;
             double top = glaze(w / 2, .5, w, h, r, scale, Glaze.SATIN);
             double left = glaze(.5, h / 2, w, h, r, scale, Glaze.SATIN);
-            assertTrue(top > 6, "top lip at scale " + scale);
+            assertTrue(top > Glaze.SATIN.lip() * .85, "top lip at scale " + scale);
             assertTrue(left > 0 && left < top, "left lip is weaker than the top at scale " + scale);
             assertEquals(0, glaze(w - .5, h / 2, w, h, r, scale, Glaze.SATIN), "no lip on the right");
             assertEquals(0, glaze(w / 2, h - .5, w, h, r, scale, Glaze.SATIN), "satin has no bounce");
@@ -41,10 +41,11 @@ class CeramicGlazeTest {
         double upperLeft = glaze(w * .38, 6, w, h, 6, 2, Glaze.CERAMIC);
         double lowerRight = glaze(w * .8, h - 6, w, h, 6, 2, Glaze.CERAMIC);
         double labelCentre = glaze(w / 2, h / 2, w, h, 6, 2, Glaze.CERAMIC);
-        assertTrue(upperLeft > 4, "sheen pools at the upper left: " + upperLeft);
+        // Proportional to the tier, so the shape is tested whatever its strength (faint since 2026-12-11).
+        assertTrue(upperLeft > Glaze.CERAMIC.sheen() / 2, "sheen pools at the upper left: " + upperLeft);
         assertEquals(0, lowerRight, "no sheen at the lower right");
-        assertTrue(labelCentre < 1.5, "centred label keeps its contrast: " + labelCentre);
-        assertTrue(glaze(w / 2, h - .5, w, h, 6, 2, Glaze.CERAMIC) > 2, "bounce on the bottom edge");
+        assertTrue(labelCentre < Glaze.CERAMIC.sheen() * .19, "centred label keeps its contrast: " + labelCentre);
+        assertTrue(glaze(w / 2, h - .5, w, h, 6, 2, Glaze.CERAMIC) > Glaze.CERAMIC.bounce() / 2, "bounce on the bottom edge");
     }
 
     @Test void bakeMatchesThePerPixelReferenceForEveryGlazeTier() {

@@ -1764,23 +1764,25 @@ pixel and stays crisp; faces keep `TextAlignment.FACE_PAD` (5 px)
 equal padding, clear of the widest bevel. Descriptor lines use one pitch,
 `lineHeight + 2`, and the same gap below the label they describe.
 
-Final HSL lightness delta is `faceRamp(y) + 20 * (dot(n,L) - L.z) + 10 * spec`, with
+Final HSL lightness delta is `faceRamp(y) + 12 * (dot(n,L) - L.z) + 5 * spec` (softened from
+20 and 10 toward Aurora Launcher's facets, owner 2026-12-11), with
 `spec = pow(max(0, reflect(-L,n).z), 24)` only on raised rims, plus the role's ceramic glaze.
 Inset/pressed have no specular and no glaze; the plateau has neither rim nor specular delta.
 Hue, saturation and alpha are preserved through lighting; original captured AA coverage is
 unchanged. All lighting is baked before upload, never through the gradient shader's flat
 capture fallback. Cached state endpoints blend with texture alpha.
 
-**Tiered ceramic glaze (owner, 2026-12-07; `MaterialLighting.Glaze`).** Gloss marks emphasis,
+**Tiered ceramic glaze (owner, 2026-12-07, made faint 2026-12-11; `MaterialLighting.Glaze`).** Gloss marks emphasis,
 so it is tiered rather than uniform:
 
-- **Satin** (neutral raised control and hover, overlays): only a lip, +7 points on a line
+- **Satin** (neutral raised control and hover, overlays): only a lip, +4 points (was +7) on a line
   half a GUI pixel thick (at least one device pixel) that fades over the next line, weighted
   by how squarely the edge faces the upper-left light. The top edge is strongest, the left
   edge weaker, and the right and bottom edges get none. The plateau is untouched.
 - **Ceramic** (primary actions, ON feature tiles/rows and their hover, slider/switch knobs):
-  a +10 lip, a +8 smoothstep sheen pooled at 38% of the width from the top edge, and a +4
-  bounce line on the bottom edge. The sheen falls to under a point at the face's vertical
+  a +6 lip, a +5 smoothstep sheen pooled at 38% of the width from the top edge, and a +2
+  bounce line on the bottom edge (was +10/+8/+4: owner 2026-12-11, "make the gloss less
+  noticeable", faint as in the launcher). The sheen falls to under a point at the face's vertical
   middle, so centred labels keep their contrast.
 - **None**: pressed, inset, slider tracks, OFF tiles, disabled and flat faces.
 
