@@ -270,14 +270,18 @@ final class Sim {
   }
 
   Sim chat(double s, String text) {
-    Announcements.interpret(host, text, Announcements.Origin.SYSTEM)
-        .ifPresent(m -> engine.announcement(host, "PlayerA", m, ns(s)));
+    var m = Announcements.interpret(host, text, Announcements.Origin.SYSTEM).orElse(null);
+    if (m != null) engine.announcement(host, "PlayerA", m, ns(s));
+    if (m == null || m.kind() == Announcements.Kind.NOTE)
+      engine.chat(host, "PlayerA", text, Announcements.Origin.SYSTEM, ns(s));
     return this;
   }
 
   Sim title(double s, String text) {
-    Announcements.interpret(host, text, Announcements.Origin.TITLE)
-        .ifPresent(m -> engine.announcement(host, "PlayerA", m, ns(s)));
+    var m = Announcements.interpret(host, text, Announcements.Origin.TITLE).orElse(null);
+    if (m != null) engine.announcement(host, "PlayerA", m, ns(s));
+    if (m == null || m.kind() == Announcements.Kind.NOTE)
+      engine.chat(host, "PlayerA", text, Announcements.Origin.TITLE, ns(s));
     return this;
   }
 

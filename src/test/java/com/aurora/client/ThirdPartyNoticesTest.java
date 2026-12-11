@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ThirdPartyNoticesTest {
     private static final Path NOTICES = SourceTree.resolve("THIRD_PARTY_NOTICES.md");
     private static final Path FONTS = SourceTree.resolve(SourceTree.ADAPTER + "/src/client/resources/assets/aurora/font");
-    private static final List<String> PROJECTS = List.of("BetterHitreg", "Freelook++", "HitColor", "AppleSkin", "Phenomena");
+    private static final List<String> PROJECTS = List.of("BetterHitreg", "Freelook++", "HitColor", "AppleSkin", "Phenomena", "Vantage");
 
     private static String read(Path p) throws Exception {
         return Files.readString(p).replace("\r\n", "\n");

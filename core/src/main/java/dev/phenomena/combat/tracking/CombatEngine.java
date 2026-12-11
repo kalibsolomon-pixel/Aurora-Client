@@ -55,14 +55,22 @@ public final class CombatEngine {
   static final long PAIRED_TELEPORT_NANOS = 500_000_000L;
 
   /**
-   * How soon after your hit the opponent must vanish for it to count as a kill. FFA servers respawn
-   * a killed player at once, so the client sees the entity removed within a tick and no death; an
-   * ender pearl needs well over a second to carry anyone out of tracking range.
+   * How soon after your hit the opponent must vanish for it to count as a kill (Vantage uses 2 s).
+   * FFA servers respawn a killed player at once, so the client sees the entity removed and no
+   * death.
    */
-  static final long REMOVAL_AFTER_HIT_NANOS = 1_000_000_000L;
+  static final long REMOVAL_AFTER_HIT_NANOS = 2_000_000_000L;
 
   /** How long generic result text waits for the endpoint observed in the same or next tick. */
   static final long HELD_RESULT_NANOS = 250_000_000L;
+
+  /**
+   * How long an undecided automatic fight waits in memory for a late kill/result chat message
+   * (Vantage uses 6 s) before being discarded without saving.
+   */
+  static final long POST_END_CHAT_NANOS = 6_000_000_000L;
+
+  private static final int MAX_HELD_UNDECIDED = 4;
 
   private record Candidate(
       Classification classification,
@@ -75,6 +83,27 @@ public final class CombatEngine {
       int rank,
       String reason) {}
 
+  private record HeldFight(
+      String server,
+      String localPlayer,
+      String opponent,
+      String opponentLabel,
+      String matchName,
+      long start,
+      long startEpoch,
+      long endedAt,
+      long durationNanos,
+      Statistics stats,
+      List<CombatEvent> events,
+      FightRecord.Policy policy,
+      List<FightRecord.Evaluation> evaluations,
+      List<MatchEvidence.Entry> matchEntries,
+      List<String> notes,
+      String roundId,
+      String matchId,
+      Integer roundNumber,
+      String serverSessionId) {}
+
   private final Config config;
   private final Consumer<FightRecord> recorder;
   private final Function<String, String> labeler;
@@ -84,16 +113,23 @@ public final class CombatEngine {
   private final ArrayDeque<CombatEvent> prelude = new ArrayDeque<>();
   private final ArrayDeque<CombatEvent> pending = new ArrayDeque<>();
   private final ArrayList<FightRecord.Evaluation> evaluations = new ArrayList<>();
+  private final ArrayDeque<HeldFight> pendingUndecided = new ArrayDeque<>();
   private FightRecord.Policy policy;
   private Statistics stats = new Statistics();
   private AttackObservations attacks;
 
   private String opponent, opponentLabel;
   private Long lastConfirmedTick, lastIncomingTick;
-  private long lastHitAt = -1, lastIncomingAt = -1, localTeleportAt = -1, opponentTeleportAt = -1;
+  private long lastHitAt = -1,
+      lastConfirmedHitAt = -1,
+      lastIncomingAt = -1,
+      lastHurtAt = -1,
+      localTeleportAt = -1,
+      opponentTeleportAt = -1,
+      opponentRemovedAt = -1;
   private long start, lastActivity, lastSequence = -1, lastTime = -1, startEpoch;
   private State state = State.IDLE;
-  private boolean opponentGone;
+  private boolean opponentGone, tentativeLoneTeleport;
 
   /** The passer-by you last hit once during a live exchange, and when; see {@link #holds}. */
   private String strayTarget;
@@ -207,6 +243,7 @@ public final class CombatEngine {
     announcements.clear();
     matchEntries.clear();
     notes.clear();
+    pendingUndecided.clear();
   }
 
   private final List<MatchEvidence.Entry> matchEntries = new ArrayList<>();
@@ -289,7 +326,12 @@ public final class CombatEngine {
       long at = roundStart;
       begin("announced:" + announcedOpponent, Math.max(at, lastTime));
     }
-    if (!engaged()) return;
+    if (!engaged()) {
+      if (message.kind() == Announcements.Kind.RESULT || message.kind() == Announcements.Kind.KILL)
+        resolveHeldByChat(
+            Announcements.normalizeHost(host), local, message.original(), message.origin(), now);
+      return;
+    }
     if (message.kind() == Announcements.Kind.BEGIN) {
       addEvidence(message, now, Objects.equals(server, host) && roundStart >= 0);
       return;
@@ -513,8 +555,10 @@ public final class CombatEngine {
                     ? config.serverInactivitySeconds * 1e9
                     : graceNanos());
     // A one-name trusted result identifies both participants only inside a round whose start named
-    // the opponent. Generic text always needs independent endpoint evidence.
-    boolean scoped = m.trusted() ? pair || named || endDeadline >= 0 : endDeadline >= 0;
+    // the opponent. Generic win/loss result text is accepted directly on unconfigured hosts (as in
+    // Vantage); generic draw text still requires an endpoint.
+    boolean scoped =
+        m.trusted() ? pair || named || endDeadline >= 0 : !m.draw() || endDeadline >= 0;
     boolean rematchOk = !ambiguousRematch || endDeadline >= 0;
     String scoreNote = null;
     boolean scoreOk = true;
@@ -569,6 +613,72 @@ public final class CombatEngine {
     }
   }
 
+  /**
+   * Vantage-adapted chat verdict reader for generic/unconfigured hosts. Checks the active fight
+   * first, then any recently ended undecided fight within {@link #POST_END_CHAT_NANOS}.
+   */
+  public void chat(String host, String local, String raw, Announcements.Origin origin, long now) {
+    if ((!config.tracking && !manualExchanges) || now < lastTime) return;
+    host = Announcements.normalizeHost(host);
+    expireHeld(now);
+    if (!manualExchanges
+        && CapturePolicy.resolve(host, config.tracking, false).mode()
+            == CapturePolicy.Mode.CONFIGURED_SERVER) return;
+    if (origin != Announcements.Origin.SYSTEM
+        && origin != Announcements.Origin.TITLE
+        && origin != Announcements.Origin.SUBTITLE) return;
+    if (engaged()
+        && !configuredMatch
+        && Objects.equals(server, host)
+        && Objects.equals(localPlayer, local)) {
+      var parsed = Announcements.readChat(raw, local, other(), origin);
+      if (parsed.isPresent()) {
+        var r = parsed.get();
+        boolean win = r.outcome() == Outcome.WIN;
+        // If the opponent was already out and a third party kills you in FFA, do not let that
+        // unrelated kill line turn your win against this opponent into a loss.
+        if (!win && opponentGone && !Announcements.mentions(raw, other())) {
+          outlived("chat death");
+          return;
+        }
+        var kind = r.killMessage() ? Announcements.Kind.KILL : Announcements.Kind.RESULT;
+        var msg =
+            new Announcements.Message(
+                kind,
+                win ? local : other(),
+                win ? other() : local,
+                null,
+                r.killMessage() ? "chat-kill" : "chat-result",
+                raw,
+                origin,
+                false);
+        int index = addEvidence(msg, now, true);
+        tentativeLoneTeleport = false;
+        var cand =
+            new Candidate(
+                win ? Classification.INFERRED_WIN : Classification.INFERRED_LOSS,
+                r.killMessage() ? Source.SERVER_KILL_MESSAGE : Source.GENERIC_RESULT,
+                Confidence.INFERRED,
+                namedRound() ? Scope.ROUND : Scope.ENGAGEMENT,
+                now,
+                index,
+                null,
+                r.killMessage() ? RANK_KILL : RANK_WEAK_RESULT,
+                (r.killMessage() ? "Chat kill message" : "Chat result") + " / " + msg.rule());
+        offer(cand);
+        flush(now, cand.reason());
+        return;
+      }
+    }
+    resolveHeldByChat(host, local, raw, origin, now);
+  }
+
+  /** Local player health drop observed on a tick; updates lastHurtAt for respawn-teleport checks. */
+  public void noteLocalHurt(long now) {
+    if (!engaged() || now < lastTime) return;
+    lastHurtAt = Math.max(lastHurtAt, now);
+  }
+
   public String evidenceDecision(long now) {
     if (decisionAt == now) return decision;
     for (int i = matchEntries.size() - 1; i >= 0; i--) {
@@ -595,9 +705,14 @@ public final class CombatEngine {
     return c.outcome() == Outcome.WIN || c.outcome() == Outcome.LOSS || c == Classification.DRAW;
   }
 
+  private static boolean winOrLoss(Classification c) {
+    return c.outcome() == Outcome.WIN || c.outcome() == Outcome.LOSS;
+  }
+
   private void offer(Candidate c) {
     if (candidate == null) {
       candidate = c;
+      if (c.rank() > RANK_LAST_EXCHANGE) tentativeLoneTeleport = false;
       return;
     }
     boolean contradicts =
@@ -605,6 +720,7 @@ public final class CombatEngine {
             && decisive(candidate.classification())
             && c.classification().outcome() != candidate.classification().outcome();
     if (c.rank() > candidate.rank()) {
+      tentativeLoneTeleport = false;
       if (contradicts)
         notes.add(
             c.source().label
@@ -756,6 +872,7 @@ public final class CombatEngine {
     lastSequence = e.sequence();
     lastTime = e.nanoTime();
     if (e.kind() == Kind.DISCONNECT) {
+      pendingUndecided.clear();
       if (engaged() && events.size() < 10000) events.add(e);
       if (configuredMatch) {
         endMatch(
@@ -813,6 +930,20 @@ public final class CombatEngine {
               e.sequence(),
               RANK_ENDPOINT,
               "World changed"));
+    // If a lone unhealed teleport (ender pearl) was pending and combat continues with the same
+    // opponent, cancel the tentative endpoint rather than splitting the fight.
+    if (engaged()
+        && tentativeLoneTeleport
+        && (e.kind() == Kind.ATTACK
+                && !AttackObservations.empty(e)
+                && Objects.equals(e.target(), opponent)
+            || e.kind() == Kind.DAMAGE_IN && e.attributedTo(opponent))) {
+      candidate = null;
+      endDeadline = -1;
+      endpointAt = -1;
+      tentativeLoneTeleport = false;
+      state = State.ENGAGED;
+    }
     // The next attack on someone ends a pending result's wait, as does a hit from an opponent who
     // was out: that is their next life and a new fight. Clicking air after a kill does not, so a
     // server message a moment later can still decide it.
@@ -982,6 +1113,10 @@ public final class CombatEngine {
           if (pending.size() == 64) pending.removeFirst();
           pending.addLast(e);
         }
+        // Track melee hits on the opponent for kill/respawn timing (as in Vantage's FightTracker),
+        // even when a server cancels the lethal damage event before teleporting or removing them.
+        if (!AttackObservations.empty(e) && Objects.equals(e.target(), opponent))
+          lastHitAt = Math.max(lastHitAt, e.nanoTime());
         lastActivity = e.nanoTime();
         state = State.ENGAGED;
       }
@@ -989,21 +1124,26 @@ public final class CombatEngine {
       case DAMAGE_IN -> {
         if (e.attributedTo(opponent)) {
           opponentGone = false; // They are back.
+          opponentRemovedAt = -1;
           lastIncomingTick = e.clientTick();
           lastIncomingAt = e.nanoTime();
+          lastHurtAt = Math.max(lastHurtAt, e.nanoTime());
           stats.incoming++;
           updateJumpCandidates();
           lastActivity = e.nanoTime();
           state = State.ENGAGED;
         } else if (e.actor() != null) stats.thirdPartyIncoming++;
-        else stats.unattributedIncoming++;
+        else {
+          stats.unattributedIncoming++;
+          lastHurtAt = Math.max(lastHurtAt, e.nanoTime());
+        }
       }
       case SHIELD -> shield(e);
       case REMOVED -> {
         if (Objects.equals(e.target(), opponent)) {
           opponentGone = true;
-          if (!configuredMatch && killedOnRemoval(e.nanoTime()))
-            opponentOut(e, Source.OPPONENT_REMOVED, "Opponent vanished");
+          opponentRemovedAt = e.nanoTime();
+          if (!configuredMatch) opponentRemoved(e);
         }
       }
       case JUMP -> updateJumpCandidates();
@@ -1014,6 +1154,7 @@ public final class CombatEngine {
         }
         if ("local".equals(e.target())) {
           if (outlived("death")) break;
+          tentativeLoneTeleport = false;
           endpoint(
               e.nanoTime(),
               new Candidate(
@@ -1033,6 +1174,7 @@ public final class CombatEngine {
         if (configuredMatch) break; // The server's announcement decides a configured match.
         if ("local".equals(e.target())) {
           if (outlived("spectator switch")) break;
+          tentativeLoneTeleport = false;
           endpoint(
               e.nanoTime(),
               new Candidate(
@@ -1054,20 +1196,14 @@ public final class CombatEngine {
     }
   }
 
-  /** Your confirmed hit was the last exchange and landed shortly before {@code at}. */
-  private boolean localHitLast(long at) {
-    return lastHitAt >= 0 && lastHitAt >= lastIncomingAt && at - lastHitAt <= LAST_EXCHANGE_NANOS;
+  /** You hit the opponent within {@link #LAST_EXCHANGE_NANOS} before {@code at}. */
+  private boolean recentlyHit(long at) {
+    return lastHitAt >= 0 && at - lastHitAt <= LAST_EXCHANGE_NANOS;
   }
 
-  /**
-   * The opponent vanished right after your confirmed hit. A removal that follows your own teleport
-   * after that hit (a respawn after your death, a server reset) only means you were moved away, and
-   * names no one; a pearl you threw before landing the hit does not.
-   */
-  private boolean killedOnRemoval(long at) {
-    return localHitLast(at)
-        && at - lastHitAt <= REMOVAL_AFTER_HIT_NANOS
-        && (localTeleportAt < lastHitAt || at - localTeleportAt > PAIRED_TELEPORT_NANOS);
+  /** You took damage within {@link #LAST_EXCHANGE_NANOS} before {@code at}. */
+  private boolean recentlyHurt(long at) {
+    return lastHurtAt >= 0 && at - lastHurtAt <= LAST_EXCHANGE_NANOS;
   }
 
   /**
@@ -1082,7 +1218,7 @@ public final class CombatEngine {
 
   /** You are still trading hits with the opponent: the last exchange is recent and they are here. */
   private boolean holds(long at) {
-    long last = Math.max(lastHitAt, lastIncomingAt);
+    long last = Math.max(lastConfirmedHitAt, lastIncomingAt);
     return !opponentGone && last >= 0 && at - last <= LAST_EXCHANGE_NANOS;
   }
 
@@ -1099,70 +1235,156 @@ public final class CombatEngine {
     return true;
   }
 
-  /** The opponent's hit on you was the last exchange and landed shortly before {@code at}. */
-  private boolean opponentHitLast(long at) {
-    return lastIncomingAt > lastHitAt && at - lastIncomingAt <= LAST_EXCHANGE_NANOS;
-  }
-
   /**
-   * The opponent died, became a spectator or vanished. Right after your confirmed hit it is an
-   * inferred win, as vanilla credits the kill to the last attacker; otherwise the killer is unknown.
-   * A server kill message naming a third party outranks the inference.
+   * The opponent died or switched to spectator during the fight (Vantage verdict): an inferred win
+   * that any server kill or match message outranks.
    */
   private void opponentOut(CombatEvent e, Source source, String reason) {
     opponentGone = true;
-    boolean credited = localHitLast(e.nanoTime());
+    tentativeLoneTeleport = false;
     endpoint(
         e.nanoTime(),
         new Candidate(
-            credited ? Classification.INFERRED_WIN : Classification.UNKNOWN,
+            Classification.INFERRED_WIN,
             source,
-            credited ? Confidence.INFERRED : Confidence.OBSERVED,
+            Confidence.INFERRED,
             Scope.ENGAGEMENT,
             e.nanoTime(),
             null,
             e.sequence(),
-            credited ? RANK_LAST_EXCHANGE : RANK_ENDPOINT,
-            reason + (credited ? " right after your hit" : "; kill attribution unknown")));
+            RANK_LAST_EXCHANGE,
+            reason));
   }
 
   /**
-   * A large single-tick position change. Servers that end a duel without a death send both players
-   * back at once; servers that reset only the loser send them back healed. Either right after an
-   * exchange means whoever took the last hit lost. A lone teleport without healing (an ender pearl,
-   * chorus fruit) names no one, and a lone opponent teleport is never used because servers can hide
-   * other players' health. Capture reports full health only when the teleport restored it, so a
-   * pearl at full health (absorption hearts took the hit) is not a reset.
+   * Opponent vanished from the client world (Vantage verdict): paired with your teleport it is a
+   * round/arena reset decided by who took the last hit; alone within 2 s of your hit it is a win.
+   */
+  private void opponentRemoved(CombatEvent e) {
+    long now = e.nanoTime();
+    boolean pairedWithLocal =
+        localTeleportAt >= 0 && Math.abs(now - localTeleportAt) <= PAIRED_TELEPORT_NANOS;
+    if (pairedWithLocal) {
+      long at = Math.min(localTeleportAt, now);
+      if (recentlyHit(at) || recentlyHurt(at)) {
+        Classification c =
+            lastHurtAt > lastHitAt ? Classification.INFERRED_LOSS : Classification.INFERRED_WIN;
+        pairedTeleportEndpoint(
+            now, e.sequence(), c, "Both players reset right after the last exchange");
+      }
+      return;
+    }
+    if (lastHitAt >= 0 && now - lastHitAt <= REMOVAL_AFTER_HIT_NANOS) {
+      tentativeLoneTeleport = false;
+      endpoint(
+          now,
+          new Candidate(
+              Classification.INFERRED_WIN,
+              Source.OPPONENT_REMOVED,
+              Confidence.INFERRED,
+              Scope.ENGAGEMENT,
+              now,
+              null,
+              e.sequence(),
+              RANK_LAST_EXCHANGE,
+              "Opponent vanished right after your hit"));
+    }
+  }
+
+  /**
+   * A large position change (>16 blocks), adapted from Vantage's FightTracker.verdict (MIT):
+   * paired resets (both moved, or you moved and the opponent vanished) credit whoever landed the
+   * last hit; a lone teleport right after taking/landing a hit is a respawn loss/win (cancelled if
+   * combat with the same opponent continues during the grace window, so ender pearls do not split
+   * fights).
    */
   private void teleport(CombatEvent e) {
     boolean local = "local".equals(e.target());
-    if (local) localTeleportAt = e.nanoTime();
-    else opponentTeleportAt = e.nanoTime();
-    boolean paired =
+    long now = e.nanoTime();
+    if (local) localTeleportAt = now;
+    else opponentTeleportAt = now;
+    boolean pairedTeleports =
         localTeleportAt >= 0
             && opponentTeleportAt >= 0
             && Math.abs(localTeleportAt - opponentTeleportAt) <= PAIRED_TELEPORT_NANOS;
+    boolean pairedWithRemoval =
+        local
+            && opponentRemovedAt >= 0
+            && Math.abs(now - opponentRemovedAt) <= PAIRED_TELEPORT_NANOS;
+    if (pairedTeleports || pairedWithRemoval) {
+      long otherAt = pairedTeleports ? opponentTeleportAt : opponentRemovedAt;
+      long at = Math.min(localTeleportAt, otherAt);
+      if (recentlyHit(at) || recentlyHurt(at)) {
+        Classification c =
+            lastHurtAt > lastHitAt ? Classification.INFERRED_LOSS : Classification.INFERRED_WIN;
+        pairedTeleportEndpoint(
+            now, e.sequence(), c, "Both players sent back right after the last exchange");
+      }
+      return;
+    }
+    if (opponentGone) return; // A reset after they were out names no one.
     boolean healed =
         local && e.context() != null && e.context().health() != null && e.context().health() >= 1;
-    if (!paired && !healed || opponentGone) return; // A reset after they were out names no one.
-    long at = paired ? Math.min(localTeleportAt, opponentTeleportAt) : e.nanoTime();
-    Classification c =
-        opponentHitLast(at)
-            ? Classification.INFERRED_LOSS
-            : paired && localHitLast(at) ? Classification.INFERRED_WIN : null;
-    if (c == null) return;
-    endpoint(
-        e.nanoTime(),
+    if (local && recentlyHurt(now)) {
+      tentativeLoneTeleport = !healed;
+      endpoint(
+          now,
+          new Candidate(
+              Classification.INFERRED_LOSS,
+              Source.RESPAWN_TELEPORT,
+              Confidence.INFERRED,
+              namedRound() ? Scope.ROUND : Scope.ENGAGEMENT,
+              now,
+              null,
+              e.sequence(),
+              RANK_LAST_EXCHANGE,
+              "You sent back right after taking a hit"));
+    } else if (!local && recentlyHit(now)) {
+      tentativeLoneTeleport = true;
+      endpoint(
+          now,
+          new Candidate(
+              Classification.INFERRED_WIN,
+              Source.RESPAWN_TELEPORT,
+              Confidence.INFERRED,
+              namedRound() ? Scope.ROUND : Scope.ENGAGEMENT,
+              now,
+              null,
+              e.sequence(),
+              RANK_LAST_EXCHANGE,
+              "Opponent sent back right after your hit"));
+    }
+  }
+
+  private void pairedTeleportEndpoint(long now, Long seq, Classification c, String reason) {
+    tentativeLoneTeleport = false;
+    var next =
         new Candidate(
             c,
             Source.RESPAWN_TELEPORT,
             Confidence.INFERRED,
             namedRound() ? Scope.ROUND : Scope.ENGAGEMENT,
-            e.nanoTime(),
+            now,
             null,
-            e.sequence(),
+            seq,
             RANK_LAST_EXCHANGE,
-            (paired ? "Both players" : "You") + " sent back right after the last exchange"));
+            reason);
+    // Completing a paired reset replaces the first half's tentative lone-teleport/removal candidate
+    // rather than treating the two halves of one reset as contradictory evidence.
+    if (candidate != null
+        && (candidate.source() == Source.RESPAWN_TELEPORT
+            || candidate.source() == Source.OPPONENT_REMOVED)
+        && candidate.rank() == RANK_LAST_EXCHANGE
+        && Math.abs(now - candidate.at()) <= PAIRED_TELEPORT_NANOS) {
+      candidate = next;
+      if (endDeadline < 0) {
+        endDeadline = now + graceNanos();
+        endpointAt = now;
+        state = State.ENDING;
+      }
+      return;
+    }
+    endpoint(now, next);
   }
 
   private void expirePending(long now) {
@@ -1210,7 +1432,9 @@ public final class CombatEngine {
     attacks.classify(match.sequence(), AttackObservations.Classification.HIT);
     stats.hit(match.attack());
     opponentGone = false; // They are back.
-    lastHitAt = e.nanoTime();
+    opponentRemovedAt = -1;
+    lastConfirmedHitAt = e.nanoTime();
+    lastHitAt = Math.max(lastHitAt, e.nanoTime());
     lastActivity = e.nanoTime();
     state = State.ENGAGED;
     evaluations.add(
@@ -1295,6 +1519,7 @@ public final class CombatEngine {
     endpointAt = -1;
     candidate = null;
     opponentGone = false;
+    tentativeLoneTeleport = false;
     strayTarget = null;
     strayAt = -1;
     heldResult = null;
@@ -1318,11 +1543,15 @@ public final class CombatEngine {
     pending.clear();
     lastConfirmedTick = null;
     lastIncomingTick = null;
-    lastHitAt = lastIncomingAt = localTeleportAt = opponentTeleportAt = -1;
+    lastHitAt =
+        lastConfirmedHitAt =
+            lastIncomingAt =
+                lastHurtAt = localTeleportAt = opponentTeleportAt = opponentRemovedAt = -1;
     state = State.ENGAGED;
   }
 
   public void tick(long now) {
+    expireHeld(now);
     if (!engaged()) return;
     expirePending(now);
     if (configuredMatch && !manualExchanges) {
@@ -1441,56 +1670,31 @@ public final class CombatEngine {
     return false;
   }
 
-  /**
-   * An unannounced engagement that never became a fight: one hit at most between you, none of yours
-   * landing, or one or two empty-hand hits the opponent never answered (a poke at a passer-by). A
-   * fist fight both sides take part in, or a sumo combo of three hits or more, is kept.
-   */
-  private boolean noExchange() {
-    if (stats.hits == 0 || stats.hits + stats.incoming <= 1) return true;
-    if (stats.incoming > 0 || stats.hits >= 3) return false; // three landed hits are a fight
-    boolean fist = false;
-    for (var e : events)
-      if (e.kind() == Kind.ATTACK
-          && e.attack() != null
-          && e.attack().measurement() != null
-          && Objects.equals(e.target(), opponent)) {
-        if (!"fist".equals(e.attack().measurement().item())) return false;
-        fist = true;
-      }
-    return fist;
-  }
-
   private void finalizeWith(long now, Candidate c) {
     if (!engaged()) return;
     state = State.FINALIZED;
-    boolean discard =
-        !configuredMatch
-            && !decisive(c.classification())
-            && (roundStart >= 0
-                ? !hasCombat()
-                : !manualExchanges && !keepUnexchanged && noExchange());
-    if (discard) {
-      // An announced round with no combat, or an engagement with no exchange, measured nothing
-      // and has no result; do not record it.
-      endDeadline = -1;
-      endpointAt = -1;
-      candidate = null;
-      matchEndMarker = -1;
-      pending.clear();
-      if (queuedStart == null && c.scope() != Scope.ROUND) {
-        roundStart = -1;
-        announcedOpponent = null;
-      }
-      return;
-    }
+    // Automatic fights are saved only when decided as Win or Loss; manual sessions and
+    // measurement-fixture callers (keepUnexchanged) keep undecided scopes.
+    boolean keep = manualExchanges || keepUnexchanged || winOrLoss(c.classification());
     // A configured match whose last round is already recorded: a result or end arriving after that
     // round's grace finds an empty next round, which is not a fight.
-    boolean recorded = !(configuredMatch && roundsRecorded > 0 && !hasCombat());
-    if (recorded) record(now, c);
+    boolean recorded = keep && !(configuredMatch && roundsRecorded > 0 && !hasCombat());
+    if (recorded) {
+      record(now, c);
+    } else if (!configuredMatch
+        && !manualExchanges
+        && !keepUnexchanged
+        && hasCombat()
+        && c.source() != Source.DISCONNECT
+        && c.source() != Source.CLIENT) {
+      // Hold briefly so a kill or result message arriving up to 6 s later (as in Vantage) can
+      // still decide and save this fight; otherwise it is dropped without saving.
+      holdUndecided(now);
+    }
     endDeadline = -1;
     endpointAt = -1;
     candidate = null;
+    tentativeLoneTeleport = false;
     matchEndMarker = -1;
     pending.clear();
     if (configuredMatch) {
@@ -1528,6 +1732,117 @@ public final class CombatEngine {
         roundStart = -1;
         announcedOpponent = null;
       }
+    }
+  }
+
+  private void holdUndecided(long now) {
+    expirePending(Long.MAX_VALUE);
+    stats.jumpCandidates =
+        (int)
+            JumpResets.analyze(events, policy.jumpWindowTicks(), opponent).stream()
+                .filter(
+                    j ->
+                        j.grade() == JumpResets.Grade.IDEAL_CANDIDATE
+                            || j.grade() == JumpResets.Grade.ATTEMPT_CANDIDATE)
+                .count();
+    while (pendingUndecided.size() >= MAX_HELD_UNDECIDED) pendingUndecided.removeFirst();
+    pendingUndecided.addLast(
+        new HeldFight(
+            server,
+            localPlayer,
+            opponent,
+            opponentLabel,
+            other(),
+            start,
+            startEpoch,
+            now,
+            Math.max(0, now - start),
+            countedStats(),
+            List.copyOf(events),
+            policy,
+            List.copyOf(evaluations),
+            List.copyOf(matchEntries),
+            List.copyOf(notes),
+            roundId,
+            matchId,
+            roundNumber,
+            serverSessionId));
+  }
+
+  private void expireHeld(long now) {
+    while (!pendingUndecided.isEmpty()
+        && now - pendingUndecided.peekFirst().endedAt() > POST_END_CHAT_NANOS)
+      pendingUndecided.removeFirst();
+  }
+
+  private void resolveHeldByChat(
+      String host, String local, String raw, Announcements.Origin origin, long now) {
+    expireHeld(now);
+    if (pendingUndecided.isEmpty()) return;
+    var list = new ArrayList<>(pendingUndecided);
+    for (int i = list.size() - 1; i >= 0; i--) {
+      var held = list.get(i);
+      if (!Objects.equals(held.server(), host) || !Objects.equals(held.localPlayer(), local))
+        continue;
+      var parsed = Announcements.readChat(raw, local, held.matchName(), origin);
+      if (parsed.isEmpty()) continue;
+      pendingUndecided.remove(held);
+      var r = parsed.get();
+      boolean win = r.outcome() == Outcome.WIN;
+      var entries = new ArrayList<>(held.matchEntries());
+      int index = -1;
+      if (entries.size() < 512) {
+        entries.add(
+            new MatchEvidence.Entry(
+                now,
+                r.killMessage() ? Announcements.Kind.KILL.name() : Announcements.Kind.RESULT.name(),
+                r.killMessage() ? "chat-kill" : "chat-result",
+                origin.name(),
+                raw,
+                true));
+        index = entries.size() - 1;
+      }
+      var resolution =
+          new Resolution(
+              win ? Classification.INFERRED_WIN : Classification.INFERRED_LOSS,
+              r.killMessage() ? Source.SERVER_KILL_MESSAGE : Source.GENERIC_RESULT,
+              Confidence.INFERRED,
+              Scope.ENGAGEMENT,
+              now,
+              index < 0 ? null : index,
+              null,
+              held.notes(),
+              false);
+      recorder.accept(
+          new FightRecord(
+              FightRecord.SCHEMA,
+              UUID.randomUUID().toString(),
+              held.startEpoch(),
+              System.currentTimeMillis(),
+              held.durationNanos(),
+              held.opponent(),
+              resolution.outcome(),
+              (r.killMessage() ? "Chat kill message" : "Chat result") + " after fight ended",
+              held.stats(),
+              held.events(),
+              held.policy(),
+              held.evaluations(),
+              held.opponentLabel(),
+              new MatchEvidence(
+                  held.server(),
+                  held.localPlayer(),
+                  held.roundId(),
+                  Confidence.INFERRED,
+                  List.copyOf(entries),
+                  held.start(),
+                  held.matchId(),
+                  held.roundNumber(),
+                  List.of(),
+                  held.serverSessionId()),
+              resolution));
+      lastRoundOpponent = held.matchName();
+      lastRoundResolved = true;
+      return;
     }
   }
 
