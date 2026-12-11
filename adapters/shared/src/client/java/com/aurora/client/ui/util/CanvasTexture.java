@@ -60,32 +60,21 @@ public final class CanvasTexture {
     private static final int CELL_ON_DISABLED  = 0x66FFFFFF;
     private static final int CELL_BORDER_DISABLED = 0x22000000;
 
-    /** Legacy square presets keep their historical cell scale so existing
-     *  configs look pixel-for-pixel like they did before the raster path. */
-    private static int legacyCellPx(int side) {
-        return switch (side) {
-            case 5 -> 20;
-            case 11 -> 13;
-            case 25 -> 6;
-            case 33 -> 5;
-            default -> -1;
-        };
-    }
+    /** Maximum inner grid extent (logical px) on the larger axis. */
+    public static final int MAX_GRID_PX = 108;
+
+    /** Maximum cell size (logical px) so small grids stay crisp without dominating the page. */
+    public static final int MAX_CELL_PX = 14;
 
     /**
      * Cell scale (logical px per grid cell) for a grid of {@code w×h}.
-     * Legacy presets keep their exact historical sizes; everything else
-     * shrinks to keep the canvas within ~168 logical px on its larger
-     * axis (a 34-wide grid gets 4-px cells, a 128-wide grid 1-px cells),
-     * clamped to 1..20.
+     * Keeps the editor canvas compact (~108 logical px on its larger axis,
+     * clamped to 1..14 px per cell) so the canvas sits neatly beside its
+     * resolution and action controls.
      */
     public static int cellPxFor(int w, int h) {
-        if (w == h) {
-            int legacy = legacyCellPx(w);
-            if (legacy > 0) return legacy;
-        }
-        int maxDim = Math.max(w, h);
-        return Math.max(1, Math.min(20, 168 / Math.max(1, maxDim)));
+        int maxDim = Math.max(1, Math.max(w, h));
+        return Math.max(1, Math.min(MAX_CELL_PX, MAX_GRID_PX / maxDim));
     }
 
     /** {@code true} when cells are large enough for the 1-px grid lines
