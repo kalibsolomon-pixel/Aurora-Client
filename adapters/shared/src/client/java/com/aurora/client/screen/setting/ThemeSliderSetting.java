@@ -56,7 +56,7 @@ public class ThemeSliderSetting extends SliderSetting {
      */
     public ThemeSliderSetting(String label, DoubleSupplier getter, DoubleConsumer setter,
                               double min, double max, double step, boolean intMode) {
-        super(label, getter, setter, min, max, intMode);
+        super(label, getter, setter, min, max, step, intMode);
         this.getter = getter;
         this.setter = setter;
         this.min = min;
@@ -68,13 +68,13 @@ public class ThemeSliderSetting extends SliderSetting {
      * The renderer's slider reads the pending drag value while dragging
      * (smooth), otherwise the committed config value — the base row's value
      * readout and the fill/knob all read through it. Runs inside the super
-     * constructor, so it uses its arguments, never this class's fields; the
-     * slider's own step is unused because this row owns its input.
+     * constructor, so it uses its arguments, never this class's fields;
+     * carrying the real {@code step} keeps {@link #steps()} accurate for track sizing.
      */
     @Override
-    protected Slider createSlider(DoubleSupplier getter, DoubleConsumer setter, double min, double max) {
+    protected Slider createSlider(DoubleSupplier getter, DoubleConsumer setter, double min, double max, double step) {
         return new Slider(() -> clamp(dragging ? pendingValue : getter.getAsDouble(), min, max),
-                setter, min, max, (max - min) / 100.0);
+                setter, min, max, step);
     }
 
     @Override public ThemeSliderSetting description(String desc) { super.description(desc); return this; }
@@ -192,9 +192,14 @@ public class ThemeSliderSetting extends SliderSetting {
         });
     }
 
-    /** Round to the nearest step from {@code min}, clamped to the range. */
+    /** Round to the nearest step, clamped to the range. */
     private double snap(double v) {
-        return clamp(min + Math.round((v - min) / step) * step, min, max);
+        if (step <= 0) return clamp(v, min, max);
+        double inv = Math.rint(1.0 / step);
+        double snapped = (step < 1.0 && inv >= 1.0 && Math.abs(inv * step - 1.0) < 1e-9)
+                ? Math.round(v * inv) / inv
+                : Math.round(v / step) * step;
+        return clamp(snapped, min, max);
     }
 
     private static double clamp(double v, double min, double max) {

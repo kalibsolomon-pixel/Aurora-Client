@@ -18,7 +18,7 @@ class UnifiedPilotContractTest {
         var gson=new Gson();
         var original=ThemeDefinition.defaults();
         original.accent=0xff080914;
-        original.blurRadius=11;original.mode=ThemeMode.LIGHT;
+        original.blurRadius=8;original.mode=ThemeMode.LIGHT;
         original.backgroundOpacity=.37;
         String json=gson.toJson(original);
         original.mode=ThemeMode.DARK;

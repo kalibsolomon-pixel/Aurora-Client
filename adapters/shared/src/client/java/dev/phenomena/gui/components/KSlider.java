@@ -45,7 +45,12 @@ public final class KSlider extends AbstractSliderButton {
 
   public double current() {
     double v = min + value * (max - min);
-    if (step > 0) v = Math.round((v - min) / step) * step + min;
+    if (step > 0) {
+      double inv = Math.rint(1.0 / step);
+      v = (step < 1.0 && inv >= 1.0 && Math.abs(inv * step - 1.0) < 1e-9)
+          ? Math.round(v * inv) / inv
+          : Math.round(v / step) * step;
+    }
     return clamp(v, min, max);
   }
 

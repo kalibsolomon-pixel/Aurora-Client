@@ -106,7 +106,8 @@ public final class SoundVolumeSetting extends FeatureSetting {
                         }
                     },
                     0.0,
-                    1.0)
+                    1.0,
+                    0.05)
                     .resetDefault(() -> 1.0)
                     .valueFormatter(v -> v <= 0.001 ? "Muted" : Math.round(v * 100.0) + "%");
             slider.description(id + " — 0% (Muted) to 100% (Vanilla). Attenuation only.");

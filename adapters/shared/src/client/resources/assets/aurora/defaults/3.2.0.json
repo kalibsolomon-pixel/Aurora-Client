@@ -17,7 +17,7 @@
   "themeEnabled": true,
   "theme": {
     "mode": "DARK",
-    "blurRadius": 12,
+    "blurRadius": 10,
     "backgroundOpacity": 0.42,
     "accent": -10720320,
     "background": -15329507

@@ -110,7 +110,7 @@ class SettingResetTest {
         assertTrue(reset(precise).action().activate(SemanticFeedback.NONE, null));
         assertEquals(.333, value.get(), 0, "reset must not quantize a factory default to the interactive step");
         var calls = new AtomicInteger();
-        var theme = new ThemeSliderSetting("Blur", value::get, v -> { calls.incrementAndGet(); value.set(v); }, 0, 32, 1, true)
+        var theme = new ThemeSliderSetting("Blur", value::get, v -> { calls.incrementAndGet(); value.set(v); }, 0, 10, 1, true)
                 .resetDefault(() -> 9).valueFormatter(v -> v.intValue() + " px");
         assertEquals("Reset Blur to default (9 px)", reset(theme).action().accessibleName().getString());
         assertTrue(reset(theme).action().activate(SemanticFeedback.NONE, null));

@@ -120,11 +120,11 @@ final class SettingsPage implements PhenomenaScreen.Page {
         slider(
             "Recordings kept",
             cfg.retention,
-            1,
+            10,
             1000,
-            1,
-            v -> Integer.toString((int) v),
-            v -> cfg.retention = (int) v));
+            25,
+            v -> Integer.toString((int) Math.round(v)),
+            v -> cfg.retention = (int) Math.round(v)));
     c.note(
         "Configured matches and manual recordings never end because of inactivity. Manual recording"
             + " is always available in History and with /pulsar start and /pulsar end.");
@@ -164,8 +164,8 @@ final class SettingsPage implements PhenomenaScreen.Page {
             cfg.inactivitySeconds,
             2,
             30,
-            .5,
-            SettingsPage::secs,
+            1,
+            v -> (int) Math.round(v) + " s",
             v -> cfg.inactivitySeconds = v));
     c.setting(
         "Server round inactivity",
@@ -176,8 +176,8 @@ final class SettingsPage implements PhenomenaScreen.Page {
             cfg.serverInactivitySeconds,
             15,
             300,
-            5,
-            v -> (int) v + " s",
+            15,
+            v -> (int) Math.round(v) + " s",
             v -> cfg.serverInactivitySeconds = v));
     c.setting(
         "Result grace",
@@ -198,8 +198,8 @@ final class SettingsPage implements PhenomenaScreen.Page {
             cfg.correlationMillis,
             50,
             500,
-            10,
-            v -> (int) v + " ms",
+            25,
+            v -> (int) Math.round(v) + " ms",
             v -> cfg.correlationMillis = v));
   }
 
@@ -214,8 +214,8 @@ final class SettingsPage implements PhenomenaScreen.Page {
             cfg.perfectReachTarget,
             .1,
             6,
-            .01,
-            v -> Format.number(v, 2) + " blocks",
+            .1,
+            v -> Format.number(v, 1) + " blocks",
             v -> cfg.perfectReachTarget = v));
     c.setting(
         "Reach tolerance",
@@ -225,7 +225,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
             cfg.perfectReachTolerance,
             0,
             .5,
-            .01,
+            .02,
             v -> "±" + Format.number(v, 2),
             v -> cfg.perfectReachTolerance = v));
     c.setting(
