@@ -116,6 +116,11 @@ read current config fields; health enforcement holds broken features off for the
 session without overwriting saved values. Mixins remain fail-soft and accessors
 are guarded. See [FAIR_PLAY](FAIR_PLAY.md) and [ADR 0004](adr/0004-fail-soft-mixins-and-single-feature-registry.md).
 
+`FeatureManager` dispatches only the handlers that implement `Feature.onTick`. Registration
+order is stable for a tick. Rendering and input helpers called directly from mixins or HUD
+modules need no tick registration. Their settings and health still come from `FeatureCatalog`
+and `FeatureRegistry`.
+
 A binding can also depend on other mods (ADR 0009). `yieldsTo` names mods that
 own the same area, and `requires` names the mod a patch targets. `AuroraMixinPlugin`
 does not apply the mixin when a yielded-to mod is loaded or the required mod is

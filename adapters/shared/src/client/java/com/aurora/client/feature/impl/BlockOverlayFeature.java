@@ -1,8 +1,6 @@
 package com.aurora.client.feature.impl;
 
 import com.aurora.client.config.AuroraConfig;
-import com.aurora.client.feature.Feature;
-import net.minecraft.client.Minecraft;
 
 import java.awt.Color;
 
@@ -16,12 +14,10 @@ import java.awt.Color;
  * and the fill ({@link #currentFillColor()}); VertexRenderingMixin hides
  * vanilla's own outline while the feature is on.
  */
-public class BlockOverlayFeature implements Feature {
-    public static final String ID = "block_overlay";
+public final class BlockOverlayFeature {
+    private BlockOverlayFeature() {}
 
-    @Override public String id() { return ID; }
-    @Override public void onRegister() {}
-    @Override public void onTick(Minecraft client) {}
+    public static final String ID = "block_overlay";
 
     /** True if the master is on AND the outline sub-toggle is on. */
     public static boolean isOutlineVisible() {
