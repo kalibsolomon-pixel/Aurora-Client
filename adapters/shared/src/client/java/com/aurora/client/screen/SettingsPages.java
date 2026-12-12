@@ -65,7 +65,7 @@ public final class SettingsPages {
         FeatureSetting searchTolerance = new SegmentedSetting<>("Search Typo Tolerance", SearchTolerance.class,
                 () -> SearchTolerance.of(cfg.searchTypoTolerance), v -> { cfg.searchTypoTolerance = v.ordinal(); AuroraConfig.save(); },
                 SearchTolerance::label).resetDefault(() -> SearchTolerance.of(defaults.searchTypoTolerance))
-                .description("How many typos a search word can have and still find a match. Exact only finds exact matches; short words always need to be exact.");
+                .description("Exact turns off typo matching. Longer words allow up to one typo at 4 letters, two at 7 and three at 10, up to your chosen limit.");
         // General: what you set once and rarely revisit, keys first.
         PAGES.add(new Page("General", List.of(
                 group("aurora_keys", "Aurora Keys", hudEditorKey, keyPortability).pageSummary("Keys that open Aurora's own screens."),
