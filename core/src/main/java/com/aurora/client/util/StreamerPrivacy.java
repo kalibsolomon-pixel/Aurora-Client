@@ -1,6 +1,9 @@
 package com.aurora.client.util;
 
+import com.aurora.client.config.AuroraConfig;
+
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,6 +33,30 @@ public final class StreamerPrivacy {
     private static final AtomicInteger NEXT_OPPONENT = new AtomicInteger(1);
 
     private StreamerPrivacy() {}
+
+    /** Tracks only settings that affect previously wrapped chat text. Checked on the render thread. */
+    public static final class ChatMask {
+        private boolean self, others, server, numbered;
+        private String alias, label;
+
+        public boolean update(AuroraConfig config) {
+            boolean enabled = config.streamerModeEnabled;
+            boolean hideSelf = enabled && config.streamerHideOwnName;
+            boolean hideOthers = enabled && config.streamerHideOtherNames;
+            boolean hideServer = enabled && config.streamerHideServerAddress;
+            if (self == hideSelf && others == hideOthers && server == hideServer
+                    && (!self || Objects.equals(alias, config.streamerSelfAlias))
+                    && (!others || (numbered == config.streamerOpponentNumbered
+                    && Objects.equals(label, config.streamerOpponentLabel)))) return false;
+            self = hideSelf;
+            others = hideOthers;
+            server = hideServer;
+            alias = config.streamerSelfAlias;
+            label = config.streamerOpponentLabel;
+            numbered = config.streamerOpponentNumbered;
+            return true;
+        }
+    }
 
     /**
      * Normalizes a user-supplied alias or opponent label: trims whitespace,
@@ -61,6 +88,16 @@ public final class StreamerPrivacy {
      * and {@code "Alex's"} without altering {@code "Alexander"}.
      */
     public static String replaceName(String text, String targetName, String replacement) {
+        return replaceName(text, targetName, replacement, null, null);
+    }
+
+    /** Defer allocating a numbered label until the name actually occurs in chat. */
+    public static String replaceOpponent(String text, String name, UUID id, AuroraConfig config) {
+        return replaceName(text, name, null, id, config);
+    }
+
+    private static String replaceName(String text, String targetName, String replacement,
+                                      UUID opponent, AuroraConfig config) {
         if (text == null || text.isEmpty() || targetName == null || targetName.isEmpty()) return text;
         int targetLen = targetName.length();
         int textLen = text.length();
@@ -74,7 +111,12 @@ public final class StreamerPrivacy {
             if (text.regionMatches(true, i, targetName, 0, targetLen)
                     && (i == 0 || !isMcNameChar(text.charAt(i - 1)))
                     && (i + targetLen == textLen || !isMcNameChar(text.charAt(i + targetLen)))) {
-                if (out == null) out = new StringBuilder(textLen);
+                if (out == null) {
+                    out = new StringBuilder(textLen);
+                    if (config != null) {
+                        safeReplacement = opponentTag(opponent, config.streamerOpponentLabel, config.streamerOpponentNumbered);
+                    }
+                }
                 out.append(text, copyFrom, i).append(safeReplacement);
                 i += targetLen;
                 copyFrom = i;

@@ -1,5 +1,6 @@
 package com.aurora.client.util;
 
+import com.aurora.client.config.AuroraConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -8,6 +9,54 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamerPrivacyTest {
+    @Test
+    void historySkipsUnmentionedPlayersAndNumbersOnlyMatches() {
+        AuroraConfig cfg = new AuroraConfig();
+        cfg.streamerOpponentNumbered = true;
+        cfg.streamerOpponentLabel = "Guest";
+        String text = "<Alex> alex beat Alexander";
+        assertSame(text, StreamerPrivacy.replaceOpponent(text, "Lex", UUID.randomUUID(), cfg));
+        UUID alex = UUID.randomUUID();
+        assertEquals("<Guest 1> Guest 1 beat Alexander", StreamerPrivacy.replaceOpponent(text, "Alex", alex, cfg));
+        cfg.streamerOpponentNumbered = false;
+        assertEquals("<Guest> Guest beat Alexander", StreamerPrivacy.replaceOpponent(text, "Alex", alex, cfg));
+    }
+
+    @Test
+    void chatRefreshesOnlyForEffectiveMaskChanges() {
+        AuroraConfig cfg = new AuroraConfig();
+        StreamerPrivacy.ChatMask mask = new StreamerPrivacy.ChatMask();
+        cfg.streamerModeEnabled = false;
+        cfg.streamerHideOwnName = true;
+        cfg.streamerHideOtherNames = false;
+        cfg.streamerHideServerAddress = true;
+        assertFalse(mask.update(cfg));
+        cfg.streamerModeEnabled = true;
+        assertTrue(mask.update(cfg));
+        assertFalse(mask.update(cfg));
+        cfg.streamerSelfAlias = "Guest";
+        assertTrue(mask.update(cfg));
+        cfg.streamerSelfAlias = new String("Guest");
+        cfg.streamerOpponentLabel = "Elsewhere";
+        cfg.streamerHideCoords = !cfg.streamerHideCoords;
+        assertFalse(mask.update(cfg));
+        cfg.streamerHideOtherNames = true;
+        assertTrue(mask.update(cfg));
+        cfg.streamerOpponentNumbered = !cfg.streamerOpponentNumbered;
+        assertTrue(mask.update(cfg));
+        cfg.streamerOpponentLabel = "Visitor";
+        assertTrue(mask.update(cfg));
+        cfg.streamerHideServerAddress = false;
+        assertTrue(mask.update(cfg));
+        cfg.streamerHideOwnName = false;
+        assertTrue(mask.update(cfg));
+        cfg.streamerSelfAlias = "Other";
+        assertFalse(mask.update(cfg));
+        cfg.streamerModeEnabled = false;
+        assertTrue(mask.update(cfg));
+        assertFalse(mask.update(cfg));
+    }
+
 
     @BeforeEach
     void resetSession() {

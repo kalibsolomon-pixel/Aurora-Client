@@ -232,7 +232,7 @@ public final class StreamerMode {
                 if (selfUuid != null && selfUuid.equals(id)) continue;
                 String name = info.getProfile().name();
                 if (name != null && !name.isEmpty()) {
-                    out = StreamerPrivacy.replaceName(out, name, opponentDisplayName(id));
+                    out = StreamerPrivacy.replaceOpponent(out, name, id, AuroraConfig.get());
                 }
             }
         }

@@ -3,6 +3,7 @@ package com.aurora.client.chat;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.util.AuroraKey;
+import com.aurora.client.util.StreamerMode;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -116,10 +117,9 @@ public final class ChatSuite {
     public static String copyText(GuiMessage message) {
         if (message == null) return "";
         MessageMeta m = MESSAGE_META.get(message);
-        if (m != null && m.copyText() != null && !m.copyText().isEmpty()) {
-            return m.copyText();
-        }
-        return ChatFormatting.extractCopyText(message.content().getString());
+        String text = m != null && m.copyText() != null && !m.copyText().isEmpty()
+                ? m.copyText() : ChatFormatting.extractCopyText(message.content().getString());
+        return StreamerMode.isActive() ? StreamerMode.redactComponent(Component.literal(text)).getString() : text;
     }
 
     /**
