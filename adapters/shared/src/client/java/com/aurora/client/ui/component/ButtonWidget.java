@@ -135,6 +135,10 @@ public class ButtonWidget extends AbstractButton {
         return this;
     }
 
+    public int preferredWidth(net.minecraft.client.gui.Font font) {
+        return font.width(getMessage()) + painter.labelInsets();
+    }
+
     /** Leading icon — forwarded to the painter (see {@link Button#icon}). */
     public ButtonWidget icon(String glyph) {
         painter.icon(glyph);
