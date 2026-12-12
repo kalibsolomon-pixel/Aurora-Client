@@ -527,8 +527,8 @@ reaches content. Heavy blur makes the bend subtle; lower Blur Radius shows it mo
 text at 220 GUI px before padding (6 px horizontal, 4 px vertical), wraps
 between words, and fits the result inside the window and screen with an 8 px margin. It
 prefers below-right, then flips or clamps without painting the face over the source.
-Pulsar dropdowns and tooltips and the Memory playback strip's tooltips use the opaque
-floating face so underlying chart labels, controls and world text cannot show through.
+Features tab tooltips, Pulsar dropdowns and tooltips and the Memory playback strip's tooltips
+use the opaque floating face so underlying labels, controls and world text cannot show through.
 They retain the shared placement and motion rules. Vanilla item tooltips are unchanged.
 
 ### 7.4 Integration invariants
@@ -721,6 +721,9 @@ Preferred easing and performance principles:
 - Interruption/reversal continues smoothly from current progress rather than restarting or snapping.
 - Tooltips use a 500 ms initial dwell (2026-12-06) and 200 ms fade, with immediate hand-off while a
   tooltip is still visible or fading, and open on keyboard focus as well as pointer hover.
+  Feature cards in both layouts share their narrated summary and any session warning with the
+  tooltip. A truncated search caption takes priority under the pointer. Cards offer no hints
+  while being rearranged or switching layouts.
 - **Single Reduced Motion switch:** General → Interface → Reduced Motion (`reducedMotion`, off
   by default) keeps the tooltip dwell while removing fades, and snaps all springs, window/overlay
   transitions, tab/page slides, list stagger/reflow, height expansion, rubber-band overscroll,

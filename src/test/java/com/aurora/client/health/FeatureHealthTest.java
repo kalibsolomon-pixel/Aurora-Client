@@ -49,6 +49,17 @@ class FeatureHealthTest {
         assertEquals(true, FeatureHealth.persistedValue("zoomEnabled", true));
     }
 
+    @Test void cardHelpReflectsNewAndClearedFailuresOnTheSameCard() {
+        var zoom = new com.aurora.client.module.Module("zoom", "Zoom", "Hold to magnify.");
+        assertEquals(zoom.description, zoom.hoverText());
+        fail("GameRendererMixin");
+        String help = zoom.hoverText();
+        assertEquals(FeatureHealth.noteFor("zoom") + " " + zoom.description, help);
+        org.junit.jupiter.api.Assertions.assertSame(help, zoom.hoverText());
+        MixinHealth.resetForTests();
+        assertEquals(zoom.description, zoom.hoverText());
+    }
+
     @Test void aFailedMixinTurnsItsFeatureOffAndSaysWhy() {
         FakeConfig cfg = new FakeConfig();
         fail("GameRendererMixin");

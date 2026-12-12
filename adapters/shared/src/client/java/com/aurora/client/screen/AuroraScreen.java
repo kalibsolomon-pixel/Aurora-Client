@@ -9,6 +9,7 @@ import com.aurora.client.screen.setting.FeatureSetting;
 import com.aurora.client.search.SearchIndex;
 import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.theme.ThemeManager;
+import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassEditBox;
 import com.aurora.client.ui.component.GlassSurface;
@@ -260,8 +261,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     /** Edge band (GUI px) where a dragged card scrolls the list, and the speed at the very edge. */
     private static final float ARRANGE_EDGE = 28f, ARRANGE_SCROLL_SPEED = 420f;
     private static final String ARRANGE_HINT = "Drag cards to reorder them";
-    private final Map<String, List<String>> moduleLabelLines = new java.util.HashMap<>();
-    private long moduleLabelVersion = Long.MIN_VALUE;
+    private record CardLabel(Font font, long theme, int style, int width, int maxLines, List<String> lines) {}
+    private final Map<Module, CardLabel> cardLabels = new java.util.IdentityHashMap<>();
 
     private EditBox searchField;
     private String searchQuery = "";
@@ -1402,7 +1403,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             semanticHost.finishAvailabilitySweep();
 
             super.extractRenderState(g, mouseX, mouseY, delta);
-            FeatureSetting.drawPendingTooltip(g, (int) boxX(), (int) boxY(), (int) BOX_W, (int) BOX_H);
+            // Multi-line feature hints overlap adjacent icons and names even at factory opacity.
+            TooltipPresenter.draw(g, (int) boxX(), (int) boxY(), (int) BOX_W, (int) BOX_H,
+                    AuroraConfig.get().reducedMotion,
+                    selectedCategory == 0 ? TooltipPresenter.Backing.FLOATING : TooltipPresenter.Backing.WINDOW);
         } finally {
             if (winPosed) g.pose().popMatrix();
         }
@@ -1669,9 +1673,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 MaterialIconRenderer.drawIcon(g, tr, com.aurora.client.screen.IconCatalog.glyph(RAIL_ICONS[i]),
                         catX + navW() / 2f, catY + TAB_H / 2f, 13f, txt);
                 if (control != null) {
-                    if (hover) com.aurora.client.ui.component.TooltipPresenter.offer(control,
+                    if (hover) TooltipPresenter.offer(control,
                             cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
-                    else if (!backdropRender && control.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(control,
+                    else if (!backdropRender && control.isFocused()) TooltipPresenter.offerFocused(control,
                             cats[i], (int) catX, (int) catY, (int) navW(), (int) TAB_H);
                 }
             } else {
@@ -1720,9 +1724,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             MaterialIconRenderer.drawIcon(g, tr, com.aurora.client.screen.IconCatalog.glyph(RAIL_ICONS[2]),
                     profX + navW() / 2f, profY + TAB_H / 2f, 13f, profText);
             if (profilesControl != null) {
-                if (pHover) com.aurora.client.ui.component.TooltipPresenter.offer(profilesControl,
+                if (pHover) TooltipPresenter.offer(profilesControl,
                         "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
-                else if (!backdropRender && profilesControl.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(profilesControl,
+                else if (!backdropRender && profilesControl.isFocused()) TooltipPresenter.offerFocused(profilesControl,
                         "Profiles", (int) profX, (int) profY, (int) navW(), (int) TAB_H);
             }
         } else {
@@ -1777,9 +1781,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 control.updatePointer(mouseX, mouseY);
                 // Icon-only: name it on hover and keyboard focus, as the title screen's icon buttons do.
                 String layoutTip = i == 0 ? "List view" : "Grid view";
-                if (hover) com.aurora.client.ui.component.TooltipPresenter.offer(control,
+                if (hover) TooltipPresenter.offer(control,
                         layoutTip, (int) lx, (int) btnY, (int) btnSize, (int) btnSize);
-                else if (!backdropRender && control.isFocused()) com.aurora.client.ui.component.TooltipPresenter.offerFocused(control,
+                else if (!backdropRender && control.isFocused()) TooltipPresenter.offerFocused(control,
                         layoutTip, (int) lx, (int) btnY, (int) btnSize, (int) btnSize);
             }
             drawLayoutButton(g, lx, btnY, btnSize, (i == 1) == gridLayout, hoverT,
@@ -1899,6 +1903,13 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 control.setAvailable(true);
                 control.setScrollFocusTarget(true);
                 control.updatePointer(mouseX, mouseY);
+                // The more specific clipped search caption can still claim the pointer below.
+                if (!arranging && !morphingLayout && (hover || control.isFocused())) {
+                    int top = Math.max(vp.y, (int) cy);
+                    int height = Math.min(vp.yEnd(), (int) (cy + ch)) - top;
+                    if (hover) TooltipPresenter.offer(control, m.hoverText(), (int) cx, top, (int) cw, height);
+                    else TooltipPresenter.offerFocused(control, m.hoverText(), (int) cx, top, (int) cw, height);
+                }
             }
             boolean on = tileOn(m);
             String subtitle = resultSubtitle.get(m.id);
@@ -1972,13 +1983,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 if (gridLayout) {
                     drawTileIcon(g, tr, m, cx + cw / 2f, cy + 30, 28f, on, highlightedGlass);
                     int labelWidth = Math.max(0, (int) cw - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
-                    long labelVersion = ThemeManager.generation() * 65537L + labelWidth * 31L
-                            + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
-                    if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
                     // A result with a second line gives its name one line.
                     int nameLinesMax = subtitle == null ? 2 : 1;
-                    var lines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
-                            key -> com.aurora.client.ui.util.WordWrap.lines(m.name, labelWidth, nameLinesMax, tr::width));
+                    var lines = cardLabel(m, tr, labelWidth, nameLinesMax);
                     int nameY = AuroraFontRenderer.blockY(tr, cy + ch - 29, 24, lines.size() + (subtitle == null ? 0 : 1));
                     RenderUtil.drawCenteredLines(tr, g, lines, cx + com.aurora.client.ui.util.TextAlignment.FACE_PAD, nameY, labelWidth, nameColor);
                     if (subtitle != null) {
@@ -1988,12 +1995,8 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 } else {
                     drawTileIcon(g, tr, m, cx + 20, cy + ch / 2f, 16f, on, highlightedGlass);
                     int nameWidth = Math.max(1, (int) cw - 64);
-                    long labelVersion = ThemeManager.generation() * 65537L + nameWidth * 31L
-                            + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
-                    if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
                     int nameLinesMax = subtitle == null ? 2 : 1;
-                    var nameLines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
-                            key -> com.aurora.client.ui.util.WordWrap.lines(m.name, nameWidth, nameLinesMax, tr::width));
+                    var nameLines = cardLabel(m, tr, nameWidth, nameLinesMax);
                     int textLines = nameLines.size() + (subtitle == null ? 0 : 1);
                     // List rows read left to right: icon, name on the icon's axis, state at the end.
                     int lineY = AuroraFontRenderer.blockY(tr, cy, ch, textLines);
@@ -2021,20 +2024,12 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     int nameLinesMax = subtitle == null ? 2 : 1;
                     if (gridLayout) {
                         int labelWidth = Math.max(0, (int) bw - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
-                        long labelVersion = ThemeManager.generation() * 65537L + labelWidth * 31L
-                                + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
-                        if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
-                        var lines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
-                                key -> com.aurora.client.ui.util.WordWrap.lines(m.name, labelWidth, nameLinesMax, tr::width));
+                        var lines = cardLabel(m, tr, labelWidth, nameLinesMax);
                         int nameY = AuroraFontRenderer.blockY(tr, cy + ch - 29, 24, lines.size());
                         RenderUtil.drawCenteredLines(tr, g, lines, cx + (cw - labelWidth) / 2f, nameY, labelWidth, fadedName);
                     } else {
                         int nameWidth = Math.max(1, (int) bw - 64);
-                        long labelVersion = ThemeManager.generation() * 65537L + nameWidth * 31L
-                                + com.aurora.client.ui.util.AuroraFontRenderer.styleKey() * 7L;
-                        if (labelVersion != moduleLabelVersion) { moduleLabelLines.clear(); moduleLabelVersion = labelVersion; }
-                        var nameLines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
-                                key -> com.aurora.client.ui.util.WordWrap.lines(m.name, nameWidth, nameLinesMax, tr::width));
+                        var nameLines = cardLabel(m, tr, nameWidth, nameLinesMax);
                         int lineY = AuroraFontRenderer.blockY(tr, cy, ch, nameLines.size());
                         for (String line : nameLines) {
                             g.text(tr, line, Math.round(cx + 38), lineY, fadedName, false);
@@ -2164,10 +2159,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 if (m.pageSummary != null && !m.pageSummary.isEmpty()) {
                     int tipW = Math.min(contentWidth() - 46, Math.max(tr.width(headingComp) + 4, m.hasDetail() ? contentWidth() - 46 : 0));
                     if (vp.contains(mouseX, mouseY)
-                            && com.aurora.client.ui.component.TooltipPresenter.hit((int) (mx + 4), (int) y, tipW, headerH, mouseX, mouseY)) {
-                        com.aurora.client.ui.component.TooltipPresenter.offer(m, m.pageSummary, (int) (mx + 4), (int) y, tipW, headerH);
+                            && TooltipPresenter.hit((int) (mx + 4), (int) y, tipW, headerH, mouseX, mouseY)) {
+                        TooltipPresenter.offer(m, m.pageSummary, (int) (mx + 4), (int) y, tipW, headerH);
                     } else if ((headerNav != null && headerNav.isFocused()) || (headerToggle != null && headerToggle.isFocused())) {
-                        com.aurora.client.ui.component.TooltipPresenter.offerFocused(m, m.pageSummary, (int) (mx + 4), (int) y, tipW, headerH);
+                        TooltipPresenter.offerFocused(m, m.pageSummary, (int) (mx + 4), (int) y, tipW, headerH);
                     }
                 }
                 // Detail-screen affordance: a header click opens the entry's
@@ -2454,13 +2449,26 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return mouseX >= cx && mouseX <= cx + cw && mouseY >= subtitleY - 2 && mouseY <= bottom;
     }
 
+    /** Each card keeps its own measured width, including during layout changes and search reflow. */
+    private List<String> cardLabel(Module module, Font font, int width, int maxLines) {
+        long theme = ThemeManager.generation();
+        int style = AuroraFontRenderer.styleKey();
+        CardLabel label = cardLabels.get(module);
+        if (label == null || label.font != font || label.theme != theme || label.style != style
+                || label.width != width || label.maxLines != maxLines) {
+            var lines = com.aurora.client.ui.util.WordWrap.lines(module.name, width, maxLines, font::width);
+            label = new CardLabel(font, theme, style, width, maxLines, lines);
+            cardLabels.put(module, label);
+        }
+        return label.lines;
+    }
+
     /** The y of a result tile's subtitle line, shared by paint and the click walk. */
     private float subtitleY(Module m, float cy, float ch, float cw) {
         if (gridLayout) return AuroraFontRenderer.blockY(this.font, cy + ch - 29, 24, 2) + AuroraFontRenderer.linePitch(this.font);
         int nameLinesMax = 1;
         int nameWidth = Math.max(1, (int) cw - 64);
-        var nameLines = moduleLabelLines.computeIfAbsent(nameLinesMax + "|" + m.name,
-                key -> com.aurora.client.ui.util.WordWrap.lines(m.name, nameWidth, nameLinesMax, this.font::width));
+        var nameLines = cardLabel(m, this.font, nameWidth, nameLinesMax);
         return AuroraFontRenderer.blockY(this.font, cy, ch, nameLines.size() + 1) + nameLines.size() * AuroraFontRenderer.linePitch(this.font);
     }
 
