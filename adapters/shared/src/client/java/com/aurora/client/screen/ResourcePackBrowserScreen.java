@@ -3,6 +3,7 @@ import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 
 import com.aurora.client.modrinth.ModrinthApi;
+import com.aurora.client.modrinth.PackDownload;
 import com.aurora.client.modrinth.PackSearch;
 import com.aurora.client.modrinth.ModrinthProject;
 import com.aurora.client.modrinth.ModrinthVersion;
@@ -237,13 +238,12 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
     private static final class CardState {
         static final int IDLE = 0, RESOLVING = 1, DOWNLOADING = 2, DONE = 3, FAILED = 4;
-        volatile int phase = IDLE;
-        String message = "";
+        int phase = IDLE;
 
         /**
          * The phase whose button the glass pass drove THIS frame (−1 = none
          * yet). The content render looks its button up by THIS value, not the
-         * live phase: a download thread flipping {@code phase} between the
+         * live phase: a change to {@code phase} between the
          * pass and the render would otherwise hand the render an undriven
          * button instance, whose in-place surface paint is a post-dim
          * ordering violation. Both walks run in the same frame over the same
@@ -1995,40 +1995,45 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     //  Install flow
     // ------------------------------------------------------------------
 
+    protected CompletableFuture<java.util.Optional<ModrinthVersion>> resolvePack(ModrinthProject pack) {
+        return ModrinthApi.bestVersion(pack);
+    }
+
+    protected CompletableFuture<PackDownload.Status> downloadPack(ModrinthVersion version) {
+        return ModrinthApi.install(version);
+    }
+
     private void handleInstallClick(ModrinthProject p) {
         CardState st = cardStates.computeIfAbsent(p.projectId, k -> new CardState());
         if (st.phase == CardState.RESOLVING || st.phase == CardState.DOWNLOADING) return;
 
         st.phase = CardState.RESOLVING;
-        st.message = "";
-        ModrinthApi.bestVersion(p).whenComplete((optVersion, err) -> {
-            if (err != null || optVersion == null || optVersion.isEmpty()) {
+        var client = Minecraft.getInstance();
+        resolvePack(p).whenCompleteAsync((version, error) -> {
+            if (error != null || version.isEmpty()) {
                 st.phase = CardState.FAILED;
-                st.message = err == null ? "No compatible version" : err.toString();
-                Minecraft.getInstance().execute(() ->
-                        flashToast("No compatible version for this MC version"));
+                flashToast(error == null ? "No pack for this Minecraft version" : "Couldn't check versions. Try again.");
                 return;
             }
-            ModrinthVersion version = optVersion.get();
             st.phase = CardState.DOWNLOADING;
-            ModrinthApi.install(version).whenComplete((status, err2) -> {
-                Minecraft.getInstance().execute(() -> {
-                    if (err2 != null) {
-                        st.phase = CardState.FAILED;
-                        flashToast("Install failed: " + err2);
-                    } else if (status == ModrinthApi.InstallStatus.ALREADY_INSTALLED) {
-                        st.phase = CardState.DONE;
-                        flashToast("Already installed — enable it in Options → Resource Packs");
-                    } else if (status == ModrinthApi.InstallStatus.FAILED) {
-                        st.phase = CardState.FAILED;
-                        flashToast("Download failed — check your connection");
-                    } else {
-                        st.phase = CardState.DONE;
-                        flashToast("Installed — enable it in Options → Resource Packs");
-                    }
+            downloadPack(version.get()).whenCompleteAsync((status, failure) -> {
+                if (failure != null) {
+                    st.phase = CardState.FAILED;
+                    flashToast("Download failed. Try again.");
+                    return;
+                }
+                boolean installed = status == PackDownload.Status.DOWNLOADED
+                        || status == PackDownload.Status.ALREADY_INSTALLED;
+                st.phase = installed ? CardState.DONE : CardState.FAILED;
+                if (installed && parent instanceof ResourcePackManagerScreen manager) manager.packsChanged();
+                flashToast(switch (status) {
+                    case DOWNLOADED -> "Installed. Enable it in Resource Packs.";
+                    case ALREADY_INSTALLED -> "Already installed. Enable it in Resource Packs.";
+                    case NAME_CONFLICT -> "A different file already uses this name.";
+                    case INVALID -> "Invalid or incomplete resource pack.";
                 });
-            });
-        });
+            }, client);
+        }, client);
     }
 
     // ------------------------------------------------------------------

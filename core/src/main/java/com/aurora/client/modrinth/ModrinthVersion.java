@@ -22,14 +22,22 @@ public final class ModrinthVersion {
     public final String fileName;
     /** Size of the primary file in bytes. */
     public final long sizeBytes;
+    /** Optional SHA-512 of the primary file, in hexadecimal. */
+    public final String sha512;
 
     public ModrinthVersion(String name, String versionNumber, String versionType,
                            String downloadUrl, String fileName, long sizeBytes) {
+        this(name, versionNumber, versionType, downloadUrl, fileName, sizeBytes, "");
+    }
+
+    public ModrinthVersion(String name, String versionNumber, String versionType,
+                           String downloadUrl, String fileName, long sizeBytes, String sha512) {
         this.name = name;
         this.versionNumber = versionNumber;
         this.versionType = versionType;
         this.downloadUrl = downloadUrl;
         this.fileName = fileName;
         this.sizeBytes = sizeBytes;
+        this.sha512 = sha512 == null ? "" : sha512;
     }
 }

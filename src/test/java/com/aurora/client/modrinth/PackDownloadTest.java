@@ -1,0 +1,116 @@
+package com.aurora.client.modrinth;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static com.aurora.client.modrinth.PackDownload.Status.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PackDownloadTest {
+    @TempDir Path directory;
+
+    private static byte[] zip(String entry, int value) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(entry));
+            zip.write(value);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static ModrinthVersion version(byte[] bytes) throws Exception {
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(bytes));
+        return new ModrinthVersion("Sample", "1", "release", "", "Sample.zip", bytes.length, hash);
+    }
+
+    private void assertFiles(String... names) throws IOException {
+        try (var files = Files.list(directory)) {
+            assertEquals(List.of(names), files.map(p -> p.getFileName().toString()).sorted().toList());
+        }
+    }
+
+    @Test void verifiesContentAndNeverOverwritesThePlayersCopy() throws Exception {
+        byte[] bytes = zip("pack.mcmeta", 1);
+        var version = version(bytes);
+        assertEquals(DOWNLOADED, PackDownload.install(directory, version, () -> new ByteArrayInputStream(bytes)));
+        assertEquals(ALREADY_INSTALLED, PackDownload.install(directory, version, () -> fail("Unnecessary download")));
+        byte[] edited = bytes.clone();
+        edited[0]++;
+        Path target = Files.write(directory.resolve(version.fileName), edited);
+        assertEquals(NAME_CONFLICT, PackDownload.install(directory, version, () -> fail("Would replace user file")));
+        assertArrayEquals(edited, Files.readAllBytes(target));
+        assertFiles("Sample.zip");
+    }
+
+    @Test void rejectsShortLongCorruptAndNonPackDownloads() throws Exception {
+        byte[] bytes = zip("pack.mcmeta", 1);
+        var version = version(bytes);
+        for (int size : new int[] {bytes.length - 1, bytes.length + 1, bytes.length}) {
+            assertEquals(INVALID, PackDownload.install(directory, version, () -> new ByteArrayInputStream(new byte[size])));
+        }
+        var wrongHash = new ModrinthVersion("Sample", "1", "release", "", "Sample.zip", bytes.length, "0".repeat(128));
+        assertEquals(INVALID, PackDownload.install(directory, wrongHash, () -> new ByteArrayInputStream(bytes)));
+        byte[] noMetadata = zip("readme.txt", 1);
+        assertEquals(INVALID, PackDownload.install(directory, version(noMetadata), () -> new ByteArrayInputStream(noMetadata)));
+        assertEquals(INVALID, PackDownload.install(directory, version(new byte[5]), () -> new ByteArrayInputStream(new byte[5])));
+        assertFiles();
+    }
+
+    @Test void onlyLocalZipNamesReachTheDownloadSource() throws Exception {
+        for (String name : List.of("../pack.zip", "other\\pack.zip", "C:pack.zip", "pack.txt", "bad\n.zip")) {
+            var version = new ModrinthVersion("Sample", "1", "release", "", name, 0);
+            assertEquals(INVALID, PackDownload.install(directory, version, () -> fail("Invalid filename")));
+        }
+        assertFiles();
+    }
+
+    @Test void closesFailedStreamAndCleansUpEvenWhenOpeningFails() throws Exception {
+        var version = version(zip("pack.mcmeta", 1));
+        var broken = new InputStream() {
+            boolean closed;
+            @Override public int read() throws IOException { throw new IOException("Interrupted"); }
+            @Override public void close() { closed = true; }
+        };
+        assertThrows(IOException.class, () -> PackDownload.install(directory, version, () -> broken));
+        assertTrue(broken.closed);
+        assertThrows(InterruptedException.class, () -> PackDownload.install(directory, version,
+                () -> { throw new InterruptedException(); }));
+        assertFiles();
+    }
+
+    @Test void simultaneousDifferentPacksCannotReplaceEachOther() throws Exception {
+        byte[] first = zip("pack.mcmeta", 1), second = zip("pack.mcmeta", 2);
+        var start = new CyclicBarrier(2);
+        var version = new ModrinthVersion("Sample", "1", "release", "", "Sample.zip", 0);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var results = List.of(first, second).stream().map(bytes -> executor.submit(() ->
+                    PackDownload.install(directory, version, () -> {
+                        try { start.await(5, java.util.concurrent.TimeUnit.SECONDS); }
+                        catch (java.util.concurrent.BrokenBarrierException | java.util.concurrent.TimeoutException e) {
+                            throw new IOException(e);
+                        }
+                        return new ByteArrayInputStream(bytes);
+                    }))).toList();
+            var one = results.getFirst().get();
+            var two = results.getLast().get();
+            assertEquals(Set.of(DOWNLOADED, NAME_CONFLICT), Set.of(one, two));
+            assertArrayEquals(one == DOWNLOADED ? first : second, Files.readAllBytes(directory.resolve(version.fileName)));
+        }
+        assertFiles("Sample.zip");
+    }
+}

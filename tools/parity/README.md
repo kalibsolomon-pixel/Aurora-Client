@@ -58,6 +58,7 @@ lookup must wait, not fail.
 | `hud-editor` | Open the universal HUD editor |
 | `packs` | Open Aurora's folder-aware resource pack manager |
 | `pack-feed` / `pack-reply <name\|empty\|error>` | Open a pack browser with simulated search, then answer the most recent uncached request with a sample pack, no results or an error. Wait for the 400 ms debounce after typing. |
+| Install in `pack-feed` | Write a local sample ZIP to the disposable pack folder. Use `pack-reply Invalid` for an invalid archive or `pack-reply Conflict` for different contents under the same filename. |
 | `factory` | Replace the disposable client's in-memory settings with field initializers (does not overlay the shipped defaults JSON) |
 | `benchmark label` | Export an exploratory eight-second frame sample; not release overhead evidence |
 | `grab label` | Read the main render target (the last finished frame) back into `label.png` in the control directory |

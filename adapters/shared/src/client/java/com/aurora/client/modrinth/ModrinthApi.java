@@ -10,9 +10,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -169,7 +169,7 @@ public final class ModrinthApi {
     }
 
     private static Optional<ModrinthVersion> parseBestVersion(HttpResponse<String> resp) {
-        if (resp.statusCode() / 100 != 2) return Optional.empty();
+        if (resp.statusCode() / 100 != 2) throw new IllegalStateException("Modrinth versions returned HTTP " + resp.statusCode());
         JsonArray versions = JsonParser.parseString(resp.body()).getAsJsonArray();
         if (versions == null || versions.isEmpty()) return Optional.empty();
 
@@ -201,13 +201,15 @@ public final class ModrinthApi {
                 break;
             }
         }
+        JsonElement hashes = primary.get("hashes");
         return new ModrinthVersion(
                 optString(v, "name"),
                 optString(v, "version_number"),
                 optString(v, "version_type"),
                 optString(primary, "url"),
                 optString(primary, "filename"),
-                optLong(primary, "size")
+                optLong(primary, "size"),
+                hashes != null && hashes.isJsonObject() ? optString(hashes.getAsJsonObject(), "sha512") : ""
         );
     }
 
@@ -215,48 +217,27 @@ public final class ModrinthApi {
     //  Download + install
     // ------------------------------------------------------------------
 
-    /** Result of an install attempt. */
-    public enum InstallStatus { DOWNLOADED, ALREADY_INSTALLED, FAILED }
-
-    /**
-     * Download {@code version} into the game's {@code resourcepacks/} folder.
-     *
-     * <p>Short-circuit semantics: if a file with the same name already
-     * exists in the folder we treat it as already installed and skip the
-     * download. The caller is
-     * responsible for telling the user to actually enable the pack in the
-     * vanilla resource-pack picker — we deliberately do not force-enable packs,
-     * because doing so silently would be surprising.
-     */
-    public static CompletableFuture<InstallStatus> install(ModrinthVersion version) {
+    /** Download on the I/O pool. Enabling the installed pack remains the player's choice. */
+    public static CompletableFuture<PackDownload.Status> install(ModrinthVersion version) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                Path packsDir = resourcePacksDir();
-                Files.createDirectories(packsDir);
-                Path target = packsDir.resolve(sanitizeFileName(version.fileName));
-                if (Files.exists(target)) {
-                    return InstallStatus.ALREADY_INSTALLED;
-                }
-                HttpRequest req = newRequest(version.downloadUrl).GET().build();
-                HttpResponse<java.io.InputStream> resp = HTTP.send(req,
-                        HttpResponse.BodyHandlers.ofInputStream());
-                if (resp.statusCode() / 100 != 2) {
-                    throw new RuntimeException("Download failed: HTTP " + resp.statusCode());
-                }
-                // Stream to a .part temp file then atomically move, so a
-                // half-downloaded file is never left visible to the game.
-                Path tmp = Files.createTempFile(packsDir, "aurora-dl-", ".part");
-                try (java.io.InputStream in = resp.body()) {
-                    Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
-                }
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
-                return InstallStatus.DOWNLOADED;
-            } catch (Throwable t) {
-                AuroraClient.LOGGER.error("Failed to install resource pack {}", version.fileName, t);
-                return InstallStatus.FAILED;
+                return PackDownload.install(resourcePacksDir(), version, () -> openDownload(version.downloadUrl));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new java.util.concurrent.CompletionException(interrupted);
+            } catch (IOException failure) {
+                AuroraClient.LOGGER.warn("Failed to install resource pack {}", version.fileName, failure);
+                throw new java.util.concurrent.CompletionException(failure);
             }
         }, IO_EXECUTOR);
+    }
+
+    private static InputStream openDownload(String url) throws IOException, InterruptedException {
+        var response = HTTP.send(newRequest(url).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() / 100 == 2) return response.body();
+        try (var ignored = response.body()) {
+            throw new IOException("Modrinth download returned HTTP " + response.statusCode());
+        }
     }
 
     // ------------------------------------------------------------------
@@ -298,13 +279,6 @@ public final class ModrinthApi {
         } catch (Throwable t) {
             return "1.21.11";
         }
-    }
-
-    /** Strip path separators / control chars so a hostile filename can't escape the folder. */
-    private static String sanitizeFileName(String name) {
-        if (name == null || name.isEmpty()) return "aurora-pack.zip";
-        String base = name.replace('/', '_').replace('\\', '_').replace("..", "_");
-        return base.length() > 120 ? base.substring(base.length() - 120) : base;
     }
 
     private static String optString(JsonObject o, String key) {
