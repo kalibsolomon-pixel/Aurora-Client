@@ -8,6 +8,7 @@ import dev.phenomena.recording.storage.Corrections;
 import dev.phenomena.sharing.ReportExporter;
 import java.io.IOException;
 import java.nio.file.Path;
+import net.minecraft.client.Minecraft;
 
 /**
  * User-initiated file actions. All filesystem work runs on the storage worker; process launches run
@@ -91,24 +92,23 @@ public final class FightActions {
 
   /** Deletes only the managed recording; exports are independent copies. */
   public static void delete(String id, Runnable after) {
-    if (PhenomenaClient.store == null) return;
-    PhenomenaClient.store.delete(
-        id,
-        () ->
-            net.minecraft.client.Minecraft.getInstance()
-                .execute(
-                    () -> {
-                      PhenomenaClient.history.removeIf(f -> f.id().equals(id));
-                      if (PhenomenaClient.corrections.get(id) != null) {
-                        var snapshot = PhenomenaClient.corrections.set(id, null);
-                        Path file = PhenomenaClient.correctionsFile();
-                        submit(() -> Corrections.write(file, snapshot), "Result not saved");
-                      }
-                      PhenomenaClient.historyChanged();
-                      DataCache.forget(id);
-                      Notices.post("Recording deleted", Notices.Level.OK);
-                      after.run();
-                    }));
+    submit(
+        () -> {
+          PhenomenaClient.autoReports.deleteRecording(id);
+          Minecraft.getInstance().execute(() -> {
+            PhenomenaClient.history.removeIf(f -> f.id().equals(id));
+            if (PhenomenaClient.corrections.get(id) != null) {
+              var snapshot = PhenomenaClient.corrections.set(id, null);
+              Path file = PhenomenaClient.correctionsFile();
+              submit(() -> Corrections.write(file, snapshot), "Result not saved");
+            }
+            PhenomenaClient.historyChanged();
+            DataCache.forget(id);
+            Notices.post("Recording deleted", Notices.Level.OK);
+            after.run();
+          });
+        },
+        "Recording could not be deleted");
   }
 
   private interface IoTask {

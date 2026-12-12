@@ -107,6 +107,25 @@ public final class AutoReports {
     return true;
   }
 
+  /**
+   * Called on the same worker as checkpoints and exports. Remove recovery data first so that
+   * a failed checkpoint deletion leaves the recording visible. Keep completed exports intact.
+   */
+  public void deleteRecording(String id) throws IOException {
+    Path folder = data.resolve("pending-sessions");
+    Path checkpoint = folder.resolve(SafePaths.requireUuid(id) + ".json");
+    if (Files.isSymbolicLink(data) || Files.isSymbolicLink(folder))
+      throw new IOException("Refusing redirected recovery folder");
+    if (!Files.notExists(checkpoint, LinkOption.NOFOLLOW_LINKS)) {
+      if (!Files.isRegularFile(checkpoint, LinkOption.NOFOLLOW_LINKS))
+        throw new IOException("Expected a session checkpoint file");
+      Files.delete(checkpoint);
+    }
+    store.deleteNow(id);
+    pending.remove(id);
+    available.remove(id);
+  }
+
   public void tick(long now) {
     if (now >= nextRetry) {
       nextRetry = now + 30_000_000_000L;
@@ -115,12 +134,14 @@ public final class AutoReports {
   }
 
   public void pump() {
-    for (var p : List.copyOf(pending.values())) {
-      String id = p.fight.id();
+    for (var id : List.copyOf(pending.keySet())) {
       if (!running.add(id)) continue;
       if (!store.submit(
           () -> {
             try {
+              // A queued retry can sit behind a delete or a newer finalization of this ID.
+              var p = pending.get(id);
+              if (p == null) return;
               for (int attempt = 1; attempt <= 3; attempt++) {
                 try {
                   process(p.fight, p.options, p.announce);

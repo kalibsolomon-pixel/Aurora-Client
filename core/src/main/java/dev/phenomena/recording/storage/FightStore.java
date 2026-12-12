@@ -128,14 +128,23 @@ public final class FightStore implements AutoCloseable {
     submit(
         () -> {
           try {
-            Path p = path(id);
-            if (Files.isSymbolicLink(p)) throw new IOException("Refusing symbolic link");
-            Files.deleteIfExists(p);
+            deleteNow(id);
             done.run();
           } catch (IOException ex) {
             errors.accept(ex.toString());
           }
         });
+  }
+
+  /** On the storage worker. Never delete a directory or follow a redirected recording root. */
+  void deleteNow(String id) throws IOException {
+    if (Files.isSymbolicLink(directory)) throw new IOException("Refusing redirected fights folder");
+    Path file = path(id);
+    if (!Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+      if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+        throw new IOException("Expected a recording file");
+      Files.delete(file);
+    }
   }
 
   public List<FightRecord> readAll() throws IOException {

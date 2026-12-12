@@ -121,6 +121,52 @@ class AutoReportsTest {
   }
 
   @Test
+  void queuedReportRetryCannotRecreateADeletedRecording() throws Exception {
+    var fight = Fixtures.sample();
+    var attempts = new AtomicInteger();
+    try (var store = new FightStore(data.resolve("fights"), ignored -> {})) {
+      var reports = new AutoReports(store, data, ignored -> {}, (folder, record, options) -> {
+        attempts.incrementAndGet();
+        throw new IOException("Simulated report failure");
+      });
+      reports.finalized(fight, ReportExporter.Options.DEFAULT);
+      assertTrue(store.await(10000));
+      assertEquals(3, attempts.get());
+      var release = new java.util.concurrent.CountDownLatch(1);
+      assertTrue(store.submit(() -> {
+        try {
+          release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+          reports.deleteRecording(fight.id());
+        } catch (Exception failure) {
+          throw new IllegalStateException(failure);
+        }
+      }));
+      reports.pump();
+      release.countDown();
+      assertTrue(store.await(10000));
+      reports.pump();
+      assertTrue(store.await(10000));
+      assertEquals(3, attempts.get());
+      assertTrue(store.readAll().isEmpty());
+      assertFalse(reports.availability(fight.id()).startsWith("Report pending"));
+    }
+  }
+
+  @Test
+  void unsafeCheckpointLeavesTheRecordingAvailable() throws Exception {
+    var fight = Fixtures.sample();
+    try (var store = new FightStore(data.resolve("fights"), ignored -> {})) {
+      var reports = new AutoReports(store, data, ignored -> {});
+      store.persistFinalized(fight);
+      var obstacle = Files.createDirectories(data.resolve("pending-sessions/" + fight.id() + ".json"));
+      assertThrows(IOException.class, () -> reports.deleteRecording(fight.id()));
+      assertThrows(IOException.class, () -> reports.deleteRecording("../unrelated"));
+      assertEquals(fight.id(), store.readOne(fight.id()).id());
+      assertTrue(Files.isDirectory(obstacle));
+    }
+  }
+
+  @Test
   void missingHtmlAndCorruptedReceiptRecoverWithoutDeletingRecording() throws Exception {
     var f = Fixtures.sample();
     try (var store = new FightStore(data.resolve("fights"), s -> {})) {

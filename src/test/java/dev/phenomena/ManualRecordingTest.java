@@ -88,6 +88,33 @@ class ManualRecordingTest {
   }
 
   @Test
+  void deletingAManualRecordingKeepsExportsAndOtherCheckpointsAcrossRestart() throws Exception {
+    start();
+    hit(1, "B");
+    var fight = end(3);
+    start();
+    var other = end(4);
+    try (var store = new FightStore(data.resolve("fights"), notices::add)) {
+      var recovery = new SessionRecovery(store, data, notices::add);
+      var reports = new AutoReports(store, data, notices::add);
+      recovery.checkpoint(fight);
+      recovery.checkpoint(other);
+      reports.finalized(fight, ReportExporter.Options.DEFAULT);
+      assertTrue(store.await(10000));
+      var export = SafePaths.exportFolder(data, fight, true);
+      assertEquals(fight.id(), store.readOne(fight.id()).id());
+      reports.deleteRecording(fight.id());
+      assertTrue(Files.isRegularFile(export.resolve("index.html")));
+      assertTrue(Files.isRegularFile(export.resolve("report.json")));
+      assertFalse(Files.exists(data.resolve("pending-sessions/" + fight.id() + ".json")));
+    }
+    try (var store = new FightStore(data.resolve("fights"), notices::add)) {
+      var recovered = new SessionRecovery(store, data, notices::add).recover(store.readAll());
+      assertEquals(List.of(other.id()), recovered.stream().map(FightRecord::id).toList());
+    }
+  }
+
+  @Test
   void startWithoutOpponentAndDuplicateStarts() {
     start();
     assertEquals(RecordingController.State.MANUAL_ACTIVE, controller.state());
