@@ -166,6 +166,25 @@ public final class PhenomenaClient {
     LOG.info("Pulsar runtime ready; local storage {}", dataDir);
   }
 
+  /** A Memory clip carries the recording ID, even if its filename has changed. */
+  public static void openFight(Screen parent, String id, Runnable unavailable) {
+    if (stopping) return;
+    ensureReady();
+    Minecraft client = Minecraft.getInstance();
+    Runnable show = () -> {
+      if (stopping || NativeUi.screen(client) != parent) return;
+      if (dev.phenomena.gui.DataCache.summary(id) == null) {
+        unavailable.run();
+        return;
+      }
+      dev.phenomena.gui.ui.UiState.SESSION.openFight(id);
+      NativeUi.setScreen(client, new PhenomenaScreen(parent));
+    };
+    // On a cold start the initial history load is already ahead of us on the ordered worker.
+    if (dev.phenomena.gui.DataCache.summary(id) != null) show.run();
+    else if (!store.submit(() -> client.execute(show))) unavailable.run();
+  }
+
   public static void openDashboard(Screen parent) {
     if (stopping) return;
     ensureReady();

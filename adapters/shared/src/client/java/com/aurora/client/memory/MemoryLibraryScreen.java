@@ -80,12 +80,18 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private static final String VIDEO_GLYPH = IconCatalog.glyph("videocam");
     private static final MemoryLibrary.Sort[] SORTS = MemoryLibrary.Sort.values();
 
-    private record PlayAction(Button button, SemanticActionControl control, int dy) {}
-    private record Playback(PlayAction[] actions, MemoryProgress.Point position) {}
+    private enum Command {
+        WATCH("Watch"), RESUME("Resume"), RESTART("Restart"), PULSAR("Pulsar"), DELETE("Delete");
 
-    private final Map<MemoryClips.Entry, Playback> playback = new HashMap<>();
-    private final Map<MemoryClips.Entry, Button> deleteButtons = new HashMap<>();
-    private final Map<MemoryClips.Entry, SemanticActionControl> deleteControls = new HashMap<>();
+        final String label;
+        Command(String label) { this.label = label; }
+        boolean playback() { return this != PULSAR && this != DELETE; }
+    }
+
+    private record RowAction(Command command, Button button, SemanticActionControl control, int dy) {}
+    private record RowActions(RowAction[] buttons, MemoryProgress.Point position) {}
+
+    private final Map<MemoryClips.Entry, RowActions> actions = new HashMap<>();
     private final Map<MemoryClips.Entry, RowTextCache> rowTextCache = new HashMap<>();
     private int cachedRowTextWidth = -1;
     private int cachedRowTextStyle = -1;
@@ -134,7 +140,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     @Override
     public MemoryViewer.Destination returnTo(Path file) {
-        var saved = new Position(searchField == null ? "" : searchField.getValue(), sort, filter, file, indexOf(file), scroll.current());
+        var saved = restore != null ? restore : new Position(searchField == null ? "" : searchField.getValue(),
+                sort, filter, file, indexOf(file), scroll.current());
         return new MemoryViewer.Destination("Memories", saved::reopen);
     }
 
@@ -346,25 +353,21 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (source == lastReconciledSource) return;
         lastReconciledSource = source;
         Set<MemoryClips.Entry> live = new HashSet<>(source);
-        deleteButtons.keySet().retainAll(live);
-        for (var it = playback.entrySet().iterator(); it.hasNext(); ) {
+        for (var it = actions.entrySet().iterator(); it.hasNext(); ) {
             var entry = it.next();
             if (live.contains(entry.getKey())) continue;
-            for (PlayAction action : entry.getValue().actions()) unregisterSemanticControl(action.control());
+            for (RowAction action : entry.getValue().buttons()) unregisterSemanticControl(action.control());
             it.remove();
         }
         rowTextCache.keySet().retainAll(live);
-        drop(deleteControls, live);
     }
 
-    private void drop(Map<MemoryClips.Entry, SemanticActionControl> controls, Set<MemoryClips.Entry> live) {
-        for (var it = controls.entrySet().iterator(); it.hasNext(); ) {
-            var entry = it.next();
-            if (!live.contains(entry.getKey())) {
-                unregisterSemanticControl(entry.getValue());
-                it.remove();
-            }
-        }
+    private int actionX(int x, RowAction action) {
+        return x + (action.command().playback() ? watchDx() : deleteDx());
+    }
+
+    private int actionWidth(RowAction action) {
+        return action.command().playback() ? playWidth : BTN_DELETE_W;
     }
 
     @Override
@@ -378,19 +381,12 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                 },
                 () -> {
                     int bh = UiDensity.FIELD_H;
-                    int by = y + (ROW_H - bh) / 2;
-                    boolean visible = y + ROW_H > listClipTop() && y < listClipBottom();
-                    for (PlayAction action : playback(row).actions()) {
-                        int top = y + action.dy();
-                        action.button().layout(x + watchDx(), top, playWidth, bh);
+                    for (RowAction action : actions(row).buttons()) {
+                        int top = y + action.dy(), left = actionX(x, action), width = actionWidth(action);
+                        action.button().layout(left, top, width, bh);
                         action.control().setAvailable(top + bh > listClipTop() && top < listClipBottom());
-                        action.button().renderGlassPass(ctx, x + watchDx(), top, playWidth, bh);
+                        action.button().renderGlassPass(ctx, left, top, width, bh);
                     }
-                    Button delete = deleteButton(row);
-                    delete.layout(x + deleteDx(), by, BTN_DELETE_W, bh);
-                    deleteControl(row).setBounds(x + deleteDx(), by, BTN_DELETE_W, bh);
-                    deleteControl(row).setAvailable(visible);
-                    delete.renderGlassPass(ctx, x + deleteDx(), by, BTN_DELETE_W, bh);
                 },
                 () -> rowGlassDrawn.getOrDefault(row, false));
     }
@@ -403,7 +399,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
         int tx = x + textDx();
         int tw = nameWidth();
-        Playback play = playback(row);
+        RowActions play = actions(row);
         boolean editingName = editing(row);
         boolean streamerMode = AuroraConfig.get().streamerModeEnabled;
         int styleKey = AuroraFontRenderer.styleKey();
@@ -451,7 +447,6 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         }
 
         int bh = UiDensity.FIELD_H;
-        int by = y + (ROW_H - bh) / 2;
         if (play.position() != null) {
             int left = x + ROW_INSET, top = y + (ROW_H + THUMB_H) / 2 - 2;
             RenderUtil.drawRoundedRectAA(ctx, left, top, THUMB_W, 2, AuroraTheme.RADIUS_SMALL,
@@ -459,22 +454,17 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             RenderUtil.drawRoundedRectAA(ctx, left, top, Math.max(2, THUMB_W * play.position().fraction()), 2, AuroraTheme.RADIUS_SMALL,
                     ThemeManager.color(ThemeToken.ACCENT));
         }
-        for (PlayAction action : play.actions()) {
+        boolean busy = pending.contains(row.file());
+        for (RowAction action : play.buttons()) {
             Button button = action.button();
-            int top = y + action.dy();
-            button.disabled(text.otherVersion() || pending.contains(row.file()));
-            button.layout(x + watchDx(), top, playWidth, bh);
-            sync(action.control(), x + watchDx(), playWidth, top, mouseX, mouseY);
+            int top = y + action.dy(), left = actionX(x, action), width = actionWidth(action);
+            button.disabled(busy || action.command().playback() && text.otherVersion());
+            if (action.command() == Command.DELETE) button.label(confirming(row) ? SURE : DELETE);
+            button.layout(left, top, width, bh);
+            sync(action.control(), left, width, top, mouseX, mouseY);
             button.focused(action.control().isFocused());
-            button.render(ctx, x + watchDx(), top, playWidth, bh, mouseX, mouseY);
+            button.render(ctx, left, top, width, bh, mouseX, mouseY);
         }
-        Button delete = deleteButton(row);
-        delete.disabled(pending.contains(row.file()));
-        delete.label(confirming(row) ? SURE : DELETE);
-        delete.layout(x + deleteDx(), by, BTN_DELETE_W, bh);
-        sync(deleteControl(row), x + deleteDx(), BTN_DELETE_W, by, mouseX, mouseY);
-        delete.focused(deleteControl(row).isFocused());
-        delete.render(ctx, x + deleteDx(), by, BTN_DELETE_W, bh, mouseX, mouseY);
     }
 
     private void paintThumbnail(GuiGraphicsExtractor ctx, int tx, int ty, MemoryClips.Entry row) {
@@ -553,85 +543,76 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected void prepareRowFocus(MemoryClips.Entry row, int x, int y, int width) {
         int bh = UiDensity.FIELD_H;
-        int by = y + (ROW_H - bh) / 2;
-        for (PlayAction action : playback(row).actions())
-            locateRowFocus(action.control(), x + watchDx(), y + action.dy(), playWidth, bh);
-        locateRowFocus(deleteControl(row), x + deleteDx(), by, BTN_DELETE_W, bh);
+        for (RowAction action : actions(row).buttons())
+            locateRowFocus(action.control(), actionX(x, action), y + action.dy(), actionWidth(action), bh);
     }
 
     private boolean confirming(MemoryClips.Entry row) {
         return row.file().equals(confirmingDelete) && System.currentTimeMillis() < confirmUntil;
     }
 
-    private Playback playback(MemoryClips.Entry row) {
-        Playback cached = playback.get(row);
+    private RowActions actions(MemoryClips.Entry row) {
+        RowActions cached = actions.get(row);
         if (cached != null) return cached;
         boolean compatible = row.meta().protocolVersion() == SharedConstants.getCurrentVersion().protocolVersion();
+        boolean linked = row.meta().fightId() != null;
         var point = compatible ? MemoryClips.PROGRESS.get(row.file(), row.meta()) : null;
         int center = (ROW_H - UiDensity.FIELD_H) / 2;
         int shift = (UiDensity.FIELD_H + 2) / 2;
-        PlayAction[] actions = point == null
-                ? new PlayAction[]{playAction(row, "Watch", center, 0, compatible)}
-                : new PlayAction[]{playAction(row, "Resume", center - shift, point.offsetMs(), true),
-                        playAction(row, "Restart", center + shift, 0, true)};
-        var result = new Playback(actions, point);
-        playback.put(row, result);
+        RowAction[] buttons = new RowAction[2 + (point == null ? 0 : 1) + (linked ? 1 : 0)];
+        int i = 0;
+        if (point == null) buttons[i++] = action(row, Command.WATCH, center, 0, compatible);
+        else {
+            buttons[i++] = action(row, Command.RESUME, center - shift, point.offsetMs(), true);
+            buttons[i++] = action(row, Command.RESTART, center + shift, 0, true);
+        }
+        if (linked) buttons[i++] = action(row, Command.PULSAR, center - shift, 0, true);
+        buttons[i] = action(row, Command.DELETE, linked ? center + shift : center, 0, true);
+        var result = new RowActions(buttons, point);
+        actions.put(row, result);
         return result;
     }
 
-    private PlayAction playAction(MemoryClips.Entry row, String label, int dy, long offsetMs, boolean compatible) {
-        boolean resume = offsetMs > 0;
-        Button button = new Button(label, () -> {}).disabled(!compatible).primary(resume)
-                .glassStyle(resume ? Button.GlassStyle.STAINED : Button.GlassStyle.NEUTRAL)
+    private RowAction action(MemoryClips.Entry row, Command command, int dy, long offsetMs, boolean enabled) {
+        boolean resume = command == Command.RESUME;
+        Button button = new Button(command.label, () -> {}).disabled(!enabled).primary(resume)
+                .destructive(command == Command.DELETE);
+        if (command != Command.DELETE) button.glassStyle(resume ? Button.GlassStyle.STAINED : Button.GlassStyle.NEUTRAL)
                 .priority(BlurPanelRenderer.Priority.DETAIL);
         String at = resume ? " at " + MemoryTimelineView.formatPrecise(offsetMs) : "";
+        String hint = switch (command) {
+            case PULSAR -> "Open the fight in Pulsar History without leaving your world.";
+            case DELETE -> "Deletes this file. Press again within three seconds to confirm.";
+            case RESUME -> "Continue where you left off in this game session.";
+            case WATCH, RESTART -> !enabled ? "Requires Minecraft " + row.meta().minecraftVersion()
+                    : row.meta().fightId() != null ? "Follow your player from the beginning."
+                    : "Play from the beginning with a free camera.";
+        };
         SemanticActionControl control = new SemanticActionControl(SemanticAction.button(
-                Component.literal(label + at + MemoryText.SEPARATOR + row.name()),
-                () -> Component.literal(!compatible ? "Requires Minecraft " + row.meta().minecraftVersion()
-                        : resume ? "Continue where you left off in this game session."
-                        : row.meta().fightId() != null ? "Follow your player from the beginning."
-                        : "Play from the beginning with a free camera."),
-                Component::empty,
-                () -> compatible && !pending.contains(row.file()),
-                () -> {
-                    commitEditors();
-                    if (!pending.contains(row.file())) MemoryViewer.watchEntry(minecraft, this, row, offsetMs);
-                }),
+                Component.literal(command.label + at + MemoryText.SEPARATOR + row.name()),
+                () -> Component.literal(hint), Component::empty,
+                () -> enabled && !pending.contains(row.file()),
+                () -> activate(row, command, offsetMs)),
                 MinecraftSemanticFeedback.INSTANCE, button::triggerPressAnimation, SemanticActionControl.PointerRouting.MANUAL);
         registerSemanticControl(control);
-        return new PlayAction(button, control, dy);
+        return new RowAction(command, button, control, dy);
     }
 
-    private Button deleteButton(MemoryClips.Entry row) {
-        return deleteButtons.computeIfAbsent(row, k -> {
-            Button b = new Button("Delete", () -> {}).destructive(true);
-            SemanticActionControl control = new SemanticActionControl(SemanticAction.button(
-                    Component.literal("Delete " + k.name()),
-                    () -> Component.literal("Deletes this file. Press again within three seconds to confirm."),
-                    Component::empty,
-                    () -> !pending.contains(k.file()),
-                    () -> {
-                        commitEditors();
-                        if (pending.contains(k.file())) return;
-                        if (!confirming(k)) {
-                            confirmingDelete = k.file();
-                            confirmUntil = System.currentTimeMillis() + CONFIRM_MS;
-                            return;
-                        }
-                        confirmingDelete = null;
-                        if (editing(k)) cancelEdit();
-                        update(k, () -> MemoryClips.delete(k.file()), "Deleted " + k.name());
-                    }),
-                    MinecraftSemanticFeedback.INSTANCE, b::triggerPressAnimation, SemanticActionControl.PointerRouting.MANUAL);
-            deleteControls.put(k, control);
-            registerSemanticControl(control);
-            return b;
-        });
-    }
-
-    private SemanticActionControl deleteControl(MemoryClips.Entry row) {
-        deleteButton(row);
-        return deleteControls.get(row);
+    private void activate(MemoryClips.Entry row, Command command, long offsetMs) {
+        commitEditors();
+        if (pending.contains(row.file()) || editorError != null) return;
+        if (command == Command.DELETE && !confirming(row)) {
+            confirmingDelete = row.file();
+            confirmUntil = System.currentTimeMillis() + CONFIRM_MS;
+            return;
+        }
+        confirmingDelete = null;
+        switch (command) {
+            case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.name());
+            case PULSAR -> dev.phenomena.PhenomenaClient.openFight(this, row.meta().fightId(),
+                    () -> flash("Recording unavailable in Pulsar History"));
+            case WATCH, RESUME, RESTART -> MemoryViewer.watchEntry(minecraft, this, row, offsetMs);
+        }
     }
 
     // ---- Input and rename ----
@@ -656,17 +637,12 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected boolean rowClicked(double mouseX, double mouseY, com.aurora.client.ui.layout.ScreenLayout.Box box, MemoryClips.Entry row) {
         int left = InputConstants.MOUSE_BUTTON_LEFT;
-        for (PlayAction action : playback(row).actions()) {
+        for (RowAction action : actions(row).buttons()) {
             if (action.control().activateFromPointer(mouseX, mouseY, left)) {
                 if (searchField != null) searchField.setFocused(false);
                 setFocused(action.control());
                 return true;
             }
-        }
-        SemanticActionControl delete = deleteControls.get(row);
-        if (delete != null && delete.activateFromPointer(mouseX, mouseY, left)) {
-            if (searchField != null) searchField.setFocused(false);
-            return true;
         }
         if (pending.contains(row.file())) return true;
         int nameLeft = editorFieldX((int) box.x());

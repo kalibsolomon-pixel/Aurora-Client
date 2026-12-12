@@ -108,7 +108,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   @Override
   public MemoryViewer.Destination returnTo(java.nio.file.Path file) {
     // UiState.SESSION holds the current page, filters and selection. Never reuse the in-world parent.
-    return new MemoryViewer.Destination("Pulsar", () -> new PhenomenaScreen(new TitleScreen()));
+    var previous = parent instanceof com.aurora.client.memory.MemoryLibraryScreen library
+        ? library.returnTo(file) : null;
+    return new MemoryViewer.Destination("Pulsar", () -> new PhenomenaScreen(
+        previous == null ? new TitleScreen() : previous.screen().get()));
   }
 
   public Page page() {

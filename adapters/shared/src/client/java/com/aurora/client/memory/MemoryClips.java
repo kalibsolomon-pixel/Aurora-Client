@@ -25,6 +25,9 @@ public final class MemoryClips {
         public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {
             this(file, name, meta, bytes, modified, 0L, meta.markers().size());
         }
+
+        // One row per file. Frame-time widget and glass lookups mustn't walk the entire marker list.
+        @Override public int hashCode() { return file.hashCode(); }
     }
 
     /** {@code meta.json} per file, kept while the file is unchanged. */
