@@ -55,6 +55,20 @@ class PulsarMemoryTest {
         assertTrue(PulsarMemory.moments(meta.asTrim(5_000), T, List.of(hit(3)), List.of()).isEmpty());
     }
 
+    @Test void chartPicksOnlyAnExactPlayableSwingAndDistinguishesOverlappingSeries() {
+        var meta = clip("fight", T, 5_000).meta();
+        var miss = new FightAnalytics.Miss(0, 3, false, true, 2.3, false, 0, 0);
+        var moments = PulsarMemory.moments(meta, T - 5_000, List.of(hit(3), hit(3.1), hit(1)), List.of(miss));
+        assertEquals(0, PulsarMemory.momentIndex(moments, 1, true));
+        assertEquals(1, PulsarMemory.momentIndex(moments, 3, true));
+        assertEquals(2, PulsarMemory.momentIndex(moments, 3, false));
+        assertEquals(3, PulsarMemory.momentIndex(moments, 3.1, true));
+        assertEquals(-1, PulsarMemory.momentIndex(moments, 3.1, false));
+        assertEquals(-1, PulsarMemory.momentIndex(moments, 3.01, true));
+        assertEquals(-1, PulsarMemory.momentIndex(moments, Double.NaN, true));
+        assertEquals(-1, PulsarMemory.momentIndex(List.of(), 0, false));
+    }
+
     @Test void fixedLengthBufferSavesHaveKnownEndTimesButTheirEditorCopiesDoNot() {
         var meta = clip("short", T, 15_000).meta().forWindow(80_000);
         var saved = new Clip("short", meta);

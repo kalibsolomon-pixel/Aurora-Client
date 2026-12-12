@@ -40,6 +40,23 @@ public final class PulsarMemory {
         return List.copyOf(result);
     }
 
+    /** Match a reach sample to its exact swing, never a nearby attack outside the replay. */
+    public static int momentIndex(List<Moment> moments, double seconds, boolean hit) {
+        if (!Double.isFinite(seconds) || seconds < 0) return -1;
+        long time = Math.round(seconds * 1000);
+        // moments() adds hits before misses and its stable sort preserves that order on a tie.
+        int lo = 0, hi = moments.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            Moment m = moments.get(mid);
+            if (m.fightMs() < time || m.fightMs() == time && !hit && m.outcome() == Outcome.HIT) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo >= moments.size()) return -1;
+        Moment found = moments.get(lo);
+        return found.fightMs() == time && (found.outcome() == Outcome.HIT) == hit ? lo : -1;
+    }
+
     private static void addMoment(List<Moment> result, MemoryClipFile.Meta meta, long start,
                                   double seconds, Outcome outcome, double reach) {
         if (!Double.isFinite(seconds) || seconds < 0) return;

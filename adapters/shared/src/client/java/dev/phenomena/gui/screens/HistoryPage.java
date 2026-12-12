@@ -30,6 +30,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
   private FightAnalytics reviewSource;
   private MemoryClipFile.Meta reviewClip;
   private List<PulsarMemory.Moment> moments = List.of();
+  private boolean hasPlayablePoint;
 
   HistoryPage(PhenomenaScreen s) {
     this.s = s;
@@ -323,8 +324,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
       return;
     }
     var a = DataCache.analytics(full);
-    reviewAttacks(c, f, a);
-    c.heading("Reach per hit", "Time into the fight");
+    var replays = reviewAttacks(c, f, a);
+    c.heading("Reach per hit", replays == null ? "Time into the fight" : "Click a point to replay");
     var est = a.misses.stream().filter(m -> m.geometry() && m.estimatedReach() >= 0).toList();
     c.block(
         c.chartHeight(),
@@ -349,20 +350,32 @@ final class HistoryPage implements PhenomenaScreen.Page {
             null,
             grid(),
             true,
-            "No reach samples", a.duration));
+            "No reach samples", a.duration).replays(replays));
   }
 
   /** Only build controls for one row, even for a long manual session. */
-  private void reviewAttacks(Content c, FightRecord fight, FightAnalytics analytics) {
+  private Chart.Replays reviewAttacks(Content c, FightRecord fight, FightAnalytics analytics) {
     var match = s.replay.match();
-    if (match == null) return;
+    if (match == null) return null;
     var clip = match.item();
     if (reviewSource != analytics || !clip.meta().equals(reviewClip)) {
       reviewSource = analytics;
       reviewClip = clip.meta();
       moments = PulsarMemory.moments(reviewClip, fight.startEpochMillis(), analytics.hits, analytics.misses);
+      hasPlayablePoint = moments.stream().anyMatch(m -> Double.isFinite(m.reach()) && m.reach() >= 0);
     }
-    if (moments.isEmpty()) return;
+    if (moments.isEmpty()) return null;
+    var attacks = moments;
+    var replays = new Chart.Replays() {
+      @Override public int find(int group, double seconds) {
+        return PulsarMemory.momentIndex(attacks, seconds, group == 0);
+      }
+
+      @Override public void open(int index) {
+        s.state.showAttack(index);
+        s.replay.watch(s, clip, attacks.get(index).offsetMs());
+      }
+    };
 
     var font = s.getFont();
     int column = font.width("Unconfirmed · " + MemoryTimelineView.formatPrecise(moments.getLast().fightMs())) + 20;
@@ -384,11 +397,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
           ? (moment.outcome() == PulsarMemory.Outcome.HIT ? " · " : " · Estimated ") + meters(moment.reach()) : "";
       String tip = label + reach + ". Watch in Memory from " + MemoryTimelineView.formatPrecise(moment.offsetMs()) + ".";
       int index = i;
-      buttons[i - firstMoment] = new KButton(label, () -> {
-        s.state.showAttack(index);
-        s.replay.watch(s, clip, moment.offsetMs());
-      })
-          .content().tooltip(tip);
+      buttons[i - firstMoment] = new KButton(label, () -> replays.open(index)).content().tooltip(tip);
     }
     c.row(buttons);
     if (paged) {
@@ -398,5 +407,6 @@ final class HistoryPage implements PhenomenaScreen.Page {
           new KButton("Later attacks", () -> { s.state.showAttack(firstMoment + perPage); s.rebuild(); })
               .content().enabled(end < moments.size()));
     }
+    return hasPlayablePoint ? replays : null;
   }
 }

@@ -35,6 +35,11 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
     return Viewport.contains(event.x(), event.y()) && super.mouseClicked(event, doubleClick);
   }
 
+  @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+    if (block instanceof Blocks.Chart chart)
+      chart.click((int) event.x() - getX(), (int) event.y() - getY());
+  }
+
   @Override public boolean isMouseOver(double x, double y) {
     return Viewport.contains(x, y) && super.isMouseOver(x, y);
   }

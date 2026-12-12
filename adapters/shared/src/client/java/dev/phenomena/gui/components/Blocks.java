@@ -14,7 +14,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /**
- * Non-interactive content blocks and charts. Data is prepared once when a page is built; render
+ * Content blocks and charts. Data is prepared once when a page is built; render
  * methods only map prepared numbers to pixels and allocate nothing per frame beyond tooltips.
  */
 public final class Blocks {
@@ -334,6 +334,35 @@ public final class Blocks {
     private final String top, mid, bottom, middleX;
     private final UiLayerCache scatter;
     private PlotPoints samples;
+    private int insetX, plotWidth, plotHeight;
+    private Replays replays;
+    private Series tipSeries;
+    private int tipSample = -1;
+    private String tip;
+    private boolean playable;
+
+    /** An optional link from each scatter sample to the corresponding replay shortcut. */
+    public interface Replays {
+      int find(int group, double seconds);
+      void open(int index);
+    }
+
+    public Chart replays(Replays links) {
+      replays = links;
+      return this;
+    }
+
+    void click(int x, int y) {
+      if (replays == null || samples == null) return;
+      int px = x - insetX, py = y - 4;
+      if (px < 0 || py < 0 || px >= plotWidth || py >= plotHeight) return;
+      int point = samples.nearest(px, py);
+      if (point < 0) return;
+      int group = samples.series(point);
+      int index = replays.find(group, series.get(group).xs()[samples.sample(point)]);
+      if (index >= 0) replays.open(index);
+    }
+
     private final double yMin, yMax, xMin, xMax;
     private final boolean grid, points, zeroLine, timed;
     private final boolean hasData;
@@ -476,12 +505,16 @@ public final class Blocks {
       // Hover: nearest sample by x within the plot.
       boolean inPlot = hover(mx, my, px, py, pw, ph);
       Series hs = null;
-      int hi = -1;
+      int hi = -1, group = -1;
       if (scatter != null) {
+        insetX = gutter;
+        plotWidth = pw;
+        plotHeight = ph;
         drawScatter(g, px, py, pw, ph);
         int point = inPlot ? samples.nearest(mx - px, my - py) : -1;
         if (point >= 0) {
-          hs = series.get(samples.series(point));
+          group = samples.series(point);
+          hs = series.get(group);
           hi = samples.sample(point);
         }
       } else {
@@ -528,13 +561,21 @@ public final class Blocks {
         double xv = hs.xs() == null ? hi : hs.xs()[hi];
         int cx = sx(xv, px, pw);
         Pixel.line(g, cx + .5f, py, cx + .5f, py + ph, 1, Theme.alpha(Theme.TEXT(), 0x50));
-        String where =
-            hs.xs() == null && xLabels != null && hi < xLabels.length
-                ? xLabels[hi]
-                : (xUnit == null || xUnit.isEmpty()
-                    ? "#" + (hi + 1)
-                    : timed ? timestamp(xv) : Format.number(xv, 2) + " " + xUnit);
-        tooltip(hs, hi, hs.name() + " · " + where + " · " + value(hs.ys()[hi]), mx, my, 1, 1);
+        if (hs != tipSeries || hi != tipSample) {
+          tipSeries = hs;
+          tipSample = hi;
+          String where = hs.xs() == null && xLabels != null && hi < xLabels.length
+              ? xLabels[hi] : xUnit == null || xUnit.isEmpty() ? "#" + (hi + 1)
+              : timed ? timestamp(xv) : Format.number(xv, 2) + " " + xUnit;
+          playable = replays != null && replays.find(group, xv) >= 0;
+          tip = hs.name() + " · " + where + " · " + value(hs.ys()[hi])
+              + (replays == null ? "" : playable ? " · Click to replay" : " · Outside this replay");
+        }
+        if (playable) {
+          int cy = sy(hs.ys()[hi], py, ph);
+          Pixel.outline(g, cx - 4, cy - 4, 9, 9, 4, 1, Theme.TEXT());
+        }
+        tooltip(hs, hi, tip, mx, my, 1, 1);
       }
     }
 
