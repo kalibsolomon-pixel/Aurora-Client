@@ -9,30 +9,8 @@ import java.util.Set;
 public final class KeybindMigrator {
     public static final int VERSION = 1;
     private static final String MARKER = "keybindVersion";
-    public static final Set<String> KEY_FIELDS = Set.of(
-            "pulsarKey",
-            "zoomKey",
-            "freeLookKey",
-            "toggleSprintKey",
-            "toggleSneakKey",
-            "hudEditorKey",
-            "hitboxToggleKey",
-            "totemResetKey",
-            "waypointDropKey",
-            "waypointManagerKey",
-            "minimapToggleKey",
-            "blurTestKey",
-            "worldMapKey",
-            "chatPeekKey",
-            "mediaPlayPauseKey",
-            "mediaNextKey",
-            "mediaPrevKey",
-            "mediaVolUpKey",
-            "mediaVolDownKey",
-            "memoryClipKey",
-            "memoryRecordKey",
-            "memoryPauseKey",
-            "memoryMarkerKey");
+    public static final Set<String> KEY_FIELDS = KeybindCatalog.ALL.stream()
+            .map(KeybindCatalog.Binding::field).collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     private KeybindMigrator() {}
 

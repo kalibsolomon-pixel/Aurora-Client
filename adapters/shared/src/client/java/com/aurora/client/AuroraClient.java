@@ -54,7 +54,8 @@ public class AuroraClient implements ClientModInitializer {
 
         dev.phenomena.PhenomenaClient.initialize();
 
-        registerAuroraKeybinds();
+        com.aurora.client.util.AuroraKeybinds.registerAll();
+        com.aurora.client.chat.ChatSuite.registerLifecycle();
         // Profiles carry the game's own bindings too ("Separate controls"). Installed
         // after the boot-time profile load, so starting the game never rewrites them.
         ProfileManager.getInstance().setControlsBridge(new com.aurora.client.util.VanillaControlsBridge());
@@ -270,113 +271,4 @@ public class AuroraClient implements ClientModInitializer {
     public static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
-
-    /**
-     * Register every Aurora keybind with vanilla so it shows up in the
-     * vanilla controls screen under the {@code "Aurora Client"} category
-     * and stays in sync with the Aurora UI's {@code KeybindSetting} rows.
-     * See {@link com.aurora.client.util.AuroraKeybinds} for the sync
-     * details.
-     *
-     * <p>Defaults here mirror the field defaults in
-     * {@link AuroraConfig} â€” they are only used by vanilla's "reset to
-     * default" affordance, not as initial bound values (those come from
-     * the config getter at registration time).
-     */
-    private static void registerAuroraKeybinds() {
-        AuroraConfig cfg = AuroraConfig.get();
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.pulsar", com.mojang.blaze3d.platform.InputConstants.KEY_K,
-                () -> cfg.pulsarKey, v -> cfg.pulsarKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.zoom",
-                com.mojang.blaze3d.platform.InputConstants.KEY_C,
-                () -> cfg.zoomKey,            v -> cfg.zoomKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.free_look",
-                com.mojang.blaze3d.platform.InputConstants.KEY_V,
-                () -> cfg.freeLookKey,        v -> cfg.freeLookKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.toggle_sprint",
-                com.mojang.blaze3d.platform.InputConstants.KEY_J,
-                () -> cfg.toggleSprintKey,    v -> cfg.toggleSprintKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.toggle_sneak",
-                com.mojang.blaze3d.platform.InputConstants.KEY_K,
-                () -> cfg.toggleSneakKey,     v -> cfg.toggleSneakKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.hud_editor",
-                com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT,
-                () -> cfg.hudEditorKey,       v -> cfg.hudEditorKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.hitbox_toggle",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.hitboxToggleKey,    v -> cfg.hitboxToggleKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.totem_reset",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.totemResetKey,      v -> cfg.totemResetKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.waypoint_drop",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.waypointDropKey,    v -> cfg.waypointDropKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.waypoint_manager",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.waypointManagerKey, v -> cfg.waypointManagerKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.world_map",
-                com.mojang.blaze3d.platform.InputConstants.KEY_M,
-                () -> cfg.worldMapKey,         v -> cfg.worldMapKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.minimap_toggle",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.minimapToggleKey,    v -> cfg.minimapToggleKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.blur_test",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.blurTestKey,         v -> cfg.blurTestKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.chat_peek",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.chatPeekKey,         v -> cfg.chatPeekKey = v);
-        com.aurora.client.chat.ChatSuite.registerLifecycle();
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.media_play_pause",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.mediaPlayPauseKey,   v -> cfg.mediaPlayPauseKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.media_next",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.mediaNextKey,        v -> cfg.mediaNextKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.media_prev",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.mediaPrevKey,        v -> cfg.mediaPrevKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.media_vol_up",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.mediaVolUpKey,       v -> cfg.mediaVolUpKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.media_vol_down",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.mediaVolDownKey,     v -> cfg.mediaVolDownKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.memory_clip",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.memoryClipKey,       v -> cfg.memoryClipKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.memory_record",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.memoryRecordKey,     v -> cfg.memoryRecordKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.memory_pause",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.memoryPauseKey,      v -> cfg.memoryPauseKey = v);
-        com.aurora.client.util.AuroraKeybinds.register(
-                "key.aurora.memory_marker",
-                com.aurora.client.util.AuroraKey.UNBOUND,
-                () -> cfg.memoryMarkerKey,     v -> cfg.memoryMarkerKey = v);
-    }
 }
-

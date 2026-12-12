@@ -1,5 +1,8 @@
 package com.aurora.client.util;
 
+import com.aurora.client.adapter.NativeKeyboard;
+import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.KeybindCatalog;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
@@ -17,10 +20,8 @@ import java.util.function.ObjIntConsumer;
  * Minecraft {@link KeyMapping} entries shown in the vanilla controls
  * menu under category {@code "Aurora Client"}.
  *
- * <p>Aurora still polls SDL directly through {@link AuroraKey} — the
- * vanilla {@link KeyMapping} is registered <em>only</em> so the binding
- * appears in vanilla's controls UI and so rebinding from either UI
- * stays in sync.
+ * <p>Held actions poll through {@link AuroraKey}. Toggle actions can consume
+ * queued mapping presses through {@link #consumePress(String)}.
  *
  * <h2>Two-way sync</h2>
  * On every client tick {@link #tick()} reconciles the two sides:
@@ -95,38 +96,21 @@ public final class AuroraKeybinds {
         return false;
     }
 
-    /**
-     * Register one Aurora keybind with vanilla. The supplied
-     * {@code defaultNativeKey} is the host's factory key constant used when no
-     * options.txt entry exists yet; the actual <em>initial</em> bound
-     * key is taken from the config getter so the vanilla UI immediately
-     * reflects what's stored on disk.
-     *
-     * @param translationKey vanilla {@link KeyMapping} translation key
-     *                       (e.g. {@code "key.aurora.zoom"}).
-     * @param defaultNativeKey   factory-default native key code shown in
-     *                       vanilla's "RESET" affordance.
-     * @param getter         reads the current Aurora config value.
-     * @param setter         writes a new SDL int back into the config.
-     */
-    public static void register(String translationKey,
-                                int defaultNativeKey,
-                                IntSupplier getter,
-                                IntConsumer setter) {
-        KeyMapping mapping = new KeyMapping(
-                translationKey,
-                com.aurora.client.adapter.NativeKeyboard.type(),
-                defaultNativeKey,
-                CATEGORY);
-        KeyMappingHelper.registerKeyMapping(mapping);
+    /** Vanilla Reset uses the release defaults, while initial bindings come from the active profile. */
+    public static void registerAll() {
+        AuroraConfig defaults = AuroraConfig.defaults();
+        AuroraConfig live = AuroraConfig.get();
+        for (var binding : KeybindCatalog.ALL) {
+            int factoryKey = KeyCombo.key(binding.read().applyAsInt(defaults));
+            KeyMapping mapping = new KeyMapping(binding.translationKey(), NativeKeyboard.type(),
+                    NativeKeyboard.key(factoryKey).getValue(), CATEGORY);
+            KeyMappingHelper.registerKeyMapping(mapping);
 
-        // Force the mapping to match config NOW — KeyMappingHelper /
-        // vanilla options.txt may have rebound it to a stale value
-        // during options load. Aurora config is the source of truth.
-        int cfgScancode = getter.getAsInt();
-        applyToMapping(mapping, cfgScancode);
-
-        ENTRIES.add(new Entry(mapping, getter, setter, cfgScancode));
+            int current = binding.read().applyAsInt(live);
+            applyToMapping(mapping, current);
+            ENTRIES.add(new Entry(mapping, () -> binding.read().applyAsInt(live),
+                    value -> binding.write().accept(live, value), current));
+        }
     }
 
     /**
@@ -218,7 +202,7 @@ public final class AuroraKeybinds {
         int scancode = KeyCombo.key(binding);
         InputConstants.Key key = (scancode == AuroraKey.UNBOUND)
                 ? InputConstants.UNKNOWN
-                : com.aurora.client.adapter.NativeKeyboard.key(scancode);
+                : NativeKeyboard.key(scancode);
         mapping.setKey(key);
         VanillaKeyCombos.setModifiers(mapping, KeyCombo.modifiers(binding));
     }

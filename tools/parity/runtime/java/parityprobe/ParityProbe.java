@@ -1051,6 +1051,21 @@ public final class ParityProbe implements ClientModInitializer {
                 if (config.zoomKey != NativeKeyboard.toStored(InputConstants.KEY_F7)) throw new AssertionError("Non-portable capture");
                 AuroraConfig.save();
             }
+            case "binding-defaults" -> {
+                var defaults = com.aurora.client.config.AuroraConfig.defaults();
+                var expected = new java.util.HashMap<String, Integer>();
+                for (var binding : com.aurora.client.config.KeybindCatalog.ALL)
+                    expected.put(binding.translationKey(), binding.read().applyAsInt(defaults));
+                com.aurora.client.util.AuroraKeybinds.forEach((mapping, live) -> {
+                    Integer factory = expected.remove(mapping.getName());
+                    int reset = com.aurora.client.util.VanillaKeyCombos.storedKey(mapping.getDefaultKey());
+                    if (factory == null || reset != factory)
+                        throw new AssertionError(mapping.getName() + " resets to " + reset + ", expected " + factory);
+                    if (mapping.isDefault() != (live == factory))
+                        throw new AssertionError(mapping.getName() + " incorrect Reset availability for " + live);
+                });
+                if (!expected.isEmpty()) throw new AssertionError("Unregistered mappings " + expected.keySet());
+            }
             case "bindings" -> {
                 boolean found = false;
                 for (var mapping : client.options.keyMappings) if (mapping.getName().equals("key.aurora.zoom")) {

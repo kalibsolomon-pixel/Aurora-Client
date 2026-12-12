@@ -29,6 +29,7 @@ lookup must wait, not fail.
 | Command | Action |
 |---|---|
 | `world` | Wait for a loaded world, then close the current screen |
+| `binding-defaults` | Check every registered Aurora shortcut's vanilla reset key and Reset availability against its release default and live binding |
 | `window-focused false` | Set the window's recorded focus (as its focus callback would) without moving real focus |
 | `waypoints40` | Seed 40 rows in an empty disposable waypoint scope and open their manager |
 | `waypoints-screen` | Open the waypoint manager without changing its rows |

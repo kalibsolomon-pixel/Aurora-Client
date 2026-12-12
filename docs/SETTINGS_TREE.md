@@ -579,12 +579,15 @@ A profile is a full snapshot of almost every setting: feature on/offs, all value
 
 ## 5. Keybinds at a glance
 
-All are also listed in vanilla Options → Controls under Aurora. Defaults are for a fresh install.
+All are also listed in vanilla Options → Controls under Aurora. Reset there and in Aurora uses
+the same keys as a fresh install. Open Pulsar and Reset Totem Pops share K by default. If you
+use both, you can assign a different key or combo to either one.
 
 **Combos (2026-11-12).** Every keybind — Aurora's, Minecraft's own in Options → Controls, and profile hotkeys — can be a single key or a combo of Ctrl, Shift and/or Alt with a key. While a binding waits for a key, holding a modifier shows "Ctrl + …" and waits for the second key; releasing the modifier alone binds just that key; Esc still clears. The most specific binding wins: a plain key keeps working while an unrelated modifier is held (zoom on C while sprinting with Ctrl), and gives way only to a combo on the same key whose modifiers are all held (C vs Ctrl + C). A modifier that some combo uses waits (2026-11-22): with Sprint on Ctrl and a Ctrl + Right binding, pressing Ctrl does nothing until it is let go, and only taps Sprint if no combo was pressed meanwhile; held for 200 ms without a combo, hold bindings (hold-to-sprint or sneak) take it as held, while one-shot and toggle bindings still wait for the release. Minecraft's own shortcuts, such as F2 and drop, respect combos too. options.txt keeps Minecraft's plain key; Aurora saves the modifiers (`vanillaKeyModifiers`), so removing Aurora leaves working plain bindings. Fn cannot be used: the keyboard handles it and the game never sees it.
 
 | Key | Default | Where set |
 |---|---|---|
+| Open Pulsar `{pulsarKey}` | K | Pulsar |
 | Zoom (hold) `{zoomKey}` | C | Zoom |
 | Free Look (hold) `{freeLookKey}` | X | Free Look |
 | Toggle Sprint `{toggleSprintKey}` | Left Ctrl | Sprint & Sneak |
@@ -597,6 +600,16 @@ All are also listed in vanilla Options → Controls under Aurora. Defaults are f
 | World map `{worldMapKey}` | Y | World Map |
 | Minimap toggle `{minimapToggleKey}` | unbound | Minimap |
 | Blur test `{blurTestKey}` | unbound | **only in vanilla Controls** (developer tool) |
+| Chat Peek `{chatPeekKey}` | unbound | Chat |
+| Media Play / Pause `{mediaPlayPauseKey}` | unbound | Media Controls |
+| Media Next Track `{mediaNextKey}` | unbound | Media Controls |
+| Media Previous Track `{mediaPrevKey}` | unbound | Media Controls |
+| Media Volume Up `{mediaVolUpKey}` | unbound | Media Controls |
+| Media Volume Down `{mediaVolDownKey}` | unbound | Media Controls |
+| Save Memory Clip `{memoryClipKey}` | unbound | Memory |
+| Start or Stop Memory Recording `{memoryRecordKey}` | unbound | Memory |
+| Pause or Resume Memory Recording `{memoryPauseKey}` | unbound | Memory |
+| Add Memory Marker `{memoryMarkerKey}` | unbound | Memory |
 
 ---
 
@@ -619,8 +632,6 @@ Listed so you can decide whether any should get a control, or be removed.
 
 ## 7. Things I noticed that you may want to decide on
 
-- **Key defaults disagree with their descriptions.** The Hitbox Toggle Key and Totem Reset Counter Key rows say "Defaults to unbound", but a fresh install binds them to B and K.
-- **"Reset to default" in vanilla Controls uses different keys** from a fresh install for Free Look (V vs X), Toggle Sprint (J vs Left Ctrl), Toggle Sneak (K vs unbound) and World Map (M vs Y).
 - ~~**The Alerts card text mentions low hunger**; there is no hunger alert.~~ *(Done: the card text no longer mentions hunger.)*
 - ~~**The HUD Editor key has no row in Aurora.**~~ *(Done: Settings → General → Aurora Keys.)*
 - **Some features have one card toggle covering several hidden switches** (Pack Tweaks, Alerts, Hitbox, Ping, Health Indicators). Turning the card on switches every part on, including parts that ship off. *(Display Settings had this too; its combined switch is gone.)*

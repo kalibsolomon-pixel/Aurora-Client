@@ -16,6 +16,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class AuroraConfigKeyDefaultsTest {
     private static final Path SOURCE = Path.of("core/src/main/java/com/aurora/client/config/AuroraConfig.java");
 
+    @Test void eachControlsMappingReadsAndWritesItsOwnConfigField() throws Exception {
+        AuroraConfig config = AuroraConfig.defaults();
+        var keys = new java.util.HashSet<String>();
+        var fields = new java.util.HashSet<String>();
+        var language = com.google.gson.JsonParser.parseString(Files.readString(Path.of(
+                "adapters/shared/src/client/resources/assets/aurora/lang/en_us.json"))).getAsJsonObject();
+        for (var binding : KeybindCatalog.ALL) {
+            assertTrue(keys.add(binding.translationKey()), binding.translationKey());
+            assertTrue(fields.add(binding.field()), binding.field());
+            assertTrue(language.has(binding.translationKey()), binding.translationKey());
+            var field = AuroraConfig.class.getField(binding.field());
+            assertEquals(field.getInt(config), binding.read().applyAsInt(config), binding.field());
+            // Vanilla reset restores a plain key. Flag any future factory combo for explicit handling.
+            assertEquals(0, com.aurora.client.util.KeyCombo.modifiers(field.getInt(config)), binding.field());
+            int custom = com.aurora.client.util.KeyCombo.of(6 + fields.size(), com.aurora.client.util.KeyCombo.SHIFT);
+            binding.write().accept(config, custom);
+            assertEquals(custom, field.getInt(config), binding.field());
+            assertEquals(custom, binding.read().applyAsInt(config), binding.field());
+        }
+        assertEquals(KeybindMigrator.KEY_FIELDS, fields);
+    }
+
     @Test void literalKeyDefaultsAreTheSdlScancodesTheyName() throws Exception {
         String src = Files.readString(SOURCE);
         assertInitializer(src, "zoomKey", com.aurora.client.TestKeyboard.stored(InputConstants.KEY_C));

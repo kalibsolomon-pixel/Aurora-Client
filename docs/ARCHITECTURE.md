@@ -50,6 +50,11 @@ identifiers on every line; the existing per-config/per-profile migrator upgrades
 older GLFW data. Older hosts translate back only for native polling and vanilla
 controls. UI input comparisons use that host's `InputConstants`.
 
+`KeybindCatalog` pairs each Aurora Controls entry with its config field. The
+migrator reads the field names from that list. Registration reads each field
+from the active profile for its current binding and from `AuroraConfig.defaults()`
+for the key restored by vanilla Reset. This includes the release overlay.
+
 A binding may carry Ctrl, Shift and Alt (`core/util/KeyCombo`): the key in the
 low 16 bits and the modifiers in bits 16–18 of the same int, so plain keys saved
 before combos need no migration. One resolver decides every press — Aurora's
