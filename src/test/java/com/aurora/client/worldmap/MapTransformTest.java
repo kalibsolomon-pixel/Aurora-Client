@@ -4,6 +4,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MapTransformTest {
+    @Test void goAcceptsCopiedTriplesAndPreservesTheViewOnInvalidInput() {
+        var viewport = new MapViewport();
+        assertTrue(viewport.goTo(" -15.5, 23 "));
+        assertEquals(-15.5, viewport.x);
+        assertEquals(23, viewport.z);
+        assertTrue(viewport.goTo("-51 64 239"));
+        assertTrue(viewport.goTo("-51, 64, 239"));
+        for (String bad : new String[]{"1", "1 two 3", "2 NaN 4", "Infinity 5", "1 2 3 4", "2 -30000001"}) {
+            assertFalse(viewport.goTo(bad));
+            assertEquals(-51, viewport.x);
+            assertEquals(239, viewport.z);
+        }
+    }
     @Test void minecraftHeadingsPointUpWhenRotated() {
         for (float yaw : new float[]{0, 90, 180, 270, -90, 361}) {
             double heading = Math.toRadians(yaw), rotation = MapTransform.rotation(yaw, true);

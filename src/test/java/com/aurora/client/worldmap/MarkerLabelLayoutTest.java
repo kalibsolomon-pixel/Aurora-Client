@@ -4,6 +4,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MarkerLabelLayoutTest {
+    @Test void hudLabelsLeaveTheReticleAndHotbarClearAndKeepTheDestinationVisible() {
+        var layout = new MarkerLabelLayout();
+        layout.resetHud(320, 180);
+        assertTrue(layout.placeHud(160, 91, 90, 26, 320, 180, true));
+        assertEquals(160, layout.centerX());
+        assertTrue(layout.bottomY() <= 75);
+        assertFalse(layout.place(160, 174, 48, 16, 320, 180));
+        layout.resetHud(320, 180);
+        layout.reserve(220, 0, 100, 180);
+        assertTrue(layout.placeHud(300, 100, 80, 26, 320, 180, true));
+        assertEquals(160, layout.centerX());
+    }
     @Test void fixedCompassChromeExcludesLabelsWithoutMovingTheChrome() {
         MarkerLabelLayout layout = new MarkerLabelLayout();
         layout.reserve(40, 10, 20, 20);

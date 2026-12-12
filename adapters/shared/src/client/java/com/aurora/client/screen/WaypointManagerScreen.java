@@ -20,6 +20,7 @@ import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.util.WorldScope;
 import com.aurora.client.util.AuroraTheme;
 import com.aurora.client.worldmap.WaypointForm;
+import com.aurora.client.worldmap.WaypointQuery;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -236,8 +237,8 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
             rows.add(w);
         }
         java.util.Comparator<Waypoint> comparator = switch (sort) {
-            case 1 -> java.util.Comparator.comparingDouble(w -> mc.player == null ? 0 :
-                    com.aurora.client.worldmap.WaypointQuery.distanceSquared(w, mc.player.getX(), mc.player.getZ()));
+            case 1 -> mc.player == null ? java.util.Comparator.comparing(w -> w.name, String.CASE_INSENSITIVE_ORDER)
+                    : WaypointQuery.byDistance(dim, mc.player.getX(), mc.player.getZ());
             case 2 -> java.util.Comparator.comparingLong((Waypoint w) -> w.createdAtMs).reversed();
             case 3 -> java.util.Comparator.comparing(w -> w.group);
             default -> java.util.Comparator.comparing(w -> w.name, String.CASE_INSENSITIVE_ORDER);
@@ -459,10 +460,10 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         // Name (or inline editor — when editing, the field is drawn from
         // the tail pass so the row body skips drawing the name text
         // for that index).
+        boolean tracked = WaypointFeature.get() != null && wp.id.equals(WaypointFeature.get().navigationId());
         if (!editing(wp)) {
             String name = fitName(wp.name == null ? "" : wp.name);
-            com.aurora.client.worldmap.MapMarkers.waypoint(ctx, cx + 6, y + 10, wp,
-                    WaypointFeature.get() != null && wp.id.equals(WaypointFeature.get().navigationId()));
+            com.aurora.client.worldmap.MapMarkers.waypoint(ctx, cx + 6, y + 10, wp, tracked);
             ctx.text(this.font, name,
                     cx + 16, y + 6,
                     ThemeManager.color(ThemeToken.ON_BACKGROUND), false);
@@ -470,11 +471,13 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         cx += nameWidth() + CONTROL_GAP;
 
         // Coords (clickable: click to copy), a caption (§4.1) beneath the waypoint name.
-        String coords = wp.x + ", " + wp.y + ", " + wp.z;
+        boolean hidden = !WaypointQuery.shown(wp, AuroraConfig.get().waypointHiddenGroups);
+        String prefix = tracked ? (hidden ? "Destination hidden · " : "Destination · ") : (hidden ? "Hidden · " : "");
+        String coords = prefix + wp.x + ", " + wp.y + ", " + wp.z;
         var player = Minecraft.getInstance().player;
         if (player != null && Minecraft.getInstance().level != null
                 && wp.dimension.equals(Minecraft.getInstance().level.dimension().identifier().toString()))
-            coords += " · " + Math.round(Math.sqrt(com.aurora.client.worldmap.WaypointQuery.distanceSquared(
+            coords += " · " + Math.round(Math.sqrt(WaypointQuery.distanceSquared(
                     wp, player.getX(), player.getZ()))) + "m";
         else coords += " · " + wp.dimension;
         coords = AuroraFontRenderer.ellipsizeCaption(this.font, coords, nameWidth());

@@ -53,6 +53,29 @@ public final class WaypointStore {
         return !Objects.equals(target.id, cfg.waypointNavigationByWorld.put(scope, target.id));
     }
 
+    /** Apply a validated draft to the same live row. A removed or replaced row cannot be revived. */
+    public static boolean edit(AuroraConfig cfg, String scope, Waypoint original, Waypoint draft,
+                               boolean toggleNavigation) {
+        var points = list(cfg, scope, false);
+        if (points == null || !points.contains(original)) return false;
+        original.name = draft.name;
+        original.x = draft.x;
+        original.y = draft.y;
+        original.z = draft.z;
+        original.dimension = draft.dimension;
+        original.group = draft.group;
+        original.description = draft.description;
+        original.color = draft.color;
+        original.visible = draft.visible;
+        original.marker = draft.marker;
+        if (toggleNavigation) {
+            boolean tracked = cfg.waypointNavigationByWorld != null
+                    && original.id.equals(cfg.waypointNavigationByWorld.get(scope));
+            navigate(cfg, scope, tracked ? null : original);
+        }
+        return true;
+    }
+
     public static boolean remove(AuroraConfig cfg, String scope, Waypoint target) {
         var points = list(cfg, scope, false);
         if (points == null || target == null) return false;

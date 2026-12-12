@@ -45,6 +45,7 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
     private EditBox coordinates;
     private long lastFrame;
     private List<Waypoint> markers = List.of();
+    private Waypoint target;
     private long markerRevision = -1, lastMarkers;
     private double markerX, markerZ, markerScale;
     private String markerDimension = "";
@@ -95,7 +96,7 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         if (coordinates == null) {
             coordinates = new EditBox(font, coordX, coordY, coordW - (GAP - 4), CTRL_H, Component.literal("Go to X Z"));
             coordinates.setMaxLength(40);
-            coordinates.setHint(Component.literal("Go to X Z"));
+            coordinates.setHint(Component.literal("X Z or X Y Z"));
             coordinates.setResponder(value -> status = "");
         } else {
             coordinates.setX(coordX);
@@ -103,7 +104,7 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         }
         addRenderableWidget(coordinates);
         addRenderableWidget(ButtonWidget.semantic(coordX + coordW + 4, coordY, goW, CTRL_H, Component.literal("Go"),
-                "Center the map at the entered block coordinates.", this::goToCoordinates));
+                "Enter X Z or paste X Y Z from Waypoints.", this::goToCoordinates));
         int doneX = right - doneW, doneY = wide ? row1 : row2;
         addRenderableWidget(ButtonWidget.semantic(doneX, doneY, doneW, CTRL_H,
                 Component.literal("Done"), "Close the map.", this::onClose)
@@ -154,14 +155,32 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
     }
 
     private void goToCoordinates() {
-        try {
-            String[] parts = coordinates.getValue().trim().split("[ ,]+");
-            if (parts.length != 2) throw new IllegalArgumentException();
-            double x = Double.parseDouble(parts[0]), z = Double.parseDouble(parts[1]);
-            if (!Double.isFinite(x) || !Double.isFinite(z) || Math.abs(x) > 30_000_000 || Math.abs(z) > 30_000_000)
-                throw new IllegalArgumentException();
-            follow = false; viewport.center(x, z); status = ""; setFocused(null);
-        } catch (RuntimeException invalid) { status = "Enter two coordinates: X Z"; }
+        if (!viewport.goTo(coordinates.getValue())) {
+            status = "Enter X Z or X Y Z";
+            return;
+        }
+        follow = false;
+        status = "";
+        setFocused(null);
+    }
+
+    private void centerDestination() {
+        WorldMapClient engine = WorldMapClient.get();
+        if (engine == null || target == null) return;
+        engine.viewDimension(target.dimension);
+        follow = false;
+        viewport.center(target.x + .5, target.z + .5);
+        markerRevision = -1;
+        status = "";
+        dimensionButton.setMessage(Component.literal(dimensionLabel(dimensionButton.getWidth())));
+    }
+
+    private String location(Waypoint waypoint) {
+        if (minecraft.player == null || minecraft.level == null
+                || !waypoint.dimension.equals(minecraft.level.dimension().identifier().toString()))
+            return displayDimension(waypoint.dimension);
+        return Math.round(Math.sqrt(WaypointQuery.distanceSquared(waypoint,
+                minecraft.player.getX(), minecraft.player.getZ()))) + "m";
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {}
@@ -234,7 +253,8 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         // Right side of the status bar: a transient status message, else the
         // gesture hint (muted; dropped entirely when there is no room).
         int trailingRoom = width - 2 * BAR_PAD - 16 - font.width(position) - 16;
-        String trailing = status.isEmpty() ? gestureHint(trailingRoom) : status;
+        String trailing = !status.isEmpty() ? status : target == null ? gestureHint(trailingRoom)
+                : "D to center  ·  " + location(target) + "  ·  " + target.name;
         if (trailingRoom > 40 && !trailing.isEmpty()) {
             String fitted = AuroraFontRenderer.ellipsize(font, trailing, trailingRoom, 1);
             g.text(font, fitted, width - BAR_PAD - 8 - font.width(fitted), textY,
@@ -242,19 +262,26 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         }
         super.extractRenderState(g, mx, my, delta);
         if (hovered != null && my >= topBarBottom() && my < statusTop()) {
-            String tooltip = hovered.name + " · " + hovered.x + ", " + hovered.y + ", " + hovered.z;
-            int tw = Math.min(width - 16, font.width(tooltip) + 16);
-            long pos = OverlayLayout.tooltip(0, topBarBottom(), width, statusTop(), mx - 5, my - 5, 10, 10, tw, 22);
+            String details = hovered.x + ", " + hovered.y + ", " + hovered.z + "  ·  " + location(hovered);
+            String action = hovered.id.equals(destination) ? "Shift-click to stop navigation" : "Shift-click to navigate";
+            int tw = Math.min(width - 16, Math.max(font.width(hovered.name),
+                    Math.max(font.width(details), font.width(action))) + 16);
+            int line = font.lineHeight + 3, th = 3 * line + 10;
+            long pos = OverlayLayout.tooltip(0, topBarBottom(), width, statusTop(), mx - 5, my - 5, 10, 10, tw, th);
             if (pos == OverlayLayout.NO_POSITION) return;
             int tx = OverlayLayout.x(pos), ty = OverlayLayout.y(pos);
-            MaterialSurface.floatingTooltip(g, tx, ty, tw, 22, 4, 6, 7);
-            g.text(font, AuroraFontRenderer.ellipsize(font, tooltip, tw - 12, 1), tx + 6, ty + 7,
+            MaterialSurface.floatingTooltip(g, tx, ty, tw, th, 4, 6, 7);
+            g.text(font, AuroraFontRenderer.ellipsize(font, hovered.name, tw - 12, 1), tx + 6, ty + 7,
                     ThemeManager.color(ThemeToken.ON_SURFACE), false);
+            g.text(font, AuroraFontRenderer.ellipsize(font, details, tw - 12, 1), tx + 6, ty + 7 + line,
+                    ThemeManager.color(ThemeToken.ON_SURFACE), false);
+            g.text(font, AuroraFontRenderer.ellipsize(font, action, tw - 12, 1), tx + 6, ty + 7 + 2 * line,
+                    ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
         }
     }
 
     private static final String[] GESTURE_HINTS = {
-            "Drag to pan", "Scroll to zoom", "Right-click to add", "Click a marker to edit", "P to follow"};
+            "Drag to pan", "Scroll to zoom", "Right-click to add", "Click to edit", "Shift-click to navigate", "P to follow"};
 
     /**
      * The gesture hints that fit {@code room} as whole phrases, most important first; a phrase
@@ -321,14 +348,24 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
     }
 
     private void updateMarkers(long now, WaypointFeature feature, String destination) {
-        if (feature == null) { markers = List.of(); return; }
+        if (feature == null) { markers = List.of(); target = null; return; }
         if (markerRevision == feature.revision() && markerDimension.equals(dimension())
                 && markerX == viewport.x && markerZ == viewport.z && markerScale == viewport.scale()) return;
         if (now - lastMarkers < 50_000_000L && markerRevision == feature.revision()) return;
+        var cfg = AuroraConfig.get();
+        var points = feature.currentWorldWaypoints();
+        if (markerRevision != feature.revision()) {
+            target = null;
+            if (destination != null) for (Waypoint w : points) {
+                if (destination.equals(w.id) && WaypointQuery.shown(w, cfg.waypointHiddenGroups)) {
+                    target = w;
+                    break;
+                }
+            }
+        }
         markerRevision = feature.revision(); markerDimension = dimension(); lastMarkers = now;
         markerX = viewport.x; markerZ = viewport.z; markerScale = viewport.scale();
-        var cfg = AuroraConfig.get();
-        markers = WaypointQuery.inView(feature.currentWorldWaypoints(), markerDimension, cfg.waypointHiddenGroups,
+        markers = WaypointQuery.inView(points, markerDimension, cfg.waypointHiddenGroups,
                 destination, viewport, width, height, topBarBottom(), statusTop(), ICON_RADIUS, cfg.waypointMaxVisible);
     }
 
@@ -342,6 +379,13 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             for (Waypoint waypoint : markers) {
                 if (!markerHit(event.x(), event.y(), screenX(waypoint.x + .5), screenZ(waypoint.z + .5))) continue;
+                if (event.hasShiftDown()) {
+                    WaypointFeature feature = WaypointFeature.get();
+                    if (feature != null) feature.navigateTo(waypoint.id.equals(feature.navigationId()) ? null : waypoint);
+                    status = "";
+                    setFocused(null);
+                    return true;
+                }
                 com.aurora.client.adapter.NativeUi.setScreen(minecraft, new WaypointEditScreen(this, waypoint, false)); return true;
             }
             dragging = true; follow = false; setFocused(null); return true;
@@ -379,6 +423,7 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
             onClose(); return true;
         }
         if (event.key() == InputConstants.KEY_P) { centerPlayer(); return true; }
+        if (event.key() == InputConstants.KEY_D && target != null) { centerDestination(); return true; }
         if (event.key() == InputConstants.KEY_EQUALS || event.key() == InputConstants.KEY_ADD) { follow = false; viewport.zoom(2, width * .5, height * .5, width, height); return true; }
         if (event.key() == InputConstants.KEY_MINUS || com.aurora.client.adapter.NativeKeyboard.isKpMinus(event.key())) { follow = false; viewport.zoom(.5, width * .5, height * .5, width, height); return true; }
         return super.keyPressed(event);

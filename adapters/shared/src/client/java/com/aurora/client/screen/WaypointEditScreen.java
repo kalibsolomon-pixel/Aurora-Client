@@ -11,6 +11,8 @@ import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.util.HexText;
 import com.aurora.client.worldmap.WaypointForm;
+import com.aurora.client.worldmap.WaypointQuery;
+import com.aurora.client.worldmap.WaypointStore;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -130,23 +132,17 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
                     draft.marker = all[(draft.marker.ordinal() + 1) % all.length];
                     marker.setMessage(Component.literal(markerLabel()));
                 }));
-        String navLabel = tracked ? (inline ? "Stop nav" : "Stop navigation")
-                : (inline ? "Navigate" : "Navigate to waypoint");
-        ButtonWidget navigate = addRenderableWidget(ButtonWidget.semantic(left + edge + navOffset, navY,
+        String navLabel = tracked ? "Save & stop" : "Save & navigate";
+        addRenderableWidget(ButtonWidget.semantic(left + edge + navOffset, navY,
                 contentW - navOffset, bh, Component.literal(navLabel),
-                "Selects this waypoint for direction and distance indicators in every view.", () -> {
-                    if (java.util.Objects.equals(scope, WaypointFeature.scopeKey()) && feature != null) {
-                        feature.navigateTo(tracked ? null : original);
-                        onClose();
-                    }
-                }));
-        navigate.active = !creating;
+                tracked ? "Save changes and stop navigation." : "Save changes and set this waypoint as your destination.",
+                () -> save(true)));
         // Actions anchored to the window's bottom edge; the primary action is rightmost.
         int bw = 72;
         addRenderableWidget(ButtonWidget.semantic(left + panelWidth - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - bw - 6 - bw, by, bw, bh,
                 Component.literal("Cancel"), "Discards this edit.", this::onClose));
         addRenderableWidget(ButtonWidget.semantic(left + panelWidth - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - bw, by, bw, bh,
-                Component.literal("Save"), "Saves this waypoint in the current world.", this::save)
+                Component.literal("Save"), "Save without changing your destination.", () -> save(false))
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
         setInitialFocus(fields[lastTextField]);
     }
@@ -169,7 +165,7 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
         error = problem == null ? "" : problem;
     }
 
-    private void save() {
+    private void save(boolean toggleNavigation) {
         String problem = readDraft();
         if (problem != null) {
             error = problem;
@@ -183,22 +179,27 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
         }
         WaypointFeature feature = WaypointFeature.get();
         if (feature == null) return;
-        if (creating) {
-            // Prioritize the new marker within the bounded nearest-marker budget.
-            feature.addWaypoint(draft, true);
+        if (toggleNavigation && !original.id.equals(feature.navigationId())
+                && !WaypointQuery.shown(draft, AuroraConfig.get().waypointHiddenGroups)) {
+            error = "Show the waypoint and its group to navigate.";
+            errorFromFields = false;
+            return;
         }
-        else if (feature.currentWorldWaypoints().contains(original)) {
-            original.name = draft.name; original.x = draft.x; original.y = draft.y; original.z = draft.z;
-            original.dimension = draft.dimension; original.group = draft.group; original.description = draft.description;
-            original.color = draft.color; original.visible = draft.visible; original.marker = draft.marker;
+        if (creating) {
+            feature.addWaypoint(draft, toggleNavigation);
+        } else if (WaypointStore.edit(AuroraConfig.get(), scope, original, draft, toggleNavigation)) {
             feature.touch();
+        } else {
+            error = "This waypoint no longer exists.";
+            errorFromFields = false;
+            return;
         }
         onClose();
     }
     @Override public boolean keyPressed(KeyEvent event) {
         if (getFocused() instanceof EditBox && (event.key() == InputConstants.KEY_RETURN
                 || event.key() == InputConstants.KEY_NUMPADENTER)) {
-            save();
+            save(false);
             return true;
         }
         return super.keyPressed(event);
