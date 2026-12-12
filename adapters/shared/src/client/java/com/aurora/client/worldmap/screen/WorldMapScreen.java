@@ -1,5 +1,6 @@
 package com.aurora.client.worldmap.screen;
 
+import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.AuroraConfig.Waypoint;
 import com.aurora.client.feature.impl.WaypointFeature;
@@ -13,6 +14,8 @@ import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.OverlayLayout;
+import com.aurora.client.util.KeyCombo;
 import com.aurora.client.worldmap.*;
 import com.aurora.client.worldmap.cache.OverviewCache;
 import com.aurora.client.worldmap.cache.RegionCache;
@@ -56,12 +59,20 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
     // wraps to two rows instead of overlapping. Everything between the bars
     // is map; click/scroll guards use these same bounds.
     private static final int BAR_PAD = 4, CTRL_H = 22, GAP = 6, STATUS_H = 20;
+    private static final int ICON_RADIUS = 4, HIT_RADIUS = 8;
     private int topBarH = 30;
     private int topBarBottom() { return BAR_PAD + topBarH; }
     private int statusTop() { return height - BAR_PAD - STATUS_H; }
 
+    @Override protected void rebuildWidgets() {
+        boolean editing = coordinates != null && coordinates.isFocused();
+        super.rebuildWidgets();
+        if (editing) setFocused(coordinates);
+    }
+
     @Override protected void init() {
         viewport.constrainSize(width, height);
+        markerRevision = -1;
         int inner = width - 2 * BAR_PAD - 2 * 6;
         int left = BAR_PAD + 6, right = width - BAR_PAD - 6;
         int dimW = 100, coordW = 96, goW = 36, doneW = 52;
@@ -81,8 +92,15 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
                 }));
         // The field shares the row's control height and gap, so it lines up with Go and Done.
         int coordX = wide ? left + dimW + GAP : left, coordY = wide ? row1 : row2;
-        coordinates = new EditBox(font, coordX, coordY, coordW - (GAP - 4), CTRL_H, Component.literal("Go to X Z"));
-        coordinates.setMaxLength(40); coordinates.setHint(Component.literal("Go to X Z"));
+        if (coordinates == null) {
+            coordinates = new EditBox(font, coordX, coordY, coordW - (GAP - 4), CTRL_H, Component.literal("Go to X Z"));
+            coordinates.setMaxLength(40);
+            coordinates.setHint(Component.literal("Go to X Z"));
+            coordinates.setResponder(value -> status = "");
+        } else {
+            coordinates.setX(coordX);
+            coordinates.setY(coordY);
+        }
         addRenderableWidget(coordinates);
         addRenderableWidget(ButtonWidget.semantic(coordX + coordW + 4, coordY, goW, CTRL_H, Component.literal("Go"),
                 "Center the map at the entered block coordinates.", this::goToCoordinates));
@@ -154,9 +172,11 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         g.fill(0, 0, width, height, 0xFF121417);
         g.enableScissor(0, 0, width, height);
         drawTerrain(g);
-        updateMarkers(now);
-        Waypoint hovered = null;
         var feature = WaypointFeature.get();
+        String destination = feature == null ? null : feature.navigationId();
+        updateMarkers(now, feature, destination);
+        Waypoint hovered = null;
+        boolean showNames = AuroraConfig.get().worldMapShowWaypointNames;
         nameLayout.reset();
         nameLayout.reserve(BAR_PAD, BAR_PAD, width - 2 * BAR_PAD, topBarH);
         nameLayout.reserve(BAR_PAD, statusTop(), width - 2 * BAR_PAD, STATUS_H);
@@ -165,19 +185,21 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
             nameLayout.reserve(screenX(minecraft.player.getX()) - 8, screenZ(minecraft.player.getZ()) - 8, 16, 16);
         // Establish every icon's exclusion before offering names. A later icon
         // must never overwrite an already-painted label in a dense group.
-        for (Waypoint marker : markers) {
+        // Draw the highest-priority marker last so the top icon, hover and click agree.
+        for (int i = markers.size() - 1; i >= 0; i--) {
+            Waypoint marker = markers.get(i);
             int x = screenX(marker.x + .5), y = screenZ(marker.z + .5);
             if (x < -8 || y < -8 || x > width + 8 || y > height + 8) continue;
-            boolean selected = feature != null && marker.id.equals(feature.navigationId());
+            boolean selected = marker.id.equals(destination);
             MapMarkers.waypoint(g, x, y, marker, selected);
             nameLayout.reserve(x - 7, y - 7, 14, 14);
-            if (Math.abs(mx - x) < 8 && Math.abs(my - y) < 8) hovered = marker;
+            if (markerHit(mx, my, x, y)) hovered = marker;
         }
         for (Waypoint marker : markers) {
             int x = screenX(marker.x + .5), y = screenZ(marker.z + .5);
             if (x < -8 || y < -8 || x > width + 8 || y > height + 8) continue;
-            boolean selected = feature != null && marker.id.equals(feature.navigationId());
-            if (AuroraConfig.get().worldMapShowWaypointNames && (viewport.scale() >= 1 || selected)) {
+            boolean selected = marker.id.equals(destination);
+            if (showNames && (viewport.scale() >= 1 || selected)) {
                 String name = AuroraFontRenderer.ellipsize(font, marker.name, Math.min(150, width - 24), 1);
                 int textWidth = font.width(name);
                 float labelW = textWidth + 8, labelH = font.lineHeight + 6;
@@ -219,12 +241,14 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
                     ThemeManager.color(status.isEmpty() ? ThemeToken.ON_BACKGROUND_MUTED : ThemeToken.ON_SURFACE), false);
         }
         super.extractRenderState(g, mx, my, delta);
-        if (hovered != null && my > topBarBottom() && my < statusTop()) {
+        if (hovered != null && my >= topBarBottom() && my < statusTop()) {
             String tooltip = hovered.name + " · " + hovered.x + ", " + hovered.y + ", " + hovered.z;
             int tw = Math.min(width - 16, font.width(tooltip) + 16);
-            int tx = Math.max(4, Math.min(mx + 8, width - tw - 4));
-            MaterialSurface.floatingTooltip(g, tx, my + 10, tw, 22, 4, 6, 7);
-            g.text(font, AuroraFontRenderer.ellipsize(font, tooltip, tw - 12, 1), tx + 6, my + 17,
+            long pos = OverlayLayout.tooltip(0, topBarBottom(), width, statusTop(), mx - 5, my - 5, 10, 10, tw, 22);
+            if (pos == OverlayLayout.NO_POSITION) return;
+            int tx = OverlayLayout.x(pos), ty = OverlayLayout.y(pos);
+            MaterialSurface.floatingTooltip(g, tx, ty, tw, 22, 4, 6, 7);
+            g.text(font, AuroraFontRenderer.ellipsize(font, tooltip, tw - 12, 1), tx + 6, ty + 7,
                     ThemeManager.color(ThemeToken.ON_SURFACE), false);
         }
     }
@@ -296,8 +320,7 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, w, h, source, source, source, source);
     }
 
-    private void updateMarkers(long now) {
-        WaypointFeature feature = WaypointFeature.get();
+    private void updateMarkers(long now, WaypointFeature feature, String destination) {
         if (feature == null) { markers = List.of(); return; }
         if (markerRevision == feature.revision() && markerDimension.equals(dimension())
                 && markerX == viewport.x && markerZ == viewport.z && markerScale == viewport.scale()) return;
@@ -305,9 +328,12 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         markerRevision = feature.revision(); markerDimension = dimension(); lastMarkers = now;
         markerX = viewport.x; markerZ = viewport.z; markerScale = viewport.scale();
         var cfg = AuroraConfig.get();
-        markers = WaypointQuery.select(feature.currentWorldWaypoints(), dimension(), cfg.waypointHiddenGroups,
-                feature.navigationId(), viewport.x, viewport.z,
-                Math.hypot(width, height) / viewport.scale(), cfg.waypointMaxVisible);
+        markers = WaypointQuery.inView(feature.currentWorldWaypoints(), markerDimension, cfg.waypointHiddenGroups,
+                destination, viewport, width, height, topBarBottom(), statusTop(), ICON_RADIUS, cfg.waypointMaxVisible);
+    }
+
+    private static boolean markerHit(double mx, double my, int x, int y) {
+        return Math.abs(mx - x) < HIT_RADIUS && Math.abs(my - y) < HIT_RADIUS;
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -315,8 +341,7 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         if (event.y() < topBarBottom() || event.y() >= statusTop()) return true;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             for (Waypoint waypoint : markers) {
-                if (Math.abs(event.x() - screenX(waypoint.x + .5)) > 8
-                        || Math.abs(event.y() - screenZ(waypoint.z + .5)) > 8) continue;
+                if (!markerHit(event.x(), event.y(), screenX(waypoint.x + .5), screenZ(waypoint.z + .5))) continue;
                 com.aurora.client.adapter.NativeUi.setScreen(minecraft, new WaypointEditScreen(this, waypoint, false)); return true;
             }
             dragging = true; follow = false; setFocused(null); return true;
@@ -342,13 +367,20 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
     }
     @Override public boolean keyPressed(KeyEvent event) {
         if (coordinates.isFocused()) {
-            if (event.key() == InputConstants.KEY_RETURN) { goToCoordinates(); return true; }
+            if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
+                goToCoordinates(); return true;
+            }
             return super.keyPressed(event);
+        }
+        int binding = AuroraConfig.get().worldMapKey;
+        int held = (event.hasControlDown() ? KeyCombo.CTRL : 0) | (event.hasShiftDown() ? KeyCombo.SHIFT : 0)
+                | (event.hasAltDown() ? KeyCombo.ALT : 0);
+        if (NativeKeyboard.toStored(event.key()) == KeyCombo.key(binding) && KeyCombo.resolves(binding, held)) {
+            onClose(); return true;
         }
         if (event.key() == InputConstants.KEY_P) { centerPlayer(); return true; }
         if (event.key() == InputConstants.KEY_EQUALS || event.key() == InputConstants.KEY_ADD) { follow = false; viewport.zoom(2, width * .5, height * .5, width, height); return true; }
         if (event.key() == InputConstants.KEY_MINUS || com.aurora.client.adapter.NativeKeyboard.isKpMinus(event.key())) { follow = false; viewport.zoom(.5, width * .5, height * .5, width, height); return true; }
-        if (event.key() == AuroraConfig.get().worldMapKey) { onClose(); return true; }
         return super.keyPressed(event);
     }
     @Override public void tick() {

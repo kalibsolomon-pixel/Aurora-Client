@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Bounded nearest-first selection shared by all marker presentations. No mutation. */
 public final class WaypointQuery {
@@ -24,15 +25,31 @@ public final class WaypointQuery {
     public static List<Waypoint> select(List<Waypoint> source, String dimension,
             Set<String> hidden, String selectedId, double x, double z, double radius, int cap) {
         if (source.isEmpty()) return List.of();
+        double radiusSquared = radius * radius;
+        return select(source, dimension, hidden, selectedId, x, z, cap,
+                w -> distanceSquared(w, x, z) <= radiusSquared);
+    }
+
+    /** Keep the marker budget for the exposed map, including partially visible icons at its edges. */
+    public static List<Waypoint> inView(List<Waypoint> source, String dimension, Set<String> hidden,
+            String selectedId, MapViewport viewport, int width, int height, int top, int bottom, int margin, int cap) {
+        double left = viewport.worldX(-margin, width), right = viewport.worldX(width + margin, width);
+        double north = viewport.worldZ(top - margin, height), south = viewport.worldZ(bottom + margin, height);
+        return select(source, dimension, hidden, selectedId, viewport.x, viewport.z, cap,
+                w -> w.x + .5 >= left && w.x + .5 < right && w.z + .5 >= north && w.z + .5 < south);
+    }
+
+    private static List<Waypoint> select(List<Waypoint> source, String dimension,
+            Set<String> hidden, String selectedId, double x, double z, int cap, Predicate<Waypoint> inside) {
+        if (source.isEmpty()) return List.of();
         int limit = MapTransform.bounded(cap, 1, 256);
         Comparator<Waypoint> nearest = Comparator
                 .comparingInt((Waypoint w) -> w.id != null && w.id.equals(selectedId) ? 0 : 1)
                 .thenComparingDouble(w -> distanceSquared(w, x, z))
                 .thenComparing(w -> w.id == null ? "" : w.id);
         PriorityQueue<Waypoint> queue = new PriorityQueue<>(limit, nearest.reversed());
-        double radiusSquared = radius * radius;
         for (Waypoint w : source) {
-            if (!visible(w, dimension, hidden) || distanceSquared(w, x, z) > radiusSquared) continue;
+            if (!visible(w, dimension, hidden) || !inside.test(w)) continue;
             if (queue.size() < limit) queue.add(w);
             else if (nearest.compare(w, queue.peek()) < 0) { queue.poll(); queue.add(w); }
         }

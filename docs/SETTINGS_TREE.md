@@ -446,7 +446,8 @@ Top-down map in a HUD corner.
 Full-screen map of explored terrain.
 - *Navigation & Appearance*
   - **Open World Map**: button · needs a world loaded and the feature on. `{action:openWorldMap}`
-    - *World Map screen*: drag to pan, scroll to zoom, dimension button, waypoint markers. `{screen:worldMap}`
+    - *World Map screen* supports dragging to pan, scrolling to zoom and switching dimensions. Only markers in view count toward the limit. Click a marker to edit it. `{screen:worldMap}`
+    - Enter X and Z to jump to a location. Resizing keeps your draft. Outside the text field, press the World Map shortcut again to close the map.
   - **Waypoint Names**: toggle · on. `{worldMapShowWaypointNames}`
 - *Capture & Caching*
   - **Open Key**: key · Y. `{worldMapKey}`

@@ -22,6 +22,31 @@ class WaypointQueryTest {
         assertEquals(List.of(target, near), result);
         assertTrue(WaypointQuery.select(List.of(target), "minecraft:overworld", Set.of(), target.id, 0, 0, 5, 2).isEmpty());
     }
+    @Test void markerLimitAppliesAfterClippingToTheMapBetweenTheToolbars() {
+        var view = new MapViewport();
+        var behindToolbar = waypoint(0, "test");
+        behindToolbar.z = 105;
+        var visible = waypoint(140, "test");
+        var west = waypoint(-165, "test");
+        var all = List.of(behindToolbar, visible, west);
+        assertEquals(List.of(visible, west), WaypointQuery.inView(all, "test", Set.of(),
+                behindToolbar.id, view, 427, 240, 60, 216, 8, 2));
+        assertEquals(List.of(behindToolbar, visible), WaypointQuery.inView(all, "test", Set.of(),
+                behindToolbar.id, view, 427, 360, 60, 336, 8, 2));
+        assertEquals(List.of(west), WaypointQuery.inView(all, "test", Set.of(),
+                west.id, view, 427, 240, 60, 216, 8, 1));
+    }
+
+    @Test void mapIncludesPartlyVisibleMarkersAtNegativeCoordinatesAndFiltersHiddenGroups() {
+        var view = new MapViewport();
+        view.center(-200, -300);
+        var edge = waypoint(-307, "test"); edge.z = -300;
+        var outside = waypoint(-309, "test"); outside.z = -300;
+        var hidden = waypoint(-200, "test"); hidden.z = -300; hidden.group = "hidden";
+        assertEquals(List.of(edge), WaypointQuery.inView(List.of(hidden, edge, outside), "test", Set.of("hidden"),
+                null, view, 200, 180, 30, 160, 8, 5));
+    }
+
     @Test void largeCollectionsStayBoundedAndNamesAreNotIdentity() {
         List<Waypoint> waypoints = new ArrayList<>();
         for (int i = 9999; i >= 0; i--) waypoints.add(waypoint(i, "test:world"));
