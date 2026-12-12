@@ -382,7 +382,7 @@ public final class MemoryViewer {
         int top;
         if (screen instanceof MemoryViewerScreen controls) top = controls.overlayTop();
         else if (screen instanceof MemoryPlayersScreen players) top = players.overlayTop();
-        else if (screen instanceof MemoryMarkerScreen editor) top = editor.overlayTop();
+        else if (screen instanceof MemoryInputScreen editor) top = editor.overlayTop();
         else return 0;
         // Chat and notices draw in GUI units. Round the occupied fraction up, including partial pixels.
         return screenH - Math.clamp((long) top * screenH / Math.max(1, screen.height), 0, screenH);
@@ -409,6 +409,7 @@ public final class MemoryViewer {
         if (s == null || s.loading) return;
         long position = s.playback.positionMs();
         long clamped = s.timeline.playableTime(targetMs, targetMs >= position);
+        s.timelineView.reveal(clamped - s.timeline.startMs());
         MemoryTimeline.Keyframe target = s.timeline.keyframeFor(clamped);
         if (clamped >= position && (clamped - position <= CATCH_UP_MS || target.beginIndex() < s.next)) {
             // Forward: play the packets in between, a budget's worth per tick.
@@ -468,7 +469,7 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         if (!s.playback.faster()) return;
-        if (s.playback.keyed()) MemoryNotices.record("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
+        if (s.playback.keyed()) MemoryNotices.editorStatus("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
         else applyClock(s);
     }
 
@@ -476,7 +477,7 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         if (!s.playback.slower()) return;
-        if (s.playback.keyed()) MemoryNotices.record("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
+        if (s.playback.keyed()) MemoryNotices.editorStatus("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
         else applyClock(s);
     }
 
@@ -662,7 +663,7 @@ public final class MemoryViewer {
         long here = s.playback.positionMs();
         long to = forward ? MemoryEdits.next(s.markerTimes, here, MARKER_SLACK_MS)
                 : MemoryEdits.previous(s.markerTimes, here, MARKER_SLACK_MS);
-        if (to < 0) MemoryNotices.record(forward ? "No marker after this" : "No marker before this");
+        if (to < 0) MemoryNotices.editorStatus(forward ? "No marker after this" : "No marker before this");
         else seek(mc, to);
     }
 
@@ -671,7 +672,7 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         long to = s.edits.jumpTarget(List.of(), s.playback.positionMs(), MARKER_SLACK_MS, forward);
-        if (to < 0) MemoryNotices.record(forward ? "No keyframe after this" : "No keyframe before this");
+        if (to < 0) MemoryNotices.editorStatus(forward ? "No keyframe after this" : "No keyframe before this");
         else seek(mc, to);
     }
 
@@ -680,7 +681,7 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         long to = s.edits.jumpTarget(s.markerTimes, s.playback.positionMs(), MARKER_SLACK_MS, forward);
-        if (to < 0) MemoryNotices.record(forward ? "No marker or keyframe after this" : "No marker or keyframe before this");
+        if (to < 0) MemoryNotices.editorStatus(forward ? "No marker or keyframe after this" : "No marker or keyframe before this");
         else seek(mc, to);
     }
 
@@ -694,13 +695,13 @@ public final class MemoryViewer {
     public static void saveRange() {
         Session s = session;
         if (s == null || !hasRange()) {
-            MemoryNotices.record("Set an in or out point first (I and O)");
+            MemoryNotices.editorStatus("Set an in or out point first (I and O)");
             return;
         }
         long in = s.edits.inMs >= 0 ? s.timeline.playableTime(s.edits.inMs, true) : s.timeline.startMs();
         long out = s.edits.outMs >= 0 ? s.timeline.playableTime(s.edits.outMs, false) : s.timeline.endMs();
         if (!s.timeline.hasFootage(in, out)) {
-            MemoryNotices.record("Select a range with recorded footage");
+            MemoryNotices.editorStatus("Select a range with recorded footage");
             return;
         }
         String name = s.file.getFileName().toString();
@@ -743,7 +744,7 @@ public final class MemoryViewer {
         if (s == null) return;
         java.util.ArrayDeque<String> from = back ? s.undo : s.redo;
         if (from.isEmpty()) {
-            MemoryNotices.record(back ? "Nothing to undo" : "Nothing to redo");
+            MemoryNotices.editorStatus(back ? "Nothing to undo" : "Nothing to redo");
             return;
         }
         (back ? s.redo : s.undo).push(s.editsJson);

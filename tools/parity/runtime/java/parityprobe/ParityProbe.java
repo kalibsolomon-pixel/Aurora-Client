@@ -1007,6 +1007,7 @@ public final class ParityProbe implements ClientModInitializer {
                     case "y" -> new int[]{InputConstants.KEY_Y, 'y'};
                     case "a" -> new int[]{InputConstants.KEY_A, 'a'};
                     case "f" -> new int[]{InputConstants.KEY_F, 'f'};
+                    case "g" -> new int[]{InputConstants.KEY_G, 'g'};
                     case "left" -> new int[]{InputConstants.KEY_LEFT, 0x40000050};
                     case "right" -> new int[]{InputConstants.KEY_RIGHT, 0x4000004F};
                     case "up" -> new int[]{InputConstants.KEY_UP, 0x40000052};

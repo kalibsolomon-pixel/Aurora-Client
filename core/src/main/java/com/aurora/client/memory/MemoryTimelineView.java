@@ -185,6 +185,32 @@ public final class MemoryTimelineView {
         return RULER_STEPS[RULER_STEPS.length - 1];
     }
 
+    private static final java.util.regex.Pattern TIME = java.util.regex.Pattern.compile(
+            "(?:(\\d{1,14}):([0-5]\\d)|(\\d{1,15}))(?:[.,](\\d{1,3}))?");
+
+    /** Whole seconds or minutes:seconds, optionally followed by up to three decimal places. */
+    public static long parseTime(String input) {
+        if (input == null) return -1;
+        var match = TIME.matcher(input.strip());
+        if (!match.matches()) return -1;
+        // The digit limits keep both multiplications inside long even for pasted text.
+        long seconds = match.group(1) == null ? Long.parseLong(match.group(3))
+                : Long.parseLong(match.group(1)) * 60 + Long.parseLong(match.group(2));
+        String fraction = match.group(4);
+        int ms = fraction == null ? 0 : Integer.parseInt((fraction + "00").substring(0, 3));
+        return seconds * 1000 + ms;
+    }
+
+    /** Preserve the exact position when accepting the prefilled field without editing. */
+    public static String inputTime(long offsetMs) {
+        return formatPrecise(offsetMs) + (offsetMs % 10 == 0 ? "" : Long.toString(offsetMs % 10));
+    }
+
+    /** Navigation should reveal a distant target without disturbing a visible one or changing zoom. */
+    public void reveal(long offsetMs) {
+        if (offsetMs < viewStartMs || offsetMs > viewEndMs()) setViewStartMs(offsetMs - viewSpanMs / 2);
+    }
+
     /** Fixed-width time readout to centiseconds: {@code 12_450} -> {@code "0:12.45"}. */
     public static String formatPrecise(long offsetMs) {
         long total = Math.max(0L, offsetMs);

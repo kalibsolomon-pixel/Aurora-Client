@@ -74,6 +74,31 @@ class MemoryTimelineViewTest {
         assertEquals(19_950L, view.snap(25_000L, 24_000L, trackX, trackW, 0L, 19_950L));
     }
 
+    @Test void typedTimeIsDecimalAndRoundTripsExactClipPositions() {
+        assertEquals(1250, MemoryTimelineView.parseTime(" 1.25 "));
+        assertEquals(90400, MemoryTimelineView.parseTime("90,4"));
+        assertEquals(125006, MemoryTimelineView.parseTime("2:05.006"));
+        for (long ms : new long[]{0, 1, 9, 10, 99, 500, 59999, 60000, 3600001, 86_400_000})
+            assertEquals(ms, MemoryTimelineView.parseTime(MemoryTimelineView.inputTime(ms)));
+        for (var invalid : new String[]{"", "1:", "0:60", "1:02:03", "2.1234", "NaN", "1e2",
+                "-1", "1.2.3", "9223372036854775807", "123456789012345:00"})
+            assertEquals(-1, MemoryTimelineView.parseTime(invalid), invalid);
+    }
+
+    @Test void jumpsKeepTheZoomAndOnlyPanWhenNecessary() {
+        var view = new MemoryTimelineView(60_000);
+        view.setZoom(4, 0);
+        view.reveal(9_000);
+        assertEquals(0, view.viewStartMs());
+        view.reveal(35_000);
+        assertEquals(27_500, view.viewStartMs());
+        view.reveal(60_000);
+        assertEquals(60_000, view.viewEndMs());
+        view.reveal(0);
+        assertEquals(0, view.viewStartMs());
+        assertEquals(4, view.zoomFactor());
+    }
+
     @Test void formattingMatchesCentisecondsAndZoom() {
         assertEquals("0:00.00", MemoryTimelineView.formatPrecise(0));
         assertEquals("0:12.45", MemoryTimelineView.formatPrecise(12_450));

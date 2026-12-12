@@ -70,7 +70,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     /** The top line: where the time may run to, and the speed readout's box. */
     private int timeRoom;
     private int speedX, speedW;
-    private ButtonWidget playButton;
+    private ButtonWidget playButton, timeButton, zoomButton;
     private boolean playShowsPlay;
 
     // Top-line text memoization (zero per-frame string allocations on steady frames).
@@ -81,7 +81,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private float lastLensFov = Float.NaN;
     private float lastLensRoll = Float.NaN;
     private int lastTimeRoom = -1;
-    private String cachedTime = "";
+    private Component cachedTime = Component.empty();
     private String lastSpeed = "";
     private int cachedSpeedW;
 
@@ -89,7 +89,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         super(Component.literal("Memory"));
         this.timeline = new MemoryTimelineWidget(() -> {
             if (minecraft != null && NativeUi.screen(minecraft) == this) rebuildWidgets();
-        }, (marker, offset) -> NativeUi.setScreen(minecraft, new MemoryMarkerScreen(this, marker, offset)));
+        }, (marker, offset) -> NativeUi.setScreen(minecraft, MemoryInputScreen.marker(this, marker, offset)));
     }
 
     @Override public boolean parentGlassOnly() { return true; }
@@ -275,8 +275,30 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         playShowsPlay = s.playback.paused();
         String[] icons = {"skip_previous", "replay_5", playIcon(playShowsPlay), "forward_5", "skip_next"};
         int groupW = transport.length * ICON_W + (transport.length - 1) * GAP;
-        int bx = Math.min(left + (width - groupW) / 2, slowerX - 2 * GAP - groupW);
-        timeRoom = Math.max(0, bx - 2 * GAP - left);
+        int zoomW = font.width("Zoom 99.9×") + 20;
+        int zoomX = slowerX - GAP - zoomW;
+        zoomButton = null;
+        int transportEnd = slowerX - 2 * GAP;
+        if (s.timeline.durationMs() > MemoryTimelineView.MIN_VISIBLE_MS
+                && zoomX - GAP - groupW - GAP - left >= font.width("0:00.00") + 20) {
+            transportEnd = zoomX - GAP;
+            zoomButton = addRenderableWidget(ButtonWidget.semantic(zoomX, top, zoomW, bh, Component.literal("Zoom"),
+                    "Zoom around the playhead or show the whole timeline.", () -> {
+                        if (s.timelineView.isZoomed()) s.timelineView.reset();
+                        else s.timelineView.setZoom(4, s.positionFromStart());
+                    }));
+        }
+        int bx = Math.min(left + (width - groupW) / 2, transportEnd - groupW);
+        int clockWidth = Math.max(0, bx - GAP - left);
+        boolean showIcon = clockWidth >= font.width("0:00.00 / 0:00.00") + 10 + 2 * (Button.ICON_EM + Button.ICON_GAP);
+        timeRoom = Math.max(0, clockWidth - (showIcon ? 10 + 2 * (Button.ICON_EM + Button.ICON_GAP) : 20));
+        timeButton = ButtonWidget.semantic(left, top, clockWidth, bh, cachedTime,
+                "Jump to time. Type seconds or minutes and seconds.", this::jumpToTime);
+        if (showIcon) timeButton.icon(IconCatalog.glyph("schedule"));
+        timeButton.tooltip(Component.literal("Jump to time (Ctrl+G). Enter seconds or minutes and seconds."));
+        addRenderableWidget(timeButton);
+        lastShownTime = Long.MIN_VALUE;
+        lastZoomSpan = -1;
         for (int i = 0; i < transport.length; i++) {
             ButtonWidget b = iconButton(transport[i], icons[i], bx, top, bh);
             if (i == 2) playButton = b;
@@ -459,17 +481,25 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             lastShownTime = shownTime;
             lastPrecise = precise;
             lastDurSec = durSec;
+            boolean zoomChanged = viewSpan != lastZoomSpan;
             lastZoomSpan = viewSpan;
             lastTimeRoom = timeRoom;
             lastLensFov = lensFov;
             lastLensRoll = lensRoll;
 
             String zoom = s.timelineView.formatZoom();
+            if (zoomButton != null && zoomChanged) {
+                String label = zoom.isEmpty() ? "Zoom in" : "Zoom " + zoom;
+                zoomButton.setMessage(Component.literal(font.width(label) <= zoomButton.getWidth() - 20 ? label : zoom));
+                zoomButton.tooltip(Component.literal(zoom.isEmpty() ? "Zoom in around the playhead. Scroll over the timeline to fine-tune."
+                        : "Timeline zoom " + zoom + ". Click to show the full clip."));
+            }
             String lens = MemoryCamera.lensLabel(s);
             String time = MemoryText.playbackTime(font, shown, durMs, precise, timeRoom)
-                    + (zoom.isEmpty() ? "" : MemoryText.SEPARATOR + "Zoom " + zoom)
+                    + (zoomButton != null || zoom.isEmpty() ? "" : MemoryText.SEPARATOR + "Zoom " + zoom)
                     + (lens.isEmpty() ? "" : MemoryText.SEPARATOR + lens);
-            cachedTime = MemoryText.fitParts(font, time, timeRoom);
+            cachedTime = Component.literal(MemoryText.fitParts(font, time, timeRoom));
+            timeButton.setMessage(cachedTime);
         }
         String speed = s.playback.speedLabel();
         if (!speed.equals(lastSpeed)) {
@@ -477,10 +507,12 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             cachedSpeedW = font.width(speed);
         }
         int textY = y + PAD + (BUTTON_H - 8) / 2;
-        g.text(font, cachedTime, x + PAD, textY, ThemeManager.color(ThemeToken.ON_SURFACE), false);
+        timeButton.active = !s.loading;
+        MaterialSurface.inset(g, speedX, y + PAD, speedW, BUTTON_H, AuroraTheme.RADIUS_SMALL, false);
         g.text(font, lastSpeed, speedX + (speedW - cachedSpeedW) / 2, textY, ThemeManager.color(ThemeToken.ON_SURFACE), false);
 
         timeline.layout(x + PAD, timelineY(), w - 2 * PAD);
+        MaterialSurface.inset(g, timeline.x(), timeline.y() - 2, timeline.width(), TIMELINE_H + 4, AuroraTheme.RADIUS_SMALL, false);
         timeline.render(g, font, s, y, width, mouseX, mouseY);
         super.extractRenderState(g, mouseX, mouseY, delta);
         timeline.renderOverlay(g, font, s, leaveY, y - LEAVE_GAP, labelLeft, labelRight);
@@ -515,10 +547,20 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         return super.mouseReleased(event);
     }
 
+    private void jumpToTime() {
+        var session = MemoryViewer.session();
+        if (session != null && !session.loading && !timeline.isDragging())
+            NativeUi.setScreen(minecraft, MemoryInputScreen.time(this, session));
+    }
+
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == InputConstants.KEY_ESCAPE && timeline.cancelDrag()) return true;
         if (event.hasControlDownWithQuirk()) {
+            if (event.key() == InputConstants.KEY_G) {
+                jumpToTime();
+                return true;
+            }
             if (NativeKeyboard.isUndoKey(event)) {
                 MemoryViewer.undo(!event.hasShiftDown());
                 rebuildWidgets();
