@@ -183,10 +183,13 @@ class FeatureCatalogTest {
 
     @Test void theFairPlayDocumentRepeatsTheCatalog() throws Exception {
         String doc = Files.readString(SourceTree.resolve("docs/FAIR_PLAY.md"));
+        String defaults = doc.substring(doc.indexOf("## Off in a fresh install"), doc.indexOf("## On in a fresh install"));
         for (FeatureCatalog.FairPlay c : FeatureCatalog.FairPlay.values()) {
             assertTrue(doc.contains("| " + c.label + " | " + c.meaning + " |"), "class row for " + c);
         }
         for (FeatureCatalog.Feature f : FeatureCatalog.features()) {
+            boolean listed = defaults.contains("\n- " + f.name() + "\n") || defaults.contains("\n| " + f.name() + " | ");
+            assertEquals(!f.offByDefault().isEmpty(), listed, "Fresh-install entry for " + f.name());
             String row = "| " + f.name() + " | " + f.fairPlay().label + " | " + f.fairPlayNote() + " |";
             assertTrue(doc.contains(row),
                     "docs/FAIR_PLAY.md is out of date for " + f.id() + "; run python tools/gen_fair_play_doc.py");
