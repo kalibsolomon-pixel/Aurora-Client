@@ -187,6 +187,11 @@ swaps them into their font sets at the next frame boundary when the GUI scale
 changes. Every timed callback contributes to
 the unchanged [overhead budget](OVERHEAD_BUDGET.md).
 
+Chat Suite tracks the repeat count and original copy text for each accepted
+`GuiMessage` by object identity. Minecraft's history and wrapped lines keep the
+message alive. The metadata map uses weak keys so evicting old messages lets
+their metadata expire without resetting counts on messages still in view.
+
 ## Working on the code
 
 Use `python tools/parity.py` for all supported lines, or

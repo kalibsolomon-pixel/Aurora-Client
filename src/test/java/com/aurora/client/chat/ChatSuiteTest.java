@@ -3,6 +3,9 @@ package com.aurora.client.chat;
 import com.aurora.client.config.AtomicJsonWriter;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.ConfigDirectory;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.multiplayer.chat.GuiMessageSource;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,6 +21,34 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChatSuiteTest {
+
+    @Test
+    void messageMetadataSurvivesHistoryTurnoverAndUsesIdentity() {
+        Component content = Component.literal("Repeat");
+        GuiMessage first = new GuiMessage(1, content, null, GuiMessageSource.SYSTEM_SERVER, null);
+        GuiMessage equal = new GuiMessage(1, content, null, GuiMessageSource.SYSTEM_SERVER, null);
+        assertEquals(first, equal);
+        ChatSuite.MessageMeta twice = new ChatSuite.MessageMeta("repeat", 2, "Repeat");
+        ChatSuite.MessageMeta once = new ChatSuite.MessageMeta("repeat", 1, "Repeat");
+        try {
+            GuiMessage previous = first;
+            ChatSuite.putMeta(first, twice);
+            for (int i = 0; i < 5100; i++) {
+                GuiMessage current = new GuiMessage(i + 2, content, null, GuiMessageSource.SYSTEM_SERVER, null);
+                ChatSuite.putMeta(current, twice);
+                assertSame(twice, ChatSuite.meta(previous));
+                previous = current;
+            }
+            ChatSuite.putMeta(equal, once);
+            assertSame(twice, ChatSuite.meta(first));
+            assertSame(once, ChatSuite.meta(equal));
+            ChatSuite.removeMeta(equal);
+            assertNull(ChatSuite.meta(equal));
+            assertSame(twice, ChatSuite.meta(first));
+        } finally {
+            ChatSuite.clearMeta();
+        }
+    }
 
     @Test
     void formatsTimestampsInAllModes() {
