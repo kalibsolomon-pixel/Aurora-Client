@@ -6,10 +6,10 @@ import net.minecraft.network.chat.Style;
 import java.util.Arrays;
 import java.util.Objects;
 
-/** Fixed HUD slots retain vanilla's language-aware shaped text between frames. */
+/** HUD slots retain vanilla's language-aware shaped text between frames. */
 final class HudTextCache {
-    private final String[] values;
-    private final Component[] components;
+    private String[] values;
+    private Component[] components;
     private Style style;
 
     HudTextCache(int slots) {
@@ -22,6 +22,11 @@ final class HudTextCache {
     }
 
     Component text(int slot, String value, Style activeStyle) {
+        if (slot >= components.length) {
+            int capacity = Math.max(slot + 1, components.length * 2);
+            components = Arrays.copyOf(components, capacity);
+            values = Arrays.copyOf(values, capacity);
+        }
         if (!Objects.equals(style, activeStyle)) {
             Arrays.fill(components, null);
             style = activeStyle;

@@ -89,6 +89,10 @@ with Sodium and Gradient Dithering in one pass; it stands down for VulkanMod and
 shader pack is in use. Checked on 26.1.2, 26.2 and 26.3 (OpenGL; 26.2 and 26.3 also native
 Vulkan); [evidence](reports/2026-11-21-aurora-262-perf-and-smooth-fog.md).
 
+Effect Expiry alerts use the same rounded-up seconds as the potion HUD. Warnings begin at the
+configured tick boundary, disappear on refresh above it, and ignore infinite effects. Crowded
+lists use compact columns, with the soonest expirations first and a count for any that cannot fit.
+
 Inventory HUD (`inventory_hud`, off by default, Vanilla equivalent) renders the player's 27-slot
 main inventory — and optionally the 9-slot hotbar — as a draggable, scalable HUD module with
 Vanilla (`inventory.png` / `container/slot`), Solid, and None backgrounds, compact packing,

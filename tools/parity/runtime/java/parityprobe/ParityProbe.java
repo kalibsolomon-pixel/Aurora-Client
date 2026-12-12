@@ -607,6 +607,14 @@ public final class ParityProbe implements ClientModInitializer {
                         .map(net.minecraft.client.gui.components.AbstractButton.class::cast).findFirst().orElseThrow(() -> new IllegalStateException("No button " + label));
                 button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
             }
+            case "effect-state" -> {
+                if (client.player == null) throw new IllegalStateException("Join a world first");
+                var ticks = client.player.getActiveEffects().stream().map(e ->
+                        e.getEffect().value().getDescriptionId() + "=" + e.getDuration()).toList();
+                var alerts = com.aurora.client.hud.AlertHudState.effects().stream()
+                        .map(row -> row.effectId() + "=" + row.secondsLeft()).toList();
+                System.out.println("[parity-probe] effect ticks " + ticks + " alerts " + alerts);
+            }
             // `server <command>`: run a server command in the disposable world (e.g. `time set noon`).
             case "server" -> {
                 if (!Files.exists(root.resolve("DISPOSABLE.txt"))) throw new IllegalStateException("Disposable fixture required");

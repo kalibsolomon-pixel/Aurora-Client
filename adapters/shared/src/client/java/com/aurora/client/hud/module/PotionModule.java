@@ -1,5 +1,6 @@
 package com.aurora.client.hud.module;
 
+import com.aurora.client.alerts.EffectExpiry;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.HudGrowth;
 import com.aurora.client.hud.WrapGrid;
@@ -331,7 +332,7 @@ public class PotionModule extends HudModule {
      */
     static String condensedTime(MobEffectInstance e) {
         if (e.isInfiniteDuration()) return "\u221E";
-        return condensedTime((e.getDuration() + 19) / 20);
+        return condensedTime(EffectExpiry.secondsLeft(e.getDuration()));
     }
 
     static String condensedTime(int seconds) {
@@ -443,7 +444,7 @@ public class PotionModule extends HudModule {
      */
     private static String minutesString(MobEffectInstance e) {
         if (e.isInfiniteDuration()) return null;
-        int seconds = (e.getDuration() + 19) / 20;
+        int seconds = EffectExpiry.secondsLeft(e.getDuration());
         if (seconds >= 3600) return null; // ≥ 1h → infinity, no minutes column
         int m = seconds / 60;
         if (m <= 0) return null;
@@ -461,7 +462,7 @@ public class PotionModule extends HudModule {
      */
     private static String secondsString(MobEffectInstance e) {
         if (e.isInfiniteDuration()) return "\u221E";
-        int seconds = (e.getDuration() + 19) / 20;
+        int seconds = EffectExpiry.secondsLeft(e.getDuration());
         if (seconds >= 3600) return "\u221E";
         int m = seconds / 60;
         int s = seconds % 60;
