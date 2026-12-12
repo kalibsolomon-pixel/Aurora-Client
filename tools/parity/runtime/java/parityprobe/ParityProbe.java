@@ -1139,6 +1139,14 @@ public final class ParityProbe implements ClientModInitializer {
                 }
                 NativeUi.screen(client).keyPressed(new KeyEvent(key[0], key[1], mods));
             }
+            case "expect-field" -> {
+                if (!(NativeUi.screen(client).getFocused() instanceof EditBox box)) throw new AssertionError("No focused text field");
+                String[] expected = new com.google.gson.Gson().fromJson(args[2], String[].class);
+                if (expected.length != 2 || !box.getValue().equals(expected[0])
+                        || box.getCursorPosition() != Integer.parseInt(args[1]) || !box.getHighlighted().equals(expected[1])) {
+                    throw new AssertionError("Focused field value, caret or selection differs");
+                }
+            }
             case "field-state" -> {
                 if (!(NativeUi.screen(client).getFocused() instanceof EditBox box)) throw new AssertionError("No focused text field");
                 System.out.println("[parity-probe] field value=\"" + box.getValue() + "\" cursor=" + box.getCursorPosition()

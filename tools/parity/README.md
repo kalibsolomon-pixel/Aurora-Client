@@ -101,6 +101,7 @@ lookup must wait, not fail.
 | `type <text>` | Send each code point through the active screen's character handler |
 | `key z ctrl shift` | Send one key (`z y a f g s left right up down pageup pagedown home end backspace enter`, optional `ctrl`/`shift`) through the screen's key handler. Arrows select keyboard input mode for focus tooltips. |
 | `field-state` | Log the focused text field's value, caret and selected text |
+| `expect-field <caret> ["value","selection"]` | Check the focused text field without logging its contents. For example, after selecting the last letter in a chat search and resizing, use `expect-field 3 ["pack","k"]`. |
 | `capture` | Capture F7 through a real KeybindSetting and save |
 | `bindings` | Assert config/vanilla sync and the native C reset default |
 | `persisted` | Assert the F7 capture survived restart |
@@ -155,6 +156,37 @@ on OpenGL and native Vulkan (VulkanMod on 26.1.2). Run `capture`, then `bindings
 on a later tick; restart the same fixture and run `persisted` and `bindings`.
 This verifies native handlers and persistence; it does not synthesize OS keys
 or replace a physical-input/accessibility audit.
+
+## Chat search across a resize
+
+In a disposable world with an empty chat draft, run these commands one at a time.
+Check that the last letter stays selected, replacing it updates the search,
+and returning to the message leaves the draft intact.
+
+```text
+config chatEnabled true
+config chatSearchEnabled true
+resize 854 480
+chat-open
+type unsent
+key f ctrl
+type pack
+key left shift
+resize 1280 900
+expect-field 3 ["pack","k"]
+type t
+expect-field 4 ["pact",""]
+key up
+escape
+expect-field 6 ["unsent",""]
+key a ctrl
+key backspace
+escape
+```
+
+To check the other direction, start a disposable client with `/help` as its last
+entry in `command_history.txt`. With Chat Suite enabled, run `chat-open`, `key up`,
+`type q` and `expect-field 6 ["/helpq",""]`. Clear the draft before closing chat.
 
 ## Screen/cache measurements
 
