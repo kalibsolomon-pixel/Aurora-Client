@@ -58,7 +58,9 @@ from the client's state:
   and fraction between updates, and the active clock uses the time visible in the level. Capture adds weather and game mode, the tab list (chat sessions left
   out) and every entity with its data, equipment and passengers.
 - **Following ticks:** every loaded chunk, as `ClientboundLevelChunkWithLightPacket`. The chunk pass
-  targets 0.12 ms per tick and processes at least its share of the queue over 400 ticks (20 s at 20 TPS).
+  targets 0.12 ms per tick in the background and 0.75 ms while waiting for a requested recording
+  or resume to become playable. Both process at least their share of the queue over 400 ticks
+  (20 s at 20 TPS). A chunk already being serialized may run over the target.
 
 Keyframe records (`STATE`) apply only when playback starts at their keyframe; otherwise they would reload
 the world in the middle of a clip. The session start is a keyframe of its own, because everything from the
@@ -159,7 +161,7 @@ Memory buffer survives this, so a clip can still be saved afterwards.
 Besides the always-on buffer, Memory records whole sessions, as Lunar's Rewind does (owner scope, 2026-12-10).
 
 - **Writing to disk:** the worker opens the file and a recording taps the buffer (`MemoryBuffer.SegmentListener`) and writes each segment as it is compressed, on the same thread, to an append-only `*.recording` file (`core` `MemoryRecordingFile`). Each chunk is written whole and forced to disk, so a recording's length is not bounded by RAM. Stopping turns the file into an ordinary clip (`kind: recording` in `meta.json`).
-- **Starting:** a recording starts at a fresh keyframe, which it asks the capture for. It writes nothing before that keyframe. An optional `T` chunk stores the request time on the capture clock so finalization and crash recovery can date the recording from its actual first record.
+- **Starting:** the HUD shows preparation progress before counting whole seconds of playable footage. With the indicator disabled, brief messages announce manual transitions instead. A recording starts at a fresh keyframe, which it asks the capture for. It writes nothing before that keyframe. An optional `T` chunk stores the request time on the capture clock so finalization and crash recovery can date the recording from its actual first record.
 - **Pausing:** each change of listener seals the open segment. Queued segments retain the listener they had when submitted, so pausing or stopping drains the right recording even when compression falls behind. Resuming asks for another keyframe and writes a `CUT` record before it. The world in between is unknown. Playback jumps immediately after the last pre-pause frame to the next completed keyframe, even for older recordings where the cut carries the later resume timestamp. Stopping during an incomplete resume leaves playback at the last usable frame.
 - **Markers:** a marker is a `MARKER` record carrying its label. Markers go into the stream, so clips saved afterwards carry them too. `meta.json` lists their times.
 - **Server switches:** a reconfiguration ends the current part. With Keep Recording on Server Switch on, the next part starts when the new server's world arrives, as `… recording part N`. Leaving the world ends the recording; Record When Joining starts one on every join.

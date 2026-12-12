@@ -60,6 +60,8 @@ public final class MemoryCapture {
     static final long KEYFRAME_INTERVAL_MS = 30_000;
     /** Chunk work per tick: keeps keyframe-window p95 close to steady play without stalling frames. */
     private static final long CHUNK_BUDGET_NANOS = 120_000;
+    /** Only while waiting for Record or Resume. Periodic buffer snapshots keep their normal budget. */
+    private static final long START_BUDGET_NANOS = 750_000;
     /** A keyframe's chunks are spread over at most this many ticks (20 s), safely inside the 30 s interval. */
     private static final int KEYFRAME_SPREAD_TICKS = 400;
     private static final int MAX_CHUNKS = 4_225;
@@ -218,7 +220,7 @@ public final class MemoryCapture {
         boolean preparing = MemoryRecording.preparing();
         MemoryRecorder.BUFFER.endKeyframe(MemoryRecorder.now());
         if (preparing && MemoryRecorder.BUFFER.listenerReady()) {
-            MemoryNotices.recordingStatus("Recording now");
+            MemoryRecording.indicate("Recording now");
         }
     }
 
@@ -234,7 +236,8 @@ public final class MemoryCapture {
             lastKeyframeMs = MemoryRecorder.now();
             return;
         }
-        long deadline = System.nanoTime() + CHUNK_BUDGET_NANOS;
+        boolean starting = recordingKeyframe && MemoryRecording.preparing();
+        long deadline = System.nanoTime() + (starting ? START_BUDGET_NANOS : CHUNK_BUDGET_NANOS);
         // At least the share that still finishes the keyframe in time, whatever the clock says.
         int remaining = pendingTail - pendingHead;
         int due = (int) Math.ceil((double) remaining / Math.max(1, KEYFRAME_SPREAD_TICKS - keyframeTicks++));

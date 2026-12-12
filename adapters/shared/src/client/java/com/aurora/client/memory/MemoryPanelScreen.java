@@ -183,7 +183,7 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
                     + (minecraft.isPaused() ? MemoryText.SEPARATOR + "Return to the game to continue" : "");
         } else {
             recording = active ? (paused ? "Paused" : "Recording") + MemoryText.SEPARATOR
-                    + MemoryNotices.duration(MemoryRecording.elapsedMs()) : "Full recording";
+                    + MemoryNotices.elapsed(MemoryRecording.elapsedMs()) : "Full recording";
         }
     }
 

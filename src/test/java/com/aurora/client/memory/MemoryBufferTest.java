@@ -14,6 +14,13 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryBufferTest {
+    @Test void elapsedOnlyCountsCompletedSeconds() {
+        assertEquals("0:00", MemoryNotices.elapsed(999));
+        assertEquals("0:59", MemoryNotices.elapsed(59_999));
+        assertEquals("1:00", MemoryNotices.elapsed(60_000));
+        assertEquals("1:00", MemoryNotices.duration(59_999));
+    }
+
     @TempDir Path directory;
 
     private static byte[] payload(int n) {

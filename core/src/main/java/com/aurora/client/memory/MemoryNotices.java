@@ -44,6 +44,11 @@ public final class MemoryNotices {
 
     public static void clear() { recording = editor = null; PENDING.clear(); }
 
+    /** A live recording should never claim a second that has not finished yet. */
+    public static String elapsed(long ms) {
+        return duration(ms / 1000 * 1000);
+    }
+
     /** {@code 125_000} -> {@code "2:05"}. */
     public static String duration(long ms) {
         long seconds = Math.max(0, Math.round(ms / 1000.0));

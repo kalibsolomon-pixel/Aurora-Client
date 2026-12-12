@@ -76,9 +76,15 @@ public final class MemoryRecording {
             }
         });
         MemoryRecorder.BUFFER.listen(run);
-        MemoryNotices.recordingStatus(part > 1 ? "Recording continues (part " + part + ")"
-                : waitForWorld ? "Recording started" : "Preparing recording");
+        if (waitForWorld) MemoryNotices.recordingStatus(part > 1
+                ? "Recording continues (part " + part + ")" : "Recording started");
+        else indicate("Preparing recording");
         MemoryCapture.requestKeyframe();
+    }
+
+    /** The corner indicator already shows manual transitions. Keep the notices when it is disabled. */
+    static void indicate(String message) {
+        MemoryNotices.recordingStatus(AuroraConfig.get().memoryRecordingIndicator ? null : message);
     }
 
     /** Stops and turns the recording into a clip, off the client thread. */
@@ -99,7 +105,7 @@ public final class MemoryRecording {
             Path clip = MemoryRecordingFile.finish(run.file.file(), MemoryClips.directory());
             run.thumbnail.onRecordingFinished(clip);
             if (clip == null) {
-                if (announce) MemoryNotices.record("The recording was too short to keep");
+                if (announce && !run.failed) MemoryNotices.record("No footage saved. Wait for recording to start before stopping.");
                 return;
             }
             MemoryClips.changed();
@@ -123,11 +129,11 @@ public final class MemoryRecording {
             MemoryRecorder.BUFFER.afterPending(run::resume);
             MemoryRecorder.BUFFER.listen(run);
             MemoryCapture.requestKeyframe();
-            MemoryNotices.recordingStatus("Preparing to resume");
+            indicate("Preparing to resume");
         } else {
             run.completedMs += MemoryRecorder.BUFFER.listen(null);
             run.paused = true;
-            MemoryNotices.recordingStatus("Recording paused");
+            indicate("Recording paused");
         }
     }
 
