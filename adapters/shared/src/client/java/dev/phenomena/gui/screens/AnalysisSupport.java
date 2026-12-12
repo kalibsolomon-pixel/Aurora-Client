@@ -175,12 +175,14 @@ final class AnalysisSupport {
 
   /** The result's source, confidence and scope as one plain sentence. */
   static String provenance(dev.phenomena.combat.fights.Resolution r) {
-    if (r.corrected())
-      return "You set this result. Pulsar's own result was "
-          + dev.phenomena.analytics.Format.result(r.original())
-          + ", from "
-          + r.original().source().label.toLowerCase(java.util.Locale.ROOT)
-          + ".";
+    if (r.corrected()) {
+      String original = r.original().classification() == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN
+          ? "Pulsar recorded no result." : "Pulsar recorded " + Format.result(r.original()) + ".";
+      return original + " Choose Pulsar's result to undo your change.";
+    }
+    if (r.source() == dev.phenomena.combat.fights.Resolution.Source.MANUAL
+        && r.classification() == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN)
+      return "You ended this session. Use Change result to record a win, loss or draw.";
     String confidence = switch (r.confidence()) {
       case CONFIRMED -> "confirmed by the server";
       case OBSERVED -> "observed by the client";
@@ -218,8 +220,7 @@ final class AnalysisSupport {
 
   /** Keep unknown outcomes consistent with History's filter and recording list. */
   static String resultLabel(dev.phenomena.combat.fights.FightRecord f) {
-    return f.resolution().classification() == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN
-        ? "No result" : f.resolution().classification().label;
+    return Format.result(f);
   }
 
   /** "1 hit", "2 hits". */

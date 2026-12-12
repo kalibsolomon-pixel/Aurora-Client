@@ -44,6 +44,13 @@ public final class AutoReports {
             }
           });
   private long nextRetry;
+  // Owned by the ordered storage worker. A retry must use the latest saved result.
+  private Map<String, FightRecord.Outcome> corrections = Map.of();
+  private final LinkedHashSet<String> startupChecks = new LinkedHashSet<>();
+
+  public void corrections(Map<String, FightRecord.Outcome> snapshot) {
+    corrections = Map.copyOf(snapshot);
+  }
 
   public AutoReports(FightStore store, Path data, Consumer<String> status) {
     this(
@@ -53,6 +60,11 @@ public final class AutoReports {
         (folder, fight, options) -> ReportExporter.export(folder, fight, options),
         event -> status.accept(ExportNotifications.MESSAGE),
         true);
+  }
+
+  public AutoReports(FightStore store, Path data, Consumer<String> status,
+                     Consumer<ExportNotifications.Completion> completed) {
+    this(store, data, status, ReportExporter::export, completed, true);
   }
 
   public AutoReports(FightStore store, Path data, Consumer<String> status, Exporter exporter) {
@@ -122,6 +134,7 @@ public final class AutoReports {
       Files.delete(checkpoint);
     }
     store.deleteNow(id);
+    startupChecks.remove(id);
     pending.remove(id);
     available.remove(id);
   }
@@ -144,6 +157,7 @@ public final class AutoReports {
               if (p == null) return;
               for (int attempt = 1; attempt <= 3; attempt++) {
                 try {
+                  if (p.announce) store.persistFinalized(p.fight);
                   process(p.fight, p.options, p.announce);
                   pending.remove(id, p);
                   return;
@@ -162,29 +176,59 @@ public final class AutoReports {
   }
 
   /**
-   * Called on the storage worker after history load. Never loads a partial timeline from memory.
+   * Called once on the storage worker after loading History. Keep only IDs and queue one check at
+   * a time. A save, manual export or deletion can run between any two checks. If the worker shuts
+   * down or its queue fills, the next startup will pick up the remaining receipts.
    */
+  public void recoverInBackground(List<FightRecord> records, ReportExporter.Options options) {
+    for (var record : records) startupChecks.add(record.id());
+    scheduleNext(options);
+  }
+
+  private void scheduleNext(ReportExporter.Options options) {
+    if (startupChecks.isEmpty()) return;
+    if (!store.submitMaintenance(() -> {
+      if (!startupChecks.isEmpty()) recoverOne(startupChecks.removeFirst(), options);
+      scheduleNext(options);
+    })) startupChecks.clear();
+  }
+
+  /** Synchronous recovery for callers already running a dedicated recovery pass. */
   public void recover(List<FightRecord> records, ReportExporter.Options options) {
-    for (var summary : records) {
-      try {
-        // Startup repairs (including format upgrades) are background work, not new fights.
-        process(store.readOne(summary.id()), options, false);
-      } catch (IOException | RuntimeException ex) {
-        status.accept("Report recovery deferred for " + summary.id() + ": " + ex.getMessage());
-        if (pending.size() < 128)
-          try {
-            pending.putIfAbsent(
-                summary.id(), new Pending(store.readOne(summary.id()), options, false));
-          } catch (IOException ignored) {
-            /* damaged originals are preserved */
-          }
-      }
+    for (var record : records) recoverOne(record.id(), options);
+  }
+
+  private void recoverOne(String id, ReportExporter.Options options) {
+    FightRecord original = null;
+    try {
+      original = store.readOne(id);
+      process(original, options, false);
+    } catch (IOException | RuntimeException ex) {
+      status.accept("Report recovery deferred for " + id + ": " + ex.getMessage());
+      if (original != null && pending.size() < 128)
+        pending.putIfAbsent(id, new Pending(original, options, false));
     }
   }
 
-  private void process(FightRecord fight, ReportExporter.Options options, boolean notify)
+  /** Manual export and browser views share the same verified files and receipt as automatic reports. */
+  public Path report(String id, FightRecord cached, ReportExporter.Options options) throws IOException {
+    FightRecord original;
+    if (cached == null || !cached.hasTimeline()) original = store.readOne(id);
+    else {
+      if (!id.equals(cached.id())) throw new IOException("Recording changed");
+      original = cached.resolution().corrected() ? cached.corrected(null) : cached;
+      store.persistFinalized(original);
+    }
+    Path file = process(original, options, false);
+    startupChecks.remove(id);
+    pending.remove(id);
+    return file;
+  }
+
+  private Path process(FightRecord original, ReportExporter.Options options, boolean notify)
       throws IOException {
-    store.persistFinalized(fight);
+    var correction = corrections.get(original.id());
+    FightRecord fight = correction == null ? original : original.corrected(correction);
     Path receipts = data.resolve("report-state");
     Files.createDirectories(receipts);
     Path receipt = receipts.resolve(SafePaths.requireUuid(fight.id()) + ".json");
@@ -203,7 +247,7 @@ public final class AutoReports {
             && Objects.equals(r.jsonDigest, fileDigest(folder.resolve("report.json")))) {
           available.put(
               fight.id(), "Report ready: " + data.relativize(folder.resolve("index.html")));
-          return;
+          return SafePaths.reportFile(folder);
         }
       } catch (RuntimeException ex) {
         /* Incomplete receipts are repaired without deleting the report. */
@@ -219,13 +263,14 @@ public final class AutoReports {
       htmlDigest = fileDigest(folder.resolve("index.html"));
       jsonDigest = fileDigest(folder.resolve("report.json"));
     }
-    SafePaths.reportFile(folder);
+    Path file = SafePaths.reportFile(folder);
     AtomicJson.write(
         receipt,
         new Receipt(
             fight.id(), digest, folder.getFileName().toString(), htmlDigest, jsonDigest));
     available.put(fight.id(), "Report ready: " + data.relativize(folder.resolve("index.html")));
     if (notify) completed.accept(new ExportNotifications.Completion(fight.id(), digest));
+    return file;
   }
 
   /** Streams fight JSON directly into SHA-256 without retaining a full JSON string in memory. */

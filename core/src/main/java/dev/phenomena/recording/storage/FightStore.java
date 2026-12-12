@@ -39,6 +39,13 @@ public final class FightStore implements AutoCloseable {
   }
 
   public boolean submit(Runnable task) {
+    if (submitMaintenance(task)) return true;
+    errors.accept("Storage queue full; operation was not saved");
+    return false;
+  }
+
+  /** Optional work can stop on shutdown or saturation without reporting a failed player save. */
+  boolean submitMaintenance(Runnable task) {
     try {
       writer.execute(
           () -> {
@@ -50,7 +57,6 @@ public final class FightStore implements AutoCloseable {
           });
       return true;
     } catch (RejectedExecutionException ex) {
-      errors.accept("Storage queue full; operation was not saved");
       return false;
     }
   }

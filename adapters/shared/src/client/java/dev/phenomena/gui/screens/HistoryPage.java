@@ -205,7 +205,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
           if (f == null || !f.resolution().corrected()) return 0;
           return Arrays.asList(RESULTS).indexOf(f.outcome());
         },
-        i -> FightActions.correct(s.state.selectedFight, RESULTS[i]));
+        i -> FightActions.correct(s.state.selectedFight, RESULTS[i]))
+        .enabled(FightActions.active(s.state.selectedFight) != FightActions.Action.DELETE);
   }
 
   @Override
@@ -220,7 +221,9 @@ final class HistoryPage implements PhenomenaScreen.Page {
 
   @Override
   public Object liveKey() {
-    return (PhenomenaClient.recording.manual() ? 1 : 0)
+    var active = FightActions.active(s.state.selectedFight);
+    return (active == null ? 0 : (active.ordinal() + 1) << 3)
+        | (PhenomenaClient.recording.manual() ? 1 : 0)
         | (com.aurora.client.config.AuroraConfig.get().pulsarEnabled ? 2 : 0)
         | (PhenomenaClient.liveWorld() ? 4 : 0);
   }
@@ -323,13 +326,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     c.row(
         new KButton("Details", KButton.Style.PRIMARY, () -> open(s.state.selectedFight)).enabled(has).content(),
         replay.content(),
-        new KButton("Report", () -> FightActions.viewInBrowser(selected()))
-            .enabled(has)
-            .content(),
-        exportButton(has),
-        new KButton("Delete", KButton.Style.DANGER, () -> confirmDelete(selected()))
-            .enabled(has)
-            .content());
+        reportButton(false), exportButton(), deleteButton());
     c.recordings(table, fights.size(), ROW_H);
   }
 
@@ -364,9 +361,23 @@ final class HistoryPage implements PhenomenaScreen.Page {
     return n + " " + (n == 1 ? noun : noun.endsWith("s") ? noun + "es" : noun + "s");
   }
 
-  private KButton exportButton(boolean enabled) {
-    return new KButton("Export", () -> FightActions.export(selected()))
-        .enabled(enabled)
+  private KButton reportButton(boolean detail) {
+    var active = FightActions.active(s.state.selectedFight);
+    return new KButton(active == FightActions.Action.REPORT ? "Opening…" : detail ? "View report" : "Report",
+        detail ? KButton.Style.PRIMARY : KButton.Style.NORMAL, () -> FightActions.viewInBrowser(selected()))
+        .enabled(active == null && selected() != null).content();
+  }
+
+  private KButton deleteButton() {
+    var active = FightActions.active(s.state.selectedFight);
+    return new KButton(active == FightActions.Action.DELETE ? "Deleting…" : "Delete",
+        KButton.Style.DANGER, () -> confirmDelete(selected())).enabled(active == null && selected() != null).content();
+  }
+
+  private KButton exportButton() {
+    var active = FightActions.active(s.state.selectedFight);
+    return new KButton(active == FightActions.Action.EXPORT ? "Saving…" : "Export", () -> FightActions.export(selected()))
+        .enabled(active == null && selected() != null)
         .tooltip(
             PhenomenaClient.config.anonymizeExports
                 ? "Anonymized copy in phenomena/exports"
@@ -406,10 +417,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     var st = f.statistics();
     s.replay.select(f);
     ReplayRow.add(c, f, false);
-    c.row(
-        new KButton("View report", KButton.Style.PRIMARY, () -> FightActions.viewInBrowser(f)).content(),
-        exportButton(true),
-        new KButton("Delete", KButton.Style.DANGER, () -> confirmDelete(f)).content());
+    c.row(reportButton(true), exportButton(), deleteButton());
     c.heading(
         resultLabel(f) + " / " + duration(f.durationNanos()),
         f.manual() ? "Manual session" : PulsarLabels.opponent(f));

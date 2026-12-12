@@ -128,7 +128,6 @@ public final class PhenomenaClient {
                           notice(message);
                       });
             },
-            ReportExporter::export,
             exportNotifications::offer);
     recovery = new SessionRecovery(store, dataDir, PhenomenaClient::notice);
     diagnostics = new Diagnostics(store, dataDir, PhenomenaClient::notice);
@@ -153,7 +152,6 @@ public final class PhenomenaClient {
     store.load(
         loaded -> {
           var fights = recoverBounded(loaded);
-          autoReports.recover(fights, options);
           Map<String, FightRecord.Outcome> results = Map.of();
           try {
             results = Corrections.read(correctionsFile());
@@ -161,6 +159,7 @@ public final class PhenomenaClient {
             notice(ex.getMessage());
           }
           var corrected = results;
+          autoReports.corrections(corrected);
           Minecraft.getInstance()
               .execute(
                   () -> {
@@ -173,6 +172,8 @@ public final class PhenomenaClient {
                     trimHistory();
                     historyChanged();
                   });
+          // Publish corrected History before the potentially long integrity check of offline files.
+          autoReports.recoverInBackground(fights, options);
         });
     LOG.info("Pulsar runtime ready; local storage {}", dataDir);
   }
