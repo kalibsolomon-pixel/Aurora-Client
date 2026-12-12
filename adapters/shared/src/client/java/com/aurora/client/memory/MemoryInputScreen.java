@@ -77,13 +77,18 @@ final class MemoryInputScreen extends Screen implements ThemedScreen {
         y = height - h - 8;
         int by = y + h - pad - bh;
         int right = x + w - pad;
-        String draft = input == null ? initial : input.getValue();
-        input = new EditBox(font, x + pad, by - bh - 8 - hint, w - 2 * pad, bh, getNarrationMessage());
-        input.setMaxLength(marker == null ? 32 : MemoryEdits.MAX_MARKER_NAME);
-        input.setHint(Component.literal(marker == null ? "0:00.00" : "Marker"));
-        input.setValue(draft);
-        input.moveCursorToEnd(false);
-        input.setHighlightPos(0);
+        if (input == null) {
+            input = new EditBox(font, x + pad, by - bh - 8 - hint, w - 2 * pad, bh, getNarrationMessage());
+            input.setMaxLength(marker == null ? 32 : MemoryEdits.MAX_MARKER_NAME);
+            input.setHint(Component.literal(marker == null ? "0:00.00" : "Marker"));
+            input.setValue(initial);
+            input.moveCursorToEnd(false);
+            input.setHighlightPos(0);
+            if (marker == null) input.setResponder(this::validate);
+        }
+        input.setX(x + pad);
+        input.setY(by - bh - 8 - hint);
+        input.setWidth(w - 2 * pad);
         addRenderableWidget(input);
         addRenderableWidget(ButtonWidget.semantic(right - 126, by, 60, bh, Component.literal("Cancel"),
                 marker == null ? "Return to the previous position." : "Keep the original name.", this::onClose));
@@ -91,10 +96,7 @@ final class MemoryInputScreen extends Screen implements ThemedScreen {
                 Component.literal(marker == null ? "Jump" : "Save"),
                 marker == null ? "Pause at this position." : "Save this name with the clip. Clear the field to reset it.",
                 this::submit).glassStyle(Button.GlassStyle.STAINED).primary(true));
-        if (marker == null) {
-            input.setResponder(this::validate);
-            validate(draft);
-        }
+        if (marker == null) validate(input.getValue());
         setInitialFocus(input);
     }
 

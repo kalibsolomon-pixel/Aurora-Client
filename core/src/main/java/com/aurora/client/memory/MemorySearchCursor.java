@@ -36,6 +36,11 @@ public final class MemorySearchCursor {
         if (count == 0) return 0;
         int step = page ? Math.max(1, (viewport + pitch - height) / pitch) : 1;
         index = Math.clamp(index + direction * step, 0, count - 1);
+        return reveal(top, viewport);
+    }
+
+    /** After a resize, move the viewport to the result before wheel-follow can change the target. */
+    public int reveal(int top, int viewport) {
         int start = index * pitch;
         return Math.clamp(top, start - Math.max(0, viewport - height), start);
     }

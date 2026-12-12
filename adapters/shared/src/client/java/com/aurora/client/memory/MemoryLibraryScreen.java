@@ -151,6 +151,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     }
 
     private Position restore;
+    private boolean scanOnOpen = true;
 
     @Override
     public MemoryViewer.Destination returnTo(Path file) {
@@ -205,22 +206,32 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     }
 
     @Override
+    protected void rebuildWidgets() {
+        boolean editingSearch = searching();
+        super.rebuildWidgets();
+        if (editingSearch && toolsShown()) {
+            setFocused(searchField);
+            scroll.set(cursor.reveal((int) layoutScroll(), viewportHeight()));
+        }
+    }
+
+    @Override
     protected void init() {
         super.init();
-        reload();
         rowTextCache.clear();
-        String query = searchField != null ? searchField.getValue() : restore == null || (hiddenNames() && !restore.hidden()) ? "" : restore.query();
-        boolean searchFocused = searchField != null && searchField.isFocused();
-        searchField = new EditBox(this.font, 0, 0, SEARCH_MIN, UiDensity.HEADER_BUTTON_H, Component.literal("Search clips and marker names"));
-        searchField.setMaxLength(64);
-        searchField.setHint(Component.literal("Search memories"));
+        if (searchField == null) {
+            searchField = new EditBox(this.font, 0, 0, SEARCH_MIN, UiDensity.HEADER_BUTTON_H,
+                    Component.literal("Search clips and marker names"));
+            searchField.setMaxLength(64);
+            searchField.setHint(Component.literal("Search memories"));
+            if (restore != null && (!hiddenNames() || restore.hidden())) searchField.setValue(restore.query());
+            searchField.setResponder(v -> {
+                if (v.trim().equals(memoQuery)) return;
+                restore = null;
+                scroll.set(0);
+            });
+        }
         layoutHeader();
-        searchField.setValue(query);
-        searchField.setFocused(searchFocused);
-        searchField.setResponder(v -> {
-            restore = null;
-            scroll.set(0);
-        });
         this.addRenderableWidget(searchField);
         retry = addRenderableWidget(ButtonWidget.semantic(0, 0, 66, UiDensity.HEADER_BUTTON_H, Component.literal("Retry"),
                 "Check the Memories folder again without changing your search.", () -> {
@@ -228,6 +239,12 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                     reload(true);
                 }));
         retry.visible = false;
+        updateProblemLabel();
+        // Dragging a window edge used to queue a directory scan for every intermediate size.
+        if (scanOnOpen) {
+            scanOnOpen = false;
+            reload();
+        }
     }
 
     private void layoutHeader() {
@@ -261,6 +278,12 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     private void reload() { reload(false); }
 
+    private void updateProblemLabel() {
+        problemLabel = scanProblem == null ? null : AuroraFontRenderer.ellipsizeCaption(font, scanProblem,
+                Math.max(1, listWidth() - retry.getWidth() - 12));
+        if (scanProblem != null) retry.tooltip(Component.literal(scanProblem + ". Check the folder again."));
+    }
+
     private void reload(boolean retried) {
         int request = ++scanRequest;
         scanning = true;
@@ -270,9 +293,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             allRows = scan.entries();
             loaded = true;
             scanProblem = scan.incomplete() ? scan.problem() : null;
-            problemLabel = scanProblem == null ? null : AuroraFontRenderer.ellipsizeCaption(font, scanProblem,
-                    Math.max(1, listWidth() - retry.getWidth() - 12));
-            if (scanProblem != null) retry.tooltip(Component.literal(scanProblem + ". Check the folder again."));
+            updateProblemLabel();
             if (retried) flash(scanProblem == null ? "Memories refreshed" : "Checked again. " + scanProblem);
             // A trim or a new recording can have displaced the watched row while the viewer was open.
             var saved = restore;
@@ -283,8 +304,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                 if (saved.fromSearch() && now >= 0 && restore == saved) {
                     cursor.select(now);
                     setFocused(searchField);
-                    searchField.setFocused(true);
-                    searchField.moveCursorToEnd(false);
+                    scroll.set(cursor.reveal((int) layoutScroll(), viewportHeight()));
                 }
                 restore = null;
             }
@@ -418,6 +438,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     public void removed() {
         super.removed();
+        scanOnOpen = true;
+        ++scanRequest;
+        scanning = false;
         MemoryThumbnails.retireAll();
     }
 
@@ -707,7 +730,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (toolsShown() && (sortControl.mouseClicked(mouseX, mouseY, InputConstants.MOUSE_BUTTON_LEFT)
                 || filterControl.mouseClicked(mouseX, mouseY, InputConstants.MOUSE_BUTTON_LEFT))) {
             commitEditors();
-            if (searchField != null) searchField.setFocused(false);
+            if (getFocused() == searchField) setFocused(null);
             return true;
         }
         return false;
@@ -718,7 +741,6 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         int left = InputConstants.MOUSE_BUTTON_LEFT;
         for (RowAction action : actions(row).buttons()) {
             if (action.control().activateFromPointer(mouseX, mouseY, left)) {
-                if (searchField != null) searchField.setFocused(false);
                 setFocused(action.control());
                 return true;
             }
@@ -726,7 +748,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (pending.contains(row.file())) return true;
         int nameLeft = editorFieldX((int) box.x());
         if (mouseX >= nameLeft && mouseX < nameLeft + nameWidth()) {
-            if (searchField != null) searchField.setFocused(false);
+            if (getFocused() == searchField) setFocused(null);
             startEditing(row, row.displayName());
             return true;
         }
@@ -785,14 +807,13 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         int key = event.key();
         if (key == InputConstants.KEY_F && event.hasControlDown() && toolsShown() && searchField != null) {
             this.setFocused(searchField);
-            searchField.setFocused(true);
             searchField.moveCursorToEnd(false);
             searchField.setHighlightPos(0);
             return true;
         }
         if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
             searchField.setValue("");
-            searchField.setFocused(false);
+            if (getFocused() == searchField) setFocused(null);
             return true;
         }
         if (key == InputConstants.KEY_ESCAPE && filter != MemoryLibrary.Filter.ALL) {
@@ -802,7 +823,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         }
         if (searchField != null && searchField.isFocused()) {
             if (key == InputConstants.KEY_ESCAPE) {
-                searchField.setFocused(false);
+                setFocused(null);
                 return true;
             }
             if (resultKey(key) || searchField.keyPressed(event)) return true;
