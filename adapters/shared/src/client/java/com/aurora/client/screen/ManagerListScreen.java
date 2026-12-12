@@ -76,9 +76,8 @@ import java.util.function.BooleanSupplier;
  *
  * <h2>Per-frame cost discipline (the standing scale-check rule)</h2>
  *
- * The frame path fetches the row list <b>once</b> and hands it to every pass
- * ({@code ProfileManager.listProfileNames()} returns a fresh list per call —
- * see {@code 0a0caaa}); per-row widget caches are the subclass's own but are
+ * The frame path fetches the row list <b>once</b> and hands it to every pass.
+ * Per-row widget caches are the subclass's own but are
  * reconciled in {@link #reconcileRowCaches} against a <b>set</b>, never a
  * list (the O(rows²) {@code retainAll(List)} bug class fixed in
  * {@code 0a0caaa}); the row loops are O(rows) integer arithmetic with a cheap

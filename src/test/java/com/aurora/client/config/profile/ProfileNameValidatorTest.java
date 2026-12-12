@@ -60,6 +60,18 @@ class ProfileNameValidatorTest {
     }
 
     @Test
+    void copiesAvoidFileCollisionsAndKeepTheNumberWithinTheNameLimit() {
+        assertEquals("Sky/Night Copy 3", ProfileNameValidator.copyName("Sky/Night",
+                List.of("Sky_Night COPY", "sky*night Copy 2")));
+        String source = "a".repeat(58) + "🌙" + "bbbb";
+        String first = ProfileNameValidator.copyName(source, List.of(source));
+        assertEquals("a".repeat(58) + " Copy", first);
+        String second = ProfileNameValidator.copyName(source, List.of(source, first));
+        assertEquals("a".repeat(57) + " Copy 2", second);
+        assertNull(ProfileNameValidator.problem(second, List.of(source, first), null));
+    }
+
+    @Test
     void sanitizeReplacesIllegalCharactersAndTrims() {
         assertEquals("A_B", ProfileNameValidator.sanitize(" A*B "));
         assertEquals("a_b_c", ProfileNameValidator.sanitize("a<b>c"));

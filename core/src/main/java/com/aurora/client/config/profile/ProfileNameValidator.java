@@ -1,6 +1,8 @@
 package com.aurora.client.config.profile;
 
 import java.util.Collection;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * Pure profile-name validation, shared by {@link ProfileManager}'s CRUD gates
@@ -26,6 +28,7 @@ public final class ProfileNameValidator {
 
     /** Mirrors {@link ProfileManager}'s acceptance rule; keep the two in lockstep. */
     public static final int MAX_NAME_LENGTH = 64;
+    private static final Pattern ILLEGAL_CHARACTERS = Pattern.compile("[<>:\"/\\\\|?*\\x00-\\x1f]");
 
     static final String NAME_EMPTY = "Name can't be empty";
     static final String NAME_TAKEN = "Name already used";
@@ -61,8 +64,21 @@ public final class ProfileNameValidator {
         return null;
     }
 
+    /** Reserve room for the copy number without splitting a UTF-16 surrogate pair. */
+    static String copyName(String source, Collection<String> names) {
+        var taken = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        for (String name : names) taken.add(sanitize(name));
+        for (int i = 1; ; i++) {
+            String suffix = i == 1 ? " Copy" : " Copy " + i;
+            int end = Math.min(source.length(), MAX_NAME_LENGTH - suffix.length());
+            if (end > 0 && Character.isHighSurrogate(source.charAt(end - 1))) end--;
+            String candidate = (source.substring(0, end).stripTrailing() + suffix).trim();
+            if (!taken.contains(sanitize(candidate))) return candidate;
+        }
+    }
+
     /** Replace filesystem-illegal characters with underscore ({@link ProfileManager}'s file naming). */
     public static String sanitize(String name) {
-        return name.trim().replaceAll("[<>:\"/\\\\|?*\u0000-\u001f]", "_");
+        return ILLEGAL_CHARACTERS.matcher(name.trim()).replaceAll("_");
     }
 }
