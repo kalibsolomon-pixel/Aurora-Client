@@ -130,7 +130,11 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     private EditBox searchField;
     private ButtonWidget controlsChip;
     private ButtonWidget folderBtn;
-    /** Search memo: the filtered list is rebuilt only when the query or the profile list changes. */
+    /** Profile names and server bindings are independent immutable snapshots. */
+    private String normalizedQuery = "";
+    private List<String> allProfiles = List.of();
+    private List<String> reconciledProfiles;
+    private Map<String, List<String>> memoBindings;
     private String memoQuery;
     private int memoTolerance = -1;
     private List<String> memoSource;
@@ -182,8 +186,9 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         String query = searchField != null ? searchField.getValue() : "";
         boolean searchFocused = searchField != null && searchField.isFocused();
         searchField = new EditBox(this.font, 0, 0, 80, UiDensity.HEADER_BUTTON_H, Component.literal("Search profiles"));
-        searchField.setMaxLength(48);
+        searchField.setMaxLength(ProfileNameValidator.MAX_NAME_LENGTH);
         searchField.setHint(Component.literal("Search profiles"));
+        searchField.setResponder(value -> normalizedQuery = com.aurora.client.search.SearchMatcher.normalize(value));
         searchField.setValue(query);
         searchField.setFocused(searchFocused);
         this.addRenderableWidget(searchField);
@@ -298,24 +303,24 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     @Override protected int editorFieldX(int cellX) { return cellX + INSET; }
     @Override protected int editorFieldYOffset() { return NAME_Y - 4; }
 
-    private String query() {
-        return searchField == null ? "" : com.aurora.client.search.SearchMatcher.normalize(searchField.getValue());
-    }
+    @Override protected int nameInputLimit() { return ProfileNameValidator.MAX_NAME_LENGTH; }
 
     @Override protected String rowLayoutId(String name) { return "profile/" + name; }
 
     @Override protected List<String> currentRows() {
-        List<String> all = ProfileManager.getInstance().listProfileNames();
-        String query = query();
-        if (query.isEmpty()) return all;
+        ProfileManager manager = ProfileManager.getInstance();
+        allProfiles = manager.listProfileNames();
+        if (normalizedQuery.isEmpty()) return allProfiles;
         int tolerance = com.aurora.client.search.SearchMatcher.configuredTolerance();
-        if (!query.equals(memoQuery) || tolerance != memoTolerance || !all.equals(memoSource)) {
-            var matcher = com.aurora.client.search.SearchMatcher.query(query, tolerance);
+        var bindings = manager.serverBindings();
+        if (!normalizedQuery.equals(memoQuery) || tolerance != memoTolerance
+                || allProfiles != memoSource || bindings != memoBindings) {
+            var matcher = com.aurora.client.search.SearchMatcher.query(normalizedQuery, tolerance);
             List<String> rows = new ArrayList<>();
-            for (String name : all) {
+            for (String name : allProfiles) {
                 boolean hit = com.aurora.client.search.SearchMatcher.matches(matcher, name);
                 if (!hit) {
-                    for (String srv : ProfileManager.getInstance().servers(name)) {
+                    for (String srv : bindings.getOrDefault(name, List.of())) {
                         if (com.aurora.client.search.SearchMatcher.matches(matcher, srv)) {
                             hit = true;
                             break;
@@ -324,9 +329,10 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
                 }
                 if (hit) rows.add(name);
             }
-            memoQuery = query;
+            memoQuery = normalizedQuery;
             memoTolerance = tolerance;
-            memoSource = all;
+            memoSource = allProfiles;
+            memoBindings = bindings;
             memoRows = rows;
         }
         return memoRows;
@@ -334,18 +340,18 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     @Override protected Component emptyMessage() {
         // With no search the "New profile" card is the empty state.
-        return query().isEmpty() ? Component.empty()
+        return normalizedQuery.isEmpty() ? Component.empty()
                 : Component.literal(com.aurora.client.ui.util.ListStateText.noResultsTitle("profiles", searchField.getValue()));
     }
 
     @Override protected com.aurora.client.ui.component.ListStateView.Spec emptyStateSpec() {
-        return query().isEmpty() ? null
+        return normalizedQuery.isEmpty() ? null
                 : com.aurora.client.ui.component.ListStateView.noResults("profiles", searchField.getValue());
     }
 
     /** The "New profile" card; hidden while a search filters the grid, unless it is being edited. */
     @Override protected int leadingRowCount() {
-        return creatingNew || query().isEmpty() ? 1 : 0;
+        return creatingNew || normalizedQuery.isEmpty() ? 1 : 0;
     }
 
     @Override protected ButtonWidget createToolbarActionBtn() {
@@ -361,8 +367,9 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         // rows). (fixed in 0a0caaa; the rule is now standing — AGENTS.md §10)
         // The reconcile covers every profile, not only the filtered ones, so
         // a search does not drop and rebuild the hidden cards' controls.
-        List<String> all = ProfileManager.getInstance().listProfileNames();
-        Set<String> live = new HashSet<>(all);
+        if (reconciledProfiles == allProfiles) return;
+        reconciledProfiles = allProfiles;
+        Set<String> live = new HashSet<>(allProfiles);
         boolean membershipChanged = cardHover.keySet().retainAll(live);
         // The card controls drop with their profile — removeWidget takes the
         // control out of the vanilla child/narratable lists and clears screen
@@ -971,7 +978,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         maxScroll();
         if (searchField != null) searchField.setFocused(false);
         createField = new EditBox(this.font, 0, 0, nameColumnWidth(), 16, Component.literal("Name"));
-        createField.setMaxLength(48);
+        createField.setMaxLength(ProfileNameValidator.MAX_NAME_LENGTH);
         createField.setHint(Component.literal("Name…")); // the field's own placeholder, above its fill
         // Live recompute (design language §11.12): the message appears while
         // the typed name is refusable ("Name already used"), clears when it is

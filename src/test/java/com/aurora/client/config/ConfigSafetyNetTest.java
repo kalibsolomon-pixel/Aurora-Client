@@ -232,6 +232,108 @@ class ConfigSafetyNetTest {
     }
 
     @Test
+    void copiedProfileUsesItsOwnFileForListingMetadataAndRecovery() throws Exception {
+        AuroraConfig.load();
+        ProfileManager pm = ProfileManager.getInstance();
+        pm.load();
+        assertTrue(pm.create("Duel"));
+        assertTrue(pm.flushPending(5000));
+        Path original = tempDir.resolve("profiles/Duel.json");
+        String unchanged = Files.readString(original);
+        Path copy = tempDir.resolve("profiles/Practice.json");
+        Files.writeString(copy, """
+                {"name":"Duel","icon":"swords","fields":{"zoomLevel":7.5}}
+                """);
+        pm.load();
+        assertTrue(pm.flushPending(5000));
+
+        assertEquals(List.of("Duel", "Practice", "default"), pm.listProfileNames());
+        assertEquals("swords", pm.icon("Practice"));
+        assertFalse(pm.create("Practice"), "a copy reserves its actual filename");
+        assertTrue(pm.setIcon("Practice", "star"));
+        assertTrue(pm.flushPending(5000));
+        assertEquals("star", GSON.fromJson(Files.readString(copy), Profile.class).icon);
+        assertEquals(unchanged, Files.readString(original));
+
+        Files.writeString(copy, "{broken");
+        assertTrue(pm.switchTo("Practice"));
+        assertTrue(pm.flushPending(5000));
+        assertEquals(7.5, AuroraConfig.get().zoomLevel, 1e-6);
+        assertEquals("Practice", GSON.fromJson(Files.readString(copy), Profile.class).name);
+        assertEquals(unchanged, Files.readString(original));
+    }
+
+    @Test
+    void displayNameCanDifferFromFilenameWhenItSanitizesToThatFile() throws Exception {
+        AuroraConfig.load();
+        ProfileManager pm = ProfileManager.getInstance();
+        pm.load();
+        assertTrue(pm.create("Day/Night"));
+        assertTrue(pm.flushPending(5000));
+        pm.load();
+        assertEquals(List.of("Day/Night", "default"), pm.listProfileNames());
+        assertTrue(pm.setIcon("Day/Night", "sunny"));
+        assertTrue(pm.flushPending(5000));
+        var file = tempDir.resolve("profiles/Day_Night.json");
+        assertEquals("Day/Night", GSON.fromJson(Files.readString(file), Profile.class).name);
+    }
+
+    @Test
+    void namesAndServerSearchInputsChangeIndependentlyAndCopiesKeepTheirOwnNames() throws Exception {
+        AuroraConfig.load();
+        ProfileManager pm = ProfileManager.getInstance();
+        pm.load();
+        String name = "a".repeat(64);
+        assertTrue(pm.create(name));
+        var names = pm.listProfileNames();
+        var bindings = pm.serverBindings();
+        assertThrows(UnsupportedOperationException.class, () -> names.remove(name));
+        assertTrue(pm.setServers(name, List.of("play.example")));
+        assertSame(names, pm.listProfileNames());
+        assertNotSame(bindings, pm.serverBindings());
+        assertEquals(List.of("play.example"), pm.servers(name));
+
+        String copy = pm.duplicate(name);
+        assertEquals("a".repeat(59) + " Copy", copy);
+        assertEquals("a".repeat(57) + " Copy 2", pm.duplicate(name));
+        assertTrue(pm.servers(copy).isEmpty());
+        assertNotSame(names, pm.listProfileNames());
+        assertTrue(pm.flushPending(5000));
+        pm.load();
+        assertTrue(pm.listProfileNames().containsAll(List.of(name, copy)));
+    }
+
+    @Test
+    void duplicatingTheActiveProfileIncludesTheLatestLiveSettings() throws Exception {
+        AuroraConfig.load();
+        ProfileManager pm = ProfileManager.getInstance();
+        pm.load();
+        assertTrue(pm.setIcon("default", "sunny"));
+        assertTrue(pm.create("Inactive"));
+        AuroraConfig.get().zoomLevel = 7.25;
+        assertTrue(pm.duplicate("default", "Live copy"));
+        assertTrue(pm.duplicate("Inactive", "Saved copy"));
+        assertEquals("sunny", pm.icon("Live copy"));
+        assertTrue(pm.flushPending(5000));
+        Profile live = GSON.fromJson(Files.readString(tempDir.resolve("profiles/Live copy.json")), Profile.class);
+        Profile saved = GSON.fromJson(Files.readString(tempDir.resolve("profiles/Saved copy.json")), Profile.class);
+        assertEquals(7.25, live.fields.get("zoomLevel").getAsDouble());
+        assertNotEquals(7.25, saved.fields.get("zoomLevel").getAsDouble());
+    }
+
+    @Test
+    void surroundingSpacesCannotRenameAProfileOntoItsOwnFile() throws Exception {
+        AuroraConfig.load();
+        ProfileManager pm = ProfileManager.getInstance();
+        pm.load();
+        assertTrue(pm.create("Duel"));
+        assertTrue(pm.flushPending(5000));
+        assertFalse(pm.renameAsync("Duel", " Duel ").get());
+        assertTrue(pm.flushPending(5000));
+        assertTrue(Files.isRegularFile(tempDir.resolve("profiles/Duel.json")));
+    }
+
+    @Test
     void deleteAndRenameMaintainProfileLastGoodSnapshots() throws Exception {
         AuroraConfig.load();
         ProfileManager pm = ProfileManager.getInstance();
