@@ -178,7 +178,7 @@ public final class PhenomenaClient {
   }
 
   /** A Memory clip carries the recording ID, even if its filename has changed. */
-  public static void openFight(Screen parent, String id, Runnable unavailable) {
+  public static void openFight(Screen parent, String id, java.nio.file.Path file, Runnable unavailable) {
     if (stopping) return;
     ensureReady();
     Minecraft client = Minecraft.getInstance();
@@ -189,7 +189,7 @@ public final class PhenomenaClient {
         return;
       }
       dev.phenomena.gui.ui.UiState.SESSION.openFight(id);
-      NativeUi.setScreen(client, new PhenomenaScreen(parent));
+      NativeUi.setScreen(client, new PhenomenaScreen(parent, id, file));
     };
     // On a cold start the initial history load is already ahead of us on the ordered worker.
     if (dev.phenomena.gui.DataCache.summary(id) != null) show.run();

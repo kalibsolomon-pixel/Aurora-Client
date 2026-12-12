@@ -687,7 +687,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         confirmingDelete = null;
         switch (command) {
             case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.title().text());
-            case PULSAR -> dev.phenomena.PhenomenaClient.openFight(this, row.meta().fightId(),
+            case PULSAR -> dev.phenomena.PhenomenaClient.openFight(this, row.meta().fightId(), row.file(),
                     () -> flash("Recording unavailable in Pulsar History"));
             case MARKERS -> NativeUi.setScreen(minecraft, new MemoryMarkerScreen(this, row, actions(row).markers()));
             case MARKER, WATCH, RESUME, RESTART -> MemoryViewer.watchEntry(minecraft, this, row, offsetMs, marker);

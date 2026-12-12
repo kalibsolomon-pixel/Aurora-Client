@@ -31,14 +31,19 @@ public final class PulsarMemory {
     /** Library order breaks ties. A local playable copy always takes precedence over another version. */
     public static <T extends MemoryLibrary.Item> Catalog<T> catalog(List<T> items, int protocol) {
         var labels = new HashMap<String, String>();
-        var search = new HashMap<String, String>();
+        var names = new HashMap<String, java.util.StringJoiner>();
         var other = new HashMap<String, T>();
         for (T item : items) {
             String id = item.meta().fightId();
             if (id == null) continue;
             if (item.meta().protocolVersion() != protocol) other.putIfAbsent(id, item);
-            else if (labels.putIfAbsent(id, item.title().text()) == null) search.put(id, item.searchName());
+            else {
+                labels.putIfAbsent(id, item.title().text());
+                names.computeIfAbsent(id, key -> new java.util.StringJoiner(" ")).add(item.searchName());
+            }
         }
+        var search = new HashMap<String, String>();
+        names.forEach((id, joined) -> search.put(id, joined.toString()));
         other.keySet().removeAll(labels.keySet());
         other.forEach((id, item) -> {
             String version = "MC " + item.meta().minecraftVersion() + " · ";
@@ -276,24 +281,28 @@ public final class PulsarMemory {
         return selection.result();
     }
 
-    /** One ranking rule for single lookups and the dashboard's time index. */
+    /** Rank by playable coverage, dedication, recency and finally the original library order. */
+    private record Ranked<T extends MemoryLibrary.Item>(Match<T> match, boolean dedicated, int order)
+            implements Comparable<Ranked<T>> {
+        @Override public int compareTo(Ranked<T> other) {
+            int result = Long.compare(other.match.overlapMs(), match.overlapMs());
+            if (result == 0) result = Boolean.compare(other.dedicated, dedicated);
+            if (result == 0) result = other.match.item().meta().recordedAt().compareTo(match.item().meta().recordedAt());
+            return result != 0 ? result : Integer.compare(order, other.order);
+        }
+    }
+
+    /** Single lookups need only the best candidate. The picker collects the same overlapping windows. */
     private static final class Selection<T extends MemoryLibrary.Item> {
         final long fromMillis, end;
         final String fightId;
-        private T best;
-        private int bestOrder;
-        private boolean bestDedicated;
-        private long bestOverlap, bestOffset;
+        private Ranked<T> best;
+        private List<Ranked<T>> choices;
 
         Selection(long from, long to, String id) {
             fromMillis = from;
             end = from == Long.MAX_VALUE ? from : Math.max(to, from + 1);
             fightId = id;
-        }
-
-        private boolean newer(T item, int order) {
-            int time = item.meta().recordedAt().compareTo(best.meta().recordedAt());
-            return time > 0 || time == 0 && order < bestOrder;
         }
 
         void consider(T item, int order, long clipStart, long clipEnd) {
@@ -322,18 +331,12 @@ public final class PulsarMemory {
                 }
             }
             if (overlap <= 0) return;
-            if (best == null || overlap > bestOverlap
-                    || overlap == bestOverlap && (dedicated != bestDedicated ? dedicated
-                        : newer(item, order))) {
-                best = item;
-                bestOrder = order;
-                bestDedicated = dedicated;
-                bestOverlap = overlap;
-                bestOffset = offset;
-            }
+            var candidate = new Ranked<>(new Match<>(item, offset, overlap), dedicated, order);
+            if (choices != null) choices.add(candidate);
+            else if (best == null || candidate.compareTo(best) < 0) best = candidate;
         }
 
-        Match<T> result() { return best == null ? null : new Match<>(best, bestOffset, bestOverlap); }
+        Match<T> result() { return best == null ? null : best.match(); }
     }
 
     /**
@@ -368,6 +371,14 @@ public final class PulsarMemory {
             var selection = new Selection<T>(from, to, fightId);
             search(0, windows.size(), selection);
             return selection.result();
+        }
+
+        /** All compatible replays for the picker, with the usual automatic selection first. */
+        public List<Match<T>> matches(long from, long to, String fightId) {
+            var selection = new Selection<T>(from, to, fightId);
+            selection.choices = new ArrayList<>();
+            search(0, windows.size(), selection);
+            return selection.choices.stream().sorted().map(Ranked::match).toList();
         }
 
         private void search(int lo, int hi, Selection<T> selection) {

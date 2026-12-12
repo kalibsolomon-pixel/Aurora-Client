@@ -75,8 +75,31 @@ class PulsarMemoryTest {
             long start = T + random.nextInt(750_000) - 75_000;
             long end = start + (i % 4 == 0 ? 0 : random.nextInt(70_000));
             String fight = i % 2 == 0 ? null : "f" + (i % 500);
-            assertEquals(PulsarMemory.find(items, start, end, 777, fight), index.find(start, end, fight));
+            var best = PulsarMemory.find(items, start, end, 777, fight);
+            assertEquals(best, index.find(start, end, fight));
+            assertEquals(best, index.matches(start, end, fight).stream().findFirst().orElse(null));
         }
+    }
+
+    @Test void pickerRetainsEveryPlayableAlternativeInRankOrderWithIndividualOffsets() {
+        Clip early = recording("earlier", T - 5_000, 7_000);
+        Clip late = recording("later", T + 3_000, 2_000);
+        Clip first = recording("first", T, 5_000);
+        Clip second = recording("second", T, 5_000);
+        var saved = recording("saved", T + 5_000, 5_000).meta();
+        Clip dedicated = new Clip("our fight", saved.forFight("ours", 0));
+        Clip another = new Clip("other fight", saved.forFight("theirs", 0));
+        Clip trimmed = new Clip("copy", first.meta().asTrim(0));
+        Clip paused = new Clip("paused", new MemoryClipFile.Meta("26.3", 777, Instant.ofEpochMilli(T - 10_000),
+                20_000, false, null, MemoryClipFile.KIND_RECORDING, 1, List.of(), 0,
+                List.of(new MemoryClipFile.Span(0, 9_000), new MemoryClipFile.Span(15_000, 20_000))));
+        var index = new PulsarMemory.Index<>(List.of(early, first, trimmed, second, dedicated, late, another, paused), 777);
+        var choices = index.matches(T, T + 5_000, "ours");
+        assertEquals(List.of(dedicated, first, second, late, early), choices.stream().map(PulsarMemory.Match::item).toList());
+        assertEquals(2_000, choices.getLast().offsetMs());
+        assertEquals(0, choices.get(3).offsetMs());
+        assertEquals(2_000, choices.get(3).overlapMs());
+        assertEquals(index.find(T, T + 5_000, "ours"), choices.getFirst());
     }
 
     @Test void indexedSearchNearTheEndOfManyPausesSumsOnlyRecordedTime() {
@@ -121,7 +144,9 @@ class PulsarMemoryTest {
 
     @Test void automaticClipLabelsKeepFileAndReadableTimesSearchable() {
         var entry = new Clip("2026-12-12_03.59.23 manual session", clip("", T, 5_000).meta().forFight("id", T));
-        var library = PulsarMemory.catalog(List.of(entry), 777);
+        var alternate = new Clip("Icy ravine", entry.meta());
+        var library = PulsarMemory.catalog(List.of(entry, alternate), 777);
+        assertTrue(library.searchNames().get("id").contains("Icy ravine"));
         assertEquals("Manual session · Saved 03:59:23", library.labels().get("id"));
         assertTrue(library.searchNames().get("id").contains(entry.name()));
         assertTrue(library.searchNames().get("id").contains("03:59:23"));

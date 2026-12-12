@@ -37,7 +37,8 @@ final class ReplayRow {
     long expiresAt = offer == null ? 0 : offer.expiresAt();
     String detail = link.saving() ? "Saving clip to Memory…"
         : offer != null ? duration(offer.clip().durationMs()) + " clip · Save within "
-        : match != null ? (match.covers(fight.durationNanos() / 1_000_000) ? "Replay" : "Partial replay")
+        : match != null ? (match.covers(fight.durationNanos() / 1_000_000) ? "Replay"
+            : "Partial replay · " + Format.duration(match.overlapMs() * 1_000_000) + " covered")
             + (match.offsetMs() == 0 ? "" : " from " + duration(match.offsetMs()))
             + " · " + (latest ? clip.title().text() : duration(clip.meta().footageMs()) + " in Memory")
         : other != null ? "Needs Minecraft " + other.meta().minecraftVersion() + " · "
@@ -49,6 +50,20 @@ final class ReplayRow {
     var actions = new java.util.ArrayList<KButton>();
     if (link.offered()) actions.add(new KButton("Save clip", () -> link.save(fight))
         .tooltip("Save the clip offered in chat. Both buttons save the same footage."));
+    if (!latest && link.choices().size() > 1) {
+      var choices = link.choices();
+      int selected = link.choice();
+      String label = "Clip " + (selected + 1) + " of " + choices.size();
+      var options = new java.util.ArrayList<String>(choices.size());
+      for (var option : choices) {
+        String coverage = option.covers(fight.durationNanos() / 1_000_000)
+            ? (fight.manual() ? "Full session" : "Full fight")
+            : Format.duration(option.overlapMs() * 1_000_000) + " covered";
+        options.add((options.size() + 1) + ". " + coverage + " · " + option.item().title().text());
+      }
+      actions.add(screen.dropdown("replay-choice", () -> label, options, () -> selected,
+          i -> link.choose(choices.get(i))).tooltip("Switch recording. The first clip has the most coverage."));
+    }
     if (match != null) actions.add(new KButton("Watch in Memory", () -> link.watch(screen))
         .tooltip("Follow your player from " + duration(match.offsetMs()) + ". You’ll be asked before leaving a world."));
     if (other != null && !link.offered() && !link.saving())
@@ -62,7 +77,7 @@ final class ReplayRow {
     }));
     int needed = 0;
     for (var button : actions) {
-      int w = font.width(button.getMessage()) + 26;
+      int w = Math.max(button.getWidth(), font.width(button.getMessage()) + 26);
       button.size(w, c.rowH);
       needed += w + 4;
     }

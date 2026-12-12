@@ -9,6 +9,7 @@ import com.aurora.client.pulsar.ClipOffers;
 import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.recording.MemoryPrompt;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +28,10 @@ public final class MemoryLink {
   private boolean loading;
   private FightRecord selected;
   private PulsarMemory.Match<MemoryClips.Entry> match;
+  private List<PulsarMemory.Match<MemoryClips.Entry>> choices = List.of();
+  private int choice;
+  private String preferredFight;
+  private Path preferred;
   private List<PulsarMemory.Moment> reviewMoments;
   private ClipOffers.State state = ClipOffers.State.UNAVAILABLE;
   private int version;
@@ -58,21 +63,61 @@ public final class MemoryLink {
   public void select(FightRecord fight) { select(fight, false); }
 
   public void select(FightRecord fight, boolean listing) {
-    this.listing = listing;
-    if (selected != fight) {
+    if (selected != fight || this.listing != listing) {
+      this.listing = listing;
       selected = fight;
       reviewMoments = null;
       state = fight == null ? ClipOffers.State.UNAVAILABLE : MemoryPrompt.state(fight.id());
-      match = find();
+      resolve();
     }
     if (library != null && System.nanoTime() - refreshed >= FRESH_NANOS) refreshed = 0;
     refresh();
   }
 
-  private PulsarMemory.Match<MemoryClips.Entry> find() {
-    if (selected == null || library == null) return null;
-    long from = selected.startEpochMillis();
-    return library.index().find(from, from + selected.durationNanos() / 1_000_000, selected.id());
+  public String selectedId() { return selected == null ? null : selected.id(); }
+  public List<PulsarMemory.Match<MemoryClips.Entry>> choices() { return choices; }
+  public int choice() { return choice; }
+
+  public void prefer(String fightId, Path file) {
+    preferredFight = fightId;
+    preferred = file;
+  }
+
+  public void choose(PulsarMemory.Match<MemoryClips.Entry> target) {
+    int index = choices.indexOf(target);
+    if (index < 0 || selected == null) return;
+    prefer(selected.id(), target.item().file());
+    choice = index;
+    match = target;
+    reviewMoments = null;
+    version++;
+  }
+
+  private void resolve() {
+    choice = 0;
+    choices = List.of();
+    if (selected != null && library != null) {
+      long from = selected.startEpochMillis();
+      long to = from + selected.durationNanos() / 1_000_000;
+      boolean restore = preferred != null && selected.id().equals(preferredFight);
+      if (listing && !restore) {
+        var best = library.index().find(from, to, selected.id());
+        if (best != null) choices = List.of(best);
+      } else {
+        choices = library.index().matches(from, to, selected.id());
+        if (restore) {
+          for (int i = 0; i < choices.size(); i++) {
+            if (preferred.equals(choices.get(i).item().file())) {
+              choice = i;
+              break;
+            }
+          }
+        }
+      }
+    }
+    var next = choices.isEmpty() ? null : choices.get(choice);
+    if (!Objects.equals(match, next)) reviewMoments = null;
+    match = next;
   }
 
   /** Recompute visible labels without waiting for a disk refresh when privacy settings change. */
@@ -103,13 +148,12 @@ public final class MemoryLink {
         if (snapshot.incomplete()) version++;
         return;
       }
-      var next = find();
+      var previousChoices = choices;
+      resolve();
       var updated = PulsarMemory.catalog(snapshot.clips(), protocol);
       boolean changed = !catalog.equals(updated);
-      if (previous == null || previous.incomplete() != snapshot.incomplete() || !Objects.equals(match, next) || changed) version++;
+      if (previous == null || previous.incomplete() != snapshot.incomplete() || !previousChoices.equals(choices) || changed) version++;
       if (changed) catalog = updated;
-      if (!Objects.equals(match, next)) reviewMoments = null;
-      match = next;
     });
   }
 

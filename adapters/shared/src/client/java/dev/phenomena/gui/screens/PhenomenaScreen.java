@@ -119,13 +119,19 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     pages.put(Tab.SETTINGS, new SettingsPage(this));
   }
 
+  public PhenomenaScreen(Screen parent, String fightId, java.nio.file.Path file) {
+    this(parent);
+    replay.prefer(fightId, file);
+  }
+
   @Override
   public MemoryViewer.Destination returnTo(java.nio.file.Path file) {
     // UiState.SESSION holds the current page, filters and selection. Never reuse the in-world parent.
     var previous = parent instanceof com.aurora.client.memory.MemoryLibraryScreen library
         ? library.returnTo(file) : null;
+    var fight = replay.selectedId();
     return new MemoryViewer.Destination("Pulsar", () -> new PhenomenaScreen(
-        previous == null ? new TitleScreen() : previous.screen().get()));
+        previous == null ? new TitleScreen() : previous.screen().get(), fight, file));
   }
 
   void locateClip() {
