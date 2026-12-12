@@ -108,9 +108,14 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
                 : !preview.ready() ? "Preparing the first frame…"
                 : "Clip length " + MemoryNotices.duration(target) + MemoryText.SEPARATOR
                     + MemoryLibrary.formatSize(preview.bytes()) + " of " + cfg.memoryBufferMb + " MB RAM";
-        recording = MemoryRecording.preparing() ? "Preparing recording… Keep playing to finish the first frame."
-                : active ? (paused ? "Paused" : "Recording") + MemoryText.SEPARATOR
-                + MemoryNotices.duration(MemoryRecording.elapsedMs()) : "Full recording";
+        if (MemoryRecording.preparing()) {
+            recording = (MemoryCapture.waitingForFrame() ? "Finishing previous frame " : "Preparing ")
+                    + MemoryCapture.preparationPercent() + "%"
+                    + (minecraft.isPaused() ? MemoryText.SEPARATOR + "Return to the game to continue" : "");
+        } else {
+            recording = active ? (paused ? "Paused" : "Recording") + MemoryText.SEPARATOR
+                    + MemoryNotices.duration(MemoryRecording.elapsedMs()) : "Full recording";
+        }
     }
 
     @Override

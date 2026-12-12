@@ -17,7 +17,8 @@ public final class MemoryRecordingHud {
     private static final int PAD = 4;
     private static final int DOT = 5;
 
-    private static boolean lastPaused, lastPreparing;
+    private static boolean lastPaused, lastPreparing, lastWaiting;
+    private static int lastPercent = -1;
     private static long lastSecond = -1;
     private static String cachedText = "";
 
@@ -32,11 +33,17 @@ public final class MemoryRecordingHud {
                     boolean preparing = MemoryRecording.preparing();
                     long elapsedMs = MemoryRecording.elapsedMs();
                     long sec = Math.max(0L, (elapsedMs + 500L) / 1000L);
-                    if (sec != lastSecond || paused != lastPaused || preparing != lastPreparing) {
+                    int percent = preparing ? MemoryCapture.preparationPercent() : -1;
+                    boolean waiting = preparing && MemoryCapture.waitingForFrame();
+                    if (sec != lastSecond || paused != lastPaused || preparing != lastPreparing
+                            || percent != lastPercent || waiting != lastWaiting) {
+                        lastWaiting = waiting;
+                        lastPercent = percent;
                         lastPreparing = preparing;
                         lastSecond = sec;
                         lastPaused = paused;
-                        cachedText = preparing ? "Preparing…" : (paused ? "Paused " : "Rec ") + MemoryNotices.duration(elapsedMs);
+                        cachedText = preparing ? (waiting ? "Finishing previous frame " : "Preparing ") + percent + "%"
+                                : (paused ? "Paused " : "Rec ") + MemoryNotices.duration(elapsedMs);
                     }
                     String text = cachedText;
                     AuroraFontRenderer.setDrawingHud(true);

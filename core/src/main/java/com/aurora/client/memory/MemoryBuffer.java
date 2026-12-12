@@ -74,24 +74,31 @@ public final class MemoryBuffer {
 
     private SegmentListener listener;
     private boolean listenerSawBegin;
-    private volatile boolean listenerReady;
+    private volatile long listenerStartMs = -1;
 
     /** The current recording has a whole starting keyframe, even if compression is still queued. */
-    public boolean listenerReady() { return listenerReady; }
+    public boolean listenerReady() { return listenerStartMs >= 0; }
+
+    /** Packet time since the listener's first complete frame. Waiting for a keyframe and recording pauses add nothing. */
+    public synchronized long listenerDurationMs() {
+        return listenerStartMs < 0 ? 0 : Math.max(0, lastTimeMs - listenerStartMs);
+    }
 
     public MemoryBuffer(Executor compressor) {
         this.compressor = compressor;
     }
 
-    /** A recording taps the stream here; null stops it. */
-    public synchronized void listen(SegmentListener listener) {
-        if (this.listener == listener) return;
+    /** Swap the recording tap and return the previous tap's playable time at this exact boundary. */
+    public synchronized long listen(SegmentListener listener) {
+        if (this.listener == listener) return 0;
+        long duration = listenerDurationMs();
         // Close under the old owner. A queued segment must never follow a later pause,
         // resume or server switch merely because the compressor was busy.
         closeOpen();
         this.listener = listener;
         listenerSawBegin = false;
-        listenerReady = false;
+        listenerStartMs = -1;
+        return duration;
     }
 
     /** A copy of the session header. */
@@ -118,7 +125,8 @@ public final class MemoryBuffer {
     public void clear() {
         synchronized (this) {
             generation++;
-            listenerSawBegin = listenerReady = false;
+            listenerSawBegin = false;
+            listenerStartMs = -1;
             for (Segment s : segments) {
                 s.dropped = true;
                 if (!s.clipped) s.raw = null;
@@ -178,7 +186,7 @@ public final class MemoryBuffer {
         append(MemoryRecordKind.KEYFRAME_END, timeMs, EMPTY, 0, 0);
         pendingKeyframe.keyframeComplete = true;
         pendingKeyframe.playableMs = timeMs;
-        if (listenerSawBegin) listenerReady = true;
+        if (listenerSawBegin && listenerStartMs < 0) listenerStartMs = timeMs;
         pendingKeyframe = null;
     }
 

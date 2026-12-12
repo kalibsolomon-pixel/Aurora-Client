@@ -40,9 +40,7 @@ public final class MemoryRecording {
     public static long elapsedMs() {
         Run run = current;
         if (run == null) return 0;
-        long now = System.nanoTime();
-        long paused = run.pausedNanos + (run.paused ? now - run.pausedSince : 0);
-        return Math.max(0, (now - run.startedNanos - paused) / 1_000_000L);
+        return run.completedMs + (run.paused ? 0 : MemoryRecorder.BUFFER.listenerDurationMs());
     }
 
     /** The Record key and button. */
@@ -73,13 +71,13 @@ public final class MemoryRecording {
             try {
                 run.file = MemoryRecordingFile.create(MemoryClips.directory(), meta, header, requestedMs);
                 run.thumbnail.bindRecording(run.file.file());
-                if (current == run) MemoryNotices.record(part == 1 ? "Recording started"
-                        : "Recording continues (part " + part + ")");
             } catch (IOException | RuntimeException e) {
                 run.fail("Couldn't start recording", e);
             }
         });
         MemoryRecorder.BUFFER.listen(run);
+        MemoryNotices.recordingStatus(part > 1 ? "Recording continues (part " + part + ")"
+                : waitForWorld ? "Recording started" : "Preparing recording");
         MemoryCapture.requestKeyframe();
     }
 
@@ -88,6 +86,7 @@ public final class MemoryRecording {
         Run run = current;
         if (run == null) return;
         current = null;
+        MemoryNotices.recordingStatus(null);
         continueOnNextSession = false;
         MemoryRecorder.BUFFER.listen(null);
         MemoryRecorder.BUFFER.afterPending(() -> finish(run, announce));
@@ -105,7 +104,7 @@ public final class MemoryRecording {
             }
             MemoryClips.changed();
             AuroraClient.LOGGER.info("Memory saved a recording to {}", clip);
-            if (announce && !run.failed) MemoryNotices.record("Recording saved (" + MemoryNotices.duration(MemoryClipFile.readMeta(clip).timelineMs()) + ")");
+            if (announce && !run.failed) MemoryNotices.record("Recording saved (" + MemoryNotices.duration(MemoryClipFile.readMeta(clip).footageMs()) + ")");
         } catch (IOException | RuntimeException e) {
             run.thumbnail.discard();
             AuroraClient.LOGGER.warn("Memory could not finish a recording; it is kept as {}", run.file.file(), e);
@@ -120,17 +119,15 @@ public final class MemoryRecording {
             return;
         }
         if (run.paused) {
-            run.pausedNanos += System.nanoTime() - run.pausedSince;
             run.paused = false;
             MemoryRecorder.BUFFER.afterPending(run::resume);
             MemoryRecorder.BUFFER.listen(run);
             MemoryCapture.requestKeyframe();
-            MemoryNotices.record("Recording resumed");
+            MemoryNotices.recordingStatus("Preparing to resume");
         } else {
-            MemoryRecorder.BUFFER.listen(null);
+            run.completedMs += MemoryRecorder.BUFFER.listen(null);
             run.paused = true;
-            run.pausedSince = System.nanoTime();
-            MemoryNotices.record("Recording paused");
+            MemoryNotices.recordingStatus("Recording paused");
         }
     }
 
@@ -193,10 +190,8 @@ public final class MemoryRecording {
         MemoryRecordingFile file;
         final int part;
         final MemoryThumbnails.CaptureHandle thumbnail;
-        final long startedNanos = System.nanoTime();
         volatile boolean paused;
-        volatile long pausedSince;
-        volatile long pausedNanos;
+        volatile long completedMs;
         // Only the FIFO worker touches the file and these flags.
         private boolean writing;
         private boolean cutPending;

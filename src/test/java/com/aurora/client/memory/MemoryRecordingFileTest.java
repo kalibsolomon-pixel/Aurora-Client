@@ -100,6 +100,7 @@ class MemoryRecordingFileTest {
         var meta = saved.meta();
         assertEquals(source.recordedAt().plusMillis(5_000), meta.recordedAt());
         assertEquals(21_000, meta.timelineMs());
+        assertEquals(12_000, meta.footageMs());
         var timeline = MemoryTimeline.index(saved.stream());
         assertEquals(timeline.durationMs(), meta.timelineMs());
         assertEquals(List.of(new MemoryTimeline.Gap(14_000, 23_000)), timeline.gaps());

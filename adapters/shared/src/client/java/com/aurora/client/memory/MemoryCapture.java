@@ -82,6 +82,7 @@ public final class MemoryCapture {
     private static volatile boolean resetRequested;
     private static ClientLevel keyframeLevel;
     private static int keyframeTicks;
+    private static boolean recordingKeyframe;
     private static long lastKeyframeMs;
 
     private static boolean selfSpawned;
@@ -95,9 +96,19 @@ public final class MemoryCapture {
 
     private static volatile boolean keyframeRequested;
 
-    /** A recording starts or resumes: take a keyframe as soon as the one in progress (if any) ends. */
+    /** A recording starts or resumes. Only its own complete keyframe can make the recording playable. */
     static void requestKeyframe() {
         keyframeRequested = true;
+    }
+
+    /** A quick pause and resume can queue behind the previous manual frame. */
+    static boolean waitingForFrame() {
+        return keyframeRequested && recordingKeyframe && pendingChunks != null;
+    }
+
+    static int preparationPercent() {
+        if (pendingTail <= 0 || pendingChunks == null) return 0;
+        return Math.min(99, 100 * pendingHead / pendingTail);
     }
 
     /** A new session or play phase: the next keyframe is a full interval away. */
@@ -144,10 +155,17 @@ public final class MemoryCapture {
         ClientLevel level = mc.level;
         if (player == null || level == null || mc.getConnection() == null) return;
 
-        if (MemoryRecorder.BUFFER.keyframeInProgress()) {
+        boolean requested = keyframeRequested && MemoryRecording.preparing();
+        boolean pending = MemoryRecorder.BUFFER.keyframeInProgress();
+        // A periodic snapshot may still have hundreds of chunks left, and a new listener cannot
+        // use it. Replace that unfinished snapshot. Never repeatedly interrupt a manual snapshot
+        // when someone toggles Pause, or the rolling buffer could be starved of complete frames.
+        if (pending && (!requested || recordingKeyframe)) {
             continueKeyframe(level);
-        } else if ((keyframeRequested || MemoryRecorder.now() - lastKeyframeMs >= KEYFRAME_INTERVAL_MS) && MemoryRecorder.hasLogin()) {
+        } else if ((requested || MemoryRecorder.now() - lastKeyframeMs >= KEYFRAME_INTERVAL_MS)
+                && MemoryRecorder.hasLogin()) {
             keyframeRequested = false;
+            recordingKeyframe = requested;
             beginKeyframe(mc, level, player);
         }
         localPlayer(player);
@@ -189,17 +207,26 @@ public final class MemoryCapture {
             }
         }
         if (pendingHead >= pendingTail) {
-            MemoryRecorder.BUFFER.endKeyframe(MemoryRecorder.now());
+            finishKeyframe();
             keyframeLevel = null;
             pendingChunks = null;
         }
         // Chunks start streaming on the next tick so tick 0 does not stack chunk serialization on top of entities/state.
     }
 
+    private static void finishKeyframe() {
+        boolean preparing = MemoryRecording.preparing();
+        MemoryRecorder.BUFFER.endKeyframe(MemoryRecorder.now());
+        if (preparing && MemoryRecorder.BUFFER.listenerReady()) {
+            MemoryNotices.recordingStatus("Recording now");
+        }
+    }
+
     private static void continueKeyframe(ClientLevel level) {
         if (level != keyframeLevel || pendingChunks == null) {
             // Changed worlds mid-keyframe: the chunks queued belong to the old one.
             MemoryRecorder.BUFFER.abortKeyframe();
+            if (MemoryRecording.preparing()) keyframeRequested = true;
             pendingChunks = null;
             pendingHead = 0;
             pendingTail = 0;
@@ -229,7 +256,7 @@ public final class MemoryCapture {
             }
         }
         if (pendingHead >= pendingTail) {
-            MemoryRecorder.BUFFER.endKeyframe(MemoryRecorder.now());
+            finishKeyframe();
             pendingChunks = null;
             pendingHead = 0;
             pendingTail = 0;

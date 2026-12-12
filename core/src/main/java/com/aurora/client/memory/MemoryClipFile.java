@@ -93,6 +93,14 @@ public final class MemoryClipFile {
             return playable.isEmpty() ? durationMs : durationMs - playable.getFirst().fromMs();
         }
 
+        /** Watching time at normal speed. The editor keeps the original positions across pauses. */
+        public long footageMs() {
+            if (playable.isEmpty()) return durationMs;
+            long total = 0;
+            for (Span span : playable) total += span.toMs() - span.fromMs();
+            return total;
+        }
+
         public Meta at(Instant time) {
             return new Meta(minecraftVersion, protocolVersion, time, durationMs, multiplayer, server, kind, part,
                     markers, startMs, playable, fightId);

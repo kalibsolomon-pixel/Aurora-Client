@@ -442,7 +442,11 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         StringBuilder b = new StringBuilder();
         if (otherVersion) b.append("Needs Minecraft ").append(meta.minecraftVersion()).append(SEPARATOR);
         b.append(MemoryLibrary.kindLabel(meta));
-        b.append(SEPARATOR).append(MemoryNotices.duration(meta.timelineMs()));
+        b.append(SEPARATOR).append(MemoryNotices.duration(meta.footageMs()));
+        if (meta.playable().size() > 1) {
+            int pauses = meta.playable().size() - 1;
+            b.append(SEPARATOR).append(pauses).append(pauses == 1 ? " pause" : " pauses");
+        }
         b.append(SEPARATOR).append(MemoryLibrary.markerLabel(row.markerCount()));
         return b.toString();
     }

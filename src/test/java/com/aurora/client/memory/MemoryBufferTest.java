@@ -111,6 +111,55 @@ class MemoryBufferTest {
         assertFalse(buffer.listenerReady());
     }
 
+    @Test void recordingStatusReplacesStaleFeedbackWithoutDroppingSaveResults() {
+        MemoryNotices.clear();
+        try {
+            MemoryNotices.recordingStatus("Paused");
+            MemoryNotices.record("Saved");
+            MemoryNotices.recordingStatus("Resuming");
+            assertEquals("Resuming", MemoryNotices.recordingStatus().text());
+            MemoryNotices.recordingStatus(null);
+            assertNull(MemoryNotices.recordingStatus());
+            assertEquals("Saved", MemoryNotices.poll());
+            assertNull(MemoryNotices.poll());
+        } finally {
+            MemoryNotices.clear();
+        }
+    }
+
+    @Test void recordingTimeStartsAtTheFirstCompleteFrameAndFreezesAtDetach() {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        MemoryBuffer.SegmentListener recorder = (time, key, bytes) -> {};
+        buffer.beginKeyframe(10);
+        buffer.endKeyframe(20);
+        buffer.beginKeyframe(100);
+        buffer.listen(recorder);
+        assertEquals(0, buffer.listenerDurationMs());
+        // A manual request replaces a periodic snapshot. The previous complete group still plays.
+        buffer.beginKeyframe(800);
+        buffer.append(MemoryRecordKind.STATE, 1_500, payload(6));
+        assertEquals(0, buffer.listenerDurationMs());
+        assertEquals(10, buffer.clip(20_000).startMs());
+        buffer.endKeyframe(2_000);
+        buffer.append(MemoryRecordKind.PACKET, 2_650, payload(6));
+        assertEquals(650, buffer.listenerDurationMs());
+        buffer.beginKeyframe(3_000);
+        buffer.endKeyframe(4_000);
+        assertEquals(2_000, buffer.listen(null), "later snapshots must not reset the clock");
+        buffer.append(MemoryRecordKind.PACKET, 8_900, payload(6));
+        buffer.listen(recorder);
+        buffer.beginKeyframe(9_000);
+        assertEquals(0, buffer.listen(null), "pausing during preparation adds no footage");
+        buffer.listen(recorder);
+        buffer.endKeyframe(10_000);
+        assertFalse(buffer.listenerReady());
+        buffer.beginKeyframe(10_500);
+        buffer.endKeyframe(12_000);
+        buffer.append(MemoryRecordKind.PACKET, 12_350, payload(6));
+        assertEquals(350, buffer.listen(null));
+        assertEquals(0, buffer.listenerDurationMs());
+    }
+
     @Test void recordsRoundTripThroughTheByteLayout() {
         MemoryRecords.Bytes bytes = new MemoryRecords.Bytes(4);
         bytes.writeRecord(MemoryRecordKind.PACKET, 0, payload(3), 0, 3);

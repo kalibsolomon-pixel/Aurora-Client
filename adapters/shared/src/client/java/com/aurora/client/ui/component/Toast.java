@@ -34,6 +34,9 @@ public final class Toast {
         return text != null && System.currentTimeMillis() < untilMs;
     }
 
+    /** Discard a state message immediately when it no longer describes the current state. */
+    public void dismiss() { text = null; }
+
     /** Show {@code text} for {@code durationMs}, replacing any current toast. */
     public void flash(String text, long durationMs) {
         this.text = text;

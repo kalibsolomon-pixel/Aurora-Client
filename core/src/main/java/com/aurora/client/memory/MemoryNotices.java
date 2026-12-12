@@ -10,6 +10,16 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public final class MemoryNotices {
     private static final Queue<String> PENDING = new ConcurrentLinkedQueue<>();
 
+    /** Transient state replaces the previous message. Save results and errors still use the FIFO. */
+    public record Status(String text) {}
+    private static volatile Status recording;
+
+    public static void recordingStatus(String text) {
+        recording = text == null ? null : new Status(text);
+    }
+
+    public static Status recordingStatus() { return recording; }
+
     private MemoryNotices() {}
 
     public static void record(String message) {
@@ -21,7 +31,7 @@ public final class MemoryNotices {
 
     public static boolean isEmpty() { return PENDING.isEmpty(); }
 
-    public static void clear() { PENDING.clear(); }
+    public static void clear() { recording = null; PENDING.clear(); }
 
     /** {@code 125_000} -> {@code "2:05"}. */
     public static String duration(long ms) {

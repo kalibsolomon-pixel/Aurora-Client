@@ -75,7 +75,9 @@ public class MemoryFeature implements Feature {
 
     /** The Marker key and button. */
     public static void addMarker() {
-        MemoryNotices.record(MemoryRecorder.marker("Marker") ? "Marker added" : "Join a world to add markers");
+        if (!MemoryRecorder.marker("Marker")) MemoryNotices.record("Join a world to add markers");
+        else if (MemoryRecording.paused() || MemoryRecording.preparing()) MemoryNotices.record("Marker added to clip buffer only");
+        else MemoryNotices.record("Marker added");
     }
 
     /** The Save Clip key and button. */

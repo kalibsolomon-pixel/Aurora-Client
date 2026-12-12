@@ -159,7 +159,7 @@ public final class MemoryLibrary {
             case NEWEST -> newestFirst;
             case OLDEST -> Comparator.comparing((Item i) -> recordedAt(i))
                     .thenComparing(Item::name, String.CASE_INSENSITIVE_ORDER);
-            case LONGEST -> Comparator.comparingLong((Item i) -> i.meta().timelineMs()).reversed()
+            case LONGEST -> Comparator.comparingLong((Item i) -> i.meta().footageMs()).reversed()
                     .thenComparing(newestFirst);
             case LARGEST -> Comparator.comparingLong(Item::bytes).reversed()
                     .thenComparing(newestFirst);

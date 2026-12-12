@@ -134,7 +134,7 @@ public final class MemoryRecorder {
 
     /** Places a marker in the stream (and so in clips and recordings). */
     public static boolean marker(String label) {
-        if (!playing) return false;
+        if (!playing()) return false;
         BUFFER.append(MemoryRecordKind.MARKER, now(), label.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         return true;
     }

@@ -18,6 +18,18 @@ class MemoryLibraryTest {
         return new StubItem(name, new MemoryClipFile.Meta("26.3", 775, recordedAt, durationMs, false, null), bytes);
     }
 
+    @Test void longestIgnoresSetupAndRecordingPauses() {
+        var meta = new MemoryClipFile.Meta("26.3", 775, Instant.EPOCH, 70_000, false, null,
+                MemoryClipFile.KIND_RECORDING, 1, List.of(), 0,
+                List.of(new MemoryClipFile.Span(17_000, 28_000), new MemoryClipFile.Span(63_000, 70_000)));
+        var recorded = new StubItem("paused", meta, 1000);
+        var continuous = item("clip", Instant.EPOCH, 20_000, 100);
+        assertEquals(53_000, meta.timelineMs());
+        assertEquals(18_000, meta.footageMs());
+        assertEquals(List.of(continuous, recorded),
+                MemoryLibrary.filterAndSort(List.of(recorded, continuous), "", MemoryLibrary.Sort.LONGEST));
+    }
+
     @Test
     void renamedHighlightsAppearInBothPulsarAndClips() {
         var regular = item("ordinary", Instant.EPOCH, 12_000, 100);
