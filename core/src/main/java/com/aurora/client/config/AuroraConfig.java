@@ -377,7 +377,7 @@ public class AuroraConfig {
     // ---- Features ----
     public boolean zoomEnabled = true;
     public double  zoomLevel   = 4.0D;
-    public double zoomSmoothness = 0.2; // 0.01 = very smooth, 1.0 = snap
+    public double zoomSmoothness = 0.2; // Seconds to ease in or out, with a 10 ms minimum.
     public boolean fullBright = false;
     public int fullBrightGamma = 500; // percentage, 100..1500
     public boolean smoothAnimationsEnabled = false;

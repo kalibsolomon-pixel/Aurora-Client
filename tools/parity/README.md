@@ -65,6 +65,9 @@ lookup must wait, not fail.
 | `benchmark label` | Export an exploratory eight-second frame sample; not release overhead evidence |
 | `grab label` | Read the main render target (the last finished frame) back into `label.png` in the control directory |
 | `inventory` | Open the player's survival inventory screen |
+| `zoom-key down|up|native` | Simulate an unmodified Zoom key or restore native input. Wait for the next tick before checking the turn. |
+| `zoom-wheel 1` / `zoom-save` | Apply one wheel step or save the disposable client's options and log the live sensitivity. |
+| `zoom-turn 0.5 4` | Verify the setting and the turn for ten horizontal mouse units at the expected sensitivity and magnification. Uses the selected mouse path in a disposable singleplayer world with camera smoothing off. |
 | `flat-faces-mode 1` | With `perfGuiFlatFaces` on, GUI atlas drawings write only the quads GUI Flat Faces leaves out (`1`), no item quads (`2`) or as shipped (`0`): `1` and `2` must give identical pixels |
 | `option glintSpeed 0.5` | Set one vanilla option in memory by its `Options` method name; not saved |
 | `count 8 label` | Log work counters over a window: listener updates, text effects, atlas draws and CPU time (`us per draw`, `ms/s`), quads offered inside atlas drawings and those GUI Flat Faces left out, sprite steps |

@@ -1,6 +1,7 @@
 package com.aurora.client.mixin;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.feature.impl.ZoomFeature;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -51,7 +52,7 @@ public abstract class MinecraftClientRenderMixin {
         if (dx == 0.0 && dy == 0.0) return;
 
         // Apply the same sensitivity scaling vanilla does in updateMouse.
-        double sens = self.options.sensitivity().get() * 0.6 + 0.2;
+        double sens = ZoomFeature.mouseSensitivity(self.options.sensitivity().get()) * 0.6 + 0.2;
         double scale = sens * sens * sens * 8.0;
         boolean invert = self.options.invertMouseY().get();
 

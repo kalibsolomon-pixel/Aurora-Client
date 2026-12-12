@@ -134,13 +134,13 @@ public final class FeatureRegistry {
                 List.of(
                         new KeybindSetting("Hold Key",
                                 () -> cfg.zoomKey, v -> cfg.zoomKey = v).resetDefault(() -> defaults.zoomKey).keyId("key.aurora.zoom")
-                                .description("The key you hold to activate zoom. Release to return to normal view instantly. Press ESC or Backspace while rebinding to clear it."),
+                                .description("Hold to zoom in. Release to return to your normal view. Press Esc or Backspace while rebinding to clear the key."),
                         SliderSetting.of("Zoom Level",
                                 () -> cfg.zoomLevel, v -> cfg.zoomLevel = v, 1.5, 25.0, 0.5).resetDefault(() -> defaults.zoomLevel)
-                                .description("How far the zoom magnifies. Higher values pull distant objects much closer but make the view more sensitive to mouse movement and harder to hold steady. 4-8x suits general spotting; 20x+ is for scouting far terrain."),
+                                .description("Sets the starting magnification. Scroll while holding Zoom to adjust it until you release the key. Mouse movement slows as you zoom in. Your saved sensitivity stays the same."),
                         SliderSetting.of("Smoothness",
                                 () -> cfg.zoomSmoothness, v -> cfg.zoomSmoothness = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.zoomSmoothness)
-                                .description("How gradually the zoom eases in and out when you press/release the key. Low values snap instantly; higher values give a smooth cinematic glide. Purely a feel preference — no effect on performance.")
+                                .description("Controls how long it takes to zoom in and out. Lower values switch views faster. Higher values ease into the new view more gradually.")
                 ));
 
         addWithSettings("full_bright",

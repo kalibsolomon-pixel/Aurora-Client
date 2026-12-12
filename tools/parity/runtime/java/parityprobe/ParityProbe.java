@@ -1030,6 +1030,68 @@ public final class ParityProbe implements ClientModInitializer {
                     System.out.println("[parity-probe] grab " + args[1]);
                 });
             }
+            case "zoom-key" -> {
+                if (args[1].equals("native")) com.aurora.client.adapter.NativePorts.install();
+                else {
+                    int held = args[1].equals("down") ? com.aurora.client.util.KeyCombo.key(config.zoomKey) : -1;
+                    com.aurora.client.util.AuroraKey.install(new com.aurora.client.port.InputPort() {
+                        public boolean isDown(int key) { return key == held; }
+                        public boolean suppressed() { return NativeUi.screen(client) != null; }
+                    });
+                }
+            }
+            case "zoom-wheel" -> com.aurora.client.feature.impl.ZoomFeature.onScroll(Double.parseDouble(args[1]));
+            case "zoom-save" -> {
+                client.options.save();
+                System.out.println("[parity-probe] sensitivity=" + client.options.sensitivity().get());
+            }
+            case "zoom-turn" -> {
+                if (client.getSingleplayerServer() == null || client.player == null
+                        || !(client.mouseHandler instanceof com.aurora.client.mixin.MouseAccessor mouse)) {
+                    throw new IllegalStateException("Requires a disposable singleplayer world and mouse access");
+                }
+                double expectedSetting = Double.parseDouble(args[1]);
+                double divisor = Double.parseDouble(args[2]);
+                double dx = mouse.aurora$getCursorDeltaX(), dy = mouse.aurora$getCursorDeltaY();
+                float yaw = client.player.getYRot();
+                float previousYaw = client.player.yRotO;
+                try {
+                    mouse.aurora$setCursorDeltaX(10);
+                    mouse.aurora$setCursorDeltaY(0);
+                    if (config.inputSamplingDecoupled) {
+                        var turn = java.util.Arrays.stream(Minecraft.class.getDeclaredMethods())
+                                .filter(m -> m.getName().contains("aurora$applyMouseDeltaPerFrame"))
+                                .findFirst().orElseThrow();
+                        turn.setAccessible(true);
+                        var grabbed = net.minecraft.client.MouseHandler.class.getDeclaredField("mouseGrabbed");
+                        grabbed.setAccessible(true);
+                        boolean wasGrabbed = grabbed.getBoolean(client.mouseHandler);
+                        try {
+                            grabbed.setBoolean(client.mouseHandler, true);
+                            turn.invoke(client, false, null);
+                        } finally {
+                            grabbed.setBoolean(client.mouseHandler, wasGrabbed);
+                        }
+                    } else {
+                        var turn = net.minecraft.client.MouseHandler.class.getDeclaredMethod("turnPlayer", double.class);
+                        turn.setAccessible(true);
+                        turn.invoke(client.mouseHandler, 0.016);
+                    }
+                    double observed = Math.abs(client.player.getYRot() - yaw);
+                    double s = expectedSetting / divisor * 0.6F + 0.2F;
+                    double expected = 10 * s * s * s * 8 * 0.15;
+                    double actual = client.options.sensitivity().get();
+                    System.out.println("[parity-probe] sensitivity=" + actual + " turn=" + observed + " expected=" + expected);
+                    if (Math.abs(observed - expected) > 0.001 || Math.abs(actual - expectedSetting) > 0.00001) {
+                        throw new AssertionError("Zoom sensitivity or mouse turn differed");
+                    }
+                } finally {
+                    client.player.setYRot(yaw);
+                    client.player.yRotO = previousYaw;
+                    mouse.aurora$setCursorDeltaX(dx);
+                    mouse.aurora$setCursorDeltaY(dy);
+                }
+            }
             case "flat-faces-mode" -> Counters.FLAT_FACES_MODE = Integer.parseInt(args[1]);
             case "option" -> {
                 // "option <name> <json>": sets one vanilla option in memory, e.g. "option glintSpeed 0.5"; not saved.
