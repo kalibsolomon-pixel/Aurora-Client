@@ -109,13 +109,13 @@ final class HistoryPage implements PhenomenaScreen.Page {
     if (s.state.detail && selected() != null)
       return List.of(
           new KButton(
-                  "Back to list",
+                  s.state.detailBackLabel(),
                   KButton.Style.NORMAL,
                   () -> {
-                    s.state.closeDetail();
+                    s.state.backFromDetail();
                     s.rebuild();
                   })
-              .size(screen.getFont().width("Back to list") + 28, 14),
+              .size(screen.getFont().width(s.state.detailBackLabel()) + 28, 14),
           resultMenu(screen));
     prepareFilters();
     var filters = HistoryQuery.OutcomeFilter.values();

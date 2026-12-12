@@ -103,6 +103,22 @@ public final class UiState {
   }
 
   public boolean detail;
+  private Tab trendSource;
+
+  public void openTrend(String id) {
+    var source = tab;
+    openFight(id);
+    trendSource = source;
+  }
+
+  public String detailBackLabel() {
+    return trendSource == null ? "Back to list" : "Back to " + trendSource.label;
+  }
+
+  public void backFromDetail() {
+    if (trendSource != null) tab = trendSource;
+    closeDetail();
+  }
 
   /** Attack to keep visible when returning from a replay or changing the menu scale. */
   private int attackIndex;
@@ -187,6 +203,7 @@ public final class UiState {
   }
 
   public void openFight(String id) {
+    trendSource = null;
     tab = Tab.HISTORY;
     selectedFight = id;
     detail = true;
@@ -195,6 +212,7 @@ public final class UiState {
   }
 
   public void closeDetail() {
+    trendSource = null;
     detail = false;
   }
 
@@ -203,7 +221,7 @@ public final class UiState {
     if (Objects.equals(selectedFight, id)) {
       selectedFight = null;
       resetAttacks();
-      detail = false;
+      closeDetail();
     }
     scroll.remove("history/detail/" + id);
   }

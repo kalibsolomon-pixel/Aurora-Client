@@ -26,6 +26,10 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
   }
 
   public String description() {
+    if (block instanceof Blocks.Chart chart) {
+      var selected = chart.focusedRecording();
+      if (selected != null) return selected;
+    }
     var current = narration();
     return current.get(Math.min(cursor, current.size() - 1));
   }
@@ -45,6 +49,16 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
   }
 
   @Override public boolean keyPressed(KeyEvent event) {
+    if (isFocused() && block instanceof Blocks.Chart chart) {
+      int key = event.key();
+      if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) return chart.activateRecording();
+      if ((key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT)
+          && chart.moveRecording(key == InputConstants.KEY_LEFT ? -1 : 1)) {
+        setMessage(Component.literal(description()));
+        revealFocus();
+        return true;
+      }
+    }
     int step = switch (event.key()) {
       case InputConstants.KEY_LEFT -> -1;
       case InputConstants.KEY_RIGHT -> 1;
@@ -79,6 +93,7 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
   }
 
   @Override public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
+    if (block instanceof Blocks.Chart chart) chart.keyboard(isFocused(), mx, my);
     block.render(g, x, y, w, h, mx, my);
     if (!KButton.keyboardFocus(this)) return;
     int fx = x, fy = y, fw = w, fh = h;

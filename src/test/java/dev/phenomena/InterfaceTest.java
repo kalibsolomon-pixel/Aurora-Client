@@ -88,6 +88,26 @@ class InterfaceTest {
   }
 
   @Test
+  void trendDetailsReturnToTheirSourceWithoutChangingHistoryNavigation() {
+    var s = new UiState();
+    for (var tab : java.util.List.of(UiState.Tab.AIM, UiState.Tab.OVERVIEW)) {
+      s.select(tab);
+      s.setScroll(124);
+      s.openTrend("sample");
+      assertEquals("Back to " + tab.label, s.detailBackLabel());
+      assertEquals(UiState.Tab.HISTORY, s.tab);
+      s.backFromDetail();
+      assertFalse(s.detail);
+      assertEquals(tab, s.tab);
+      assertEquals(124, s.scroll());
+    }
+    s.openFight("direct");
+    assertEquals("Back to list", s.detailBackLabel());
+    s.backFromDetail();
+    assertEquals(UiState.Tab.HISTORY, s.tab);
+  }
+
+  @Test
   void scrollClampsAfterResize() {
     var s = new UiState();
     s.setScroll(900);

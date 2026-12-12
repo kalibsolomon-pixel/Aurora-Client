@@ -231,17 +231,10 @@ final class OverviewPage implements PhenomenaScreen.Page {
   }
 
   private void trends(Content c, Aggregate a) {
-    c.heading("Trends", "per recording, oldest to newest");
-    String[] labels = fightLabels(a);
-    c.pair(
-        c.chartHeight(),
-        150,
-        new Chart(
-            List.of(new Series("Accuracy", null, a.trend(TrendMetric.ACCURACY), Theme.SERIES_1, Mark.LINE)),
-            0, 100, "%", "", labels, grid(), points(), "No attempts recorded"),
-        new Chart(
-            List.of(new Series("Average reach", null, a.trend(TrendMetric.REACH), Theme.SERIES_3, Mark.LINE)),
-            0, Double.NaN, "m", "", labels, grid(), points(), "No eligible hits"));
+    c.heading("Trends", "Click a point to open its recording");
+    c.pair(c.chartHeight(Chart.TREND_HEADER) + Chart.TREND_HEADER, 150,
+        trend(s, a, TrendMetric.ACCURACY, Theme.SERIES_1),
+        trend(s, a, TrendMetric.REACH, Theme.SERIES_3));
   }
 
   private void recent(Content c) {

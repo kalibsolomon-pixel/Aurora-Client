@@ -153,11 +153,20 @@ final class AnalysisSupport {
     return PhenomenaClient.config.chartPoints;
   }
 
-  static String[] fightLabels(Aggregate a) {
-    String[] labels = new String[a.chronological.size()];
-    for (int i = 0; i < labels.length; i++)
-      labels[i] = Format.shortDate(a.chronological.get(i).startEpochMillis());
-    return labels;
+  /** The axis needs only its endpoints. Format a full timestamp lazily for the focused recording. */
+  static Blocks.Chart trend(PhenomenaScreen screen, Aggregate a, TrendMetric metric, int color) {
+    var fights = a.chronological;
+    String[] labels = fights.size() <= 1
+        ? fights.stream().map(f -> Format.shortDate(f.startEpochMillis())).toArray(String[]::new)
+        : new String[] {Format.shortDate(fights.getFirst().startEpochMillis()), Format.shortDate(fights.getLast().startEpochMillis())};
+    boolean accuracy = metric == TrendMetric.ACCURACY;
+    var series = new Blocks.Series(accuracy ? "Accuracy" : "Average reach", null, a.trend(metric), color, Blocks.Mark.LINE);
+    return new Blocks.Chart(List.of(series), 0, accuracy ? 100 : Double.NaN, accuracy ? "%" : "m", "", labels,
+        grid(), points(), accuracy ? "No attempts recorded" : "No eligible hits")
+        .recordings(i -> Format.historyTime(fights.get(i).startEpochMillis()), i -> {
+          screen.state.openTrend(fights.get(i).id());
+          screen.rebuild();
+        });
   }
 
   static String pct(int v, int total) {

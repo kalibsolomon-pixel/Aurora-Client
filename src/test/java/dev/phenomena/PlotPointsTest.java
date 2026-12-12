@@ -3,10 +3,45 @@ package dev.phenomena;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.phenomena.gui.ui.PlotPoints;
+import dev.phenomena.gui.ui.TrendLine;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class PlotPointsTest {
+  @Test void trendSelectionPreservesIndicesAcrossGapsAndDenseColumns() {
+    double[] values = {Double.NaN, 1, Double.NaN, 4, Double.NaN};
+    assertEquals(1, TrendLine.step(values, -1, 1));
+    assertEquals(3, TrendLine.step(values, -1, -1));
+    assertEquals(3, TrendLine.step(values, 1, 1));
+    assertEquals(1, TrendLine.step(values, 3, -1));
+    assertEquals(3, TrendLine.step(values, 3, 1));
+    assertEquals(-1, TrendLine.step(new double[]{Double.NaN}, -1, -1));
+    var points = new PlotPoints(120, 3);
+    points.add(15, 42, 0, 1);
+    points.add(16, 38, 0, 3);
+    points.add(16, 22, 0, 4);
+    assertEquals(4, points.sample(points.nearestColumn(16)));
+    assertEquals(1, points.sample(points.nearestColumn(14)));
+    assertEquals(-1, points.nearestColumn(23));
+  }
+
+  @Test void cachedLinesHaveContinuousCoverageAtBothScales() {
+    for (float scale : new float[]{1.5f, 2f}) {
+      for (boolean steep : new boolean[]{true, false}) {
+        for (boolean rising : new boolean[]{true, false}) {
+          var covered = new java.util.BitSet();
+          int from = rising ? 10 : 48, to = rising ? 48 : 10;
+          TrendLine.draw((x, y, x2, y2, color) -> {
+            assertTrue((color >>> 24) > 0);
+            assertEquals(0x345678, color & 0xffffff);
+            covered.set(steep ? y : x);
+          }, scale, steep ? from : 8, steep ? 8 : from, steep ? to : 80, steep ? 80 : to, 0xff345678);
+          assertTrue(covered.nextClearBit((int) (9 * scale)) >= 80 * scale);
+        }
+      }
+    }
+  }
+
   @Test void sparseAndUnsortedSamplesMatchAnExhaustiveSearch() {
     var points = new PlotPoints(140, 800);
     assertEquals(-1, points.nearest(0, 0));

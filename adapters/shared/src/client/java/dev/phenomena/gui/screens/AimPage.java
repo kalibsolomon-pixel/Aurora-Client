@@ -59,20 +59,8 @@ final class AimPage implements PhenomenaScreen.Page {
             new String[] {"Hits", "Misses", "Uncertain", "Shield blocks"},
             new int[] {a.hits, a.emptyMisses, a.uncertain, a.shieldBlocks},
             new int[] {Theme.SERIES_1, Theme.SERIES_2, Theme.MUTED(), Theme.SERIES_3}));
-    c.block(
-        c.chartHeight(),
-        new Chart(
-            List.of(
-                new Series(
-                    "Accuracy", null, a.trend(TrendMetric.ACCURACY), Theme.SERIES_1, Mark.LINE)),
-            0,
-            100,
-            "%",
-            "",
-            fightLabels(a),
-            grid(),
-            points(),
-            "No attempts recorded"));
+    c.heading("Trend by recording", "Click a point to open its recording");
+    c.block(c.chartHeight(Chart.TREND_HEADER) + Chart.TREND_HEADER, trend(s, a, TrendMetric.ACCURACY, Theme.SERIES_1));
     c.note(
         "Accuracy = confirmed hits / (attempts minus confirmed shield blocks). A blocked attack is"
             + " neither a hit nor a miss. Attacks without a server report stay uncertain and remain"

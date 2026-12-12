@@ -25,6 +25,16 @@ public final class PlotPoints {
     head[column] = size++;
   }
 
+  /** Trends read by column. In a dense column the latest recording is on top. */
+  public int nearestColumn(int x) {
+    for (int dx = 0; dx < RADIUS; dx++) {
+      int left = x - dx, right = x + dx;
+      if (left >= 0 && left < head.length && head[left] >= 0) return head[left];
+      if (right >= 0 && right < head.length && head[right] >= 0) return head[right];
+    }
+    return -1;
+  }
+
   /** Same horizontal emphasis as the trend charts. Earlier samples win exact ties. */
   public int nearest(int x, int row) {
     int best = -1, distance = 2 * RADIUS;

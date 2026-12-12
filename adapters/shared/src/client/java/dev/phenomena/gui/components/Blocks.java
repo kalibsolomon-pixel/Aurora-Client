@@ -4,6 +4,7 @@ import com.aurora.client.memory.MemoryTimelineView;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.UiLayerCache;
 import dev.phenomena.gui.ui.PlotPoints;
+import dev.phenomena.gui.ui.TrendLine;
 import dev.phenomena.analytics.Format;
 import dev.phenomena.gui.pixel.Pixel;
 import dev.phenomena.gui.theme.Theme;
@@ -332,7 +333,14 @@ public final class Blocks {
     private final String unit, xUnit, empty;
     private final String[] xLabels;
     private final String top, mid, bottom, middleX;
-    private final UiLayerCache scatter;
+    private final UiLayerCache plot = new UiLayerCache();
+    private java.util.function.IntConsumer openRecording;
+    private java.util.function.IntFunction<String> recordingLabel;
+    private int keySample = -1;
+    private boolean keyboard;
+    private int lastMouseX, lastMouseY;
+    private String selectedValue, selectedDetail;
+    public static final int TREND_HEADER = 15;
     private PlotPoints samples;
     private int insetX, plotWidth, plotHeight;
     private Replays replays;
@@ -352,10 +360,47 @@ public final class Blocks {
       return this;
     }
 
+    public Chart recordings(java.util.function.IntFunction<String> label, java.util.function.IntConsumer open) {
+      recordingLabel = label;
+      openRecording = open;
+      return this;
+    }
+
+    void keyboard(boolean focused, int mx, int my) {
+      if (!focused || mx != lastMouseX || my != lastMouseY) keyboard = false;
+      lastMouseX = mx;
+      lastMouseY = my;
+    }
+
+    boolean moveRecording(int direction) {
+      if (openRecording == null || !hasData) return false;
+      keyboard = true;
+      keySample = TrendLine.step(series.getFirst().ys(), keySample, direction);
+      return true;
+    }
+
+    String focusedRecording() {
+      if (keySample < 0 || !keyboard) return null;
+      var metric = series.getFirst();
+      return metric.name() + " · " + recordingLabel.apply(keySample) + " · " + value(metric.ys()[keySample])
+          + ". Press Enter to open this recording.";
+    }
+
+    boolean activateRecording() {
+      if (openRecording == null || keySample < 0 || !keyboard) return false;
+      openRecording.accept(keySample);
+      return true;
+    }
+
     void click(int x, int y) {
-      if (replays == null || samples == null) return;
-      int px = x - insetX, py = y - 4;
+      if (samples == null || replays == null && openRecording == null) return;
+      int px = x - insetX, py = y - 4 - (openRecording == null ? 0 : TREND_HEADER);
       if (px < 0 || py < 0 || px >= plotWidth || py >= plotHeight) return;
+      if (openRecording != null) {
+        int point = samples.nearestColumn(px);
+        if (point >= 0) openRecording.accept(samples.sample(point));
+        return;
+      }
       int point = samples.nearest(px, py);
       if (point < 0) return;
       int group = samples.series(point);
@@ -373,7 +418,8 @@ public final class Blocks {
         lines.add(finite.getCount() == 0 ? s.name() + ": " + empty
             : s.name() + ": " + finite.getCount() + " samples. Minimum "
                 + Format.number(finite.getMin(), 2) + " " + unit + ", maximum "
-                + Format.number(finite.getMax(), 2) + " " + unit + ". Missing values are gaps.");
+                + Format.number(finite.getMax(), 2) + " " + unit + ". Missing values are gaps."
+                + (openRecording == null ? "" : " Left and right select a recording. Enter opens it."));
       }
       return lines.isEmpty() ? List.of(empty) : lines;
     }
@@ -397,7 +443,6 @@ public final class Blocks {
       this.series = series;
       this.unit = unit;
       this.xUnit = xUnit;
-      scatter = series.stream().allMatch(s -> s.mark() != Mark.LINE) ? new UiLayerCache() : null;
       this.grid = grid;
       this.points = points;
       this.empty = empty;
@@ -462,6 +507,13 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
+      if (openRecording != null) {
+        var metric = series.getFirst();
+        Pixel.rounded(g, x + 4, y + 4, 6, 6, 2, metric.color());
+        g.text(f, caption(metric.name()), x + 14, captionY(f, y + 2, -1), Theme.TEXT(), false);
+        y += TREND_HEADER;
+        h -= TREND_HEADER;
+      }
       int gutter = Math.max(captionWidth(f, top), Math.max(captionWidth(f, mid), captionWidth(f, bottom))) + 6;
       int legendH = series.size() > 1 ? 12 : 0;
       int px = x + gutter,
@@ -506,47 +558,20 @@ public final class Blocks {
       boolean inPlot = hover(mx, my, px, py, pw, ph);
       Series hs = null;
       int hi = -1, group = -1;
-      if (scatter != null) {
-        insetX = gutter;
-        plotWidth = pw;
-        plotHeight = ph;
-        drawScatter(g, px, py, pw, ph);
-        int point = inPlot ? samples.nearest(mx - px, my - py) : -1;
-        if (point >= 0) {
-          group = samples.series(point);
-          hs = series.get(group);
-          hi = samples.sample(point);
-        }
-      } else {
-        double best = 7;
-        for (var s : series) {
-          int prevX = 0, prevY = 0;
-          boolean prev = false;
-          for (int i = 0; i < s.ys().length; i++) {
-            double v = s.ys()[i];
-            if (!Double.isFinite(v)) {
-              prev = false;
-              continue;
-            }
-            int cx = sx(s.xs() == null ? i : s.xs()[i], px, pw), cy = sy(v, py, ph);
-            if (s.mark() == Mark.LINE) {
-              if (prev) line(g, prevX, prevY, cx, cy, s.color());
-              if ((points && s.ys().length <= 120) || s.ys().length == 1)
-                Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
-            } else drawPoint(g, s, cx, cy);
-            if (inPlot) {
-              double d = Math.abs(cx - mx) + (s.mark() == Mark.LINE ? 0 : Math.abs(cy - my) * .5);
-              if (d < best) {
-                best = d;
-                hs = s;
-                hi = i;
-              }
-            }
-            prevX = cx;
-            prevY = cy;
-            prev = true;
-          }
-        }
+      insetX = gutter;
+      plotWidth = pw;
+      plotHeight = ph;
+      drawPlot(g, px, py, pw, ph);
+      int point = !inPlot ? -1 : openRecording != null ? samples.nearestColumn(mx - px)
+          : samples.nearest(mx - px, my - py);
+      if (keyboard && keySample >= 0) {
+        group = 0;
+        hs = series.getFirst();
+        hi = keySample;
+      } else if (point >= 0) {
+        group = samples.series(point);
+        hs = series.get(group);
+        hi = samples.sample(point);
       }
       if (series.size() > 1) {
         int lx = px;
@@ -564,23 +589,34 @@ public final class Blocks {
         if (hs != tipSeries || hi != tipSample) {
           tipSeries = hs;
           tipSample = hi;
-          String where = hs.xs() == null && xLabels != null && hi < xLabels.length
+          String where = recordingLabel != null ? recordingLabel.apply(hi) : hs.xs() == null && xLabels != null && hi < xLabels.length
               ? xLabels[hi] : xUnit == null || xUnit.isEmpty() ? "#" + (hi + 1)
               : timed ? timestamp(xv) : Format.number(xv, 2) + " " + xUnit;
-          playable = replays != null && replays.find(group, hi) >= 0;
-          tip = hs.name() + " · " + where + " · " + value(hs.ys()[hi])
-              + (replays == null ? "" : playable ? " · Click to replay" : " · Outside this replay");
+          playable = openRecording != null || replays != null && replays.find(group, hi) >= 0;
+          selectedValue = value(hs.ys()[hi]);
+          if (openRecording != null) selectedDetail = where + " · " + selectedValue;
+          tip = hs.name() + " · " + where + " · " + selectedValue
+              + (openRecording != null ? " · Open recording" : replays == null ? ""
+                  : playable ? " · Click to replay" : " · Outside this replay");
         }
         if (playable) {
           int cy = sy(hs.ys()[hi], py, ph);
           Pixel.outline(g, cx - 4, cy - 4, 9, 9, 4, 1, Theme.TEXT());
         }
-        tooltip(hs, hi, tip, mx, my, 1, 1);
+        if (openRecording != null) {
+          int room = w - captionWidth(f, hs.name()) - 24;
+          String label = keyboard && captionWidth(f, selectedDetail) <= room ? selectedDetail : selectedValue;
+          int labelWidth = captionWidth(f, label);
+          if (labelWidth <= room)
+            g.text(f, caption(label), x + w - labelWidth - 4,
+                captionY(f, y - TREND_HEADER + 2, -1), Theme.TEXT(), false);
+        }
+        if (!keyboard && inPlot) tooltip(hs, hi, tip, mx, my, 1, 1);
       }
     }
 
     @Override public void close() {
-      if (scatter != null) scatter.dispose();
+      plot.retire();
     }
 
     private static void drawPoint(GuiGraphicsExtractor g, Series s, int cx, int cy) {
@@ -589,23 +625,33 @@ public final class Blocks {
     }
 
     /** A page owns immutable samples. Scrolling moves one raster and keeps hover in plot coordinates. */
-    private void drawScatter(GuiGraphicsExtractor g, int px, int py, int pw, int ph) {
+    private void drawPlot(GuiGraphicsExtractor g, int px, int py, int pw, int ph) {
       long version = ((long) pw << 48) ^ ((long) ph << 32) ^ Float.floatToRawIntBits(Pixel.scale());
-      if (scatter.isCurrent(version)) {
-        scatter.blitAt(g, px, py, pw, ph);
+      if (plot.isCurrent(version)) {
+        plot.blitAt(g, px, py, pw, ph);
         return;
       }
-      UiLayerCache.drawSurface(g, scatter, version, px, py, pw, ph, () -> {
+      UiLayerCache.drawSurface(g, plot, version, px, py, pw, ph, () -> {
         int count = 0;
         for (var s : series) count += s.ys().length;
         samples = new PlotPoints(pw, count);
         for (int group = 0; group < series.size(); group++) {
           var s = series.get(group);
+          int previous = -2, priorX = 0, priorY = 0;
           for (int i = 0; i < s.ys().length; i++) {
             double v = s.ys()[i], time = s.xs() == null ? i : s.xs()[i];
             if (!Double.isFinite(v) || !Double.isFinite(time)) continue;
             int cx = sx(time, 0, pw), cy = sy(v, 0, ph);
-            drawPoint(g, s, cx, cy);
+            if (s.mark() == Mark.LINE) {
+              if (previous == i - 1)
+                TrendLine.draw(plot, Pixel.scale(), priorX, priorY, cx, cy, s.color());
+              boolean isolated = previous != i - 1 && (i + 1 == s.ys().length || !Double.isFinite(s.ys()[i + 1]));
+              if (isolated || points && s.ys().length <= 120)
+                Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
+              previous = i;
+              priorX = cx;
+              priorY = cy;
+            } else drawPoint(g, s, cx, cy);
             samples.add(cx, cy, group, i);
           }
         }
