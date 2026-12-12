@@ -1,6 +1,10 @@
 package dev.phenomena.gui.components;
 
 import com.aurora.client.memory.MemoryTimelineView;
+import com.aurora.client.screen.IconCatalog;
+import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.ui.util.MaterialIconRenderer;
+import dev.phenomena.gui.ui.Layout;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.UiLayerCache;
 import dev.phenomena.gui.ui.PlotPoints;
@@ -193,34 +197,63 @@ public final class Blocks {
 
   // ---- stat cards ----------------------------------------------------------
 
-  public record Stat(String label, String value, String caption, String help) {}
+  public record Stat(String label, String value, String caption, String help, String destination, Runnable open) {
+    public Stat(String label, String value, String caption, String help) {
+      this(label, value, caption, help, null, null);
+    }
+  }
 
   /** Responsive grid of stat cards: label, prominent value, short qualifier. */
   public static final class StatGrid implements Block {
     public static final int GAP = 4;
-    private final List<Stat> stats;
+    private static final String ARROW = IconCatalog.glyph("chevron_right");
+    private record Card(Layout.Rect bounds, Stat stat, String label, Component value, Component note) {}
+    private final List<Card> cards;
+    private final List<String> descriptions;
     private final int columns, cardH;
 
-    public StatGrid(List<Stat> stats, int columns, boolean compact) {
-      this.stats = stats;
+    public StatGrid(List<Stat> stats, int columns, boolean compact, int width) {
       this.columns = Math.max(1, columns);
       this.cardH = cardHeight(compact);
+      this.descriptions = stats.stream().map(StatGrid::describe).toList();
+      this.cards = new ArrayList<>(stats.size());
+      var f = font();
+      var heading = AuroraFontRenderer.Role.HEADING;
+      for (var s : stats) {
+        var box = Layout.statCard(cards.size(), this.columns, width, cardH, GAP);
+        int textW = box.w() - 10;
+        cards.add(new Card(box, s, KButton.fit(f, s.label(), textW - (s.open() == null ? 0 : 11)),
+            AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(f, s.value(), textW, heading), heading),
+            s.caption() == null ? null : caption(fitCaption(f, s.caption(), textW))));
+      }
     }
+
     public int columns() { return columns; }
-    public int cardHeight() { return cardH; }
-    @Override public List<String> narration() {
-      return stats.stream().map(StatGrid::describe).toList();
+    Layout.Rect bounds(int index) { return cards.get(index).bounds(); }
+    int indexAt(double x, double y) {
+      for (int i = 0; i < cards.size(); i++) if (bounds(i).contains(x, y)) return i;
+      return -1;
     }
+
+    boolean open(int index) {
+      var action = cards.get(index).stat().open();
+      if (action == null) return false;
+      action.run();
+      return true;
+    }
+
+    @Override public List<String> narration() { return descriptions; }
 
     /** One sentence per card for hover, keyboard readout and narrator: label, value (caption). help */
     static String describe(Stat s) {
       return s.label() + ": " + s.value()
           + (s.caption() == null || s.caption().isEmpty() ? "" : " (" + s.caption() + ")")
-          + "." + (s.help() == null || s.help().isEmpty() ? "" : " " + s.help());
+          + "." + (s.open() == null ? "" : " Open " + s.destination() + " with Enter or click.")
+          + (s.help() == null || s.help().isEmpty() ? "" : " " + s.help());
     }
 
     public static int cardHeight(boolean compact) {
-      return compact ? 31 : 36;
+      return compact ? 35 : 39;
     }
 
     public static int height(int count, int columns, boolean compact) {
@@ -231,25 +264,26 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      int cw = (w - GAP * (columns - 1)) / columns;
-      for (int i = 0; i < stats.size(); i++) {
-        var s = stats.get(i);
-        int ch = cardH, step = cardH == 36 ? 11 : 9;
-        int cx = x + (i % columns) * (cw + GAP), cy = y + (i / columns) * (ch + GAP);
-        boolean hov = hover(mx, my, cx, cy, cw, ch);
-        com.aurora.client.ui.component.MaterialSurface.inset(g, cx, cy, cw, ch, Theme.radius(), false); // the launcher's bevelled well
-        g.text(f, KButton.fit(f, s.label(), cw - 10), cx + 5, cy + 4, Theme.MUTED(), false);
-        g.text(
-            f,
-            com.aurora.client.ui.util.AuroraFontRenderer.role(KButton.fit(f, s.value(), cw - 10), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING),
-            cx + 5,
-            cy + 4 + step,
-            Format.NONE.equals(s.value()) ? Theme.DIM() : Theme.TEXT(),
-            false);
-        if (s.caption() != null)
-          g.text(f, caption(fitCaption(f, s.caption(), cw - 10)), cx + 5, captionY(f, cy + 4 + 2 * step, -1),
-              Theme.DIM(), false);
-        if (hov) tooltip(this, i, describe(s), cx, cy, cw, ch);
+      int step = (cardH - 15) / 2;
+      for (int i = 0; i < cards.size(); i++) {
+        var card = cards.get(i);
+        var box = card.bounds();
+        int cx = x + box.x(), cy = y + box.y(), cw = box.w();
+        boolean hov = hover(mx, my, cx, cy, cw, cardH);
+        boolean link = card.stat().open() != null;
+        if (link) {
+          MaterialSurface.control(g, cx, cy, cw, cardH, Theme.radius(), false, false, false, 0, 0);
+          MaterialIconRenderer.drawIcon(g, f, ARROW, cx + cw - 9, cy + 8, 10,
+              hov ? Theme.TEXT() : Theme.MUTED());
+        } else {
+          MaterialSurface.inset(g, cx, cy, cw, cardH, Theme.radius(), false);
+        }
+        g.text(f, card.label(), cx + 5, cy + 4, link && hov ? Theme.TEXT() : Theme.MUTED(), false);
+        g.text(f, card.value(), cx + 5, cy + 4 + step,
+            Format.NONE.equals(card.stat().value()) ? Theme.DIM() : Theme.TEXT(), false);
+        if (card.note() != null)
+          g.text(f, card.note(), cx + 5, captionY(f, cy + 4 + 2 * step, -1), Theme.DIM(), false);
+        if (hov) tooltip(this, i, descriptions.get(i), cx, cy, cw, cardH);
       }
     }
   }
@@ -262,6 +296,8 @@ public final class Blocks {
     private final int[] values, colors;
     private final int total;
     private final String[] labels;
+    private final Component[] legend;
+    private int legendWidth = -1;
 
     public StackBar(String[] names, int[] values, int[] colors) {
       this.names = names;
@@ -269,12 +305,10 @@ public final class Blocks {
       this.colors = colors;
       this.total = Arrays.stream(values).sum();
       labels = new String[values.length];
+      legend = new Component[values.length];
       for (int i = 0; i < values.length; i++) labels[i] = names[i] + " " + values[i];
     }
 
-    public static int height() {
-      return 30;
-    }
     @Override public List<String> narration() {
       var lines = new ArrayList<String>();
       for (int i = 0; i < names.length; i++) lines.add(names[i] + ": " + values[i]
@@ -285,31 +319,37 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      Pixel.rounded(g, x, y, w, 10, Theme.radiusSmall(), Theme.SURFACE_2());
+      int barH = h < 24 && total > 0 ? 6 : 10;
+      int legendY = y + (h < 24 ? 8 : 14);
+      Pixel.rounded(g, x, y, w, barH, Theme.radiusSmall(), Theme.SURFACE_2());
+      if (total == 0) {
+        g.text(f, "No attempts recorded", x + 4, y + 1, Theme.DIM(), false);
+        return;
+      }
       int cx = x, cumulative = 0;
       for (int i = 0; i < values.length; i++) {
-        if (total == 0 || values[i] == 0) continue;
+        if (values[i] == 0) continue;
         cumulative += values[i];
         int end = x + (int) Math.round((double) w * cumulative / total);
         int sw = end - cx;
         if (sw <= 0) continue;
-        g.fill(cx, y, end == x + w ? end : Math.max(cx + 1, end - 2), y + 10, colors[i]);
-        if (hover(mx, my, cx, y, sw, 10))
+        g.fill(cx, y, end == x + w ? end : Math.max(cx + 1, end - 2), y + barH, colors[i]);
+        if (hover(mx, my, cx, y, sw, barH))
           tooltip(
               this, i,
               names[i] + ": " + values[i] + " (" + Format.percent(100.0 * values[i] / total) + ")",
-              cx, y, sw, 10);
+              cx, y, sw, barH);
         cx += sw;
       }
       int lx = x;
       for (int i = 0; i < names.length; i++) {
         int column = (w - (lx - x)) / (names.length - i);
-        String label = fitCaption(f, labels[i], Math.max(0, column - 12));
-        Pixel.rounded(g, lx, y + 15, 6, 6, 2, colors[i]);
-        g.text(f, caption(label), lx + 9, captionY(f, y + 14, 0), Theme.MUTED(), false);
+        if (legendWidth != w) legend[i] = caption(fitCaption(f, labels[i], Math.max(0, column - 12)));
+        Pixel.rounded(g, lx, legendY + 1, 6, 6, Theme.radiusSmall(), colors[i]);
+        g.text(f, legend[i], lx + 9, captionY(f, legendY, 0), Theme.MUTED(), false);
         lx += column;
       }
-      if (total == 0) g.text(f, "No attempts recorded", x + 4, y + 1, Theme.DIM(), false);
+      legendWidth = w;
     }
   }
 

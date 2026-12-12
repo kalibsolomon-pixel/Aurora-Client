@@ -354,6 +354,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   public void setFocused(GuiEventListener listener) {
+    // A click can replace the page before vanilla tries to focus the widget that handled it.
+    if (listener instanceof ReadableBlock && !children().contains(listener)) return;
     super.setFocused(listener);
     if (listener instanceof AbstractWidget w && viewport != null)
       for (var item : items)
@@ -701,7 +703,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     if (keyCapture == null && getFocused() instanceof ReadableBlock readable && KButton.keyboardFocus(readable)) {
       // The keyboard readout has its own band: the footer, never over content.
       var lines = TextLayout.lines(font, readable.description(), frame.w() - com.aurora.client.ui.util.UiDensity.TITLE_X - com.aurora.client.ui.util.UiDensity.FRAME_EDGE, 2);
-      int ly = lines.size() == 1 ? frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 8 : Math.min(rule + 3, frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 18);
+      int ly = lines.size() == 1 ? frame.bottom() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - 8 : rule + 3;
       for (var line : lines) {
         g.text(font, line, frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X, ly, Theme.TEXT(), false);
         ly += 10;

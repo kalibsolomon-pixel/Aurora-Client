@@ -202,6 +202,13 @@ public final class UiState {
     tab = t;
   }
 
+  /** Overview totals include all weapons. Open the corresponding measurements at the top. */
+  public void openMetric(Tab destination) {
+    select(destination);
+    if (destination == Tab.REACH) weapon = null;
+    setScroll(0);
+  }
+
   public void openFight(String id) {
     trendSource = null;
     tab = Tab.HISTORY;

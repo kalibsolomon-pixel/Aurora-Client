@@ -130,6 +130,13 @@ public final class Aggregate {
     return attempts - shieldBlocks;
   }
 
+  /** A saved total can include older recordings without timelines or predate per-hit corrections. */
+  public boolean hasDistinctReachSummary() {
+    return reachCount > 0 && (reachCount != reach.count()
+        || Math.abs(averageReach() - reach.mean()) > 1e-6
+        || Math.abs(maxReach - reach.max()) > 1e-6);
+  }
+
   public double averageReach() {
     return ratio(reachSum, reachCount);
   }

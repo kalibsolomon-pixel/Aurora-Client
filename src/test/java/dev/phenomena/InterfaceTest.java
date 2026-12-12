@@ -12,6 +12,45 @@ import org.junit.jupiter.api.Test;
 /** Navigation state, responsive layout arithmetic and configuration compatibility. */
 class InterfaceTest {
   @Test
+  void metricLinksKeepScopeAndOpenTheRelevantSummary() {
+    var s = new UiState();
+    s.scope = UiState.Scope.LAST_10;
+    s.weapon = "sword";
+    for (var tab : List.of(Tab.AIM, Tab.JUMP, Tab.REACH)) {
+      s.select(tab);
+      s.setScroll(300);
+      s.select(Tab.OVERVIEW);
+      s.setScroll(15);
+      s.openMetric(tab);
+      assertEquals(tab, s.tab);
+      assertEquals(0, s.scroll());
+      assertEquals(UiState.Scope.LAST_10, s.scope);
+      assertEquals(tab == Tab.REACH ? null : "sword", s.weapon);
+      s.select(Tab.OVERVIEW);
+      assertEquals(15, s.scroll());
+    }
+  }
+
+  @Test
+  void gridTargetsExcludeGuttersAndTrailingPixels() {
+    for (int width : List.of(267, 421, 559, 727)) {
+      for (int columns = 1; columns <= 3; columns++) {
+        for (int i = 0; i < 6; i++) {
+          var box = Layout.statCard(i, columns, width, 31, 4);
+          assertTrue(box.contains(box.right() - .1, box.bottom() - .1));
+          assertTrue(box.right() <= width);
+          for (int j = 0; j < 6; j++) {
+            var other = Layout.statCard(j, columns, width, 31, 4);
+            assertEquals(i == j, other.contains(box.x(), box.y()));
+            assertFalse(other.contains(box.right(), box.y()));
+            assertFalse(other.contains(box.x(), box.bottom()));
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   void tabSwitchingPreservesScrollAndFilters() {
     var s = new UiState();
     s.select(Tab.REACH);

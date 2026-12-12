@@ -53,8 +53,7 @@ final class AimPage implements PhenomenaScreen.Page {
       c.text("No aimed attacks in these recordings. Select a wider time range or review a different fight in History.");
       return;
     }
-    c.block(
-        StackBar.height(),
+    c.stackBar(
         new StackBar(
             new String[] {"Hits", "Misses", "Uncertain", "Shield blocks"},
             new int[] {a.hits, a.emptyMisses, a.uncertain, a.shieldBlocks},

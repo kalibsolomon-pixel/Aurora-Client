@@ -76,6 +76,7 @@ class AnalyticsTest {
     var summaryOnly = Fixtures.sample().summaryOnly();
     var list = List.of(noHits, summaryOnly, full);
     var agg = new Aggregate(list, FightAnalytics::of);
+    assertTrue(agg.hasDistinctReachSummary());
     assertEquals(3, agg.fights);
     assertEquals(2, agg.timelineFights);
     assertEquals(full.statistics().hits * 2, agg.hits);
@@ -89,6 +90,7 @@ class AnalyticsTest {
     assertEquals(0, Aggregate.trendValue(noHits, TrendMetric.ACCURACY));
     var none = new Aggregate(List.of(), FightAnalytics::of);
     assertTrue(Double.isNaN(none.accuracy()));
+    assertFalse(none.hasDistinctReachSummary());
     assertTrue(Double.isNaN(none.averageReach()));
     assertTrue(Double.isNaN(none.maxReachOrNaN()));
     assertEquals(Format.NONE, Format.percent(none.accuracy()));
@@ -103,6 +105,7 @@ class AnalyticsTest {
         .hit(0, attack(1, 2.94, .5, .5, false, false, true)).finish(2);
     for (var order : List.of(List.of(first, second), List.of(second, first))) {
       var pooled = new Aggregate(order, FightAnalytics::of);
+      assertFalse(pooled.hasDistinctReachSummary());
       assertEquals(1, pooled.reachByWeapon.size());
       for (var r : List.of(pooled.reach, pooled.reachByWeapon.values().iterator().next())) {
         assertTrue(r.mixed());
@@ -118,6 +121,7 @@ class AnalyticsTest {
       }
     }
     var summary = new Aggregate(List.of(second.summaryOnly()), FightAnalytics::of);
+    assertTrue(summary.hasDistinctReachSummary());
     assertEquals(2.94, summary.averageReach());
     assertEquals(0, summary.reach.count());
     assertTrue(Double.isNaN(summary.reach.error()));

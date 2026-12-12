@@ -31,6 +31,12 @@ public final class Layout {
     return new Rect((screenWidth - w) / 2, 0, w, screenHeight);
   }
 
+  /** Shared local bounds for a stat's face, focus ring and pointer target. */
+  public static Rect statCard(int index, int columns, int width, int height, int gap) {
+    int w = (width - gap * (columns - 1)) / columns;
+    return new Rect((index % columns) * (w + gap), (index / columns) * (height + gap), w, height);
+  }
+
   /** Equal-width segments with a gap, the last absorbing rounding; never exceeds total. */
   public static List<Rect> segments(int x, int y, int total, int h, int count, int gap) {
     List<Rect> out = new ArrayList<>();

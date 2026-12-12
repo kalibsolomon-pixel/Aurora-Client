@@ -189,17 +189,29 @@ final class OverviewPage implements PhenomenaScreen.Page {
 
   // ---- figures -------------------------------------------------------------------
 
+  private Stat metric(UiState.Tab tab, Stat stat) {
+    return new Stat(stat.label(), stat.value(), stat.caption(), stat.help(), tab.label, () -> {
+      s.state.openMetric(tab);
+      s.rebuild();
+    });
+  }
+
   private void headline(Content c, Aggregate a) {
     var reach = a.reach;
     String window = reach.count() == 0 ? "No per-hit samples" : reach.mixed() ? "Per recording"
         : number(reach.target(), 2) + " ± " + number(reach.tolerance(), 2) + " m";
     c.stats(
         List.of(
-            stat("accuracy", percent(a.accuracy()), a.hits + " / " + a.accuracyDenominator() + " attacks"),
-            stat("averageReach", meters(a.averageReach()), a.reachCount == 0 ? "No eligible hits" : "max " + meters(a.maxReachOrNaN())),
+            metric(UiState.Tab.AIM,
+                stat("accuracy", percent(a.accuracy()), a.hits + " / " + a.accuracyDenominator() + " attacks")),
+            metric(UiState.Tab.REACH,
+                stat("averageReach", meters(a.averageReach()),
+                    a.reachCount == 0 ? "No eligible hits" : "max " + meters(a.maxReachOrNaN()))),
             // The card's label is shortened for narrow columns; its help keeps the full name.
-            withLabel(stat("reachWithin", percent(reach.withinPercent()), window), "Within target"),
-            stat("jumpCandidates", Integer.toString(a.jumpCandidates), "success not measured"),
+            metric(UiState.Tab.REACH,
+                withLabel(stat("reachWithin", percent(reach.withinPercent()), window), "Within target")),
+            metric(UiState.Tab.JUMP,
+                stat("jumpCandidates", Integer.toString(a.jumpCandidates), "success not measured")),
             critStat(a.critFights == 0 ? null : a.crits, a.critHits),
             comboStat(a.critFights == 0 ? null : a.bestCombo, a.combos)));
   }
@@ -217,13 +229,13 @@ final class OverviewPage implements PhenomenaScreen.Page {
     }
     if (wins + losses + draws == 0) {
       c.heading("Attacks", "across " + recordings(a.fights));
-      c.block(StackBar.height(), new StackBar(
+      c.stackBar(new StackBar(
           new String[] {"Hits", "Misses", "Uncertain", "Blocked"},
           new int[] {a.hits, a.emptyMisses, a.uncertain, a.shieldBlocks},
           new int[] {Theme.SERIES_1, Theme.SERIES_2, Theme.MUTED(), Theme.SERIES_3}));
     } else {
       c.heading("Results", "across " + recordings(a.fights));
-      c.block(StackBar.height(), new StackBar(
+      c.stackBar(new StackBar(
           new String[] {"Wins", "Losses", "Draws", "Other"},
           new int[] {wins, losses, draws, a.fights - wins - losses - draws},
           new int[] {Theme.SERIES_1, Theme.SERIES_2, Theme.SERIES_3, Theme.MUTED()}));

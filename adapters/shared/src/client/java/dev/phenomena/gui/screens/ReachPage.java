@@ -33,6 +33,11 @@ final class ReachPage implements PhenomenaScreen.Page {
     if (empty(c, a)) return;
     timelineNote(c, a);
     c.heading("Reach and spacing", coverage(a, s.state.scope));
+    if (a.reach.count() > 0 && a.hasDistinctReachSummary()) {
+      c.text("Saved totals · " + hits(a.reachCount) + " · average " + meters(a.averageReach())
+          + " · max " + meters(a.maxReachOrNaN()));
+      c.heading("Timeline measurements", hits(a.reach.count()));
+    }
     weaponFilter(c, s, a.reachByWeapon.keySet());
     var all = s.state.weapon == null ? a.reach : a.reachByWeapon.get(s.state.weapon);
     if (all.count() == 0) {
@@ -40,7 +45,7 @@ final class ReachPage implements PhenomenaScreen.Page {
         c.stats(List.of(
             stat("averageReach", meters(a.averageReach()), hits(a.reachCount)),
             stat("maxReach", meters(a.maxReachOrNaN()), "All recordings in scope")));
-        c.text("These summaries have no individual distances. Open a recording in History to load its timeline.");
+        c.text("No individual distances in this range. Open a recording in History to inspect its own timeline.");
       } else {
         c.heading("No eligible reach measurements");
         c.text(REACH_REQUIREMENTS);
@@ -56,7 +61,7 @@ final class ReachPage implements PhenomenaScreen.Page {
             stat("reachDeviation", meters(all.deviation()), "standard deviation"),
             stat("reachError", meters(all.error()), all.mixed() ? "per recording" : "from " + number(all.target(), 2) + " m"),
             stat("maxReach", meters(all.max()), "eligible hits"),
-            new Stat("Target window", window, all.mixed() ? "per recording" : "set in Settings",
+            new Stat("Target window", window, all.mixed() ? "per recording" : "when recorded",
                 "Each hit uses the target and tolerance saved with its recording. Change them under Settings > Combat & thresholds.")));
     c.heading("Reach distribution", "eligible hits per 0.05-block bin");
     c.block(

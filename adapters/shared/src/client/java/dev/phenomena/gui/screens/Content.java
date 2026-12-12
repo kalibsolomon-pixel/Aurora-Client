@@ -159,7 +159,15 @@ public final class Content {
     }
     block(
         Blocks.StatGrid.height(stats.size(), Math.max(1, cols), compact),
-        new Blocks.StatGrid(stats, Math.max(1, cols), compact));
+        new Blocks.StatGrid(stats, Math.max(1, cols), compact, width));
+  }
+
+  /** Keep the bar and its labels together at the bottom of a short window. */
+  public void stackBar(Blocks.StackBar bar) {
+    int room = fold - y;
+    if (room < 17 && restBottom == Integer.MAX_VALUE)
+      restBottom = headingTop >= 0 ? headingTop : y;
+    block(room >= 17 && room < 24 ? 17 : 30, bar);
   }
 
   public int chartHeight() {

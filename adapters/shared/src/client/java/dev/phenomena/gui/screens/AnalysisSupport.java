@@ -202,12 +202,8 @@ final class AnalysisSupport {
     if (summaries <= 0) return;
     // Aggregate reads timelines kept in history (oldest are trimmed first), not the detail cache,
     // so opening a recording elsewhere never changes these figures.
-    c.note(
-        "Per-hit charts and tables use the "
-            + a.timelineFights
-            + " recordings whose full timelines are kept; "
-            + (summaries == 1 ? "the other 1 counts" : "the other " + summaries + " count")
-            + " only in totals. Older timelines are dropped to save memory.");
+    c.note("Per-hit charts and tables use " + recordings(a.timelineFights) + " with timelines. "
+        + recordings(summaries) + (summaries == 1 ? " contributes" : " contribute") + " to totals only.");
   }
 
   /** "Latest fight" or "Latest manual session" for the newest analysed recording. */

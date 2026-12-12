@@ -40,7 +40,14 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
   }
 
   @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-    if (block instanceof Blocks.Chart chart)
+    if (block instanceof Blocks.StatGrid grid) {
+      int index = grid.indexAt(event.x() - getX(), event.y() - getY());
+      if (index >= 0) {
+        cursor = index;
+        setMessage(Component.literal(description()));
+        grid.open(cursor);
+      }
+    } else if (block instanceof Blocks.Chart chart)
       chart.click((int) event.x() - getX(), (int) event.y() - getY());
   }
 
@@ -49,6 +56,9 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
   }
 
   @Override public boolean keyPressed(KeyEvent event) {
+    if (isFocused() && block instanceof Blocks.StatGrid grid
+        && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER))
+      return grid.open(cursor);
     if (isFocused() && block instanceof Blocks.Chart chart) {
       int key = event.key();
       if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) return chart.activateRecording();
@@ -76,8 +86,8 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
   public void revealFocus() {
     int top = getY(), bottom = top + height;
     if (block instanceof Blocks.StatGrid grid) {
-      top += cursor / grid.columns() * (grid.cardHeight() + Blocks.StatGrid.GAP);
-      bottom = top + grid.cardHeight();
+      top += grid.bounds(cursor).y();
+      bottom = top + grid.bounds(cursor).h();
     } else if (block instanceof Blocks.Table) {
       top += Blocks.Table.ROW + 2 + cursor * Blocks.Table.ROW;
       bottom = top + Blocks.Table.ROW;
@@ -98,10 +108,11 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
     if (!KButton.keyboardFocus(this)) return;
     int fx = x, fy = y, fw = w, fh = h;
     if (block instanceof Blocks.StatGrid grid) {
-      fw = (w - Blocks.StatGrid.GAP * (grid.columns() - 1)) / grid.columns();
-      fh = grid.cardHeight();
-      fx += cursor % grid.columns() * (fw + Blocks.StatGrid.GAP);
-      fy += cursor / grid.columns() * (fh + Blocks.StatGrid.GAP);
+      var bounds = grid.bounds(cursor);
+      fx += bounds.x();
+      fy += bounds.y();
+      fw = bounds.w();
+      fh = bounds.h();
     } else if (block instanceof Blocks.Table) {
       fy += Blocks.Table.ROW + 2 + cursor * Blocks.Table.ROW;
       fh = Blocks.Table.ROW;
