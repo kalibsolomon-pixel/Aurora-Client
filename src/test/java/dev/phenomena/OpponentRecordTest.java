@@ -18,6 +18,28 @@ class OpponentRecordTest {
   }
 
   @Test
+  void clearingFiltersRestoresAllResultsAndKeepsSortAndUnrelatedScroll() {
+    var state = new dev.phenomena.gui.ui.UiState();
+    state.setScroll(49);
+    state.select(dev.phenomena.gui.ui.UiState.Tab.HISTORY);
+    state.setScroll(167);
+    state.historyQuery = "missing";
+    state.opponent = "PlayerB";
+    state.outcome = HistoryQuery.OutcomeFilter.LOSS;
+    state.sort = HistoryQuery.Sort.OLDEST;
+    state.selectedFight = "id";
+    state.clearHistoryFilters();
+    assertEquals("", state.historyQuery);
+    assertNull(state.opponent);
+    assertNull(state.selectedFight);
+    assertEquals(HistoryQuery.OutcomeFilter.ALL, state.outcome);
+    assertEquals(HistoryQuery.Sort.OLDEST, state.sort);
+    assertEquals(0, state.scroll());
+    state.select(dev.phenomena.gui.ui.UiState.Tab.OVERVIEW);
+    assertEquals(49, state.scroll());
+  }
+
+  @Test
   void maskedSearchUsesOnlyTheVisibleAliasAndForgetsPreviousNames() {
     var win = fight(B, Outcome.WIN);
     var search = new HistoryQuery.Search(List.of(win), ignored -> "Opponent 1");

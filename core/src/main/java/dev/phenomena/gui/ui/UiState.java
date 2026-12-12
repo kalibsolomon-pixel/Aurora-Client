@@ -88,6 +88,19 @@ public final class UiState {
     maskedNames = hide;
   }
 
+  /** A changed search, sort or filter starts with the first result and its actions in view. */
+  public void restartResults() {
+    selectedFight = null;
+    scroll.remove("history/list");
+  }
+
+  public void clearHistoryFilters() {
+    historyQuery = "";
+    opponent = null;
+    outcome = HistoryQuery.OutcomeFilter.ALL;
+    restartResults();
+  }
+
   public boolean detail;
 
   /** Attack to keep visible when returning from a replay or changing the menu scale. */

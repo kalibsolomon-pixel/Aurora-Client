@@ -41,6 +41,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
   private HistoryQuery.Search index;
   private List<HistoryQuery.Opponent> opponents = List.of();
   private List<String> opponentLabels = List.of();
+  private final Map<String, Integer> opponentIndex = new HashMap<>();
   private List<FightRecord> results = List.of();
   private String builtQuery = "";
   private record Filters(long version, String query, HistoryQuery.OutcomeFilter outcome,
@@ -49,6 +50,29 @@ final class HistoryPage implements PhenomenaScreen.Page {
   private Map<String, String> saved;
   private FightList table;
   private String countLabel;
+  private KButton opponentMenu;
+  private boolean inlineOpponent;
+
+  private void prepareFilters() {
+    if (index == null || PhenomenaClient.historyVersion != indexedVersion) {
+      indexedVersion = PhenomenaClient.historyVersion;
+      index = new HistoryQuery.Search(PhenomenaClient.history, PulsarLabels::opponent);
+      // A generic alias can identify several people. Never combine their records or expose the raw picker.
+      opponents = com.aurora.client.util.StreamerMode.hideOtherNames() ? List.of()
+          : HistoryQuery.opponents(PhenomenaClient.history);
+      var labels = new ArrayList<String>(opponents.size() + 1);
+      labels.add("All opponents");
+      opponentIndex.clear();
+      for (var o : opponents) {
+        opponentIndex.put(o.name(), labels.size());
+        labels.add(o.name() + " (" + o.recordings() + ")");
+      }
+      opponentLabels = List.copyOf(labels);
+    }
+    if (s.state.opponent != null && !opponentIndex.containsKey(s.state.opponent))
+      s.state.opponent = null;
+    opponentMenu = opponents.isEmpty() ? null : opponentFilter();
+  }
 
   HistoryPage(PhenomenaScreen s) {
     this.s = s;
@@ -92,27 +116,35 @@ final class HistoryPage implements PhenomenaScreen.Page {
                   })
               .size(screen.getFont().width("Back to list") + 28, 14),
           resultMenu(screen));
+    prepareFilters();
     var filters = HistoryQuery.OutcomeFilter.values();
     var sorts = HistoryQuery.Sort.values();
     var outcome = screen.dropdown("filter", () -> s.state.outcome.label,
         Arrays.stream(filters).map(f -> f.label).toList(), () -> s.state.outcome.ordinal(),
-        i -> { s.state.outcome = filters[i]; s.state.setScroll(0); });
+        i -> { s.state.outcome = filters[i]; s.state.restartResults(); });
     var sort = screen.dropdown("sort", () -> "Sort: " + s.state.sort.label,
         Arrays.stream(sorts).map(v -> v.label).toList(), () -> s.state.sort.ordinal(),
-        i -> { s.state.sort = sorts[i]; s.state.setScroll(0); });
+        i -> { s.state.sort = sorts[i]; s.state.restartResults(); });
     if (search == null) {
       search = new EditBox(screen.getFont(), 0, 0, 120, 16, Component.literal("Search by opponent, date, result or saved clip"));
       search.setMaxLength(64);
       search.setValue(s.state.historyQuery);
       search.setResponder(value -> {
         s.state.historyQuery = value;
-        s.state.setScroll(0);
+        s.state.restartResults();
       });
     }
     int free = screen.toolbarWidth() - outcome.getWidth() - sort.getWidth() - 8;
-    search.setWidth(Math.max(48, Math.min(180, free > 170 ? free - 72 : free)));
+    // Keep a useful search field and a count. Move the opponent menu below on narrow screens.
+    inlineOpponent = opponentMenu != null && free >= 224;
+    if (inlineOpponent) {
+      int width = Math.clamp(opponentMenu.getWidth(), 80, Math.min(112, free - 144));
+      opponentMenu.setWidth(width);
+      free -= width + 4;
+    }
+    search.setWidth(Math.max(48, Math.min(180, free >= 140 ? free - 60 : free)));
     search.setHint(Component.literal(search.getWidth() < 110 ? "Search" : "Search recordings"));
-    return List.of(search, outcome, sort);
+    return inlineOpponent ? List.of(search, opponentMenu, outcome, sort) : List.of(search, outcome, sort);
   }
 
   boolean queryChanged() {
@@ -133,12 +165,16 @@ final class HistoryPage implements PhenomenaScreen.Page {
       else search.setValue("");
       return true;
     }
-    if (key.key() == InputConstants.KEY_RETURN || key.key() == InputConstants.KEY_NUMPADENTER) {
-      s.rebuild(); // Include any capture, library refresh or edit since the last tick.
-      if (!results.isEmpty()) open(results.getFirst().id());
-      return true;
+    switch (key.key()) {
+      case InputConstants.KEY_UP, InputConstants.KEY_DOWN, InputConstants.KEY_PAGEUP, InputConstants.KEY_PAGEDOWN,
+          InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
+        if (queryChanged() || indexedVersion != PhenomenaClient.historyVersion || saved != s.replay.saved())
+          s.rebuild();
+        if (!results.isEmpty()) table.navigate(key);
+        return true;
+      }
+      default -> { return false; }
     }
-    return false;
   }
 
   /** The results you can set by hand; the first restores the one Pulsar established. */
@@ -204,19 +240,6 @@ final class HistoryPage implements PhenomenaScreen.Page {
               + " resets and an offline report.");
       return;
     }
-    if (index == null || PhenomenaClient.historyVersion != indexedVersion) {
-      indexedVersion = PhenomenaClient.historyVersion;
-      index = new HistoryQuery.Search(PhenomenaClient.history, PulsarLabels::opponent);
-      // A generic alias can identify several people. Never combine their records or expose the raw picker.
-      opponents = com.aurora.client.util.StreamerMode.hideOtherNames() ? List.of()
-          : HistoryQuery.opponents(PhenomenaClient.history);
-      var labels = new ArrayList<String>(opponents.size() + 1);
-      labels.add("All opponents");
-      for (var o : opponents) labels.add(o.name() + " (" + o.recordings() + ")");
-      opponentLabels = List.copyOf(labels);
-    }
-    if (s.state.opponent != null && opponents.stream().noneMatch(o -> o.name().equals(s.state.opponent)))
-      s.state.opponent = null;
     builtQuery = s.state.historyQuery;
     if (!builtQuery.isBlank() && s.replay.looking()) {
       s.replay.select(selected(), true);
@@ -241,10 +264,20 @@ final class HistoryPage implements PhenomenaScreen.Page {
     int total = PhenomenaClient.history.size();
     countLabel = fights.size() == total ? recordings(total) : fights.size() + " of " + total;
     if (table.indexOf(s.state.selectedFight) < 0)
-      s.state.selectedFight = null;
+      s.state.selectedFight = fights.isEmpty() ? null : fights.getFirst().id();
     var selected = selected();
     boolean has = selected != null;
     s.replay.select(selected, true);
+    if (opponentMenu != null && !inlineOpponent)
+      c.setting("Opponent", "Filter fights by opponent", opponentMenu.content());
+    if (s.state.opponent != null)
+      c.text(record(opponents.get(opponentIndex.get(s.state.opponent) - 1)));
+    if (fights.isEmpty()) {
+      c.heading("No matching recordings");
+      c.text("Show " + (total == 1 ? "the only recording" : "all " + recordings(total)) + " and keep your sort order.");
+      c.row(new KButton("Clear filters", KButton.Style.PRIMARY, this::clearFilters).content());
+      return;
+    }
     // Keep the list at the same height when a selection changes or the library scan completes.
     boolean offer = has && s.replay.offered();
     boolean playable = has && s.replay.match() != null;
@@ -257,9 +290,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
         : new KButton("Watch", () -> s.replay.watch(s)).enabled(playable)
             .tooltip(!has ? "Select a recording" : playable ? "Watch in Memory"
                 : s.replay.looking() ? "Looking for a replay…" : "No compatible replay");
-    if (!opponents.isEmpty()) opponentFilter(c);
     c.row(
-        new KButton("Details", () -> open(s.state.selectedFight)).enabled(has).content(),
+        new KButton("Details", KButton.Style.PRIMARY, () -> open(s.state.selectedFight)).enabled(has).content(),
         replay.content(),
         new KButton("Report", () -> FightActions.viewInBrowser(selected()))
             .enabled(has)
@@ -269,30 +301,25 @@ final class HistoryPage implements PhenomenaScreen.Page {
             .enabled(has)
             .content());
     c.recordings(table, fights.size(), ROW_H);
-    if (fights.isEmpty() && !builtQuery.isBlank()) c.text("Clear the search or try another name, date or result.");
   }
 
-  /** Narrows the list to one opponent and states your record against them. */
-  private void opponentFilter(Content c) {
-    c.setting(
-        "Opponent",
-        "Show only recordings against one opponent, with your record against them",
-        s.dropdown(
+  private void clearFilters() {
+    s.state.clearHistoryFilters();
+    search.setValue("");
+    s.rebuild();
+    s.setFocused(search);
+  }
+
+  private KButton opponentFilter() {
+    return s.dropdown(
             "opponent",
             () -> s.state.opponent == null ? "All opponents" : s.state.opponent,
             opponentLabels,
-            () -> {
-              for (int i = 0; i < opponents.size(); i++)
-                if (opponents.get(i).name().equals(s.state.opponent)) return i + 1;
-              return 0;
-            },
+            () -> opponentIndex.getOrDefault(s.state.opponent, 0),
             i -> {
               s.state.opponent = i == 0 ? null : opponents.get(i - 1).name();
-              s.state.setScroll(0);
-              s.state.selectedFight = null;
-            }).content());
-    if (s.state.opponent != null)
-      c.text(record(HistoryQuery.against(PhenomenaClient.history, s.state.opponent)));
+              s.state.restartResults();
+            });
   }
 
   /** "Against PlayerB: 5 wins, 3 losses and 1 other result in 9 recordings." */

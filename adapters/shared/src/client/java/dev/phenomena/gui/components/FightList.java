@@ -184,7 +184,12 @@ public final class FightList extends AbstractWidget {
 
   @Override
   public boolean keyPressed(KeyEvent e) {
-    if (!isFocused() || rows.isEmpty()) return false;
+    return isFocused() && navigate(e);
+  }
+
+  /** Also used while the History search owns text input and caret movement. */
+  public boolean navigate(KeyEvent e) {
+    if (rows.isEmpty()) return false;
     int i = indexOf(selected.get());
     int page = Viewport.get() == null ? 1 : Math.max(1, (Math.min(height - HEADER, Viewport.get().h()) - 16) / rowHeight);
     switch (e.key()) {

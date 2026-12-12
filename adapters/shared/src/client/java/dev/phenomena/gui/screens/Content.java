@@ -186,7 +186,8 @@ public final class Content {
     } else {
       widget(list, h);
       if (count > 0 && y + 12 <= fold)
-        text("Select a recording for actions. Click it again or press Enter for details.");
+        text(count == 1 ? "Click the recording or press Enter in search for details."
+            : "Use Up and Down in search to select a recording. Press Enter for details.");
     }
   }
 
