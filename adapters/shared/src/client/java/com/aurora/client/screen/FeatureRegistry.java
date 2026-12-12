@@ -698,7 +698,7 @@ public final class FeatureRegistry {
                         new SectionHeaderSetting("General"),
                         new KeybindSetting("Toggle Key",
                                 () -> cfg.hitboxToggleKey, v -> cfg.hitboxToggleKey = v).resetDefault(() -> defaults.hitboxToggleKey).keyId("key.aurora.hitbox_toggle")
-                                .description("Optional. Toggles both self and target hitbox halves on/off. Defaults to unbound."),
+                                .description("Toggle your own hitbox and target hitboxes together."),
                         new BooleanSetting("Show Eye-Level Line",
                                 () -> cfg.hitboxEyeLine, v -> cfg.hitboxEyeLine = v).resetDefault("hitboxEyeLine", () -> defaults.hitboxEyeLine)
                                 .description("Draws a box at eye height inside the hitbox, matching vanilla F3+B."),
@@ -1030,7 +1030,7 @@ public final class FeatureRegistry {
                                 .description("Text color for this HUD only. Reset restores its default color."),
                         new KeybindSetting("Reset Counter Key",
                                 () -> cfg.totemResetKey, v -> cfg.totemResetKey = v).resetDefault(() -> defaults.totemResetKey).keyId("key.aurora.totem_reset")
-                                .description("Press to clear self pops and all tracked players. Defaults to unbound."),
+                                .description("Clear your totem pop count and the counts for all tracked players."),
                         new BooleanSetting("Show Other Players",
                                 () -> cfg.totemShowOthers, v -> cfg.totemShowOthers = v).resetDefault("totemShowOthers", () -> defaults.totemShowOthers)
                                 .description("Adds extra HUD lines for nearby players' pop counts."),
