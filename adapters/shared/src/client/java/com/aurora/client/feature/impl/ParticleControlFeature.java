@@ -1,22 +1,15 @@
 package com.aurora.client.feature.impl;
 
 import com.aurora.client.config.AuroraConfig;
-import com.aurora.client.feature.Feature;
 
 /**
  * Reader-only feature exposing per-particle visibility and scale config
  * to the {@link com.aurora.client.mixin.ParticleEngineMixin}.
- *
- * <p>No tick logic — this feature exists purely so the registry / settings
- * UI has a {@link Feature} to attach to. All real work happens in the
- * mixin via the {@link #isVisible(String)} / {@link #getScale(String)}
- * static lookups.
  */
-public class ParticleControlFeature implements Feature {
-    public static final String ID = "particles";
+public final class ParticleControlFeature {
+    private ParticleControlFeature() {}
 
-    @Override public String id() { return ID; }
-    @Override public String displayName() { return "Particles"; }
+    public static final String ID = "particles";
 
     /** Returns true if a particle id should render. Absent key ⇒ visible. */
     public static boolean isVisible(String particleId) {

@@ -1,8 +1,6 @@
 package com.aurora.client.feature.impl;
 
-import com.aurora.client.feature.Feature;
 import com.aurora.client.hud.CpsTracker;
-import net.minecraft.client.Minecraft;
 
 /**
  * Holds the global CPS trackers. Clicks are recorded directly from the
@@ -13,16 +11,11 @@ import net.minecraft.client.Minecraft;
  *   <li>Polling once per tick (50ms) caps CPS at 20.</li>
  * </ul>
  */
-public class ClickTrackerFeature implements Feature {
+public final class ClickTrackerFeature {
+    private ClickTrackerFeature() {}
+
     public static final String ID = "click_tracker";
 
     public static final CpsTracker LEFT  = new CpsTracker();
     public static final CpsTracker RIGHT = new CpsTracker();
-
-    @Override public String id() { return ID; }
-
-    @Override
-    public void onTick(Minecraft client) {
-        // No-op; clicks are recorded by MouseClickTrackerMixin.
-    }
 }

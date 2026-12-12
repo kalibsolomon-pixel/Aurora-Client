@@ -1,7 +1,6 @@
 package com.aurora.client.feature.impl;
 
 import com.aurora.client.config.AuroraConfig;
-import com.aurora.client.feature.Feature;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
@@ -34,7 +33,9 @@ import net.minecraft.world.item.Items;
  * state and fall back to AVAILABLE — which is correct: the shield should
  * appear ready unless we know for certain it isn't.
  */
-public class ShieldStatusFeature implements Feature {
+public final class ShieldStatusFeature {
+    private ShieldStatusFeature() {}
+
     public static final String ID = "shield_status";
 
     /** Sentinel for "no holder context" — distinct from any real entity id. */
@@ -42,9 +43,6 @@ public class ShieldStatusFeature implements Feature {
 
     private static final ThreadLocal<Integer> CURRENT_HOLDER_ID =
             ThreadLocal.withInitial(() -> NO_HOLDER);
-
-    @Override public String id() { return ID; }
-    @Override public String displayName() { return "Shield Statuses"; }
 
     /** Push the entity-id of the shield holder before vanilla shield render. */
     public static void pushHolder(int entityId) { CURRENT_HOLDER_ID.set(entityId); }

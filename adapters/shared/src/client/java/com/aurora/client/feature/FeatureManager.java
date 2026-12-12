@@ -6,28 +6,25 @@ import com.aurora.client.diagnostics.CallbackFailures;
 import com.aurora.client.feature.impl.*;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Ordered client tick handlers. FeatureCatalog owns the player-facing inventory. */
 public class FeatureManager {
     private final CallbackFailures failures = new CallbackFailures();
     private final Map<String, Feature> features = new LinkedHashMap<>();
 
+    private List<Feature> ordered;
+
     public void registerAll() {
         register(new ZoomFeature());
         register(new FullBrightFeature());
-        register(new FpsDisplayFeature());
-        register(new AutoSprintFeature());
-        register(new ClickTrackerFeature());
         register(new ReachTrackerFeature());
         register(new HudEditorFeature());
         register(new ProfileHotkeyFeature());
         register(new FreeLookFeature());
         register(new ToggleSprintFeature());
-        register(new BlockOverlayFeature());
         register(new ArmorAlertFeature());
         register(new HitboxFeature());
         register(new PlaytimeFeature());
@@ -35,16 +32,11 @@ public class FeatureManager {
         register(new WaypointFeature());
         register(new MinimapFeature());
         register(new WorldMapFeature());
-
-        register(new ContainerPreviewFeature());
-        register(new ItemPhysicsFeature());
-        register(new ParticleControlFeature());
-        register(new ShieldStatusFeature());
         register(new ThemeFeature());
         register(new StatusAlertFeature());
         register(new MediaControlsFeature());
         register(new MemoryFeature());
-        for (Feature f : features.values()) {
+        for (Feature f : all()) {
             try {
                 f.onRegister();
             } catch (Exception e) {
@@ -53,7 +45,9 @@ public class FeatureManager {
         }
 
         ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(client -> {
-            for (Feature f : features.values()) {
+            List<Feature> handlers = all();
+            for (int i = 0; i < handlers.size(); i++) {
+                Feature f = handlers.get(i);
                 try {
                     f.onTick(client);
                 } catch (Exception e) {
@@ -66,6 +60,7 @@ public class FeatureManager {
 
     public void register(Feature f) {
         features.put(f.id(), f);
+        ordered = null;
     }
 
     @SuppressWarnings("unchecked")
@@ -73,8 +68,10 @@ public class FeatureManager {
         return (T) features.get(id);
     }
 
+    /** Immutable dispatch order. Registrations during a tick take effect on the next tick. */
     public List<Feature> all() {
-        return Collections.unmodifiableList(new ArrayList<>(features.values()));
+        if (ordered == null) ordered = List.copyOf(features.values());
+        return ordered;
     }
 }
 
