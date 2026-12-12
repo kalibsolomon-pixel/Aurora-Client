@@ -63,6 +63,12 @@ mixin feeds the key events and ends each tick from `AuroraKeybinds.tick`; if the
 mixin did not fully apply, nothing waits. `KeyMapping.matches(KeyEvent)`, which
 screens and Minecraft's own shortcuts use, also requires the binding to win.
 
+While the chat screen is open, draggable HUD modules skip drawing if their scaled
+bounds overlap the visible chat rows. The same row geometry drives Chat Suite
+copy clicks. Closing chat or filtering out the overlapping rows restores those
+modules without changing their saved positions. Background chat and Chat Peek
+leave the HUD in place.
+
 HUD modules place themselves through `HudModule.screenX/screenY` and the editor
 moves them through `moveTo`. A module can grow along an axis
 (`core/hud/HudGrowth`): its anchor places a nominal-size reference box and the

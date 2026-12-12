@@ -1,11 +1,14 @@
 package com.aurora.client.hud.module;
 
+import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.chat.ChatSuiteAccess;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.HudAnchor;
 import com.aurora.client.hud.HudGrowth;
 import com.aurora.client.util.HudBackgrounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
 
 /**
  * Base class for a draggable, positionable HUD overlay.
@@ -246,6 +249,9 @@ public abstract class HudModule {
         int sh = unitScale ? h : Math.round(h * scale);
         int x = screenX(screenW, sw);
         int y = screenY(screenH, sh);
+        // Only yield while the chat screen is open. Leave the saved layout and ambient HUD alone.
+        if (client != null && NativeUi.screen(client) instanceof ChatScreen && NativeUi.chat(client) instanceof ChatSuiteAccess chat
+                && chat.aurora$overlapsChat(x, y, sw, sh)) return;
         float bgAlpha = backgroundAlpha();
 
         if (unitScale) {
