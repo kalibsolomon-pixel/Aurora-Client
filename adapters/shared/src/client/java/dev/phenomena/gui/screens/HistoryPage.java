@@ -3,6 +3,9 @@ package dev.phenomena.gui.screens;
 import static dev.phenomena.analytics.Format.*;
 import static dev.phenomena.gui.screens.AnalysisSupport.*;
 
+import com.aurora.client.memory.MemoryClipFile;
+import com.aurora.client.memory.MemoryTimelineView;
+import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.PhenomenaClient;
 import dev.phenomena.analytics.*;
 import dev.phenomena.combat.fights.FightRecord;
@@ -24,6 +27,10 @@ import net.minecraft.client.gui.components.AbstractWidget;
 final class HistoryPage implements PhenomenaScreen.Page {
   private static final int ROW_H = 30;
   private final PhenomenaScreen s;
+  private FightAnalytics reviewSource;
+  private MemoryClipFile.Meta reviewClip;
+  private List<PulsarMemory.Moment> moments = List.of();
+  private int firstMoment;
 
   HistoryPage(PhenomenaScreen s) {
     this.s = s;
@@ -317,7 +324,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
       return;
     }
     var a = DataCache.analytics(full);
-    c.heading("Reach per hit", "seconds into the recording");
+    reviewAttacks(c, f, a);
+    c.heading("Reach per hit", "Time into the fight");
     var est = a.misses.stream().filter(m -> m.geometry() && m.estimatedReach() >= 0).toList();
     c.block(
         c.chartHeight(),
@@ -342,6 +350,51 @@ final class HistoryPage implements PhenomenaScreen.Page {
             null,
             grid(),
             true,
-            "No reach samples"));
+            "No reach samples", a.duration));
+  }
+
+  /** Only build controls for one row, even for a long manual session. */
+  private void reviewAttacks(Content c, FightRecord fight, FightAnalytics analytics) {
+    var match = s.replay.match();
+    if (match == null) return;
+    var clip = match.item();
+    if (reviewSource != analytics || !clip.meta().equals(reviewClip)) {
+      reviewSource = analytics;
+      reviewClip = clip.meta();
+      moments = PulsarMemory.moments(reviewClip, fight.startEpochMillis(), analytics.hits, analytics.misses);
+      firstMoment = 0;
+    }
+    if (moments.isEmpty()) return;
+
+    var font = s.getFont();
+    int column = font.width("Unconfirmed · " + MemoryTimelineView.formatPrecise(moments.getLast().fightMs())) + 20;
+    int perPage = Math.clamp((c.width + 4) / (column + 4), 1, 4);
+    firstMoment -= firstMoment % perPage;
+    int end = Math.min(firstMoment + perPage, moments.size());
+    boolean paged = moments.size() > perPage;
+    c.heading("Watch an attack", paged ? (firstMoment + 1) + "–" + end + " of " + moments.size() : "Time into the fight");
+    KButton[] buttons = new KButton[end - firstMoment];
+    for (int i = firstMoment; i < end; i++) {
+      var moment = moments.get(i);
+      String outcome = switch (moment.outcome()) {
+        case HIT -> "Hit";
+        case EMPTY -> "Empty swing";
+        case UNCONFIRMED -> "Unconfirmed";
+      };
+      String label = outcome + " · " + MemoryTimelineView.formatPrecise(moment.fightMs());
+      String reach = Double.isFinite(moment.reach()) && moment.reach() >= 0
+          ? (moment.outcome() == PulsarMemory.Outcome.HIT ? " · " : " · Estimated ") + meters(moment.reach()) : "";
+      String tip = label + reach + ". Watch in Memory from " + MemoryTimelineView.formatPrecise(moment.offsetMs()) + ".";
+      buttons[i - firstMoment] = new KButton(label, () -> s.replay.watch(s, clip, moment.offsetMs()))
+          .content().tooltip(tip);
+    }
+    c.row(buttons);
+    if (paged) {
+      c.row(
+          new KButton("Earlier attacks", () -> { firstMoment -= perPage; s.rebuild(); })
+              .content().enabled(firstMoment > 0),
+          new KButton("Later attacks", () -> { firstMoment += perPage; s.rebuild(); })
+              .content().enabled(end < moments.size()));
+    }
   }
 }

@@ -77,6 +77,12 @@ public final class MemoryLink {
 
   public void watch(Screen parent) {
     if (match == null) return;
-    MemoryViewer.watch(Minecraft.getInstance(), parent, match.item().file(), match.offsetMs(), MemoryCamera.Mode.FOLLOW);
+    watch(parent, match.item(), match.offsetMs());
+  }
+
+  /** A history shortcut belongs to the file it was calculated for, even during a library refresh. */
+  public void watch(Screen parent, MemoryClips.Entry clip, long offsetMs) {
+    if (match == null || !match.item().equals(clip)) return;
+    MemoryViewer.watch(Minecraft.getInstance(), parent, clip.file(), offsetMs, MemoryCamera.Mode.FOLLOW);
   }
 }

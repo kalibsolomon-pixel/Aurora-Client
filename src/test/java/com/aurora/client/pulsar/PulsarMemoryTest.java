@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.aurora.client.memory.MemoryClipFile;
 import com.aurora.client.memory.MemoryLibrary;
+import dev.phenomena.analytics.FightAnalytics;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,35 @@ class PulsarMemoryTest {
     private static Clip recording(String name, long startedAt, long durationMs) {
         return new Clip(name, new MemoryClipFile.Meta("26.3", 777, Instant.ofEpochMilli(startedAt), durationMs, true, null)
                 .asRecording(1));
+    }
+
+    private static FightAnalytics.Hit hit(double at) {
+        return new FightAnalytics.Hit(0, at, at + 0.25, 2, false, 0, 0, null, "", null, 0, null);
+    }
+
+    @Test void attacksUseSwingTimesInChronologicalOrderAndStayInsideTheClip() {
+        var meta = clip("highlight", T, 5_000).meta().forFight("fight", 18_000);
+        var miss = new FightAnalytics.Miss(0, 1.25, false, false, -1, false, 0, 0);
+        var moments = PulsarMemory.moments(meta, T - 6_000, List.of(hit(3.25), hit(0.95), hit(6), hit(6.1)),
+                List.of(miss));
+        assertEquals(List.of(1250L, 3250L, 6000L), moments.stream().map(PulsarMemory.Moment::fightMs).toList());
+        assertEquals(List.of(0L, 1250L, 4000L), moments.stream().map(PulsarMemory.Moment::offsetMs).toList());
+        assertEquals(PulsarMemory.Outcome.UNCONFIRMED, moments.getFirst().outcome());
+        assertTrue(Double.isNaN(moments.getFirst().reach()));
+        assertEquals(PulsarMemory.Outcome.HIT, moments.getLast().outcome());
+    }
+
+    @Test void attacksDuringSetupAndPausesAreHiddenAndTheLeadInStopsAtResume() {
+        var meta = new MemoryClipFile.Meta("26.3", 777, Instant.ofEpochMilli(T), 20_000, false, null,
+                MemoryClipFile.KIND_RECORDING, 1, List.of(), 0,
+                List.of(new MemoryClipFile.Span(2_000, 7_000), new MemoryClipFile.Span(15_000, 20_000)));
+        var empty = new FightAnalytics.Miss(0, 15.5, true, true, 2.7, false, 0, 0);
+        var moments = PulsarMemory.moments(meta, T, List.of(hit(1.9), hit(2), hit(7), hit(10), hit(14.99),
+                hit(18), hit(Double.NaN)), List.of(empty));
+        assertEquals(List.of(0L, 4000L, 13000L, 15000L), moments.stream().map(PulsarMemory.Moment::offsetMs).toList());
+        assertEquals(PulsarMemory.Outcome.EMPTY, moments.get(2).outcome());
+        assertEquals(2.7, moments.get(2).reach());
+        assertTrue(PulsarMemory.moments(meta.asTrim(5_000), T, List.of(hit(3)), List.of()).isEmpty());
     }
 
     @Test

@@ -1,6 +1,9 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.memory.MemoryTimelineView;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.UiLayerCache;
+import dev.phenomena.gui.ui.PlotPoints;
 import dev.phenomena.analytics.Format;
 import dev.phenomena.gui.pixel.Pixel;
 import dev.phenomena.gui.theme.Theme;
@@ -328,8 +331,11 @@ public final class Blocks {
     private final List<Series> series;
     private final String unit, xUnit, empty;
     private final String[] xLabels;
+    private final String top, mid, bottom, middleX;
+    private final UiLayerCache scatter;
+    private PlotPoints samples;
     private final double yMin, yMax, xMin, xMax;
-    private final boolean grid, points, zeroLine;
+    private final boolean grid, points, zeroLine, timed;
     private final boolean hasData;
     @Override public List<String> narration() {
       var lines = new ArrayList<String>();
@@ -353,10 +359,16 @@ public final class Blocks {
         boolean grid,
         boolean points,
         String empty) {
+      this(series, yMin, yMax, unit, xUnit, xLabels, grid, points, empty, 0);
+    }
+
+    /** A timed plot extends to the end of the recording, including the quiet tail after its last hit. */
+    public Chart(List<Series> series, double yMin, double yMax, String unit, String xUnit, String[] xLabels,
+        boolean grid, boolean points, String empty, double duration) {
       this.series = series;
       this.unit = unit;
       this.xUnit = xUnit;
-      this.xLabels = xLabels;
+      scatter = series.stream().allMatch(s -> s.mark() != Mark.LINE) ? new UiLayerCache() : null;
       this.grid = grid;
       this.points = points;
       this.empty = empty;
@@ -366,7 +378,7 @@ public final class Blocks {
       for (var s : series)
         for (int i = 0; i < s.ys().length; i++) {
           double v = s.ys()[i];
-          if (!Double.isFinite(v)) continue;
+          if (!Double.isFinite(v) || s.xs() != null && !Double.isFinite(s.xs()[i])) continue;
           any = true;
           lo = Math.min(lo, v);
           hi = Math.max(hi, v);
@@ -383,7 +395,18 @@ public final class Blocks {
       for (var s : series) if (s.xs() == null) maxIndex = Math.max(maxIndex, s.ys().length - 1);
       this.xMin = any && Double.isFinite(xl) ? Math.min(xl, 0) : 0;
       double xr = any ? Math.max(xh, maxIndex) : 1;
+      if (Double.isFinite(duration)) xr = Math.max(xr, duration);
       this.xMax = xr <= xMin ? xMin + 1 : xr;
+      this.top = yLabel(this.yMax);
+      mid = yLabel((this.yMin + this.yMax) / 2);
+      bottom = yLabel(this.yMin);
+      timed = "s".equals(xUnit) && xLabels == null && hasData;
+      this.xLabels = timed ? new String[] {timestamp(xMin), timestamp(xMax)} : xLabels;
+      middleX = timed ? timestamp((xMin + xMax) / 2) : xUnit;
+    }
+
+    private static String timestamp(double seconds) {
+      return MemoryTimelineView.formatPrecise(Math.round(seconds * 1000));
     }
 
     static double niceCeil(double v) {
@@ -397,7 +420,7 @@ public final class Blocks {
     private String yLabel(double v) {
       return switch (unit) {
         case "%" -> Format.number(v, 0) + "%";
-        case "m" -> Format.number(v, 1) + " m";
+        case "m" -> Format.meters(v);
         case "s" -> Format.number(v, v < 10 ? 2 : 1) + " s";
         default -> Format.number(v, Math.abs(yMax - yMin) < 5 ? 1 : 0);
       };
@@ -410,7 +433,6 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      String top = yLabel(yMax), mid = yLabel((yMin + yMax) / 2), bottom = yLabel(yMin);
       int gutter = Math.max(captionWidth(f, top), Math.max(captionWidth(f, mid), captionWidth(f, bottom))) + 6;
       int legendH = series.size() > 1 ? 12 : 0;
       int px = x + gutter,
@@ -419,27 +441,32 @@ public final class Blocks {
           ph = Math.max(10, h - 18 - legendH);
       com.aurora.client.ui.component.MaterialSurface.inset(g, px, py, pw, ph, Theme.radiusSmall(), false); // a sunken plot well
       for (int i = 0; i <= 2; i++) {
-        int gy = py + ph - i * ph / 2;
+        int gy = sy(yMin + i * (yMax - yMin) / 2, py, ph);
         if (grid || i == 0)
           Pixel.line(g, px + (i == 0 ? 0 : 2), gy - .5f, px + pw - (i == 0 ? 0 : 2), gy - .5f, 1,
               i == 0 ? Theme.BORDER() : Theme.GRID());
       }
-      g.text(f, caption(top), px - 4 - captionWidth(f, top), captionY(f, py - 3, 0), Theme.DIM(), false);
+      g.text(f, caption(top), px - 4 - captionWidth(f, top), captionY(f, sy(yMax, py, ph) - 4, 0), Theme.DIM(), false);
       g.text(f, caption(mid), px - 4 - captionWidth(f, mid), captionY(f, py + ph / 2 - 4, 0), Theme.DIM(), false);
-      g.text(f, caption(bottom), px - 4 - captionWidth(f, bottom), captionY(f, py + ph - 4, 0), Theme.DIM(), false);
+      g.text(f, caption(bottom), px - 4 - captionWidth(f, bottom), captionY(f, sy(yMin, py, ph) - 4, 0), Theme.DIM(), false);
       if (zeroLine) {
         int zy = sy(0, py, ph);
         Pixel.line(g, px, zy - .5f, px + pw, zy - .5f, 1, Theme.BORDER());
       }
+      int edge = 0;
       if (xLabels != null && xLabels.length > 0) {
-        String a = xLabels[0], b = xLabels[xLabels.length - 1];
+        int maxWidth = xLabels.length == 1 ? pw : Math.max(0, (pw - 6) / 2);
+        String a = fitCaption(f, xLabels[0], maxWidth);
+        String b = fitCaption(f, xLabels[xLabels.length - 1], maxWidth);
+        edge = Math.max(captionWidth(f, a), captionWidth(f, b)) + 4;
         g.text(f, caption(a), px, captionY(f, py + ph + 4, -1), Theme.DIM(), false);
         if (xLabels.length > 1)
           g.text(f, caption(b), px + pw - captionWidth(f, b), captionY(f, py + ph + 4, -1), Theme.DIM(), false);
       }
-      if (xUnit != null && !xUnit.isEmpty()) {
-        int uw = captionWidth(f, xUnit);
-        g.text(f, caption(xUnit), px + (pw - uw) / 2, captionY(f, py + ph + 4, -1), Theme.DIM(), false);
+      if (middleX != null && !middleX.isEmpty()) {
+        int uw = captionWidth(f, middleX);
+        if (pw >= 2 * edge + uw)
+          g.text(f, caption(middleX), px + (pw - uw) / 2, captionY(f, py + ph + 4, -1), Theme.DIM(), false);
       }
       if (!hasData) {
         String e = KButton.fit(f, empty, pw - 8);
@@ -450,33 +477,42 @@ public final class Blocks {
       boolean inPlot = hover(mx, my, px, py, pw, ph);
       Series hs = null;
       int hi = -1;
-      double best = 7;
-      for (var s : series) {
-        int prevX = 0, prevY = 0;
-        boolean prev = false;
-        for (int i = 0; i < s.ys().length; i++) {
-          double v = s.ys()[i];
-          if (!Double.isFinite(v)) {
-            prev = false;
-            continue;
-          }
-          int cx = sx(s.xs() == null ? i : s.xs()[i], px, pw), cy = sy(v, py, ph);
-          if (s.mark() == Mark.LINE) {
-            if (prev) line(g, prevX, prevY, cx, cy, s.color());
-            if (points && s.ys().length <= 120) Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
-          } else if (s.mark() == Mark.POINTS) Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
-          else Pixel.outline(g, cx - 2, cy - 2, 5, 5, 2, 1, s.color());
-          if (inPlot) {
-            double d = Math.abs(cx - mx) + (s.mark() == Mark.LINE ? 0 : Math.abs(cy - my) * .5);
-            if (d < best) {
-              best = d;
-              hs = s;
-              hi = i;
+      if (scatter != null) {
+        drawScatter(g, px, py, pw, ph);
+        int point = inPlot ? samples.nearest(mx - px, my - py) : -1;
+        if (point >= 0) {
+          hs = series.get(samples.series(point));
+          hi = samples.sample(point);
+        }
+      } else {
+        double best = 7;
+        for (var s : series) {
+          int prevX = 0, prevY = 0;
+          boolean prev = false;
+          for (int i = 0; i < s.ys().length; i++) {
+            double v = s.ys()[i];
+            if (!Double.isFinite(v)) {
+              prev = false;
+              continue;
             }
+            int cx = sx(s.xs() == null ? i : s.xs()[i], px, pw), cy = sy(v, py, ph);
+            if (s.mark() == Mark.LINE) {
+              if (prev) line(g, prevX, prevY, cx, cy, s.color());
+              if ((points && s.ys().length <= 120) || s.ys().length == 1)
+                Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
+            } else drawPoint(g, s, cx, cy);
+            if (inPlot) {
+              double d = Math.abs(cx - mx) + (s.mark() == Mark.LINE ? 0 : Math.abs(cy - my) * .5);
+              if (d < best) {
+                best = d;
+                hs = s;
+                hi = i;
+              }
+            }
+            prevX = cx;
+            prevY = cy;
+            prev = true;
           }
-          prevX = cx;
-          prevY = cy;
-          prev = true;
         }
       }
       if (series.size() > 1) {
@@ -497,18 +533,51 @@ public final class Blocks {
                 ? xLabels[hi]
                 : (xUnit == null || xUnit.isEmpty()
                     ? "#" + (hi + 1)
-                    : Format.number(xv, 2) + " " + xUnit);
-        tooltip(hs, hi, hs.name() + " / " + where + ": " + value(hs.ys()[hi]), mx, my, 1, 1);
+                    : timed ? timestamp(xv) : Format.number(xv, 2) + " " + xUnit);
+        tooltip(hs, hi, hs.name() + " · " + where + " · " + value(hs.ys()[hi]), mx, my, 1, 1);
       }
     }
 
+    @Override public void close() {
+      if (scatter != null) scatter.dispose();
+    }
+
+    private static void drawPoint(GuiGraphicsExtractor g, Series s, int cx, int cy) {
+      if (s.mark() == Mark.POINTS) Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
+      else Pixel.outline(g, cx - 2, cy - 2, 5, 5, 2, 1, s.color());
+    }
+
+    /** A page owns immutable samples. Scrolling moves one raster and keeps hover in plot coordinates. */
+    private void drawScatter(GuiGraphicsExtractor g, int px, int py, int pw, int ph) {
+      long version = ((long) pw << 48) ^ ((long) ph << 32) ^ Float.floatToRawIntBits(Pixel.scale());
+      if (scatter.isCurrent(version)) {
+        scatter.blitAt(g, px, py, pw, ph);
+        return;
+      }
+      UiLayerCache.drawSurface(g, scatter, version, px, py, pw, ph, () -> {
+        int count = 0;
+        for (var s : series) count += s.ys().length;
+        samples = new PlotPoints(pw, count);
+        for (int group = 0; group < series.size(); group++) {
+          var s = series.get(group);
+          for (int i = 0; i < s.ys().length; i++) {
+            double v = s.ys()[i], time = s.xs() == null ? i : s.xs()[i];
+            if (!Double.isFinite(v) || !Double.isFinite(time)) continue;
+            int cx = sx(time, 0, pw), cy = sy(v, 0, ph);
+            drawPoint(g, s, cx, cy);
+            samples.add(cx, cy, group, i);
+          }
+        }
+      });
+    }
+
     private int sx(double v, int px, int pw) {
-      return px + 2 + (int) Math.round((pw - 5) * (v - xMin) / (xMax - xMin));
+      return px + 4 + (int) Math.round((pw - 9) * (v - xMin) / (xMax - xMin));
     }
 
     private int sy(double v, int py, int ph) {
       double t = (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin);
-      return py + ph - 1 - (int) Math.round((ph - 3) * t);
+      return py + ph - 5 - (int) Math.round((ph - 9) * t);
     }
   }
 

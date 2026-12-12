@@ -2,7 +2,10 @@ package com.aurora.client.pulsar;
 
 import com.aurora.client.memory.MemoryClipFile;
 import com.aurora.client.memory.MemoryLibrary;
+import dev.phenomena.analytics.FightAnalytics;
 import dev.phenomena.combat.events.CombatEvent;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** Finds the saved Memory clip that shows a Pulsar recording, and where in it the fight begins. */
@@ -16,6 +19,49 @@ public final class PulsarMemory {
     }
 
     private PulsarMemory() {}
+
+    /** A timestamp in the fight and the corresponding play-from offset in the selected file. */
+    public record Moment(long fightMs, long offsetMs, Outcome outcome, double reach) {}
+    public enum Outcome { HIT, EMPTY, UNCONFIRMED }
+
+    /** Only offer attacks that can be watched in this replay. Use the swing time, not later hit evidence. */
+    public static List<Moment> moments(MemoryClipFile.Meta meta, long fightStartMs,
+                                       List<FightAnalytics.Hit> hits, List<FightAnalytics.Miss> misses) {
+        long[] bounds = span(meta);
+        if (bounds == null) return List.of();
+        List<Moment> result = new ArrayList<>();
+        long start = fightStartMs - bounds[0];
+        for (var hit : hits) addMoment(result, meta, start, hit.time(), Outcome.HIT, hit.reach());
+        for (var miss : misses) {
+            addMoment(result, meta, start, miss.time(), miss.empty() ? Outcome.EMPTY : Outcome.UNCONFIRMED,
+                    miss.geometry() ? miss.estimatedReach() : Double.NaN);
+        }
+        result.sort(Comparator.comparingLong(Moment::fightMs));
+        return List.copyOf(result);
+    }
+
+    private static void addMoment(List<Moment> result, MemoryClipFile.Meta meta, long start,
+                                  double seconds, Outcome outcome, double reach) {
+        if (!Double.isFinite(seconds) || seconds < 0) return;
+        long fightMs = Math.round(seconds * 1000);
+        long at = start + fightMs;
+        if (at < 0 || at > meta.durationMs()) return;
+        long earliest = 0, origin = 0;
+        var ranges = meta.playable();
+        if (!ranges.isEmpty()) {
+            int lo = 0, hi = ranges.size();
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (ranges.get(mid).toMs() < at) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo == ranges.size() || ranges.get(lo).fromMs() > at) return;
+            earliest = ranges.get(lo).fromMs();
+            origin = ranges.getFirst().fromMs();
+        }
+        // Give the swing one second of context, without jumping back across a recording pause.
+        result.add(new Moment(fightMs, Math.max(earliest, at - 1000) - origin, outcome, reach));
+    }
 
     /** A fight's clip runs on this long after its last action. */
     public static final long TAIL_MS = 1_000;

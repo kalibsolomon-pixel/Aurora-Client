@@ -31,7 +31,7 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
         String name = file.getFileName().toString();
         clip = name.endsWith(MemoryClipFile.EXTENSION)
                 ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
-        start = "Start at " + MemoryNotices.duration(offsetMs)
+        start = "Start at " + MemoryTimelineView.formatPrecise(offsetMs)
                 + (camera == MemoryCamera.Mode.FOLLOW ? MemoryText.SEPARATOR + "Follow your player" : "");
         this.parent = parent;
         this.watch = watch;
