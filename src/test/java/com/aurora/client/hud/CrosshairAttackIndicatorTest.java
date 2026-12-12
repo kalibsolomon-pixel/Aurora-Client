@@ -27,7 +27,13 @@ class CrosshairAttackIndicatorTest {
         assertEquals(9, wide.top());
         assertEquals(17, tall.top());
         assertEquals(wide.scale(), tall.scale());
-        assertEquals(31.5f, CrosshairAttackIndicator.layout(100, CrosshairStyle.CROSS, 20, 6, 10, 15, 15).top());
+        assertEquals(32f, CrosshairAttackIndicator.layout(100, CrosshairStyle.CROSS, 20, 6, 10, 15, 15).top());
+    }
+
+    @Test void evenAndOddStrokesClearTheirActualBottomEdge() {
+        assertEquals(9, CrosshairAttackIndicator.layout(100, CrosshairStyle.CROSS, 7, 2, 2, 0, 0).top());
+        assertEquals(11.5f, CrosshairAttackIndicator.layout(100, CrosshairStyle.CROSS, 7, 3, 2, 0, 0).top());
+        assertEquals(12, CrosshairAttackIndicator.layout(100, CrosshairStyle.CROSS, 8, 2, 2, 0, 0).top());
     }
 
     @Test void aSmallGapDoesNotMoveTheIndicatorButActualOverlapDoes() {

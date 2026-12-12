@@ -1641,8 +1641,10 @@ recipe, 18px section band between groups). These rules are now normative:
 - **Focus never hides under selection.** A focused element that already wears the accent
   selection edge (selected tab, enabled tile, selected layout peer) draws its focus ring
   2 px outside that edge.
-- **Preview framing.** The crosshair preview uses an inset tone with square corners. It draws at a whole-number zoom (3x to 6x) chosen so small shapes fill
-  about two thirds of the well; a 2 px dot at a fixed 3x read as a speck.
+- **Preview framing.** The crosshair preview uses square inset wells. Fit both shapes at one
+  scale using the larger span, with four units of padding per side. Magnify small shapes up to
+  8× and reduce oversized ones. Rasterize at the active Menu size and preview zoom. Dark ink
+  gets a light backing and Vanilla Blending shows the inversion on both light and dark halves.
 
 Evidence, measurements and limits: `SPXCTRA_UI_SIMPLIFICATION_REPORT.md`.
 
