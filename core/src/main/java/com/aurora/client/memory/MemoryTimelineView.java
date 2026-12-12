@@ -1,5 +1,8 @@
 package com.aurora.client.memory;
 
+import java.util.List;
+import java.util.function.ToLongFunction;
+
 /**
  * Pure zoom, pan, coordinate and snapping math for the Memory editor timeline
  * (ADR 0012). All times are clip-relative offsets in milliseconds, in
@@ -122,6 +125,32 @@ public final class MemoryTimelineView {
     /** Screen X for clip-relative {@code offsetMs} (may lie outside the track when zoomed). */
     public float msToX(long offsetMs, float trackX, float trackW) {
         return trackX + (float) ((offsetMs - viewStartMs) / Math.max(1.0, viewSpanMs) * trackW);
+    }
+
+    /** Lower bound in rendered coordinates, including off-screen keys and sub-millisecond pixels. */
+    <T> int firstAtX(List<T> keys, ToLongFunction<T> time, long startMs, float trackX, float trackW, float x) {
+        int lo = 0, hi = keys.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (msToX(time.applyAsLong(keys.get(mid)) - startMs, trackX, trackW) < x) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    /** Pick the nearest visible dot, preferring the first key on ties as in track order. */
+    <T> int keyAtX(List<T> keys, ToLongFunction<T> time, long startMs,
+                   float trackX, float trackW, float x, float radius) {
+        int right = firstAtX(keys, time, startMs, trackX, trackW, x);
+        float after = right < keys.size()
+                ? msToX(time.applyAsLong(keys.get(right)) - startMs, trackX, trackW) - x
+                : Float.POSITIVE_INFINITY;
+        if (right > 0) {
+            float left = msToX(time.applyAsLong(keys.get(right - 1)) - startMs, trackX, trackW);
+            if (x - left <= radius && x - left <= after)
+                return firstAtX(keys, time, startMs, trackX, trackW, left);
+        }
+        return after <= radius ? right : -1;
     }
 
     /** Clip-relative time in ms for screen coordinate {@code x}, clamped to the clip. */

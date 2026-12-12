@@ -18,6 +18,9 @@ public final class MemoryPlayback {
     private long positionMs;
     /** Speed from the clip's speed keys, or 0 when it has none and the chosen step applies. */
     private double keyedSpeed;
+    private String cachedLabel;
+    private double lastLabelSpeed;
+    private boolean lastLabelKeyed;
     /** Fractions of a millisecond not yet played, so keyed speeds like 2.37× keep exact time. */
     private double carryMs;
 
@@ -87,9 +90,13 @@ public final class MemoryPlayback {
     /** {@code "1×"}, {@code "0.25×"}; keyed speeds to one decimal, as {@code "Keyed 2.4×"}. */
     public String speedLabel() {
         double s = speed();
-        if (keyedSpeed > 0) return "Keyed " + (s >= 1 ? String.format(java.util.Locale.ROOT, "%.1f", s)
-                : String.format(java.util.Locale.ROOT, "%.2f", s)) + "×";
-        return (s == Math.rint(s) ? String.valueOf((int) s) : String.valueOf(s)) + "×";
+        if (lastLabelSpeed != s || lastLabelKeyed != keyed()) {
+            lastLabelSpeed = s;
+            lastLabelKeyed = keyed();
+            cachedLabel = keyed() ? String.format(java.util.Locale.ROOT, s >= 1 ? "Keyed %.1f×" : "Keyed %.2f×", s)
+                    : (s == Math.rint(s) ? String.valueOf((int) s) : String.valueOf(s)) + "×";
+        }
+        return cachedLabel;
     }
 
     /** The speed step chosen with Slower and Faster, whatever the keys say. */

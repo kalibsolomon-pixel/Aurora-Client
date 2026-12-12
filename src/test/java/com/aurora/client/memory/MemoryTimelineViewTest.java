@@ -5,6 +5,29 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryTimelineViewTest {
+    @Test void keyPickingMatchesTheFirstClosestRenderedDotAcrossZoomAndPan() {
+        var view = new MemoryTimelineView(240_000);
+        var times = new java.util.ArrayList<Long>();
+        long start = 71_999;
+        for (int i = 0; i < 600; i++) times.add(start + (i / 3) * 1200);
+        for (double zoom : new double[]{1, 3.2, 12, 48}) {
+            view.setZoom(zoom, 120_000);
+            view.panByMs(1234.5);
+            for (float x = 16; x < 421; x += 0.625f) {
+                int expected = -1;
+                float best = Float.POSITIVE_INFINITY;
+                for (int i = 0; i < times.size(); i++) {
+                    float distance = Math.abs(x - view.msToX(times.get(i) - start, 18, 400));
+                    if (distance <= 6 && distance < best) {
+                        expected = i;
+                        best = distance;
+                    }
+                }
+                assertEquals(expected, view.keyAtX(times, Long::longValue, start, 18, 400, x, 6));
+            }
+        }
+    }
+
     @Test void zoomCentersOnCursorAndClampsToFiveSeconds() {
         MemoryTimelineView view = new MemoryTimelineView(60_000);
         assertFalse(view.isZoomed());

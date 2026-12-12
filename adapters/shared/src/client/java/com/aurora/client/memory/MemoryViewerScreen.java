@@ -77,6 +77,11 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private long lastShownTime = Long.MIN_VALUE;
     private boolean lastPrecise;
     private boolean showingPreview;
+    private final Runnable speedKeyAction = act(MemoryKeys::addSpeedKey);
+    private final Runnable timeKeyAction = act(MemoryKeys::addTimeKey);
+    private ButtonWidget speedKeyButton, timeKeyButton;
+    private double nextSpeed;
+    private long nextMinute;
     private final Runnable previewAction = act(() -> MemoryViewer.previewRange(minecraft));
     private long lastDurSec = Long.MIN_VALUE;
     private double lastZoomSpan = Double.NaN;
@@ -140,6 +145,10 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             return;
         }
         showingPreview = s.preview != null;
+        speedKeyButton = timeKeyButton = null;
+        nextSpeed = s.playback.steppedSpeed();
+        nextMinute = MemoryVisuals.dayMinute(MemoryVisuals.shownDayTime(s));
+        lastSpeed = "";
         int bh = BUTTON_H;
         w = Math.min(MAX_WIDTH, width - 12);
         int left0 = (width - w) / 2 + PAD;
@@ -232,16 +241,24 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 new Control[]{
                         new Control("Add Marker", "Mark this moment (M). Click an added flag to name it, drag to move it or right-click to remove it. Right-click a recorded flag to name it. [ and ] jump between markers.",
                                 act(MemoryViewer::addMarker)),
-                        new Control("Add Speed Key", "Keeps the speed shown at the top at this moment. Playback eases from one speed key to the next: ramps into slow motion, timelapses. Exports follow them. Right-click a key to remove it.",
-                                act(MemoryKeys::addSpeedKey)),
-                        new Control("Add Time Key", "Keeps the time of day shown now (choose one with Time on the Look tab) at this moment. The sky turns from one time key to the next. Right-click a key to remove it.",
-                                act(MemoryKeys::addTimeKey)),
+                        new Control(speedKeyLabel(), "Add a speed key here. Choose its value with − and + or the arrow keys. Playback and exports ease between keys. Right-click a key to remove it.",
+                                speedKeyAction),
+                        new Control(timeKeyLabel(), "Add a time key here. Choose the sky with Time on the Look tab. The sky moves forward between keys. Right-click a key to remove it.",
+                                timeKeyAction),
                         new Control("Clear Keys", "Removes every speed and time key; the speed and the Time option apply again.",
                                 act(MemoryKeys::clearKeys)),
                 },
             };
             case EXPORT -> exportRows(s);
         };
+    }
+
+    private String speedKeyLabel() {
+        return "+ Speed Key " + MemoryKeys.speedLabel(nextSpeed);
+    }
+
+    private String timeKeyLabel() {
+        return "+ Time Key " + MemoryVisuals.clockLabel(nextMinute);
     }
 
     private Control previewButton() {
@@ -304,13 +321,18 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
      * window the transport gives way to the speed and the time is shortened.
      */
     private void topLine(MemoryViewer.Session s, int left, int top, int width, int bh) {
-        speedW = font.width(SPEED_SAMPLE);
+        speedW = Math.max(font.width(SPEED_SAMPLE), font.width("Keyed 16.0×")) + 10;
         int fasterX = left + width - ICON_W;
         speedX = fasterX - GAP - speedW;
         int slowerX = speedX - GAP - ICON_W;
-        addRenderableWidget(iconButton(new Control("Slower", "Halves the playback speed, down to a quarter (↓).", act(MemoryViewer::slower)),
+        boolean keyed = !s.edits.speedKeys.isEmpty();
+        addRenderableWidget(iconButton(new Control("Slower", keyed
+                ? "Halve the speed for the next key (↓). Existing keys still drive playback."
+                : "Halve playback speed, down to a quarter (↓).", act(MemoryViewer::slower)),
                 "remove", slowerX, top, bh));
-        addRenderableWidget(iconButton(new Control("Faster", "Doubles the playback speed, up to 16 times for timelapses (↑).", act(MemoryViewer::faster)),
+        addRenderableWidget(iconButton(new Control("Faster", keyed
+                ? "Double the speed for the next key (↑). Existing keys still drive playback."
+                : "Double playback speed, up to 16× (↑).", act(MemoryViewer::faster)),
                 "add", fasterX, top, bh));
 
         Control[] transport = {
@@ -437,6 +459,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private int need(Control c) {
         // Keep the range handles and buttons in place as Preview becomes Stop and back.
         int text = c.action() == previewAction ? Math.max(font.width("Preview"), font.width("Stop")) : font.width(c.label());
+        if (c.action() == speedKeyAction) text = Math.max(text, font.width("+ Speed Key 0.25×"));
+        if (c.action() == timeKeyAction) text = Math.max(text, font.width("+ Time Key 00:00"));
         return text + 2 * LABEL_PAD;
     }
 
@@ -487,6 +511,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             int bw = i == n - 1 ? left + width - bx
                     : spare >= 0 ? need[i] + spare / n : Math.max(1, need[i] * room / total);
             ButtonWidget b = button(buttons[i], bx, top, bw, bh);
+            if (buttons[i].action() == speedKeyAction) speedKeyButton = b;
+            if (buttons[i].action() == timeKeyAction) timeKeyButton = b;
             if (buttons[i].primary()) b.glassStyle(Button.GlassStyle.STAINED).primary(true);
             addRenderableWidget(b);
             bx += bw + GAP;
@@ -497,7 +523,19 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     public void tick() {
         super.tick();
         var s = MemoryViewer.session();
-        if (s != null && (tab == Tab.EDIT || tab == Tab.EXPORT) && showingPreview != (s.preview != null)) rebuildWidgets();
+        if (s == null) return;
+        if ((tab == Tab.EDIT || tab == Tab.EXPORT) && showingPreview != (s.preview != null)) rebuildWidgets();
+        if (speedKeyButton != null && nextSpeed != s.playback.steppedSpeed()) {
+            nextSpeed = s.playback.steppedSpeed();
+            speedKeyButton.setMessage(Component.literal(speedKeyLabel()));
+        }
+        if (timeKeyButton != null) {
+            long minute = MemoryVisuals.dayMinute(MemoryVisuals.shownDayTime(s));
+            if (nextMinute != minute) {
+                nextMinute = minute;
+                timeKeyButton.setMessage(Component.literal(timeKeyLabel()));
+            }
+        }
     }
 
     /** Top of the detached buttons in menu coordinates. */

@@ -16,6 +16,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
+import java.util.List;
+import java.util.function.ToLongFunction;
+
 /**
  * Compact multi-lane editor timeline for {@link MemoryViewerScreen} (ADR 0012):
  * zoomable (wheel centred on cursor down to ~5 s), pannable (right/middle drag,
@@ -422,37 +425,37 @@ final class MemoryTimelineWidget {
         RenderUtil.drawRoundedRectAA(g, x, y + TIME_Y + 0.5f, 2f, TIME_H - 1f, AuroraTheme.RADIUS, timColor);
         RenderUtil.drawRoundedRectAA(g, trackX, y + TIME_Y + TIME_H * 0.5f - 0.5f, trackW, 1f, AuroraTheme.RADIUS, rail);
 
-        // Camera keyframes.
-        float camCy = y + CAMERA_Y + CAMERA_H * 0.5f;
-        for (int i = 0; i < s.edits.camera.size(); i++) {
-            boolean draggingThis = dragMode == DragMode.ITEM && dragKind == ItemKind.CAMERA_KEY && dragIndex == i;
-            long t = draggingThis ? dragCurrentMs : s.edits.camera.get(i).timeMs;
-            float kx = view.msToX(t - startMs, trackX, trackW);
-            if (kx < trackX - 3f || kx > trackX + trackW + 3f) continue;
-            boolean hot = draggingThis || (dragMode == DragMode.NONE && hoverKind == ItemKind.CAMERA_KEY && hoverIndex == i);
-            drawKeyDot(g, kx, camCy, 5f, camColor, accent, hot);
-        }
+        drawKeys(g, view, startMs, s.edits.camera, k -> k.timeMs, ItemKind.CAMERA_KEY,
+                y + CAMERA_Y + CAMERA_H * 0.5f, 5f, camColor, accent);
+        drawKeys(g, view, startMs, s.edits.speedKeys, k -> k.timeMs, ItemKind.SPEED_KEY,
+                y + SPEED_Y + SPEED_H * 0.5f, 4f, spdColor, onSurface);
+        drawKeys(g, view, startMs, s.edits.timeKeys, k -> k.timeMs, ItemKind.TIME_KEY,
+                y + TIME_Y + TIME_H * 0.5f, 4f, timColor, onSurface);
+    }
 
-        // Speed keys.
-        float spdCy = y + SPEED_Y + SPEED_H * 0.5f;
-        for (int i = 0; i < s.edits.speedKeys.size(); i++) {
-            boolean draggingThis = dragMode == DragMode.ITEM && dragKind == ItemKind.SPEED_KEY && dragIndex == i;
-            long t = draggingThis ? dragCurrentMs : s.edits.speedKeys.get(i).timeMs;
-            float kx = view.msToX(t - startMs, trackX, trackW);
-            if (kx < trackX - 3f || kx > trackX + trackW + 3f) continue;
-            boolean hot = draggingThis || (dragMode == DragMode.NONE && hoverKind == ItemKind.SPEED_KEY && hoverIndex == i);
-            drawKeyDot(g, kx, spdCy, 4f, spdColor, onSurface, hot);
+    private <T> void drawKeys(GuiGraphicsExtractor g, MemoryTimelineView view, long startMs,
+                              List<T> keys, ToLongFunction<T> time, ItemKind kind,
+                              float cy, float size, int color, int outline) {
+        if (keys.isEmpty()) return;
+        boolean dragging = dragMode == DragMode.ITEM && dragKind == kind;
+        int active = dragging ? dragIndex : dragMode == DragMode.NONE && hoverKind == kind ? hoverIndex : -1;
+        float left = trackX - 3f, right = trackX + trackW + 3f;
+        int i = view.firstAtX(keys, time, startMs, trackX, trackW, left);
+        while (i < keys.size()) {
+            float x = view.msToX(time.applyAsLong(keys.get(i)) - startMs, trackX, trackW);
+            if (x > right) break;
+            if (i++ == active) continue;
+            drawKeyDot(g, x, cy, size, color, outline, false);
+            // At low zoom, skip keys sharing the same pixel column without walking the whole cluster.
+            float next = Math.round(x) + 0.5f;
+            if (i < keys.size() && view.msToX(time.applyAsLong(keys.get(i)) - startMs, trackX, trackW) < next)
+                i = view.firstAtX(keys, time, startMs, trackX, trackW, next);
         }
-
-        // Time keys.
-        float timCy = y + TIME_Y + TIME_H * 0.5f;
-        for (int i = 0; i < s.edits.timeKeys.size(); i++) {
-            boolean draggingThis = dragMode == DragMode.ITEM && dragKind == ItemKind.TIME_KEY && dragIndex == i;
-            long t = draggingThis ? dragCurrentMs : s.edits.timeKeys.get(i).timeMs;
-            float kx = view.msToX(t - startMs, trackX, trackW);
-            if (kx < trackX - 3f || kx > trackX + trackW + 3f) continue;
-            boolean hot = draggingThis || (dragMode == DragMode.NONE && hoverKind == ItemKind.TIME_KEY && hoverIndex == i);
-            drawKeyDot(g, kx, timCy, 4f, timColor, onSurface, hot);
+        // Keep the hover ring on top and keep a dragged key visible when its old position pans away.
+        if (active >= 0 && active < keys.size()) {
+            long at = dragging ? dragCurrentMs : time.applyAsLong(keys.get(active));
+            float x = view.msToX(at - startMs, trackX, trackW);
+            if (x >= left && x <= right) drawKeyDot(g, x, cy, size, color, outline, true);
         }
     }
 
@@ -686,14 +689,14 @@ final class MemoryTimelineWidget {
             return;
         }
         if (relY < SPEED_Y - 1) {
-            pickCameraLane(s, view, startMs, mx);
+            pickKeyList(s.edits.camera, k -> k.timeMs, ItemKind.CAMERA_KEY, view, startMs, mx);
             return;
         }
         if (relY < TIME_Y - 1) {
-            pickKeyList(s.edits.speedKeys, ItemKind.SPEED_KEY, view, startMs, mx);
+            pickKeyList(s.edits.speedKeys, k -> k.timeMs, ItemKind.SPEED_KEY, view, startMs, mx);
             return;
         }
-        pickKeyList(s.edits.timeKeys, ItemKind.TIME_KEY, view, startMs, mx);
+        pickKeyList(s.edits.timeKeys, k -> k.timeMs, ItemKind.TIME_KEY, view, startMs, mx);
     }
 
     private void pickScrubLane(MemoryViewer.Session s, MemoryTimelineView view, long startMs, double mx,
@@ -769,37 +772,14 @@ final class MemoryTimelineWidget {
         }
     }
 
-    private void pickCameraLane(MemoryViewer.Session s, MemoryTimelineView view, long startMs, double mx) {
-        float bestDist = Float.MAX_VALUE;
-        for (int i = 0; i < s.edits.camera.size(); i++) {
-            long off = s.edits.camera.get(i).timeMs - startMs;
-            float ix = view.msToX(off, trackX, trackW);
-            float d = Math.abs((float) mx - ix);
-            if (d <= PICK_RADIUS_PX && d < bestDist) {
-                bestDist = d;
-                hoverKind = ItemKind.CAMERA_KEY;
-                hoverIndex = i;
-                hoverOffsetMs = off;
-                hoverX = ix;
-            }
-        }
-    }
-
-    private void pickKeyList(java.util.List<MemoryKeyTrack.Key> keys, ItemKind kind,
-                             MemoryTimelineView view, long startMs, double mx) {
-        float bestDist = Float.MAX_VALUE;
-        for (int i = 0; i < keys.size(); i++) {
-            long off = keys.get(i).timeMs - startMs;
-            float ix = view.msToX(off, trackX, trackW);
-            float d = Math.abs((float) mx - ix);
-            if (d <= PICK_RADIUS_PX && d < bestDist) {
-                bestDist = d;
-                hoverKind = kind;
-                hoverIndex = i;
-                hoverOffsetMs = off;
-                hoverX = ix;
-            }
-        }
+    private <T> void pickKeyList(List<T> keys, ToLongFunction<T> time, ItemKind kind,
+                                 MemoryTimelineView view, long startMs, double mx) {
+        int i = view.keyAtX(keys, time, startMs, trackX, trackW, (float) mx, PICK_RADIUS_PX);
+        if (i < 0) return;
+        hoverKind = kind;
+        hoverIndex = i;
+        hoverOffsetMs = time.applyAsLong(keys.get(i)) - startMs;
+        hoverX = view.msToX(hoverOffsetMs, trackX, trackW);
     }
 
     // ---- Input events ----

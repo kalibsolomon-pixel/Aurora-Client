@@ -14,6 +14,39 @@ class MemoryKeyTrackTest {
         return out;
     }
 
+    @Test void longTracksSampleAndPickWithoutScanningThePrefix() {
+        var track = new java.util.AbstractList<MemoryKeyTrack.Key>() {
+            int reads;
+            public int size() { return 1_000_000; }
+            public MemoryKeyTrack.Key get(int i) {
+                reads++;
+                return new MemoryKeyTrack.Key(i * 100L, i);
+            }
+        };
+        assertEquals(999_998.5, MemoryKeyTrack.sample(track, 99_999_850L));
+        assertEquals(999_999L % MemoryKeyTrack.DAY, MemoryKeyTrack.sampleDayTime(track, 99_999_850L));
+        var view = new MemoryTimelineView(100_000_000L);
+        view.setZoom(20_000, 100_000_000L);
+        assertEquals(999_998, view.keyAtX(track, k -> k.timeMs, 0, 0, 500, 485, 6));
+        assertTrue(track.reads < 100, "expected logarithmic lookups, got " + track.reads);
+    }
+
+    @Test void coincidentKeysKeepStableOrderAndInclusiveSnapBoundaries() {
+        var track = keys(100, 1, 200, 2, 200, 3, 300, 4);
+        assertEquals(0, MemoryKeyTrack.move(track, 0, 200));
+        assertEquals(3, MemoryKeyTrack.move(track, 3, 200));
+        assertEquals(1, MemoryKeyTrack.sample(track, 200));
+        assertEquals(4, MemoryKeyTrack.sample(track, 201));
+        assertTrue(MemoryKeyTrack.removeNear(track, 201, 1));
+        assertEquals(2, track.getFirst().value);
+        MemoryKeyTrack.put(track, new MemoryKeyTrack.Key(205, 7), 5);
+        assertEquals(1, track.size());
+        assertEquals(7, track.getFirst().value);
+        MemoryKeyTrack.put(track, new MemoryKeyTrack.Key(215, 8), 0);
+        assertTrue(MemoryKeyTrack.removeNear(track, 210, 5));
+        assertEquals(8, track.getFirst().value);
+    }
+
     @Test void speedHoldsOutsideAndEasesBetween() {
         List<MemoryKeyTrack.Key> speed = keys(1_000, 1, 3_000, 8);
         assertTrue(Double.isNaN(MemoryKeyTrack.sample(List.of(), 5)));

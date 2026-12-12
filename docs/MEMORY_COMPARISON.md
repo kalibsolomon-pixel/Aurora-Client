@@ -37,15 +37,15 @@ How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) 
 | Camera keyframes with interpolation | ✓ | ✓ | ✓ | ✓ Smooth, Linear, Spline, Hold (cut) |
 | FOV and roll per keyframe | ✓ zoom | ✓ | ✓ | ✓ zoom and roll keys |
 | Camera shake | ✓ effect | – | ✓ | ✓ deterministic, same in exports |
-| Speed / timelapse keyframes | – | ✓ time keyframes | ✓ | ✓ speed keys, eased |
-| Time-of-day keyframes | ✓ via Time Changer | – | ✓ | ✓ time keys |
+| Speed / timelapse keyframes | – | ✓ time keyframes | ✓ | ✓ eased speed keys, with the next key’s value on the button |
+| Time-of-day keyframes | ✓ via Time Changer | – | ✓ | ✓ time keys with a 24-hour preview |
 | Time, weather, night vision overrides | ✓ | partial | ✓ | ✓ |
 | Hide nametags, players, single entities | ✓ | ✓ | ✓ | ✓ |
 | Trim (in/out) and save a range | ✓ split | ✓ editor | ✓ | ✓ |
 | Undo / redo | ✓ | – | partial (FlashbackNH) | ✓ 50 deep |
 | Composition guides | – | – | ✓ | ✓ rule of thirds |
 | Clean footage (no debug overlays) | ✓ | ✓ | ✓ | ✓ Aurora overlays off unless asked |
-| Zoomable timeline with draggable keyframes | ✓ | ✓ | ✓ | ✓ wheel zoom to ~5 s, pan with overview strip, multi-lane draggable camera/speed/time keys, markers and in/out handles (50 ms tick + playhead snap, right-click delete, undoable) |
+| Zoomable timeline with draggable keyframes | ✓ | ✓ | ✓ | ✓ wheel zoom to ~5 s, pan with overview strip, draggable camera/speed/time keys with the selected key on top, markers and in/out handles (50 ms tick + playhead snap, right-click delete, undoable) |
 | Text, images, chroma key, multi-track compositing | ✓ | ✓ chroma | – | – declined by the owner |
 | Keyframing resource packs and other mods | ✓ | – | – | – |
 | Render HUD elements (scoreboard, boss bar) into the video | ✓ | – | – | ✓ Include Interface: chat, scoreboard, boss bars, titles (Window resolution) |

@@ -131,7 +131,7 @@ public final class MemoryCamera {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         if (s.edits.moveKeyframe(index, clamped) >= 0) {
-            MemoryViewer.editsChanged(s, "Camera keyframe moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+            MemoryViewer.editsChanged(s, "Camera keyframe moved to " + MemoryTimelineView.formatPrecise(clamped - s.timeline.startMs()));
         }
     }
 

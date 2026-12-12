@@ -68,7 +68,7 @@ public final class MemoryKeys {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         if (MemoryKeyTrack.move(s.edits.speedKeys, index, clamped) >= 0) {
-            MemoryViewer.editsChanged(s, "Speed key moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+            MemoryViewer.editsChanged(s, "Speed key moved to " + MemoryTimelineView.formatPrecise(clamped - s.timeline.startMs()));
         }
     }
 
@@ -131,7 +131,7 @@ public final class MemoryKeys {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         if (MemoryKeyTrack.move(s.edits.timeKeys, index, clamped) >= 0) {
-            MemoryViewer.editsChanged(s, "Time key moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+            MemoryViewer.editsChanged(s, "Time key moved to " + MemoryTimelineView.formatPrecise(clamped - s.timeline.startMs()));
         }
     }
 

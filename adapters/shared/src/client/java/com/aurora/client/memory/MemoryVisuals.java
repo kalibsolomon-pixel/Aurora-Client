@@ -141,7 +141,14 @@ public final class MemoryVisuals {
     static String dayTimeLabel(long ticks) {
         int i = indexOf(TIMES, ticks);
         if (i > 0) return TIME_LABELS[i];
-        long minutes = (Math.floorMod(ticks, MemoryKeyTrack.DAY) * 1440 / MemoryKeyTrack.DAY + 360) % 1440;
+        return clockLabel(dayMinute(ticks));
+    }
+
+    static long dayMinute(long ticks) {
+        return (Math.floorMod(ticks, MemoryKeyTrack.DAY) * 1440 / MemoryKeyTrack.DAY + 360) % 1440;
+    }
+
+    static String clockLabel(long minutes) {
         return String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60);
     }
 

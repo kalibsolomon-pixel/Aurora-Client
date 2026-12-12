@@ -175,33 +175,19 @@ public final class MemoryEdits {
 
     /** Adds a camera keyframe, replacing one within {@code snapMs} of the same time. */
     public void putKeyframe(CameraKeyframe key, long snapMs) {
-        camera.removeIf(k -> Math.abs(k.timeMs - key.timeMs) <= snapMs);
-        camera.add(key);
-        camera.sort(Comparator.comparingLong(k -> k.timeMs));
+        putKey(camera, key, snapMs, k -> k.timeMs);
     }
 
     /** Removes the camera keyframe nearest {@code timeMs} within {@code withinMs}; false when there is none. */
     public boolean removeKeyframeNear(long timeMs, long withinMs) {
-        CameraKeyframe nearest = null;
-        for (CameraKeyframe k : camera) {
-            if (Math.abs(k.timeMs - timeMs) <= withinMs && (nearest == null || Math.abs(k.timeMs - timeMs) < Math.abs(nearest.timeMs - timeMs))) {
-                nearest = k;
-            }
-        }
-        return nearest != null && camera.remove(nearest);
+        return removeKeyframe(nearest(camera, timeMs, withinMs, k -> k.timeMs));
     }
 
-    /**
-     * Moves the camera keyframe at {@code index} to {@code newTimeMs} and
-     * re-sorts in time order. Returns the keyframe's new index, or -1 if out of range.
-     */
+    /** Moves the camera keyframe and returns its new index, or -1 if out of range. */
     public int moveKeyframe(int index, long newTimeMs) {
-        if (index < 0 || index >= camera.size()) return -1;
-        CameraKeyframe moved = camera.get(index);
-        moved.timeMs = newTimeMs;
-        camera.sort(Comparator.comparingLong(k -> k.timeMs));
-        for (int i = 0; i < camera.size(); i++) if (camera.get(i) == moved) return i;
-        return -1;
+        int to = relocate(camera, index, newTimeMs, k -> k.timeMs);
+        if (to >= 0) camera.get(to).timeMs = newTimeMs;
+        return to;
     }
 
     /** Removes the camera keyframe at {@code index}; false when out of range. */
@@ -360,6 +346,42 @@ public final class MemoryEdits {
             else hi = mid;
         }
         return lo;
+    }
+
+    /** Replace the closed snap interval in a sorted track. */
+    static <T> void putKey(List<T> track, T key, long snapMs, ToLongFunction<T> time) {
+        long at = time.applyAsLong(key);
+        long lo = snapMs < 0 ? at : at - snapMs;
+        long hi = at + snapMs;
+        int first = bound(track, lo > at ? Long.MIN_VALUE : lo, snapMs < 0, time);
+        if (snapMs >= 0) {
+            int end = bound(track, hi < at ? Long.MAX_VALUE : hi, true, time);
+            if (first < end) track.subList(first, end).clear();
+        }
+        track.add(first, key);
+    }
+
+    /** Preserve the original order for tied timestamps, just as a stable sort would. */
+    static <T> int relocate(List<T> track, int index, long at, ToLongFunction<T> time) {
+        if (index < 0 || index >= track.size()) return -1;
+        long from = time.applyAsLong(track.get(index));
+        if (from == at) return index;
+        int to = bound(track, at, from > at, time) - (from < at ? 1 : 0);
+        if (to != index) track.add(to, track.remove(index));
+        return to;
+    }
+
+    /** The earliest of equally near keys, including coincident ones. */
+    static <T> int nearest(List<T> track, long at, long radius, ToLongFunction<T> time) {
+        int right = bound(track, at, false, time);
+        long after = right < track.size() ? time.applyAsLong(track.get(right)) - at : -1;
+        if (right > 0) {
+            long earlier = time.applyAsLong(track.get(right - 1));
+            long before = at - earlier;
+            if (before >= 0 && before <= radius && (after < 0 || before <= after))
+                return bound(track, earlier, false, time);
+        }
+        return after >= 0 && after <= radius ? right : -1;
     }
 
     private static <T> long adjacent(List<T> track, long edge, boolean forward, ToLongFunction<T> time) {
