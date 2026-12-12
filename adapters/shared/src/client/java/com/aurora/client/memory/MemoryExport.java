@@ -214,12 +214,12 @@ public final class MemoryExport {
             MemoryNotices.record("Wait for the clip to load");
             return;
         }
-        long in = s.edits.inMs >= 0 ? s.timeline.playableTime(s.edits.inMs, true) : s.timeline.startMs();
-        long out = s.edits.outMs >= 0 ? s.timeline.playableTime(s.edits.outMs, false) : s.timeline.endMs();
-        if (!s.timeline.hasFootage(in, out)) {
+        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        if (range == null) {
             MemoryNotices.record("Select a range with recorded footage");
             return;
         }
+        long in = range.inMs(), out = range.outMs();
         AuroraConfig cfg = AuroraConfig.get();
         MemoryExportPlan.Resolution resolution = cfg.memoryExportResolution == null
                 ? MemoryExportPlan.Resolution.WINDOW : cfg.memoryExportResolution;

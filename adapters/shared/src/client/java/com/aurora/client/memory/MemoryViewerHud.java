@@ -150,10 +150,10 @@ public final class MemoryViewerHud {
 
         boolean exporting = MemoryExport.active();
         String state = exporting ? MemoryExport.status()
-                : s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
+                : s.loading ? "Loading" : s.playback.paused() ? "Paused" : s.preview != null ? "Preview" : "Playing";
         long posMs = s.positionFromStart();
         long durMs = s.timeline.durationMs();
-        boolean precise = !exporting && s.playback.paused();
+        boolean precise = !exporting && (s.playback.paused() || s.preview != null);
         long positionKey = precise ? posMs / 10L : Math.max(0L, (posMs + 500L) / 1000L);
         long durSec = Math.max(0L, (durMs + 500L) / 1000L);
         String speed = s.playback.speedLabel();

@@ -148,6 +148,18 @@ class MemoryRecordingFileTest {
         assertEquals(14_000, timeline.nearestPlayable(21_000, 8_000, 22_950));
         assertFalse(timeline.hasFootage(14_000, 23_000));
         assertTrue(timeline.hasFootage(14_000, 23_050));
+        assertNull(timeline.range(14_000, 23_000));
+        assertNull(timeline.range(15_000, 21_000));
+        assertNull(timeline.range(25_000, 9_000));
+        assertEquals(new MemoryTimeline.Range(8_000, 14_000), timeline.range(-1, 18_000));
+        assertEquals(new MemoryTimeline.Range(23_000, 29_000), timeline.range(16_000, -1));
+        var selected = timeline.range(12_000, 23_075);
+        var playback = new MemoryPlayback();
+        playback.setPositionMs(selected.inMs());
+        playback.setKeyedSpeed(16);
+        assertEquals(12_800, playback.tick(selected.outMs()));
+        playback.setPositionMs(timeline.keyframeAfter(3).endMs());
+        assertEquals(23_075, playback.tick(selected.outMs()), "preview stops exactly at Out even at 16×");
         assertThrows(java.io.IOException.class, () -> MemoryClipFile.trim(path, 15_000, 21_000, dir, "pause"));
         assertEquals(8_250, timeline.footageMs(10_000, 27_250));
         assertEquals(0, timeline.footageMs(15_000, 21_000));

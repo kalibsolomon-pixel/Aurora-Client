@@ -176,6 +176,16 @@ public final class MemoryTimeline {
         return snap(gaps, Math.clamp(timeMs, startMs, endMs()), forward);
     }
 
+    /** The same playable boundaries for preview, trim and video export. */
+    public record Range(long inMs, long outMs) {}
+
+    /** Missing handles use the clip edges. A selection containing only a pause has no range. */
+    public Range range(long inMs, long outMs) {
+        long from = inMs < 0 ? startMs() : playableTime(inMs, true);
+        long to = outMs < 0 ? endMs() : playableTime(outMs, false);
+        return hasFootage(from, to) ? new Range(from, to) : null;
+    }
+
     /** The nearest selectable frame under the cursor, respecting the opposite range handle. */
     public long nearestPlayable(long timeMs, long minMs, long maxMs) {
         long target = Math.clamp(timeMs, minMs, maxMs);

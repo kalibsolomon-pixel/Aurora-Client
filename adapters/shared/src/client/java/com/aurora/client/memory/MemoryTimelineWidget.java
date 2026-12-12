@@ -100,6 +100,7 @@ final class MemoryTimelineWidget {
     private String measuredText, fittedText;
     private long lastRangeStart = Long.MIN_VALUE, lastRangeEnd = Long.MIN_VALUE;
     private String rangeLabel;
+    private boolean lastPreview;
     private Font measuredFont;
     private int measuredLimit, fittedWidth;
 
@@ -549,14 +550,17 @@ final class MemoryTimelineWidget {
 
     private String rangeLabel(MemoryViewer.Session s) {
         long from = effectiveInMs(s), to = effectiveOutMs(s);
-        if (rangeLabel == null || from != lastRangeStart || to != lastRangeEnd) {
+        boolean preview = s.preview != null && dragMode == DragMode.NONE;
+        if (rangeLabel == null || from != lastRangeStart || to != lastRangeEnd || preview != lastPreview) {
+            lastPreview = preview;
             lastRangeStart = from;
             lastRangeEnd = to;
             long start = s.timeline.startMs();
             long footage = s.timeline.footageMs(from, to);
             rangeLabel = MemoryTimelineView.formatPrecise(from - start) + "–"
                     + MemoryTimelineView.formatPrecise(to - start) + MemoryText.SEPARATOR
-                    + (footage == 0 ? "No footage" : MemoryTimelineView.formatPrecise(footage) + " selected");
+                    + (footage == 0 ? "No footage" : MemoryTimelineView.formatPrecise(footage)
+                    + (preview ? " preview" : " selected"));
         }
         return rangeLabel;
     }

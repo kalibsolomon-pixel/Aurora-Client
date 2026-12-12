@@ -437,6 +437,11 @@ public final class MemoryViewer {
     static void seek(Minecraft mc, long targetMs) {
         Session s = session;
         if (s == null || s.loading) return;
+        s.preview = null;
+        seek(mc, s, targetMs);
+    }
+
+    private static void seek(Minecraft mc, Session s, long targetMs) {
         long position = s.playback.positionMs();
         long clamped = s.timeline.playableTime(targetMs, targetMs >= position);
         s.timelineView.reveal(clamped - s.timeline.startMs());
@@ -566,7 +571,8 @@ public final class MemoryViewer {
         if (!MemoryExport.active()) controls(mc);
         if (s.loading || session != s) return;
         MemoryKeys.tick(s);
-        long position = s.playback.tick(MemoryExport.playbackLimit(s.timeline.endMs()));
+        long limit = s.preview == null ? s.timeline.endMs() : s.preview.outMs();
+        long position = s.playback.tick(MemoryExport.playbackLimit(limit));
         while (s.next < s.timeline.size() && s.timeline.due(s.next, position)) {
             if (s.timeline.kind(s.next) == MemoryRecordKind.CUT) {
                 if (jumpPastCut(mc, s, position)) return;
@@ -574,9 +580,9 @@ public final class MemoryViewer {
             }
             feed(mc, s, s.next++);
         }
-        if (position >= s.timeline.endMs() && !s.playback.paused()) {
-            s.playback.setPaused(true);
-            applyClock(s);
+        if (position >= limit && (s.preview != null || !s.playback.paused())) {
+            s.preview = null;
+            setPaused(true);
         }
         if (s.placeCamera && placeCamera(mc, s)) s.placeCamera = false;
         MemoryCamera.tick(mc, s);
@@ -726,6 +732,30 @@ public final class MemoryViewer {
         return s != null && (s.edits.inMs >= 0 || s.edits.outMs >= 0);
     }
 
+    /** Plays the selection once. World rebuilds at recording cuts keep the bound, manual seeks clear it. */
+    static void previewRange(Minecraft mc) {
+        Session s = session;
+        if (s == null || s.loading || MemoryExport.active()) return;
+        if (s.preview != null) {
+            s.preview = null;
+            setPaused(true);
+            return;
+        }
+        if (!hasRange()) {
+            MemoryNotices.editorStatus("Set an in or out point first (I and O)");
+            return;
+        }
+        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        if (range == null) {
+            MemoryNotices.editorStatus("Select a range with recorded footage");
+            return;
+        }
+        MemoryNotices.editorStatus(null);
+        s.preview = range;
+        s.playback.setPaused(false);
+        seek(mc, s, range.inMs());
+    }
+
     /** Saves the in-to-out range (either end defaulting to the clip's) as a new clip, off the client thread. */
     public static void saveRange() {
         Session s = session;
@@ -733,12 +763,12 @@ public final class MemoryViewer {
             MemoryNotices.editorStatus("Set an in or out point first (I and O)");
             return;
         }
-        long in = s.edits.inMs >= 0 ? s.timeline.playableTime(s.edits.inMs, true) : s.timeline.startMs();
-        long out = s.edits.outMs >= 0 ? s.timeline.playableTime(s.edits.outMs, false) : s.timeline.endMs();
-        if (!s.timeline.hasFootage(in, out)) {
+        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        if (range == null) {
             MemoryNotices.editorStatus("Select a range with recorded footage");
             return;
         }
+        long in = range.inMs(), out = range.outMs();
         String name = s.file.getFileName().toString();
         String base = name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) + " trimmed";
         MemoryNotices.editorStatus(null);
@@ -792,6 +822,10 @@ public final class MemoryViewer {
 
     /** Refreshes what depends on the edits and writes them beside the clip. */
     private static void saveEdits(Session s, String notice) {
+        if (s.preview != null && !s.preview.equals(s.timeline.range(s.edits.inMs, s.edits.outMs))) {
+            s.preview = null;
+            setPaused(true);
+        }
         MemoryNotices.editorStatus(notice);
         s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
         s.syncHiddenEntities();
@@ -956,6 +990,7 @@ public final class MemoryViewer {
         boolean placeCamera;
         boolean restarting;
         boolean restoreControls;
+        MemoryTimeline.Range preview;
         MemoryLibrary.NamedMarker openMarker;
         Screen loadingScreen;
         MemoryCamera.Mode mode = MemoryCamera.Mode.FREE;

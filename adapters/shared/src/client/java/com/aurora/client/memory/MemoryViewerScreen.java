@@ -76,6 +76,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     // Top-line text memoization (zero per-frame string allocations on steady frames).
     private long lastShownTime = Long.MIN_VALUE;
     private boolean lastPrecise;
+    private boolean showingPreview;
+    private final Runnable previewAction = act(() -> MemoryViewer.previewRange(minecraft));
     private long lastDurSec = Long.MIN_VALUE;
     private double lastZoomSpan = Double.NaN;
     private float lastLensFov = Float.NaN;
@@ -129,6 +131,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             onClose();
             return;
         }
+        showingPreview = s.preview != null;
         int bh = BUTTON_H;
         w = Math.min(MAX_WIDTH, width - 12);
         int left0 = (width - w) / 2 + PAD;
@@ -213,6 +216,10 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 new Control[]{
                         new Control("Set In", "Starts the range to save or export here (I). Drag its handle on the timeline to move it.", act(MemoryViewer::setIn)),
                         new Control("Set Out", "Ends the range to save or export here (O). Drag its handle on the timeline to move it.", act(MemoryViewer::setOut)),
+                        new Control(showingPreview ? "Stop" : "Preview", showingPreview
+                                ? "Stop the preview here. Play continues beyond the range."
+                                : "Play from In to Out once, then pause. Unset ends use the clip edges.",
+                                previewAction, showingPreview),
                         new Control("Save Range", "Saves a new clip with the markers inside the range. Unset ends use the beginning or end of the clip.",
                                 act(MemoryViewer::saveRange)),
                         new Control("Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)),
@@ -387,7 +394,9 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
     /** The width a button needs to show its whole label. */
     private int need(Control c) {
-        return font.width(c.label()) + 2 * LABEL_PAD;
+        // Keep the range handles and buttons in place as Preview becomes Stop and back.
+        int text = c.action() == previewAction ? Math.max(font.width("Preview"), font.width("Stop")) : font.width(c.label());
+        return text + 2 * LABEL_PAD;
     }
 
     /**
@@ -443,6 +452,13 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         }
     }
 
+    @Override
+    public void tick() {
+        super.tick();
+        var s = MemoryViewer.session();
+        if (s != null && tab == Tab.EDIT && showingPreview != (s.preview != null)) rebuildWidgets();
+    }
+
     /** Top of the detached buttons in menu coordinates. */
     int overlayTop() { return leaveY; }
 
@@ -475,7 +491,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         long scrubMs = timeline.scrubOffsetMs();
         long shown = scrubMs >= 0 ? scrubMs : s.positionFromStart();
         long durMs = s.timeline.durationMs();
-        boolean precise = paused || scrubMs >= 0;
+        boolean precise = paused || s.preview != null || scrubMs >= 0;
         long shownTime = precise ? shown / 10L : Math.max(0L, (shown + 500L) / 1000L);
         long durSec = Math.max(0L, (durMs + 500L) / 1000L);
         double viewSpan = s.timelineView.viewSpanMs();
