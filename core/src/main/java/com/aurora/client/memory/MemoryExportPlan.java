@@ -183,6 +183,29 @@ public final class MemoryExportPlan {
         return new PreviewRect((windowWidth - w) / 2, (windowHeight - h) / 2, w, h);
     }
 
+    /** Vanilla can finish building the terrain while its section fade still hides entities. */
+    public static final class Warmup {
+        public static final long MAX_WAIT_MS = 10_000;
+        private static final int MIN_FRAMES = 20;
+        private int frames;
+        private long started, visibleSince;
+        private boolean wasBuilt;
+
+        public void reset() {
+            frames = 0;
+            wasBuilt = false;
+        }
+
+        /** Hold the export clock at the first frame of each scene while the world settles. */
+        public boolean ready(long nowMs, boolean built, long fadeMs) {
+            if (frames++ == 0) started = nowMs;
+            if (built && !wasBuilt) visibleSince = nowMs;
+            wasBuilt = built;
+            return frames >= MIN_FRAMES && (nowMs - started >= MAX_WAIT_MS
+                    || (built && nowMs - visibleSince >= fadeMs));
+        }
+    }
+
     private final long startMs;
     private final long endMs;
     private final int fps;
@@ -248,12 +271,28 @@ public final class MemoryExportPlan {
 
     /** Share of the stretch rendered once playback reaches {@code positionMs}, 0 to 1. */
     public float progress(long positionMs) {
+        return (float) elapsedMs(positionMs) / playableMs;
+    }
+
+    /** Source footage selected for this export, independent of playback speed and speed keys. */
+    public long playableMs() { return playableMs; }
+
+    public long elapsedMs(long positionMs) {
         if (positionMs <= startMs) return 0;
-        if (positionMs >= endMs) return 1;
+        if (positionMs >= endMs) return playableMs;
         int next = MemoryTimeline.firstGapAfter(gaps, positionMs);
         long elapsed = positionMs - startMs - skippedMs[next];
         if (next < gaps.size()) elapsed -= Math.max(0, positionMs - Math.max(startMs, gaps.get(next).beforeMs()));
-        return (float) elapsed / playableMs;
+        return elapsed;
+    }
+
+    /** The GIF passes scale down the intermediate video and cap its frame rate. */
+    public String outputLabel(Format format, int width, int height) {
+        boolean gif = format == Format.GIF;
+        String label = format == Format.PNG ? "PNG" : format.label;
+        if (width > 0 && height > 0)
+            label += " · " + (gif ? Math.min(width, GIF_MAX_WIDTH) + " px wide" : width + "×" + height);
+        return label + " · " + (gif ? Math.min(fps, GIF_MAX_FPS) : fps) + " fps";
     }
 
     /**

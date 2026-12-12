@@ -56,6 +56,39 @@ class MemoryExportPlanTest {
         assertThrows(IllegalArgumentException.class, () -> new MemoryExportPlan(5_000, 10_000, 30, 1, gaps));
     }
 
+    @Test void eachSceneWaitsForSectionFadeEvenWhenTheRendererRunsAtHundredsOfFramesPerSecond() {
+        var warmup = new MemoryExportPlan.Warmup();
+        for (int ms = 0; ms < 500; ms++) assertFalse(warmup.ready(ms, ms >= 40, 750));
+        assertFalse(warmup.ready(500, false, 750));
+        assertFalse(warmup.ready(510, true, 750));
+        assertFalse(warmup.ready(1259, true, 750));
+        assertTrue(warmup.ready(1260, true, 750));
+        warmup.reset();
+        for (int ms = 2000; ms < 2019; ms++) assertFalse(warmup.ready(ms, true, 0));
+        assertTrue(warmup.ready(2019, true, 0));
+        warmup.reset();
+        for (int ms = 3000; ms < 13000; ms += 50) assertFalse(warmup.ready(ms, false, 750));
+        assertTrue(warmup.ready(13000, false, 750));
+    }
+
+    @Test void exportClockMeasuresOnlyTheSelectionAndFreezesOverPauses() {
+        var plan = new MemoryExportPlan(9_000, 31_500, 60, 2,
+                java.util.List.of(new MemoryTimeline.Gap(10_500, 30_000)));
+        assertEquals(3_000, plan.playableMs());
+        assertEquals(1_500, plan.videoMs());
+        assertEquals(0, plan.elapsedMs(8_000));
+        assertEquals(500, plan.elapsedMs(9_500));
+        assertEquals(1_500, plan.elapsedMs(11_000));
+        assertEquals(1_500, plan.elapsedMs(30_000));
+        assertEquals(3_000, plan.elapsedMs(32_000));
+        for (long at = 8_000; at < 33_000; at += 17)
+            assertEquals(plan.elapsedMs(at) / 3000f, plan.progress(at));
+        assertEquals("PNG · 854×480 · 60 fps", plan.outputLabel(MemoryExportPlan.Format.PNG, 854, 480));
+        assertEquals("MP4 · 60 fps", plan.outputLabel(MemoryExportPlan.Format.MP4, 0, 0));
+        assertEquals("GIF · 640 px wide · 20 fps", plan.outputLabel(MemoryExportPlan.Format.GIF, 1920, 1080));
+        assertEquals("GIF · 480 px wide · 20 fps", plan.outputLabel(MemoryExportPlan.Format.GIF, 480, 720));
+    }
+
     @Test void framesCoverTheRangeAtTheRateAndSpeed() {
         MemoryExportPlan plan = new MemoryExportPlan(10_000, 12_000, 60, 1);
         assertEquals(2_000, plan.videoMs());

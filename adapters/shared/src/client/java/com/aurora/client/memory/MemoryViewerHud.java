@@ -35,7 +35,7 @@ public final class MemoryViewerHud {
     private static final int MARKS_PAD_X = 3;
     private static final int MARKS_PAD_Y = 4;
     private static final int MARKS_H = 3 + 2 * MARKS_PAD_Y;
-    private static final String EXPORT_HINT = "Esc cancels" + MemoryText.SEPARATOR + "The game runs slower while exporting";
+    private static final String EXPORT_HINT = "Esc cancels";
     private static final String PAUSED_KEYS = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · P players · K keyframe · −/= zoom · Z/X roll · R level · ,/. frame · I/O range · M marker · [ ] markers";
 
     private static UiLayerCache backdropCache;
@@ -53,7 +53,9 @@ public final class MemoryViewerHud {
     private static String cachedLeftFitted = "";
     private static String cachedRight = "";
     private static int cachedRightW;
-    private static String cachedExportHint = "";
+    private static MemoryExport.Display lastExport;
+    private static String exportStatus, exportOutput, exportDetail;
+    private static int exportInner, exportStyle, outputWidth, cancelWidth;
     private static String cachedPausedKeys = "";
     private static int cachedHintInner = -1;
     private static String cachedMarker = "";
@@ -79,6 +81,7 @@ public final class MemoryViewerHud {
         lastInner = -1;
         cachedHintInner = -1;
         cachedMarker = "";
+        lastExport = null;
     }
 
     private MemoryViewerHud() {}
@@ -148,12 +151,15 @@ public final class MemoryViewerHud {
         int text = ThemeManager.color(ThemeToken.ON_SURFACE);
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
 
-        boolean exporting = MemoryExport.active();
-        String state = exporting ? MemoryExport.status()
-                : s.loading ? "Loading" : s.playback.paused() ? "Paused" : s.preview != null ? "Preview" : "Playing";
+        if (MemoryExport.active()) {
+            var display = MemoryExport.display(s);
+            if (display != null) renderExport(g, font, display, x + PAD, y + PAD, inner, text, secondary);
+            return;
+        }
+        String state = s.loading ? "Loading" : s.playback.paused() ? "Paused" : s.preview != null ? "Preview" : "Playing";
         long posMs = s.positionFromStart();
         long durMs = s.timeline.durationMs();
-        boolean precise = !exporting && (s.playback.paused() || s.preview != null);
+        boolean precise = s.playback.paused() || s.preview != null;
         long positionKey = precise ? posMs / 10L : Math.max(0L, (posMs + 500L) / 1000L);
         long durSec = Math.max(0L, (durMs + 500L) / 1000L);
         String speed = s.playback.speedLabel();
@@ -211,20 +217,43 @@ public final class MemoryViewerHud {
             marksCache.blitAt(g, x + PAD - MARKS_PAD_X, trackY - MARKS_PAD_Y, marksLogicalW, MARKS_H);
         }
 
-        if (exporting || s.playback.paused()) {
-            String marker = exporting ? "" : s.pausedMarker();
+        if (s.playback.paused()) {
+            String marker = s.pausedMarker();
             int style = AuroraFontRenderer.styleKey();
             if (cachedHintInner != inner || !marker.equals(cachedMarker) || cachedHintStyle != style) {
                 cachedMarker = marker;
                 cachedHintInner = inner;
                 cachedHintStyle = style;
-                cachedExportHint = MemoryText.fitParts(font, EXPORT_HINT, inner);
                 String hint = marker.isEmpty() ? PAUSED_KEYS
                         : marker + MemoryText.SEPARATOR + "[ ] markers · Esc controls · Enter play";
                 cachedPausedKeys = MemoryText.fitParts(font, hint, inner);
             }
-            g.text(font, exporting ? cachedExportHint : cachedPausedKeys, x + PAD, trackY + 3 + 4, secondary, false);
+            g.text(font, cachedPausedKeys, x + PAD, trackY + 3 + 4, secondary, false);
         }
+    }
+
+    private static void renderExport(GuiGraphicsExtractor g, Font font, MemoryExport.Display display,
+                                     int x, int y, int inner, int text, int secondary) {
+        int style = AuroraFontRenderer.styleKey();
+        if (lastExport != display || exportInner != inner || exportStyle != style) {
+            lastExport = display;
+            exportInner = inner;
+            exportStyle = style;
+            exportStatus = MemoryText.fitParts(font, display.status(), inner);
+            int room = inner - font.width(exportStatus) - 8;
+            exportOutput = room > 0 ? MemoryText.fitParts(font, display.output(), room) : "";
+            outputWidth = font.width(exportOutput);
+            cancelWidth = display.cancellable() ? font.width(EXPORT_HINT) : 0;
+            exportDetail = MemoryText.fitParts(font, display.detail(), Math.max(0, inner - cancelWidth - 8));
+        }
+        g.text(font, exportStatus, x, y, text, false);
+        g.text(font, exportOutput, x + inner - outputWidth, y, secondary, false);
+        int track = y + 14;
+        if (display.progress() > 0)
+            RenderUtil.drawRoundedRectAA(g, x, track, inner * display.progress(), 3, AuroraTheme.RADIUS,
+                    ThemeManager.color(ThemeToken.ACCENT));
+        g.text(font, exportDetail, x, track + 7, secondary, false);
+        if (cancelWidth > 0) g.text(font, EXPORT_HINT, x + inner - cancelWidth, track + 7, text, false);
     }
 
     private static boolean hasAnyMarks(MemoryViewer.Session s) {
