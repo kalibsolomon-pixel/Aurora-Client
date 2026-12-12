@@ -17,6 +17,70 @@ class PulsarMemoryTest {
         @Override public long bytes() { return 1; }
     }
 
+    @Test void indexedLookupAgreesWithAScanAcrossOverlapsPausesAndDedicatedClips() {
+        var items = new java.util.ArrayList<Clip>();
+        var random = new java.util.Random(483);
+        for (int i = 0; i < 500; i++) {
+            long stamp = T + random.nextInt(600) * 1000L;
+            long duration = 3_000 + random.nextInt(45_000);
+            Clip item = i % 2 == 0 ? clip("clip" + i, stamp, duration) : recording("rec" + i, stamp, duration);
+            if (i % 7 == 0) item = new Clip(item.name(), item.meta().forFight("f" + i, 0));
+            items.add(item);
+        }
+        items.add(new Clip("pause", new MemoryClipFile.Meta("26.3", 777, Instant.ofEpochMilli(T), 120_000,
+                false, null, MemoryClipFile.KIND_RECORDING, 1, List.of(), 0,
+                List.of(new MemoryClipFile.Span(0, 10_000), new MemoryClipFile.Span(30_000, 120_000)))));
+        items.add(new Clip("trim", items.getFirst().meta().asTrim(0)));
+        items.add(new Clip("other", new MemoryClipFile.Meta("26.2", 776, Instant.ofEpochMilli(T), 800_000, false, null)));
+        var index = new PulsarMemory.Index<>(items, 777);
+        for (int i = 0; i < 1000; i++) {
+            long start = T + random.nextInt(750_000) - 75_000;
+            long end = start + (i % 4 == 0 ? 0 : random.nextInt(70_000));
+            String fight = i % 2 == 0 ? null : "f" + (i % 500);
+            assertEquals(PulsarMemory.find(items, start, end, 777, fight), index.find(start, end, fight));
+        }
+    }
+
+    @Test void indexedSearchNearTheEndOfManyPausesSumsOnlyRecordedTime() {
+        var spans = new java.util.ArrayList<MemoryClipFile.Span>();
+        for (int i = 0; i < 2_000; i++) spans.add(new MemoryClipFile.Span(i * 1000L + 100, i * 1000L + 700));
+        var item = new Clip("pauses", new MemoryClipFile.Meta("26.3", 777, Instant.ofEpochMilli(T), 2_000_000,
+                false, null, MemoryClipFile.KIND_RECORDING, 1, List.of(), 0, spans));
+        var index = new PulsarMemory.Index<>(List.of(item), 777);
+        assertNull(index.find(T + 1_998_700, T + 1_999_100, null));
+        var tail = index.find(T + 1_998_600, T + 1_999_400, null);
+        assertEquals(400, tail.overlapMs());
+        assertEquals(1_998_000, tail.offsetMs());
+    }
+
+    @Test void indexPreservesLibraryOrderOnExactTiesAndSkipsUnrepresentableDates() {
+        var first = clip("first", T, 8_000);
+        var second = clip("second", T, 12_000);
+        var bad = new Clip("bad", new MemoryClipFile.Meta("26.3", 777, Instant.MAX, 5_000, true, null));
+        var index = new PulsarMemory.Index<>(List.of(first, bad, second), 777);
+        assertSame(first, index.find(T - 3_000, T, null).item());
+        assertNull(index.find(T, T, null));
+        assertNull(new PulsarMemory.Index<>(List.of(bad), 777).find(T, T + 1, null));
+    }
+
+    @Test void unrelatedClipsDoNotRequireMetadataReadsPerSelection() {
+        class Counted implements MemoryLibrary.Item {
+            static int reads;
+            final Clip clip;
+            Counted(Clip clip) { this.clip = clip; }
+            public long bytes() { return 1; }
+            public String name() { return clip.name(); }
+            public MemoryClipFile.Meta meta() { reads++; return clip.meta(); }
+        }
+        var items = new java.util.ArrayList<Counted>();
+        items.add(new Counted(recording("whole session", T, 100_000_000)));
+        for (int i = 0; i < 4096; i++) items.add(new Counted(clip("clip", T + i * 20_000L, 10_000)));
+        var index = new PulsarMemory.Index<>(items, 777);
+        Counted.reads = 0;
+        assertEquals("whole session", index.find(T + 81_902_000, T + 81_905_000, null).item().name());
+        assertTrue(Counted.reads < 10, "Only the overlapping recording should be inspected");
+    }
+
     @Test void automaticClipLabelsKeepFileAndReadableTimesSearchable() {
         var entry = new Clip("2026-12-12_03.59.23 manual session", clip("", T, 5_000).meta().forFight("id", T));
         var library = PulsarMemory.catalog(List.of(entry), 777);

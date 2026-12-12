@@ -17,7 +17,8 @@ import net.minecraft.client.gui.screens.Screen;
 /** One dashboard's replay selection. A library read serves all selections made while it runs. */
 public final class MemoryLink {
   private static final long FRESH_NANOS = 5_000_000_000L;
-  private List<MemoryClips.Entry> clips;
+  private record Library(List<MemoryClips.Entry> clips, PulsarMemory.Index<MemoryClips.Entry> index) {}
+  private Library library;
   private PulsarMemory.Catalog<MemoryClips.Entry> catalog = new PulsarMemory.Catalog<>(Map.of(), Map.of(), Map.of());
   private boolean listing;
   private long refreshed, revision;
@@ -30,7 +31,7 @@ public final class MemoryLink {
   public int version() { return version; }
   public boolean offered() { return state == ClipOffers.State.AVAILABLE; }
   public boolean saving() { return state == ClipOffers.State.SAVING; }
-  public boolean looking() { return clips == null; }
+  public boolean looking() { return library == null; }
   public PulsarMemory.Match<MemoryClips.Entry> match() { return match; }
 
   /** One index per library refresh, shared by the visible rows and History search. */
@@ -52,20 +53,19 @@ public final class MemoryLink {
       state = fight == null ? ClipOffers.State.UNAVAILABLE : MemoryPrompt.state(fight.id());
       match = find();
     }
-    if (clips != null && System.nanoTime() - refreshed >= FRESH_NANOS) refreshed = 0;
+    if (library != null && System.nanoTime() - refreshed >= FRESH_NANOS) refreshed = 0;
     refresh();
   }
 
   private PulsarMemory.Match<MemoryClips.Entry> find() {
-    if (selected == null || clips == null) return null;
+    if (selected == null || library == null) return null;
     long from = selected.startEpochMillis();
-    return PulsarMemory.find(clips, from, from + selected.durationNanos() / 1_000_000,
-        SharedConstants.getCurrentVersion().protocolVersion(), selected.id());
+    return library.index().find(from, from + selected.durationNanos() / 1_000_000, selected.id());
   }
 
   /** Recompute visible labels without waiting for a disk refresh when privacy settings change. */
   public void refreshLabels() {
-    if (clips != null) catalog = PulsarMemory.catalog(clips, SharedConstants.getCurrentVersion().protocolVersion());
+    if (library != null) catalog = PulsarMemory.catalog(library.clips(), SharedConstants.getCurrentVersion().protocolVersion());
   }
 
   public void refresh() {
@@ -75,19 +75,23 @@ public final class MemoryLink {
       state = nextState;
       version++;
     }
-    if (loading || (clips != null && refreshed != 0 && revision == MemoryClips.revision())) return;
+    if (loading || (library != null && refreshed != 0 && revision == MemoryClips.revision())) return;
     loading = true;
     long requestedRevision = MemoryClips.revision();
-    MemoryClips.listLater(Minecraft.getInstance(), list -> {
-      boolean initial = clips == null;
-      clips = list;
+    Library previous = library;
+    int protocol = SharedConstants.getCurrentVersion().protocolVersion();
+    MemoryClips.listLater(Minecraft.getInstance(), list ->
+        previous != null && previous.clips().equals(list) ? previous
+            : new Library(List.copyOf(list), new PulsarMemory.Index<>(list, protocol)), snapshot -> {
+      library = snapshot;
       refreshed = System.nanoTime();
       revision = requestedRevision;
       loading = false;
+      if (previous == snapshot) return;
       var next = find();
-      var updated = PulsarMemory.catalog(clips, SharedConstants.getCurrentVersion().protocolVersion());
+      var updated = PulsarMemory.catalog(snapshot.clips(), protocol);
       boolean changed = !catalog.equals(updated);
-      if (initial || !Objects.equals(match, next) || changed) version++;
+      if (previous == null || !Objects.equals(match, next) || changed) version++;
       if (changed) catalog = updated;
       match = next;
     });

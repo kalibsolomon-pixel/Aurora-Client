@@ -84,6 +84,16 @@ public final class PulsarMemory {
         return found.fightMs() == time && (found.outcome() == Outcome.HIT) == hit ? lo : -1;
     }
 
+    private static int firstRangeEndingAtOrAfter(List<MemoryClipFile.Span> ranges, long at) {
+        int lo = 0, hi = ranges.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (ranges.get(mid).toMs() < at) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
     private static void addMoment(List<Moment> result, MemoryClipFile.Meta meta, long start,
                                   double seconds, Outcome outcome, double reach) {
         if (!Double.isFinite(seconds) || seconds < 0) return;
@@ -93,12 +103,7 @@ public final class PulsarMemory {
         long earliest = 0, origin = 0;
         var ranges = meta.playable();
         if (!ranges.isEmpty()) {
-            int lo = 0, hi = ranges.size();
-            while (lo < hi) {
-                int mid = (lo + hi) >>> 1;
-                if (ranges.get(mid).toMs() < at) lo = mid + 1;
-                else hi = mid;
-            }
+            int lo = firstRangeEndingAtOrAfter(ranges, at);
             if (lo == ranges.size() || ranges.get(lo).fromMs() > at) return;
             earliest = ranges.get(lo).fromMs();
             origin = ranges.getFirst().fromMs();
@@ -144,10 +149,14 @@ public final class PulsarMemory {
     static long[] span(MemoryClipFile.Meta meta) {
         if (meta == null || meta.recordedAt() == null || meta.durationMs() <= 0) return null;
         if (meta.trimmed()) return null;
-        long at = meta.recordedAt().toEpochMilli();
-        return MemoryClipFile.KIND_RECORDING.equals(meta.kind())
-                ? new long[] {at, at + meta.durationMs()}
-                : new long[] {at - meta.durationMs(), at};
+        try {
+            long at = meta.recordedAt().toEpochMilli();
+            return MemoryClipFile.KIND_RECORDING.equals(meta.kind())
+                    ? new long[] {at, Math.addExact(at, meta.durationMs())}
+                    : new long[] {Math.subtractExact(at, meta.durationMs()), at};
+        } catch (ArithmeticException outsideTimeline) {
+            return null;
+        }
     }
 
     /**
@@ -167,45 +176,120 @@ public final class PulsarMemory {
     /** A dedicated highlight belongs to just one fight, even when adjacent rounds overlap. */
     public static <T extends MemoryLibrary.Item> Match<T> find(List<T> items, long fromMillis, long toMillis,
                                                                int protocol, String fightId) {
-        T best = null;
-        boolean bestDedicated = false;
-        long bestOverlap = 0, bestOffset = 0;
-        long end = Math.max(toMillis, fromMillis + 1);
+        var selection = new Selection<T>(fromMillis, toMillis, fightId);
+        int order = 0;
         for (T item : items) {
+            int original = order++;
             if (protocol >= 0 && item.meta().protocolVersion() != protocol) continue;
+            long[] bounds = span(item.meta());
+            if (bounds != null) selection.consider(item, original, bounds[0], bounds[1]);
+        }
+        return selection.result();
+    }
+
+    /** One ranking rule for single lookups and the dashboard's time index. */
+    private static final class Selection<T extends MemoryLibrary.Item> {
+        final long fromMillis, end;
+        final String fightId;
+        private T best;
+        private int bestOrder;
+        private boolean bestDedicated;
+        private long bestOverlap, bestOffset;
+
+        Selection(long from, long to, String id) {
+            fromMillis = from;
+            end = from == Long.MAX_VALUE ? from : Math.max(to, from + 1);
+            fightId = id;
+        }
+
+        private boolean newer(T item, int order) {
+            int time = item.meta().recordedAt().compareTo(best.meta().recordedAt());
+            return time > 0 || time == 0 && order < bestOrder;
+        }
+
+        void consider(T item, int order, long clipStart, long clipEnd) {
+            if (clipEnd <= fromMillis || clipStart >= end) return;
             String id = item.meta().fightId();
-            if (id != null && fightId != null && !id.equals(fightId)) continue;
+            if (id != null && fightId != null && !id.equals(fightId)) return;
             boolean dedicated = id != null && id.equals(fightId);
-            long[] span = span(item.meta());
-            if (span == null) continue;
-            long overlap = Math.min(span[1], end) - Math.max(span[0], fromMillis);
-            if (overlap <= 0) continue;
-            long offset = Math.max(0, fromMillis - span[0] - LEAD_IN_MS);
+            long overlap = Math.min(clipEnd, end) - Math.max(clipStart, fromMillis);
+            if (overlap <= 0) return;
+            long localStart = Math.max(fromMillis, clipStart) - clipStart;
+            long offset = Math.max(0, localStart - LEAD_IN_MS);
             var ranges = item.meta().playable();
             if (!ranges.isEmpty()) {
                 overlap = 0;
-                for (var range : ranges) {
-                    long start = span[0] + range.fromMs();
-                    long covered = Math.min(span[0] + range.toMs(), end) - Math.max(start, fromMillis);
+                for (int i = firstRangeEndingAtOrAfter(ranges, localStart); i < ranges.size(); i++) {
+                    var range = ranges.get(i);
+                    long start = clipStart + range.fromMs();
+                    if (start >= end) break;
+                    long covered = Math.min(clipStart + range.toMs(), end) - Math.max(start, fromMillis);
                     if (covered <= 0) continue;
                     if (overlap == 0) {
                         // The lead-in cannot send playback into the gap before a resumed recording.
-                        offset = Math.max(start, fromMillis - LEAD_IN_MS) - span[0] - ranges.getFirst().fromMs();
+                        offset = Math.max(range.fromMs(), localStart - LEAD_IN_MS) - ranges.getFirst().fromMs();
                     }
                     overlap += covered;
                 }
             }
-            if (overlap <= 0) continue;
+            if (overlap <= 0) return;
             if (best == null || overlap > bestOverlap
                     || overlap == bestOverlap && (dedicated != bestDedicated ? dedicated
-                        : item.meta().recordedAt().isAfter(best.meta().recordedAt()))) {
+                        : newer(item, order))) {
                 best = item;
+                bestOrder = order;
                 bestDedicated = dedicated;
                 bestOverlap = overlap;
                 bestOffset = offset;
             }
         }
-        if (best == null) return null;
-        return new Match<>(best, bestOffset, bestOverlap);
+
+        Match<T> result() { return best == null ? null : new Match<>(best, bestOffset, bestOverlap); }
+    }
+
+    /**
+     * A balanced interval tree in start-time order. Each midpoint stores the latest end in its
+     * subtree, so a long recording cannot force a scan through every short clip after it.
+     */
+    public static final class Index<T extends MemoryLibrary.Item> {
+        private record Window<T>(T item, int order, long start, long end) {}
+        private final List<Window<T>> windows = new ArrayList<>();
+        private final long[] latest;
+
+        public Index(List<T> items, int protocol) {
+            int order = 0;
+            for (T item : items) {
+                int original = order++;
+                if (protocol >= 0 && item.meta().protocolVersion() != protocol) continue;
+                long[] bounds = span(item.meta());
+                if (bounds != null) windows.add(new Window<>(item, original, bounds[0], bounds[1]));
+            }
+            windows.sort(Comparator.comparingLong(Window::start));
+            latest = new long[windows.size()];
+            build(0, windows.size());
+        }
+
+        private long build(int lo, int hi) {
+            if (lo >= hi) return Long.MIN_VALUE;
+            int mid = (lo + hi) >>> 1;
+            return latest[mid] = Math.max(windows.get(mid).end(), Math.max(build(lo, mid), build(mid + 1, hi)));
+        }
+
+        public Match<T> find(long from, long to, String fightId) {
+            var selection = new Selection<T>(from, to, fightId);
+            search(0, windows.size(), selection);
+            return selection.result();
+        }
+
+        private void search(int lo, int hi, Selection<T> selection) {
+            if (lo >= hi || windows.get(lo).start() >= selection.end) return;
+            int mid = (lo + hi) >>> 1;
+            if (latest[mid] <= selection.fromMillis) return;
+            var w = windows.get(mid);
+            search(lo, mid, selection);
+            if (w.start() >= selection.end) return;
+            selection.consider(w.item(), w.order(), w.start(), w.end());
+            search(mid + 1, hi, selection);
+        }
     }
 }

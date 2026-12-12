@@ -119,8 +119,17 @@ public final class MemoryClips {
 
     /** Lists the library on Memory's worker and hands the entries to {@code done} on the client thread. */
     public static void listLater(Minecraft mc, java.util.function.Consumer<java.util.List<Entry>> done) {
-        java.util.concurrent.CompletableFuture.supplyAsync(MemoryClips::list, MemoryRecorder.WORKER)
-                .exceptionally(e -> java.util.List.of())
+        listLater(mc, java.util.function.Function.identity(), done);
+    }
+
+    /** Build an immutable lookup on the same worker as the scan, before handing it to the UI. */
+    public static <T> void listLater(Minecraft mc, java.util.function.Function<List<Entry>, T> prepare,
+                                     java.util.function.Consumer<T> done) {
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> prepare.apply(list()), MemoryRecorder.WORKER)
+                .exceptionally(e -> {
+                    AuroraClient.LOGGER.warn("Memory could not prepare the library", e);
+                    return prepare.apply(List.of());
+                })
                 .thenAcceptAsync(done, mc);
     }
 
