@@ -365,7 +365,7 @@ public final class FeatureCatalog {
                 .gates("tabPingEnabled", "tabListHideHeader", "tabListHideFooter", "tabListHighlightSelf", "tabListCustomBackground");
         mixin("PlayerTabHeadsMixin", "hiding player heads in the tab list", "tab_list").gates("tabListHideHeads");
         mixin("InGameHudFoodMixin", "the saturation overlay on the food bar", "saturation_bar").gates("saturationBarEnabled");
-        mixin("MouseMixin", "adjusting zoom with the scroll wheel", "zoom");
+        mixin("MouseMixin", "adjusting zoom and mouse sensitivity while zoomed", "zoom").gates("zoomEnabled");
         mixin("EntityMixin", "the Free Look camera", "free_look").gates("freeLookEnabled");
         mixin("CameraUpdateMixin", "the Free Look camera", "free_look")
                 .gates("freeLookEnabled");

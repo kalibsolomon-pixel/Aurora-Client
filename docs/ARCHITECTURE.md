@@ -36,6 +36,12 @@ the same epoch as vanilla's frame deadlines and must not change during play.
 Input and world queries run on the client thread. No Minecraft object crosses
 these interfaces or is retained by core.
 
+Zoom scales the sensitivity read for mouse turns in both vanilla and Decoupled
+Input. Neither path writes the reduced value into Minecraft's options. Each turn
+uses the live setting divided by the target magnification, including wheel steps.
+Release resets the wheel multiplier and restores normal mouse movement immediately
+while the field of view eases back over the configured duration.
+
 `NativeUi` owns screen access/transition and main-target lookup, whose locations
 changed between Minecraft lines. `NativeKeyboard` translates host key values at
 the controls/rebinding seam. Config and profiles store the same SDL scancode
