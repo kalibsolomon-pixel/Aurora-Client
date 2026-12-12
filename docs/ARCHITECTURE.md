@@ -24,6 +24,13 @@ adapter names live in `gradle/minecraft-versions.json`; outputs are isolated in
 sequentially, reusing compiled core/ports outputs. Native classpaths never mix.
 No source preprocessor or universal runtime JAR is involved.
 
+Gradle uses the same task names for every adapter. Each of the client and test
+compilers records its last Minecraft version in `build/active-adapter/`. On a
+version switch it rebuilds the selected class directory so retired classes from
+an earlier checkout cannot enter a JAR or JUnit discovery. A client-only build
+leaves the test compiler's record alone. Repeated builds on one line retain
+incremental compilation.
+
 Shared Minecraft-facing code is still adapter code, compiled against each native
 classpath. It cannot move into the Minecraft-free core. Duplicate paths between
 shared and selected sources/resources fail the build; there is no override order.
