@@ -56,7 +56,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
         | (CrashQuarantine.isQuarantined(FEATURE) ? 2 : 0)
         | (PhenomenaClient.recording.manual() ? 4 : 0)
         | (cfg.tracking ? 8 : 0) | (cfg.recording ? 16 : 0)
-        | (Minecraft.getInstance().level != null ? 32 : 0);
+        | (PhenomenaClient.liveWorld() ? 32 : 0);
   }
 
   @Override
@@ -89,7 +89,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
   private Status current() {
     var cfg = AuroraConfig.get();
     var r = PhenomenaClient.recording;
-    boolean world = Minecraft.getInstance().level != null;
+    boolean world = PhenomenaClient.liveWorld();
     if (CrashQuarantine.isQuarantined(FEATURE))
       return new Status(Theme.WARN(), "Turned off after a crash",
           "Pulsar was stopped to keep the game running. Past recordings stay viewable.",

@@ -141,7 +141,7 @@ public final class RecordingCommands {
   }
 
   public static void start() {
-    if (!available()) return;
+    if (!available() || !PhenomenaClient.capturing()) return;
     var mc = net.minecraft.client.Minecraft.getInstance();
     PhenomenaClient.recording.start(
         mc.player == null ? null : ClientCapture.currentHost(),

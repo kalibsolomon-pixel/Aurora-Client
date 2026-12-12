@@ -1,6 +1,5 @@
 package dev.phenomena.combat.tracking;
 
-import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.pulsar.PulsarReach;
 import dev.phenomena.PhenomenaClient;
 import dev.phenomena.combat.events.*;
@@ -88,7 +87,7 @@ public final class ClientCapture {
   }
 
   public static void startTick() {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     clientTick++;
     var mc = Minecraft.getInstance();
     if (mc.player == null) {
@@ -129,7 +128,7 @@ public final class ClientCapture {
    * Actual vanilla jump method, not just an input press or a knockback-induced ground transition.
    */
   public static void jumped(LivingEntity entity) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     var mc = Minecraft.getInstance();
     if (entity != mc.player
         || !mc.options.keyJump.isDown()
@@ -190,17 +189,17 @@ public final class ClientCapture {
   }
 
   public static void systemMessage(String text, boolean overlay) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     announcement(text, overlay ? Announcements.Origin.OVERLAY : Announcements.Origin.SYSTEM);
   }
 
   public static void title(String text) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     announcement(text, Announcements.Origin.TITLE);
   }
 
   public static void subtitle(String text) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     announcement(text, Announcements.Origin.SUBTITLE);
   }
 
@@ -269,7 +268,7 @@ public final class ClientCapture {
   }
 
   public static void emptySwing() {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     if (!PhenomenaClient.config.tracking && !PhenomenaClient.recording.manual()) return;
     var mc = Minecraft.getInstance();
     if (mc.player != null
@@ -318,7 +317,7 @@ public final class ClientCapture {
   }
 
   public static void attack(Player player, Entity target) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     capture(player, target, false);
   }
 
@@ -403,7 +402,7 @@ public final class ClientCapture {
 
   /** Called at TAIL, after vanilla's main-thread packet dispatch guard. Reads only. */
   public static void damage(ClientboundDamageEventPacket packet) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     var mc = Minecraft.getInstance();
     if (mc.player == null
         || mc.level == null
@@ -468,7 +467,7 @@ public final class ClientCapture {
    * sound identities are compared; every other sound returns immediately.
    */
   public static void sound(ClientboundSoundPacket packet) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     var mc = Minecraft.getInstance();
     var engine = PhenomenaClient.engine;
     if (mc.player == null || engine == null || !engine.engaged()) return;
@@ -498,7 +497,7 @@ public final class ClientCapture {
 
   /** The server's critical-hit animation on the opponent during an engagement. */
   public static void animate(ClientboundAnimatePacket packet) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     var mc = Minecraft.getInstance();
     var engine = PhenomenaClient.engine;
     if (mc.level == null
@@ -518,7 +517,7 @@ public final class ClientCapture {
 
   /** Death-screen packet the server sends to the dying local player. */
   public static void combatKill(ClientboundPlayerCombatKillPacket packet) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     var mc = Minecraft.getInstance();
     if (mc.player == null || packet.playerId() != mc.player.getId() || localDeathReported) return;
     localDeathReported = true;
@@ -526,7 +525,7 @@ public final class ClientCapture {
   }
 
   public static void velocity(ClientboundSetEntityMotionPacket packet) {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     var mc = Minecraft.getInstance();
     if (mc.player != null
         && packet.id() == mc.player.getId()
@@ -544,7 +543,7 @@ public final class ClientCapture {
   }
 
   public static void tick() {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
     var mc = Minecraft.getInstance();
     if (mc.player == null || mc.level == null) {
       // Level/player availability is not connection identity (respawn and arena loading can
@@ -786,7 +785,9 @@ public final class ClientCapture {
   }
 
   public static void disconnected() {
-    if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    if (!PhenomenaClient.capturing()) return;
+    // Closing a replay tears down its synthetic connection after the viewer releases the session.
+    if (!connected && !PhenomenaClient.recording.manual() && !PhenomenaClient.engine.engaged()) return;
     emit(Kind.DISCONNECT, "local", null, Confidence.OBSERVED, null, "play connection closed");
     connected = false;
     lastLevel = null;

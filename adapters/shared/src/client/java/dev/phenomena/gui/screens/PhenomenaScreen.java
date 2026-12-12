@@ -739,7 +739,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     if (!com.aurora.client.config.AuroraConfig.get().pulsarEnabled) return "Capture off. Turn Pulsar on in Overview to record.";
     if (PhenomenaClient.recording.manual()) return "Manual recording · " + dev.phenomena.analytics.Format.duration(
         PhenomenaClient.recording.duration(dev.phenomena.combat.tracking.ClientCapture.now()));
-    if (minecraft.level == null) return "Join a world to capture fights";
+    if (!PhenomenaClient.liveWorld()) return "Join a world to capture fights";
     if (!PhenomenaClient.config.tracking) return "Automatic capture off";
     String rec = PhenomenaClient.config.recording ? "" : " / not recording";
     return switch (e.state()) {

@@ -215,7 +215,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
   public Object liveKey() {
     return (PhenomenaClient.recording.manual() ? 1 : 0)
         | (com.aurora.client.config.AuroraConfig.get().pulsarEnabled ? 2 : 0)
-        | (Minecraft.getInstance().level != null ? 4 : 0);
+        | (PhenomenaClient.liveWorld() ? 4 : 0);
   }
 
   private void recording(Content c) {
@@ -226,7 +226,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
           else RecordingCommands.start();
           s.rebuild();
         }).enabled(manual || (com.aurora.client.config.AuroraConfig.get().pulsarEnabled
-            && Minecraft.getInstance().level != null)).content(),
+            && PhenomenaClient.liveWorld())).content(),
         new KButton("Recordings folder", () -> FightActions.openFolder(SafePaths.Managed.FIGHTS))
             .tooltip("phenomena/fights in the Minecraft game directory").content(),
         new KButton("Exports folder", () -> FightActions.openFolder(SafePaths.Managed.EXPORTS))

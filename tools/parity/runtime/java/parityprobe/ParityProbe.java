@@ -339,6 +339,18 @@ public final class ParityProbe implements ClientModInitializer {
                     throw new IllegalStateException("Latest recording has no loaded events: " + fight.id());
                 System.out.println("[parity-probe] " + ReachCheck.stats(fight, args.length > 1 && args[1].equals("creative")));
             }
+            case "pulsar-review" -> {
+                if (!config.pulsarEnabled || !dev.phenomena.PhenomenaClient.isInitialized()
+                        || !com.aurora.client.memory.MemoryViewer.watching() || client.level == null)
+                    throw new AssertionError("Open a Memory replay with Pulsar enabled first");
+                long tick = dev.phenomena.combat.tracking.ClientCapture.clientTick();
+                dev.phenomena.combat.tracking.ClientCapture.startTick();
+                dev.phenomena.recording.RecordingCommands.start();
+                if (dev.phenomena.PhenomenaClient.liveWorld() || dev.phenomena.PhenomenaClient.capturing()
+                        || dev.phenomena.combat.tracking.ClientCapture.clientTick() != tick
+                        || dev.phenomena.PhenomenaClient.recording.manual() || dev.phenomena.PhenomenaClient.engine.engaged())
+                    throw new AssertionError("Pulsar treated a replay as live play");
+            }
             case "pulsar-start" -> {
                 dev.phenomena.recording.RecordingCommands.start();
                 if (!dev.phenomena.PhenomenaClient.recording.manual()) throw new AssertionError("Manual session did not start");
