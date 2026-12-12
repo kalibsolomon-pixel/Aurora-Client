@@ -41,7 +41,10 @@ class SearchMatcherTest {
         assertTrue(score("frelook", 1, "FreeLook") > 0, "a missing letter is one typo");
         assertTrue(score("satruation", 1, "Saturation Bar") > 0, "a swapped pair is one typo");
         assertEquals(-1, score("satrutaoin", 1, "Saturation Bar"), "three edits are more than one");
-        assertTrue(score("satrutaoin", 3, "Saturation Bar") < 0, "words of 7+ letters allow at most 2 typos");
+        assertEquals(-1, score("satrutaoin", 2, "Saturation Bar"));
+        assertTrue(score("satrutaoin", 3, "Saturation Bar") > 0, "ten letters allow the third typo");
+        assertEquals(-1, score("croxxhaix", 3, "Crosshair"), "nine letters allow at most two");
+        assertTrue(score("croxxhair", 2, "Crosshair") > 0);
         assertEquals(-1, score("fov", 3, "Fog"), "words of 3 letters or fewer never fuzzy-match");
         assertTrue(score("pign", 1, "Ping") > 0, "4-letter words allow one typo");
         assertEquals(-1, score("pgni", 3, "Ping"), "and only one, whatever the setting");
@@ -71,6 +74,26 @@ class SearchMatcherTest {
         assertNull(zoom.get(0).via(), "a name match reports no setting");
         assertSame(zoom, index.search(" ZOOM ", 2), "a repeated query is answered from the memo");
         assertEquals(3, index.search("", 2).size());
+    }
+
+    @Test void featureNameAndOneSettingCanShareAQueryInEitherOrder() {
+        var builder = SearchIndex.<String>builder();
+        builder.feature("crosshair", "Crosshair", "Replaces the vanilla crosshair",
+                List.of("Size", "Thickness", "Indicator Thickness"));
+        builder.feature("indicator", "Indicator", "Crosshair indicator", List.of("Thickness"));
+        var index = builder.build();
+
+        for (String query : List.of("crosshair thickness", "thickness crosshair", "crosshair_thick", "croszhair thickness")) {
+            var hits = index.search(query, 1);
+            assertEquals(1, hits.size(), query);
+            assertEquals("crosshair", hits.getFirst().value());
+            assertEquals("Thickness", hits.getFirst().via());
+        }
+        assertEquals("Indicator Thickness", index.search("crosshair indicator thickness", 0).getFirst().via());
+        assertNull(index.search("crosshair", 0).getFirst().via());
+        assertNull(index.search("vanilla", 0).getFirst().via());
+        assertTrue(index.search("croszhair thickness", 0).isEmpty());
+        assertTrue(index.search("size thickness", 0).isEmpty(), "do not link unrelated settings");
     }
 
     @Test void everySearchFieldUsesTheSharedMatcher() {

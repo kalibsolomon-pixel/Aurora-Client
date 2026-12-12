@@ -235,7 +235,22 @@ public final class StressSuite {
             var lastResults = (List<?>) getField(screen, "lastResults");
             if (lastResults == null || lastResults.isEmpty()) fail(tag + ": search 'zoom' returned 0 results");
             var searchField = (EditBox) getField(screen, "searchField");
-            searchField.setValue("");
+            searchField.setValue("crosshair thickness");
+        });
+        enqueueWait(2);
+        enqueue(mc -> {
+            var screen = (AuroraScreen) NativeUi.screen(mc);
+            var via = (Map<?, ?>) getField(screen, "resultVia");
+            if (!"Thickness".equals(via.get("crosshair"))) fail(tag + ": missing Crosshair Thickness link");
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+        });
+        enqueueWait(2);
+        enqueue(mc -> {
+            var screen = (AuroraScreen) NativeUi.screen(mc);
+            if (!((Map<?, ?>) getField(screen, "resultVia")).isEmpty()
+                    || !((Map<?, ?>) getField(screen, "resultSubtitle")).isEmpty()) {
+                fail(tag + ": cleared search kept setting links or captions");
+            }
         });
         enqueueWait(2);
 
