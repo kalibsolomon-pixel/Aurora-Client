@@ -17,6 +17,17 @@ class PulsarMemoryTest {
         @Override public long bytes() { return 1; }
     }
 
+    @Test void catalogUsesVisibleClipNamesForBothPlayableAndIncompatibleFiles() {
+        var entry = new MemoryLibrary.Item() {
+            public String name() { return "vs PlayerB"; }
+            public String displayName() { return "fight"; }
+            public MemoryClipFile.Meta meta() { return clip(name(), T, 5_000).meta().forFight("id", T); }
+            public long bytes() { return 1; }
+        };
+        assertEquals("fight", PulsarMemory.catalog(List.of(entry), 777).labels().get("id"));
+        assertEquals("MC 26.3 · fight", PulsarMemory.catalog(List.of(entry), 888).labels().get("id"));
+    }
+
     private static Clip clip(String name, long savedAt, long durationMs) {
         return new Clip(name, new MemoryClipFile.Meta("26.3", 777, Instant.ofEpochMilli(savedAt), durationMs, true, null));
     }

@@ -12,6 +12,21 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryLibraryTest {
+    @Test void generatedFightNamesAreMaskedWithoutReplacingOrdinaryTitles() {
+        String name = "2026-12-12_03.59.23 vs PlayerB";
+        assertEquals(name, MemoryLibrary.displayName(name, false));
+        assertEquals("2026-12-12_03.59.23 fight", MemoryLibrary.displayName(name + " trimmed (2)", true));
+        assertEquals("Today's best fights vs friends", MemoryLibrary.displayName("Today's best fights vs friends", true));
+        var item = new MemoryLibrary.Item() {
+            public String name() { return name; }
+            public String displayName() { return MemoryLibrary.displayName(name, true); }
+            public MemoryClipFile.Meta meta() { return item(name, Instant.EPOCH, 5_000, 1).meta(); }
+            public long bytes() { return 1; }
+        };
+        assertTrue(MemoryLibrary.filterAndSort(List.of(item), "playerb", MemoryLibrary.Sort.NEWEST,
+                MemoryLibrary.Filter.ALL, true).isEmpty());
+    }
+
     private record StubItem(String name, MemoryClipFile.Meta meta, long bytes) implements MemoryLibrary.Item {}
 
     private static StubItem item(String name, Instant recordedAt, long durationMs, long bytes) {

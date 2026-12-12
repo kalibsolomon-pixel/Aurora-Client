@@ -11,15 +11,25 @@ public final class Notices {
     ERROR
   }
 
-  public static volatile String text = "";
+  private static volatile String text = "";
+  private static volatile String maskedText = "";
   public static volatile Level level = Level.INFO;
   public static volatile long at;
 
   private Notices() {}
 
+  public static String display() {
+    return com.aurora.client.util.StreamerMode.hideOtherNames() ? maskedText : text;
+  }
+
   public static void post(String message, Level l) {
+    post(message, l, message);
+  }
+
+  static void post(String message, Level l, String withoutPath) {
     Runnable apply =
         () -> {
+          maskedText = withoutPath;
           text = message;
           level = l;
           at = System.currentTimeMillis();

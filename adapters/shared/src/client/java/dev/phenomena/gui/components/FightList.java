@@ -2,6 +2,7 @@ package dev.phenomena.gui.components;
 
 import com.aurora.client.ui.util.WordWrap;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.phenomena.PulsarLabels;
 import dev.phenomena.analytics.*;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.gui.pixel.Pixel;
@@ -65,7 +66,7 @@ public final class FightList extends AbstractWidget {
     return formatted.computeIfAbsent(index, i -> {
       var f = rows.get(i);
       String clip = clips.get(f.id());
-      String who = f.manual() ? "Manual session" : Format.opponent(f.opponentLabel(), f.opponent());
+      String who = f.manual() ? "Manual session" : PulsarLabels.opponent(f);
       return new String[] {
         clip == null ? who : f.manual() ? clip : who + " · " + clip,
         Format.result(f),

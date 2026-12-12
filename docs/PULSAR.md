@@ -41,6 +41,10 @@ Pulsar compares fight times with playable intervals in the clip, skipping initia
 
 ## Preferences, files and privacy
 
+Streamer Mode’s **Hide Opponent Names** uses your aliases in History, Overview and new Memory offers. Search by the visible alias. Turning masking on clears an existing History search and opponent selection. The opponent picker and head-to-head totals stay hidden because several players can share an alias. Capture status respects **Hide Server Address**. The dashboard hides report paths and generated opponent names in clip titles. Custom titles and marker text stay visible.
+
+These are display settings. Files on disk, earlier chat messages and browser reports may still identify players. Use **Anonymize reports** in Data & exports for reports.
+
 Aurora stores `pulsarEnabled`, `pulsarKey` (portable SDL key combo), and nested `pulsarSettings` in `config/aurora.json`. Profiles snapshot the nested settings independently. Reset restores the Pulsar prefix; controller references remain stable when a profile replaces the settings object. Unsupported nested schemas fall back safely. Invalid input in aurora.json is backed up before replacement; an imported profile's original fields remain recoverable.
 
 Existing `phenomena/` recordings and exports are reused in place. Upstream `kwamster/` migration remains non-destructive. Standalone preferences are imported explicitly in Settings → Data & exports; import reads `config/phenomena.json`, falling back to `config/kwamster.json`, and preserves the input. Aurora's appearance, key and feature state remain under Aurora's controls.

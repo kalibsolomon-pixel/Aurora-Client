@@ -88,9 +88,21 @@ public final class MemoryLibrary {
         }
     }
 
+    private static final java.util.regex.Pattern FIGHT_NAME =
+            java.util.regex.Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}[.][0-9]{2}[.][0-9]{2}");
+
+    /** Mask the generated "timestamp vs player" suffix, including copies and trims, only for display. */
+    public static String displayName(String name, boolean hideOpponents) {
+        if (hideOpponents && name.startsWith(" vs ", 19) && FIGHT_NAME.matcher(name).region(0, 19).matches()) {
+            return name.substring(0, 19) + " fight";
+        }
+        return name;
+    }
+
     /** Metadata needed to sort, filter, and describe one clip or recording in the library. */
     public interface Item {
         String name();
+        default String displayName() { return name(); }
         MemoryClipFile.Meta meta();
         long bytes();
         default int markerCount() { return meta().markers().size(); }
@@ -174,7 +186,7 @@ public final class MemoryLibrary {
 
     private static String metadata(Item item, boolean streamerMode) {
         String server = serverLabel(item.meta(), streamerMode);
-        return (item.name() + " " + kindLabel(item.meta()) + " " + item.meta().minecraftVersion()
+        return (item.displayName() + " " + kindLabel(item.meta()) + " " + item.meta().minecraftVersion()
                 + (server == null ? "" : " " + server)).toLowerCase(Locale.ROOT);
     }
 

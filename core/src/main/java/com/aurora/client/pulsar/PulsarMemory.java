@@ -32,11 +32,11 @@ public final class PulsarMemory {
         for (T item : items) {
             String id = item.meta().fightId();
             if (id == null) continue;
-            if (item.meta().protocolVersion() == protocol) labels.putIfAbsent(id, item.name());
+            if (item.meta().protocolVersion() == protocol) labels.putIfAbsent(id, item.displayName());
             else other.putIfAbsent(id, item);
         }
         other.keySet().removeAll(labels.keySet());
-        other.forEach((id, item) -> labels.put(id, "MC " + item.meta().minecraftVersion() + " · " + item.name()));
+        other.forEach((id, item) -> labels.put(id, "MC " + item.meta().minecraftVersion() + " · " + item.displayName()));
         return new Catalog<>(Map.copyOf(labels), Map.copyOf(other));
     }
 

@@ -18,6 +18,23 @@ class OpponentRecordTest {
   }
 
   @Test
+  void maskedSearchUsesOnlyTheVisibleAliasAndForgetsPreviousNames() {
+    var win = fight(B, Outcome.WIN);
+    var search = new HistoryQuery.Search(List.of(win), ignored -> "Opponent 1");
+    assertTrue(search.matching("PlayerB").isEmpty());
+    assertEquals(List.of(win), search.matching("opponent 1 win"));
+    var state = new dev.phenomena.gui.ui.UiState();
+    state.opponent = "PlayerB";
+    state.historyQuery = "PlayerB";
+    state.maskHistory(true);
+    assertNull(state.opponent);
+    assertEquals("", state.historyQuery);
+    state.historyQuery = "Opponent";
+    state.maskHistory(true);
+    assertEquals("Opponent", state.historyQuery);
+  }
+
+  @Test
   void recordsAreCountedPerOpponentMostFoughtFirst() {
     var all =
         List.of(

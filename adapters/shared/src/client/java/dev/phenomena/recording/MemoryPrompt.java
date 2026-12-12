@@ -6,6 +6,7 @@ import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryNotices;
 import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.PhenomenaClient;
+import dev.phenomena.PulsarLabels;
 import dev.phenomena.analytics.Format;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.combat.tracking.ClientCapture;
@@ -75,7 +76,7 @@ public final class MemoryPrompt {
         f.manual()
             ? "Manual session ended."
             : "Fight vs "
-                + Format.opponent(f.opponentLabel(), f.opponent())
+                + PulsarLabels.opponent(f)
                 + switch (f.outcome()) {
                   case WIN -> " ended: Win.";
                   case LOSS -> " ended: Loss.";

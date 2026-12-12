@@ -36,6 +36,16 @@ import net.minecraft.network.chat.Component;
  */
 public final class PhenomenaScreen extends Screen implements com.aurora.client.ui.component.ThemedScreen, MemoryViewer.ReviewSource {
   private final Screen parent;
+  private boolean namesHidden;
+  private String opponentLabel;
+  private boolean numbered;
+
+  private boolean privacyChanged() {
+    var cfg = AuroraConfig.get();
+    return namesHidden != com.aurora.client.util.StreamerMode.hideOtherNames()
+        || (namesHidden && (!Objects.equals(opponentLabel, cfg.streamerOpponentLabel)
+            || numbered != cfg.streamerOpponentNumbered));
+  }
   final dev.phenomena.gui.MemoryLink replay = new dev.phenomena.gui.MemoryLink();
   private int builtReplay;
   @Override public boolean parentGlassOnly() { return true; }
@@ -134,6 +144,14 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   protected void init() {
+    if (privacyChanged()) {
+      namesHidden = com.aurora.client.util.StreamerMode.hideOtherNames();
+      opponentLabel = AuroraConfig.get().streamerOpponentLabel;
+      numbered = AuroraConfig.get().streamerOpponentNumbered;
+      ((HistoryPage) pages.get(Tab.HISTORY)).resetLabels();
+      replay.refreshLabels();
+    }
+    state.maskHistory(namesHidden);
     popup = null;
     closingDropdown = null;
     for (var item : items) if (item.block() != null) item.block().close();
@@ -600,6 +618,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    if (privacyChanged()) rebuild();
     MemoryThumbnails.pumpUploads();
     if (focusScroll.current() != focusScroll.target()) {
       if (Theme.reducedMotion() || AuroraConfig.get().reducedMotion) setScroll((int) focusScroll.target());
@@ -689,7 +708,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
       }
     } else {
       String footer = keyCapture != null ? "Press a key. Escape cancels."
-          : Notices.recent() ? Notices.text : liveStatus();
+          : Notices.recent() ? Notices.display() : liveStatus();
       // The status line is a caption in the title's column, like the page's own supporting text.
       int footerW = frame.w() - com.aurora.client.ui.util.UiDensity.TITLE_X - com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
       g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(

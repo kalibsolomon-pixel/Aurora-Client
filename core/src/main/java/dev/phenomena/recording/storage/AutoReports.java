@@ -83,12 +83,16 @@ public final class AutoReports {
     this.defaultExporter = defaultExporter;
   }
 
+  public String availability(String id, boolean hidePath) {
+    String ready = available.get(id);
+    if (ready != null) return hidePath ? "Report ready" : ready;
+    return pending.containsKey(id)
+        ? "Report pending / retry available"
+        : "Report generated automatically for new fights";
+  }
+
   public String availability(String id) {
-    return available.getOrDefault(
-        id,
-        pending.containsKey(id)
-            ? "Report pending / retry available"
-            : "Report generated automatically for new fights");
+    return availability(id, false);
   }
 
   public synchronized boolean finalized(FightRecord fight, ReportExporter.Options options) {

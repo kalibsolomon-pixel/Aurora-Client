@@ -6,6 +6,7 @@ import static com.aurora.client.ui.util.AuroraFontRenderer.*;
 import com.aurora.client.memory.MemoryPreview;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.TooltipPresenter;
+import dev.phenomena.PulsarLabels;
 import dev.phenomena.analytics.Format;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.gui.components.Blocks.Block;
@@ -27,20 +28,20 @@ final class ReplayRow {
     var match = link.match();
     var other = link.otherVersion();
     var font = screen.getFont();
-    String name = fight.manual() ? "Manual session" : Format.opponent(fight.opponentLabel(), fight.opponent());
+    String name = fight.manual() ? "Manual session" : PulsarLabels.opponent(fight);
     var clip = match == null ? other : match.item();
     boolean preview = clip != null;
     String title = latest ? "Latest · " + name + (fight.manual() ? "" : " · " + Format.result(fight))
-        : clip != null && !link.saving() && !link.offered() ? clip.name() : "Memory";
+        : clip != null && !link.saving() && !link.offered() ? clip.displayName() : "Memory";
     var offer = MemoryPrompt.available(fight.id());
     long expiresAt = offer == null ? 0 : offer.expiresAt();
     String detail = link.saving() ? "Saving clip to Memory…"
         : offer != null ? duration(offer.clip().durationMs()) + " clip · Save within "
         : match != null ? (match.covers(fight.durationNanos() / 1_000_000) ? "Replay" : "Partial replay")
             + (match.offsetMs() == 0 ? "" : " from " + duration(match.offsetMs()))
-            + " · " + (latest ? clip.name() : duration(clip.meta().footageMs()) + " in Memory")
+            + " · " + (latest ? clip.displayName() : duration(clip.meta().footageMs()) + " in Memory")
         : other != null ? "Needs Minecraft " + other.meta().minecraftVersion() + " · "
-            + (latest ? other.name() : duration(other.meta().footageMs()) + " in Memory")
+            + (latest ? other.displayName() : duration(other.meta().footageMs()) + " in Memory")
         : link.looking() ? "Looking for a replay…"
         : latest ? Format.dateTime(fight.startEpochMillis()) + " · " + Format.duration(fight.durationNanos())
         : "No compatible clip overlaps this recording";

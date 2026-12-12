@@ -20,6 +20,10 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
     private static final String EXPLANATION = "Watching a clip leaves your current world. "
             + "You can still save the buffered footage until you join another world.";
     private final String clip;
+
+    private String clipLabel() {
+        return MemoryLibrary.displayName(clip, com.aurora.client.util.StreamerMode.hideOtherNames());
+    }
     private final String start;
     private final String explanation;
     private final boolean failed;
@@ -86,7 +90,7 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
         int left = x + UiDensity.FRAME_EDGE;
         int inner = w - 2 * UiDensity.FRAME_EDGE;
         MaterialSurface.inset(g, left, top, inner, 34, AuroraTheme.RADIUS_SMALL, false);
-        g.text(font, AuroraFontRenderer.ellipsize(font, clip, inner - 16, 0), left + 8, top + 6,
+        g.text(font, AuroraFontRenderer.ellipsize(font, clipLabel(), inner - 16, 0), left + 8, top + 6,
                 ThemeManager.color(ThemeToken.ON_SURFACE), false);
         g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, start, inner - 16)),
                 left + 8, AuroraFontRenderer.captionY(font, top + 19, -1),
@@ -100,7 +104,7 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
     }
 
     @Override public Component getNarrationMessage() {
-        return Component.literal(title.getString() + " " + clip + ". " + start + ". " + explanation);
+        return Component.literal(title.getString() + " " + clipLabel() + ". " + start + ". " + explanation);
     }
 
     @Override public void onClose() { NativeUi.setScreen(minecraft, parent); }

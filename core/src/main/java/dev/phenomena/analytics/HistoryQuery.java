@@ -52,8 +52,14 @@ public final class HistoryQuery {
   public static final class Search {
     private final List<FightRecord> fights;
     private final String[] labels;
+    private final java.util.function.Function<FightRecord, String> display;
 
     public Search(List<FightRecord> summaries) {
+      this(summaries, HistoryQuery::opponent);
+    }
+
+    public Search(List<FightRecord> summaries, java.util.function.Function<FightRecord, String> display) {
+      this.display = display;
       fights = List.copyOf(summaries);
       labels = new String[fights.size()];
     }
@@ -67,7 +73,7 @@ public final class HistoryQuery {
       rows: for (int i = 0; i < fights.size(); i++) {
         var f = fights.get(i);
         if (labels[i] == null) {
-          String name = f.manual() ? "Manual session" : opponent(f);
+          String name = f.manual() ? "Manual session" : display.apply(f);
           labels[i] = (name + " " + Format.result(f) + " " + Format.historyTime(f.startEpochMillis()))
               .toLowerCase(Locale.ROOT);
         }

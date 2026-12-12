@@ -104,6 +104,12 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private MemoryLibrary.Sort memoSort;
     private MemoryLibrary.Filter memoFilter;
     private boolean memoStreamer;
+    private boolean memoHidden;
+    private boolean actionsHidden;
+
+    private static boolean hiddenNames() {
+        return com.aurora.client.util.StreamerMode.hideOtherNames();
+    }
     private String summary = "";
     private final Set<Path> pending = new HashSet<>();
     private List<MemoryClips.Entry> memoRows = List.of();
@@ -124,7 +130,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private long confirmUntil;
 
     private record Position(String query, MemoryLibrary.Sort sort, MemoryLibrary.Filter filter,
-                            Path file, int row, double scroll) {
+                            Path file, int row, double scroll, boolean hidden) {
         MemoryLibraryScreen reopen() {
             var library = new MemoryLibraryScreen(new TitleScreen());
             library.sort = sort;
@@ -139,7 +145,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     public MemoryViewer.Destination returnTo(Path file) {
         var saved = restore != null ? restore : new Position(searchField == null ? "" : searchField.getValue(),
-                sort, filter, file, indexOf(file), scroll.current());
+                sort, filter, file, indexOf(file), scroll.current(), hiddenNames());
         return new MemoryViewer.Destination("Memories", saved::reopen);
     }
 
@@ -154,14 +160,14 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         String query = query();
         if (indexOf(entry.file()) < 0) {
             filter = MemoryLibrary.Filter.ALL;
-            String name = entry.name();
+            String name = entry.displayName();
             int end = Math.min(name.length(), 64);
             if (end > 0 && Character.isHighSurrogate(name.charAt(end - 1))) end--;
             query = name.substring(0, end);
             if (searchField != null) searchField.setValue(query);
         }
         // Anchor this file at the top even when several clips share a display name.
-        restore = new Position(query, sort, filter, entry.file(), 0, 0);
+        restore = new Position(query, sort, filter, entry.file(), 0, 0, hiddenNames());
         confirmingDelete = null;
     }
 
@@ -193,7 +199,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         super.init();
         reload();
         rowTextCache.clear();
-        String query = searchField != null ? searchField.getValue() : restore == null ? "" : restore.query();
+        String query = searchField != null ? searchField.getValue() : restore == null || (hiddenNames() && !restore.hidden()) ? "" : restore.query();
         boolean searchFocused = searchField != null && searchField.isFocused();
         searchField = new EditBox(this.font, 0, 0, SEARCH_MIN, UiDensity.HEADER_BUTTON_H, Component.literal("Search clips and marker names"));
         searchField.setMaxLength(64);
@@ -275,17 +281,23 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected List<MemoryClips.Entry> currentRows() {
         List<MemoryClips.Entry> source = allRows;
+        boolean hidden = hiddenNames();
+        if (hidden && !memoHidden && memoSource != null) {
+            cancelEdit();
+            if (searchField != null) searchField.setValue("");
+        }
         String q = query();
         boolean streamer = AuroraConfig.get().streamerModeEnabled;
         if (source != memoSource || !q.equals(memoQuery) || sort != memoSort
-                || filter != memoFilter || streamer != memoStreamer) {
-            if (!q.equals(memoQuery) || streamer != memoStreamer) {
+                || filter != memoFilter || streamer != memoStreamer || hidden != memoHidden) {
+            if (!q.equals(memoQuery) || streamer != memoStreamer || hidden != memoHidden) {
                 rowTextCache.clear();
                 searchVersion++;
             }
             memoRows = MemoryLibrary.filterAndSort(source, q, sort, filter, streamer);
             memoFilter = filter;
             memoStreamer = streamer;
+            memoHidden = hidden;
             summary = memoRows.size() + " of " + source.size() + MemoryText.SEPARATOR
                     + MemoryLibrary.formatSize(memoRows.stream().mapToLong(MemoryClips.Entry::bytes).sum());
             memoSource = source;
@@ -368,12 +380,15 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected void reconcileRowCaches(List<MemoryClips.Entry> visibleRows) {
         List<MemoryClips.Entry> source = allRows;
-        if (source == lastReconciledSource) return;
+        boolean hidden = hiddenNames();
+        boolean changed = hidden != actionsHidden;
+        if (source == lastReconciledSource && !changed) return;
+        actionsHidden = hidden;
         lastReconciledSource = source;
         Set<MemoryClips.Entry> live = new HashSet<>(source);
         for (var it = actions.entrySet().iterator(); it.hasNext(); ) {
             var entry = it.next();
-            if (live.contains(entry.getKey())) continue;
+            if (!changed && live.contains(entry.getKey())) continue;
             for (RowAction action : entry.getValue().buttons()) unregisterSemanticControl(action.control());
             it.remove();
         }
@@ -434,7 +449,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             var marker = play.marker();
             String l2 = marker == null ? MemoryText.fitCaptionPartsEllipsizeLastWord(font, secondaryDetails(row, streamerMode), tw)
                     : AuroraFontRenderer.ellipsizeCaption(font, "Marker" + MemoryText.SEPARATOR + marker.name(), tw);
-            String name = row.name();
+            String name = row.displayName();
             List<String> expanded = List.of();
             if (!name.isBlank() && font.width(name) > tw - 6) {
                 int lines = Math.clamp((ROW_H - 2 * NAME_Y) / AuroraFontRenderer.linePitch(font), 1, 3);
@@ -597,7 +612,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                     : "Play from the beginning with a free camera.";
         };
         SemanticActionControl control = new SemanticActionControl(SemanticAction.button(
-                Component.literal(command.label + at + MemoryText.SEPARATOR + row.name()),
+                Component.literal(command.label + at + MemoryText.SEPARATOR + row.displayName()),
                 () -> Component.literal(hint), Component::empty,
                 () -> enabled && !pending.contains(row.file()),
                 () -> activate(row, command, offsetMs, marker)),
@@ -616,7 +631,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         }
         confirmingDelete = null;
         switch (command) {
-            case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.name());
+            case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.displayName());
             case PULSAR -> dev.phenomena.PhenomenaClient.openFight(this, row.meta().fightId(),
                     () -> flash("Recording unavailable in Pulsar History"));
             case MARKER, WATCH, RESUME, RESTART -> MemoryViewer.watchEntry(minecraft, this, row, offsetMs, marker);
@@ -656,7 +671,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         int nameLeft = editorFieldX((int) box.x());
         if (mouseX >= nameLeft && mouseX < nameLeft + nameWidth()) {
             if (searchField != null) searchField.setFocused(false);
-            startEditing(row, row.name());
+            startEditing(row, row.displayName());
             return true;
         }
         return false;
@@ -711,7 +726,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     @Override
     protected String renameProblem(MemoryClips.Entry row, String candidate) {
-        if (row.name().equals(candidate)) return null;
+        if (row.displayName().equals(candidate)) return null;
         String problem = MemoryLibrary.nameProblem(candidate);
         if (problem != null) return problem;
         for (MemoryClips.Entry other : allRows) {
@@ -722,7 +737,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     @Override
     protected void applyRename(MemoryClips.Entry row, String newValue) {
-        if (row.name().equals(newValue)) return;
+        if (row.displayName().equals(newValue)) return;
         update(row, () -> MemoryClips.rename(row.file(), newValue) != null, "Renamed to " + newValue);
     }
 
@@ -730,7 +745,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (!pending.add(row.file())) return;
         CompletableFuture.supplyAsync(operation, MemoryRecorder.WORKER).whenCompleteAsync((ok, error) -> {
             pending.remove(row.file());
-            flash(Boolean.TRUE.equals(ok) ? success : "Couldn't update " + row.name());
+            flash(Boolean.TRUE.equals(ok) ? success : "Couldn't update " + row.displayName());
             reload();
         }, minecraft);
     }

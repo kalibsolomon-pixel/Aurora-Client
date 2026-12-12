@@ -60,7 +60,7 @@ public final class FightActions {
           ReportExporter.export(folder, full, options);
           Path file = SafePaths.reportFile(folder);
           if (!open) {
-            Notices.post("Exported to " + display(file), Notices.Level.OK);
+            Notices.post("Exported to " + display(file), Notices.Level.OK, "Report saved in Exports");
             return;
           }
           SystemOpener.open(
@@ -69,7 +69,8 @@ public final class FightActions {
               error ->
                   Notices.post(
                       error == null ? "Opened " + display(file) : error,
-                      error == null ? Notices.Level.OK : Notices.Level.ERROR));
+                      error == null ? Notices.Level.OK : Notices.Level.ERROR,
+                      error == null ? "Opened report" : "Could not open report"));
         },
         "Report failed");
   }
@@ -122,7 +123,7 @@ public final class FightActions {
               try {
                 task.run();
               } catch (IOException | RuntimeException ex) {
-                Notices.post(failure + ": " + ex.getMessage(), Notices.Level.ERROR);
+                Notices.post(failure + ": " + ex.getMessage(), Notices.Level.ERROR, failure);
               }
             });
     if (!queued) Notices.post(failure + ": storage busy", Notices.Level.ERROR);

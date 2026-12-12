@@ -36,6 +36,8 @@ class AutoReportsTest {
       assertEquals(f.id(), FightStore.decode(Files.readString(shared.resolve("report.json"))).id());
       assertFalse(Files.readString(shared.resolve("index.html")).contains("Husk"));
       assertTrue(auto.availability(f.id()).startsWith("Report ready"));
+      assertEquals("Report ready", auto.availability(f.id(), true));
+      assertEquals(auto.availability(f.id()), auto.availability(f.id(), false));
       assertEquals(1, store.readAll().size());
     }
   }

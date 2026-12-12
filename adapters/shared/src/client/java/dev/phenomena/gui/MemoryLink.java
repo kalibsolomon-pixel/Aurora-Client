@@ -61,6 +61,11 @@ public final class MemoryLink {
         SharedConstants.getCurrentVersion().protocolVersion(), selected.id());
   }
 
+  /** Recompute visible labels without waiting for a disk refresh when privacy settings change. */
+  public void refreshLabels() {
+    if (clips != null) catalog = PulsarMemory.catalog(clips, SharedConstants.getCurrentVersion().protocolVersion());
+  }
+
   public void refresh() {
     if (selected == null && !listing) return;
     var nextState = selected == null ? ClipOffers.State.UNAVAILABLE : MemoryPrompt.state(selected.id());

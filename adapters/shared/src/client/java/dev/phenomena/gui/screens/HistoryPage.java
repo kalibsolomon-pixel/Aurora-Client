@@ -6,6 +6,7 @@ import static dev.phenomena.gui.screens.AnalysisSupport.*;
 import com.aurora.client.memory.MemoryClipFile;
 import com.aurora.client.memory.MemoryTimelineView;
 import com.aurora.client.pulsar.PulsarMemory;
+import dev.phenomena.PulsarLabels;
 import dev.phenomena.PhenomenaClient;
 import dev.phenomena.analytics.*;
 import dev.phenomena.combat.fights.FightRecord;
@@ -51,6 +52,13 @@ final class HistoryPage implements PhenomenaScreen.Page {
 
   HistoryPage(PhenomenaScreen s) {
     this.s = s;
+  }
+
+  void resetLabels() {
+    search = null;
+    index = null;
+    filters = null;
+    table = null;
   }
 
   private FightRecord selected() {
@@ -198,8 +206,10 @@ final class HistoryPage implements PhenomenaScreen.Page {
     }
     if (index == null || PhenomenaClient.historyVersion != indexedVersion) {
       indexedVersion = PhenomenaClient.historyVersion;
-      index = new HistoryQuery.Search(PhenomenaClient.history);
-      opponents = HistoryQuery.opponents(PhenomenaClient.history);
+      index = new HistoryQuery.Search(PhenomenaClient.history, PulsarLabels::opponent);
+      // A generic alias can identify several people. Never combine their records or expose the raw picker.
+      opponents = com.aurora.client.util.StreamerMode.hideOtherNames() ? List.of()
+          : HistoryQuery.opponents(PhenomenaClient.history);
       var labels = new ArrayList<String>(opponents.size() + 1);
       labels.add("All opponents");
       for (var o : opponents) labels.add(o.name() + " (" + o.recordings() + ")");
@@ -317,7 +327,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     if (f == null) return;
     s.confirm(
         "Delete recording?",
-        "Delete " + (f.manual() ? "the manual session" : "the fight against " + HistoryQuery.opponent(f))
+        "Delete " + (f.manual() ? "the manual session" : "the fight against " + PulsarLabels.opponent(f))
             + " from " + historyTime(f.startEpochMillis()) + " (" + hits(f.statistics().hits)
             + ")? Saved Memory clips and exported reports will stay on disk.",
         "Delete",
@@ -345,9 +355,9 @@ final class HistoryPage implements PhenomenaScreen.Page {
         new KButton("Delete", KButton.Style.DANGER, () -> confirmDelete(f)).content());
     c.heading(
         resultLabel(f) + " / " + duration(f.durationNanos()),
-        f.manual() ? "Manual session" : opponent(f.opponentLabel(), f.opponent()));
+        f.manual() ? "Manual session" : PulsarLabels.opponent(f));
     c.text(provenance(f.resolution()));
-    String against = HistoryQuery.opponent(f);
+    String against = com.aurora.client.util.StreamerMode.hideOtherNames() ? null : HistoryQuery.opponent(f);
     if (against != null) {
       var o = HistoryQuery.against(PhenomenaClient.history, against);
       if (o.recordings() > 1) c.text(record(o));

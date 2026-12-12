@@ -77,6 +77,16 @@ public final class UiState {
 
   /** Keep the same History search across details and Memory playback. */
   public String historyQuery = "";
+  private boolean maskedNames;
+
+  /** A search or picker carried over from an unmasked dashboard can itself reveal a name. */
+  public void maskHistory(boolean hide) {
+    if (hide && !maskedNames) {
+      historyQuery = "";
+      opponent = null;
+    }
+    maskedNames = hide;
+  }
 
   public boolean detail;
 

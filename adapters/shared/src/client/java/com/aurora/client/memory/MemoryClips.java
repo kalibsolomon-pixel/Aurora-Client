@@ -27,6 +27,10 @@ public final class MemoryClips {
             this(file, name, meta, bytes, modified, 0L, meta.markers().size(), List.of());
         }
 
+        @Override public String displayName() {
+            return MemoryLibrary.displayName(name, com.aurora.client.util.StreamerMode.hideOtherNames());
+        }
+
         // One row per file. Frame-time widget and glass lookups mustn't walk the entire marker list.
         @Override public int hashCode() { return file.hashCode(); }
     }
