@@ -1688,6 +1688,8 @@ cards keep their original 80×80 size; the window must not be oversized for the 
   with only the first expanded *when the fully expanded list would scroll*; otherwise all
   open. A player's choice is remembered for the session per feature and caption. A caption
   directly under a collapsed caption drops its band so collapsed runs read as one list.
+  Opening a search match expands its section before measuring the scroll position. Direct
+  clicks and keyboard activation on a caption still animate the transition.
 - **Waypoint editor** shows Location and Details together (the "Show details" switch is gone).
 
 ## UI polish overhaul — 2026-11-14

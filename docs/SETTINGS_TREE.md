@@ -113,8 +113,11 @@ Pushes distance fog back.
 - **Distance Multiplier**: slider 1–20 (step 1) · 4×. `{fogDistanceMultiplier}`
 
 #### Pack Tweaks · off · combined `{card:pack_tweaks}`
-Small visual tweaks: totem particles, shield, fluid clarity.
+Turning the card on enables totem and shield tweaks. Water and lava clarity, local time
+and local weather each require a separate choice. Turning the card off disables all its
+effects. Star Brightness also counts toward the card's on/off state.
 - *Totem Particles*
+  - **Resize Totem Particles** controls the particle size slider. It starts off. `{totemTweaksEnabled}`
   - **Totem Particle Size %**: slider 25–100 · 56% · size of the totem pop burst. `{totemParticleScale}`
 - *Shield*
   - **Custom Model**: toggle · off · moves your first-person shield. `{shieldTweaksEnabled}`
@@ -123,9 +126,10 @@ Small visual tweaks: totem particles, shield, fluid clarity.
   - **Available Color**: color · green, 40% opacity. `{shieldStatusAvailableColor}`
   - **Disabled Color**: color · red, 40% opacity · shown after an axe disables your shield. `{shieldStatusDisabledColor}`
 - *Environment / Clarity*
+  - **Underwater Clarity** enables a custom underwater fog distance. It starts off. `{underwaterClarityEnabled}`
   - **Underwater Fog Multiplier**: slider 1–20 (step 1) · 8×. `{underwaterFogMultiplier}`
+  - **Lava Clarity** enables a custom lava fog distance. It starts off. `{lavaClarityEnabled}`
   - **Lava Fog Multiplier**: slider 1–50 (step 1) · 8×. `{lavaFogMultiplier}`
-- >> Hidden parts of the card switch with no row of their own: totem tweaks on/off `{totemTweaksEnabled}`, underwater clarity on/off `{underwaterClarityEnabled}`, lava clarity on/off `{lavaClarityEnabled}`.
 
 #### Health Indicators · off · combined `{card:player_health}`
 Health shown above mobs (and optionally players), and your own on the HUD; each part has its own switch. Named Entity Health until 2026-11-18.
@@ -634,6 +638,6 @@ Listed so you can decide whether any should get a control, or be removed.
 
 - ~~**The Alerts card text mentions low hunger**; there is no hunger alert.~~ *(Done: the card text no longer mentions hunger.)*
 - ~~**The HUD Editor key has no row in Aurora.**~~ *(Done: Settings → General → Aurora Keys.)*
-- **Some features have one card toggle covering several hidden switches** (Pack Tweaks, Alerts, Hitbox, Ping, Health Indicators). Turning the card on switches every part on, including parts that ship off. *(Display Settings had this too; its combined switch is gone.)*
+- **Some features have one card toggle covering several switches** (Alerts, Hitbox, Ping, Health Indicators). Check which parts turn on together when reviewing their settings.
 - ~~**Display Settings is a "for now" grouping**: five unrelated sections plus Support.~~ *(Done: split across Display, Controls and General.)*
 - **Keystrokes Scale** is the only HUD size that has a slider; every other HUD is sized only by dragging in the HUD Editor.

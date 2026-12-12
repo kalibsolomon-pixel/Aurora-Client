@@ -399,16 +399,6 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         return this;
     }
 
-    /** Opens the section the reveal target sits in, if it is collapsed. */
-    private void expandRevealSection() {
-        com.aurora.client.screen.setting.SectionHeaderSetting section = null;
-        for (FeatureSetting setting : meta.settings) {
-            if (setting == pendingReveal) break;
-            if (setting instanceof com.aurora.client.screen.setting.SectionHeaderSetting header) section = header;
-        }
-        if (section != null && !section.expanded()) section.toggle();
-    }
-
     /** The reveal outline: accent, fading out over its last half. */
     private void paintReveal(GuiGraphicsExtractor ctx, int x, int y, int w, int h) {
         long age = System.currentTimeMillis() - revealStartMs;
@@ -624,7 +614,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         syncResetButton(); // the confirm timeout restores the label with no timer
-        if (pendingReveal != null) expandRevealSection();
+        if (pendingReveal != null && pendingReveal.section() != null) pendingReveal.section().expandForReveal();
         refreshLayout();
         int listX = rowsLayout.viewport().x - ROW_LEFT;
         int totalRowsH = rowsLayout.extent();
