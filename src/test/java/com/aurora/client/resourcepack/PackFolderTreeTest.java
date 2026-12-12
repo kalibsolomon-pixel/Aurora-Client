@@ -13,6 +13,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class PackFolderTreeTest {
 
     @Test
+    void searchesReuseOneSnapshotAndKeepModelIndicesAcrossFolders() {
+        var sky = new PackFolderTree.PackItem("file/Clouds/Sky.zip", "Sky", "Warm", "Clouds", 8);
+        var night = new PackFolderTree.PackItem("file/Clouds/Night/Sky.zip", "Sky", "Cold", "Clouds/Night", 4);
+        var first = new PackFolderTree.PackItem("file/Clouds/A.zip", "Aurora", "Sky", "Clouds", 6);
+        var items = new java.util.ArrayList<>(List.of(night, sky, first));
+        var index = new PackFolderTree.Index(items);
+        items.clear();
+
+        var matches = index.view(Set.of(), "Clouds", " sky ");
+        assertEquals(List.of(first, sky, night), matches.packs());
+        assertEquals(matches, index.view(Set.of(), "Clouds", "SKY"));
+        var nested = index.view(Set.of(), "Clouds", "NiGhT  cold");
+        assertEquals(List.of(night), nested.packs());
+        assertEquals(4, nested.packs().getFirst().originalIndex());
+        assertTrue(index.view(Set.of(), "Clouds", "cold warm").packs().isEmpty());
+        var folder = index.view(Set.of(), "Clouds", " ");
+        assertFalse(folder.searching());
+        assertEquals(List.of(first, sky), folder.packs());
+        assertEquals("Clouds/Night", folder.folders().getFirst().path());
+    }
+
+    @Test
     void folderAndLeafExtractionFromPackIds() {
         assertEquals("", PackFolderTree.folderOfPackId("vanilla"));
         assertEquals("", PackFolderTree.folderOfPackId("file/simple.zip"));

@@ -123,6 +123,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     private EditBox searchField;
     private String searchQuery = "";
+    private double folderScroll;
+    private PackFolderTree.Index packIndex;
     private String currentFolder = "";
     private Set<String> diskFolders = Set.of();
 
@@ -235,7 +237,19 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             if (!hasAny) currentFolder = "";
         }
 
-        currentView = PackFolderTree.buildView(items, diskFolders, currentFolder, searchQuery);
+        packIndex = new PackFolderTree.Index(items);
+        currentView = packIndex.view(diskFolders, currentFolder, searchQuery);
+        rebuildSemanticControls();
+    }
+
+    private void updateSearch(String query) {
+        if (query.equals(searchQuery)) return;
+        searchQuery = query;
+        var next = packIndex.view(diskFolders, currentFolder, query);
+        if (next.equals(currentView)) return;
+        if (!currentView.searching() && next.searching()) folderScroll = leftScroll.current();
+        currentView = next;
+        leftScroll.set(next.searching() ? 0 : Math.min(folderScroll, Math.max(0, leftContentHeight() - listH)));
         rebuildSemanticControls();
     }
 
@@ -248,6 +262,10 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             restoreKey = keyOfControl(prevCtrl);
         }
 
+        // Bulk-clear vanilla's widget lists on replacement. Removing each old row separately
+        // shifts the remaining children and narratables once per control in large folders.
+        boolean mounted = searchField != null;
+        if (mounted) semanticHost.beginRebuild();
         semanticHost.clear();
         crumbControls.clear();
         upFolderControl = null;
@@ -275,10 +293,6 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                     () -> isCurrent ? Component.literal("Current folder") : Component.empty(),
                     () -> !isCurrent,
                     () -> {
-                        if (!searchQuery.isEmpty() && searchField != null) {
-                            searchQuery = "";
-                            searchField.setValue("");
-                        }
                         pendingFocusKey = "left:first";
                         enterFolder(path);
                     }),
@@ -442,7 +456,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             rightOffset += ROW_H + ROW_GAP;
         }
 
-        syncScrollFocusTargets();
+        if (mounted) super.rebuildWidgets();
+        else syncScrollFocusTargets();
 
         if (preserveSearchFocus) {
             this.setFocused(searchField);
@@ -451,6 +466,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             if (restored != null) {
                 this.setFocused(restored);
                 revealFocusedControl(restored);
+            } else if (currentView.searching() && restoreKey.startsWith("left:pack-idx:")) {
+                focusSearch();
             }
         }
     }
@@ -575,6 +592,16 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     }
 
     @Override
+    protected void rebuildWidgets() {
+        var focused = getFocused();
+        super.rebuildWidgets();
+        if (focused != null && children().contains(focused)) {
+            setFocused(focused);
+            revealFocusedControl(focused);
+        }
+    }
+
+    @Override
     protected void init() {
         semanticHost.beginRebuild();
         int centerX = this.width / 2;
@@ -595,15 +622,15 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         searchY = titleY + this.font.lineHeight + 5;
         headerH = searchY + searchH + 5;
 
-        searchField = new EditBox(this.font, searchX, searchY, searchW, searchH, Component.literal("Search"));
-        searchField.setMaxLength(120);
+        if (searchField == null) {
+            searchField = new EditBox(this.font, searchX, searchY, searchW, searchH, Component.literal("Search"));
+            searchField.setMaxLength(120);
+            searchField.setResponder(this::updateSearch);
+        }
+        searchField.setX(searchX);
+        searchField.setY(searchY);
+        searchField.setWidth(searchW);
         searchField.setHint(Component.literal(searchHint(searchW - 20)));
-        searchField.setValue(searchQuery);
-        searchField.setResponder(q -> {
-            searchQuery = q;
-            leftScroll.set(0);
-            rebuildLists();
-        });
         this.addRenderableWidget(searchField);
 
         // Footer: one centred row of buttons. Labels shorten, then the extras drop out
@@ -729,8 +756,13 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     private void enterFolder(String path) {
         currentFolder = PackFolderTree.normalizeFolder(path);
+        if (!searchQuery.isEmpty()) {
+            searchQuery = "";
+            searchField.setValue("");
+        }
         leftScroll.set(0);
-        rebuildLists();
+        currentView = packIndex.view(diskFolders, currentFolder, "");
+        rebuildSemanticControls();
     }
 
     private int leftContentHeight() {
@@ -773,10 +805,6 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             // 1. Breadcrumb clicks
             for (CrumbHit hit : crumbHits) {
                 if (mx >= hit.x && mx <= hit.x + hit.w && my >= hit.y && my <= hit.y + hit.h) {
-                    if (!searchQuery.isEmpty() && searchField != null) {
-                        searchQuery = "";
-                        searchField.setValue("");
-                    }
                     enterFolder(hit.folderPath);
                     return true;
                 }
@@ -792,7 +820,10 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                 if (handleRightClick(mx, my)) return true;
             }
         }
-        return super.mouseClicked(event, doubleClick);
+        boolean handled = super.mouseClicked(event, doubleClick);
+        // Refresh replaces the footer during its click. Do not keep focus on the retired button.
+        if (handled && getFocused() != null && !children().contains(getFocused())) setFocused(null);
+        return handled;
     }
 
     @Override
@@ -941,6 +972,12 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         return mx >= x && mx <= x + w && my >= y && my <= y + h;
     }
 
+    private void focusSearch() {
+        setFocused(searchField);
+        searchField.moveCursorToEnd(false);
+        searchField.setHighlightPos(0);
+    }
+
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
@@ -951,10 +988,8 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         }
         if (key == InputConstants.KEY_ESCAPE) {
             if (searchField != null && !searchQuery.isEmpty()) {
-                searchQuery = "";
                 searchField.setValue("");
-                searchField.setFocused(false);
-                rebuildLists();
+                this.setFocused(null);
                 return true;
             }
             if (!currentFolder.isEmpty()) {
@@ -965,9 +1000,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             return true;
         }
         if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
-            this.setFocused(searchField);
-            searchField.setFocused(true);
-            searchField.moveCursorToEnd(false);
+            focusSearch();
             return true;
         }
         if (key == InputConstants.KEY_BACKSPACE && (searchField == null || !searchField.isFocused())
@@ -980,7 +1013,6 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         if (key == InputConstants.KEY_DOWN && searchField != null && searchField.isFocused()) {
             SemanticActionControl firstLeft = focusKeys.get("left:first");
             if (firstLeft != null && firstLeft.canReceiveFocus()) {
-                searchField.setFocused(false);
                 this.setFocused(firstLeft);
                 revealFocusedControl(firstLeft);
                 return true;
