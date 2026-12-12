@@ -115,12 +115,15 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     private final com.aurora.client.ui.interaction.ArmedAction resetConfirm = new com.aurora.client.ui.interaction.ArmedAction();
     /** The label/styling state {@link #syncResetButton} last applied (change detection only). */
     private boolean resetBtnArmed;
+    private ButtonWidget settingsBtn;
     private ButtonWidget resetBtn;
+    private int resetStyle;
     /** Transient bottom-center confirmation after a completed reset (the manager screens' Toast). */
     private final com.aurora.client.ui.component.Toast resetToast = new com.aurora.client.ui.component.Toast();
 
     private java.util.List<String> guideLines = java.util.List.of();
     private int guideWidth = -1;
+    private int guideTextWidth;
     /** The instruction pill's visibility: fades out while the cursor is over it. */
     private final com.aurora.client.ui.util.TimedTransition guideFade =
             new com.aurora.client.ui.util.TimedTransition(com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 1);
@@ -134,7 +137,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         // Owner corrections (2026-10-19): Aurora Settings sits over the
         // crosshair and Reset Positions is a compact corner action (bottom right). Both are the
         // raised, bevelled control face every Aurora window uses (owner, 2026-11-18).
-        this.addRenderableWidget(ButtonWidget.semantic(
+        settingsBtn = this.addRenderableWidget(ButtonWidget.semantic(
                 (this.width - w) / 2, (this.height - h) / 2, w, h,
                 Component.literal("Aurora Settings"),
                 "Captures the current layout and opens Aurora's settings.",
@@ -146,12 +149,8 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
                     }
                 }).glassBackground(true));
 
-        // Label width + the painter's 20 px ellipsis reserve + 2 px breathing room.
-        // Sized from the WIDER of the two labels so "Confirm reset" (the armed
-        // state, design language §8.7) never ellipsizes ("Reset Positions"
-        // measures wider at both rasters, but the max is explicit).
-        int resetW = Math.min(w, Math.max(this.font.width("Reset Positions"),
-                this.font.width("Confirm reset")) + 22);
+        int resetW = resetWidth();
+        resetStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
         int resetH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
         // Bottom-right corner (2026-11-18 council pass): the top-right corner is the default
         // Potion Effects anchor, whose editor frame ran through the button.
@@ -217,11 +216,25 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
      */
     private void syncResetButton() {
         if (resetBtn == null) return;
+        // Themed fonts may become active only inside the screen's draw pass.
+        int style = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        if (style != resetStyle) {
+            resetStyle = style;
+            int w = resetWidth();
+            resetBtn.setWidth(w);
+            resetBtn.setX(this.width - w - 8);
+        }
         boolean armed = resetConfirm.isArmed();
         if (armed == resetBtnArmed) return;
         resetBtnArmed = armed;
         resetBtn.setMessage(Component.literal(armed ? "Confirm reset" : "Reset Positions"));
         resetBtn.destructive(armed);
+    }
+
+    private int resetWidth() {
+        // Reserve the painter's 20 px padding plus two pixels for rounding in either state.
+        int text = Math.max(font.width("Reset Positions"), font.width("Confirm reset"));
+        return Math.min(120, text + 22);
     }
 
     private void resetLayouts() {
@@ -244,8 +257,14 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         com.aurora.client.ui.component.GlassSurface.renderMenuPanorama(this,g,delta);
     }
 
+    private void showControls(boolean visible) {
+        settingsBtn.visible = resetBtn.visible = visible;
+        if (!visible && (getFocused() == settingsBtn || getFocused() == resetBtn)) setFocused(null);
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        showControls(dragMode == DragMode.NONE && !minecraft.hasAltDown());
         syncResetButton(); // the confirm timeout restores the label with no timer
         // Themed overlay dim, alpha-scaled to this screen's original 0x60
         // strength (full-strength OVERLAY_DIM is 0x99).
@@ -269,27 +288,25 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         // Instructions: one compact floating pill above the hotbar instead of a
         // full-width line across the top that collided with corner modules.
         // Hidden while a drag is in progress so it never covers the target.
-        if (dragMode != DragMode.NONE) return;
+        if (!settingsBtn.visible) return;
         int hintWidth = Math.max(1, Math.min(this.width - 32, 420));
         if (hintWidth != guideWidth || com.aurora.client.ui.util.AuroraFontRenderer.styleKey() != guideStyle) {
             guideWidth = hintWidth; guideStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
-            // Two balanced phrase groups; each wraps on its own only when narrow,
-            // so no instruction is ever split across lines mid-phrase.
+            // Wrap each group separately at word boundaries on small windows.
             java.util.List<String> lines = new java.util.ArrayList<>();
-            // Three short pairs (council 2026-11-18): placing, then hiding, then the per-module
-            // actions, instead of two dense lines of six gestures.
             for (String group : new String[]{
-                    "Drag: move  ·  Corner: resize",
+                    "Drag to move  ·  Resize at corners",
                     "Right-click: hide  ·  Shift+right-click: lock",
-                    "Shift+click: settings  ·  X badge: disable"})
+                    "Shift+click: settings  ·  X badge: disable",
+                    "Hold Alt to reach covered widgets"})
                 lines.addAll(com.aurora.client.ui.util.WordWrap.lines(group, hintWidth - 16, 2, this.font::width));
             guideLines = lines;
+            guideTextWidth = 0;
+            for (String line : lines) guideTextWidth = Math.max(guideTextWidth, this.font.width(line));
         }
         int lineH = this.font.lineHeight + 2;
         int pillH = guideLines.size() * lineH + 8;
-        int textW = 0;
-        for (String line : guideLines) textW = Math.max(textW, this.font.width(line));
-        int pillW = Math.min(hintWidth, textW + 16);
+        int pillW = Math.min(hintWidth, guideTextWidth + 16);
         int pillX = (this.width - pillW) / 2;
         // Clear of the vanilla hotbar (22) and the armor readouts that sit above it (12), plus 8
         // of air (council 2026-11-18: the pill covered the readouts).
@@ -325,9 +342,10 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         if (mgr == null) return pillY;
         int floor = this.height / 2 + 10 + 4; // below the centred 20 px Aurora Settings button
         int y = pillY;
+        var modules = mgr.all();
         for (int pass = 0; pass < 8; pass++) {
             int top = Integer.MAX_VALUE;
-            for (HudModule m : mgr.all()) {
+            for (HudModule m : modules) {
                 if (!m.isConfigEnabled() || !m.enabled) continue;
                 int w = m.getScaledWidth(), h = m.getScaledHeight();
                 int x = m.screenX(this.width, w), my = m.screenY(this.height, h);
@@ -426,7 +444,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             int x = m.screenX(this.width, w);
             int y = m.screenY(this.height, h);
 
-            com.aurora.client.ui.component.IconAction action = m.enabled ? xAction(m) : null;
+            com.aurora.client.ui.component.IconAction action = m.enabled && settingsBtn.visible ? xAction(m) : null;
             boolean emphasized = m == hoveredModule || m == active || (action != null && action.isFocused());
             int color = (m == active) ? outlineDrag()
                     : m.locked ? outlineLocked()
@@ -551,14 +569,17 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent _ev, boolean _doubleClicked) {
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
+        // Use the event as well as the live modifier. A full gesture can land between draws.
+        boolean through = _ev.hasAltDown() || minecraft.hasAltDown();
+        showControls(!through && dragMode == DragMode.NONE);
         // An armed Reset Positions disarms on any click that is not its own
         // (design language §8.7) — before dispatch, so the button's own press
         // below is the only click that can arm or fire it.
-        if (resetConfirm.isArmed() && !resetBtn.isMouseOver(mouseX, mouseY)) {
+        if (resetConfirm.isArmed() && (through || !resetBtn.isMouseOver(mouseX, mouseY))) {
             resetConfirm.disarm();
             syncResetButton();
         }
-        if (super.mouseClicked(_ev, _doubleClicked)) return true;
+        if (!through && super.mouseClicked(_ev, _doubleClicked)) return true;
 
         HudModuleManager mgr = AuroraClient.modules();
         if (mgr == null) return false;
@@ -598,7 +619,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             // X icon (only present on enabled modules). C-4 pilot C: routes
             // through the semantic action (exactly-once + the one click);
             // the direct call stays as the pre-materialization fallback.
-            if (hit.enabled) {
+            if (hit.enabled && !through) {
                 int xIconX = x + sw - X_ICON_SIZE - 2;
                 int xIconY = y + 2;
                 if (Widget.inBounds(mx, my, xIconX, xIconY, X_ICON_SIZE, X_ICON_SIZE)) {
@@ -657,6 +678,8 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent _ev) {
         double mouseX = _ev.x(); double mouseY = _ev.y(); int button = _ev.button();
         if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && active != null) {
+            // Mouse-up can arrive after the last draw or even before the first drag frame.
+            applyDrag((int) mouseX, (int) mouseY);
             // Snap-on-release intentionally removed — the module's
             // raw drag position is preserved as-is. The anchor is
             // re-resolved (without a grid snap) so the relative offset
@@ -664,6 +687,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             if (dragMode == DragMode.MOVE) reanchorWithoutSnap(active);
             active = null;
             dragMode = DragMode.NONE;
+            showControls(!_ev.hasAltDown() && !minecraft.hasAltDown());
             return true;
         }
         return super.mouseReleased(_ev);
