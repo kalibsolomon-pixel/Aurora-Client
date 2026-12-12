@@ -7,6 +7,18 @@ import org.junit.jupiter.api.Test;
 class MemorySearchCursorTest {
     private final MemorySearchCursor cursor = new MemorySearchCursor(48, 6);
 
+    @Test void resizingKeepsTheHighlightedResultAndEnterTarget() {
+        cursor.select(5);
+        int top = cursor.reveal(0, 120);
+        assertEquals(198, top);
+        assertEquals(top, cursor.move(8, top, 120, 0, false));
+        assertEquals(5, cursor.index());
+        assertEquals(top, cursor.reveal(top, 360));
+        assertEquals(270, cursor.reveal(300, 30));
+        cursor.follow(8, 270, 30);
+        assertEquals(5, cursor.index());
+    }
+
     @Test void arrowsRevealOnlyTheMissingPartAndStopAtTheEnds() {
         assertEquals(0, cursor.move(3, 0, 120, -1, false));
         assertEquals(0, cursor.move(3, 0, 120, 1, false));
