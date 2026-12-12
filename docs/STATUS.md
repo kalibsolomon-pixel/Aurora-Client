@@ -115,6 +115,8 @@ Info HUD and Minimap, and optionally replaces other players' nametags, tab-list 
 mentions with customizable numbered/colored opponent labels. Hide Opponent Names also covers
 Pulsar’s dashboard, new Memory offers and generated fight titles in Memories, including search.
 Custom titles, markers, files and exported reports retain their content.
+Info HUD checks the four location rows before reusing cached text. Changes to coordinate
+visibility apply on the next draw, and a fully hidden readout leaves no empty background.
 
 Chat Suite (`chat`, Modules grid, off by default, vanilla-equivalent) adds compact duplicate
 messages (`[xN]`), local timestamps (`HH:mm`, `HH:mm:ss`, 12-hour), inline online player chat heads

@@ -47,6 +47,7 @@ lookup must wait, not fail.
 | `blur` / `blur-radius 9` | Open the native blur harness / set the screen theme blur radius |
 | `gui-scale 2` | Change GUI scale through the version's native resize entry point |
 | `font-state` / `font-check` | Count deferred sets / compare metrics across all Aurora font IDs |
+| `info-privacy` | In a world with FPS, all four location rows and Hide Coordinates enabled, check that changing Streamer Mode and Hide Coordinates updates the cached rows within one tick |
 | `font-first-use aurora:inter_medium_ui` | Time one actual font-width lookup |
 | `font-specimen` | Render fallback, bold/italic, decorations and obfuscation samples |
 | `sdf-compare [scale]` | Explicit-ID columns, Inter Medium bitmap vs SDF, with width deltas at 8/9/11 px and `HudTextPainter` FULL. Scales 0.5, 0.75, 1, 1.25, 1.5, 2, 3 (default 1). Enables SDF temporarily without saving; wait for glyphs to warm, and widen the viewport or lower GUI scale to fit all rows. |

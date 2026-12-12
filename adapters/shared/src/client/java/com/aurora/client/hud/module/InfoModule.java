@@ -28,11 +28,31 @@ public class InfoModule extends HudModule {
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     // Refresh dynamic strings ~10 times per second instead of every frame.
-    // Imperceptible to the user, free 90%+ of the per-frame cost.
     private final CachedValue<List<String>> linesCache = new CachedValue<>(100L, this::computeLines);
+
+    private static final int XYZ = 1, CHUNK_LOCAL = 2, CHUNK = 4, RELATIVE_Y = 8;
+    private int coordinateRows;
 
     public InfoModule() {
         super(ID);
+    }
+
+    static int visibleCoordinates(AuroraConfig cfg, boolean hidden) {
+        if (hidden) return 0;
+        return (cfg.showCoords ? XYZ : 0)
+                | (cfg.infoShowChunkLocal ? CHUNK_LOCAL : 0)
+                | (cfg.infoShowChunkCoords ? CHUNK : 0)
+                | (cfg.infoShowYRelSea ? RELATIVE_Y : 0);
+    }
+
+    private List<String> lines() {
+        // A privacy or location switch must take effect before the next measurement or draw.
+        int visible = visibleCoordinates(AuroraConfig.get(), com.aurora.client.util.StreamerMode.hideCoords());
+        if (coordinateRows != visible) {
+            coordinateRows = visible;
+            linesCache.invalidate();
+        }
+        return linesCache.get();
     }
 
     private List<String> computeLines() {
@@ -45,8 +65,7 @@ public class InfoModule extends HudModule {
         List<String> lines = new ArrayList<>(8);
         if (cfg.showFps) lines.add("FPS: " + client.getFps());
 
-        boolean hideCoords = com.aurora.client.util.StreamerMode.hideCoords();
-        if (cfg.showCoords && !hideCoords && player != null) {
+        if ((coordinateRows & XYZ) != 0 && player != null) {
             BlockPos p = player.blockPosition();
             lines.add("XYZ: " + p.getX() + " / " + p.getY() + " / " + p.getZ());
         }
@@ -57,18 +76,18 @@ public class InfoModule extends HudModule {
         if (cfg.infoShowFacing && player != null) {
             lines.add(formatFacing(player.getYRot(), player.getDirection()));
         }
-        if (cfg.infoShowChunkLocal && !hideCoords && player != null) {
+        if ((coordinateRows & CHUNK_LOCAL) != 0 && player != null) {
             BlockPos p = player.blockPosition();
             // Mojang's chunk-local arithmetic: bottom 4 bits of world coord.
             // Works for both positive and negative world coords because it's
             // a bitmask, not a modulo.
             lines.add("In-chunk: " + (p.getX() & 15) + ", " + (p.getZ() & 15));
         }
-        if (cfg.infoShowChunkCoords && !hideCoords && player != null) {
+        if ((coordinateRows & CHUNK) != 0 && player != null) {
             ChunkPos cp = player.chunkPosition();
             lines.add("Chunk: " + cp.x() + ", " + cp.z());
         }
-        if (cfg.infoShowYRelSea && !hideCoords && player != null && level != null) {
+        if ((coordinateRows & RELATIVE_Y) != 0 && player != null && level != null) {
             int y = player.blockPosition().getY();
             int sea = level.getSeaLevel();
             int delta = y - sea;
@@ -175,6 +194,8 @@ public class InfoModule extends HudModule {
         return "minecraft".equals(id.getNamespace()) ? id.getPath() : id.toString();
     }
 
+    @Override public boolean showsNothing() { return lines().isEmpty(); }
+    @Override protected float backgroundAlpha() { return showsNothing() ? 0f : 1f; }
     @Override protected AuroraConfig.HudBackground backgroundMode() { return AuroraConfig.get().infoBgMode; }
     @Override protected int backgroundColor() { return AuroraConfig.get().infoBgColor; }
 
@@ -193,7 +214,7 @@ public class InfoModule extends HudModule {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 80;
         Font tr = client.font;
-        List<String> lines = linesCache.get();
+        List<String> lines = lines();
         int sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
         if (lines == widthLinesRef && tr == widthFontRef && sk == widthStyleKey) {
             return cachedMaxWidth;
@@ -215,7 +236,7 @@ public class InfoModule extends HudModule {
     public int getHeight() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 10;
-        int n = linesCache.get().size();
+        int n = lines().size();
         return Math.max(1, n) * (client.font.lineHeight + 1);
     }
 
@@ -227,7 +248,7 @@ public class InfoModule extends HudModule {
         if (tr == null) return;
         int color = com.aurora.client.theme.HudText.color(cfg.infoModuleTextColor, cfg.hudColor);
         int lh = tr.lineHeight + 1;
-        List<String> lines = linesCache.get();
+        List<String> lines = lines();
         for (int i = 0; i < lines.size(); i++) {
             com.aurora.client.hud.HudTextPainter.draw(ctx,tr, lines.get(i), x, y + i * lh, color);
         }

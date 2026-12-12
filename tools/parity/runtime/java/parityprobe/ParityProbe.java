@@ -867,6 +867,33 @@ public final class ParityProbe implements ClientModInitializer {
                 config.activeFont = AuroraConfig.FontType.valueOf(args[1]);
                 config.textRendererMode = AuroraConfig.TextRendererMode.valueOf(args[2]);
             }
+            case "info-privacy" -> {
+                if (client.player == null || client.level == null || !config.streamerHideCoords
+                        || !config.showFps || !config.showCoords || !config.infoShowChunkLocal
+                        || !config.infoShowChunkCoords || !config.infoShowYRelSea) {
+                    throw new IllegalStateException("Requires a world, FPS, four coordinate rows and Hide Coordinates");
+                }
+                boolean original = config.streamerModeEnabled;
+                try {
+                    var info = new com.aurora.client.hud.module.InfoModule();
+                    int line = client.font.lineHeight + 1;
+                    config.streamerModeEnabled = false;
+                    int normal = info.getHeight() / line;
+                    config.streamerModeEnabled = true;
+                    int hidden = info.getHeight() / line;
+                    config.streamerHideCoords = false;
+                    int unmasked = info.getHeight() / line;
+                    config.streamerHideCoords = true;
+                    int masked = info.getHeight() / line;
+                    System.out.println("[parity-probe] Info HUD rows " + normal + "/" + hidden + "/" + unmasked + "/" + masked);
+                    if (normal - hidden != 4 || unmasked != normal || masked != hidden) {
+                        throw new AssertionError("Stale Info HUD rows during privacy change");
+                    }
+                } finally {
+                    config.streamerHideCoords = true;
+                    config.streamerModeEnabled = original;
+                }
+            }
             case "font-state" -> {
                 var access = (com.aurora.client.mixin.MinecraftFontManagerAccessor) client;
                 var fonts = (com.aurora.client.mixin.FontManagerAccessor) access.aurora$fontManager();
