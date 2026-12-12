@@ -73,6 +73,7 @@ lookup must wait, not fail.
 | `create-world` | Open vanilla's fresh Create World screen (for lines with no matching fixture world) |
 | `press Create New World` | Press the open screen's button with exactly that label |
 | `server time set noon` | Run a server command in the disposable world |
+| `effect-state` | Log the player's remaining effect ticks and the seconds shown by Effect Expiry Alert |
 | `expect-config hitboxEnabled true` | Fail unless the live config field equals the JSON value |
 | `expect-screen FeatureDetailScreen` | Fail unless the open screen has that simple class name (`none` for no screen) |
 | `look -90 30` | Close any screen and point the player's view (yaw, pitch in degrees) |

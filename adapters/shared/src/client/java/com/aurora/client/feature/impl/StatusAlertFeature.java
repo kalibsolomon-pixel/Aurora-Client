@@ -1,20 +1,20 @@
 package com.aurora.client.feature.impl;
 
+import com.aurora.client.alerts.EffectExpiry;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.Feature;
 import com.aurora.client.hud.AlertHudState;
 import com.aurora.client.hud.AlertManager;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.Holder;
+import net.minecraft.locale.Language;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.effect.MobEffect;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Iterator;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 
 /**
  * Watches the player's active potion effects for expiry, feeding the
@@ -25,7 +25,7 @@ import java.util.Map;
  * threshold.
  *
  * <p><b>Effect expiry</b> — when an active potion effect's remaining
- * duration drops below the configured threshold (seconds). Uses
+ * duration reaches the configured threshold (seconds). Uses
  * per-effect tracking so each effect alerts once per application. While
  * the effect stays at or below the threshold its row stays up with a live
  * seconds readout; re-applying it (or milk, or natural expiry) clears the
@@ -38,11 +38,11 @@ import java.util.Map;
 public class StatusAlertFeature implements Feature {
     public static final String ID = "status_alerts";
 
-    /** Tracks which effects have already fired their expiry alert. */
-    private final Map<Holder<MobEffect>, Boolean> alertedEffects = new HashMap<>();
-
-    /** Localized display names, cached per translation key (tiny key space). */
-    private static final Map<String, String> NAME_CACHE = new HashMap<>();
+    private final EffectExpiry expiry = new EffectExpiry();
+    private List<EffectExpiry.Row> displayed = List.of();
+    private Language language;
+    private List<String> configured = List.of();
+    private final Set<String> included = new HashSet<>();
 
     private static StatusAlertFeature instance;
     /** The registered singleton, for the world-join reset mixin. */
@@ -57,75 +57,41 @@ public class StatusAlertFeature implements Feature {
 
     @Override
     public void onTick(Minecraft client) {
-        if (client == null || client.player == null) return;
         AuroraConfig cfg = AuroraConfig.get();
-
-        checkEffects(client, cfg);
-    }
-
-    // ===== Effect expiry =====
-
-    private void checkEffects(Minecraft client, AuroraConfig cfg) {
-        if (!cfg.effectExpiryAlertEnabled) {
-            if (!alertedEffects.isEmpty()) {
-                alertedEffects.clear();
-                AlertHudState.setEffectRows(List.of());
-            }
+        if (client == null || client.player == null || !cfg.effectExpiryAlertEnabled
+                || cfg.effectExpiryIncludedEffects.isEmpty()) {
+            resetSession();
             return;
         }
-
-        int thresholdSecs = Math.max(1, cfg.effectExpiryThresholdSeconds);
-
-        // Build a set of currently-active effects so we can prune stale
-        // entries from the tracking map (effects that expired naturally
-        // without hitting our threshold — e.g. drank milk).
-        Map<Holder<MobEffect>, MobEffectInstance> active = new HashMap<>();
-        for (MobEffectInstance inst : client.player.getActiveEffects()) {
-            // Only alert for effects with a visible (finite) duration.
-            if (inst.isInfiniteDuration()) continue;
-            active.put(inst.getEffect(), inst);
+        // Settings edit the same list in place. Compare its contents before reusing the lookup set.
+        if (!configured.equals(cfg.effectExpiryIncludedEffects)) {
+            configured = new ArrayList<>(cfg.effectExpiryIncludedEffects);
+            included.clear();
+            included.addAll(configured);
         }
 
-        // Prune effects no longer active from our tracking map.
-        Iterator<Map.Entry<Holder<MobEffect>, Boolean>> it = alertedEffects.entrySet().iterator();
-        while (it.hasNext()) {
-            if (!active.containsKey(it.next().getKey())) {
-                it.remove();
+        for (MobEffectInstance effect : client.player.getActiveEffects()) {
+            if (effect.isInfiniteDuration()) continue;
+            var key = effect.getEffect().unwrapKey();
+            if (key.isEmpty()) continue;
+            String id = key.get().identifier().toString();
+            if (included.contains(id) && expiry.observe(id, effect.getEffect().value().getDescriptionId(),
+                    effect.getDuration(), cfg.effectExpiryThresholdSeconds)) {
+                AlertManager.playAlertSound();
             }
         }
-
-        // Check each active effect for threshold crossing.
-        List<AlertHudState.EffectRow> rows = new ArrayList<>();
-        for (Map.Entry<Holder<MobEffect>, MobEffectInstance> entry : active.entrySet()) {
-            Holder<MobEffect> effect = entry.getKey();
-            MobEffectInstance inst = entry.getValue();
-
-            // Per-effect granularity: only effects on the curated inclusion
-            // list (Alerts → Per-Effect Alerts, the search-then-add list)
-            // alert. Empty list = nothing alerts — the new-install default.
-            String effectId = effect.unwrapKey().map(k -> k.identifier().toString()).orElse(null);
-            if (effectId == null || !cfg.effectExpiryIncludedEffects.contains(effectId)) {
-                continue;
-            }
-
-            int remainingSecs = inst.getDuration() / 20; // ticks → seconds
-            boolean alreadyAlerted = alertedEffects.getOrDefault(effect, false);
-
-            if (remainingSecs <= thresholdSecs) {
-                if (!alreadyAlerted) {
-                    alertedEffects.put(effect, true);
-                    AlertManager.playAlertSound();
-                }
-                // The row stays up (with a live countdown) while the effect
-                // remains at or below the threshold, then goes with it.
-                rows.add(new AlertHudState.EffectRow(effectId,
-                        effectSprite(effectId), displayName(effect), Math.max(0, remainingSecs)));
-            } else {
-                // Effect was re-applied or has plenty of time — reset.
-                alertedEffects.put(effect, false);
-            }
+        var rows = expiry.finishTick();
+        var currentLanguage = Language.getInstance();
+        if (rows == displayed && language == currentLanguage) return;
+        language = currentLanguage;
+        displayed = rows;
+        List<AlertHudState.EffectRow> hud = new ArrayList<>(rows.size());
+        for (var row : rows) {
+            String name = Component.translatable(row.translationKey()).getString();
+            hud.add(new AlertHudState.EffectRow(row.id(), effectSprite(row.id()),
+                    name.isEmpty() ? "Effect" : name, row.secondsLeft()));
         }
-        AlertHudState.setEffectRows(rows);
+        AlertHudState.setEffectRows(hud);
     }
 
     /** The vanilla 18×18 status-effect sprite in the GUI atlas: {@code <ns>:mob_effect/<path>}. */
@@ -134,21 +100,11 @@ public class StatusAlertFeature implements Feature {
         return Identifier.fromNamespaceAndPath(loc.getNamespace(), "mob_effect/" + loc.getPath());
     }
 
-    /** Localized effect name ("Strength"), cached per translation key. */
-    private static String displayName(Holder<MobEffect> effect) {
-        String key = effect.value().getDescriptionId();
-        String cached = NAME_CACHE.get(key);
-        if (cached != null) return cached;
-        String name = net.minecraft.network.chat.Component.translatable(key).getString();
-        if (name == null || name.isEmpty()) name = "Effect";
-        NAME_CACHE.put(key, name);
-        return name;
-    }
-
     /** Forgets every latched effect and clears the rows (world join / respawn). */
     public void resetSession() {
-        if (alertedEffects.isEmpty()) return;
-        alertedEffects.clear();
+        if (displayed.isEmpty()) return;
+        expiry.clear();
+        displayed = List.of();
         AlertHudState.setEffectRows(List.of());
     }
 }

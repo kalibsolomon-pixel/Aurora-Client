@@ -5,6 +5,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HudTextCacheTest {
+    @Test void simultaneousAlertsCanExceedTheInitialSlotCount() {
+        var cache = new HudTextCache(8);
+        var first = cache.text(0, "Speed", null);
+        for (int i = 1; i < 25; i++) assertEquals("Row " + i, cache.text(i, "Row " + i, null).getString());
+        assertSame(first, cache.text(0, "Speed", null));
+        assertTrue(cache.text(24, "Row 24", Style.EMPTY.withBold(true)).getStyle().isBold());
+    }
+
     @Test void repeatedFramesReuseTheComponentAndItsShapedText() {
         var cache = new HudTextCache(2);
         var first = cache.text(0, "Left Shift", null);
