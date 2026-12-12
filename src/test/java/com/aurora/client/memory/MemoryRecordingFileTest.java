@@ -58,6 +58,56 @@ class MemoryRecordingFileTest {
         assertEquals(1, MemoryClips.scan(dir).skipped(), "metadata alone does not make a replay");
     }
 
+    private Path archive(String name, String json, byte[] header, byte[] stream) throws Exception {
+        Path file = dir.resolve(name + MemoryClipFile.EXTENSION);
+        try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(file))) {
+            out.putNextEntry(new java.util.zip.ZipEntry("meta.json"));
+            out.write(json.getBytes(StandardCharsets.UTF_8));
+            out.putNextEntry(new java.util.zip.ZipEntry("config.bin"));
+            out.write(header);
+            out.putNextEntry(new java.util.zip.ZipEntry("stream.bin"));
+            out.write(stream);
+        }
+        return file;
+    }
+
+    @Test void compatibilityAndIdentityChecksPrecedeConfigurationAndPacketDecoding() throws Exception {
+        String json = MemoryClipFile.metaJson(meta(1));
+        byte[] invalid = {1, 2};
+        var file = archive("changed", json, invalid, invalid);
+        var version = assertThrows(MemoryClipFile.Unavailable.class,
+                () -> MemoryClipFile.readForPlayback(file, 1, 776, null));
+        assertTrue(version.getMessage().contains("26.3"));
+        var changed = assertThrows(MemoryClipFile.Unavailable.class,
+                () -> MemoryClipFile.readForPlayback(file, 1, 777, meta(2)));
+        assertTrue(changed.getMessage().contains("changed"));
+        assertThrows(IllegalStateException.class, () -> MemoryClipFile.readForPlayback(file, 1, 777, meta(1)));
+        var future = archive("future", json.replace("\"format\": 1", "\"format\": 99"), invalid, invalid);
+        assertThrows(MemoryClipFile.Unavailable.class, () -> MemoryClipFile.readMeta(future));
+        assertThrows(MemoryClipFile.Unavailable.class, () -> MemoryClipFile.readForPlayback(future, 1));
+        var large = archive("oversize", json + " ".repeat(MemoryClipFile.MAX_METADATA_BYTES), invalid, invalid);
+        assertThrows(java.io.IOException.class, () -> MemoryClipFile.readMeta(large));
+        assertEquals(2, MemoryClips.scan(dir).skipped());
+    }
+
+    @Test void crcMismatchIsCaughtDuringFullAndThinnedPlaybackWithoutReadingPacketsInHistory() throws Exception {
+        byte[] packet = {MemoryRecordKind.PACKET, 0, 1, 10};
+        Path file = archive("damaged", MemoryClipFile.metaJson(meta(1)), packet, packet);
+        assertArrayEquals(packet, MemoryClipFile.readForPlayback(file, 1, 777, null).stream());
+        byte[] zip = Files.readAllBytes(file);
+        int lastEntry = new String(zip, StandardCharsets.ISO_8859_1).lastIndexOf("PK\001\002");
+        assertTrue(lastEntry > 0);
+        zip[lastEntry + 16] ^= 1; // Central directory CRC for stream.bin
+        Files.write(file, zip);
+        assertEquals(meta(1), MemoryClipFile.readMeta(file));
+        for (long budget : new long[]{1, Long.MAX_VALUE}) {
+            var error = assertThrows(java.io.IOException.class,
+                    () -> MemoryClipFile.readForPlayback(file, budget, 777, null));
+            assertInstanceOf(MemoryClipFile.Unavailable.class, error);
+            assertTrue(error.getMessage().contains("damaged"));
+        }
+    }
+
     /** A buffer whose segments go to {@code recording} once it sees a keyframe at or after {@code fromMs}. */
     private static MemoryBuffer tapped(MemoryRecordingFile recording, long fromMs, List<Long> starts) {
         MemoryBuffer buffer = new MemoryBuffer(Runnable::run);

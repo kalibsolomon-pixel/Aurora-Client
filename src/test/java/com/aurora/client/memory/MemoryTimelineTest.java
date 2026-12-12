@@ -87,7 +87,7 @@ class MemoryTimelineTest {
 
     @Test void aLargeClipKeepsEveryNthKeyframeAndEveryPacket(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
-        byte[] state = new byte[20_000];
+        byte[] state = new byte[150_000]; // Skip beyond the reader buffer and still cover every byte in the CRC.
         new java.util.Random(3).nextBytes(state);
         int packets = 0;
         for (long t = 0; t <= 120_000; t += 50) {

@@ -4,7 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
-import java.io.ByteArrayOutputStream;
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -18,10 +18,11 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedInputStream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -33,6 +34,8 @@ import java.util.zip.ZipOutputStream;
  */
 public final class MemoryClipFile {
     public static final int FORMAT = 1;
+    // Applies to the JSON index only. Recordings may have many gigabytes of packet data.
+    static final int MAX_METADATA_BYTES = 16 << 20;
     public static final String EXTENSION = ".aurora-memory";
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -285,7 +288,9 @@ public final class MemoryClipFile {
                 Meta saved = new Meta(meta.minecraftVersion(), meta.protocolVersion(), at,
                         first < 0 ? 0 : Math.max(0, last - from), meta.multiplayer(), meta.server(),
                         meta.kind(), meta.part(), markers, meta.startMs(), playable, meta.fightId(), meta.bufferWindow(), meta.trimmed());
-                zip.write(metaJson(saved).getBytes(StandardCharsets.UTF_8));
+                byte[] metadata = metaJson(saved).getBytes(StandardCharsets.UTF_8);
+                if (metadata.length > MAX_METADATA_BYTES) throw new IOException("Memory clip metadata is too large");
+                zip.write(metadata);
                 zip.closeEntry();
             }
             return publish(dir, base, part, markerSnapshot);
@@ -320,22 +325,12 @@ public final class MemoryClipFile {
     }
 
     public static Contents read(Path file) throws IOException {
-        String metaJson = null;
-        byte[] header = null;
-        byte[] stream = null;
-        try (InputStream in = Files.newInputStream(file); ZipInputStream zip = new ZipInputStream(in)) {
-            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
-                switch (entry.getName()) {
-                    case "meta.json" -> metaJson = new String(readAll(zip), StandardCharsets.UTF_8);
-                    case "config.bin" -> header = readAll(zip);
-                    case "stream.bin" -> stream = readAll(zip);
-                    default -> { }
-                }
-            }
-        }
-        if (metaJson == null || header == null || stream == null) throw new IOException("not a Memory clip: " + file);
-        ParsedMeta parsed = parseMeta(metaJson);
-        return new Contents(parsed.format(), parsed.meta(), header, stream);
+        return readForPlayback(file, Long.MAX_VALUE);
+    }
+
+    /** A compatibility problem with an actionable message for the viewer. */
+    public static final class Unavailable extends IOException {
+        private Unavailable(String message) { super(message); }
     }
 
     /**
@@ -345,29 +340,40 @@ public final class MemoryClipFile {
      * always does) and the others' state is left out. Live packets are all kept.
      */
     public static Contents readForPlayback(Path file, long maxStreamBytes) throws IOException {
+        return readForPlayback(file, maxStreamBytes, -1, null);
+    }
+
+    /** Check identity and compatibility on the same open archive used to read the packets. */
+    public static Contents readForPlayback(Path file, long maxStreamBytes, int protocol, Meta expected) throws IOException {
         try (ZipFile zip = new ZipFile(file.toFile())) {
-            ZipEntry metaEntry = zip.getEntry("meta.json");
-            ZipEntry headerEntry = zip.getEntry("config.bin");
-            ZipEntry streamEntry = zip.getEntry("stream.bin");
-            if (metaEntry == null || headerEntry == null || streamEntry == null) throw new IOException("not a Memory clip: " + file);
-            String metaJson;
-            byte[] header;
-            try (InputStream in = zip.getInputStream(metaEntry)) { metaJson = new String(readAll(in, metaEntry.getSize()), StandardCharsets.UTF_8); }
-            try (InputStream in = zip.getInputStream(headerEntry)) { header = readAll(in, headerEntry.getSize()); }
-            long size = streamEntry.getSize();
-            int keepEvery = size > maxStreamBytes && maxStreamBytes > 0 ? (int) Math.ceil((double) size / maxStreamBytes) : 1;
+            ParsedMeta parsed = metadata(zip);
+            Meta meta = parsed.meta();
+            if (protocol >= 0 && meta.protocolVersion() != protocol)
+                throw new Unavailable("This clip needs Minecraft " + meta.minecraftVersion() + ".");
+            if (expected != null && !expected.equals(meta))
+                throw new Unavailable("This clip changed. Return to Pulsar and select the recording again.");
+            byte[] header = readEntry(zip, zip.getEntry("config.bin"));
+            if (protocol >= 0) MemoryRecords.checkConfiguration(header);
+            ZipEntry packets = zip.getEntry("stream.bin");
+            long size = packets.getSize();
             byte[] stream;
-            try (InputStream in = new java.io.BufferedInputStream(zip.getInputStream(streamEntry), 1 << 16)) {
-                stream = keepEvery == 1 ? readAll(in, size) : thinKeyframes(in, keepEvery, maxStreamBytes);
+            if (maxStreamBytes > 0 && size > maxStreamBytes) {
+                int keepEvery = (int) Math.ceil((double) size / maxStreamBytes);
+                var checked = new PacketStream(zip.getInputStream(packets), packets);
+                try (var in = new BufferedInputStream(checked, 1 << 16)) {
+                    stream = thinKeyframes(in, keepEvery, maxStreamBytes);
+                }
+                verify(packets, checked.count, checked.getChecksum().getValue());
+            } else {
+                stream = readEntry(zip, packets);
             }
-            ParsedMeta parsed = parseMeta(metaJson);
-            return new Contents(parsed.format(), parsed.meta(), header, stream);
+            return new Contents(parsed.format(), meta, header, stream);
         }
     }
 
     /** Copies records, keeping only every {@code keepEvery}-th keyframe's markers and state. */
     static byte[] thinKeyframes(InputStream in, int keepEvery, long sizeHint) throws IOException {
-        MemoryRecords.Bytes out = new MemoryRecords.Bytes((int) Math.min(Integer.MAX_VALUE - 64, Math.max(1 << 16, sizeHint)));
+        MemoryRecords.Bytes out = new MemoryRecords.Bytes((int) Math.min(8 << 20, Math.max(1 << 16, sizeHint)));
         int keyframe = -1;
         // The first complete snapshot and every resume are mandatory, even after an abandoned begin.
         boolean dropping = false, needSnapshot = true, open = false;
@@ -450,14 +456,19 @@ public final class MemoryClipFile {
     /** Only {@code meta.json}: what the clip library lists, without reading the stream. */
     public static Meta readMeta(Path file) throws IOException {
         try (ZipFile zip = new ZipFile(file.toFile())) {
-            ZipEntry entry = zip.getEntry("meta.json");
-            // Check the directory only. A partial archive must not displace a working replay in Pulsar.
-            if (entry == null || zip.getEntry("config.bin") == null || zip.getEntry("stream.bin") == null)
-                throw new IOException("incomplete Memory clip: " + file);
-            try (InputStream in = zip.getInputStream(entry)) {
-                return parseMeta(new String(readAll(in), StandardCharsets.UTF_8)).meta();
-            }
+            return metadata(zip).meta();
         }
+    }
+
+    private static ParsedMeta metadata(ZipFile zip) throws IOException {
+        ZipEntry entry = zip.getEntry("meta.json");
+        // Never decompress packets while listing files.
+        if (entry == null || zip.getEntry("config.bin") == null || zip.getEntry("stream.bin") == null)
+            throw new IOException("Incomplete Memory clip");
+        if (entry.getSize() > MAX_METADATA_BYTES) throw new IOException("Memory clip metadata is too large");
+        var parsed = parseMeta(new String(readEntry(zip, entry), StandardCharsets.UTF_8));
+        if (parsed.format() != FORMAT) throw new Unavailable("This version of Aurora cannot play this clip format.");
+        return parsed;
     }
 
     /**
@@ -532,26 +543,52 @@ public final class MemoryClipFile {
         return GSON.toJson(o);
     }
 
-    private static byte[] readAll(InputStream in) throws IOException {
-        return readAll(in, -1L);
+    /** ZipFile streams do not check the size or CRC on our behalf. */
+    private static byte[] readEntry(ZipFile zip, ZipEntry entry) throws IOException {
+        long size = entry.getSize();
+        if (size < 0 || size > Integer.MAX_VALUE - 64) throw new IOException("Invalid size for " + entry.getName());
+        try (var in = zip.getInputStream(entry)) {
+            // A configuration may be large. Grow it from real bytes instead of trusting the directory.
+            byte[] bytes;
+            if ("config.bin".equals(entry.getName()) && size > 1 << 20) {
+                bytes = in.readNBytes((int) size);
+            } else {
+                bytes = new byte[(int) size];
+                if (in.readNBytes(bytes, 0, bytes.length) != size) throw new IOException("Truncated " + entry.getName());
+            }
+            if (bytes.length != size || in.read() != -1) throw new IOException("Size mismatch for " + entry.getName());
+            var checksum = new CRC32();
+            checksum.update(bytes);
+            verify(entry, bytes.length, checksum.getValue());
+            return bytes;
+        }
     }
 
-    private static byte[] readAll(InputStream in, long knownSize) throws IOException {
-        if (knownSize >= 0 && knownSize <= Integer.MAX_VALUE - 64) {
-            int expected = (int) knownSize;
-            byte[] exact = new byte[expected];
-            int n = in.readNBytes(exact, 0, expected);
-            if (n < expected) return java.util.Arrays.copyOf(exact, n);
-            int extra = in.read();
-            if (extra == -1) return exact;
-            ByteArrayOutputStream out = new ByteArrayOutputStream(expected + 4096);
-            out.write(exact);
-            out.write(extra);
-            in.transferTo(out);
-            return out.toByteArray();
+    /** Count skipped snapshot bytes too. CheckedInputStream.skip drains through read. */
+    private static final class PacketStream extends CheckedInputStream {
+        private final long expected;
+        private long count;
+
+        PacketStream(InputStream in, ZipEntry entry) {
+            super(in, new CRC32());
+            expected = entry.getSize();
         }
-        ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
-        in.transferTo(out);
-        return out.toByteArray();
+
+        @Override public int read(byte[] bytes, int offset, int length) throws IOException {
+            int n = super.read(bytes, offset, length);
+            if (n > 0 && (count += n) > expected) throw new IOException("Excess Memory packet data");
+            return n;
+        }
+
+        @Override public int read() throws IOException {
+            int value = super.read();
+            if (value >= 0 && ++count > expected) throw new IOException("Excess Memory packet data");
+            return value;
+        }
+    }
+
+    private static void verify(ZipEntry entry, long bytes, long checksum) throws IOException {
+        if (entry.getSize() != bytes || entry.getCrc() != checksum)
+            throw new Unavailable("This clip is damaged. Restore a working copy and try again.");
     }
 }

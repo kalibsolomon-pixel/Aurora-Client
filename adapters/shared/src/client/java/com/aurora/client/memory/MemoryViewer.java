@@ -295,25 +295,17 @@ public final class MemoryViewer {
 
     private static OpenResult load(Path file, MemoryLibrary.NamedMarker marker, Review review) {
         try {
-            MemoryClipFile.Contents contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES);
             int protocol = SharedConstants.getCurrentVersion().protocolVersion();
-            if (contents.meta().protocolVersion() != protocol) {
-                return new OpenResult(null, "This clip needs Minecraft " + contents.meta().minecraftVersion() + ".");
-            }
-            if (contents.format() != MemoryClipFile.FORMAT) {
-                return new OpenResult(null, "This version of Aurora cannot play this clip format.");
-            }
-            MemoryRecords.checkConfiguration(contents.header());
+            var contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES, protocol,
+                    review == null ? null : review.expected());
             MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
             var edits = MemoryEdits.load(file);
             if (marker != null && !marker.available(timeline, edits))
                 return new OpenResult(null, "This marker changed or was removed. Return to Memories and search again.");
-            if (review != null) {
-                if (!review.expected().equals(contents.meta()))
-                    return new OpenResult(null, "This clip changed. Return to Pulsar and select the recording again.");
-                timeline = timeline.withReviewMarkers(review.cues().get());
-            }
+            if (review != null) timeline = timeline.withReviewMarkers(review.cues().get());
             return new OpenResult(new Session(file, contents, timeline, edits), null);
+        } catch (MemoryClipFile.Unavailable unavailable) {
+            return new OpenResult(null, unavailable.getMessage());
         } catch (java.nio.file.NoSuchFileException missing) {
             return new OpenResult(null, "The file was moved or deleted. Restore it to the memories folder and try again.");
         } catch (IOException | RuntimeException e) {
