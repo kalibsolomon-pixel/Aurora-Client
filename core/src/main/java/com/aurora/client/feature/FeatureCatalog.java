@@ -297,9 +297,7 @@ public final class FeatureCatalog {
         // ---- Fair play (ADR 0007). docs/FAIR_PLAY.md repeats these lines. ----
         classify("pulsar", FairPlay.INFORMATION_ADVANTAGE, "Records locally observed combat, including opponents, and derives fight analytics and offline reports. It never changes attacks or sends packets.", "pulsarEnabled");
         classify("zoom", FairPlay.VANILLA_INFORMATION, "Narrows the field of view while a key is held, as the vanilla spyglass does.");
-        // Full Bright and No Fog are visibility aids that ship ON. ADR 0007 keeps
-        // their defaults by owner decision, so they are not in the advantage
-        // class; the notes say plainly what they do and that they are on.
+        // ADR 0007 also keeps these two visibility aids off despite their vanilla-equivalent class.
         classify("full_bright", FairPlay.VANILLA_INFORMATION, "Extends the vanilla Brightness setting past its maximum, so unlit areas are visible. Off in a fresh install.", "fullBright");
         classify("no_fog", FairPlay.VANILLA_INFORMATION, "Pushes distance fog back, so terrain inside your render distance is visible sooner than in vanilla. Off in a fresh install.", "noFogEnabled");
         classify("pack_tweaks", FairPlay.COSMETIC, "Totem particle size, shield position and status tint, motion blur, colour saturation, custom skies, fire overlay, and hurt camera. Fluid clarity and client-side local time/weather improve visibility and ship off.", "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled");
