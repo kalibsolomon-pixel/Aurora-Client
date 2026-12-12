@@ -414,6 +414,39 @@ public final class MemoryClipFile {
 
     private record ParsedMeta(int format, Meta meta) {}
 
+    /**
+     * Find zero on the editor clock for a marker picker. Most files need just the first
+     * timestamp. For older files without intervals, bound the first snapshot scan and
+     * fall back to numbered markers if it would delay playback on the worker.
+     */
+    public static long markerClockStart(Path file, Meta meta) throws IOException {
+        try (ZipFile zip = new ZipFile(file.toFile())) {
+            ZipEntry entry = zip.getEntry("stream.bin");
+            if (entry == null) return -1;
+            try (InputStream in = new java.io.BufferedInputStream(zip.getInputStream(entry))) {
+                long budget = 8L << 20;
+                boolean snapshot = false;
+                for (int kind; budget > 0 && (kind = in.read()) != -1; ) {
+                    long time = readVarLong(in);
+                    if (time < 0) return -1;
+                    if (!meta.playable().isEmpty()) {
+                        long base = Math.max(time, meta.startMs());
+                        long setup = meta.playable().getFirst().fromMs();
+                        return setup > Long.MAX_VALUE - base ? -1 : base + setup;
+                    }
+                    if (kind == MemoryRecordKind.KEYFRAME_BEGIN) snapshot = true;
+                    if (kind == MemoryRecordKind.CUT) snapshot = false;
+                    if (snapshot && kind == MemoryRecordKind.KEYFRAME_END) return Math.max(time, meta.startMs());
+                    long size = readVarLong(in);
+                    if (size < 0 || size > budget) return -1;
+                    in.skipNBytes(size);
+                    budget -= size + 3;
+                }
+                return -1;
+            }
+        }
+    }
+
     /** Only {@code meta.json}: what the clip library lists, without reading the stream. */
     public static Meta readMeta(Path file) throws IOException {
         try (ZipFile zip = new ZipFile(file.toFile())) {

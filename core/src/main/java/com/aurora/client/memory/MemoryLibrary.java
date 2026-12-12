@@ -186,7 +186,9 @@ public final class MemoryLibrary {
 
     private static boolean matches(Item item, String[] terms, boolean streamerMode) {
         String lower = metadata(item, streamerMode);
-        return containsAll(lower, terms) || matchingMarker(item, lower, terms) != null;
+        if (containsAll(lower, terms)) return true;
+        for (NamedMarker marker : item.namedMarkers()) if (matches(marker, lower, terms)) return true;
+        return false;
     }
 
     private static String metadata(Item item, boolean streamerMode) {
@@ -195,12 +197,14 @@ public final class MemoryLibrary {
                 + (server == null ? "" : " " + server)).toLowerCase(Locale.ROOT);
     }
 
-    /** Only one flag can supply the extra terms. Show the matching label alongside the result. */
-    public static NamedMarker matchingMarker(Item item, String query, boolean streamerMode) {
-        if (query == null || query.isBlank() || item.namedMarkers().isEmpty()) return null;
+    /** Every extra term must match the same flag. Keep duplicate names at different times. */
+    public static List<NamedMarker> matchingMarkers(Item item, String query, boolean streamerMode) {
+        if (query == null || query.isBlank() || item.namedMarkers().isEmpty()) return List.of();
         String[] terms = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
         String lower = metadata(item, streamerMode);
-        return containsAll(lower, terms) ? null : matchingMarker(item, lower, terms);
+        if (containsAll(lower, terms)) return List.of();
+        // MemoryEdits already orders flags by time. Only the visible rows need the full list.
+        return item.namedMarkers().stream().filter(marker -> matches(marker, lower, terms)).toList();
     }
 
     private static boolean containsAll(String lower, String[] terms) {
@@ -208,13 +212,10 @@ public final class MemoryLibrary {
         return true;
     }
 
-    private static NamedMarker matchingMarker(Item item, String lower, String[] terms) {
-        names: for (NamedMarker marker : item.namedMarkers()) {
-            String label = marker.name().toLowerCase(Locale.ROOT);
-            for (String term : terms) if (!lower.contains(term) && !label.contains(term)) continue names;
-            return marker;
-        }
-        return null;
+    private static boolean matches(NamedMarker marker, String lower, String[] terms) {
+        String label = marker.name().toLowerCase(Locale.ROOT);
+        for (String term : terms) if (!lower.contains(term) && !label.contains(term)) return false;
+        return true;
     }
 
     public static Comparator<Item> comparator(Sort sort) {

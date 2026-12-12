@@ -34,7 +34,9 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
     private int x, y, w, h;
 
     MemoryConfirmScreen(Screen parent, java.nio.file.Path file, MemoryViewer.Start target, Runnable watch) {
-        this(parent, file, target.marker() != null ? "Pause at marker" + MemoryText.SEPARATOR + target.marker().name()
+        this(parent, file, target.marker() != null ? (target.offsetMs() < 0 ? "Pause at marker"
+                : "Pause at " + MemoryTimelineView.formatPrecise(target.offsetMs()))
+                + MemoryText.SEPARATOR + target.marker().name()
                 : "Start at " + MemoryTimelineView.formatPrecise(target.offsetMs())
                 + (target.camera() == MemoryCamera.Mode.FOLLOW ? MemoryText.SEPARATOR + "Follow your player" : ""),
                 EXPLANATION, false, watch);

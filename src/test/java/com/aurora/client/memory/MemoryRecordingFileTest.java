@@ -132,6 +132,8 @@ class MemoryRecordingFileTest {
         var meta = saved.meta();
         assertEquals(source.recordedAt().plusMillis(5_000), meta.recordedAt());
         assertEquals(21_000, meta.timelineMs());
+        assertEquals(8_000, MemoryClipFile.markerClockStart(path, meta));
+        assertEquals(8_000, MemoryClipFile.markerClockStart(path, meta.withContent(21_000, List.of())));
         assertEquals(12_000, meta.footageMs());
         var timeline = MemoryTimeline.index(saved.stream());
         assertEquals(timeline.durationMs(), meta.timelineMs());
@@ -163,7 +165,9 @@ class MemoryRecordingFileTest {
         assertThrows(java.io.IOException.class, () -> MemoryClipFile.trim(path, 15_000, 21_000, dir, "pause"));
         assertEquals(8_250, timeline.footageMs(10_000, 27_250));
         assertEquals(0, timeline.footageMs(15_000, 21_000));
-        var range = MemoryClipFile.readMeta(MemoryClipFile.trim(path, 10_000, 27_250, dir, "across"));
+        var trimmed = MemoryClipFile.trim(path, 10_000, 27_250, dir, "across");
+        var range = MemoryClipFile.readMeta(trimmed);
+        assertEquals(10_000, MemoryClipFile.markerClockStart(trimmed, range));
         assertEquals(8_250, range.footageMs());
         assertEquals(17_250, range.timelineMs());
         assertEquals(List.of(new MemoryClipFile.Span(0, 4000), new MemoryClipFile.Span(13000, 17250)), range.playable());

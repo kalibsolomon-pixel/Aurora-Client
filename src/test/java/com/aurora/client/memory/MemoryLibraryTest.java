@@ -162,16 +162,18 @@ class MemoryLibraryTest {
             public long bytes() { return 120; }
             public int markerCount() { return 2; }
             public List<MemoryLibrary.NamedMarker> namedMarkers() {
-                return List.of(new MemoryLibrary.NamedMarker("Ice bridge", 200),
-                        new MemoryLibrary.NamedMarker("Canyon finish", 500));
+                return List.of(new MemoryLibrary.NamedMarker("Ice bridge north", 200),
+                        new MemoryLibrary.NamedMarker("Canyon finish north", 500));
             }
         };
         var rows = List.of(clip, rec, edited);
         var sort = MemoryLibrary.Sort.NEWEST;
         assertEquals(List.of(edited), MemoryLibrary.filterAndSort(rows, "EDITED ice BRIDGE", sort, MemoryLibrary.Filter.MARKED, true));
-        assertEquals(edited.namedMarkers().getFirst(), MemoryLibrary.matchingMarker(edited, "edited BRIDGE", true));
-        assertEquals(500, MemoryLibrary.matchingMarker(edited, "finish", true).timeMs());
-        assertNull(MemoryLibrary.matchingMarker(edited, "edited", true));
+        assertEquals(List.of(edited.namedMarkers().getFirst()), MemoryLibrary.matchingMarkers(edited, "edited BRIDGE", true));
+        assertEquals(500, MemoryLibrary.matchingMarkers(edited, "finish", true).getFirst().timeMs());
+        assertTrue(MemoryLibrary.matchingMarkers(edited, "edited", true).isEmpty());
+        assertEquals(edited.namedMarkers(), MemoryLibrary.matchingMarkers(edited, "edited north", true));
+        assertTrue(MemoryLibrary.matchingMarkers(edited, "ice finish", true).isEmpty());
         assertTrue(MemoryLibrary.filterAndSort(rows, "ice finish", sort).isEmpty());
         assertEquals(List.of(edited, rec), MemoryLibrary.filterAndSort(rows, "", sort, MemoryLibrary.Filter.MARKED, false));
         assertEquals(List.of(rec), MemoryLibrary.filterAndSort(rows, "example FINALS", sort, MemoryLibrary.Filter.RECORDINGS, false));

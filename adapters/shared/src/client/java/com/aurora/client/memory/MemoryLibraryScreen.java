@@ -80,7 +80,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private static final MemoryLibrary.Sort[] SORTS = MemoryLibrary.Sort.values();
 
     private enum Command {
-        WATCH("Watch"), MARKER("Jump"), RESUME("Resume"), RESTART("Restart"), PULSAR("Pulsar"), DELETE("Delete");
+        WATCH("Watch"), MARKER("Jump"), MARKERS("Choose"), RESUME("Resume"), RESTART("Restart"), PULSAR("Pulsar"), DELETE("Delete");
 
         final String label;
         Command(String label) { this.label = label; }
@@ -89,7 +89,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     private record RowAction(Command command, Button button, SemanticActionControl control, int dy) {}
     private record RowActions(RowAction[] buttons, MemoryProgress.Point position,
-                              MemoryLibrary.NamedMarker marker, int searchVersion) {}
+                              List<MemoryLibrary.NamedMarker> markers, int searchVersion) {
+        MemoryLibrary.NamedMarker marker() { return markers.isEmpty() ? null : markers.getFirst(); }
+    }
 
     private final Map<MemoryClips.Entry, RowActions> actions = new HashMap<>();
     private final Map<MemoryClips.Entry, RowTextCache> rowTextCache = new HashMap<>();
@@ -459,8 +461,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             boolean otherVersion = row.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion();
             String l1 = MemoryText.fitCaptionParts(font, primaryDetails(row, otherVersion, play.position()), tw);
             var marker = play.marker();
+            String markerInfo = play.markers().size() > 1 ? play.markers().size() + " matches" : "Marker";
             String l2 = marker == null ? MemoryText.fitCaptionPartsEllipsizeLastWord(font, secondaryDetails(row, streamerMode), tw)
-                    : AuroraFontRenderer.ellipsizeCaption(font, "Marker" + MemoryText.SEPARATOR + marker.name(), tw);
+                    : AuroraFontRenderer.ellipsizeCaption(font, markerInfo + MemoryText.SEPARATOR + marker.name(), tw);
             String name = row.title().text();
             List<String> expanded = List.of();
             if (!name.isBlank() && font.width(name) > tw - 6) {
@@ -573,10 +576,10 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private RowActions actions(MemoryClips.Entry row) {
         RowActions cached = actions.get(row);
         if (cached != null && (row.namedMarkers().isEmpty() || cached.searchVersion() == searchVersion)) return cached;
-        var marker = MemoryLibrary.matchingMarker(row, memoQuery, memoStreamer);
+        var matches = MemoryLibrary.matchingMarkers(row, memoQuery, memoStreamer);
         if (cached != null) {
-            if (java.util.Objects.equals(marker, cached.marker())) {
-                var same = new RowActions(cached.buttons(), cached.position(), marker, searchVersion);
+            if (matches.equals(cached.markers())) {
+                var same = new RowActions(cached.buttons(), cached.position(), matches, searchVersion);
                 actions.put(row, same);
                 return same;
             }
@@ -587,11 +590,13 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         var point = compatible ? MemoryClips.PROGRESS.get(row.file(), row.meta()) : null;
         int center = (ROW_H - UiDensity.FIELD_H) / 2;
         int shift = (UiDensity.FIELD_H + 2) / 2;
-        boolean jump = compatible && marker != null;
+        boolean jump = compatible && !matches.isEmpty();
         RowAction[] buttons = new RowAction[2 + (point != null || jump ? 1 : 0) + (linked ? 1 : 0)];
         int i = 0;
         if (jump) {
-            buttons[i++] = action(row, Command.MARKER, center - shift, 0, true, marker, true);
+            buttons[i++] = matches.size() == 1
+                    ? action(row, Command.MARKER, center - shift, -1, true, matches.getFirst(), true)
+                    : action(row, Command.MARKERS, center - shift, 0, true, null, true);
             buttons[i++] = point == null ? action(row, Command.WATCH, center + shift, 0, true)
                     : action(row, Command.RESUME, center + shift, point.offsetMs(), true, null, false);
         } else if (point == null) buttons[i++] = action(row, Command.WATCH, center, 0, compatible);
@@ -601,7 +606,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         }
         if (linked) buttons[i++] = action(row, Command.PULSAR, center - shift, 0, true);
         buttons[i] = action(row, Command.DELETE, linked ? center + shift : center, 0, true);
-        var result = new RowActions(buttons, point, marker, searchVersion);
+        var result = new RowActions(buttons, point, matches, searchVersion);
         actions.put(row, result);
         return result;
     }
@@ -621,6 +626,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         String hint = switch (command) {
             case PULSAR -> "Open the fight in Pulsar History without leaving your world.";
             case DELETE -> "Deletes this file. Press again within three seconds to confirm.";
+            case MARKERS -> "Choose which matching marker to open in the editor.";
             case MARKER -> "Open the clip paused at this marker with Edit controls.";
             case RESUME -> "Continue where you left off in this game session.";
             case WATCH, RESTART -> !enabled ? "Requires Minecraft " + row.meta().minecraftVersion()
@@ -650,6 +656,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.title().text());
             case PULSAR -> dev.phenomena.PhenomenaClient.openFight(this, row.meta().fightId(),
                     () -> flash("Recording unavailable in Pulsar History"));
+            case MARKERS -> NativeUi.setScreen(minecraft, new MemoryMarkerScreen(this, row, actions(row).markers()));
             case MARKER, WATCH, RESUME, RESTART -> MemoryViewer.watchEntry(minecraft, this, row, offsetMs, marker);
         }
     }

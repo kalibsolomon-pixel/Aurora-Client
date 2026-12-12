@@ -186,6 +186,7 @@ public final class MemoryViewer {
 
     public record Review(MemoryClipFile.Meta expected, Supplier<List<MemoryTimeline.Marker>> cues) {}
 
+    /** A marker seeks by recorded time. Its optional display offset is -1 until the clip clock is known. */
     record Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker, Review review) {
         Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker) {
             this(offsetMs, camera, marker, null);
