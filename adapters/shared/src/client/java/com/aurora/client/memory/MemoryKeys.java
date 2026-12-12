@@ -14,13 +14,9 @@ public final class MemoryKeys {
 
     private MemoryKeys() {}
 
-    /** Each tick before playback advances: speed from its keys, the sky from its keys. */
+    /** Sample speed before advancing. The sky is sampled after feeding packets at the new position. */
     static void tick(MemoryViewer.Session s) {
-        long position = s.playback.positionMs();
         if (s.playback.sampleSpeed(s.edits.speedKeys)) MemoryViewer.applyClock(s);
-        if (!s.edits.timeKeys.isEmpty()) {
-            MemoryVisuals.showDayTime(s, MemoryKeyTrack.sampleDayTime(s.edits.timeKeys, position));
-        }
     }
 
     // ---- Speed keys ----

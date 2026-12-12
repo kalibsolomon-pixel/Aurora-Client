@@ -372,7 +372,9 @@ public final class MemoryViewer {
         s.listener = null;
         s.playCodec = null;
         s.recordedPlayerId = Integer.MIN_VALUE;
-        s.shownDayTime = -1;
+        s.clocks.clear();
+        s.recordedRaining = false;
+        s.recordedRain = s.recordedThunder = 0;
 
         Connection connection = new Connection(PacketFlow.CLIENTBOUND);
         s.connection = connection;
@@ -429,6 +431,9 @@ public final class MemoryViewer {
         return "position=" + s.positionFromStart() + "ms duration=" + s.timeline.durationMs() + "ms keyframes="
                 + s.timeline.keyframes().size() + " loading=" + s.loading + " paused=" + s.playback.paused()
                 + " speed=" + s.playback.speedLabel() + " camera=" + s.mode
+                + " gameTime=" + (mc.level == null ? -1 : mc.level.getGameTime())
+                + " sky=" + (mc.level == null ? -1 : mc.level.getDefaultClockTime())
+                + " nextTimeKey=" + MemoryVisuals.shownDayTime(s)
                 + " entities=" + (mc.level == null ? 0 : mc.level.getEntityCount())
                 + " recordedPlayer=" + (recorded == null ? "absent" : recorded.blockPosition().toShortString())
                 + " view=" + (mc.getCameraEntity() == null ? "none" : mc.getCameraEntity().position().toString())
@@ -554,7 +559,10 @@ public final class MemoryViewer {
                 // Establish the rate at the seek destination before the first frame after a cut.
                 s.playback.sampleSpeed(s.edits.speedKeys);
                 if (!s.cameraPlaced) ready(mc, s);
-                else applyClock(s);
+                else {
+                    applyClock(s);
+                    MemoryVisuals.applyTime(s);
+                }
             }
             return;
         }
@@ -585,6 +593,7 @@ public final class MemoryViewer {
             }
             feed(mc, s, s.next++);
         }
+        MemoryVisuals.applyTime(s);
         if (position >= limit && (s.preview != null || !s.playback.paused())) {
             s.preview = null;
             setPaused(true);
@@ -1004,10 +1013,8 @@ public final class MemoryViewer {
         /** The lens set by hand for Free, Follow and Orbit: field of view (0 = the game's) and roll in degrees. */
         float lensFov;
         float lensRoll;
-        /** The time of day the viewer last froze the sky at (an override or time keys), or -1. */
-        long shownDayTime = -1;
-        /** The newest recorded time and weather, for turning an override off again. */
-        net.minecraft.network.protocol.game.ClientboundSetTimePacket recordedTime;
+        final MemoryWorldClocks clocks = new MemoryWorldClocks();
+        /** The newest recorded weather, for turning an override off again. */
         boolean recordedRaining;
         float recordedRain;
         float recordedThunder;

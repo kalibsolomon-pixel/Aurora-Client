@@ -175,7 +175,7 @@ public final class MemoryCapture {
         // Keyframes start an interval apart, so a clip starts at most that much before the time asked for.
         lastKeyframeMs = MemoryRecorder.now();
         MemoryRecorder.BUFFER.beginKeyframe(lastKeyframeMs);
-        MemoryRecorder.emitRetained();
+        MemoryRecorder.emitRetained(level);
         weather(mc, level);
         tabList(mc.getConnection());
         scoreboard(level.getScoreboard());

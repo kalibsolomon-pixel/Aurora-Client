@@ -1,26 +1,15 @@
 package com.aurora.client.memory;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.Holder;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
-import net.minecraft.world.clock.ClockNetworkState;
-import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
-import java.util.HashMap;
-import java.util.Map;
-
-/**
- * What the viewer changes about how a clip looks (ADR 0012): time of day and
- * weather overrides, and nametags and entities hidden. Overrides replace the
- * recorded time and weather packets while they are on and give the recorded
- * ones back when turned off. Everything here touches only the replay world.
- */
+/** Visual overrides affect only the replay world (ADR 0012). */
 public final class MemoryVisuals {
     /** Times of day the Time button steps through, in ticks; -1 is the recorded time. */
     static final long[] TIMES = {-1, 0, 6_000, 12_000, 18_000};
@@ -63,16 +52,9 @@ public final class MemoryVisuals {
         return WEATHER_LABELS[Math.max(0, i)];
     }
 
-    /**
-     * A recorded packet on its way to the client: remembers the newest recorded
-     * time and weather, and holds them back while an override is on.
-     * Returns false to drop the packet.
-     */
+    /** Pass time syncs intact. Only weather events are held back during an override. */
     static boolean pass(MemoryViewer.Session s, Packet<?> packet) {
-        if (packet instanceof ClientboundSetTimePacket time) {
-            s.recordedTime = time;
-            return s.edits.timeOfDay < 0 && s.edits.timeKeys.isEmpty();
-        }
+        if (packet instanceof ClientboundSetTimePacket time) s.clocks.sync(time);
         if (packet instanceof ClientboundGameEventPacket event && isWeather(event)) {
             ClientboundGameEventPacket.Type type = event.getEvent();
             if (type == ClientboundGameEventPacket.START_RAINING) s.recordedRaining = true;
@@ -93,13 +75,7 @@ public final class MemoryVisuals {
     /** Brings the replay world's time and weather in line with the overrides (or back to the recording). */
     static void apply(MemoryViewer.Session s) {
         if (s.listener == null || s.loading) return;
-        ClientboundSetTimePacket recorded = s.recordedTime;
-        s.shownDayTime = -1;
-        // Time keys set the sky every tick themselves (MemoryKeys).
-        if (recorded != null && s.edits.timeKeys.isEmpty()) {
-            if (s.edits.timeOfDay < 0) MemoryViewer.handleLocal(s, recorded);
-            else showDayTime(s, s.edits.timeOfDay);
-        }
+        applyTime(s);
         boolean raining;
         float rain;
         float thunder;
@@ -115,26 +91,23 @@ public final class MemoryVisuals {
         MemoryViewer.handleLocal(s, new ClientboundGameEventPacket(ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE, thunder));
     }
 
-    /** Shows {@code ticks} into the day, frozen there, in place of the recorded sky; skipped when it is already shown. */
-    static void showDayTime(MemoryViewer.Session s, long ticks) {
-        ClientboundSetTimePacket recorded = s.recordedTime;
-        if (recorded == null || ticks < 0 || s.listener == null || s.loading || ticks == s.shownDayTime) return;
-        Map<Holder<WorldClock>, ClockNetworkState> frozen = new HashMap<>();
-        for (Map.Entry<Holder<WorldClock>, ClockNetworkState> e : recorded.clockUpdates().entrySet()) {
-            long day = Math.floorDiv(e.getValue().totalTicks(), MemoryKeyTrack.DAY) * MemoryKeyTrack.DAY;
-            frozen.put(e.getKey(), new ClockNetworkState(day + ticks, 0f, 0f));
-        }
-        MemoryViewer.handleLocal(s, new ClientboundSetTimePacket(recorded.gameTime(), frozen));
-        s.shownDayTime = ticks;
+    /** The sky must match the current playhead on the first frame after a seek, including exports. */
+    static void applyTime(MemoryViewer.Session s) {
+        var mc = Minecraft.getInstance();
+        var level = mc.level;
+        if (s.listener == null || s.loading || level == null || mc.getConnection() != s.listener) return;
+        long desired = s.edits.timeKeys.isEmpty() ? s.edits.timeOfDay
+                : MemoryKeyTrack.sampleDayTime(s.edits.timeKeys, s.playback.positionMs());
+        s.clocks.show(level, desired);
     }
 
-    /** The time a new time key keeps: the one chosen with Time, else the sky on screen, else the recorded time. */
+    /** A deliberate preset wins. Otherwise read the visible sky, including ticks since the last update. */
     static long shownDayTime(MemoryViewer.Session s) {
         if (s.edits.timeOfDay >= 0) return s.edits.timeOfDay;
-        if (s.shownDayTime >= 0) return s.shownDayTime;
-        ClientboundSetTimePacket recorded = s.recordedTime;
-        if (recorded == null || recorded.clockUpdates().isEmpty()) return 0;
-        return Math.floorMod(recorded.clockUpdates().values().iterator().next().totalTicks(), MemoryKeyTrack.DAY);
+        var mc = Minecraft.getInstance();
+        var level = mc.level;
+        if (level == null || mc.getConnection() != s.listener) return 0;
+        return Math.floorMod(level.getDefaultClockTime(), MemoryKeyTrack.DAY);
     }
 
     /** {@code "Noon"} for the named times, else {@code "14:30"} on a 24-hour clock where 0 ticks is 06:00. */

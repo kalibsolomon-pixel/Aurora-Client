@@ -84,6 +84,8 @@ public final class MemoryRecorder {
     private static final Map<ConnectionProtocol, ProtocolInfo<?>> PROTOCOLS = new ConcurrentHashMap<>();
     /** The newest copy of each piece of world state a keyframe repeats, by key; guarded by itself. */
     private static final Map<String, byte[]> RETAINED = new LinkedHashMap<>();
+    /** Guarded by RETAINED. A routine time packet carries no sky updates. */
+    private static final MemoryWorldClocks CLOCKS = new MemoryWorldClocks();
     private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
     private static final AtomicLong VERIFY_FAILURES = new AtomicLong();
 
@@ -114,7 +116,10 @@ public final class MemoryRecorder {
         playing = false;
         connection = null;
         BUFFER.clear();
-        synchronized (RETAINED) { RETAINED.clear(); }
+        synchronized (RETAINED) {
+            RETAINED.clear();
+            CLOCKS.clear();
+        }
         PROTOCOLS.clear();
         MemoryCapture.stopAndClear();
         SCRATCH.remove();
@@ -216,13 +221,15 @@ public final class MemoryRecorder {
     }
 
     /** Writes the newest copy of each retained packet, for a keyframe. Login first, then respawn. */
-    static void emitRetained() {
+    static void emitRetained(net.minecraft.client.multiplayer.ClientLevel level) {
+        ClientboundSetTimePacket time;
         List<byte[]> copies;
         synchronized (RETAINED) {
             byte[] login = RETAINED.get("login");
             if (login == null) return;
             copies = new ArrayList<>(RETAINED.size());
             copies.add(login);
+            time = CLOCKS.snapshot(level);
             byte[] respawn = RETAINED.get("respawn");
             if (respawn != null) copies.add(respawn);
             for (Map.Entry<String, byte[]> e : RETAINED.entrySet()) {
@@ -231,6 +238,7 @@ public final class MemoryRecorder {
         }
         long t = now();
         for (byte[] copy : copies) BUFFER.append(MemoryRecordKind.STATE, t, copy);
+        emit(MemoryRecordKind.STATE, time);
     }
 
     static boolean hasLogin() {
@@ -261,11 +269,18 @@ public final class MemoryRecorder {
     }
 
     private static void retain(Packet<?> packet, byte[] array, int offset, int length) {
+        if (packet instanceof ClientboundSetTimePacket time) {
+            synchronized (RETAINED) { CLOCKS.sync(time); }
+            return;
+        }
         String key = retainKey(packet);
         if (key == null) return;
         byte[] copy = Arrays.copyOfRange(array, offset, offset + length);
         synchronized (RETAINED) {
-            if (key.equals("login")) RETAINED.clear();
+            if (key.equals("login")) {
+                RETAINED.clear();
+                CLOCKS.clear();
+            }
             RETAINED.put(key, copy);
         }
     }
@@ -281,7 +296,6 @@ public final class MemoryRecorder {
         if (packet instanceof ClientboundSetChunkCacheCenterPacket) return "chunk_center";
         if (packet instanceof ClientboundSetChunkCacheRadiusPacket) return "chunk_radius";
         if (packet instanceof ClientboundSetSimulationDistancePacket) return "simulation_distance";
-        if (packet instanceof ClientboundSetTimePacket) return "time";
         if (packet instanceof ClientboundInitializeBorderPacket) return "border";
         if (packet instanceof ClientboundSetDefaultSpawnPositionPacket) return "spawn";
         if (packet instanceof ClientboundChangeDifficultyPacket) return "difficulty";

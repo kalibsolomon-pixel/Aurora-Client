@@ -52,8 +52,10 @@ The chunks, entities and tab list at the start of a clip were set up by packets 
 buffer. Every 30 s, measured from the start of the last keyframe, Memory writes a keyframe of packets built
 from the client's state:
 
-- **First tick:** the latest login, respawn, time, world border, spawn, difficulty, abilities, health and
-  experience as the server last sent them, plus weather and game mode, the tab list (chat sessions left
+- **First tick:** the latest login, respawn, world border, spawn, difficulty, abilities, health and
+  experience as the server last sent them. Capture stores current game time and a full clock snapshot.
+  Minecraft also sends time updates with just one clock or no clocks. Each clock keeps its last rate
+  and fraction between updates, and the active clock uses the time visible in the level. Capture adds weather and game mode, the tab list (chat sessions left
   out) and every entity with its data, equipment and passengers.
 - **Following ticks:** every loaded chunk, as `ClientboundLevelChunkWithLightPacket`. The chunk pass
   targets 0.12 ms per tick and processes at least its share of the queue over 400 ticks (20 s at 20 TPS).
@@ -212,7 +214,7 @@ These follow the shape of Flashback's camera tools (its public feature list only
   - The path is drawn in the world while the camera is not flying it.
   - FOV and roll are applied per frame through `MemoryFovMixin` (the camera's FOV) and `MemoryRollMixin` (`GameRenderer.bobHurt`, `rotateAround`, ordered ahead of the hurt-camera hooks).
 - **Look:**
-  - **Time of day** (Recorded, Sunrise, Noon, Sunset, Midnight) rewrites the recorded world-clock state with a frozen rate. While it is on, recorded time packets are held back; turning it off restores the newest one.
+  - **Time of day** (Recorded, Sunrise, Noon, Sunset, Midnight) freezes only the current dimension’s clock. Recorded time packets still update game time and the other clocks. Turning the override off restores the recorded sky at the current game time, including paused and fractional rates. Older clips missing a clock sync use the sky visible in the replay as their starting point.
   - **Weather** (Recorded, Clear, Rain, Thunder) works the same way with the rain and thunder game events.
   - **Hiding:**
     - nametags, through `MemoryNametagMixin`;
@@ -230,7 +232,7 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **The lens** (`-`/`=` zoom in 5° steps, `Z`/`X` roll, `R` level): field of view and roll for the cameras the player steers (Free, Follow, Orbit), through the same FOV and roll hooks Camera Path uses. A new camera keyframe keeps the lens, so a path can zoom and tilt from key to key. Their View keeps the recorded player's own view. While paused, `,` and `.` step one tick back or forward (a step back may reload from a keyframe).
 - **Speed and time keys** (Edit tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
   - a speed key keeps the speed chosen with Slower and Faster at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
-  - a time key keeps the time of day chosen with Time (or the sky on screen), and the sky turns forwards from one to the next, through midnight when the next is earlier in the day;
+  - a time key keeps the preset chosen with Time, or the visible sky when set to Recorded. The sky turns forwards between keys, crossing midnight when the next time is earlier. The first frame after a seek or a cut uses the new playhead position.
   - both drive the same clock exports use, so a video follows them.
 - **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
 - **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):
