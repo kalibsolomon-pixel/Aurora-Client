@@ -1,5 +1,6 @@
 package dev.phenomena.gui.ui;
 
+import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.analytics.HistoryQuery;
 import java.util.*;
 
@@ -105,6 +106,40 @@ public final class UiState {
 
   /** Attack to keep visible when returning from a replay or changing the menu scale. */
   private int attackIndex;
+  private PulsarMemory.Outcome attackFilter;
+  private int watchedAttack = -1;
+  private long watchedSequence;
+
+  /** A newly saved clip can replace a partial overlap, shifting the shortcut indices. */
+  public void reconcileAttacks(PulsarMemory.AttackIndex attacks) {
+    if (watchedAttack >= 0 && (watchedAttack >= attacks.size(null)
+        || attacks.sequence(watchedAttack) != watchedSequence)) {
+      watchedAttack = -1;
+      attackIndex = 0;
+    }
+    if (attacks.size(attackFilter) == 0) filterAttacks(attacks, null);
+  }
+
+  public PulsarMemory.Outcome attackFilter() { return attackFilter; }
+  public int watchedAttack() { return watchedAttack; }
+
+  public void filterAttacks(PulsarMemory.AttackIndex attacks, PulsarMemory.Outcome filter) {
+    attackFilter = attacks.size(filter) == 0 ? null : filter;
+    showAttack(attacks.position(attackFilter, watchedAttack));
+  }
+
+  /** Chart points outside the current filter return to All with the point in view. */
+  public void watchAttack(PulsarMemory.AttackIndex attacks, int source) {
+    watchedAttack = source;
+    watchedSequence = attacks.sequence(source);
+    filterAttacks(attacks, attacks.position(attackFilter, source) < 0 ? null : attackFilter);
+  }
+
+  private void resetAttacks() {
+    attackIndex = 0;
+    attackFilter = null;
+    watchedAttack = -1;
+  }
 
   public void showAttack(int index) {
     attackIndex = Math.max(0, index);
@@ -155,7 +190,7 @@ public final class UiState {
     tab = Tab.HISTORY;
     selectedFight = id;
     detail = true;
-    attackIndex = 0;
+    resetAttacks();
     scroll.remove("history/detail/" + id);
   }
 
@@ -167,7 +202,7 @@ public final class UiState {
   public void forget(String id) {
     if (Objects.equals(selectedFight, id)) {
       selectedFight = null;
-      attackIndex = 0;
+      resetAttacks();
       detail = false;
     }
     scroll.remove("history/detail/" + id);

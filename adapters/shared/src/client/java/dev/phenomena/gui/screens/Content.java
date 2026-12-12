@@ -117,6 +117,17 @@ public final class Content {
     headingTop = top;
   }
 
+  /** Keep the heading and its filter in one row, with separate narration and hit areas. */
+  public void filteredHeading(String text, AbstractWidget filter) {
+    if (y > 0) y += compact ? 2 : 4;
+    int field = Math.min(width / 2, filter.getWidth());
+    int top = y;
+    y += (rowH - 11) / 2;
+    place(TEXT_INSET, width - field - TEXT_INSET - 6, 11, new Blocks.Heading(text, null));
+    add(filter, width - field, top, field, rowH);
+    y = top + rowH + gap;
+  }
+
   public void text(String text) {
     var t = new Blocks.Text(text, width - TEXT_INSET, Theme.MUTED());
     textBlock(t.height(), t);

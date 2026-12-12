@@ -49,7 +49,7 @@ public final class PulsarMemory {
     }
 
     /** A timestamp in the fight and the corresponding play-from offset in the selected file. */
-    public record Moment(long fightMs, long offsetMs, long swingMs, Outcome outcome, double reach) {}
+    public record Moment(long fightMs, long offsetMs, long swingMs, Outcome outcome, double reach, long sequence) {}
     public enum Outcome {
         HIT("Hit", MemoryTimeline.Cue.HIT),
         EMPTY("Empty swing", MemoryTimeline.Cue.EMPTY),
@@ -64,6 +64,46 @@ public final class PulsarMemory {
         }
     }
 
+    /**
+     * Index the playable swings once per timeline. The chart and replay markers always use
+     * the full list, even when the shortcut row shows only one outcome. Null means all.
+     */
+    public static final class AttackIndex {
+        private final List<Moment> moments;
+        private final int[][] groups;
+
+        public AttackIndex(List<Moment> moments) {
+            this.moments = List.copyOf(moments);
+            groups = new int[Outcome.values().length][];
+            int[] counts = new int[groups.length];
+            for (Moment m : moments) counts[m.outcome().ordinal()]++;
+            for (int i = 0; i < groups.length; i++) groups[i] = new int[counts[i]];
+            java.util.Arrays.fill(counts, 0);
+            int source = 0;
+            for (Moment m : moments) {
+                int group = m.outcome().ordinal();
+                groups[group][counts[group]++] = source++;
+            }
+        }
+
+        public int size(Outcome filter) {
+            return filter == null ? moments.size() : groups[filter.ordinal()].length;
+        }
+
+        public long sequence(int source) { return moments.get(source).sequence(); }
+
+        public int source(Outcome filter, int position) {
+            return filter == null ? position : groups[filter.ordinal()][position];
+        }
+
+        /** Position in the filtered row, or -1 for a chart point outside the current filter. */
+        public int position(Outcome filter, int source) {
+            if (source < 0 || source >= moments.size()) return -1;
+            if (filter == null) return source;
+            return Math.max(-1, java.util.Arrays.binarySearch(groups[filter.ordinal()], source));
+        }
+    }
+
     /** Only offer attacks that can be watched in this replay. Use the swing time, not later hit evidence. */
     public static List<Moment> moments(MemoryClipFile.Meta meta, long fightStartMs,
                                        List<FightAnalytics.Hit> hits, List<FightAnalytics.Miss> misses) {
@@ -71,12 +111,12 @@ public final class PulsarMemory {
         if (bounds == null) return List.of();
         List<Moment> result = new ArrayList<>();
         long start = fightStartMs - bounds[0];
-        for (var hit : hits) addMoment(result, meta, start, hit.time(), Outcome.HIT, hit.reach());
+        for (var hit : hits) addMoment(result, meta, start, hit.time(), Outcome.HIT, hit.reach(), hit.attackSequence());
         for (var miss : misses) {
             addMoment(result, meta, start, miss.time(), miss.empty() ? Outcome.EMPTY : Outcome.UNCONFIRMED,
-                    miss.geometry() ? miss.estimatedReach() : Double.NaN);
+                    miss.geometry() ? miss.estimatedReach() : Double.NaN, miss.sequence());
         }
-        result.sort(Comparator.comparingLong(Moment::fightMs));
+        result.sort(Comparator.comparingLong(Moment::fightMs).thenComparingLong(Moment::sequence));
         return List.copyOf(result);
     }
 
@@ -95,21 +135,20 @@ public final class PulsarMemory {
         return markers;
     }
 
-    /** Match a reach sample to its exact swing, never a nearby attack outside the replay. */
-    public static int momentIndex(List<Moment> moments, double seconds, boolean hit) {
+    /** Resolve by event identity because several swings can round to the same millisecond. */
+    public static int momentIndex(List<Moment> moments, double seconds, long sequence) {
         if (!Double.isFinite(seconds) || seconds < 0) return -1;
         long time = Math.round(seconds * 1000);
-        // moments() adds hits before misses and its stable sort preserves that order on a tie.
         int lo = 0, hi = moments.size();
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
             Moment m = moments.get(mid);
-            if (m.fightMs() < time || m.fightMs() == time && !hit && m.outcome() == Outcome.HIT) lo = mid + 1;
+            if (m.fightMs() < time || m.fightMs() == time && m.sequence() < sequence) lo = mid + 1;
             else hi = mid;
         }
         if (lo >= moments.size()) return -1;
         Moment found = moments.get(lo);
-        return found.fightMs() == time && (found.outcome() == Outcome.HIT) == hit ? lo : -1;
+        return found.fightMs() == time && found.sequence() == sequence ? lo : -1;
     }
 
     private static int firstRangeEndingAtOrAfter(List<MemoryClipFile.Span> ranges, long at) {
@@ -123,7 +162,7 @@ public final class PulsarMemory {
     }
 
     private static void addMoment(List<Moment> result, MemoryClipFile.Meta meta, long start,
-                                  double seconds, Outcome outcome, double reach) {
+                                  double seconds, Outcome outcome, double reach, long sequence) {
         if (!Double.isFinite(seconds) || seconds < 0) return;
         long fightMs = Math.round(seconds * 1000);
         long at = start + fightMs;
@@ -137,7 +176,7 @@ public final class PulsarMemory {
             origin = ranges.getFirst().fromMs();
         }
         // Give the swing one second of context, without jumping back across a recording pause.
-        result.add(new Moment(fightMs, Math.max(earliest, at - 1000) - origin, at - origin, outcome, reach));
+        result.add(new Moment(fightMs, Math.max(earliest, at - 1000) - origin, at - origin, outcome, reach, sequence));
     }
 
     /** A fight's clip runs on this long after its last action. */

@@ -17,6 +17,42 @@ class PulsarMemoryTest {
         @Override public long bytes() { return 1; }
     }
 
+    @Test void attackFiltersKeepTheExactSourceAndSelectionThroughPagingAndChartJumps() {
+        var moments = new java.util.ArrayList<PulsarMemory.Moment>();
+        var outcomes = PulsarMemory.Outcome.values();
+        for (int i = 0; i < 3000; i++)
+            moments.add(new PulsarMemory.Moment(i / 3, i, i, outcomes[i % 3], Double.NaN, i));
+        var attacks = new PulsarMemory.AttackIndex(moments);
+        assertEquals(3000, attacks.size(null));
+        for (var outcome : outcomes) {
+            assertEquals(1000, attacks.size(outcome));
+            for (int i = 0; i < attacks.size(outcome); i++) {
+                int source = attacks.source(outcome, i);
+                assertEquals(outcome, moments.get(source).outcome());
+                assertEquals(i, attacks.position(outcome, source));
+                assertEquals(source, attacks.position(null, source));
+            }
+        }
+        var state = new dev.phenomena.gui.ui.UiState();
+        state.openFight("long");
+        state.filterAttacks(attacks, PulsarMemory.Outcome.EMPTY);
+        state.watchAttack(attacks, 2998);
+        assertEquals(PulsarMemory.Outcome.EMPTY, state.attackFilter());
+        assertEquals(996, state.firstAttack(1000, 4));
+        assertEquals(2998, state.watchedAttack());
+        state.watchAttack(attacks, 2997);
+        assertNull(state.attackFilter());
+        assertEquals(2996, state.firstAttack(3000, 4));
+        state.filterAttacks(attacks, PulsarMemory.Outcome.HIT);
+        assertEquals(999, state.firstAttack(1000, 3));
+        state.reconcileAttacks(new PulsarMemory.AttackIndex(moments.subList(1, moments.size())));
+        assertEquals(-1, state.watchedAttack());
+        state.openFight("other");
+        assertNull(state.attackFilter());
+        assertEquals(-1, state.watchedAttack());
+        assertEquals(0, state.firstAttack(1000, 3));
+    }
+
     @Test void indexedLookupAgreesWithAScanAcrossOverlapsPausesAndDedicatedClips() {
         var items = new java.util.ArrayList<Clip>();
         var random = new java.util.Random(483);
@@ -144,16 +180,18 @@ class PulsarMemoryTest {
 
     @Test void chartPicksOnlyAnExactPlayableSwingAndDistinguishesOverlappingSeries() {
         var meta = clip("fight", T, 5_000).meta();
-        var miss = new FightAnalytics.Miss(0, 3, false, true, 2.3, false, 0, 0);
-        var moments = PulsarMemory.moments(meta, T - 5_000, List.of(hit(3), hit(3.1), hit(1)), List.of(miss));
-        assertEquals(0, PulsarMemory.momentIndex(moments, 1, true));
-        assertEquals(1, PulsarMemory.momentIndex(moments, 3, true));
-        assertEquals(2, PulsarMemory.momentIndex(moments, 3, false));
-        assertEquals(3, PulsarMemory.momentIndex(moments, 3.1, true));
-        assertEquals(-1, PulsarMemory.momentIndex(moments, 3.1, false));
-        assertEquals(-1, PulsarMemory.momentIndex(moments, 3.01, true));
-        assertEquals(-1, PulsarMemory.momentIndex(moments, Double.NaN, true));
-        assertEquals(-1, PulsarMemory.momentIndex(List.of(), 0, false));
+        var miss = new FightAnalytics.Miss(4, 3, false, true, 2.3, false, 0, 0);
+        var empty = new FightAnalytics.Miss(2, 3.0001, true, false, -1, false, 0, 0);
+        var moments = PulsarMemory.moments(meta, T - 5_000, List.of(hit(3), hit(3.1), hit(1)), List.of(miss, empty));
+        assertEquals(0, PulsarMemory.momentIndex(moments, 1, 0));
+        assertEquals(1, PulsarMemory.momentIndex(moments, 3, 0));
+        assertEquals(2, PulsarMemory.momentIndex(moments, 3.0001, 2));
+        assertEquals(3, PulsarMemory.momentIndex(moments, 3, 4));
+        assertEquals(4, PulsarMemory.momentIndex(moments, 3.1, 0));
+        assertEquals(-1, PulsarMemory.momentIndex(moments, 3.1, 4));
+        assertEquals(-1, PulsarMemory.momentIndex(moments, 3.01, 0));
+        assertEquals(-1, PulsarMemory.momentIndex(moments, Double.NaN, 0));
+        assertEquals(-1, PulsarMemory.momentIndex(List.of(), 0, 1));
     }
 
     @Test void fixedLengthBufferSavesHaveKnownEndTimesButTheirEditorCopiesDoNot() {

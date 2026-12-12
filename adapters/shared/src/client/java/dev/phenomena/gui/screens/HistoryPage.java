@@ -36,6 +36,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
   private MemoryClipFile.Meta reviewClip;
   private List<PulsarMemory.Moment> moments = List.of();
   private boolean hasPlayablePoint;
+  private PulsarMemory.AttackIndex attackIndex;
   private EditBox search;
   private long indexedVersion = -1;
   private HistoryQuery.Search index;
@@ -423,9 +424,9 @@ final class HistoryPage implements PhenomenaScreen.Page {
       return;
     }
     var a = DataCache.analytics(full);
-    var replays = reviewAttacks(c, f, a);
     var est = a.misses.stream().filter(m -> m.geometry() && Double.isFinite(m.estimatedReach())
         && m.estimatedReach() >= 0).toList();
+    var replays = reviewAttacks(c, f, a, est);
     if (a.reach.eligible() == 0 && est.isEmpty()) {
       c.note(REACH_REQUIREMENTS);
       return;
@@ -458,8 +459,32 @@ final class HistoryPage implements PhenomenaScreen.Page {
             "No reach samples", a.duration).replays(replays));
   }
 
+  private void attackHeading(Content c, PulsarMemory.AttackIndex attacks, String range) {
+    var outcomes = Arrays.stream(PulsarMemory.Outcome.values()).filter(o -> attacks.size(o) > 0).toList();
+    if (outcomes.size() < 2) {
+      c.heading("Watch an attack", range.isEmpty() ? "Time into the fight" : range);
+      return;
+    }
+    List<String> options = new ArrayList<>();
+    options.add("All attacks · " + attacks.size(null));
+    for (var outcome : outcomes) {
+      String label = switch (outcome) {
+        case HIT -> "Hits";
+        case EMPTY -> "Empty swings";
+        case UNCONFIRMED -> "Unconfirmed";
+      };
+      options.add(label + " · " + attacks.size(outcome));
+    }
+    int selected = s.state.attackFilter() == null ? 0 : outcomes.indexOf(s.state.attackFilter()) + 1;
+    var menu = s.dropdown("attack-outcome", () -> options.get(selected), options, () -> selected,
+        i -> s.state.filterAttacks(attacks, i == 0 ? null : outcomes.get(i - 1))).content();
+    menu.setWidth(options.stream().mapToInt(s.getFont()::width).max().orElseThrow() + 20 + KButton.CHEVRON_SLOT);
+    c.filteredHeading(range.isEmpty() ? "Watch an attack" : "Watch an attack · " + range, menu);
+  }
+
   /** Only build controls for one row, even for a long manual session. */
-  private Chart.Replays reviewAttacks(Content c, FightRecord fight, FightAnalytics analytics) {
+  private Chart.Replays reviewAttacks(Content c, FightRecord fight, FightAnalytics analytics,
+                                      List<FightAnalytics.Miss> estimates) {
     var match = s.replay.match();
     if (match == null) return null;
     var clip = match.item();
@@ -467,18 +492,26 @@ final class HistoryPage implements PhenomenaScreen.Page {
       reviewSource = analytics;
       reviewClip = clip.meta();
       moments = PulsarMemory.moments(reviewClip, fight.startEpochMillis(), analytics.hits, analytics.misses);
+      attackIndex = new PulsarMemory.AttackIndex(moments);
+      s.state.reconcileAttacks(attackIndex);
       hasPlayablePoint = moments.stream().anyMatch(m -> Double.isFinite(m.reach()) && m.reach() >= 0);
     }
     s.replay.reviewMoments(clip, moments);
     if (moments.isEmpty()) return null;
     var attacks = moments;
+    var indexMap = attackIndex;
     var replays = new Chart.Replays() {
-      @Override public int find(int group, double seconds) {
-        return PulsarMemory.momentIndex(attacks, seconds, group == 0);
+      @Override public int find(int group, int sample) {
+        if (group == 0) {
+          var hit = analytics.hits.get(sample);
+          return PulsarMemory.momentIndex(attacks, hit.time(), hit.attackSequence());
+        }
+        var miss = estimates.get(sample);
+        return PulsarMemory.momentIndex(attacks, miss.time(), miss.sequence());
       }
 
       @Override public void open(int index) {
-        s.state.showAttack(index);
+        s.state.watchAttack(indexMap, index);
         s.replay.watch(s, clip, attacks.get(index).offsetMs());
       }
     };
@@ -486,19 +519,25 @@ final class HistoryPage implements PhenomenaScreen.Page {
     var font = s.getFont();
     int column = font.width("Unconfirmed · " + MemoryTimelineView.formatPrecise(moments.getLast().fightMs())) + 20;
     int perPage = Math.clamp((c.width + 4) / (column + 4), 1, 4);
-    int firstMoment = s.state.firstAttack(moments.size(), perPage);
-    int end = Math.min(firstMoment + perPage, moments.size());
-    boolean paged = moments.size() > perPage;
-    c.heading("Watch an attack", paged ? (firstMoment + 1) + "–" + end + " of " + moments.size() : "Time into the fight");
+    var filter = s.state.attackFilter();
+    int count = indexMap.size(filter);
+    int firstMoment = s.state.firstAttack(count, perPage);
+    int end = Math.min(firstMoment + perPage, count);
+    boolean paged = count > perPage;
+    String range = paged ? (firstMoment + 1) + "–" + end + " of " + count : "";
+    attackHeading(c, indexMap, range);
     KButton[] buttons = new KButton[end - firstMoment];
     for (int i = firstMoment; i < end; i++) {
-      var moment = moments.get(i);
+      int index = indexMap.source(filter, i);
+      var moment = moments.get(index);
       String label = moment.outcome().label + " · " + MemoryTimelineView.formatPrecise(moment.fightMs());
       String reach = Double.isFinite(moment.reach()) && moment.reach() >= 0
           ? (moment.outcome() == PulsarMemory.Outcome.HIT ? " · " : " · Estimated ") + meters(moment.reach()) : "";
       String tip = label + reach + ". Watch in Memory from " + MemoryTimelineView.formatPrecise(moment.offsetMs()) + ".";
-      int index = i;
-      buttons[i - firstMoment] = new KButton(label, () -> replays.open(index)).content().tooltip(tip);
+      boolean watched = index == s.state.watchedAttack();
+      var style = watched ? KButton.Style.PRIMARY : KButton.Style.NORMAL;
+      buttons[i - firstMoment] = new KButton(label, style, () -> replays.open(index)).content()
+          .tooltip(watched ? "Last selected. " + tip : tip);
     }
     c.row(buttons);
     if (paged) {
@@ -506,7 +545,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
           new KButton("Earlier attacks", () -> { s.state.showAttack(firstMoment - perPage); s.rebuild(); })
               .content().enabled(firstMoment > 0),
           new KButton("Later attacks", () -> { s.state.showAttack(firstMoment + perPage); s.rebuild(); })
-              .content().enabled(end < moments.size()));
+              .content().enabled(end < count));
     }
     return hasPlayablePoint ? replays : null;
   }

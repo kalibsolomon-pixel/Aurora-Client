@@ -343,7 +343,7 @@ public final class Blocks {
 
     /** An optional link from each scatter sample to the corresponding replay shortcut. */
     public interface Replays {
-      int find(int group, double seconds);
+      int find(int group, int sample);
       void open(int index);
     }
 
@@ -359,7 +359,7 @@ public final class Blocks {
       int point = samples.nearest(px, py);
       if (point < 0) return;
       int group = samples.series(point);
-      int index = replays.find(group, series.get(group).xs()[samples.sample(point)]);
+      int index = replays.find(group, samples.sample(point));
       if (index >= 0) replays.open(index);
     }
 
@@ -567,7 +567,7 @@ public final class Blocks {
           String where = hs.xs() == null && xLabels != null && hi < xLabels.length
               ? xLabels[hi] : xUnit == null || xUnit.isEmpty() ? "#" + (hi + 1)
               : timed ? timestamp(xv) : Format.number(xv, 2) + " " + xUnit;
-          playable = replays != null && replays.find(group, xv) >= 0;
+          playable = replays != null && replays.find(group, hi) >= 0;
           tip = hs.name() + " · " + where + " · " + value(hs.ys()[hi])
               + (replays == null ? "" : playable ? " · Click to replay" : " · Outside this replay");
         }
