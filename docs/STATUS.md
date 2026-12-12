@@ -118,8 +118,12 @@ Custom titles, markers, files and exported reports retain their content.
 
 Chat Suite (`chat`, Modules grid, off by default, vanilla-equivalent) adds compact duplicate
 messages (`[xN]`), local timestamps (`HH:mm`, `HH:mm:ss`, 12-hour), inline online player chat heads
-via vanilla `PlayerSprite`, an in-chat `Ctrl+F` search filter, right-click / `Ctrl+Click` message
-copying, a hold-to-peek keybind (`key.aurora.chat_peek`), configurable history limits up to 5,000
+via vanilla `PlayerSprite`, and an in-chat search filter. Resizing chat preserves the query, selection
+and keyboard focus. `Ctrl+F` selects the query for replacement. While searching, Up and Down leave
+the outgoing draft alone, Enter returns to that draft, and Escape also clears the filter.
+Recalling a previous message with Up keeps the message field focused.
+Other options include right-click / `Ctrl+Click` message copying, a hold-to-peek keybind
+(`key.aurora.chat_peek`), configurable history limits up to 5,000
 lines, and atomic per-server chat history persisted off-thread via `AtomicJsonWriter`. Never sends
 messages or packets.
 

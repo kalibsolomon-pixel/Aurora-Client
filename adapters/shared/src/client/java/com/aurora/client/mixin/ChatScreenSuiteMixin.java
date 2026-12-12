@@ -1,11 +1,13 @@
 package com.aurora.client.mixin;
 
 import com.aurora.client.adapter.NativeUi;
-import com.aurora.client.chat.ChatFormatting;
+import com.aurora.client.chat.ChatSearchBox;
 import com.aurora.client.chat.ChatSuite;
 import com.aurora.client.chat.ChatSuiteAccess;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.Toast;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -33,42 +35,55 @@ public abstract class ChatScreenSuiteMixin extends Screen {
 
     @Shadow protected EditBox input;
 
-    @Unique private EditBox aurora$searchBox;
+    @Unique private ChatSearchBox aurora$searchBox;
     @Unique private final Toast aurora$copyToast = new Toast();
 
     protected ChatScreenSuiteMixin(Component title) {
         super(title);
     }
 
+    @WrapMethod(method = "resize")
+    private void aurora$resizeChat(int width, int height, Operation<Void> original) {
+        // Vanilla clears focus, rebuilds the widgets, then focuses the outgoing message.
+        boolean searching = aurora$searchBox != null && aurora$searchBox.isFocused();
+        original.call(width, height);
+        if (searching && aurora$searchBox != null) aurora$focusSearch();
+    }
+
     @Inject(method = "init", at = @At("TAIL"))
     private void aurora$initChatSearch(CallbackInfo ci) {
-        aurora$searchBox = null;
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.chatEnabled || !cfg.chatSearchEnabled || minecraft == null) return;
+        if (!cfg.chatEnabled || !cfg.chatSearchEnabled || minecraft == null) {
+            aurora$clearChatSearch();
+            return;
+        }
 
         int boxW = Math.min(168, Math.max(100, this.width / 3));
         int boxX = this.width - boxW - 4;
         int boxY = this.height - 32;
 
-        aurora$searchBox = new EditBox(this.font, boxX, boxY, boxW, 14, Component.literal("Search chat"));
-        aurora$searchBox.setMaxLength(100);
-        aurora$searchBox.setHint(Component.literal("Search chat (Ctrl+F)..."));
-        aurora$searchBox.setBordered(true);
-        aurora$searchBox.setFocused(false);
-        aurora$searchBox.setResponder(query -> {
-            ChatComponent chat = NativeUi.chat(minecraft);
-            if (chat instanceof ChatSuiteAccess access) {
-                access.aurora$setSearchQuery(query);
-            }
-        });
+        if (aurora$searchBox == null) {
+            aurora$searchBox = new ChatSearchBox(this.font, boxX, boxY, boxW);
+            aurora$searchBox.setResponder(query -> {
+                if (NativeUi.chat(minecraft) instanceof ChatSuiteAccess access) access.aurora$setSearchQuery(query);
+            });
+        } else {
+            // Keep the selection and the active filter without firing the responder again.
+            aurora$searchBox.reposition(boxX, boxY, boxW);
+        }
         this.addRenderableWidget(aurora$searchBox);
     }
 
     @Inject(method = "removed", at = @At("HEAD"))
     private void aurora$clearChatFilterOnClose(CallbackInfo ci) {
-        if (minecraft == null || aurora$searchBox == null) return;
-        ChatComponent chat = NativeUi.chat(minecraft);
-        if (chat instanceof ChatSuiteAccess access) {
+        aurora$clearChatSearch();
+    }
+
+    @Unique
+    private void aurora$clearChatSearch() {
+        if (aurora$searchBox == null) return;
+        aurora$searchBox = null;
+        if (minecraft != null && NativeUi.chat(minecraft) instanceof ChatSuiteAccess access) {
             access.aurora$setSearchQuery("");
         }
     }
@@ -77,9 +92,10 @@ public abstract class ChatScreenSuiteMixin extends Screen {
     private void aurora$handleSearchKeys(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
         if (aurora$searchBox == null) return;
 
-        // Ctrl+F focuses the chat search field directly.
         if (event.hasControlDownWithQuirk() && !event.hasAltDown() && event.key() == InputConstants.KEY_F) {
             aurora$focusSearch();
+            aurora$searchBox.moveCursorToEnd(false);
+            aurora$searchBox.setHighlightPos(0);
             cir.setReturnValue(true);
             return;
         }
@@ -96,7 +112,9 @@ public abstract class ChatScreenSuiteMixin extends Screen {
                 cir.setReturnValue(true);
                 return;
             }
-            if (aurora$searchBox.keyPressed(event)) {
+            // Vanilla's history shortcuts would replace the outgoing draft while editing a search.
+            if (event.key() == InputConstants.KEY_UP || event.key() == InputConstants.KEY_DOWN
+                    || aurora$searchBox.keyPressed(event)) {
                 cir.setReturnValue(true);
             }
         }
