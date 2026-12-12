@@ -28,6 +28,8 @@ public final class WorldMapClient {
     private static volatile WorldMapClient instance;
     private static volatile boolean captureEnabled;
     private final CaptureQueue pending = new CaptureQueue();
+    private static final int CAPTURE_ATTEMPTS = 32;
+    private final long[] loadingRetries = new long[CAPTURE_ATTEMPTS];
     private final List<Context> retiring = new ArrayList<>();
     private final ConcurrentLinkedQueue<Runnable> globalResults = new ConcurrentLinkedQueue<>();
     private final LinkedHashSet<String> knownDimensions = new LinkedHashSet<>();
@@ -108,7 +110,8 @@ public final class WorldMapClient {
         if (wm.archive != null) wm.archive.drain();
         wm.pumpImport();
         int budget = MapTransform.bounded(cfg.worldMapCaptureBudget, 1, 8);
-        int attempts = Math.min(32, wm.pending.size());
+        int attempts = Math.min(CAPTURE_ATTEMPTS, wm.pending.size());
+        int retries = 0;
         boolean importPaused = wm.importing && wm.importContext != null
                 && wm.importContext.identity.key().equals(wm.live.identity.key())
                 && wm.importContext.dimension.equals(wm.live.dimension);
@@ -118,13 +121,20 @@ public final class WorldMapClient {
             int cx = ChunkPos.getX(key), cz = ChunkPos.getZ(key);
             if (!mc.level.getChunkSource().hasChunk(cx, cz)) continue;
             RegionTile tile = wm.live.acquire(RegionCache.key(cx >> 5, cz >> 5));
-            if (tile == null || !tile.isLoaded()) { wm.pending.requeue(key); continue; }
+            if (tile == null || !tile.isLoaded()) {
+                // Keep the near-first order during async reads. A request that couldn't
+                // start (e.g. cache pressure) must still yield to other regions.
+                if (tile != null && tile.loadRequested) wm.loadingRetries[retries++] = key;
+                else wm.pending.requeue(key);
+                continue;
+            }
             if (!tile.writable) continue; // malformed files are preserved for recovery
             ChunkCapturer.capture(mc.level, cx, cz, tile);
             wm.live.overviews.paintChunk(tile.key, cx & 31, cz & 31, tile.image);
             wm.revision++;
             budget--;
         }
+        if (retries > 0) wm.pending.retryFirst(wm.loadingRetries, retries);
         long now = System.currentTimeMillis();
         if (now - wm.lastSave >= 30_000) {
             wm.live.saveDirty(4);
@@ -302,9 +312,14 @@ public final class WorldMapClient {
         if (live == null) return "";
         List<String> options = dimensionOptions();
         String next = options.get((options.indexOf(dimensionId()) + 1) % options.size());
-        retire(archive); archive = null;
-        if (!next.equals(live.dimension)) archive = context(live.identity, next);
+        viewDimension(next);
         return dimensionId();
+    }
+
+    public void viewDimension(String dimension) {
+        if (live == null || dimension.equals(dimensionId())) return;
+        restoreLiveDimension();
+        if (!dimension.equals(live.dimension)) archive = context(live.identity, dimension);
     }
 
     public void restoreLiveDimension() { retire(archive); archive = null; }

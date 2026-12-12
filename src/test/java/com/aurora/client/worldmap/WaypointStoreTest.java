@@ -12,6 +12,31 @@ class WaypointStoreTest {
     private final AuroraConfig cfg = AuroraConfig.defaults();
     private final List<Waypoint> points = cfg.waypointsByWorld.computeIfAbsent(SCOPE, key -> new ArrayList<>());
 
+    @Test void editsAndNavigationAreAppliedTogetherOnlyToTheLiveRow() {
+        var original = death(123);
+        points.add(original);
+        var draft = new Waypoint("Camp", 42, 70, -34, "test:valley", 0xFF11EE33);
+        draft.group = "Travel";
+        draft.marker = AuroraConfig.WaypointMarker.SQUARE;
+        assertTrue(WaypointStore.edit(cfg, SCOPE, original, draft, true));
+        assertEquals(original.id, cfg.waypointNavigationByWorld.get(SCOPE));
+        assertEquals("Camp", original.name);
+        assertEquals(-34, original.z);
+        assertEquals(draft.marker, original.marker);
+        assertEquals("Travel", original.group);
+        assertTrue(original.death);
+        assertEquals(123, original.createdAtMs);
+        assertTrue(WaypointStore.edit(cfg, SCOPE, original, draft, false));
+        assertEquals(original.id, cfg.waypointNavigationByWorld.get(SCOPE));
+        draft.name = "Home";
+        assertTrue(WaypointStore.edit(cfg, SCOPE, original, draft, true));
+        assertNull(cfg.waypointNavigationByWorld.get(SCOPE));
+        assertEquals("Home", original.name);
+        points.clear();
+        assertFalse(WaypointStore.edit(cfg, SCOPE, original, draft, true));
+        assertNull(cfg.waypointNavigationByWorld.get(SCOPE));
+    }
+
     private static Waypoint death(long time) {
         Waypoint point = new Waypoint();
         point.createdAtMs = time;

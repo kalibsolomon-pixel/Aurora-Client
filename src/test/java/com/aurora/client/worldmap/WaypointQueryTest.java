@@ -8,6 +8,14 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WaypointQueryTest {
+    @Test void distanceSortKeepsOtherDimensionsAfterReachableWaypoints() {
+        var remote = waypoint(0, "other");
+        var far = waypoint(200, "here");
+        var near = waypoint(-10, "here");
+        var points = new ArrayList<>(List.of(remote, far, near));
+        points.sort(WaypointQuery.byDistance("here", 0, 0));
+        assertEquals(List.of(near, far, remote), points);
+    }
     private static Waypoint waypoint(int x, String dim) {
         return new Waypoint("same name", x, 64, 0, dim, 0xFF123456);
     }

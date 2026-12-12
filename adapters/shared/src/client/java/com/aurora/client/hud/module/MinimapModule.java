@@ -8,6 +8,7 @@ import com.aurora.client.theme.HudText;
 import com.aurora.client.theme.HudStatus;
 import com.aurora.client.worldmap.MapTransform;
 import com.aurora.client.worldmap.MinimapGrid;
+import com.aurora.client.worldmap.MinimapMarkers;
 import com.aurora.client.worldmap.WorldMapClient;
 import com.aurora.client.worldmap.MapMarkers;
 import com.aurora.client.ui.util.UiLayerCache;
@@ -58,7 +59,7 @@ public final class MinimapModule extends HudModule {
     private List<Entity> entities = List.of();
     private long lastEntities;
     private Object entityLevel;
-    private final com.aurora.client.worldmap.MarkerLabelLayout distanceLabels = new com.aurora.client.worldmap.MarkerLabelLayout();
+    private final MinimapMarkers pins = new MinimapMarkers();
     private final int[] cardinalX = new int[4], cardinalY = new int[4], cardinalWidth = new int[4];
     private long cardinalStyleKey = Long.MIN_VALUE;
     private int lastCoordX = Integer.MIN_VALUE, lastCoordY, lastCoordZ;
@@ -182,53 +183,6 @@ public final class MinimapModule extends HudModule {
         double scale = size / (double) zoom;
         double limit = size * .5 - 6;
         int lineH = mc.font.lineHeight;
-        distanceLabels.reset();
-        if (cfg.minimapShowCompass) {
-            long sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
-            if (sk != cardinalStyleKey) {
-                for (int i = 0; i < 4; i++) cardinalWidth[i] = mc.font.width(CARDINALS[i]);
-                cardinalStyleKey = sk;
-            }
-            for (int i = 0; i < 4; i++) {
-                double angle = i * Math.PI * .5 - rotation;
-                cardinalX[i] = (int) Math.round(centerX + Math.sin(angle) * (size * .5 - 10));
-                cardinalY[i] = (int) Math.round(centerY - Math.cos(angle) * (size * .5 - 10));
-                distanceLabels.reserve(cardinalX[i] - cardinalWidth[i] * .5f - 2, cardinalY[i] - 6,
-                        cardinalWidth[i] + 4, lineH + 4);
-            }
-        }
-        WaypointFeature feature = WaypointFeature.get();
-        if (cfg.minimapShowWaypoints && feature != null) {
-            int labels = 0;
-            String navId = feature.navigationId();
-            int guiW = g.guiWidth(), guiH = g.guiHeight();
-            for (Waypoint w : feature.nearbyWaypoints()) {
-                double dx = w.x + .5 - px, dz = w.z + .5 - pz;
-                double sx = MapTransform.screenX(dx, dz, cos, sin) * scale;
-                double sy = MapTransform.screenZ(dx, dz, cos, sin) * scale;
-                double clamp = MapTransform.clampScale(sx, sy, limit, cfg.minimapCircular);
-                int markerX = (int) Math.round(centerX + sx * clamp);
-                int markerY = (int) Math.round(centerY + sy * clamp);
-                MapMarkers.waypoint(g, markerX, markerY, w, w.id.equals(navId));
-                if (clamp < 1 && cfg.minimapShowWaypointDistance && labels < 4) {
-                    String text = com.aurora.client.hud.WaypointRenderer.metersLabel((int) Math.round(Math.hypot(dx, dz)));
-                    int width = mc.font.width(text);
-                    int tx = (int) MapTransform.bounded(markerX - width * .5,
-                            x + 8, x + size - width - 8);
-                    // Keep labels towards the map interior, inside a circular mask as well.
-                    int ty = markerY < centerY ? markerY + 7 : markerY - 13;
-                    for (int attempt = 0; attempt < 2; attempt++) {
-                        int rowY = ty + attempt * (markerY < centerY ? 1 : -1) * (lineH + 3);
-                        if (cfg.minimapCircular && Math.hypot(tx + width * .5 - centerX, rowY + 4 - centerY) >= limit - width * .5) continue;
-                        if (!distanceLabels.place(tx + width * .5f, rowY + lineH,
-                                width + 4, lineH + 2, guiW, guiH)) continue;
-                        MapMarkers.text(g, mc.font, text, distanceLabels.centerX() - width * .5f,
-                                distanceLabels.bottomY() - lineH, 0xFFFFFFFF, true);
-                        labels++; break;
-                    }
-                }
-            }
-        }
         if (cfg.minimapShowEntities && (cfg.minimapShowPlayers || cfg.minimapShowHostiles || cfg.minimapShowPassives)) {
             if (now - lastEntities > 100_000_000L || entityLevel != mc.level) {
                 double radius = zoom * .75;
@@ -252,6 +206,56 @@ public final class MinimapModule extends HudModule {
                 if (MapTransform.clampScale(sx, sy, limit, cfg.minimapCircular) < 1) continue;
                 int ex = (int) Math.round(centerX + sx), ey = (int) Math.round(centerY + sy);
                 MapMarkers.dot(g, ex, ey, color); drawn++;
+            }
+        }
+        // Reserve all icons before fitting any text. Keep entity dots beneath the pins.
+        WaypointFeature feature = WaypointFeature.get();
+        List<Waypoint> points = cfg.minimapShowWaypoints && feature != null ? feature.nearbyWaypoints() : List.of();
+        String navId = points.isEmpty() ? null : feature.navigationId();
+        pins.reset(size, cfg.minimapCircular, cfg.minimapShowSelfArrow);
+        for (int i = 0; i < points.size(); i++) {
+            Waypoint w = points.get(i);
+            double dx = w.x + .5 - px, dz = w.z + .5 - pz;
+            pins.project(i, MapTransform.screenX(dx, dz, cos, sin) * scale,
+                    MapTransform.screenZ(dx, dz, cos, sin) * scale, blocksPerTexel, w.id.equals(navId));
+        }
+        if (cfg.minimapShowCompass) {
+            long sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+            if (sk != cardinalStyleKey) {
+                for (int i = 0; i < 4; i++) cardinalWidth[i] = mc.font.width(CARDINALS[i]);
+                cardinalStyleKey = sk;
+            }
+            for (int i = 0; i < 4; i++) {
+                double angle = i * Math.PI * .5 - rotation;
+                double radius = size * .5 - 10;
+                int cx = (int) Math.round(size * .5 + Math.sin(angle) * radius);
+                int cy = (int) Math.round(size * .5 - Math.cos(angle) * radius);
+                if (pins.compassBlocked(cx, cy)) {
+                    radius -= 12;
+                    cx = (int) Math.round(size * .5 + Math.sin(angle) * radius);
+                    cy = (int) Math.round(size * .5 - Math.cos(angle) * radius);
+                }
+                cardinalX[i] = x + 1 + cx;
+                cardinalY[i] = y + 1 + cy;
+                pins.reserveCompass(cx, cy, cardinalWidth[i], lineH);
+            }
+        }
+        for (int i = points.size() - 1; i >= 0; i--) {
+            if (!pins.shown(i)) continue;
+            Waypoint w = points.get(i);
+            MapMarkers.waypoint(g, x + 1 + pins.x(i), y + 1 + pins.y(i), w, w.id.equals(navId));
+        }
+        if (cfg.minimapShowWaypointDistance) {
+            int labels = 0;
+            for (int i = 0; i < points.size() && labels < 4; i++) {
+                if (pins.distance(i) <= 0) continue;
+                String text = com.aurora.client.hud.WaypointRenderer.metersLabel(pins.distance(i));
+                int width = mc.font.width(text);
+                if (!pins.placeDistance(i, width, lineH)) continue;
+                float cx = x + 1 + pins.labelX(), bottom = y + 1 + pins.labelBottom();
+                MapMarkers.labelPlate(g, cx, bottom - lineH * .5f, width + 4, lineH + 2, points.get(i).color);
+                MapMarkers.text(g, mc.font, text, cx - width * .5f, bottom - lineH, 0xFFFFFFFF, false);
+                labels++;
             }
         }
         if (cfg.minimapShowSelfArrow) {
@@ -286,8 +290,7 @@ public final class MinimapModule extends HudModule {
     }
 
     private void drawCaption(GuiGraphicsExtractor g, Minecraft mc, String text, int x, int y, int color) {
-        String fitted = mc.font.plainSubstrByWidth(text, getWidth() - 6);
-        if (!fitted.equals(text)) fitted = mc.font.plainSubstrByWidth(text, getWidth() - 18) + "…";
+        String fitted = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(mc.font, text, getWidth() - 6, 1);
         MapMarkers.text(g, mc.font, fitted, x + (getWidth() - mc.font.width(fitted)) * .5f, y, color, true);
     }
 

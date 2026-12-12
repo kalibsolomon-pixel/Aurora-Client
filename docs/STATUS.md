@@ -1,9 +1,16 @@
 # Aurora Client status
 
-Updated 2026-12-06. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-12. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
 ## Structure and integration
+
+**Waypoint navigation** (2026-12-12)
+
+- **Waypoints** marks hidden entries and your destination. Distance sorting puts the current dimension first. **Save** and Enter keep the current destination, including when you add a marker. **Save & navigate** and **Save & stop** validate and save your edits before changing navigation.
+- In the world, beams rise from the marked block and fade toward the sky. The destination has a brighter center and the floor stays marked when you approach. Block highlights use a lighter tint. On screen, ordinary markers use one line. The destination adds a second line with the distance from the player and the climb or descent when the difference is at least four blocks. Labels leave space for the crosshair, hotbar, Minimap and Keystrokes. Arrows point toward off-screen waypoints.
+- On the **World Map**, click a marker to edit it or Shift-click to start or stop navigation. Press **D** to center the visible destination in its saved dimension and **P** to follow the player again. **Go** accepts X Z or the X Y Z copied from Waypoints. Distances on the maps are horizontal and only shown within the player's dimension.
+- The **Minimap** gives your destination first choice of space when markers overlap at the edge. With **Waypoint Distance** enabled, up to four color-matched labels fit around the compass, player arrow and pins. Both maps keep nearby terrain first in the capture queue while a region loads.
 
 Feature card order since 2026-12-10 (`feat/feature-card-order`): Settings → Appearance → Feature Cards arranges the Features tab's cards by dragging, in list or grid view, and resets them. The order is one global `moduleCardOrder` (feature ids; excluded from profiles like `moduleGridView`); `ModuleManager` applies it through the core `CardOrder`, dropping removed ids and appending features added later. Verified in a 26.3 dev client (fresh world, 854×480 at GUI scale 2 and 1280×720 at GUI scale 2): grid and list drags with edge auto-scroll, card clicks not toggling while arranging, Done and Escape, Reset, and the saved order surviving a reopened screen.
 

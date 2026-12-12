@@ -103,7 +103,7 @@ public final class FeatureRegistry {
                 () -> cfg.worldMapEnabled, v -> cfg.worldMapEnabled = v,
                 List.of(
                         new SectionHeaderSetting("Navigation & Appearance"),
-                        mappingAction("Open World Map", "Browse explored terrain and edit waypoint markers.", screen ->
+                        mappingAction("Open World Map", "Shift-click a waypoint to navigate. Press D to center it or P to follow yourself.", screen ->
                                 com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(), new com.aurora.client.worldmap.screen.WorldMapScreen()))
                                 .disabled(() -> net.minecraft.client.Minecraft.getInstance().level == null || !cfg.worldMapEnabled),
                         new BooleanSetting("Waypoint Names", () -> cfg.worldMapShowWaypointNames,
@@ -1105,7 +1105,7 @@ public final class FeatureRegistry {
                                 .description("Press to open the Waypoint Manager screen. Defaults to unbound."),
                         new EnumSetting<>("Display Style", AuroraConfig.WaypointDisplay.class,
                                 () -> cfg.waypointDisplay, v -> cfg.waypointDisplay = v).resetDefault(() -> defaults.waypointDisplay)
-                                .description("BEAM = beacon column. BLOCK = highlight the exact block(s). BOTH = both."),
+                                .description("Beam rises from the marked block and fades toward the sky. Block highlights the floor. Both combines them."),
                         SliderSetting.of("Beam Width",
                                 () -> cfg.waypointBeamWidth, v -> cfg.waypointBeamWidth = v, 0.1, 1.0, 0.1).resetDefault(() -> defaults.waypointBeamWidth)
                                 .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BLOCK)
@@ -1116,7 +1116,7 @@ public final class FeatureRegistry {
                                 .description("Widens the floor slab on the horizontal plane only — the highlight is always one block tall. 0 = single block, 1 = 3×3 slab, etc. Only used when display style includes BLOCK."),
                         new BooleanSetting("Show Label",
                                 () -> cfg.waypointShowLabel, v -> cfg.waypointShowLabel = v).resetDefault("waypointShowLabel", () -> defaults.waypointShowLabel)
-                                .description("Billboarded name + distance above the beam."),
+                                .description("Shows waypoint names, distances and off-screen directions. Your destination also shows how far to climb or descend."),
                         SliderSetting.of("Label Scale",
                                 () -> cfg.waypointLabelScale, v -> cfg.waypointLabelScale = v, 0.5, 2.5, 0.1).resetDefault(() -> defaults.waypointLabelScale)
                                 .description("Text scale of floating in-world waypoint name and distance labels."),
@@ -1180,7 +1180,7 @@ public final class FeatureRegistry {
                                 .description("Draws your active waypoints as colored diamonds on the map. Uses the same waypoints as the Waypoints feature — drop one and it appears here."),
                         new BooleanSetting("Waypoint Distance",
                                 () -> cfg.minimapShowWaypointDistance, v -> cfg.minimapShowWaypointDistance = v).resetDefault("minimapShowWaypointDistance", () -> defaults.minimapShowWaypointDistance)
-                                .description("Shows the block distance beside waypoints that sit outside the minimap's view, pinned to the rim (a simple direction + distance indicator). At most four labels are drawn."),
+                                .description("Shows up to four distances for waypoints beyond the map edge. Your destination has priority when pins overlap."),
                         new BooleanSetting("Show Entities",
                                 () -> cfg.minimapShowEntities, v -> cfg.minimapShowEntities = v).resetDefault("minimapShowEntities", () -> defaults.minimapShowEntities)
                                 .description("Draws nearby living entities as dots on the map. Configure which entity types appear below."),

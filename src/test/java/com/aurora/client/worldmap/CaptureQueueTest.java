@@ -6,6 +6,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CaptureQueueTest {
+    @Test void nearbyRetriesStayAheadOfDistantWorkAndDeduplicateInterveningUpdates() {
+        var queue = new CaptureQueue();
+        queue.add(10);
+        queue.add(2);
+        queue.add(11);
+        queue.retryFirst(new long[]{1, 2, 3, 4}, 3);
+        for (long expected : new long[]{1, 2, 3, 10, 11}) assertEquals(expected, queue.poll().longValue());
+        assertNull(queue.poll());
+    }
     @Test void fullQueueKeepsInsertionOrderAndAcceptsPreviouslyPolledWork() {
         var queue = new CaptureQueue();
         for (int i = 0; i < 8192; i++) queue.add(i);

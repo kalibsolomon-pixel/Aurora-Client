@@ -42,6 +42,11 @@ public final class CaptureQueue {
         queued.add(chunkKey);
     }
 
+    /** Retry nearby chunks first on the next tick, retaining their original order. */
+    public synchronized void retryFirst(long[] keys, int count) {
+        for (int i = count - 1; i >= 0; i--) queued.addAndMoveToFirst(keys[i]);
+    }
+
     public synchronized void clear() {
         queued.clear();
     }

@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 
 /** Bounded nearest-first selection shared by all marker presentations. No mutation. */
 public final class WaypointQuery {
+    public static final int MAX_MARKERS = 256;
     private WaypointQuery() {}
 
     public static double distanceSquared(Waypoint waypoint, double x, double z) {
@@ -18,8 +19,19 @@ public final class WaypointQuery {
     }
 
     public static boolean visible(Waypoint w, String dimension, Set<String> hidden) {
-        return w != null && w.visible && dimension.equals(w.dimension)
-                && (hidden == null || !hidden.contains(w.group));
+        return shown(w, hidden) && dimension.equals(w.dimension);
+    }
+
+    public static boolean shown(Waypoint w, Set<String> hidden) {
+        return w != null && w.visible && (hidden == null || !hidden.contains(w.group));
+    }
+
+    /** Other dimensions have no meaningful distance from the player. */
+    public static Comparator<Waypoint> byDistance(String dimension, double x, double z) {
+        return Comparator.comparingDouble((Waypoint w) -> dimension.equals(w.dimension)
+                        ? distanceSquared(w, x, z) : Double.POSITIVE_INFINITY)
+                .thenComparing(w -> w.dimension)
+                .thenComparing(w -> w.name, String.CASE_INSENSITIVE_ORDER);
     }
 
     public static List<Waypoint> select(List<Waypoint> source, String dimension,
@@ -42,7 +54,7 @@ public final class WaypointQuery {
     private static List<Waypoint> select(List<Waypoint> source, String dimension,
             Set<String> hidden, String selectedId, double x, double z, int cap, Predicate<Waypoint> inside) {
         if (source.isEmpty()) return List.of();
-        int limit = MapTransform.bounded(cap, 1, 256);
+        int limit = MapTransform.bounded(cap, 1, MAX_MARKERS);
         Comparator<Waypoint> nearest = Comparator
                 .comparingInt((Waypoint w) -> w.id != null && w.id.equals(selectedId) ? 0 : 1)
                 .thenComparingDouble(w -> distanceSquared(w, x, z))

@@ -38,4 +38,20 @@ public final class MapViewport {
     public void center(double x, double z) {
         this.x = x; this.z = z; zooming = false; target = scale;
     }
+
+    /** Accept a horizontal pair or the full triple copied by the waypoint manager. */
+    public boolean goTo(String coordinates) {
+        String[] parts = coordinates.trim().split("[,\\s]+");
+        if (parts.length != 2 && parts.length != 3) return false;
+        try {
+            double x = Double.parseDouble(parts[0]), z = Double.parseDouble(parts[parts.length - 1]);
+            if (parts.length == 3 && !Double.isFinite(Double.parseDouble(parts[1]))) return false;
+            if (!Double.isFinite(x) || !Double.isFinite(z) || Math.abs(x) > 30_000_000 || Math.abs(z) > 30_000_000)
+                return false;
+            center(x, z);
+            return true;
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
+    }
 }
