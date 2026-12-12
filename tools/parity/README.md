@@ -44,6 +44,7 @@ lookup must wait, not fail.
 | `fps-cap 120` | Set the disposable client's native FPS option and disable VSync |
 | `assert-inactivity afk` | Assert that the fixture's prior inactivity option was restored |
 | `settings` | Open Aurora settings |
+| `screenshots` | Open the Screenshot Manager in the disposable game directory |
 | `stable-settings` | Open the same screen with the singleplayer world paused |
 | `blur` / `blur-radius 9` | Open the native blur harness / set the screen theme blur radius |
 | `gui-scale 2` | Change GUI scale through the version's native resize entry point |

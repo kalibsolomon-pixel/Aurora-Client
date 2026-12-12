@@ -26,6 +26,17 @@ class KeyboardNavAndConsistencyTest {
     // ------------------------------------------------------------------
 
     @Test
+    void gridHitTestRejectsGapsMarginsAndEmptyLastRowCells() {
+        assertEquals(0, GridNav.itemAt(0, 0, 5, 3, 100, 80, 8));
+        assertEquals(4, GridNav.itemAt(207.99, 167.99, 5, 3, 100, 80, 8));
+        assertEquals(-1, GridNav.itemAt(100, 0, 5, 3, 100, 80, 8));
+        assertEquals(-1, GridNav.itemAt(99, 80, 5, 3, 100, 80, 8));
+        assertEquals(-1, GridNav.itemAt(324, 0, 5, 3, 100, 80, 8));
+        assertEquals(-1, GridNav.itemAt(216, 88, 5, 3, 100, 80, 8));
+        assertEquals(-1, GridNav.itemAt(-0.1, 0, 5, 3, 100, 80, 8));
+    }
+
+    @Test
     void gridNavSteps2DGridAndHandlesPartialLastRow() {
         // 10 items in 4 columns: rows [0,1,2,3], [4,5,6,7], [8,9]
         assertEquals(0, GridNav.step(-1, 10, 4, 0, 1));

@@ -59,7 +59,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private Path screenshotsDir;
     private List<ScreenshotIndex.Entry> allEntries = List.of();
     private List<ScreenshotIndex.Entry> filteredEntries = List.of();
-    private String lastFilterQuery = null;
+    private String query = "";
     private boolean needsScan = true;
     private long scanSequence;
     private long detailSession;
@@ -67,6 +67,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private record ScanSelection(Path path, long detailSession) {}
     /** Keyboard-focused grid card index (-1 = none). */
     private int focusedGridIndex = -1;
+    private Path focusedGridPath;
 
     // Detail mode state (null = grid view)
     private ScreenshotIndex.Entry selected;
@@ -108,6 +109,13 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             screenshotsDir = this.minecraft.gameDirectory.toPath().resolve("screenshots");
         }
         return screenshotsDir;
+    }
+
+    @Override
+    protected void rebuildWidgets() {
+        var focused = getFocused();
+        super.rebuildWidgets();
+        if (focused instanceof EditBox box && children().contains(box)) setFocused(box);
     }
 
     @Override
@@ -155,21 +163,26 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
 
         int toolsY = panelY + UiDensity.HEADER + 4;
-        String prevQuery = searchField != null ? searchField.getValue() : "";
-        searchField = new EditBox(this.font, bodyX, toolsY, bodyW, bh, Component.literal("Search screenshots"));
-        searchField.setMaxLength(80);
-        searchField.setHint(Component.literal("Search screenshots"));
-        searchField.setValue(prevQuery);
-        searchField.setResponder(q -> {
-            lastFilterQuery = null;
-            scroll.set(0);
-            refreshFiltered();
-        });
+        if (searchField == null) {
+            searchField = new EditBox(this.font, bodyX, toolsY, bodyW, bh, Component.literal("Search screenshots"));
+            searchField.setMaxLength(80);
+            searchField.setHint(Component.literal("Search screenshots"));
+            searchField.setResponder(q -> {
+                if (query.equals(q)) return;
+                query = q;
+                focusedGridPath = null;
+                scroll.set(0);
+                refreshFiltered();
+            });
+        }
+        searchField.setX(bodyX);
+        searchField.setY(toolsY);
+        searchField.setWidth(bodyW);
         this.addRenderableWidget(searchField);
 
         bodyY = toolsY + bh + 8;
         bodyH = Math.max(40, panelY + panelH - UiDensity.FRAME_EDGE - bodyY);
-        renameField = null;
+        restoreGridFocus();
         deleteBtn = null;
         cropBtn = null;
         redactBtn = null;
@@ -185,12 +198,11 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
                 Component.literal("Back"), "Returns to the screenshots grid.", this::leaveDetail)
                 .glassBackground(true));
         this.addRenderableWidget(ButtonWidget.semantic(doneX, headerBtnY, doneW, bh,
-                Component.literal("Done"), "Returns to the previous screen.", this::onClose)
+                Component.literal("Done"), "Closes the screenshot manager.", () -> NativeUi.setScreen(this.minecraft, parent))
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
 
         int actionY = panelY + panelH - UiDensity.FRAME_EDGE - bh;
         bodyY = panelY + UiDensity.HEADER + 8;
-        renameField = null;
         deleteBtn = cropBtn = redactBtn = addMaskBtn = saveEditBtn = null;
         if (editMode != EditMode.REDACT) {
             buildRenameField(bh);
@@ -199,17 +211,22 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             buildRedactionActions(actionY, bh);
         }
         bodyH = Math.max(40, actionY - 8 - bodyY);
-        searchField = null;
     }
 
     private void buildRenameField(int bh) {
         int renameY = panelY + UiDensity.HEADER + 4;
         int applyW = 64;
         int fieldW = Math.max(80, bodyW - applyW - 6);
-        renameField = new EditBox(this.font, bodyX, renameY, fieldW, bh, Component.literal("Rename screenshot"));
-        renameField.setMaxLength(120);
-        renameField.setValue(selected.displayName());
-        renameField.setResponder(v -> renameError = ScreenshotIndex.validateRename(v, dir(), selected.path()));
+        if (renameField == null) {
+            renameField = new EditBox(this.font, bodyX, renameY, fieldW, bh, Component.literal("Rename screenshot"));
+            // Let the validator explain oversized input instead of silently committing a clipped name.
+            renameField.setMaxLength(Math.max(256, selected.displayName().length()));
+            renameField.setValue(selected.displayName());
+            renameField.setResponder(v -> renameError = ScreenshotIndex.validateRename(v, dir(), selected.path()));
+        }
+        renameField.setX(bodyX);
+        renameField.setY(renameY);
+        renameField.setWidth(fieldW);
         this.addRenderableWidget(renameField);
         this.addRenderableWidget(ButtonWidget.semantic(bodyX + fieldW + 6, renameY, applyW, bh,
                 Component.literal("Rename"), "Renames this screenshot file.", this::commitRename)
@@ -292,7 +309,6 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             this.minecraft.execute(() -> {
                 if (sequence != scanSequence) return;
                 allEntries = list;
-                lastFilterQuery = null;
                 refreshFiltered();
                 ScanSelection selection = scanSelection;
                 scanSelection = null;
@@ -309,18 +325,31 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void refreshFiltered() {
-        String q = searchField != null ? searchField.getValue() : "";
-        if (q.equals(lastFilterQuery)) return;
-        lastFilterQuery = q;
-        filteredEntries = ScreenshotIndex.filter(allEntries, q);
-        if (focusedGridIndex >= filteredEntries.size()) {
-            focusedGridIndex = filteredEntries.isEmpty() ? -1 : filteredEntries.size() - 1;
+        filteredEntries = ScreenshotIndex.filter(allEntries, query);
+        if (selected == null) restoreGridFocus();
+    }
+
+    private void restoreGridFocus() {
+        focusedGridIndex = ScreenshotIndex.indexOf(filteredEntries, focusedGridPath);
+        if (focusedGridIndex >= 0) revealGridFocus(false);
+    }
+
+    private void revealGridFocus(boolean animate) {
+        int max = Math.max(0, totalGridHeight() - bodyH);
+        double target = com.aurora.client.ui.util.GridNav.revealItem(
+                focusedGridIndex, columns(), CARD_H, CARD_GAP, scroll.target(), max, bodyH, 8);
+        if (!animate || com.aurora.client.config.AuroraConfig.get().reducedMotion) {
+            scroll.set(target);
+        } else if (target != scroll.target()) {
+            scroll.retarget(target, max);
         }
     }
 
     private void openDetail(ScreenshotIndex.Entry entry) {
         detailSession++;
+        if (entry != null) focusedGridPath = entry.path();
         selected = entry;
+        renameField = null;
         clearEdit();
         previewW = previewH = 0;
         renameError = null;
@@ -342,6 +371,10 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private void commitRename() {
         if (selected == null || renameField == null) return;
         String raw = renameField.getValue();
+        if (raw.equals(selected.displayName())) {
+            this.setFocused(null);
+            return;
+        }
         String problem = ScreenshotIndex.validateRename(raw, dir(), selected.path());
         if (problem != null) {
             renameError = problem;
@@ -370,7 +403,6 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         if (editMode != EditMode.NONE || previewW <= 0 || previewH <= 0) return;
         ++detailSession;
         deleteConfirm.disarm();
-        renameError = null;
         editMode = mode;
         if (mode == EditMode.CROP) {
             cropX0 = 0.15f; cropY0 = 0.15f;
@@ -502,13 +534,13 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
-        if (renameField != null && renameField.isFocused()) {
+        if (renameField != null && getFocused() == renameField) {
             if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
                 commitRename();
                 return true;
             }
             if (key == InputConstants.KEY_ESCAPE) {
-                renameField.setFocused(false);
+                this.setFocused(null);
                 return true;
             }
         }
@@ -526,14 +558,15 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         if (selected == null) {
             if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
                 this.setFocused(searchField);
-                searchField.setFocused(true);
                 searchField.moveCursorToEnd(false);
+                searchField.setHighlightPos(0);
+                focusedGridPath = null;
                 focusedGridIndex = -1;
                 return true;
             }
             if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
                 searchField.setValue("");
-                searchField.setFocused(false);
+                this.setFocused(null);
                 return true;
             }
             boolean searchFocused = searchField != null && searchField.isFocused();
@@ -546,14 +579,10 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
                 int cols = columns();
                 int next = com.aurora.client.ui.util.GridNav.step(focusedGridIndex, filteredEntries.size(), cols, dx, dy);
                 if (next >= 0) {
-                    if (searchFocused) searchField.setFocused(false);
                     this.setFocused(null);
                     focusedGridIndex = next;
-                    int max = Math.max(0, totalGridHeight() - bodyH);
-                    double target = com.aurora.client.ui.util.GridNav.revealItem(
-                            next, cols, CARD_H, CARD_GAP, scroll.target(), max, bodyH, 8);
-                    if (com.aurora.client.config.AuroraConfig.get().reducedMotion) scroll.set(target);
-                    else if (target != scroll.target()) scroll.retarget(target, max);
+                    focusedGridPath = filteredEntries.get(next).path();
+                    revealGridFocus(true);
                     return true;
                 }
             }
@@ -605,24 +634,24 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             deleteConfirm.disarm();
             syncDeleteButton();
         }
-        if (super.mouseClicked(event, doubleClick)) return true;
+        if (super.mouseClicked(event, doubleClick)) {
+            // Vanilla focuses the clicked button after its callback, even if it rebuilt the screen.
+            if (getFocused() != null && !children().contains(getFocused())) setFocused(null);
+            return true;
+        }
 
         if (selected == null) {
+            focusedGridPath = null;
             focusedGridIndex = -1;
             if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
                     && event.x() >= bodyX && event.x() < bodyX + bodyW
                     && event.y() >= bodyY && event.y() < bodyY + bodyH) {
-                int cols = columns();
-                int cw = cardWidth();
-                int scrollOff = (int) Math.round(scroll.current());
-                for (int i = 0; i < filteredEntries.size(); i++) {
-                    int r = i / cols, c = i % cols;
-                    int cx = bodyX + c * (cw + CARD_GAP);
-                    int cy = bodyY + r * (CARD_H + CARD_GAP) - scrollOff;
-                    if (event.x() >= cx && event.x() < cx + cw && event.y() >= cy && event.y() < cy + CARD_H) {
-                        openDetail(filteredEntries.get(i));
-                        return true;
-                    }
+                int i = com.aurora.client.ui.util.GridNav.itemAt(event.x() - bodyX,
+                        event.y() - bodyY + Math.round(scroll.current()), filteredEntries.size(),
+                        columns(), cardWidth(), CARD_H, CARD_GAP);
+                if (i >= 0) {
+                    openDetail(filteredEntries.get(i));
+                    return true;
                 }
             }
         } else if (editMode != EditMode.NONE && !savingEdit && event.button() == InputConstants.MOUSE_BUTTON_LEFT
@@ -732,7 +761,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
 
         super.extractRenderState(ctx, mouseX, mouseY, delta);
 
-        if (selected != null && renameError != null && renameField != null) {
+        if (editMode != EditMode.REDACT && renameError != null && renameField != null) {
             FieldMessage.draw(ctx, this.font, renameError, renameField.getX(),
                     renameField.getY() + renameField.getHeight(), renameField.getWidth());
         }
@@ -740,7 +769,6 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void renderGrid(GuiGraphicsExtractor ctx, int mouseX, int mouseY, int onBg, int muted) {
-        refreshFiltered();
         int maxScroll = Math.max(0, totalGridHeight() - bodyH);
         scroll.advance(maxScroll);
         int scrollOff = (int) Math.round(scroll.current());

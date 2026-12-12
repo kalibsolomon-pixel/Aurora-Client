@@ -42,6 +42,31 @@ class ScreenshotIndexTest {
     }
 
     @Test
+    void keepsFocusOnTheSameFileAcrossRescansAndFilters(@TempDir Path dir) throws Exception {
+        Path selected = Files.createFile(dir.resolve("coast.PnG"));
+        Files.setLastModifiedTime(selected, FileTime.fromMillis(1000));
+        assertEquals(0, ScreenshotIndex.indexOf(ScreenshotIndex.scan(dir), selected));
+        Files.createFile(dir.resolve("hill.PNG"));
+        var rescanned = ScreenshotIndex.scan(dir);
+        assertEquals(1, ScreenshotIndex.indexOf(rescanned, selected));
+        assertEquals(0, ScreenshotIndex.indexOf(ScreenshotIndex.filter(rescanned, "coast"), selected));
+        assertEquals(-1, ScreenshotIndex.indexOf(ScreenshotIndex.filter(rescanned, "hill"), selected));
+        assertEquals(-1, ScreenshotIndex.indexOf(rescanned, null));
+    }
+
+    @Test
+    void unchangedRenamePreservesFullFilenameAndExtension(@TempDir Path dir) throws Exception {
+        for (String name : List.of("lake.png.png", "night.PNG", "x".repeat(135) + ".png")) {
+            Path source = Files.createFile(dir.resolve(name));
+            String display = ScreenshotIndex.stripPng(name);
+            assertNull(ScreenshotIndex.validateRename(display, dir, source));
+            assertEquals(source, ScreenshotIndex.rename(source, display));
+            assertTrue(Files.exists(source));
+            assertNotNull(ScreenshotIndex.validateRename("y".repeat(121), dir, source));
+        }
+    }
+
+    @Test
     void validatesRenamesDeletesAndComputesCropRects(@TempDir Path dir) throws Exception {
         Path a = dir.resolve("shot_a.png");
         Path b = dir.resolve("shot_b.png");

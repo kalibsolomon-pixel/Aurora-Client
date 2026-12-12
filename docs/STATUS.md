@@ -134,6 +134,10 @@ Screenshot Manager (`Settings → Tools → Screenshots`) adds a themed in-game 
 `screenshots/` with async thumbnail/preview decoding and deferred frame-boundary texture eviction
 (`UiLayerCache.beginFrame()`), filename search, inline rename with validation, press-again delete
 confirmation, and OS clipboard image copy. Crop and Redact export a new sibling PNG.
+Ctrl+F selects the search text. Back returns to the filtered gallery and keeps the same
+screenshot selected if it still matches. Done closes the manager. Resizing or canceling
+Crop or Redact preserves a pending rename. New names allow up to 120 characters before
+the extension, and existing longer names are shown in full in the editor.
 In Redact, drag to cover an area or use **Add mask**. Click a mask or use Page Up
 and Page Down to select it, use arrows to move it, Shift + arrows to resize it,
 and Delete or Backspace to remove it.

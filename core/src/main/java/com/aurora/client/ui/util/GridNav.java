@@ -11,6 +11,18 @@ public final class GridNav {
 
     private GridNav() {}
 
+    /** Hit test in scrolled content coordinates. Reject gutters and unused cells in the last row. */
+    public static int itemAt(double x, double y, int count, int cols, int width, int height, int gap) {
+        if (x < 0 || y < 0 || count <= 0 || cols <= 0 || width <= 0 || height <= 0 || gap < 0) return -1;
+        int pitchX = width + gap;
+        int pitchY = height + gap;
+        if (x % pitchX >= width || y % pitchY >= height) return -1;
+        int column = (int) (x / pitchX);
+        int row = (int) (y / pitchY);
+        long index = (long) row * cols + column;
+        return column < cols && index < count ? (int) index : -1;
+    }
+
     /**
      * Computes the next item index after pressing an arrow key in a grid of
      * {@code count} items laid out in {@code cols} columns.
