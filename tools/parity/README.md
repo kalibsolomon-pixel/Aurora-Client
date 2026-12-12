@@ -113,6 +113,7 @@ lookup must wait, not fail.
 | `pulsar-reach-stats [creative]` | After `pulsar-end`, assert the newest recording's hit reach statistics never exceed 3.0 (creative: hold no reach samples) |
 | `menu` | Disconnect to Aurora's title screen |
 | `chat-open` | Open the chat screen over recent lines (add lines with `server tellraw @a ...`) |
+| `expect-chat <text>` | Check that the latest visible line and its Chat Suite copy text both contain the supplied text. Use `@self` for the local username. |
 | `multiplayer` | Open vanilla's server list |
 | `profile-hotkey <name> <key>` | Create the profile if missing and bind its hotkey (stored SDL/KeyCombo int) |
 | `profile-options <name>` | Open `ProfileOptionsScreen` for that profile |

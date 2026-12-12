@@ -1373,6 +1373,24 @@ public final class ParityProbe implements ClientModInitializer {
             }
             // `chat-open`: the chat screen over recent lines (add lines with `server tellraw @a ...`).
             case "chat-open" -> NativeUi.setScreen(client, new net.minecraft.client.gui.screens.ChatScreen("", false));
+            case "expect-chat" -> {
+                var chat = NativeUi.chat(client);
+                var field = net.minecraft.client.gui.components.ChatComponent.class.getDeclaredField("trimmedMessages");
+                field.setAccessible(true);
+                var lines = (java.util.List<?>) field.get(chat);
+                if (lines.isEmpty()) throw new IllegalStateException("No displayed chat lines");
+                var line = (net.minecraft.client.multiplayer.chat.GuiMessage.Line) lines.getFirst();
+                StringBuilder shown = new StringBuilder();
+                line.content().accept((index, style, codepoint) -> {
+                    shown.appendCodePoint(codepoint);
+                    return true;
+                });
+                String copied = com.aurora.client.chat.ChatSuite.copyText(line.parent());
+                String expected = args[1].equals("@self") ? client.getUser().getName() : text.substring(12);
+                if (!shown.toString().contains(expected) || !copied.contains(expected)) {
+                    throw new IllegalStateException("Latest rendered chat line or copy text did not match");
+                }
+            }
             case "multiplayer" -> NativeUi.setScreen(client,
                     new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(NativeUi.screen(client)));
             case "profile-options" -> NativeUi.setScreen(client, new ProfileOptionsScreen(AuroraScreen.create(), args[1]));

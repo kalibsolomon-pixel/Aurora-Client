@@ -4,6 +4,7 @@ import com.aurora.client.chat.ChatFormatting;
 import com.aurora.client.chat.ChatSuite;
 import com.aurora.client.chat.ChatSuiteAccess;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.util.StreamerMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
@@ -83,7 +84,7 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
     )
     private void aurora$filterDisplayedMessage(GuiMessage message, CallbackInfo ci) {
         if (aurora$searchQuery == null || aurora$searchQuery.isBlank() || !ChatSuite.isEnabled()) return;
-        if (!ChatFormatting.matchesSearch(message.content().getString(), aurora$searchQuery)) {
+        if (!ChatFormatting.matchesSearch(StreamerMode.redactComponent(message.content()).getString(), aurora$searchQuery)) {
             ci.cancel();
         }
     }

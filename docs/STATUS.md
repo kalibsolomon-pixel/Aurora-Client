@@ -148,6 +148,10 @@ via vanilla `PlayerSprite`, an in-chat `Ctrl+F` search filter, right-click / `Ct
 copying, a hold-to-peek keybind (`key.aurora.chat_peek`), configurable history limits up to 5,000
 lines, and atomic per-server chat history persisted off-thread via `AtomicJsonWriter`. Never sends
 messages or packets.
+Changing Streamer Mode refreshes earlier chat lines, including search matches and copied text.
+Turning it off restores earlier unmasked lines. Messages already masked on arrival stay masked.
+Opponent matching uses the current online player list. Refreshing the display leaves saved chat
+and logs untouched.
 
 Per-Server Profile Auto-Switching adds server address bindings (comma-separated hostnames, IPs,
 ports, and `*` wildcards such as `*.hypixel.net`) in `ProfileOptionsScreen` and `ProfileManager`.
