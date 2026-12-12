@@ -112,6 +112,27 @@ tasks.withType(JavaCompile).configureEach {
 	it.options.debugOptions.debugLevel = 'source,lines'
 }
 
+// Gradle tracks these tasks by name across Minecraft versions. When a destination
+// changes it can leave untracked classes in the returning directory, even on a
+// full recompile. Start that line with an empty class set, retaining incremental
+// compilation on repeated builds of the same line. Client and test can switch
+// independently (runClient does not compile tests).
+[sourceSets.client, sourceSets.test].each { sourceSet ->
+	tasks.named(sourceSet.compileJavaTaskName, JavaCompile) {
+		def activeLine = file("build/active-adapter/${name}.txt")
+		inputs.property('auroraMinecraft', selectedMinecraft)
+		outputs.file(activeLine)
+		doFirst {
+			if (!activeLine.isFile() || activeLine.text != selectedMinecraft) {
+				delete fileTree(destinationDirectory) { include '**/*.class' }
+			}
+		}
+		doLast {
+			activeLine.text = selectedMinecraft
+		}
+	}
+}
+
 afterEvaluate {
 	runClient {
 		jvmArgs "-Dfabric.skipDependencyCheck=true", "-Dfabric.modVersion.minecraft=${project.minecraft_version}"
