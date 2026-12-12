@@ -73,27 +73,28 @@ public final class MaterialSurface {
 
     /** Parent finish, after the dim and before content, including when glass capture declined. */
     public static void parent(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float contentInset) {
-        windowFinish(g, x, y, w, h, radius, contentInset, 1, true);
+        windowFinish(g, x, y, w, h, radius, contentInset, 1, ThemeToken.WINDOW_FILL);
     }
 
     /** Parent finish with animated window-open/close visibility alpha (zero re-rasterization). */
     public static void parent(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float contentInset, float visibility) {
-        windowFinish(g, x, y, w, h, radius, contentInset, visibility, true);
+        windowFinish(g, x, y, w, h, radius, contentInset, visibility, ThemeToken.WINDOW_FILL);
     }
 
     private static final int WINDOW_PIXEL_BUDGET = 1024 * 1024;
 
     public static void embeddedFrame(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius,
                                      float contentInset) {
-        windowFinish(g, x, y, w, h, radius, contentInset, 1, false);
+        windowFinish(g, x, y, w, h, radius, contentInset, 1, null);
     }
 
+    /** The fill token also supplies the bevel colour. A null token draws only the window rim. */
     private static void windowFinish(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius,
-                                     float contentInset, float visibility, boolean tintBody) {
+                                     float contentInset, float visibility, ThemeToken body) {
         if (w <= 0 || h <= 0 || visibility <= 0) return;
         var theme = ThemeManager.current();
-        int windowFill = theme.color(ThemeToken.WINDOW_FILL);
-        int fill = tintBody ? windowFill : 0;
+        int windowFill = theme.color(body == null ? ThemeToken.WINDOW_FILL : body);
+        int fill = body == null ? 0 : windowFill;
         float guiScale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
         int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         int outline = theme.color(ThemeToken.MATERIAL_BORDER_STRONG);
@@ -104,7 +105,7 @@ public final class MaterialSurface {
         double pixelSize = Math.max((double) logicalW / width, (double) logicalH / height);
         float band = (float) WindowBevel.rasterBandWidth(Math.min(w, h), radius, contentInset, pixelSize);
         // The next glass pass bends the backdrop across exactly this band (windows with their own capture).
-        if (tintBody) WindowBevel.rememberBand(x, y, w, h, band);
+        if (body == ThemeToken.WINDOW_FILL) WindowBevel.rememberBand(x, y, w, h, band);
         long version = ThemeManager.generation() * 65537L + scaleKey;
         int recipe = Float.floatToIntBits(band) | Integer.MIN_VALUE;
         var cache = TEMPLATES.get(version, width, height, w, h, radius, recipe, true, fill, outline);
@@ -459,13 +460,19 @@ public final class MaterialSurface {
 
     public static void overlayFace(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius,
                                    float contentInset, float visibility) {
-        windowFinish(g, x, y, w, h, radius, contentInset, visibility, true);
+        parent(g, x, y, w, h, radius, contentInset, visibility);
+    }
+
+    /** Keep the window bevel and fade the whole hint as one opaque cached surface. */
+    public static void tooltipFace(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius,
+                                   float contentInset, float visibility) {
+        windowFinish(g, x, y, w, h, radius, contentInset, visibility, ThemeToken.MATERIAL_PANEL);
     }
 
     public static void floatingTooltip(GuiGraphicsExtractor g, int x, int y, int w, int h, int legacyRadius,
                                        float textInsetX, float textInsetY) {
         float radius = Math.min(AuroraTheme.RADIUS_SMALL, Math.min(w, h) * .5f);
-        windowFinish(g, x, y, w, h, radius, windowCornerClearance(radius, textInsetX, textInsetY), 1, true);
+        tooltipFace(g, x, y, w, h, radius, windowCornerClearance(radius, textInsetX, textInsetY), 1);
     }
 
     public static void floating(GuiGraphicsExtractor g, int x, int y, int w, int h,

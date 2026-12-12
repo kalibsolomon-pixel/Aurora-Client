@@ -1,11 +1,15 @@
 package com.aurora.client.ui.component;
 
 import com.aurora.client.SourceTree;
+import com.aurora.client.theme.ThemeDefinition;
+import com.aurora.client.theme.ThemeResolver;
+import com.aurora.client.theme.ThemeToken;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,10 +39,33 @@ class MaterialSurfaceContractTest {
         assertTrue(material.contains("cache.windowFace(raster, fill, pad, logicalW, logicalH);"));
     }
 
+    @Test void tooltipFaceKeepsPanelContrastAtEveryWindowOpacity() {
+        String presenter = SourceTree.read("ui/component/TooltipPresenter.java");
+        assertTrue(presenter.contains("MaterialSurface.tooltipFace("));
+        String material = SourceTree.read("ui/component/MaterialSurface.java");
+        int start = material.indexOf("public static void tooltipFace(");
+        assertTrue(start >= 0);
+        assertTrue(material.substring(start, material.indexOf("\n    }", start))
+                .contains("contentInset, visibility, ThemeToken.MATERIAL_PANEL)"));
+        int waypoint = material.indexOf("public static void floatingTooltip(");
+        assertTrue(waypoint >= 0 && material.substring(waypoint, material.indexOf("\n    }", waypoint))
+                .contains("tooltipFace("));
+        var definition = ThemeDefinition.defaults();
+        for (double opacity : new double[]{0, .42, 1}) {
+            definition.backgroundOpacity = opacity;
+            var theme = ThemeResolver.resolve(definition, true);
+            int panel = theme.color(ThemeToken.MATERIAL_PANEL);
+            int window = theme.color(ThemeToken.WINDOW_FILL);
+            assertEquals(255, panel >>> 24);
+            assertEquals(ThemeResolver.backgroundAlpha(opacity), window >>> 24);
+            assertEquals(window & 0xffffff, panel & 0xffffff);
+        }
+    }
+
     @Test void bevelIsTheOnlyWindowFrameAndNeverCapturesTheBackdrop() {
         String material = SourceTree.read("ui/component/MaterialSurface.java");
         int parent = material.indexOf("public static void parent(");
-        int finish = material.indexOf("windowFinish(g, x, y, w, h, radius, contentInset, 1, true);", parent);
+        int finish = material.indexOf("windowFinish(g, x, y, w, h, radius, contentInset, 1, ThemeToken.WINDOW_FILL);", parent);
         assertTrue(parent >= 0 && finish > parent);
         // One frame since 2026-11-18: no level switch and no flat legacy outline behind it.
         assertFalse(material.substring(parent, material.indexOf("\n    }", finish)).contains("windowOutline()"));
