@@ -1252,6 +1252,28 @@ public final class ParityProbe implements ClientModInitializer {
                 reloadStarted = System.nanoTime();
                 client.reloadResourcePacks();
             }
+            case "chat-churn" -> {
+                if (!Files.exists(root.resolve("DISPOSABLE.txt"))) throw new IllegalStateException("Disposable fixture required");
+                var chat = NativeUi.chat(client);
+                if (!(chat instanceof com.aurora.client.chat.ChatSuiteAccess access)
+                        || !config.chatEnabled || config.chatHistoryLimit != 100 || !config.chatCompactDuplicates
+                        || config.chatCompactWindow < 3 || config.chatPerServerHistory) {
+                    throw new IllegalStateException("Use Chat Suite, 100 messages, duplicate window >= 3 and no saved history");
+                }
+                chat.clearMessages(false);
+                for (int i = 0; i < 255; i++) chat.addClientSystemMessage(Component.literal("History " + i));
+                chat.addClientSystemMessage(Component.literal("Repeat"));
+                chat.addClientSystemMessage(Component.literal("Repeat"));
+                chat.addClientSystemMessage(Component.literal("Between A"));
+                chat.addClientSystemMessage(Component.literal("Between B"));
+                chat.addClientSystemMessage(Component.literal("Repeat"));
+                var latest = access.aurora$messageAtScreenPos(5, client.getWindow().getGuiScaledHeight() - 41);
+                var meta = com.aurora.client.chat.ChatSuite.meta(latest);
+                if (meta == null || meta.repeatCount() != 3 || access.aurora$totalMessageCount() != 100
+                        || !"Repeat".equals(com.aurora.client.chat.ChatSuite.copyText(latest))) {
+                    throw new AssertionError("Expected 100 retained messages and Repeat [x3], got " + meta);
+                }
+            }
             // `chat-open`: the chat screen over recent lines (add lines with `server tellraw @a ...`).
             case "chat-open" -> NativeUi.setScreen(client, new net.minecraft.client.gui.screens.ChatScreen("", false));
             case "multiplayer" -> NativeUi.setScreen(client,

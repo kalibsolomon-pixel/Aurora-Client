@@ -99,6 +99,7 @@ lookup must wait, not fail.
 | `pulsar-delete` | Select the second-newest recording in History and press its Delete button (opens the real confirmation; Escape cancels) |
 | `pulsar-reach-stats [creative]` | After `pulsar-end`, assert the newest recording's hit reach statistics never exceed 3.0 (creative: hold no reach samples) |
 | `menu` | Disconnect to Aurora's title screen |
+| `chat-churn` | Clear disposable chat and add 260 local lines. Check for 100 retained messages, a repeat count of three and clean copy text. Enable Chat Suite and compact duplicates, set the window to at least 3 and the history limit to 100, and disable per-server history first. |
 | `chat-open` | Open the chat screen over recent lines (add lines with `server tellraw @a ...`) |
 | `multiplayer` | Open vanilla's server list |
 | `profile-hotkey <name> <key>` | Create the profile if missing and bind its hotkey (stored SDL/KeyCombo int) |

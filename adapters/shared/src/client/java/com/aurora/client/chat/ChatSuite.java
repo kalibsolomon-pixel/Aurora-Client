@@ -4,6 +4,7 @@ import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.util.AuroraKey;
 import com.mojang.authlib.GameProfile;
+import com.google.common.collect.MapMaker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -23,8 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -45,8 +44,9 @@ public final class ChatSuite {
 
     public record MessageMeta(String canonicalText, int repeatCount, String copyText) {}
 
-    private static final Map<GuiMessage, MessageMeta> MESSAGE_META =
-            Collections.synchronizedMap(new IdentityHashMap<>());
+    // Minecraft owns the lifetime of each message, including those retained by wrapped lines.
+    // Weak keys use identity, so equal messages can still have distinct counts and copy text.
+    private static final Map<GuiMessage, MessageMeta> MESSAGE_META = new MapMaker().weakKeys().makeMap();
 
     private static final ChatHistorySession SESSION = new ChatHistorySession();
     private static volatile CompletableFuture<Void> lastDisconnectFlush = CompletableFuture.completedFuture(null);
@@ -93,11 +93,7 @@ public final class ChatSuite {
 
     public static void putMeta(GuiMessage message, MessageMeta meta) {
         if (message == null || meta == null) return;
-        synchronized (MESSAGE_META) {
-            int maxEntries = Math.max(256, AuroraConfig.get().chatHistoryLimit + 64);
-            if (MESSAGE_META.size() > maxEntries) MESSAGE_META.clear();
-            MESSAGE_META.put(message, meta);
-        }
+        MESSAGE_META.put(message, meta);
     }
 
     public static MessageMeta meta(GuiMessage message) {
