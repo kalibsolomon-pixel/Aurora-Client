@@ -15,7 +15,26 @@ final class MemoryTimelineMarks {
     private MemoryTimelineMarks() {}
 
     static int rangeBandColor() { return ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0x55); }
-    static int cutColor() { return ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED); }
+    /** One shaded band per missing interval, with a stroke at each playable edge. */
+    static void gap(GuiGraphicsExtractor g, float left, float right, float y, float height,
+                    float minX, float maxX) {
+        float a = Math.max(minX, left), b = Math.min(maxX, right);
+        if (b < a) return;
+        int edge = ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED);
+        if (b - a > 2) {
+            RenderUtil.drawRoundedRectAA(g, a, y, b - a, height, AuroraTheme.RADIUS,
+                    ThemeManager.color(ThemeToken.SURFACE_INSET));
+        }
+        if (b - a >= 14 && height >= 5) {
+            float mid = (a + b) / 2;
+            int ink = ThemeManager.color(ThemeToken.ON_SURFACE);
+            RenderUtil.drawRoundedRectAA(g, mid - 2, y + 1, 1.5f, height - 2, AuroraTheme.RADIUS, ink);
+            RenderUtil.drawRoundedRectAA(g, mid + 0.5f, y + 1, 1.5f, height - 2, AuroraTheme.RADIUS, ink);
+        }
+        if (left >= minX) RenderUtil.drawRoundedRectAA(g, left - 0.5f, y, 1, height, AuroraTheme.RADIUS, edge);
+        if (right <= maxX && right - left > 2)
+            RenderUtil.drawRoundedRectAA(g, right - 0.5f, y, 1, height, AuroraTheme.RADIUS, edge);
+    }
     static int cameraKeyColor() { return ThemeManager.color(ThemeToken.ON_SURFACE); }
     static int speedKeyColor() { return ThemeManager.color(ThemeToken.SEMANTIC_SUCCESS); }
     static int timeKeyColor() { return ThemeManager.color(ThemeToken.ACCENT_MARKER); }
@@ -29,9 +48,9 @@ final class MemoryTimelineMarks {
             float to = s.fraction(s.edits.outMs >= 0 ? s.edits.outMs : s.timeline.endMs());
             RenderUtil.drawRoundedRectAA(g, x + w * from, y - rise, Math.max(1, w * (to - from)), h + 2 * rise, AuroraTheme.RADIUS, rangeBandColor());
         }
-        int cut = cutColor();
-        for (long t : s.timeline.cuts()) {
-            RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(t) - 0.5f, y - rise, 1, h + 2 * rise, AuroraTheme.RADIUS, cut);
+        for (var gap : s.timeline.gaps()) {
+            gap(g, x + w * s.fraction(gap.beforeMs()), x + w * s.fraction(gap.afterMs()),
+                    y - rise, h + 2 * rise, x, x + w);
         }
         // Camera keyframes: small dots centered on the track.
         int key = cameraKeyColor();

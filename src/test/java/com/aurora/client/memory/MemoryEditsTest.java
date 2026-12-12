@@ -43,7 +43,7 @@ class MemoryEditsTest {
     @Test void timelinesListRecordedMarkersAndCuts() throws Exception {
         MemoryTimeline t = MemoryTimeline.index(MemoryClipFile.read(clip()).stream());
         assertEquals(List.of(new MemoryTimeline.Marker(12_000, "Fight")), t.markers());
-        assertTrue(t.cuts().isEmpty());
+        assertTrue(t.gaps().isEmpty());
         assertEquals(0, t.startMs());
         assertEquals(20_000, MemoryTimeline.index(MemoryClipFile.read(clip()).stream(), 20_000).startMs(),
                 "a trimmed clip plays from its in point");

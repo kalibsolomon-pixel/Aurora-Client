@@ -162,6 +162,7 @@ public final class MemoryClipFile {
         try {
             long first = -1;
             long ready = -1;
+            int markersBeforeSetup = 0;
             List<Span> playable = new ArrayList<>();
             long last = 0;
             List<Long> markers = new ArrayList<>();
@@ -185,10 +186,14 @@ public final class MemoryClipFile {
                         }
                         if (first < 0) first = t;
                         if (cursor.kind() == MemoryRecordKind.CUT) {
-                            if (ready >= 0) playable.add(new Span(ready - first, last - first));
+                            if (ready >= 0) {
+                                playable.add(new Span(ready - first, last - first));
+                                markersBeforeSetup = markers.size();
+                            }
                             ready = -1;
                         } else if (cursor.kind() == MemoryRecordKind.KEYFRAME_END && ready < 0) {
                             ready = t;
+                            markers.subList(markersBeforeSetup, markers.size()).removeIf(time -> time < t);
                         }
                         if (t > last) last = t;
                         if (cursor.kind() == MemoryRecordKind.MARKER && t >= meta.startMs()) markers.add(t);
@@ -199,6 +204,10 @@ public final class MemoryClipFile {
                 zip.closeEntry();
                 // Last, once the records have been read for it; readers find entries by name.
                 zip.putNextEntry(new ZipEntry("meta.json"));
+                if (ready < 0 && !playable.isEmpty()) {
+                    last = first + playable.getLast().toMs();
+                    markers.subList(markersBeforeSetup, markers.size()).clear();
+                }
                 long from = first < 0 ? 0 : Math.max(first, meta.startMs());
                 if (ready >= 0 && (ready > first || !playable.isEmpty())) {
                     playable.add(new Span(ready - first, last - first));
@@ -338,7 +347,10 @@ public final class MemoryClipFile {
      */
     public static Path trim(Path source, long inMs, long outMs, Path dir, String base) throws IOException {
         Contents contents = read(source);
-        MemoryTimeline timeline = MemoryTimeline.index(contents.stream());
+        MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
+        inMs = timeline.playableTime(inMs, true);
+        outMs = timeline.playableTime(outMs, false);
+        if (!timeline.hasFootage(inMs, outMs)) throw new IOException("No playable footage in the selected range");
         MemoryTimeline.Keyframe from = timeline.keyframeFor(inMs);
         MemoryRecords.Bytes out = new MemoryRecords.Bytes(1 << 20);
         for (int i = from.beginIndex(); i < timeline.size() && timeline.time(i) <= outMs; i++) {

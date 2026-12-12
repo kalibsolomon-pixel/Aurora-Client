@@ -217,7 +217,7 @@ public final class MemoryViewerHud {
 
     private static boolean hasAnyMarks(MemoryViewer.Session s) {
         return s.edits.inMs >= 0 || s.edits.outMs >= 0
-                || !s.timeline.cuts().isEmpty()
+                || !s.timeline.gaps().isEmpty()
                 || !s.timeline.markers().isEmpty()
                 || !s.edits.markers.isEmpty()
                 || !s.edits.camera.isEmpty()
@@ -231,7 +231,7 @@ public final class MemoryViewerHud {
         h = h * 31L + Float.floatToRawIntBits(scale);
         h = h * 31L + System.identityHashCode(s);
         h = h * 31L + System.identityHashCode(s.editsJson);
-        h = h * 31L + s.timeline.cuts().size();
+        h = h * 31L + s.timeline.gaps().size();
         h = h * 31L + s.timeline.markers().size();
         return h;
     }

@@ -142,7 +142,7 @@ Besides the always-on buffer, Memory records whole sessions, as Lunar's Rewind d
 
 - **Writing to disk:** the worker opens the file and a recording taps the buffer (`MemoryBuffer.SegmentListener`) and writes each segment as it is compressed, on the same thread, to an append-only `*.recording` file (`core` `MemoryRecordingFile`). Each chunk is written whole and forced to disk, so a recording's length is not bounded by RAM. Stopping turns the file into an ordinary clip (`kind: recording` in `meta.json`).
 - **Starting:** a recording starts at a fresh keyframe, which it asks the capture for. It writes nothing before that keyframe. An optional `T` chunk stores the request time on the capture clock so finalization and crash recovery can date the recording from its actual first record.
-- **Pausing:** each change of listener seals the open segment. Queued segments retain the listener they had when submitted, so pausing or stopping drains the right recording even when compression falls behind. Resuming asks for another keyframe and writes a `CUT` record before it. The world in between is unknown, so playback that reaches a cut restarts at the keyframe after it.
+- **Pausing:** each change of listener seals the open segment. Queued segments retain the listener they had when submitted, so pausing or stopping drains the right recording even when compression falls behind. Resuming asks for another keyframe and writes a `CUT` record before it. The world in between is unknown. Playback jumps immediately after the last pre-pause frame to the next completed keyframe, even for older recordings where the cut carries the later resume timestamp. Stopping during an incomplete resume leaves playback at the last usable frame.
 - **Markers:** a marker is a `MARKER` record carrying its label. Markers go into the stream, so clips saved afterwards carry them too. `meta.json` lists their times.
 - **Server switches:** a reconfiguration ends the current part. With Keep Recording on Server Switch on, the next part starts when the new server's world arrives, as `… recording part N`. Leaving the world ends the recording; Record When Joining starts one on every join.
 - **Crash recovery:** at launch, recordings a crash left behind are turned into clips, minus any half-written last chunk.
@@ -159,7 +159,7 @@ The viewer edits clips without rewriting them. What a player changes is kept bes
 
 - **Markers:** recorded `MARKER` records and markers added in the viewer (M) both show as ticks on the bar and on the controls' timeline. `[` and `]`, or the controls, jump to the previous and next marker. A jump never lands on the marker it starts from.
 - **Range:** I and O set the in and out points, drawn as a band on the timeline with draggable in/out bracket handles on the editor track. Save Range writes that span as a new clip, `… trimmed` (`MemoryClipFile.trim`). It starts at the keyframe in place by the in point and keeps the span's later keyframes for seeking. `meta.json` gains `startMs`, so the new clip plays from the in point, and its length counts from there.
-- **Cuts:** a recording's cuts show as grey ticks.
+- **Cuts:** the HUD and editor shade the full pause and world reconstruction interval. The editor caches marks at the menu scale so handles and the playhead stay aligned when HUD scale differs. Hovering shows the boundaries. Scrubbing and dragging snap to a playable edge. Forward and backward steps cross the gap in the requested direction. Save Range and export reject selections containing only a pause. Existing edits keep their original timestamps.
 - **Interactive timeline** (`MemoryTimelineWidget`, pure viewport/snap math in `core` `MemoryTimelineView`): replaces the plain slider in `MemoryViewerScreen` with a compact 30 px (+18 px over the old 12 px slider) multi-lane track — a 3 px overview/ruler strip (interactive viewport window while zoomed), an 8 px scrub/range/marker lane, and three dedicated key lanes (5 px camera, 4 px speed, 4 px time) so items at the same timestamp stay individually pickable.
   - **Zoom and pan:** mouse wheel zooms centred on the cursor from the whole clip down to ~5 s visible; right-drag or middle-drag on empty track, Shift+wheel, or dragging the overview strip pans; zoom and pan persist for the clip session.
   - **Scrub, drag and delete:** left-dragging empty track scrubs and seeks on release; left-dragging a camera key, speed key, time key, viewer-added marker (recorded markers stay fixed), or in/out handle moves it, snapping to whole ticks (50 ms) and magnetically to the playhead when near it; Esc cancels an in-progress drag; right-clicking a key or viewer-added marker removes it. Every move or removal commits once through `editsChanged`, so Ctrl+Z / Ctrl+Y undoes and redoes it cleanly and saves to `<clip>.edits.json`.
@@ -293,7 +293,11 @@ to the export clock.
   are lifted for the duration of the export and restored when it finishes, cancels or fails. When the bounded
   in-flight window is full, the clock holds still until the writers catch up.
 - **Start and end:** the clip pauses at the in point and waits for the world's chunks to be built (at most
-  10 s) before the first frame, plays through, and pauses at the out point. The bar shows the progress. Esc
+  10 s) before the first frame and after each recording pause. Each scene starts with a fresh fractional
+  tick. No video or audio is captured during the wait. At constant speed, the exporter omits
+  extra frames spent waiting for a game tick at each boundary. Speed keys still follow the replay clock.
+  The progress bar excludes gaps, and playback
+  stops at the out point before applying later packets, even if the next tick would cross a cut. Esc
   cancels and removes the partial output. Losing the window's focus, which also asks the game to pause, does
   not. The interface, the camera path preview and the viewer's keys stay out of the video.
 - **Game audio** (`MemoryExportAudio`, `core` `MemoryExportAudioPlan` / `MemoryWavWriter`,

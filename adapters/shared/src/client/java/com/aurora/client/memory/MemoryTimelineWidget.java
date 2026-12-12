@@ -5,6 +5,7 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.UiLayerCache;
 import com.aurora.client.util.AuroraKey;
@@ -189,7 +190,8 @@ final class MemoryTimelineWidget {
         }
 
         // Cached static timeline geometry (overview/ruler, range, cuts, markers, handles, key lanes).
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        // The capture sink rasterizes in menu pixels, which can differ from the HUD scale.
+        float scale = MenuScaleContext.activeScale();
         int physW = Math.max(1, Math.round(w * scale));
         int physH = Math.max(1, Math.round(HEIGHT * scale));
         if (staticLayer == null) staticLayer = new UiLayerCache();
@@ -234,7 +236,7 @@ final class MemoryTimelineWidget {
         h = h * 31L + Double.doubleToRawLongBits(view.viewSpanMs());
         h = h * 31L + System.identityHashCode(s);
         h = h * 31L + System.identityHashCode(s.editsJson);
-        h = h * 31L + s.timeline.cuts().size();
+        h = h * 31L + s.timeline.gaps().size();
         h = h * 31L + s.timeline.markers().size();
         h = h * 31L + hoverKind.ordinal();
         h = h * 31L + hoverIndex;
@@ -310,17 +312,15 @@ final class MemoryTimelineWidget {
             }
         }
 
-        // Cuts (fixed, binary-searched to visible window).
-        int cutColor = MemoryTimelineMarks.cutColor();
+        // Start by the end of the gap, so zooming into its middle still paints the band.
         long minVis = startMs + (long) Math.floor(view.viewStartMs()) - 1000L;
         long maxVis = startMs + (long) Math.ceil(view.viewEndMs()) + 1000L;
-        var cuts = s.timeline.cuts();
-        for (int i = lowerBoundLong(cuts, minVis); i < cuts.size(); i++) {
-            long t = cuts.get(i);
-            if (t > maxVis) break;
-            float cx = view.msToX(t - startMs, trackX, trackW);
-            if (cx < trackX - 1f || cx > trackX + trackW + 1f) continue;
-            RenderUtil.drawRoundedRectAA(g, cx - 0.5f, ty, 1f, TRACK_H, AuroraTheme.RADIUS, cutColor);
+        var gaps = s.timeline.gaps();
+        for (int i = s.timeline.firstGapAfter(minVis); i < gaps.size(); i++) {
+            var gap = gaps.get(i);
+            if (gap.beforeMs() > maxVis) break;
+            MemoryTimelineMarks.gap(g, view.msToX(gap.beforeMs() - startMs, trackX, trackW),
+                    view.msToX(gap.afterMs() - startMs, trackX, trackW), ty, TRACK_H, trackX, trackX + trackW);
         }
 
         // Recorded markers (fixed, calmer alpha).
@@ -361,16 +361,6 @@ final class MemoryTimelineWidget {
                 s.edits.outMs >= 0 || (dragMode == DragMode.ITEM && dragKind == ItemKind.OUT_HANDLE && dragMoved),
                 (dragMode == DragMode.ITEM && dragKind == ItemKind.OUT_HANDLE)
                         || (dragMode == DragMode.NONE && hoverKind == ItemKind.OUT_HANDLE));
-    }
-
-    private static int lowerBoundLong(java.util.List<Long> sorted, long target) {
-        int lo = 0, hi = sorted.size();
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (sorted.get(mid) < target) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
     }
 
     private static int lowerBoundRecMarker(java.util.List<MemoryTimeline.Marker> sorted, long target) {
@@ -502,7 +492,8 @@ final class MemoryTimelineWidget {
             anchorX = clampF(hoverX, trackX, trackX + trackW);
         } else {
             long cursorMs = view.xToMs(pointerX, trackX, trackW);
-            text = formatPlainTime(ItemKind.NONE, -1, cursorMs);
+            var gap = s.timeline.gapAt(startMs + cursorMs);
+            text = gap == null ? formatPlainTime(ItemKind.NONE, -1, cursorMs) : formatGap(gap, startMs);
             anchorX = pointerX;
         }
         if (text.isEmpty()) return;
@@ -521,6 +512,19 @@ final class MemoryTimelineWidget {
                 MaterialSurface.windowCornerClearance(radius, PILL_PAD_X, PILL_PAD_Y), 1f);
         int textY = py + (pillH - font.lineHeight) / 2;
         g.text(font, shown, px + PILL_PAD_X, textY, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+    }
+
+    private String formatGap(MemoryTimeline.Gap gap, long startMs) {
+        long from = gap.beforeMs() - startMs, to = gap.afterMs() - startMs;
+        if (cachedPillIndex != -3 || cachedPillMs != from || cachedPillExtra != to) {
+            cachedPillKind = ItemKind.NONE;
+            cachedPillIndex = -3;
+            cachedPillMs = from;
+            cachedPillExtra = to;
+            cachedPillText = "Recording paused · " + MemoryTimelineView.formatPrecise(from)
+                    + "–" + MemoryTimelineView.formatPrecise(to);
+        }
+        return cachedPillText;
     }
 
     private String formatPlainTime(ItemKind kind, int tag, long offsetMs) {
@@ -832,8 +836,14 @@ final class MemoryTimelineWidget {
 
         // Otherwise left button scrubs the playhead (seeks on release).
         dragMode = DragMode.SCRUB;
-        scrubOffsetMs = view.xToMs(mx, trackX, trackW);
+        scrubOffsetMs = scrubTime(s, mx);
         return true;
+    }
+
+    private long scrubTime(MemoryViewer.Session s, double mx) {
+        long start = s.timeline.startMs();
+        long cursor = start + s.timelineView.xToMs(mx, trackX, trackW);
+        return s.timeline.nearestPlayable(cursor, start, s.timeline.endMs()) - start;
     }
 
     boolean mouseDragged(MemoryViewer.Session s, double mx, double my, int button) {
@@ -854,7 +864,7 @@ final class MemoryTimelineWidget {
                 return true;
             }
             case SCRUB -> {
-                scrubOffsetMs = view.xToMs(mx, trackX, trackW);
+                scrubOffsetMs = scrubTime(s, mx);
                 return true;
             }
             case ITEM -> {
@@ -873,7 +883,7 @@ final class MemoryTimelineWidget {
                 long playOff = s.positionFromStart();
                 long snapped = view.snap(rawOffset, playOff, trackX, trackW, minOff, maxOff);
                 dragSnappedPlayhead = view.isSnappedToPlayhead(rawOffset, playOff, trackX, trackW, minOff, maxOff);
-                dragCurrentMs = startMs + snapped;
+                dragCurrentMs = s.timeline.nearestPlayable(startMs + snapped, startMs + minOff, startMs + maxOff);
                 return true;
             }
             default -> {

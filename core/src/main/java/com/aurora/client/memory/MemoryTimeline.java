@@ -18,6 +18,9 @@ public final class MemoryTimeline {
     /** A marker placed while recording: its recorded time and label. */
     public record Marker(long timeMs, String label) {}
 
+    /** Open interval between the final frame before a pause and the first complete frame after it. */
+    public record Gap(long beforeMs, long afterMs) {}
+
     private final byte[] stream;
     private final byte[] kinds;
     private final long[] times;
@@ -25,11 +28,11 @@ public final class MemoryTimeline {
     private final int[] lengths;
     private final List<Keyframe> keyframes;
     private final List<Marker> markers;
-    private final List<Long> cuts;
+    private final List<Gap> gaps;
     private final long startMs;
 
     private MemoryTimeline(byte[] stream, byte[] kinds, long[] times, int[] offsets, int[] lengths, List<Keyframe> keyframes,
-                           List<Marker> markers, List<Long> cuts, long startMs) {
+                           List<Marker> markers, List<Gap> gaps, long startMs) {
         this.stream = stream;
         this.kinds = kinds;
         this.times = times;
@@ -37,7 +40,7 @@ public final class MemoryTimeline {
         this.lengths = lengths;
         this.keyframes = List.copyOf(keyframes);
         this.markers = List.copyOf(markers);
-        this.cuts = List.copyOf(cuts);
+        this.gaps = List.copyOf(gaps);
         this.startMs = startMs;
     }
 
@@ -58,7 +61,8 @@ public final class MemoryTimeline {
         int[] lengths = new int[capacity];
         List<Keyframe> keyframes = new ArrayList<>();
         List<Marker> markers = new ArrayList<>();
-        List<Long> cuts = new ArrayList<>();
+        List<Gap> gaps = new ArrayList<>();
+        int pendingCut = -1;
         int n = 0;
         int openBegin = -1;
         MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(stream);
@@ -81,23 +85,33 @@ public final class MemoryTimeline {
             if (kind == MemoryRecordKind.KEYFRAME_BEGIN) {
                 openBegin = n;
             } else if (kind == MemoryRecordKind.KEYFRAME_END && openBegin >= 0) {
+                if (pendingCut >= 0) {
+                    gaps.add(new Gap(times[pendingCut - 1], time));
+                    pendingCut = -1;
+                }
                 keyframes.add(new Keyframe(openBegin, n, times[openBegin], time));
                 openBegin = -1;
-            } else if (kind == MemoryRecordKind.MARKER) {
+            } else if (kind == MemoryRecordKind.MARKER && pendingCut < 0) {
                 markers.add(new Marker(time, new String(stream, offset, length, java.nio.charset.StandardCharsets.UTF_8)));
             } else if (kind == MemoryRecordKind.CUT) {
-                cuts.add(time);
+                // CUT is stamped at resume, not at the moment the player paused.
+                // Multiple interrupted resumes form one gap until a whole keyframe arrives.
+                if (!keyframes.isEmpty() && pendingCut < 0) pendingCut = n;
+                openBegin = -1;
             }
             n++;
         }
         if (keyframes.isEmpty()) throw new IllegalArgumentException("the clip has no complete keyframe");
-        long last = n == 0 ? 0 : times[n - 1];
-        long start = Math.min(Math.max(keyframes.get(0).endMs(), notBeforeMs), Math.max(keyframes.get(0).endMs(), last));
+        // Stopping during resume must not leave the player waiting for a world that never finished.
+        if (pendingCut >= 0) n = pendingCut;
+        long last = Math.max(keyframes.getFirst().endMs(), times[n - 1]);
+        long requested = Math.min(Math.max(keyframes.getFirst().endMs(), notBeforeMs), last);
+        long start = snap(gaps, requested, true);
         // Earlier records are required to rebuild the world, but their markers cannot be reached.
         markers.removeIf(marker -> marker.timeMs() < start);
-        cuts.removeIf(time -> time < start);
+        gaps.removeIf(gap -> gap.afterMs() <= start);
         return new MemoryTimeline(stream, java.util.Arrays.copyOf(kinds, n), java.util.Arrays.copyOf(times, n),
-                java.util.Arrays.copyOf(offsets, n), java.util.Arrays.copyOf(lengths, n), keyframes, markers, cuts, start);
+                java.util.Arrays.copyOf(offsets, n), java.util.Arrays.copyOf(lengths, n), keyframes, markers, gaps, start);
     }
 
     public int size() { return kinds.length; }
@@ -108,8 +122,62 @@ public final class MemoryTimeline {
     public int length(int i) { return lengths[i]; }
     public List<Keyframe> keyframes() { return keyframes; }
     public List<Marker> markers() { return markers; }
-    /** Where a recording was paused; playback jumps from each to the keyframe after it. */
-    public List<Long> cuts() { return cuts; }
+    public List<Gap> gaps() { return gaps; }
+
+    /** First gap that might be visible, including one spanning the entire zoom window. */
+    public int firstGapAfter(long timeMs) { return firstGapAfter(gaps, timeMs); }
+
+    static int firstGapAfter(List<Gap> gaps, long timeMs) {
+        int lo = 0, hi = gaps.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (gaps.get(mid).afterMs() <= timeMs) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    public Gap gapAt(long timeMs) { return gapAt(gaps, timeMs); }
+
+    private static Gap gapAt(List<Gap> gaps, long timeMs) {
+        int index = firstGapAfter(gaps, timeMs);
+        if (index == gaps.size()) return null;
+        Gap gap = gaps.get(index);
+        return gap.beforeMs() < timeMs ? gap : null;
+    }
+
+    private static long snap(List<Gap> gaps, long timeMs, boolean forward) {
+        Gap gap = gapAt(gaps, timeMs);
+        return gap == null ? timeMs : forward ? gap.afterMs() : gap.beforeMs();
+    }
+
+    /** A step back across a pause must reach the earlier frame, not restart the same keyframe. */
+    public long playableTime(long timeMs, boolean forward) {
+        return snap(gaps, Math.clamp(timeMs, startMs, endMs()), forward);
+    }
+
+    /** The nearest selectable frame under the cursor, respecting the opposite range handle. */
+    public long nearestPlayable(long timeMs, long minMs, long maxMs) {
+        long target = Math.clamp(timeMs, minMs, maxMs);
+        Gap gap = gapAt(target);
+        if (gap == null) return target;
+        if (gap.beforeMs() < minMs) return gap.afterMs();
+        if (gap.afterMs() > maxMs) return gap.beforeMs();
+        return target - gap.beforeMs() <= gap.afterMs() - target ? gap.beforeMs() : gap.afterMs();
+    }
+
+    /** A range exactly spanning a pause has no footage between its handles. */
+    public boolean hasFootage(long fromMs, long toMs) {
+        if (toMs <= fromMs) return false;
+        var gap = gapAt(fromMs + 1);
+        return gap == null || gap.afterMs() < toMs;
+    }
+
+    /** Advance a cut immediately after the last live record, without waiting for its resume timestamp. */
+    public boolean due(int index, long positionMs) {
+        if (kinds[index] == MemoryRecordKind.CUT && index > 0) return positionMs > times[index - 1];
+        return times[index] <= positionMs;
+    }
 
     /** Recorded time at playback position 0: the first moment the whole world is in place, or a trimmed clip's in point. */
     public long startMs() { return startMs; }
@@ -118,6 +186,17 @@ public final class MemoryTimeline {
 
     /** Playback length in ms. */
     public long durationMs() { return endMs() - startMs(); }
+
+    /** First complete keyframe after a cut. Interrupted resume attempts may span several segments. */
+    public Keyframe keyframeAfter(int index) {
+        int lo = 0, hi = keyframes.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (keyframes.get(mid).beginIndex() <= index) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo == keyframes.size() ? null : keyframes.get(lo);
+    }
 
     /** The newest complete keyframe that is in place by recorded time {@code timeMs}; the first one before it. */
     public Keyframe keyframeFor(long timeMs) {

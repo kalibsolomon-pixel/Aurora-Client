@@ -24,7 +24,10 @@ public final class MemoryPlayback {
     /** Recorded time playback has reached. */
     public long positionMs() { return positionMs; }
 
-    public void setPositionMs(long ms) { positionMs = ms; }
+    public void setPositionMs(long ms) {
+        positionMs = ms;
+        carryMs = 0;
+    }
 
     public boolean paused() { return paused; }
 
@@ -53,7 +56,10 @@ public final class MemoryPlayback {
     }
 
     /** Advances one client tick and returns the new position. */
-    public long tick() {
+    public long tick() { return tick(Long.MAX_VALUE); }
+
+    /** Stop at a range boundary before applying packets from a later scene. */
+    public long tick(long limitMs) {
         if (!paused) {
             if (speed() >= 1) {
                 carryMs += TICK_MS * speed();
@@ -64,6 +70,7 @@ public final class MemoryPlayback {
                 positionMs += TICK_MS;
             }
         }
+        positionMs = Math.min(positionMs, limitMs);
         return positionMs;
     }
 

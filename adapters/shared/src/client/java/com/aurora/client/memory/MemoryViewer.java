@@ -285,6 +285,7 @@ public final class MemoryViewer {
     // ---- Starting and seeking ----
 
     private static void start(Minecraft mc, Session s, long targetMs) {
+        targetMs = s.timeline.playableTime(targetMs, true);
         s.keyframe = s.timeline.keyframeFor(targetMs);
         s.next = s.keyframe.beginIndex() + 1;
         s.targetMs = Math.max(targetMs, s.keyframe.endMs());
@@ -356,9 +357,9 @@ public final class MemoryViewer {
     static void seek(Minecraft mc, long targetMs) {
         Session s = session;
         if (s == null || s.loading) return;
-        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), targetMs));
-        MemoryTimeline.Keyframe target = s.timeline.keyframeFor(clamped);
         long position = s.playback.positionMs();
+        long clamped = s.timeline.playableTime(targetMs, targetMs >= position);
+        MemoryTimeline.Keyframe target = s.timeline.keyframeFor(clamped);
         if (clamped >= position && (clamped - position <= CATCH_UP_MS || target.beginIndex() < s.next)) {
             // Forward: play the packets in between, a budget's worth per tick.
             s.targetMs = clamped;
@@ -383,11 +384,11 @@ public final class MemoryViewer {
      * target if a seek was already past it. Returns false at the clip's end.
      */
     private static boolean jumpPastCut(Minecraft mc, Session s, long targetMs) {
-        for (MemoryTimeline.Keyframe k : s.timeline.keyframes()) {
-            if (k.beginIndex() > s.next) {
-                restart(mc, s, Math.max(k.endMs(), targetMs));
-                return true;
-            }
+        var next = s.timeline.keyframeAfter(s.next);
+        if (next != null) {
+            MemoryExport.beforeCut();
+            restart(mc, s, Math.max(next.endMs(), targetMs));
+            return true;
         }
         s.next = s.timeline.size();
         return false;
@@ -442,7 +443,7 @@ public final class MemoryViewer {
             // A recording that began as the player joined has an empty first keyframe: the world
             // arrives as ordinary packets just after it. Loading runs on until it has, or a paused
             // start at that keyframe would wait on a world that never comes.
-            while (s.next < s.timeline.size() && (s.timeline.time(s.next) <= s.targetMs || mc.level == null)
+            while (s.next < s.timeline.size() && (s.timeline.due(s.next, s.targetMs) || mc.level == null)
                     && System.nanoTime() < deadline) {
                 if (s.timeline.kind(s.next) == MemoryRecordKind.CUT && s.cameraPlaced) {
                     jumpPastCut(mc, s, s.targetMs);
@@ -454,7 +455,7 @@ public final class MemoryViewer {
                 }
                 feed(mc, s, s.next++);
             }
-            if (s.next >= s.timeline.size() || (s.timeline.time(s.next) > s.targetMs && mc.level != null)) {
+            if (s.next >= s.timeline.size() || (!s.timeline.due(s.next, s.targetMs) && mc.level != null)) {
                 s.loading = false;
                 if (!s.cameraPlaced) ready(mc, s);
                 else applyClock(s);
@@ -464,10 +465,10 @@ public final class MemoryViewer {
 
         // An export plays the clip through on its own; the keys would change what it records.
         if (!MemoryExport.active()) controls(mc);
+        if (s.loading || session != s) return;
         MemoryKeys.tick(s);
-        long position = Math.min(s.playback.tick(), s.timeline.endMs());
-        s.playback.setPositionMs(position);
-        while (s.next < s.timeline.size() && s.timeline.time(s.next) <= position) {
+        long position = s.playback.tick(MemoryExport.playbackLimit(s.timeline.endMs()));
+        while (s.next < s.timeline.size() && s.timeline.due(s.next, position)) {
             if (s.timeline.kind(s.next) == MemoryRecordKind.CUT) {
                 if (jumpPastCut(mc, s, position)) return;
                 break;
@@ -644,8 +645,12 @@ public final class MemoryViewer {
             MemoryNotices.record("Set an in or out point first (I and O)");
             return;
         }
-        long in = s.edits.inMs >= 0 ? s.edits.inMs : s.timeline.startMs();
-        long out = s.edits.outMs >= 0 ? s.edits.outMs : s.timeline.endMs();
+        long in = s.edits.inMs >= 0 ? s.timeline.playableTime(s.edits.inMs, true) : s.timeline.startMs();
+        long out = s.edits.outMs >= 0 ? s.timeline.playableTime(s.edits.outMs, false) : s.timeline.endMs();
+        if (!s.timeline.hasFootage(in, out)) {
+            MemoryNotices.record("Select a range with recorded footage");
+            return;
+        }
         String name = s.file.getFileName().toString();
         String base = name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) + " trimmed";
         MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(false);

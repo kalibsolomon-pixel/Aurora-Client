@@ -66,6 +66,21 @@ class MemoryRecordingFileTest {
         assertEquals(10_000, MemoryTimeline.index(contents.stream()).keyframes().get(0).beginMs());
     }
 
+    @Test void interruptedResumesLeadToOneGapAndOneReachableKeyframe() {
+        var records = new MemoryRecords.Bytes(256);
+        byte[] kinds = {MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_END, MemoryRecordKind.PACKET,
+                MemoryRecordKind.CUT, MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.MARKER, MemoryRecordKind.CUT,
+                MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_END, MemoryRecordKind.PACKET};
+        for (int i = 0; i < kinds.length; i++) records.writeRecord(kinds[i], i * 100, new byte[0], 0, 0);
+        var timeline = MemoryTimeline.index(records.toByteArray());
+        assertEquals(List.of(new MemoryTimeline.Gap(200, 800)), timeline.gaps());
+        assertEquals(7, timeline.keyframeAfter(3).beginIndex());
+        assertTrue(timeline.markers().isEmpty());
+        assertFalse(timeline.due(3, 200));
+        assertTrue(timeline.due(3, 201));
+        assertEquals(800, MemoryTimeline.index(records.toByteArray(), 350).startMs());
+    }
+
     @Test void replayMatchingSkipsSetupAndPauseAndUsesTheViewerClock() throws Exception {
         var source = meta(1);
         var file = MemoryRecordingFile.create(dir, source, new byte[0], 1_000);
@@ -85,7 +100,25 @@ class MemoryRecordingFileTest {
         var meta = saved.meta();
         assertEquals(source.recordedAt().plusMillis(5_000), meta.recordedAt());
         assertEquals(21_000, meta.timelineMs());
-        assertEquals(MemoryTimeline.index(saved.stream()).durationMs(), meta.timelineMs());
+        var timeline = MemoryTimeline.index(saved.stream());
+        assertEquals(timeline.durationMs(), meta.timelineMs());
+        assertEquals(List.of(new MemoryTimeline.Gap(14_000, 23_000)), timeline.gaps());
+        assertFalse(timeline.due(3, 14_000), "the last frame before the pause is still reachable");
+        assertTrue(timeline.due(3, 14_050), "jump on the next tick, not at the resume timestamp");
+        assertEquals(23_000, timeline.keyframeAfter(3).endMs());
+        assertEquals(23_000, timeline.playableTime(14_050, true));
+        assertEquals(14_000, timeline.playableTime(22_950, false));
+        assertNull(timeline.gapAt(14_000));
+        assertNull(timeline.gapAt(23_000));
+        assertEquals(14_000, timeline.nearestPlayable(17_000, 8_000, 29_000));
+        assertEquals(23_000, timeline.nearestPlayable(17_000, 14_050, 29_000));
+        assertEquals(14_000, timeline.nearestPlayable(21_000, 8_000, 22_950));
+        assertFalse(timeline.hasFootage(14_000, 23_000));
+        assertTrue(timeline.hasFootage(14_000, 23_050));
+        assertThrows(java.io.IOException.class, () -> MemoryClipFile.trim(path, 15_000, 21_000, dir, "pause"));
+        var after = MemoryClipFile.read(MemoryClipFile.trim(path, 15_000, 29_000, dir, "after"));
+        assertEquals(23_000, after.meta().startMs());
+        assertEquals(6_000, after.meta().durationMs());
         var thinned = MemoryClipFile.readForPlayback(path, 1);
         assertEquals(2, MemoryTimeline.index(thinned.stream()).keyframes().size(), "resume keyframe survives thinning");
         record Item(MemoryClipFile.Meta meta) implements MemoryLibrary.Item {
@@ -100,6 +133,28 @@ class MemoryRecordingFileTest {
         assertEquals(15_000, resumed.offsetMs());
         assertEquals(2_000, resumed.overlapMs());
         assertEquals(12_000, PulsarMemory.find(clips, at, at + 23_000).overlapMs());
+    }
+
+    @Test void stoppingDuringResumeLeavesNoFrozenTailOrUnreachableMarkers() throws Exception {
+        var file = MemoryRecordingFile.create(dir, meta(1), new byte[0]);
+        MemoryRecords.Bytes records = new MemoryRecords.Bytes(256);
+        byte[] empty = new byte[0];
+        records.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 0, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_END, 2_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.MARKER, 5_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.CUT, 50_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 50_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.MARKER, 51_000, empty, 0, 0);
+        file.appendRecords(records.toByteArray());
+        file.close();
+        var saved = MemoryClipFile.read(MemoryRecordingFile.finish(file.file(), dir));
+        var timeline = MemoryTimeline.index(saved.stream());
+        assertEquals(3_000, timeline.durationMs());
+        assertEquals(3, timeline.size());
+        assertTrue(timeline.gaps().isEmpty());
+        assertEquals(timeline.durationMs(), saved.meta().timelineMs());
+        assertEquals(List.of(5_000L), saved.meta().markers());
+        assertEquals(1, timeline.markers().size());
     }
 
     @Test void aTruncatedLastChunkIsLeftOutAndTheRestRecovered() throws Exception {

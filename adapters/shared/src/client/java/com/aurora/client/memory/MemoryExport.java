@@ -191,7 +191,7 @@ public final class MemoryExport {
         MemoryViewer.Session s = MemoryViewer.session();
         return switch (state) {
             case IDLE -> "";
-            case PREPARING -> "Preparing export";
+            case PREPARING -> j != null && j.readback != null ? "Loading next scene" : "Preparing export";
             case RUNNING -> "Exporting " + (j == null || s == null ? 0 : Math.round(100 * j.plan.progress(s.playback.positionMs()))) + "%";
             case FINISHING -> "Finishing export";
         };
@@ -214,10 +214,10 @@ public final class MemoryExport {
             MemoryNotices.record("Wait for the clip to load");
             return;
         }
-        long in = s.edits.inMs >= 0 ? s.edits.inMs : s.timeline.startMs();
-        long out = s.edits.outMs >= 0 ? s.edits.outMs : s.timeline.endMs();
-        if (out <= in) {
-            MemoryNotices.record("The out point is before the in point");
+        long in = s.edits.inMs >= 0 ? s.timeline.playableTime(s.edits.inMs, true) : s.timeline.startMs();
+        long out = s.edits.outMs >= 0 ? s.timeline.playableTime(s.edits.outMs, false) : s.timeline.endMs();
+        if (!s.timeline.hasFootage(in, out)) {
+            MemoryNotices.record("Select a range with recorded footage");
             return;
         }
         AuroraConfig cfg = AuroraConfig.get();
@@ -263,7 +263,7 @@ public final class MemoryExport {
         String name = s.file.getFileName().toString();
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
-        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.speed()),
+        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.steppedSpeed(), s.timeline.gaps()),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
         job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
@@ -327,6 +327,29 @@ public final class MemoryExport {
         return j.plan.frameMs();
     }
 
+    /** Drop the fractional tick accumulated on the wall clock before a segment starts. */
+    public static boolean takeClockReset() {
+        if (job == null || !job.resetClock) return false;
+        job.resetClock = false;
+        return true;
+    }
+
+    /** Never feed packets past the chosen out point, even if the next tick would cross a cut. */
+    static long playbackLimit(long clipEndMs) {
+        return state == State.RUNNING && job != null ? job.plan.endMs() : clipEndMs;
+    }
+
+    /** A resume keyframe rebuilds the world. Warm it up before writing another video or audio frame. */
+    static void beforeCut() {
+        if (state != State.RUNNING || job == null) return;
+        armed = false;
+        interfaceGrabPending = false;
+        job.warmFrames = 0;
+        job.warmStartedMs = System.currentTimeMillis();
+        state = State.PREPARING;
+        MemoryViewer.setPaused(true);
+    }
+
     /** Each frame, once the world is drawn and before the interface is. */
     public static void capture() {
         Job j = job;
@@ -362,6 +385,7 @@ public final class MemoryExport {
                     j.targetWidth = dims.width();
                     j.targetHeight = dims.height();
                     j.overrideLocked = true;
+                    j.warmStartedMs = System.currentTimeMillis();
                     if (!MixinHealth.failed("memory.MemoryExportCameraMixin")) {
                         overrideWidth = dims.width();
                         overrideHeight = dims.height();
@@ -375,35 +399,35 @@ public final class MemoryExport {
                 }
                 RenderTarget target = NativeUi.mainTarget(mc);
                 if (target == null || target.width != j.targetWidth || target.height != j.targetHeight) {
+                    if (System.currentTimeMillis() - j.warmStartedMs >= WARM_UP_MAX_MS) {
+                        j.fail("The export size could not be applied");
+                    }
                     return;
                 }
                 if (++j.warmFrames == 1) j.warmStartedMs = System.currentTimeMillis();
                 boolean built = mc.levelRenderer.hasRenderedAllSections();
                 if (j.warmFrames < WARM_UP_FRAMES || (!built && System.currentTimeMillis() - j.warmStartedMs < WARM_UP_MAX_MS)) return;
-                j.width = target.width;
-                j.height = target.height;
-                j.frameBytes = j.width * j.height * 4;
-                j.maxInFlight = MemoryExportPlan.maxInFlight(j.frameBytes, j.format);
-                j.readback = new MemoryExportReadback(j.width, j.height);
+                if (j.readback == null) {
+                    j.width = target.width;
+                    j.height = target.height;
+                    j.frameBytes = j.width * j.height * 4;
+                    j.maxInFlight = MemoryExportPlan.maxInFlight(j.frameBytes, j.format);
+                    j.readback = new MemoryExportReadback(j.width, j.height);
+                    writer().execute(() -> open(j));
+                }
                 MemoryExportAudio.prepareToRecord(j.audio, mc);
-                writer().execute(() -> open(j));
+                j.resetClock = true;
                 state = State.RUNNING;
                 MemoryViewer.setPaused(false);
                 if (j.includeHud) interfaceGrabPending = true;
-                else grab(j, mc);
+                else captureFrame(j, mc, s);
             }
             case RUNNING -> {
-                if (armed) {
-                    armed = false;
-                    if (j.includeHud) interfaceGrabPending = true;
-                    else grab(j, mc);
-                }
-                if (s.playback.positionMs() >= j.plan.endMs()) {
-                    state = State.FINISHING;
-                    restoreLimits(j, mc);
-                    MemoryExportAudio.restoreDevice(j.audio, mc);
-                    MemoryViewer.setPaused(true);
-                }
+                if (!armed) return;
+                armed = false;
+                if (s.loading || !s.cameraPlaced || mc.level == null) return;
+                if (j.includeHud) interfaceGrabPending = true;
+                else captureFrame(j, mc, s);
             }
             case FINISHING, IDLE -> { }
         }
@@ -419,12 +443,25 @@ public final class MemoryExport {
         if (j == null || !interfaceGrabPending) return;
         interfaceGrabPending = false;
         Minecraft mc = Minecraft.getInstance();
-        if (state != State.RUNNING) return;
-        grab(j, mc);
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (state != State.RUNNING || s == null) return;
+        captureFrame(j, mc, s);
         long now = System.currentTimeMillis();
         if (now - titleUpdatedMs > 500) {
             titleUpdatedMs = now;
             mc.getWindow().setTitle("Minecraft · Memory: " + status() + " (Esc cancels)");
+        }
+    }
+
+    /** Finalize only after the last frame has actually been submitted, including HUD exports. */
+    private static void captureFrame(Job j, Minecraft mc, MemoryViewer.Session s) {
+        if (s.edits.speedKeys.isEmpty() && !j.plan.shouldCapture(j.captured, s.playback.positionMs())) return;
+        grab(j, mc);
+        if (j.failure == null && s.playback.positionMs() >= j.plan.endMs()) {
+            state = State.FINISHING;
+            restoreLimits(j, mc);
+            MemoryExportAudio.restoreDevice(j.audio, mc);
+            MemoryViewer.setPaused(true);
         }
     }
 
@@ -605,7 +642,7 @@ public final class MemoryExport {
         } else {
             deleteLog(j);
             AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, j.output);
-            MemoryNotices.record("Exported " + MemoryNotices.duration(j.plan.videoMs()) + " to memories/exports");
+            MemoryNotices.record("Exported " + MemoryNotices.duration(Math.round(j.captured * 1000.0 / j.plan.fps())) + " to memories/exports");
         }
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
@@ -752,6 +789,7 @@ public final class MemoryExport {
         int maxInFlight = 8;
         int captured;
         int warmFrames;
+        boolean resetClock;
         long warmStartedMs;
         boolean closing;
         boolean limitsLifted;

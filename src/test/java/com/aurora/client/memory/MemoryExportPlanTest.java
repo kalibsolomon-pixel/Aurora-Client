@@ -12,6 +12,50 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryExportPlanTest {
+    @Test void aSeekRestartsFractionalTimingAndTheLastTickStopsAtTheOutPoint() {
+        var playback = new MemoryPlayback();
+        playback.setKeyedSpeed(1.375);
+        assertEquals(68, playback.tick());
+        assertEquals(137, playback.tick());
+        playback.setPositionMs(0);
+        assertEquals(68, playback.tick());
+        assertEquals(100, playback.tick(100));
+        assertEquals(100, playback.positionMs());
+    }
+
+    @Test void delayedTicksDoNotPadEachSideOfACut() {
+        var gaps = List.of(new MemoryTimeline.Gap(10_912, 45_798));
+        for (int fps : List.of(30, 60)) {
+            var plan = new MemoryExportPlan(10_000, 46_000, fps, 1, gaps);
+            int frame = 0;
+            while (frame < 100 && plan.shouldCapture(frame, 10_900)) frame++;
+            assertEquals(fps == 30 ? 28 : 55, frame);
+            assertTrue(plan.shouldCapture(frame, 45_798));
+            while (frame < 100 && plan.shouldCapture(frame, 45_998)) frame++;
+            assertEquals(fps == 30 ? 34 : 67, frame);
+            assertTrue(plan.shouldCapture(frame, 46_000));
+            assertEquals(plan.frameCount(), frame + 1);
+        }
+        var fast = new MemoryExportPlan(0, 1_001, 60, 16);
+        assertFalse(fast.shouldCapture(4, 999));
+        assertTrue(fast.shouldCapture(4, 1_001));
+    }
+
+    @Test void progressAndDurationExcludePauseAndResumeSetup() {
+        var gaps = java.util.List.of(new MemoryTimeline.Gap(0, 1_000),
+                new MemoryTimeline.Gap(4_000, 40_000), new MemoryTimeline.Gap(45_000, 50_000));
+        var plan = new MemoryExportPlan(2_000, 42_000, 30, 1, gaps);
+        assertEquals(4_000, plan.videoMs());
+        assertEquals(121, plan.frameCount());
+        assertEquals(0.25f, plan.progress(3_000));
+        assertEquals(0.5f, plan.progress(4_000));
+        assertEquals(0.5f, plan.progress(25_000));
+        assertEquals(0.5f, plan.progress(40_000));
+        assertEquals(0.75f, plan.progress(41_000));
+        assertEquals(1f, plan.progress(42_000));
+        assertThrows(IllegalArgumentException.class, () -> new MemoryExportPlan(5_000, 10_000, 30, 1, gaps));
+    }
+
     @Test void framesCoverTheRangeAtTheRateAndSpeed() {
         MemoryExportPlan plan = new MemoryExportPlan(10_000, 12_000, 60, 1);
         assertEquals(2_000, plan.videoMs());
