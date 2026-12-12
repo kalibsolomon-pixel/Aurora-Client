@@ -274,6 +274,10 @@ public final class MemoryViewer {
             if (contents.meta().protocolVersion() != protocol) {
                 return new OpenResult(null, "This clip needs Minecraft " + contents.meta().minecraftVersion() + ".");
             }
+            if (contents.format() != MemoryClipFile.FORMAT) {
+                return new OpenResult(null, "This version of Aurora cannot play this clip format.");
+            }
+            MemoryRecords.checkConfiguration(contents.header());
             MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
             return new OpenResult(new Session(file, contents, timeline, MemoryEdits.load(file)), null);
         } catch (java.nio.file.NoSuchFileException missing) {

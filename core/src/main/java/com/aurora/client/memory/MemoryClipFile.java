@@ -327,12 +327,12 @@ public final class MemoryClipFile {
         int keyframe = -1;
         // The first complete snapshot and every resume are mandatory, even after an abandoned begin.
         boolean dropping = false, needSnapshot = true, open = false;
-        byte[] buf = new byte[1 << 16];
         for (int kind; (kind = in.read()) != -1; ) {
             long time = readVarLong(in);
-            int length = (int) readVarLong(in);
-            if (buf.length < length) buf = new byte[length];
-            if (in.readNBytes(buf, 0, length) != length) throw new IOException("truncated Memory stream");
+            long encodedLength = readVarLong(in);
+            if (encodedLength < 0 || encodedLength > Integer.MAX_VALUE) throw new IOException("invalid record length");
+            int length = (int) encodedLength;
+            boolean skip = false;
             if (kind == MemoryRecordKind.CUT) {
                 needSnapshot = true;
                 open = dropping = false;
@@ -341,18 +341,17 @@ public final class MemoryClipFile {
                 keyframe++;
                 open = true;
                 dropping = !needSnapshot && keyframe % keepEvery != 0;
-                if (dropping) continue;
+                skip = dropping;
             } else if (kind == MemoryRecordKind.KEYFRAME_END && open) {
                 open = false;
-                if (dropping) {
-                    dropping = false;
-                    continue;
-                }
+                skip = dropping;
+                dropping = false;
                 needSnapshot = false;
-            } else if (kind == MemoryRecordKind.STATE && dropping) {
-                continue;
+            } else if (kind == MemoryRecordKind.STATE) {
+                skip = dropping;
             }
-            out.writeRecord((byte) kind, time, buf, 0, length);
+            if (skip) in.skipNBytes(length);
+            else out.readRecord(in, (byte) kind, time, length);
         }
         return out.toByteArray();
     }
@@ -362,6 +361,7 @@ public final class MemoryClipFile {
         for (int shift = 0; shift < 70; shift += 7) {
             int b = in.read();
             if (b < 0) throw new IOException("truncated Memory stream");
+            if (shift == 63 && (b & 0xFE) != 0) throw new IOException("invalid Memory stream varint");
             value |= (long) (b & 0x7F) << shift;
             if ((b & 0x80) == 0) return value;
         }

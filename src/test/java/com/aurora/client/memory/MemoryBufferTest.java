@@ -199,6 +199,45 @@ class MemoryBufferTest {
         assertEquals(0, buffer.listenerDurationMs());
     }
 
+    @Test void playbackRequiresCompleteNonemptyConfigurationPackets() {
+        var header = new MemoryRecords.Bytes(64);
+        assertThrows(IllegalStateException.class, () -> MemoryRecords.checkConfiguration(header.toByteArray()));
+        header.writeRecord(MemoryRecordKind.PACKET, 0, payload(5), 0, 5);
+        MemoryRecords.checkConfiguration(header.toByteArray());
+        header.writeRecord(MemoryRecordKind.STATE, 1, payload(5), 0, 5);
+        assertThrows(IllegalStateException.class, () -> MemoryRecords.checkConfiguration(header.toByteArray()));
+        assertThrows(IllegalStateException.class, () -> MemoryRecords.checkConfiguration(new byte[]{0, 0, 0}));
+        assertThrows(IllegalStateException.class, () -> MemoryRecords.checkConfiguration(new byte[]{0, 1, 2, 3}));
+    }
+
+    @Test void recordReadersRejectBrokenLengthsWithoutAllocatingTheDeclaredPayload() {
+        byte[][] broken = {{0, -128}, {0, 0, -128}, {0, 0, -1, -1, -1, -1, 7},
+                {0, 0, -128, -128, -128, -128, 16}, {0, 0, 4, 1, 2}};
+        for (byte[] data : broken) {
+            assertThrows(IllegalStateException.class, () -> new MemoryRecords.Cursor(data).next());
+            assertThrows(IllegalStateException.class, () -> new MemoryRecords.Reader(data).next());
+            assertThrows(java.io.IOException.class, () -> MemoryClipFile.thinKeyframes(
+                    new java.io.ByteArrayInputStream(data), 2, 16));
+        }
+        var sliced = new MemoryRecords.Reader(new byte[]{0, 0, -128, 0}, 0, 3);
+        assertThrows(IllegalStateException.class, sliced::next);
+    }
+
+    @Test void thinningStreamsLargePacketsAndChecksEvenDiscardedPayloads() throws Exception {
+        var records = new MemoryRecords.Bytes(64);
+        byte[] body = payload(150_000);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 0, body, 0, 0);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_END, 10, body, 0, 0);
+        records.writeRecord(MemoryRecordKind.PACKET, 15, body, 0, body.length);
+        byte[] expected = records.toByteArray();
+        records.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 20, body, 0, 0);
+        records.writeRecord(MemoryRecordKind.STATE, 21, body, 0, body.length);
+        var complete = new java.io.ByteArrayInputStream(records.toByteArray());
+        assertArrayEquals(expected, MemoryClipFile.thinKeyframes(complete, 3, 16));
+        var partial = new java.io.ByteArrayInputStream(records.toByteArray(), 0, records.size() - 1);
+        assertThrows(java.io.EOFException.class, () -> MemoryClipFile.thinKeyframes(partial, 3, 16));
+    }
+
     @Test void recordsRoundTripThroughTheByteLayout() {
         MemoryRecords.Bytes bytes = new MemoryRecords.Bytes(4);
         bytes.writeRecord(MemoryRecordKind.PACKET, 0, payload(3), 0, 3);

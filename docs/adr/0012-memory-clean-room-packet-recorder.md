@@ -142,7 +142,9 @@ Memory buffer survives this, so a clip can still be saved afterwards.
   options (above the strip's left end) and Leave Clip, a red button standing apart above its right end.
   A review opened from Memories returns to a fresh library with its search, sort, filter and watched row
   in place. Pulsar restores its dashboard. Both use a new title screen as their parent after playback.
-  The worker reads the clip, checks its protocol and indexes its timeline before disconnecting. A missing
+  The worker reads the clip, checks format, protocol and configuration record boundaries, and indexes
+  the timeline before disconnecting. Large recordings stream retained records directly into the playback
+  buffer, skipping discarded snapshot payloads. The first complete snapshot after each cut stays available. A missing
   or unreadable file keeps the world open and offers Back or Try again. A superseded load cannot replace
   a new screen or disconnect a new world. Direct playback returns to the title screen. The arrow keys seek
   and change speed, and Enter pauses. Until the clip browser (part 3), Memory's settings have a Watch
