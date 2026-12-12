@@ -32,16 +32,16 @@ final class ReplayRow {
     var clip = match == null ? other : match.item();
     boolean preview = clip != null;
     String title = latest ? "Latest · " + name + (fight.manual() ? "" : " · " + Format.result(fight))
-        : clip != null && !link.saving() && !link.offered() ? clip.displayName() : "Memory";
+        : clip != null && !link.saving() && !link.offered() ? clip.title().text() : "Memory";
     var offer = MemoryPrompt.available(fight.id());
     long expiresAt = offer == null ? 0 : offer.expiresAt();
     String detail = link.saving() ? "Saving clip to Memory…"
         : offer != null ? duration(offer.clip().durationMs()) + " clip · Save within "
         : match != null ? (match.covers(fight.durationNanos() / 1_000_000) ? "Replay" : "Partial replay")
             + (match.offsetMs() == 0 ? "" : " from " + duration(match.offsetMs()))
-            + " · " + (latest ? clip.displayName() : duration(clip.meta().footageMs()) + " in Memory")
+            + " · " + (latest ? clip.title().text() : duration(clip.meta().footageMs()) + " in Memory")
         : other != null ? "Needs Minecraft " + other.meta().minecraftVersion() + " · "
-            + (latest ? other.displayName() : duration(other.meta().footageMs()) + " in Memory")
+            + (latest ? other.title().text() : duration(other.meta().footageMs()) + " in Memory")
         : link.looking() ? "Looking for a replay…"
         : latest ? Format.dateTime(fight.startEpochMillis()) + " · " + Format.duration(fight.durationNanos())
         : "No compatible clip overlaps this recording";

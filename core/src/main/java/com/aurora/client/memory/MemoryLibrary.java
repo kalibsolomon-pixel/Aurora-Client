@@ -103,6 +103,11 @@ public final class MemoryLibrary {
     public interface Item {
         String name();
         default String displayName() { return name(); }
+        default MemoryTitle title() { return MemoryTitle.of(displayName()); }
+        default String searchName() {
+            var title = title();
+            return title.generated() ? title.text() + " " + displayName() : title.text();
+        }
         MemoryClipFile.Meta meta();
         long bytes();
         default int markerCount() { return meta().markers().size(); }
@@ -186,7 +191,7 @@ public final class MemoryLibrary {
 
     private static String metadata(Item item, boolean streamerMode) {
         String server = serverLabel(item.meta(), streamerMode);
-        return (item.displayName() + " " + kindLabel(item.meta()) + " " + item.meta().minecraftVersion()
+        return (item.searchName() + " " + kindLabel(item.meta()) + " " + item.meta().minecraftVersion()
                 + (server == null ? "" : " " + server)).toLowerCase(Locale.ROOT);
     }
 

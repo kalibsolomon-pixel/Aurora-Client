@@ -67,13 +67,16 @@ public final class FightList extends AbstractWidget {
       var f = rows.get(i);
       String clip = clips.get(f.id());
       String who = f.manual() ? "Manual session" : PulsarLabels.opponent(f);
+      boolean includesOpponent = clip != null && clip.startsWith("Fight vs " + who + " · ");
+      String recording = clip == null ? who : (f.manual() || includesOpponent) ? clip : who + " · " + clip;
+      String when = Format.historyTime(f.startEpochMillis());
       return new String[] {
-        clip == null ? who : f.manual() ? clip : who + " · " + clip,
+        recording,
         Format.result(f),
         Format.duration(f.durationNanos()),
         Format.percent(Aggregate.trendValue(f, TrendMetric.ACCURACY)),
         Format.meters(Aggregate.trendValue(f, TrendMetric.REACH)),
-        Format.historyTime(f.startEpochMillis()) + (clip == null ? "" : f.manual() ? " · Manual clip" : " · Clip")
+        when + (clip == null ? "" : f.manual() ? " · Manual clip" : " · Clip")
       };
     });
   }

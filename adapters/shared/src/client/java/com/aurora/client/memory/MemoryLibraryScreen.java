@@ -75,6 +75,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private static final Component SURE = Component.literal("Sure?");
     private static final Component DELETE = Component.literal("Delete");
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.ENGLISH);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.ENGLISH);
     private static final String CLIP_GLYPH = FeatureIcons.get("memory");
     private static final MemoryLibrary.Sort[] SORTS = MemoryLibrary.Sort.values();
 
@@ -460,7 +461,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             var marker = play.marker();
             String l2 = marker == null ? MemoryText.fitCaptionPartsEllipsizeLastWord(font, secondaryDetails(row, streamerMode), tw)
                     : AuroraFontRenderer.ellipsizeCaption(font, "Marker" + MemoryText.SEPARATOR + marker.name(), tw);
-            String name = row.displayName();
+            String name = row.title().text();
             List<String> expanded = List.of();
             if (!name.isBlank() && font.width(name) > tw - 6) {
                 int lines = Math.clamp((ROW_H - 2 * NAME_Y) / AuroraFontRenderer.linePitch(font), 1, 3);
@@ -524,8 +525,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         MemoryClipFile.Meta meta = row.meta();
         StringBuilder b = new StringBuilder();
         if (otherVersion) b.append("Needs Minecraft ").append(meta.minecraftVersion()).append(SEPARATOR);
-        b.append(MemoryLibrary.kindLabel(meta));
-        b.append(SEPARATOR);
+        if (!row.title().generated() || meta.fightId() != null)
+            b.append(MemoryLibrary.kindLabel(meta)).append(SEPARATOR);
         if (point == null || meta.playable().size() > 1) b.append(MemoryNotices.duration(meta.footageMs()));
         else b.append(MemoryTimelineView.formatPrecise(point.offsetMs())).append(" / ").append(MemoryTimelineView.formatPrecise(point.timelineMs()));
         if (meta.playable().size() > 1) {
@@ -539,7 +540,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     /** {@code Dec 10, 14:32 · 14.2 MB · Singleplayer} (server omitted in Streamer Mode). */
     private static String secondaryDetails(MemoryClips.Entry row, boolean streamerMode) {
         MemoryClipFile.Meta meta = row.meta();
-        StringBuilder b = new StringBuilder(WHEN.format(meta.recordedAt().atZone(ZoneId.systemDefault())));
+        var when = row.title().generated() ? DATE : WHEN;
+        StringBuilder b = new StringBuilder(when.format(meta.recordedAt().atZone(ZoneId.systemDefault())));
         b.append(SEPARATOR).append(MemoryLibrary.formatSize(row.bytes()));
         String server = MemoryLibrary.serverLabel(meta, streamerMode);
         if (server != null) b.append(SEPARATOR).append(server);
@@ -626,7 +628,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                     : "Play from the beginning with a free camera.";
         };
         SemanticActionControl control = new SemanticActionControl(SemanticAction.button(
-                Component.literal(command.label + at + MemoryText.SEPARATOR + row.displayName()),
+                Component.literal(command.label + at + MemoryText.SEPARATOR + row.title().text()),
                 () -> Component.literal(hint), Component::empty,
                 () -> enabled && !pending.contains(row.file()),
                 () -> activate(row, command, offsetMs, marker)),
@@ -645,7 +647,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         }
         confirmingDelete = null;
         switch (command) {
-            case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.displayName());
+            case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.title().text());
             case PULSAR -> dev.phenomena.PhenomenaClient.openFight(this, row.meta().fightId(),
                     () -> flash("Recording unavailable in Pulsar History"));
             case MARKER, WATCH, RESUME, RESTART -> MemoryViewer.watchEntry(minecraft, this, row, offsetMs, marker);
@@ -801,7 +803,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (!pending.add(row.file())) return;
         CompletableFuture.supplyAsync(operation, MemoryRecorder.WORKER).whenCompleteAsync((ok, error) -> {
             pending.remove(row.file());
-            flash(Boolean.TRUE.equals(ok) ? success : "Couldn't update " + row.displayName());
+            flash(Boolean.TRUE.equals(ok) ? success : "Couldn't update " + row.title().text());
             reload();
         }, minecraft);
     }

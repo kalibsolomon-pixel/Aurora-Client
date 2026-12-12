@@ -18,7 +18,7 @@ import net.minecraft.client.gui.screens.Screen;
 public final class MemoryLink {
   private static final long FRESH_NANOS = 5_000_000_000L;
   private List<MemoryClips.Entry> clips;
-  private PulsarMemory.Catalog<MemoryClips.Entry> catalog = new PulsarMemory.Catalog<>(Map.of(), Map.of());
+  private PulsarMemory.Catalog<MemoryClips.Entry> catalog = new PulsarMemory.Catalog<>(Map.of(), Map.of(), Map.of());
   private boolean listing;
   private long refreshed, revision;
   private boolean loading;
@@ -34,6 +34,8 @@ public final class MemoryLink {
   public PulsarMemory.Match<MemoryClips.Entry> match() { return match; }
 
   /** One index per library refresh, shared by the visible rows and History search. */
+  public Map<String, String> searchNames() { return catalog.searchNames(); }
+
   public Map<String, String> saved() { return catalog.labels(); }
 
   /** Only suggest switching versions if no playable recording covers the fight. */

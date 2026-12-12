@@ -22,13 +22,25 @@ import java.util.TreeMap;
 public final class MemoryClips {
     /** One file in the library. */
     public record Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified,
-                        long editsModified, int markerCount, List<MemoryLibrary.NamedMarker> namedMarkers) implements MemoryLibrary.Item {
+                        long editsModified, int markerCount, List<MemoryLibrary.NamedMarker> namedMarkers,
+                        MemoryTitle.Labels labels) implements MemoryLibrary.Item {
+        // Parse once on the library worker. A privacy change just selects another label.
+        public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified,
+                     long editsModified, int markerCount, List<MemoryLibrary.NamedMarker> namedMarkers) {
+            this(file, name, meta, bytes, modified, editsModified, markerCount, namedMarkers,
+                    MemoryTitle.labels(name));
+        }
+
         public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {
             this(file, name, meta, bytes, modified, 0L, meta.markers().size(), List.of());
         }
 
         @Override public String displayName() {
-            return MemoryLibrary.displayName(name, com.aurora.client.util.StreamerMode.hideOtherNames());
+            return com.aurora.client.util.StreamerMode.hideOtherNames() ? labels.maskedName() : name;
+        }
+
+        @Override public MemoryTitle title() {
+            return com.aurora.client.util.StreamerMode.hideOtherNames() ? labels.maskedTitle() : labels.original();
         }
 
         // One row per file. Frame-time widget and glass lookups mustn't walk the entire marker list.

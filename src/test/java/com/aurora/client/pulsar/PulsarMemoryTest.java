@@ -17,6 +17,14 @@ class PulsarMemoryTest {
         @Override public long bytes() { return 1; }
     }
 
+    @Test void automaticClipLabelsKeepFileAndReadableTimesSearchable() {
+        var entry = new Clip("2026-12-12_03.59.23 manual session", clip("", T, 5_000).meta().forFight("id", T));
+        var library = PulsarMemory.catalog(List.of(entry), 777);
+        assertEquals("Manual session · Saved 03:59:23", library.labels().get("id"));
+        assertTrue(library.searchNames().get("id").contains(entry.name()));
+        assertTrue(library.searchNames().get("id").contains("03:59:23"));
+    }
+
     @Test void catalogUsesVisibleClipNamesForBothPlayableAndIncompatibleFiles() {
         var entry = new MemoryLibrary.Item() {
             public String name() { return "vs PlayerB"; }

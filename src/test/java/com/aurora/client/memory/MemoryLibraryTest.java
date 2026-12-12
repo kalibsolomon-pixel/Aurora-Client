@@ -12,6 +12,29 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryLibraryTest {
+    @Test void generatedTitlesKeepPartsCopiesAndPlayerNamesDistinct() {
+        String stamp = "2026-12-12_03.59.23";
+        assertEquals("Clip · 03:59:23", MemoryTitle.of(stamp).text());
+        assertEquals("Clip · 03:59:23 · Copy 2", MemoryTitle.of(stamp + "_2").text());
+        assertEquals("Manual session · Saved 03:59:23", MemoryTitle.of(stamp + " manual session").text());
+        assertEquals("Recording part 3 · 03:59:23", MemoryTitle.of(stamp + " recording part 3").text());
+        assertEquals("Trimmed recording · 03:59:23 · Copy 2", MemoryTitle.of(stamp + " recording trimmed_2").text());
+        var fight = MemoryTitle.labels(stamp + " vs Player_2");
+        assertEquals("Fight vs Player_2 · Saved 03:59:23", fight.original().text());
+        assertEquals("Fight · Saved 03:59:23", fight.maskedTitle().text());
+        for (String custom : List.of("replay", stamp + " training", "2026-02-29_02.15.00", stamp + " recording notes")) {
+            assertEquals(new MemoryTitle(custom, false), MemoryTitle.of(custom));
+        }
+    }
+
+    @Test void searchAcceptsBothAReadableTimeAndTheOriginalFilename() {
+        var clip = item("2026-12-12_03.59.23_2", Instant.EPOCH, 5_000, 1);
+        for (String query : List.of("clip 03:59 copy", "03.59.23_2", "2026-12-12")) {
+            assertEquals(List.of(clip), MemoryLibrary.filterAndSort(List.of(clip), query, MemoryLibrary.Sort.NEWEST,
+                    MemoryLibrary.Filter.ALL, false));
+        }
+    }
+
     @Test void generatedFightNamesAreMaskedWithoutReplacingOrdinaryTitles() {
         String name = "2026-12-12_03.59.23 vs PlayerB";
         assertEquals(name, MemoryLibrary.displayName(name, false));

@@ -19,10 +19,10 @@ import net.minecraft.network.chat.Component;
 public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
     private static final String EXPLANATION = "Watching a clip leaves your current world. "
             + "You can still save the buffered footage until you join another world.";
-    private final String clip;
+    private final MemoryTitle.Labels labels;
 
     private String clipLabel() {
-        return MemoryLibrary.displayName(clip, com.aurora.client.util.StreamerMode.hideOtherNames());
+        return (com.aurora.client.util.StreamerMode.hideOtherNames() ? labels.maskedTitle() : labels.original()).text();
     }
     private final String start;
     private final String explanation;
@@ -51,8 +51,9 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
         this.failed = failed;
         this.explanation = message;
         String name = file.getFileName().toString();
-        clip = name.endsWith(MemoryClipFile.EXTENSION)
+        String clip = name.endsWith(MemoryClipFile.EXTENSION)
                 ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
+        labels = MemoryTitle.labels(clip);
         start = detail;
         this.parent = parent;
         this.watch = watch;

@@ -229,7 +229,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     if (!next.equals(filters) || saved != s.replay.saved()) {
       filters = next;
       saved = s.replay.saved();
-      results = HistoryQuery.apply(index.matching(builtQuery, saved), next.outcome(), next.sort(), next.opponent());
+      results = HistoryQuery.apply(index.matching(builtQuery, s.replay.searchNames()), next.outcome(), next.sort(), next.opponent());
       table = new FightList(results, saved, ROW_H, () -> s.state.selectedFight,
           id -> {
             if (id.equals(s.state.selectedFight)) return;

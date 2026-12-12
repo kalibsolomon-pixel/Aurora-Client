@@ -23,21 +23,28 @@ public final class PulsarMemory {
     private PulsarMemory() {}
 
     /** History may identify a dedicated clip even when this client cannot decode its packets. */
-    public record Catalog<T extends MemoryLibrary.Item>(Map<String, String> labels, Map<String, T> incompatible) {}
+    public record Catalog<T extends MemoryLibrary.Item>(Map<String, String> labels,
+                                                         Map<String, String> searchNames,
+                                                         Map<String, T> incompatible) {}
 
     /** Library order breaks ties. A local playable copy always takes precedence over another version. */
     public static <T extends MemoryLibrary.Item> Catalog<T> catalog(List<T> items, int protocol) {
         var labels = new HashMap<String, String>();
+        var search = new HashMap<String, String>();
         var other = new HashMap<String, T>();
         for (T item : items) {
             String id = item.meta().fightId();
             if (id == null) continue;
-            if (item.meta().protocolVersion() == protocol) labels.putIfAbsent(id, item.displayName());
-            else other.putIfAbsent(id, item);
+            if (item.meta().protocolVersion() != protocol) other.putIfAbsent(id, item);
+            else if (labels.putIfAbsent(id, item.title().text()) == null) search.put(id, item.searchName());
         }
         other.keySet().removeAll(labels.keySet());
-        other.forEach((id, item) -> labels.put(id, "MC " + item.meta().minecraftVersion() + " · " + item.displayName()));
-        return new Catalog<>(Map.copyOf(labels), Map.copyOf(other));
+        other.forEach((id, item) -> {
+            String version = "MC " + item.meta().minecraftVersion() + " · ";
+            labels.put(id, version + item.title().text());
+            search.put(id, version + item.searchName());
+        });
+        return new Catalog<>(Map.copyOf(labels), Map.copyOf(search), Map.copyOf(other));
     }
 
     /** A timestamp in the fight and the corresponding play-from offset in the selected file. */
