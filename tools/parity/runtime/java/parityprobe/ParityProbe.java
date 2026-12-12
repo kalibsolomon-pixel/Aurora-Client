@@ -972,7 +972,8 @@ public final class ParityProbe implements ClientModInitializer {
                 NativeUi.setScreen(client, FeatureDetailScreen.destination(main, feature, anchor));
             }
             case "search" -> {
-                for (var child : NativeUi.screen(client).children()) if (child instanceof EditBox box) {
+                // Setting the query can replace the screen's result widgets synchronously.
+                for (var child : java.util.List.copyOf(NativeUi.screen(client).children())) if (child instanceof EditBox box) {
                     NativeUi.screen(client).setFocused(box); box.setFocused(true); box.setValue(text.substring(7));
                 }
             }

@@ -230,20 +230,50 @@ public final class PackFolderTree {
             Set<String> diskFolders,
             String currentFolder,
             String searchQuery) {
-        String normCurrent = normalizeFolder(currentFolder);
-        List<Breadcrumb> crumbs = breadcrumbs(normCurrent);
-        String trimmedQuery = searchQuery == null ? "" : searchQuery.trim();
-        if (!trimmedQuery.isEmpty()) {
-            String[] terms = trimmedQuery.toLowerCase(Locale.ROOT).split("\\s+");
-            List<PackItem> matches = new ArrayList<>();
-            for (PackItem pack : availablePacks) {
-                if (matchesAllTerms(pack, terms)) matches.add(pack);
-            }
-            matches.sort(Comparator.comparing((PackItem p) -> p.title().toLowerCase(Locale.ROOT))
-                    .thenComparing(p -> p.folderPath().toLowerCase(Locale.ROOT)));
-            return new FolderView(normCurrent, true, crumbs, List.of(), matches);
+        return new Index(availablePacks).view(diskFolders, currentFolder, searchQuery);
+    }
+
+    /** One snapshot per selection or repository change. Folder navigation reuses the same pack IDs and indices. */
+    public static final class Index {
+        private final List<PackItem> packs;
+        private List<SearchRow> searchRows;
+
+        public Index(List<PackItem> packs) {
+            this.packs = List.copyOf(packs);
         }
 
+        public FolderView view(Set<String> diskFolders, String currentFolder, String query) {
+            String folder = normalizeFolder(currentFolder);
+            if (query == null || query.isBlank()) return browse(packs, diskFolders, folder);
+            if (searchRows == null) {
+                searchRows = packs.stream().map(SearchRow::new)
+                        .sorted(Comparator.comparing(SearchRow::title).thenComparing(SearchRow::folder))
+                        .toList();
+            }
+            String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
+            List<PackItem> matches = new ArrayList<>();
+            for (SearchRow row : searchRows) {
+                if (row.matches(terms)) matches.add(row.pack());
+            }
+            return new FolderView(folder, true, breadcrumbs(folder), List.of(), List.copyOf(matches));
+        }
+    }
+
+    private record SearchRow(PackItem pack, String title, String folder, String text) {
+        SearchRow(PackItem pack) {
+            this(pack, pack.title().toLowerCase(Locale.ROOT), pack.folderPath().toLowerCase(Locale.ROOT),
+                    (pack.title() + " " + pack.description() + " " + pack.folderPath() + " " + pack.id())
+                            .toLowerCase(Locale.ROOT));
+        }
+
+        boolean matches(String[] terms) {
+            for (String term : terms) if (!text.contains(term)) return false;
+            return true;
+        }
+    }
+
+    private static FolderView browse(List<PackItem> availablePacks, Set<String> diskFolders, String normCurrent) {
+        List<Breadcrumb> crumbs = breadcrumbs(normCurrent);
         // Direct child folder name -> recursive pack count inside that child folder.
         Map<String, Integer> childCounts = new HashMap<>();
         String prefix = normCurrent.isEmpty() ? "" : normCurrent + "/";
@@ -314,14 +344,5 @@ public final class PackFolderTree {
         int first = Math.max(0, Math.floorDiv(relStart - rowHeight + step - 1, step));
         int lastExcl = Math.min(count, Math.floorDiv(relEnd, step) + 1);
         return first < lastExcl ? new VisibleRange(first, lastExcl) : new VisibleRange(0, 0);
-    }
-
-    private static boolean matchesAllTerms(PackItem pack, String[] terms) {
-        String haystack = (pack.title() + " " + pack.description() + " " + pack.folderPath() + " " + pack.id())
-                .toLowerCase(Locale.ROOT);
-        for (String term : terms) {
-            if (!term.isEmpty() && !haystack.contains(term)) return false;
-        }
-        return true;
     }
 }
