@@ -4,8 +4,6 @@ import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.IconCatalog;
-import com.aurora.client.theme.ThemeManager;
-import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.Button;
 import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.GlassSurface;
@@ -62,14 +60,14 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private static final String LEAVE = "Leave Clip";
     private static final String OPTIONS = "Options";
     /** The widest speed shown, so the speed buttons stay put while the speed changes. */
-    private static final String SPEED_SAMPLE = "Keyed 0.25×";
+    private static final String SPEED_SAMPLE = "Keyed 15.99×";
 
     private final MemoryTimelineWidget timeline;
     private int x, y, w, h;
     private int leaveY, labelLeft, labelRight;
     /** The top line: where the time may run to, and the speed readout's box. */
     private int timeRoom;
-    private int speedX, speedW;
+    private ButtonWidget speedButton;
     private ButtonWidget playButton, timeButton, zoomButton;
     private boolean playShowsPlay;
 
@@ -93,7 +91,6 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private int lastTimeRoom = -1;
     private Component cachedTime = Component.empty();
     private String lastSpeed = "";
-    private int cachedSpeedW;
 
     public MemoryViewerScreen() {
         super(Component.literal("Memory"));
@@ -153,7 +150,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         shownKeys = s.edits.camera.size();
         shownTarget = s.targetId;
         speedKeyButton = timeKeyButton = null;
-        nextSpeed = s.playback.steppedSpeed();
+        nextSpeed = s.playback.selectedSpeed();
         nextMinute = MemoryVisuals.dayMinute(MemoryVisuals.shownDayTime(s));
         lastSpeed = "";
         int bh = BUTTON_H;
@@ -249,7 +246,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 new Control[]{
                         new Control("Add Marker", "Mark this moment (M). Click an added flag to name it, drag to move it or right-click to remove it. Right-click a recorded flag to name it. [ and ] jump between markers.",
                                 act(MemoryViewer::addMarker)),
-                        new Control(speedKeyLabel(), "Add a speed key here. Choose its value with − and + or the arrow keys. Playback and exports ease between keys. Right-click a key to remove it.",
+                        new Control(speedKeyLabel(), "Add a speed key here. Click the speed to enter a value or use the arrow keys. Playback and exports ease between keys. Right-click a key to remove it.",
                                 speedKeyAction),
                         new Control(timeKeyLabel(), "Add a time key here. Choose the sky with Time on the Look tab. The sky moves forward between keys. Right-click a key to remove it.",
                                 timeKeyAction),
@@ -328,7 +325,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             export = Control.unavailable("No footage selected", "Move In or Out to include recorded footage.");
         } else {
             var plan = new MemoryExportPlan(range.inMs(), range.outMs(), cfg.memoryExportFrameRate.fps,
-                    s.playback.steppedSpeed(), s.timeline.gaps(), s.edits.speedKeys);
+                    s.playback.selectedSpeed(), s.timeline.gaps(), s.edits.speedKeys);
             String label = MemoryViewer.hasRange() ? "Export Range" : "Export Clip";
             String summary = format == MemoryExportPlan.Format.GIF
                     ? MemoryExportPlan.GIF_MAX_WIDTH + " px max · " + MemoryExportPlan.GIF_MAX_FPS + " fps"
@@ -355,18 +352,21 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
      * window the transport gives way to the speed and the time is shortened.
      */
     private void topLine(MemoryViewer.Session s, int left, int top, int width, int bh) {
-        speedW = Math.max(font.width(SPEED_SAMPLE), font.width("Keyed 16.0×")) + 10;
+        int speedW = font.width(SPEED_SAMPLE) + 20;
         int fasterX = left + width - ICON_W;
-        speedX = fasterX - GAP - speedW;
+        int speedX = fasterX - GAP - speedW;
         int slowerX = speedX - GAP - ICON_W;
         boolean keyed = !s.edits.speedKeys.isEmpty();
         addRenderableWidget(iconButton(new Control("Slower", keyed
-                ? "Halve the speed for the next key (↓). Existing keys still drive playback."
-                : "Halve playback speed, down to a quarter (↓).", act(MemoryViewer::slower)),
+                ? "Choose the next slower preset for a key (↓). Existing keys still drive playback."
+                : "Choose the next slower preset, down to 0.25× (↓).", act(MemoryViewer::slower)),
                 "remove", slowerX, top, bh));
+        speedButton = addRenderableWidget(button(new Control(s.playback.speedLabel(),
+                "Choose an exact playback speed or set a speed key here.",
+                () -> NativeUi.setScreen(minecraft, new MemorySpeedScreen(this, s))), speedX, top, speedW, bh));
         addRenderableWidget(iconButton(new Control("Faster", keyed
-                ? "Double the speed for the next key (↑). Existing keys still drive playback."
-                : "Double playback speed, up to 16× (↑).", act(MemoryViewer::faster)),
+                ? "Choose the next faster preset for a key (↑). Existing keys still drive playback."
+                : "Choose the next faster preset, up to 16× (↑).", act(MemoryViewer::faster)),
                 "add", fasterX, top, bh));
 
         Control[] transport = {
@@ -381,7 +381,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         playShowsPlay = s.playback.paused();
         String[] icons = {"skip_previous", "replay_5", playIcon(playShowsPlay), "forward_5", "skip_next"};
         int groupW = transport.length * ICON_W + (transport.length - 1) * GAP;
-        int zoomW = font.width("Zoom 99.9×") + 20;
+        int zoomW = Math.max(font.width("Zoom in"), font.width("99.9×")) + 20;
         int zoomX = slowerX - GAP - zoomW;
         zoomButton = null;
         int transportEnd = slowerX - 2 * GAP;
@@ -494,7 +494,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         // Keep the range handles and buttons in place as Preview becomes Stop and back.
         int text = c.action() == previewAction ? Math.max(font.width("Preview"), font.width("Stop")) : font.width(c.label());
         if (c.action() == saveRangeAction) text = Math.max(font.width("Save Range"), font.width("Saving…"));
-        if (c.action() == speedKeyAction) text = Math.max(text, font.width("+ Speed Key 0.25×"));
+        if (c.action() == speedKeyAction) text = Math.max(text, font.width("+ Speed Key 15.99×"));
         if (c.action() == timeKeyAction) text = Math.max(text, font.width("+ Time Key 00:00"));
         return text + 2 * LABEL_PAD;
     }
@@ -563,8 +563,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 || shownTarget != s.targetId)) rebuildWidgets();
         if (tab == Tab.EDIT && showingSave != s.savingRange.get()) rebuildWidgets();
         if ((tab == Tab.EDIT || tab == Tab.EXPORT) && showingPreview != (s.preview != null)) rebuildWidgets();
-        if (speedKeyButton != null && nextSpeed != s.playback.steppedSpeed()) {
-            nextSpeed = s.playback.steppedSpeed();
+        if (speedKeyButton != null && nextSpeed != s.playback.selectedSpeed()) {
+            nextSpeed = s.playback.selectedSpeed();
             speedKeyButton.setMessage(Component.literal(speedKeyLabel()));
         }
         if (timeKeyButton != null) {
@@ -628,7 +628,9 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             String zoom = s.timelineView.formatZoom();
             if (zoomButton != null && zoomChanged) {
                 String label = zoom.isEmpty() ? "Zoom in" : "Zoom " + zoom;
-                zoomButton.setMessage(Component.literal(font.width(label) <= zoomButton.getWidth() - 20 ? label : zoom));
+                int available = zoomButton.getWidth() - 20;
+                zoomButton.setMessage(Component.literal(font.width(label) <= available ? label
+                        : font.width(zoom) <= available ? zoom : "Reset"));
                 zoomButton.tooltip(Component.literal(zoom.isEmpty() ? "Zoom in around the playhead. Scroll over the timeline to fine-tune."
                         : "Timeline zoom " + zoom + ". Click to show the full clip."));
             }
@@ -642,12 +644,9 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         String speed = s.playback.speedLabel();
         if (!speed.equals(lastSpeed)) {
             lastSpeed = speed;
-            cachedSpeedW = font.width(speed);
+            speedButton.setMessage(Component.literal(speed));
         }
-        int textY = y + PAD + (BUTTON_H - 8) / 2;
-        timeButton.active = !s.loading;
-        MaterialSurface.inset(g, speedX, y + PAD, speedW, BUTTON_H, AuroraTheme.RADIUS_SMALL, false);
-        g.text(font, lastSpeed, speedX + (speedW - cachedSpeedW) / 2, textY, ThemeManager.color(ThemeToken.ON_SURFACE), false);
+        speedButton.active = timeButton.active = !s.loading;
 
         timeline.layout(x + PAD, timelineY(), w - 2 * PAD);
         MaterialSurface.inset(g, timeline.x(), timeline.y() - 2, timeline.width(), TIMELINE_H + 4, AuroraTheme.RADIUS_SMALL, false);

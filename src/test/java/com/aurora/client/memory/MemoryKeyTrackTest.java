@@ -29,6 +29,37 @@ class MemoryKeyTrackTest {
             assertEquals(-1, MemoryKeyTrack.parseClock(bad));
     }
 
+    @Test void precisePlaybackAndExportUseTheSameSpeedBetweenPresets() {
+        var p = new MemoryPlayback();
+        assertEquals(75, MemoryPlayback.parsePercent(".75"));
+        assertEquals(125, MemoryPlayback.parsePercent(" 1.25× "));
+        assertEquals(150, MemoryPlayback.parsePercent("1,5x"));
+        assertEquals(1600, MemoryPlayback.parsePercent("16"));
+        for (String bad : new String[]{null, "", "1.999", "x", ".24", "NaN", "16.01", "1e1", "-3", "0"})
+            assertEquals(-1, MemoryPlayback.parsePercent(bad));
+        assertThrows(IllegalArgumentException.class, () -> p.setPercent(24));
+        assertThrows(IllegalArgumentException.class, () -> p.setPercent(1601));
+        p.setPercent(113);
+        for (int i = 0; i < 20; i++) p.tick();
+        assertEquals(1130, p.positionMs());
+        assertEquals("1.13×", p.speedLabel());
+        p.setPercent(125);
+        assertEquals(121, new MemoryExportPlan(0, 5000, 30, p.selectedSpeed()).frameCount());
+        assertTrue(p.slower());
+        assertEquals(1, p.selectedSpeed());
+        p.setPercent(125);
+        assertTrue(p.faster());
+        assertEquals(2, p.selectedSpeed());
+        p.setKeyedSpeed(1.25);
+        assertEquals("Keyed 1.25×", p.speedLabel());
+        p.setKeyedSpeed(4);
+        p.setPercent(75);
+        assertEquals(4, p.speed());
+        assertEquals(.75, p.selectedSpeed());
+        p.setKeyedSpeed(0);
+        assertEquals(15, p.tickRate());
+    }
+
     @Test void longTracksSampleAndPickWithoutScanningThePrefix() {
         var track = new java.util.AbstractList<MemoryKeyTrack.Key>() {
             int reads;
@@ -85,12 +116,12 @@ class MemoryKeyTrackTest {
         p.setKeyedSpeed(2.37);
         assertTrue(p.keyed());
         assertTrue(p.faster(), "the step still moves, for the next key");
-        assertEquals(2, p.steppedSpeed());
+        assertEquals(2, p.selectedSpeed());
         assertEquals(2.37, p.speed(), 1e-9, "while the keys keep playing");
         p.slower();
         for (int i = 0; i < 100; i++) p.tick();
         assertEquals(Math.round(100 * 50 * 2.37), p.positionMs(), 1, "fractions of a millisecond carry over");
-        assertEquals("Keyed 2.4×", p.speedLabel());
+        assertEquals("Keyed 2.37×", p.speedLabel());
         p.setKeyedSpeed(40);
         assertEquals(16, p.speed(), "kept within the stepped range");
         p.setKeyedSpeed(0.3);

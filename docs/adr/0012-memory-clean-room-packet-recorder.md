@@ -134,7 +134,11 @@ Memory buffer survives this, so a clip can still be saved afterwards.
   world, or change the replay's clock. Game mode changes, the credits and the demo screen are dropped too.
   Signed player chat cannot be checked offline, so it is shown as plain system chat in its chat type's
   format.
-- **Clock** (`core` `MemoryPlayback`): pause, and 0.25× to 4×. The client never ticks faster than 20 times
+- **Clock** (`core` `MemoryPlayback`): pause and 0.25× to 16×. Select the speed between − and + to use a
+  preset, drag, or enter a multiplier with up to two decimal places. The duration estimate for a
+  constant speed excludes recording pauses. The selection applies to this playback and its exports.
+  Set key stores a speed at the playhead, and Use for next key leaves existing animation intact.
+  Slower and Faster move to the adjacent preset. The client never ticks faster than 20 times
   a second, so faster speeds apply more recorded time per tick, while slower ones lower the replay world's
   own tick rate (and raise the camera's flying speed to match) so movement stays smooth. Pausing freezes
   the replay world; the camera still moves.
@@ -237,7 +241,7 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **Undo** (Ctrl+Z, Ctrl+Y to redo, or the Undo and Redo buttons beside the tabs): every change to a clip's edits (keyframes, keys, markers, range, looks) is kept as a snapshot of the edits file, 50 deep for the session, after FlashbackNH's keyframe undo.
 - **The lens** (`-`/`=` zoom in 5° steps, `Z`/`X` roll, `R` level): field of view and roll for the cameras the player steers (Free, Follow, Orbit), through the same FOV and roll hooks Camera Path uses. A new camera keyframe keeps the lens, so a path can zoom and tilt from key to key. Their View keeps the recorded player's own view. While paused, `,` and `.` step one tick back or forward (a step back may reload from a keyframe).
 - **Speed and time keys** (Edit tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
-  - a speed key keeps the speed chosen with Slower and Faster at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
+  - a speed key keeps the chosen multiplier at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
   - a time key on Edit keeps the time chosen on Look, or the visible sky when set to Recorded. The sky turns forwards between keys, crossing midnight when the next time is earlier. The first frame after a seek or a cut uses the new playhead position.
   - both drive the same clock exports use, so a video follows them.
 - **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).

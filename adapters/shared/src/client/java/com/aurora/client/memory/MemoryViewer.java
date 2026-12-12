@@ -406,7 +406,7 @@ public final class MemoryViewer {
         int top;
         if (screen instanceof MemoryViewerScreen controls) top = controls.overlayTop();
         else if (screen instanceof MemoryPlayersScreen players) top = players.overlayTop();
-        else if (screen instanceof MemorySkyScreen sky) top = sky.overlayTop();
+        else if (screen instanceof MemoryValueScreen value) top = value.overlayTop();
         else if (screen instanceof MemoryInputScreen editor) top = editor.overlayTop();
         else return 0;
         // Chat and notices draw in GUI units. Round the occupied fraction up, including partial pixels.
@@ -515,7 +515,7 @@ public final class MemoryViewer {
     }
 
     private static String stepLabel(Session s) {
-        double v = s.playback.steppedSpeed();
+        double v = s.playback.selectedSpeed();
         return (v == Math.rint(v) ? String.valueOf((int) v) : String.valueOf(v)) + "×";
     }
 

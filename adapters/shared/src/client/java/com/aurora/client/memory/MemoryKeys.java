@@ -25,7 +25,10 @@ public final class MemoryKeys {
     public static void addSpeedKey() {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
-        double speed = s.playback.steppedSpeed();
+        addSpeedKey(s, s.playback.selectedSpeed());
+    }
+
+    static void addSpeedKey(MemoryViewer.Session s, double speed) {
         MemoryKeyTrack.put(s.edits.speedKeys, new MemoryKeyTrack.Key(s.playback.positionMs(), speed), SNAP_MS);
         MemoryViewer.editsChanged(s, "Speed key: " + label(speed) + " at " + MemoryNotices.duration(s.positionFromStart()));
     }
