@@ -84,7 +84,10 @@ lookup must wait, not fail.
 | `slot 3` | Select a hotbar slot (0-8) |
 | `key-press attack` | Queue one press of the attack (or `use`) key, as a mouse click does |
 | `hold forward on` | Hold a vanilla key mapping down (`forward left back right jump attack use sneak sprint`, `on`/`off`); on a Toggle-mode mapping `on` is one press |
-| `expect-down sprint on` | Fail unless the sprint mapping is down (`on`) or up (`off`); in Toggle mode, whether sprint is toggled on |
+| `probe-key 14` | Supply one held SDL scancode to Aurora in the disposable client. Use 0 for none or `native` to restore physical input. |
+| `movement-mode sneak toggle` | Set vanilla sprint or sneak to `hold` or `toggle` |
+| `movement-state 8` | Log the sprint and sneak mappings for the next eight ticks |
+| `expect-down sprint on` | Fail unless the sprint or sneak mapping is down (`on`) or up (`off`); in Toggle mode, whether sprint is toggled on |
 | `open-world New World` | Join a saved singleplayer world by its folder name, as the world list's Play button does |
 | `type <text>` | Send each code point through the active screen's character handler |
 | `key z ctrl shift` | Send one key (`z y a f g s left right home end backspace enter`, optional `ctrl`/`shift`) through the screen's key handler |

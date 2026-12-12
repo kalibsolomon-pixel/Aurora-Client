@@ -3,8 +3,10 @@ package com.aurora.client.feature.impl;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.Feature;
+import com.aurora.client.feature.MovementKeyHold;
 import com.aurora.client.feature.SprintToggleMemory;
 import com.aurora.client.util.AuroraKey;
+import com.aurora.client.util.VanillaKeyCombos;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 
@@ -28,6 +30,8 @@ public class ToggleSprintFeature implements Feature {
 
     private final AuroraKey.EdgeDetector sprintEdge = new AuroraKey.EdgeDetector();
     private final AuroraKey.EdgeDetector sneakEdge  = new AuroraKey.EdgeDetector();
+    private final MovementKeyHold sprintHold = new MovementKeyHold();
+    private final MovementKeyHold sneakHold = new MovementKeyHold();
     private final SprintToggleMemory vanillaSprint = new SprintToggleMemory();
 
     @Override public String id() { return ID; }
@@ -49,8 +53,16 @@ public class ToggleSprintFeature implements Feature {
             sprintToggled = false;
             sneakToggled = false;
             sprintRestored = false;
-            return;
+        } else {
+            readToggles(cfg);
         }
+
+        boolean screenOpen = NativeUi.screen(client) != null;
+        update(sprintHold, client.options.keySprint, sprintToggled, client.options.toggleSprint().get(), screenOpen);
+        update(sneakHold, client.options.keyShift, sneakToggled, client.options.toggleCrouch().get(), screenOpen);
+    }
+
+    private void readToggles(AuroraConfig cfg) {
         if (!sprintRestored) {
             sprintToggled = cfg.sprintToggledAurora;
             sprintRestored = true;
@@ -61,29 +73,22 @@ public class ToggleSprintFeature implements Feature {
             sprintToggled = !sprintToggled;
             cfg.sprintToggledAurora = sprintToggled;
             AuroraConfig.save();
-            if (!sprintToggled) releaseSprintKey(client);
         }
         if (sneakEdge.justPressed(cfg.toggleSneakKey)) {
             sneakToggled = !sneakToggled;
         }
-
-        // While toggled on, virtually hold the vanilla keybind. Only press it when it is up:
-        // with vanilla's Sprint: Toggle on, every setDown(true) flips the toggle.
-        KeyMapping sprint = client.options.keySprint;
-        if (sprintToggled && !sprint.isDown()) {
-            sprint.setDown(true);
-        }
-        if (sneakToggled) {
-            client.options.keyShift.setDown(true);
-        }
     }
 
-    /** Lets go of the sprint key Aurora was holding, so turning the toggle off stops sprinting. */
-    private static void releaseSprintKey(Minecraft client) {
-        KeyMapping sprint = client.options.keySprint;
-        if (!sprint.isDown()) return;
-        // In Toggle mode setDown(false) is ignored and a press (true) turns the toggle off.
-        sprint.setDown(client.options.toggleSprint().get());
+    private static void update(MovementKeyHold hold, KeyMapping key, boolean requested,
+                               boolean toggleMode, boolean screenOpen) {
+        switch (hold.tick(requested, key.isDown(), toggleMode, screenOpen)) {
+            case PRESS -> key.setDown(true);
+            case RELEASE -> {
+                // The player may have started holding the vanilla key during our virtual hold.
+                if (!AuroraKey.isKeyDown(VanillaKeyCombos.storedKey(key))) key.setDown(false);
+            }
+            case IDLE -> { }
+        }
     }
 
     private void rememberVanillaSprint(Minecraft client, AuroraConfig cfg) {

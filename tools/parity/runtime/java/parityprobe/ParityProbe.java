@@ -39,12 +39,18 @@ public final class ParityProbe implements ClientModInitializer {
     private long countStart, countUntil, countFrames, countSteps;
     /** The running "pulsar-reach" approach: ticks left and the husk being sprinted at. */
     private int reachTicks;
+    private int movementTicks;
     private net.minecraft.world.entity.LivingEntity reachTarget;
     @Override public void onInitializeClient() {
         root = Path.of(System.getProperty("aurora.parity.probe"));
         if (!Files.isRegularFile(root.resolve("DISPOSABLE.txt"))) throw new IllegalStateException("Disposable fixture required");
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             try {
+                if (movementTicks > 0) {
+                    movementTicks--;
+                    System.out.println("[parity-probe] movement sprint=" + client.options.keySprint.isDown()
+                            + " sneak=" + client.options.keyShift.isDown());
+                }
                 var screen = NativeUi.screen(client);
                 if (screen == null) UiBounds.cancel();
                 UiCacheBenchmark.cancelIfDifferent(screen);
@@ -994,13 +1000,36 @@ public final class ParityProbe implements ClientModInitializer {
                 };
                 mapping.setDown(kv[1].equals("on"));
             }
-            // `expect-down sprint on|off`: fail unless the sprint mapping's held/toggled state matches.
+            // A controlled physical input for Aurora's edge detectors in the disposable client.
+            case "probe-key" -> {
+                if (args[1].equals("native")) com.aurora.client.adapter.NativePorts.install();
+                else {
+                    int held = Integer.parseInt(args[1]);
+                    com.aurora.client.util.AuroraKey.install(new com.aurora.client.port.InputPort() {
+                        public boolean isDown(int key) { return key == held; }
+                        public boolean suppressed() { return NativeUi.screen(client) != null; }
+                    });
+                }
+            }
+            case "movement-mode" -> {
+                boolean toggle = args[2].equals("toggle");
+                switch (args[1]) {
+                    case "sprint" -> client.options.toggleSprint().set(toggle);
+                    case "sneak" -> client.options.toggleCrouch().set(toggle);
+                    default -> throw new IllegalArgumentException("Unknown key " + args[1]);
+                }
+            }
+            case "movement-state" -> movementTicks = Integer.parseInt(args[1]);
             case "expect-down" -> {
-                if (!args[1].equals("sprint")) throw new IllegalArgumentException("Unknown key " + args[1]);
-                boolean want = args[2].equals("on"), down = client.options.keySprint.isDown();
-                System.out.println("[parity-probe] expect-down sprint=" + down + " player-sprinting="
+                boolean want = args[2].equals("on");
+                boolean down = switch (args[1]) {
+                    case "sprint" -> client.options.keySprint.isDown();
+                    case "sneak" -> client.options.keyShift.isDown();
+                    default -> throw new IllegalArgumentException("Unknown key " + args[1]);
+                };
+                System.out.println("[parity-probe] expect-down " + args[1] + "=" + down + " player-sprinting="
                         + (client.player != null && client.player.isSprinting()));
-                if (down != want) throw new AssertionError("sprint down=" + down + ", expected " + want);
+                if (down != want) throw new AssertionError(args[1] + " down=" + down + ", expected " + want);
             }
             // `open-world <folder>`: join a saved singleplayer world, as the world list's Play button does.
             case "open-world" -> client.createWorldOpenFlows().openWorld(text.substring(11), () -> {});
