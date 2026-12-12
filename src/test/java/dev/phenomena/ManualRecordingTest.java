@@ -158,6 +158,30 @@ class ManualRecordingTest {
   }
 
   @Test
+  void liveManualTotalsFollowActiveAndCompletedExchangesWithoutCountingCheckpoints() {
+    start();
+    assertEquals(0, controller.manualHits());
+    assertEquals(0, controller.manualExchanges());
+    hit(1, "B");
+    hit(2, "B");
+    assertEquals(2, controller.manualHits());
+    assertEquals(1, controller.manualExchanges());
+    hit(2.7, "C");
+    hit(3.5, "C");
+    controller.tick(Sim.ns(5), Sim.clientTick(5));
+    assertEquals(4, controller.manualHits());
+    assertEquals(2, controller.manualExchanges());
+    assertEquals(controller.manualHits(), checkpoints.getLast().statistics().hits);
+    assertEquals(4, end(6).statistics().hits);
+    assertEquals(0, controller.manualHits());
+    assertEquals(0, controller.manualExchanges());
+    assertTrue(controller.start("minemen.club", "PlayerA", "world", Sim.ns(7), Sim.clientTick(7)));
+    hit(8, "B");
+    assertEquals(1, controller.manualHits());
+    assertEquals(1, controller.manualExchanges());
+  }
+
+  @Test
   void multipleOpponentsKeepIndependentScopes() {
     start();
     hit(1, "B");
@@ -190,7 +214,10 @@ class ManualRecordingTest {
     chat(1, Sim.MM_START);
     hit(1, "B");
     assertTrue(controller.start("minemen.club", "PlayerA", "world", Sim.ns(2), 60));
+    assertEquals(1, controller.manualHits());
+    assertEquals(1, controller.manualExchanges());
     hit(3, "B");
+    assertEquals(2, controller.manualHits());
     var f = end(5);
     assertEquals(2, f.statistics().hits);
     assertEquals(4, f.events().size());

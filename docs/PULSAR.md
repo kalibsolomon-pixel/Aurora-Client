@@ -6,6 +6,8 @@ Pulsar ships **off**, classified as an information advantage because its measure
 
 ## Dashboard and recording
 
+Overview shows whether automatic fights will be saved to disk or kept in the current session. Manual recordings always save. During a manual session the clock, confirmed hits and exchange count follow you across tabs and appear in the footer as you scroll. Starting during a fight includes its opening hits and elapsed time. The number keys 1–6 switch tabs outside text fields.
+
 Pulsar records **reach**, **aim** (hitbox placement, hit accuracy and misses) and **jump resets**, and counts **critical hits** and **combos**. Everything else it once derived (dominance, weapon timing, sprint resets, shield punish, health pacing, audio and chat feedback) was removed on 2026-12-06. Critical hits and combos came back on 2026-12-10 as counts only: one card each on Overview and on a recording's details, with no tab, chart, HUD, sound or chat line. A critical hit is a confirmed hit with the server's critical-hit animation on the opponent within one client tick of it. A combo is two or more of your confirmed hits in a row: the opponent's attributed hit, a same-tick trade (which extends neither side) or 3 s without a hit ends it. Recordings made before then show both as unavailable, not zero; the pre-2026-12-06 counters stored in old recordings used other rules and are not read.
 
 | Surface | Available workflows |

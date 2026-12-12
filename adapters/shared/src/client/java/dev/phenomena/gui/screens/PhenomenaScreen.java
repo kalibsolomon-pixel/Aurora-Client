@@ -36,6 +36,7 @@ import net.minecraft.network.chat.Component;
  */
 public final class PhenomenaScreen extends Screen implements com.aurora.client.ui.component.ThemedScreen, MemoryViewer.ReviewSource {
   private final Screen parent;
+  final CaptureStatus capture = new CaptureStatus();
   private boolean namesHidden;
   private String opponentLabel;
   private boolean numbered;
@@ -109,6 +110,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     super(Component.literal("Pulsar"));
     this.parent = parent;
     PhenomenaClient.ensureReady();
+    capture.refresh();
     pages.put(Tab.OVERVIEW, new OverviewPage(this));
     pages.put(Tab.REACH, new ReachPage(this));
     pages.put(Tab.AIM, new AimPage(this));
@@ -144,6 +146,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   protected void init() {
+    capture.refresh();
     if (privacyChanged()) {
       namesHidden = com.aurora.client.util.StreamerMode.hideOtherNames();
       opponentLabel = AuroraConfig.get().streamerOpponentLabel;
@@ -575,14 +578,16 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   }
 
   @Override public Component getNarrationMessage() {
+    String context = page().context();
     return Component.literal("Pulsar. " + page().title() + ". "
-        + (page().context() == null ? "" : page().context() + ". ") + liveStatus());
+        + (context == null ? "" : context + ". ") + capture.view().footer());
   }
 
   // ---- lifecycle -------------------------------------------------------------
 
   @Override
   public void tick() {
+    capture.refresh();
     replay.refresh();
     if (popup != null || draggingBar) return;
     boolean searching = page() instanceof HistoryPage history && history.queryChanged();
@@ -710,7 +715,9 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
       }
     } else {
       String footer = keyCapture != null ? "Press a key. Escape cancels."
-          : Notices.recent() ? Notices.display() : liveStatus();
+          : Notices.recent() ? Notices.display()
+          : state.tab == Tab.OVERVIEW && scroll == 0 ? "1–6 switch tabs · Page Up / Down scroll · Esc closes"
+          : capture.view().footer();
       // The status line is a caption in the title's column, like the page's own supporting text.
       int footerW = frame.w() - com.aurora.client.ui.util.UiDensity.TITLE_X - com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
       g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(
@@ -732,21 +739,6 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     com.aurora.client.ui.component.TooltipPresenter.draw(g, frame.x(), frame.y(), frame.w(), frame.h(),
         Theme.reducedMotion() || AuroraConfig.get().reducedMotion,
         com.aurora.client.ui.component.TooltipPresenter.Backing.FLOATING);
-  }
-
-  private String liveStatus() {
-    var e = PhenomenaClient.engine;
-    if (!com.aurora.client.config.AuroraConfig.get().pulsarEnabled) return "Capture off. Turn Pulsar on in Overview to record.";
-    if (PhenomenaClient.recording.manual()) return "Manual recording · " + dev.phenomena.analytics.Format.duration(
-        PhenomenaClient.recording.duration(dev.phenomena.combat.tracking.ClientCapture.now()));
-    if (!PhenomenaClient.liveWorld()) return "Join a world to capture fights";
-    if (!PhenomenaClient.config.tracking) return "Automatic capture off";
-    String rec = PhenomenaClient.config.recording ? "" : " / not recording";
-    return switch (e.state()) {
-      case ENGAGED -> "In fight / " + AnalysisSupport.hits(e.stats().hits) + rec;
-      case ENDING -> "Fight ending" + rec;
-      default -> "Capture ready" + rec;
-    };
   }
 
   /** Compact spacing when chosen, or automatically when the scaled window is short. */

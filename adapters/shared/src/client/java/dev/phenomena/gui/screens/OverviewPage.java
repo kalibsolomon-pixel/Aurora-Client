@@ -6,9 +6,9 @@ import static dev.phenomena.gui.screens.AnalysisSupport.*;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.health.CrashQuarantine;
 import com.aurora.client.health.FeatureHealth;
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import dev.phenomena.PhenomenaClient;
 import dev.phenomena.analytics.*;
-import dev.phenomena.combat.tracking.ClientCapture;
 import dev.phenomena.gui.Notices;
 import dev.phenomena.gui.components.*;
 import dev.phenomena.gui.components.Blocks.*;
@@ -19,6 +19,7 @@ import dev.phenomena.recording.RecordingCommands;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
 
 /**
  * The landing tab, and what Pulsar's feature card opens: capture status with the one action that
@@ -51,12 +52,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
 
   @Override
   public Object liveKey() {
-    var cfg = PhenomenaClient.config;
-    return (AuroraConfig.get().pulsarEnabled ? 1 : 0)
-        | (CrashQuarantine.isQuarantined(FEATURE) ? 2 : 0)
-        | (PhenomenaClient.recording.manual() ? 4 : 0)
-        | (cfg.tracking ? 8 : 0) | (cfg.recording ? 16 : 0)
-        | (PhenomenaClient.liveWorld() ? 32 : 0);
+    return s.capture.view().action();
   }
 
   @Override
@@ -83,76 +79,48 @@ final class OverviewPage implements PhenomenaScreen.Page {
 
   // ---- status ------------------------------------------------------------------
 
-  /** What the card says and the one action it offers. */
-  private record Status(int dot, String title, String detail, String action, Runnable run, boolean enabled) {}
-
-  private Status current() {
-    var cfg = AuroraConfig.get();
-    var r = PhenomenaClient.recording;
-    boolean world = PhenomenaClient.liveWorld();
-    if (CrashQuarantine.isQuarantined(FEATURE))
-      return new Status(Theme.WARN(), "Turned off after a crash",
-          "Pulsar was stopped to keep the game running. Past recordings stay viewable.",
-          "Turn back on", this::turnOn, true);
-    if (!cfg.pulsarEnabled) {
-      String note = FeatureHealth.noteFor(FEATURE);
-      return new Status(Theme.DIM(), "Pulsar is off",
-          note != null ? note : "Turn it on to capture fights. Past recordings stay viewable.",
-          "Turn on", this::turnOn, note == null);
-    }
-    if (!world && !r.manual())
-      return new Status(Theme.MUTED(), "Waiting for a world",
-          "Join a world to record. You can review saved fights here.", "Start recording", this::start, false);
-    if (r.manual())
-      return new Status(Theme.accent(), "Recording",
-          "Manual session / " + duration(r.duration(ClientCapture.now())),
-          "End recording", this::end, true);
-    String saving = PhenomenaClient.config.recording ? "" : " Finished fights are not saved.";
-    if (!PhenomenaClient.config.tracking)
-      return new Status(Theme.MUTED(), "Automatic capture off",
-          "Start a recording yourself, or turn automatic capture on in Settings." + saving,
-          "Start recording", this::start, world);
-    var e = PhenomenaClient.engine;
-    return switch (e.state()) {
-      case ENGAGED -> new Status(Theme.OK(), "In a fight", hits(e.stats().hits) + " so far." + saving,
-          "Start recording", this::start, world);
-      case ENDING -> new Status(Theme.OK(), "Fight ending", "Settling the result." + saving,
-          "Start recording", this::start, world);
-      default -> new Status(Theme.OK(), "Ready",
-          "Your next fight is captured automatically." + saving, "Start recording", this::start, world);
-    };
-  }
-
   private void status(Content c) {
     var font = Minecraft.getInstance().font;
-    Status built = current();
+    var built = s.capture.view();
     int h = c.compact ? 29 : 40, pad = 8;
-    int buttonW = Math.min(c.width / 3, font.width(built.action()) + 28);
+    int buttonW = Math.min(c.width / 3, font.width(built.action().label) + 28);
     int textW = c.width - buttonW - 3 * pad - 10;
     int top = c.y();
     c.block(h, c.width - buttonW - pad - 4, new Block() {
+      private CaptureStatus.View displayed;
+      private Component title, detail;
+      private List<String> narration;
+      private boolean clipped;
+
+      private void refresh() {
+        var now = s.capture.view();
+        if (displayed == now) return;
+        displayed = now;
+        title = AuroraFontRenderer.role(KButton.fit(font, now.title(), textW), AuroraFontRenderer.Role.HEADING);
+        String fitted = AuroraFontRenderer.ellipsizeCaption(font, now.detail(), textW);
+        clipped = !fitted.equals(now.detail());
+        detail = AuroraFontRenderer.caption(fitted);
+        narration = List.of(now.title() + ". " + now.detail());
+      }
+
       @Override
       public void render(net.minecraft.client.gui.GuiGraphicsExtractor g, int x, int y, int w, int h2, int mx, int my) {
-        Status now = current();
+        refresh();
         com.aurora.client.ui.component.MaterialSurface.inset(g, x, y, c.width, h2, Theme.radius(), false);
         int mid = y + h2 / 2;
-        Pixel.rounded(g, x + pad, mid - 9, 6, 6, 3, now.dot()); // centred on the title line
+        Pixel.rounded(g, x + pad, mid - 9, 6, 6, 3, displayed.dot().getAsInt()); // centred on the title line
         int tx = x + pad + 10;
-        g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.role(KButton.fit(font, now.title(), textW),
-            com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING), tx, mid - 10, Theme.TEXT(), false);
-        // The detail under the status headline is a caption (Aurora design language section 4.1).
-        g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(
-                com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeCaption(font, now.detail(), textW)),
-            tx, com.aurora.client.ui.util.AuroraFontRenderer.captionY(font, mid + 2, -1), Theme.MUTED(), false);
-        if (com.aurora.client.ui.util.AuroraFontRenderer.captionWidth(font, now.detail()) > textW && Viewport.contains(mx, my)
+        g.text(font, title, tx, mid - 10, Theme.TEXT(), false);
+        g.text(font, detail, tx, AuroraFontRenderer.captionY(font, mid + 2, -1), Theme.MUTED(), false);
+        if (clipped && Viewport.contains(mx, my)
             && com.aurora.client.ui.component.TooltipPresenter.hit(x, y, w, h2, mx, my))
-          com.aurora.client.ui.component.TooltipPresenter.offer(this, now.title() + ". " + now.detail(), x, y, w, h2);
+          com.aurora.client.ui.component.TooltipPresenter.offer(this, narration.getFirst(), x, y, w, h2);
       }
 
       @Override
       public List<String> narration() {
-        Status now = current();
-        return List.of(now.title() + ". " + now.detail());
+        refresh();
+        return narration;
       }
 
       @Override
@@ -160,7 +128,12 @@ final class OverviewPage implements PhenomenaScreen.Page {
         return true;
       }
     });
-    var button = new KButton("status-action", KButton.Style.PRIMARY, built::action, built.run())
+    Runnable run = switch (built.action()) {
+      case RETRY, ENABLE -> this::turnOn;
+      case START, WAIT -> this::start;
+      case END -> this::end;
+    };
+    var button = new KButton("status-action", KButton.Style.PRIMARY, () -> built.action().label, run)
         .enabled(built.enabled())
         .content();
     c.add(button, c.width - buttonW - pad, top + (h - c.rowH) / 2, buttonW, c.rowH);

@@ -107,7 +107,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
             }));
     c.setting(
         "Record finished fights",
-        "Saves JSON and a self-contained HTML report automatically in the background.",
+        "Save automatic wins and losses to disk. Manual recordings always save with an HTML report.",
         toggle("Record finished fights", () -> cfg.recording, v -> cfg.recording = v));
     c.setting(
         "Offer to save fights in Memory",
