@@ -550,7 +550,7 @@ public final class ParityProbe implements ClientModInitializer {
             }
             case "ui-suppress" -> com.aurora.client.ui.render.blur.BlurPanelRenderer.noteScreenshotGrab();
             case "ui-tooltip" -> {
-                var field = com.aurora.client.screen.setting.FeatureSetting.class.getDeclaredField("tooltipLayout");
+                var field = com.aurora.client.ui.component.TooltipPresenter.class.getDeclaredField("layout");
                 field.setAccessible(true);
                 Object layout = field.get(null);
                 switch (args[1]) {
@@ -1033,6 +1033,10 @@ public final class ParityProbe implements ClientModInitializer {
                     case "enter" -> new int[]{InputConstants.KEY_RETURN, 13};
                     default -> throw new IllegalArgumentException("Unknown key " + parts[0]);
                 };
+                // Direct screen dispatch bypasses the input mode change normally made by KeyboardHandler.
+                switch (parts[0]) {
+                    case "left", "right", "up", "down" -> client.setLastInputType(net.minecraft.client.InputType.KEYBOARD_ARROW);
+                }
                 NativeUi.screen(client).keyPressed(new KeyEvent(key[0], key[1], mods));
             }
             case "field-state" -> {

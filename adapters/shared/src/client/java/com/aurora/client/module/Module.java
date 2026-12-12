@@ -1,6 +1,9 @@
 package com.aurora.client.module;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.health.CrashQuarantine;
+import com.aurora.client.health.FeatureHealth;
+import com.aurora.client.health.MixinHealth;
 import com.aurora.client.screen.FeatureMetadata;
 import com.aurora.client.screen.FeatureRegistry;
 
@@ -22,6 +25,8 @@ public class Module {
 
     /** Lazily-resolved metadata handle; cached after first lookup. */
     private FeatureMetadata cachedMeta;
+    private long mixinGeneration = -1, quarantineGeneration = -1;
+    private String cachedHelp;
 
     public Module(String id, String name, String description) {
         this.id = id;
@@ -52,8 +57,14 @@ public class Module {
      * this session when one of the feature's mixins could not be applied.
      */
     public String hoverText() {
-        String note = com.aurora.client.health.FeatureHealth.noteFor(id);
-        return note == null ? description : note + " " + description;
+        long mixins = MixinHealth.generation(), quarantine = CrashQuarantine.generation();
+        if (mixins != mixinGeneration || quarantine != quarantineGeneration) {
+            String note = FeatureHealth.noteFor(id);
+            cachedHelp = note == null ? description : note + " " + description;
+            mixinGeneration = mixins;
+            quarantineGeneration = quarantine;
+        }
+        return cachedHelp;
     }
 
     public boolean isEnabled() {
