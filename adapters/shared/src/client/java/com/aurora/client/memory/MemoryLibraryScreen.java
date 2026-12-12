@@ -375,17 +375,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected ButtonWidget createToolbarActionBtn() {
         return ButtonWidget.semantic(16, 16, 160, 22, Component.literal("Folder"),
-                "Opens the folder your clips and recordings are in.", () -> {
-                    Path folder = MemoryClips.directory();
-                    CompletableFuture.supplyAsync(() -> {
-                        try { return java.nio.file.Files.createDirectories(folder); }
-                        catch (java.io.IOException e) { throw new java.util.concurrent.CompletionException(e); }
-                    }, MemoryRecorder.WORKER).whenCompleteAsync((path, error) -> {
-                        if (NativeUi.screen(minecraft) != this) return;
-                        if (error != null) flash("Couldn’t open the Memories folder");
-                        else NativeUi.openPath(path);
-                    }, minecraft);
-                }).glassBackground(true).theming(Button.Theming.OUTLINED);
+                "Opens the folder your clips and recordings are in.",
+                () -> MemoryClips.openFolder(this, MemoryClips.directory(), () -> flash("Couldn’t open the Memories folder")))
+                .glassBackground(true).theming(Button.Theming.OUTLINED);
     }
 
     @Override

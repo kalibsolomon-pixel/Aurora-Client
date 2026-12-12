@@ -29,7 +29,7 @@ import java.util.List;
  * The top line always holds the clip's time, the transport (previous and next
  * marker or keyframe, five seconds back and forward, play and pause) and the
  * speed; below it are the timeline, four tabs (Camera, Look, Edit, Export)
- * with Undo and Redo beside them, and the open tab's two rows (more on a narrow
+ * with Undo and Redo beside them, and the open tab's controls (more on a narrow
  * window, where a row wraps between whole buttons). The clip keeps playing
  * behind it unless paused.
  *
@@ -118,7 +118,15 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     }
 
     /** One button: its label (also its accessible name), what it does (shown on hover), the action, and whether it is stained. */
-    private record Control(String label, String tip, Runnable action, boolean primary) {
+    private record Control(String label, String tip, Runnable action, boolean primary, boolean enabled) {
+        Control(String label, String tip, Runnable action, boolean primary) {
+            this(label, tip, action, primary, true);
+        }
+
+        static Control unavailable(String label, String tip) {
+            return new Control(label, tip, () -> {}, false, false);
+        }
+
         Control(String label, String tip, Runnable action) {
             this(label, tip, action, false);
         }
@@ -216,10 +224,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 new Control[]{
                         new Control("Set In", "Starts the range to save or export here (I). Drag its handle on the timeline to move it.", act(MemoryViewer::setIn)),
                         new Control("Set Out", "Ends the range to save or export here (O). Drag its handle on the timeline to move it.", act(MemoryViewer::setOut)),
-                        new Control(showingPreview ? "Stop" : "Preview", showingPreview
-                                ? "Stop the preview here. Play continues beyond the range."
-                                : "Play from In to Out once, then pause. Unset ends use the clip edges.",
-                                previewAction, showingPreview),
+                        previewButton(),
                         new Control("Save Range", "Saves a new clip with the markers inside the range. Unset ends use the beginning or end of the clip.",
                                 act(MemoryViewer::saveRange)),
                         new Control("Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)),
@@ -235,25 +240,58 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                                 act(MemoryKeys::clearKeys)),
                 },
             };
-            case EXPORT -> {
-                AuroraConfig cfg = AuroraConfig.get();
-                Control[] options = cfg.memoryExportFormat.hasQuality()
-                        ? new Control[]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg),
-                                new Control(cfg.memoryExportQuality.label + " Quality", "Higher quality makes larger files.",
-                                        act(() -> { cfg.memoryExportQuality = cfg.memoryExportQuality.next(); AuroraConfig.save(); }))}
-                        : new Control[]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg)};
-                yield new Control[][]{options, new Control[]{
-                        new Control(MemoryViewer.hasRange() ? "Export Range" : "Export Clip",
-                                "Renders the range from the in point to the out point, or the whole clip, as a video at the chosen resolution and playback speed. The game runs slower while it works; Esc cancels.",
-                                () -> MemoryExport.start(minecraft), true),
-                        new Control("Exports Folder", "Opens the folder exported videos are saved in.", () -> {
-                            java.nio.file.Path folder = MemoryExport.directory();
-                            try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }
-                            NativeUi.openPath(folder);
-                        }),
-                }};
-            }
+            case EXPORT -> exportRows(s);
         };
+    }
+
+    private Control previewButton() {
+        return new Control(showingPreview ? "Stop" : "Preview", showingPreview
+                ? "Pause the preview here."
+                : "Play the selection once and pause at Out. With no selection, preview the whole clip.",
+                previewAction, showingPreview);
+    }
+
+    private Control[][] exportRows(MemoryViewer.Session s) {
+        var cfg = AuroraConfig.get();
+        var format = cfg.memoryExportFormat;
+        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        Control[] options = format.hasQuality()
+                ? new Control[]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg),
+                    new Control(cfg.memoryExportQuality.label + " Quality", "Higher quality makes larger files.",
+                            act(() -> { cfg.memoryExportQuality = cfg.memoryExportQuality.next(); AuroraConfig.save(); }))}
+                : new Control[]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg)};
+        Control sound = format.carriesAudio()
+                ? new Control("Game Audio: " + onOff(cfg.memoryExportAudio),
+                        "Include Minecraft sounds and music. PNG frames save audio as a separate WAV file.",
+                        act(() -> { cfg.memoryExportAudio = !cfg.memoryExportAudio; AuroraConfig.save(); }))
+                : Control.unavailable("Silent GIF", "GIF does not support sound. Your audio setting stays the same.");
+        boolean window = cfg.memoryExportResolution == null || cfg.memoryExportResolution.isWindow();
+        Control hud = window
+                ? new Control("Interface: " + onOff(cfg.memoryExportHud),
+                        "Include recorded chat, scoreboard, boss bars and titles. Progress moves to the window title.",
+                        act(() -> { cfg.memoryExportHud = !cfg.memoryExportHud; AuroraConfig.save(); }))
+                : Control.unavailable("Interface: Window only", "Choose Window resolution to include the interface.");
+        Control export;
+        if (range == null) {
+            export = Control.unavailable("No footage selected", "Move In or Out to include recorded footage.");
+        } else {
+            var plan = new MemoryExportPlan(range.inMs(), range.outMs(), cfg.memoryExportFrameRate.fps,
+                    s.playback.steppedSpeed(), s.timeline.gaps());
+            String label = MemoryViewer.hasRange() ? "Export Range" : "Export Clip";
+            String summary = format == MemoryExportPlan.Format.GIF
+                    ? MemoryExportPlan.GIF_MAX_WIDTH + " px max · " + MemoryExportPlan.GIF_MAX_FPS + " fps"
+                    : s.edits.speedKeys.isEmpty() ? plan.frameCount() + " frames" : "Speed keys";
+            String timing = s.edits.speedKeys.isEmpty()
+                    ? "About " + MemoryTimelineView.formatPrecise(Math.round(plan.frameCount() * 1000.0 / plan.fps())) + " at the selected speed."
+                    : "Duration follows your speed keys.";
+            export = new Control(label + MemoryText.SEPARATOR + summary,
+                    timing + " Recording pauses are skipped. Esc cancels the export.",
+                    () -> MemoryExport.start(minecraft), true);
+        }
+        return new Control[][]{options, {sound, hud, previewButton()}, {export,
+                new Control("Exports Folder", "Open saved videos and image sequences.",
+                        () -> MemoryClips.openFolder(this, MemoryExport.directory(),
+                                () -> MemoryNotices.record("Couldn’t open the exports folder")))}};
     }
 
     private int timelineY() {
@@ -347,7 +385,9 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     }
 
     private Control frameRateButton(AuroraConfig cfg) {
-        return new Control(cfg.memoryExportFrameRate.label, "Frames per second of the exported video.",
+        boolean gif = cfg.memoryExportFormat == MemoryExportPlan.Format.GIF;
+        return new Control((gif ? "Render: " : "") + cfg.memoryExportFrameRate.label,
+                gif ? "Frame rate before conversion. The saved GIF uses 20 fps." : "Frames per second of the exported video.",
                 act(() -> { cfg.memoryExportFrameRate = cfg.memoryExportFrameRate.next(); AuroraConfig.save(); }));
     }
 
@@ -377,6 +417,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     /** A button whose description shows on hover and is read as its hint. */
     private ButtonWidget button(Control c, int bx, int by, int bw, int bh) {
         ButtonWidget b = ButtonWidget.semantic(bx, by, bw, bh, Component.literal(c.label()), null, c.action());
+        b.active = c.enabled();
         if (c.tip() != null) b.tooltip(Component.literal(c.tip()));
         return b;
     }
@@ -456,7 +497,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     public void tick() {
         super.tick();
         var s = MemoryViewer.session();
-        if (s != null && tab == Tab.EDIT && showingPreview != (s.preview != null)) rebuildWidgets();
+        if (s != null && (tab == Tab.EDIT || tab == Tab.EXPORT) && showingPreview != (s.preview != null)) rebuildWidgets();
     }
 
     /** Top of the detached buttons in menu coordinates. */

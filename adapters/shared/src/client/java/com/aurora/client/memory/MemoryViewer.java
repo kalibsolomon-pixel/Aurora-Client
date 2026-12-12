@@ -744,10 +744,6 @@ public final class MemoryViewer {
             setPaused(true);
             return;
         }
-        if (!hasRange()) {
-            MemoryNotices.editorStatus("Set an in or out point first (I and O)");
-            return;
-        }
         var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
         if (range == null) {
             MemoryNotices.editorStatus("Select a range with recorded footage");

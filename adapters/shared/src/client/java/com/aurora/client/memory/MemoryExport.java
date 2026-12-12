@@ -15,7 +15,6 @@ import net.minecraft.client.renderer.state.WindowRenderState;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -281,7 +280,7 @@ public final class MemoryExport {
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.steppedSpeed(), s.timeline.gaps()),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
-        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, output, cfg.memoryExportFrameRate.fps);
+        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
         state = State.PREPARING;
         armed = false;
@@ -576,13 +575,9 @@ public final class MemoryExport {
 
     private static void open(Job j) {
         try {
-            Files.createDirectories(directory());
-            if (j.format == MemoryExportPlan.Format.PNG) {
-                Files.createDirectories(j.output);
-                MemoryExportAudio.openWriter(j.audio);
-                return;
-            }
+            j.files.prepare();
             MemoryExportAudio.openWriter(j.audio);
+            if (j.format == MemoryExportPlan.Format.PNG) return;
             j.log = Files.createTempFile("aurora-ffmpeg", ".log");
             // A GIF's frames go to an intermediate video first; gif() turns it into the GIF once they are all in.
             Path encodeTo = j.format == MemoryExportPlan.Format.GIF ? MemoryExportPlan.gifIntermediate(j.output) : j.output;
@@ -659,8 +654,17 @@ public final class MemoryExport {
             discard(j);
         } else {
             deleteLog(j);
-            AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, j.output);
-            MemoryNotices.record("Exported " + MemoryNotices.duration(Math.round(j.captured * 1000.0 / j.plan.fps())) + " to memories/exports");
+            try {
+                Path saved = j.files.publish();
+                AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, saved);
+                MemoryNotices.record("Exported " + MemoryNotices.duration(Math.round(j.captured * 1000.0 / j.plan.fps()))
+                        + " to memories/exports");
+                cleanup(j);
+            } catch (IOException | RuntimeException e) {
+                // The render is complete. Preserve it even when the final rename fails.
+                AuroraClient.LOGGER.warn("Memory kept a finished export at {}", j.output, e);
+                MemoryNotices.record("Couldn’t rename export. Kept in exports/" + j.output.getParent().getFileName());
+            }
         }
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
@@ -740,26 +744,21 @@ public final class MemoryExport {
             j.awaitInFlightDrain(5_000);
         }
         j.releasePools();
-        MemoryExportAudio.discard(j.audio);
-        try {
-            if (j.format == MemoryExportPlan.Format.PNG) {
-                if (Files.isDirectory(j.output)) {
-                    try (DirectoryStream<Path> frames = Files.newDirectoryStream(j.output, "frame_*.png")) {
-                        for (Path frame : frames) Files.deleteIfExists(frame);
-                    }
-                    try (DirectoryStream<Path> rest = Files.newDirectoryStream(j.output)) {
-                        if (!rest.iterator().hasNext()) Files.delete(j.output);
-                    }
-                }
-            } else {
-                Files.deleteIfExists(j.output);
-            }
-        } catch (IOException e) {
-            AuroraClient.LOGGER.warn("Memory could not remove the partial export {}", j.output, e);
+        if (j.files.ownsWork()) {
+            MemoryExportAudio.discard(j.audio);
+            deleteGifParts(j);
+            cleanup(j);
         }
-        deleteGifParts(j);
         deleteLog(j);
         MemoryNotices.record(j.failure == null ? "Export stopped" : j.failure);
+    }
+
+    private static void cleanup(Job j) {
+        try {
+            j.files.cleanup();
+        } catch (IOException | RuntimeException e) {
+            AuroraClient.LOGGER.warn("Memory could not remove export working files for {}", j.output, e);
+        }
     }
 
     private static String logTail(Job j) {
@@ -790,6 +789,7 @@ public final class MemoryExport {
         final MemoryExportPlan.Resolution resolution;
         final Path ffmpeg;
         final MemoryFfmpegPlan.VideoEncoder encoder;
+        final MemoryExportFiles files;
         final Path output;
         final AtomicInteger inFlight = new AtomicInteger();
         final Object drainMonitor = new Object();
@@ -833,7 +833,8 @@ public final class MemoryExport {
             this.resolution = resolution;
             this.ffmpeg = ffmpeg;
             this.encoder = encoder;
-            this.output = output;
+            this.files = new MemoryExportFiles(output, format);
+            this.output = files.output;
         }
 
         byte[] borrowFrame() {

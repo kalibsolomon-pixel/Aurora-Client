@@ -1,6 +1,7 @@
 package com.aurora.client.memory;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -63,6 +64,19 @@ public final class MemoryClips {
 
     public static Path directory() {
         return FabricLoader.getInstance().getGameDir().resolve("memories");
+    }
+
+    /** Create the requested folder on the storage worker. Ignore late replies after leaving the screen. */
+    static void openFolder(net.minecraft.client.gui.screens.Screen owner, Path folder, Runnable failed) {
+        Minecraft mc = Minecraft.getInstance();
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try { return java.nio.file.Files.createDirectories(folder); }
+            catch (IOException e) { throw new java.util.concurrent.CompletionException(e); }
+        }, MemoryRecorder.WORKER).whenCompleteAsync((path, error) -> {
+            if (NativeUi.screen(mc) != owner) return;
+            if (error != null) failed.run();
+            else NativeUi.openPath(path);
+        }, mc);
     }
 
     /** The most recently saved clip, or null. */
