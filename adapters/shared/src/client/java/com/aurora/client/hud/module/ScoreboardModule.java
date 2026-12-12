@@ -212,36 +212,42 @@ public final class ScoreboardModule extends HudModule {
 
     private void aurora$drawContent(GuiGraphicsExtractor g, Minecraft mc, int x, int y, float s) {
         g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(s, s);
-        int contentWidth = dataWidth() + 4;
-        int textColor = aurora$textColor();
-        g.text(mc.font, title, (contentWidth - titleWidth) / 2, 0, textColor, false);
-        for (int i = 0; i < rows; i++) {
-            int rowY = 10 + i * 9;
-            g.text(mc.font, names[i], 2, rowY, textColor, false);
-            if (scoreWidths[i] > 0) {
-                g.text(mc.font, scores[i], contentWidth - 2 - scoreWidths[i], rowY, textColor, false);
+        try {
+            g.pose().translate(x, y);
+            g.pose().scale(s, s);
+            int contentWidth = dataWidth() + 4;
+            int textColor = aurora$textColor();
+            g.text(mc.font, title, (contentWidth - titleWidth) / 2, 0, textColor, false);
+            for (int i = 0; i < rows; i++) {
+                int rowY = 10 + i * 9;
+                g.text(mc.font, names[i], 2, rowY, textColor, false);
+                if (scoreWidths[i] > 0) {
+                    g.text(mc.font, scores[i], contentWidth - 2 - scoreWidths[i], rowY, textColor, false);
+                }
             }
+        } finally {
+            g.pose().popMatrix();
         }
-        g.pose().popMatrix();
     }
 
     private void aurora$drawSampleContent(GuiGraphicsExtractor g, Minecraft mc, int x, int y, float s) {
         g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(s, s);
-        Component sampleTitle = Component.literal("Scoreboard");
-        int contentWidth = sampleWidth() + 4;
-        int textColor = aurora$textColor();
-        g.text(mc.font, sampleTitle, (contentWidth - mc.font.width(sampleTitle)) / 2, 0, textColor, false);
-        for (int i = 0; i < SAMPLE_NAMES.length; i++) {
-            int rowY = 10 + i * 9;
-            g.text(mc.font, SAMPLE_NAMES[i], 2, rowY, textColor, false);
-            String score = Integer.toString(SAMPLE_SCORES[i]);
-            g.text(mc.font, score, contentWidth - 2 - mc.font.width(score), rowY, textColor, false);
+        try {
+            g.pose().translate(x, y);
+            g.pose().scale(s, s);
+            Component sampleTitle = Component.literal("Scoreboard");
+            int contentWidth = sampleWidth() + 4;
+            int textColor = aurora$textColor();
+            g.text(mc.font, sampleTitle, (contentWidth - mc.font.width(sampleTitle)) / 2, 0, textColor, false);
+            for (int i = 0; i < SAMPLE_NAMES.length; i++) {
+                int rowY = 10 + i * 9;
+                g.text(mc.font, SAMPLE_NAMES[i], 2, rowY, textColor, false);
+                String score = Integer.toString(SAMPLE_SCORES[i]);
+                g.text(mc.font, score, contentWidth - 2 - mc.font.width(score), rowY, textColor, false);
+            }
+        } finally {
+            g.pose().popMatrix();
         }
-        g.pose().popMatrix();
     }
 
     /**

@@ -27,6 +27,7 @@ public final class ParityProbe implements ClientModInitializer {
     /** Degrees the camera turns every tick ("spin"); 0 = still. */
     private float spinPerTick;
     private Object rememberedTooltip;
+    private boolean probeHudFailure;
     /** Particles added around the player every tick ("particles N"); half of them underground. */
     private int particlesPerTick;
     /** The running "fps" sample: label, end time and the once-a-second readings so far. */
@@ -43,6 +44,13 @@ public final class ParityProbe implements ClientModInitializer {
     @Override public void onInitializeClient() {
         root = Path.of(System.getProperty("aurora.parity.probe"));
         if (!Files.isRegularFile(root.resolve("DISPOSABLE.txt"))) throw new IllegalStateException("Disposable fixture required");
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("parityprobe", "failure_check"),
+                com.aurora.client.diagnostics.Timed.hud((ctx, delta) -> {
+                    if (!probeHudFailure) return;
+                    probeHudFailure = false;
+                    new HudFailureProbe().run(ctx);
+                }));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             try {
                 var screen = NativeUi.screen(client);
@@ -717,6 +725,7 @@ public final class ParityProbe implements ClientModInitializer {
                 config.themeOrDefault().blurRadius = Integer.parseInt(args[1]);
                 ThemeManager.reload();
             }
+            case "hud-failure" -> probeHudFailure = true;
             case "hud-editor" -> NativeUi.setScreen(client, new HudEditorScreen());
             case "profiles" -> NativeUi.setScreen(client, new ProfileManagerScreen(AuroraScreen.create()));
             case "packs" -> NativeUi.setScreen(client, com.aurora.client.screen.ResourcePackManagerScreen.open(null));

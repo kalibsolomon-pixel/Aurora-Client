@@ -1,6 +1,7 @@
 package com.aurora.client.hud.module;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.diagnostics.CallbackFailures;
 import com.aurora.client.config.AuroraConfig.ModuleLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -17,6 +18,7 @@ import java.util.Map;
  * delegates to {@link #renderAll}.
  */
 public class HudModuleManager {
+    private final CallbackFailures failures = new CallbackFailures();
     private final Map<String, HudModule> modules = new LinkedHashMap<>();
     private HudModule[] ordered = new HudModule[0];
 
@@ -85,7 +87,8 @@ public class HudModuleManager {
                 try {
                     m.render(ctx, client, sw, sh);
                 } catch (Exception e) {
-                    AuroraClient.LOGGER.error("HUD module {} crashed", m.id(), e);
+                    String suffix = failures.report(m.id(), e, System.nanoTime());
+                    if (suffix != null) AuroraClient.LOGGER.error("HUD module {} crashed{}", m.id(), suffix, e);
                 }
             }
         } finally {

@@ -2,6 +2,7 @@ package com.aurora.client.feature;
 
 import com.aurora.client.diagnostics.Timed;
 import com.aurora.client.AuroraClient;
+import com.aurora.client.diagnostics.CallbackFailures;
 import com.aurora.client.feature.impl.*;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 public class FeatureManager {
+    private final CallbackFailures failures = new CallbackFailures();
     private final Map<String, Feature> features = new LinkedHashMap<>();
 
     public void registerAll() {
@@ -55,7 +57,8 @@ public class FeatureManager {
                 try {
                     f.onTick(client);
                 } catch (Exception e) {
-                    AuroraClient.LOGGER.error("Feature {} crashed on tick", f.id(), e);
+                    String suffix = failures.report(f.id(), e, System.nanoTime());
+                    if (suffix != null) AuroraClient.LOGGER.error("Feature {} crashed on tick{}", f.id(), suffix, e);
                 }
             }
         }));
