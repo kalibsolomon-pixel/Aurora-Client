@@ -23,6 +23,56 @@ class MemoryExportPlanTest {
         assertEquals(100, playback.positionMs());
     }
 
+    @Test void slowRampsApplyEvenTheSmallestClockChanges() {
+        var keys = List.of(new MemoryKeyTrack.Key(0, 0.25), new MemoryKeyTrack.Key(60_000, 0.75));
+        var clock = new MemoryPlayback();
+        float applied = clock.tickRate();
+        for (int i = 0; i <= 1200; i++) {
+            if (clock.sampleSpeed(keys)) applied = clock.tickRate();
+            assertEquals(clock.tickRate(), applied);
+            clock.tick();
+        }
+        assertEquals(15, applied);
+        assertTrue(clock.sampleSpeed(List.of()));
+        assertEquals(20, clock.tickRate());
+    }
+
+    @Test void keyedEstimatesExcludeCutsAndDoNotDependOnTheNextKeySetting() {
+        var keys = List.of(new MemoryKeyTrack.Key(0, 0.25), new MemoryKeyTrack.Key(52_905, 0.75));
+        var gaps = List.of(new MemoryTimeline.Gap(10_912, 45_798));
+        var plan = new MemoryExportPlan(6_000, 50_000, 30, 16, gaps, keys);
+        assertEquals(9_114, plan.playableMs());
+        assertEquals(22_965, plan.videoMs());
+        assertEquals(690, plan.frameCount());
+        assertTrue(plan.shouldCapture(517, 10_900));
+        assertFalse(plan.shouldCapture(518, 10_900));
+        assertTrue(plan.shouldCapture(518, 45_798));
+        assertFalse(plan.shouldCapture(689, 49_999));
+        assertTrue(plan.shouldCapture(689, 50_000));
+        var fixed = List.of(new MemoryKeyTrack.Key(8_000, 2));
+        assertEquals(4_557, new MemoryExportPlan(6_000, 50_000, 30, 1, gaps, fixed).videoMs());
+    }
+
+    @Test void speedChangesInBothDirectionsAndAcrossMidRampCuts() {
+        var gaps = List.of(new MemoryTimeline.Gap(10_912, 45_798));
+        var descending = List.of(new MemoryKeyTrack.Key(0, 0.75), new MemoryKeyTrack.Key(52_905, 0.25));
+        var slow = new MemoryExportPlan(6_000, 50_000, 60, 1, gaps, descending);
+        assertEquals(22_843, slow.videoMs());
+        assertEquals(1372, slow.frameCount());
+        var mixed = List.of(new MemoryKeyTrack.Key(5700, 0.5), new MemoryKeyTrack.Key(8000, 1),
+                new MemoryKeyTrack.Key(9300, 1.5), new MemoryKeyTrack.Key(10300, 1),
+                new MemoryKeyTrack.Key(46000, 1), new MemoryKeyTrack.Key(49500, 2),
+                new MemoryKeyTrack.Key(52700, 1));
+        var plan = new MemoryExportPlan(6_000, 50_000, 30, 1, gaps, mixed);
+        assertEquals(8071, plan.videoMs());
+        assertEquals(244, plan.frameCount());
+        var extreme = List.of(new MemoryKeyTrack.Key(0, 0.25), new MemoryKeyTrack.Key(10_000, 16));
+        double reference = 0;
+        for (int ms = 0; ms <= 10_000; ms++)
+            reference += (ms == 0 || ms == 10_000 ? 0.5 : 1) / MemoryKeyTrack.sample(extreme, ms);
+        assertEquals(reference, MemoryKeyTrack.videoMs(extreme, 0, 10_000), 0.05);
+    }
+
     @Test void delayedTicksDoNotPadEachSideOfACut() {
         var gaps = List.of(new MemoryTimeline.Gap(10_912, 45_798));
         for (int fps : List.of(30, 60)) {

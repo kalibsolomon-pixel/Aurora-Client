@@ -278,7 +278,7 @@ public final class MemoryExport {
         String name = s.file.getFileName().toString();
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
-        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.steppedSpeed(), s.timeline.gaps()),
+        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.steppedSpeed(), s.timeline.gaps(), s.edits.speedKeys),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
         job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
@@ -472,7 +472,7 @@ public final class MemoryExport {
 
     /** Finalize only after the last frame has actually been submitted, including HUD exports. */
     private static void captureFrame(Job j, Minecraft mc, MemoryViewer.Session s) {
-        if (s.edits.speedKeys.isEmpty() && !j.plan.shouldCapture(j.captured, s.playback.positionMs())) return;
+        if (!j.plan.shouldCapture(j.captured, s.playback.positionMs())) return;
         grab(j, mc);
         if (j.failure == null && s.playback.positionMs() >= j.plan.endMs()) {
             state = State.FINISHING;

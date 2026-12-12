@@ -17,18 +17,7 @@ public final class MemoryKeys {
     /** Each tick before playback advances: speed from its keys, the sky from its keys. */
     static void tick(MemoryViewer.Session s) {
         long position = s.playback.positionMs();
-        if (s.edits.speedKeys.isEmpty()) {
-            if (s.playback.keyed()) {
-                s.playback.setKeyedSpeed(0);
-                MemoryViewer.applyClock(s);
-            }
-        } else {
-            float rate = s.playback.tickRate();
-            boolean wasKeyed = s.playback.keyed();
-            s.playback.setKeyedSpeed(MemoryKeyTrack.sample(s.edits.speedKeys, position));
-            // Slow motion lowers the replay world's tick rate; tell it when that moves noticeably.
-            if (!wasKeyed || Math.abs(s.playback.tickRate() - rate) > 0.05f) MemoryViewer.applyClock(s);
-        }
+        if (s.playback.sampleSpeed(s.edits.speedKeys)) MemoryViewer.applyClock(s);
         if (!s.edits.timeKeys.isEmpty()) {
             MemoryVisuals.showDayTime(s, MemoryKeyTrack.sampleDayTime(s.edits.timeKeys, position));
         }

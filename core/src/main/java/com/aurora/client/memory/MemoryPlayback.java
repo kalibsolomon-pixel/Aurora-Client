@@ -45,6 +45,13 @@ public final class MemoryPlayback {
 
     public boolean keyed() { return keyedSpeed > 0; }
 
+    /** Even a tiny per-tick speed change matters across a long slow-motion ramp. */
+    public boolean sampleSpeed(java.util.List<MemoryKeyTrack.Key> keys) {
+        float previousRate = tickRate();
+        setKeyedSpeed(keys.isEmpty() ? 0 : MemoryKeyTrack.sample(keys, positionMs));
+        return tickRate() != previousRate;
+    }
+
     /** One step faster; while speed keys play, this sets the speed the next key will keep. */
     public boolean faster() {
         if (speed == SPEEDS.length - 1) return false;

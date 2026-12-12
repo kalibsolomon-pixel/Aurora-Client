@@ -52,6 +52,8 @@ How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) 
 
 ## Export
 
+Memory estimates output length and frame count using the selected range, recording pauses and the speed curve. A tilde marks estimates for speed keys because playback advances in whole game ticks. The speed you choose for the next key only affects the export once you place that key.
+
 | | Lunar Rewind | Replay Mod | Flashback | Memory |
 |---|---|---|---|---|
 | MP4 / WebM | ✓ | ✓ | ✓ | ✓ H.264 / VP9 |

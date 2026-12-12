@@ -293,14 +293,13 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             export = Control.unavailable("No footage selected", "Move In or Out to include recorded footage.");
         } else {
             var plan = new MemoryExportPlan(range.inMs(), range.outMs(), cfg.memoryExportFrameRate.fps,
-                    s.playback.steppedSpeed(), s.timeline.gaps());
+                    s.playback.steppedSpeed(), s.timeline.gaps(), s.edits.speedKeys);
             String label = MemoryViewer.hasRange() ? "Export Range" : "Export Clip";
             String summary = format == MemoryExportPlan.Format.GIF
                     ? MemoryExportPlan.GIF_MAX_WIDTH + " px max · " + MemoryExportPlan.GIF_MAX_FPS + " fps"
-                    : s.edits.speedKeys.isEmpty() ? plan.frameCount() + " frames" : "Speed keys";
-            String timing = s.edits.speedKeys.isEmpty()
-                    ? "About " + MemoryTimelineView.formatPrecise(Math.round(plan.frameCount() * 1000.0 / plan.fps())) + " at the selected speed."
-                    : "Duration follows your speed keys.";
+                    : (s.edits.speedKeys.isEmpty() ? "" : "~") + plan.frameCount() + " frames";
+            String timing = "About " + MemoryTimelineView.formatPrecise(Math.round(plan.frameCount() * 1000.0 / plan.fps()))
+                    + (s.edits.speedKeys.isEmpty() ? " at the selected speed." : " with your speed keys.");
             export = new Control(label + MemoryText.SEPARATOR + summary,
                     timing + " Recording pauses are skipped. Esc cancels the export.",
                     () -> MemoryExport.start(minecraft), true);

@@ -213,6 +213,8 @@ public final class MemoryExportPlan {
     private final List<MemoryTimeline.Gap> gaps;
     private final long[] skippedMs;
     private final long playableMs;
+    /** Cumulative output time at each pause and at the end, only for variable-speed exports. */
+    private final double[] keyedMs;
 
     /** Recorded times {@code startMs} to {@code endMs}, played at {@code speed}, at {@code fps} frames a second. */
     public MemoryExportPlan(long startMs, long endMs, int fps, double speed) {
@@ -221,6 +223,11 @@ public final class MemoryExportPlan {
 
     /** Gaps are ordered, disjoint and measured on the same clock as the range. */
     public MemoryExportPlan(long startMs, long endMs, int fps, double speed, List<MemoryTimeline.Gap> gaps) {
+        this(startMs, endMs, fps, speed, gaps, List.of());
+    }
+
+    public MemoryExportPlan(long startMs, long endMs, int fps, double speed, List<MemoryTimeline.Gap> gaps,
+                            List<MemoryKeyTrack.Key> keys) {
         if (endMs <= startMs) throw new IllegalArgumentException("nothing to export");
         if (fps <= 0 || speed <= 0) throw new IllegalArgumentException("frame rate and speed must be positive");
         this.startMs = startMs;
@@ -235,6 +242,18 @@ public final class MemoryExportPlan {
         }
         playableMs = endMs - startMs - skippedMs[gaps.size()];
         if (playableMs <= 0) throw new IllegalArgumentException("nothing to export");
+        keyedMs = keys.isEmpty() ? null : new double[gaps.size() + 1];
+        if (keyedMs != null) {
+            long from = startMs;
+            double elapsed = 0;
+            for (int i = 0; i < gaps.size(); i++) {
+                var gap = gaps.get(i);
+                elapsed += MemoryKeyTrack.videoMs(keys, from, Math.min(endMs, gap.beforeMs()));
+                keyedMs[i] = elapsed;
+                from = Math.max(from, gap.afterMs());
+            }
+            keyedMs[gaps.size()] = elapsed + MemoryKeyTrack.videoMs(keys, from, endMs);
+        }
     }
 
     public long startMs() { return startMs; }
@@ -243,22 +262,25 @@ public final class MemoryExportPlan {
 
     /** How long the video runs: the recorded stretch at the playback speed. */
     public long videoMs() {
-        return Math.round(playableMs / speed);
+        return Math.round(keyedMs == null ? playableMs / speed : keyedMs[gaps.size()]);
     }
 
     /** About how many frames the video has, one at the start and one every 1/fps second after. */
     public int frameCount() {
-        return (int) Math.ceil(playableMs * (double) fps / (1000 * speed)) + 1;
+        double frames = keyedMs == null ? playableMs * (double) fps / (1000 * speed)
+                : keyedMs[gaps.size()] * fps / 1000;
+        return (int) Math.min(Integer.MAX_VALUE, Math.ceil(frames) + 1);
     }
 
     /**
      * The game advances in whole ticks. At a cut or the out point it can spend several renders
-     * waiting for the last tick. Keep those renders out of a constant-speed export and reserve
+     * waiting for the last tick. Keep those renders out of the export and reserve
      * the boundary frame for the next scene (or the actual out point).
      */
     public boolean shouldCapture(int frame, long positionMs) {
         if (positionMs >= endMs) return true;
         int next = MemoryTimeline.firstGapAfter(gaps, positionMs);
+        if (keyedMs != null) return frame * 1000.0 < keyedMs[next] * fps;
         long boundary = next < gaps.size() ? Math.min(endMs, gaps.get(next).beforeMs()) : endMs;
         long elapsed = boundary - startMs - skippedMs[next];
         return frame * 1000.0 * speed < elapsed * (double) fps;

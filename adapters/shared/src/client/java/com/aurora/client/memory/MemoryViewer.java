@@ -551,6 +551,8 @@ public final class MemoryViewer {
             }
             if (s.next >= s.timeline.size() || (!s.timeline.due(s.next, s.targetMs) && mc.level != null)) {
                 s.loading = false;
+                // Establish the rate at the seek destination before the first frame after a cut.
+                s.playback.sampleSpeed(s.edits.speedKeys);
                 if (!s.cameraPlaced) ready(mc, s);
                 else applyClock(s);
             }

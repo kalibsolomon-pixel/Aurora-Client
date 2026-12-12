@@ -82,6 +82,52 @@ public final class MemoryKeyTrack {
         return true;
     }
 
+    /**
+     * Output duration of one uninterrupted stretch. Integrate 1 / speed along each smoothstep
+     * instead of averaging the endpoint speeds or stepping through every output frame.
+     */
+    static double videoMs(List<Key> keys, long from, long to) {
+        if (to <= from) return 0;
+        int i = MemoryEdits.bound(keys, from, true, k -> k.timeMs);
+        double total = 0;
+        if (i == 0) {
+            var first = keys.getFirst();
+            long end = Math.min(to, first.timeMs);
+            total += (end - from) / speed(first.value);
+            from = end;
+            i++;
+        }
+        while (from < to && i < keys.size()) {
+            Key a = keys.get(i - 1), b = keys.get(i++);
+            if (b.timeMs <= from) continue;
+            long end = Math.min(to, b.timeMs);
+            total += rampMs(a, b, from, end);
+            from = end;
+        }
+        return total + (to - from) / speed(keys.getLast().value);
+    }
+
+    private static double speed(double value) {
+        return Math.clamp(value, MemoryPlayback.SPEEDS[0], MemoryPlayback.SPEEDS[MemoryPlayback.SPEEDS.length - 1]);
+    }
+
+    private static double rampMs(Key a, Key b, long from, long to) {
+        double start = speed(a.value), end = speed(b.value);
+        if (start == end) return (to - from) / start;
+        // Composite Simpson rule. Steep changes need more samples near the slower endpoint.
+        int steps = Math.max(start, end) > 4 * Math.min(start, end) ? 64 : 16;
+        double dt = (to - from) / (double) steps;
+        double span = b.timeMs - a.timeMs;
+        double sum = 0;
+        for (int j = 0; j <= steps; j++) {
+            double u = ((from - a.timeMs) + j * dt) / span;
+            double rate = start + (end - start) * smooth(u);
+            int weight = j == 0 || j == steps ? 1 : j % 2 == 0 ? 2 : 4;
+            sum += weight / rate;
+        }
+        return sum * dt / 3;
+    }
+
     private static double smooth(double t) {
         t = Math.max(0, Math.min(1, t));
         return t * t * (3 - 2 * t);
