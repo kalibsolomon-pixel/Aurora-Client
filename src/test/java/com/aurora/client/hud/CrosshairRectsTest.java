@@ -36,6 +36,45 @@ class CrosshairRectsTest {
         }
     }
 
+    @Test void translucentCrossesCoverEveryJointOnlyOnceAndKeepTheChosenGap() {
+        for (int thick = 1; thick <= 6; thick++) {
+            for (int size : new int[]{1, 5, 20}) {
+                for (int gap = 0; gap <= 10; gap++) {
+                    int[] rects = CrosshairRenderer.crossRects(size, thick, gap);
+                    int span = CrosshairGeometry.span(null, size, thick, gap);
+                    for (int i = 0; i < rects.length; i++) {
+                        rects[i] += span / 2;
+                        assertTrue(rects[i] >= 0 && rects[i] <= span);
+                    }
+                    int[] pixels = coverage(rects, span, span);
+                    for (int y = 0; y < span; y++) {
+                        for (int x = 0; x < span; x++) {
+                            assertTrue(pixels[y * span + x] <= 1);
+                            assertEquals(pixels[y * span + x], pixels[x * span + y]);
+                            assertEquals(pixels[y * span + x], pixels[y * span + span - 1 - x]);
+                        }
+                    }
+                    assertEquals(gap == 0 ? 1 : 0, pixels[(span / 2) * span + span / 2]);
+                    int armTop = span / 2 - size - gap;
+                    assertEquals(1, pixels[armTop * span + span / 2]);
+                }
+            }
+        }
+    }
+
+    @Test void thinArmsAndSingleCellsSurviveReductionAcrossPixelSeams() {
+        int[] arms = CrosshairRenderer.crossRects(20, 1, 10);
+        var runs = CrosshairRaster.downsample(arms, 0.5, 0.5, 0.5);
+        assertEquals(80 * 0.25, runs.stream().mapToInt(r -> r.width() * r.alpha()).sum() / 255.0, 0.2);
+        var single = CrosshairRaster.downsample(new int[]{5, 5, 6, 6}, 5.5, 5.5, 0.5);
+        assertEquals(2, single.size());
+        for (var run : single) {
+            assertEquals(-1, run.x());
+            assertEquals(2, run.width());
+            assertEquals(16, run.alpha());
+        }
+    }
+
     @Test void theOwnersCrosshairsNeedFewerFills() {
         boolean[] plus = grid(".............", ".............", "......#......", "......#......", "......#......",
                 "......#......", "..#########..", "......#......", "......#......", "......#......", "......#......",

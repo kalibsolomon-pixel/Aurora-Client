@@ -589,7 +589,7 @@ public final class FeatureRegistry {
                 List.of("armorAlert", "toolDurability", "effectExpiry"));
 
         addWithSettings("crosshair",
-                "Replaces the vanilla crosshair with a fully customizable one — pick a preset shape or draw your own, set its size, thickness, gap and color, and add a separate indicator that appears when an attackable entity is in reach. A clearer, personalized crosshair makes aiming and reach timing easier.",
+                "Choose a preset or draw your own crosshair. Turn on Reach Indicator to show a second shape when a target is in reach.",
                 () -> cfg.crosshairEnabled, v -> cfg.crosshairEnabled = v,
                 List.of(
                         // Two groups (compact pass 2026-12-06): the crosshair itself, then both
@@ -601,9 +601,9 @@ public final class FeatureRegistry {
                         new CrosshairPreviewSetting(),
                         new EnumSetting<>("Style", AuroraConfig.CrosshairStyle.class,
                                 () -> cfg.crosshairStyle, v -> cfg.crosshairStyle = v).resetDefault(() -> defaults.crosshairStyle)
-                                .description("The crosshair shape. Presets include classic cross, dot, and others; CUSTOM uses the pixel canvas you draw below. Size/Thickness/Gap apply to the presets."),
+                                .description("Choose Cross, Dot, Circle or Square. Custom opens a pixel canvas below."),
                         SliderSetting.ofInt("Size", () -> cfg.crosshairSize, v -> cfg.crosshairSize = v, 1, 20).resetDefault(() -> defaults.crosshairSize)
-                                .description("Overall scale, length, or radius of the crosshair."),
+                                .description("Adjust the arm length of a cross, the size of a dot or outline, or the scale of your custom canvas."),
                         new PairSetting(
                                 SliderSetting.ofInt("Thickness", () -> cfg.crosshairThickness, v -> cfg.crosshairThickness = v, 1, 6).resetDefault(() -> defaults.crosshairThickness)
                                         .description("Stroke width of preset shapes. Custom canvases use their painted pixels.")
@@ -616,7 +616,7 @@ public final class FeatureRegistry {
                                         .description("Tint and opacity of the custom crosshair."),
                                 new BooleanSetting("Vanilla Blending",
                                         () -> cfg.crosshairVanillaBlend, v -> cfg.crosshairVanillaBlend = v).resetDefault("crosshairVanillaBlend", () -> defaults.crosshairVanillaBlend)
-                                        .description("Blends the crosshair like vanilla's: it inverts the colors behind it, so it stays visible on light and dark backgrounds. Looks most like vanilla in white.")),
+                                        .description("Invert the colors behind both crosshairs. White gives the strongest effect. Black has no effect.")),
                         new PixelCanvasSetting("Custom Canvas",
                                 () -> cfg.crosshairCustomPixels, v -> cfg.crosshairCustomPixels = v,
                                 () -> cfg.crosshairCustomWidth, v -> cfg.crosshairCustomWidth = v,
@@ -658,7 +658,7 @@ public final class FeatureRegistry {
                                 SliderSetting.ofInt("Indicator Gap",
                                         () -> cfg.crosshairIndicatorGap, v -> cfg.crosshairIndicatorGap = v, 0, 10).resetDefault(() -> defaults.crosshairIndicatorGap)
                                         .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
-                                        .description("Center gap of the reach-indicator crosshair.")),
+                                        .description("Opens the center of dots and crosses or breaks the sides of circles and squares.")),
                         new PixelCanvasSetting("Indicator Custom Canvas",
                                 () -> cfg.crosshairIndicatorCustomPixels, v -> cfg.crosshairIndicatorCustomPixels = v,
                                 () -> cfg.crosshairIndicatorCustomWidth, v -> cfg.crosshairIndicatorCustomWidth = v,

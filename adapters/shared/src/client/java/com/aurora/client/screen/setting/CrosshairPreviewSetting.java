@@ -1,30 +1,28 @@
 package com.aurora.client.screen.setting;
 
-import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.hud.CrosshairGeometry;
 import com.aurora.client.hud.CrosshairRenderer;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
+import com.aurora.client.theme.UnifiedPalette;
 import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/**
- * The Crosshair page's live sample (UI polish 2026-11-14): the crosshair as the HUD draws it,
- * on a dark well at the control edge, and beside it the in-reach indicator while that is on.
- * Style, size, thickness, gap and colour changes show before the player leaves the menu.
- * Read-only; it reuses {@link CrosshairRenderer#drawShape}, so the sample cannot drift from
- * the real crosshair.
- */
+/** Read-only samples at one magnification, so swapping into reach can be judged directly. */
 public class CrosshairPreviewSetting extends FeatureSetting {
-    private static final int ROW_H = 40, WELL = 36, GAP = 8, PAD = 8; // crisp preview well balanced with lifted row height
-    private static final int MIN_ZOOM = 3, MAX_ZOOM = 8, TARGET_EXTENT = 24;
+    private static final int ROW_H = 40, WELL = 36, GAP = 8, PAD = 8;
+    private static final int INNER = WELL - 8;
+    private static final String NORMAL = "Normal", REACH = "In reach";
 
     public CrosshairPreviewSetting() {
         super("Preview");
+        description("Compare the normal crosshair and Reach Indicator at the same scale. Turn on Vanilla Blending to see both light and dark backgrounds.");
     }
 
     @Override public int baseHeight() { return ROW_H; }
@@ -39,63 +37,59 @@ public class CrosshairPreviewSetting extends FeatureSetting {
         Font font = Minecraft.getInstance().font;
         if (font == null) return;
         AuroraConfig cfg = AuroraConfig.get();
-        ctx.text(font, label, x + PAD + 4, AuroraFontRenderer.textY(font, y, ROW_H), MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+        int extent = CrosshairGeometry.span(cfg.crosshairStyle, cfg.crosshairSize, cfg.crosshairThickness, cfg.crosshairGap);
+        if (cfg.crosshairIndicatorEnabled) {
+            extent = Math.max(extent, CrosshairGeometry.span(cfg.crosshairIndicatorStyle, cfg.crosshairIndicatorSize,
+                    cfg.crosshairIndicatorThickness, cfg.crosshairIndicatorGap));
+        }
+        float zoom = zoomFor(extent);
         int wellY = y + (ROW_H - WELL) / 2;
+        int textY = AuroraFontRenderer.textY(font, y, ROW_H);
+        int left = x + PAD + 4;
+        int labelEnd = left + font.width(label) + GAP;
         int right = x + width - PAD;
         if (cfg.crosshairIndicatorEnabled) {
-            drawWell(ctx, right - WELL, wellY, cfg.crosshairIndicatorStyle, cfg.crosshairIndicatorSize,
-                    cfg.crosshairIndicatorThickness, cfg.crosshairIndicatorGap, cfg.crosshairIndicatorColor,
-                    cfg.crosshairIndicatorCustomPixels, cfg.crosshairIndicatorCustomWidth, cfg.crosshairIndicatorCustomHeight);
+            int normalW = font.width(NORMAL), reachW = font.width(REACH);
+            boolean labelsFit = right - left >= normalW + reachW + 2 * WELL + 4 * GAP;
+            int secondary = MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
+            drawWell(ctx, right - WELL, wellY, cfg, true, zoom);
             right -= WELL + GAP;
+            if (labelsFit) {
+                ctx.text(font, REACH, right - reachW, textY, secondary, false);
+                right -= reachW + 2 * GAP;
+                ctx.text(font, NORMAL, right - WELL - GAP - normalW, textY, secondary, false);
+                labelEnd += GAP + normalW;
+            }
         }
-        drawWell(ctx, right - WELL, wellY, cfg.crosshairStyle, cfg.crosshairSize, cfg.crosshairThickness,
-                cfg.crosshairGap, cfg.crosshairColor, cfg.crosshairCustomPixels, cfg.crosshairCustomWidth, cfg.crosshairCustomHeight);
+        drawWell(ctx, right - WELL, wellY, cfg, false, zoom);
+        if (right - WELL >= labelEnd) {
+            renderLabelWithTooltip(ctx, label, left, textY, MaterialSurface.color(ThemeToken.ON_BACKGROUND), mouseX, mouseY);
+        }
     }
 
-    private static void drawWell(GuiGraphicsExtractor ctx, int x, int y, AuroraConfig.CrosshairStyle style, int size,
-                                 int thick, int gap, int color, boolean[] pixels, int w, int h) {
+    private static void drawWell(GuiGraphicsExtractor ctx, int x, int y, AuroraConfig cfg, boolean indicator, float zoom) {
         float r = AuroraTheme.RADIUS_SMALL;
-        if(MaterialSurface.unified()) MaterialSurface.inset(ctx,x,y,WELL,WELL,r,false);
+        int dark = ThemeManager.color(ThemeToken.MATERIAL_SUNKEN);
+        if (MaterialSurface.unified()) MaterialSurface.inset(ctx, x, y, WELL, WELL, r, false);
         else {
-            RenderUtil.drawRoundedRectAA(ctx, x, y, WELL, WELL, r, ThemeManager.color(ThemeToken.MATERIAL_SUNKEN));
+            RenderUtil.drawRoundedRectAA(ctx, x, y, WELL, WELL, r, dark);
             RenderUtil.drawRoundedOutlineAA(ctx, x, y, WELL, WELL, r, 1.0f, ThemeManager.color(ThemeToken.MATERIAL_BORDER_STRONG));
         }
-        ctx.enableScissor(x + 1, y + 1, x + WELL - 1, y + WELL - 1);
-        ctx.pose().pushMatrix();
-        // Drawn at a whole-number zoom about the well's centre: small shapes step up to fill about
-        // two thirds of the well (a 2 px dot at 3x still read as a speck, council review
-        // 2026-11-14), larger ones stay at 3x; shape, proportions and colour are the HUD's own.
-        float zoom = zoomFor(size, gap);
-        ctx.pose().translate(x + WELL / 2f, y + WELL / 2f);
-        ctx.pose().scale(zoom, zoom);
-        // Centre the shape's own bounds on the well, not the HUD's seam: the HUD's half-pixel bias
-        // pushed every sample up and left by half a zoomed pixel (owner report 2026-11-15).
-        float bias = centreBias(style, Math.max(1, thick));
-        ctx.pose().translate(-bias, -bias);
-        CrosshairRenderer.drawShape(ctx, style, 0, 0, Math.max(1, size), Math.max(1, thick),
-                Math.max(0, gap), color, pixels, w, h);
-        ctx.pose().popMatrix();
-        ctx.disableScissor();
+        // Give dark ink a light backing. For inversion show both backgrounds in one sample.
+        int ink = indicator ? cfg.crosshairIndicatorColor : cfg.crosshairColor;
+        if (cfg.crosshairVanillaBlend || UnifiedPalette.contrast(ink, dark) < 3) {
+            int start = cfg.crosshairVanillaBlend ? WELL / 2 : 3;
+            ctx.fill(x + start, y + 3, x + WELL - 3, y + WELL - 3, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY));
+        }
+        CrosshairRenderer.drawConfigured(ctx, cfg, indicator, x + WELL / 2f, y + WELL / 2f, zoom);
     }
 
-    /**
-     * How far right and down of {@code (cx, cy)} {@link CrosshairRenderer#drawShape} centres a
-     * shape when called without the HUD's half-pixel translate: an odd-thickness cross spans
-     * {@code cx - t/2 .. cx - t/2 + t}, the device rasters add their own +0.5, and a custom
-     * canvas is centred on {@code cx} exactly.
-     */
-    static float centreBias(AuroraConfig.CrosshairStyle style, int thick) {
-        if (style == null) style = AuroraConfig.CrosshairStyle.CROSS;
-        return switch (style) {
-            case CROSS -> (thick % 2) * 0.5f;
-            case DOT, CIRCLE, SQUARE -> 0.5f;
-            case CUSTOM -> 0f;
-        };
-    }
-
-    static int zoomFor(int size, int gap) {
-        int extent = Math.max(1, size * 2 + Math.max(0, gap));
-        return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, TARGET_EXTENT / extent));
+    /** Discrete zoom steps keep neighbouring Size values visually distinct. */
+    static float zoomFor(int extent) {
+        float fit = (float) INNER / Math.max(1, extent);
+        if (fit < 0.5f) return fit;
+        if (fit < 1) return fit < 0.75f ? 0.5f : 0.75f;
+        return Math.min(8, (int) (fit * 2) / 2f);
     }
 
     @Override

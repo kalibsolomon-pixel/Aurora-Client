@@ -200,7 +200,7 @@ Warnings for expiring effects and low durability, shown as two HUD modules (Armo
 #### Crosshair · on `{card:crosshair}`
 Replaces the crosshair. Two sections, both open; items joined with ` | ` share one row, half the width each (a narrow window stacks them).
 - *Crosshair*
-  - **Preview**: the crosshair, and the reach indicator beside it while that is on.
+  - **Preview**: shows the whole crosshair. With Reach Indicator on, Normal and In reach appear side by side at the same scale. Vanilla Blending splits the background into light and dark halves.
   - **Style**: dropdown Cross / Dot / Circle / Square / Custom · Dot. `{crosshairStyle}`
   - **Size**: slider 1–20 · 2. `{crosshairSize}`
   - **Thickness**: slider 1–6 · 1 · hidden for Custom. `{crosshairThickness}` | **Gap**: slider 0–10 · 0 · hidden for Custom. `{crosshairGap}`

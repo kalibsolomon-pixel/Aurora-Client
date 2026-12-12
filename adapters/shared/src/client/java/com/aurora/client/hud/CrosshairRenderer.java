@@ -1,6 +1,10 @@
 package com.aurora.client.hud;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.ui.util.MenuScaleContext;
+import com.aurora.client.util.GridDims;
+import java.util.Arrays;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
@@ -12,38 +16,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.EntityHitResult;
 
-/**
- * Draws Aurora's custom crosshair on top of the (mixin-suppressed) vanilla one.
- *
- * <p>Two configurable crosshairs exist: the default one, and an "indicator"
- * that replaces the default whenever the player is aiming at a targetable
- * entity within attack reach.
- *
- * <p><b>Centering note:</b> {@code GuiGraphicsExtractor.fill()} takes integer pixel
- * coordinates, so a single-pixel-wide center column technically can't sit
- * on the screen's logical center seam (which is at {@code scaledWidth/2.0},
- * a half-integer position relative to drawn pixel grid). To put the
- * geometric center of the crosshair's central pixel on the screen center
- * rather than its corner, the matrix is translated by {@code (-0.5, -0.5)}
- * for the duration of the draw. This shifts every pixel by half a unit so
- * that the column previously spanning {@code [cx, cx+1)} now spans
- * {@code [cx-0.5, cx+0.5)} Ã¢â‚¬â€ its center exactly on the screen seam.
- *
- * <p>Vanilla doesn't do this, which is why vanilla's 15Ãƒâ€”15 crosshair is
- * technically half a pixel off-center toward the lower-right. Most people
- * never notice, but Aurora's crosshair is supposed to be visibly precise.
- *
- * <p>Note: {@link GuiGraphicsExtractor#getMatrices()} in 1.21.8 returns a
- * {@code Matrix3x2fStack} (HUD-only 2D), so we use {@code pushMatrix()},
- * {@code popMatrix()}, and the 2-arg {@code translate(x, y)}, not the 3D
- * {@code PoseStack} API.
- *
- * <p>The {@code CUSTOM} style draws an 11Ãƒâ€”11 user-painted pixel grid
- * scaled by the {@code size} setting (each canvas pixel becomes a
- * {@code sizeÃƒâ€”size} block on screen). Thickness and gap are intentionally
- * ignored for CUSTOM Ã¢â‚¬â€ they don't have a meaningful interpretation on a
- * fixed-grid canvas.
- */
+/** Draws the normal or in-reach crosshair and the optional vanilla attack cooldown. */
 public final class CrosshairRenderer {
     private static final Identifier ATTACK_FULL = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_full");
     private static final Identifier ATTACK_BACKGROUND = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_background");
@@ -58,41 +31,26 @@ public final class CrosshairRenderer {
         if (client.options.getCameraType() != CameraType.FIRST_PERSON) return;
         if (com.aurora.client.adapter.NativeUi.screen(client) != null) return;
 
-        int cx = ctx.guiWidth() / 2;
-        int cy = ctx.guiHeight() / 2;
-
+        // The GUI projection uses fractional dimensions. guiWidth/Height round up.
+        var window = client.getWindow();
+        float cx = window.getWidth() / (2f * window.getGuiScale());
+        float cy = window.getHeight() / (2f * window.getGuiScale());
         boolean useIndicator = cfg.crosshairIndicatorEnabled && isAimingAtEntity(client);
 
-        AuroraConfig.CrosshairStyle style = useIndicator
-                ? safe(cfg.crosshairIndicatorStyle)
-                : safe(cfg.crosshairStyle);
-        int size  = Math.max(1, useIndicator ? cfg.crosshairIndicatorSize      : cfg.crosshairSize);
-        int thick = Math.max(1, useIndicator ? cfg.crosshairIndicatorThickness : cfg.crosshairThickness);
-        int gap   = Math.max(0, useIndicator ? cfg.crosshairIndicatorGap       : cfg.crosshairGap);
-        int color = useIndicator ? cfg.crosshairIndicatorColor : cfg.crosshairColor;
-
-        // Half-pixel translate: see class javadoc. This lets a 1-px-wide
-        // center column straddle the screen seam (its geometric center on
-        // the seam) instead of having its left edge on the seam.
-        ctx.pose().pushMatrix();
-        ctx.pose().translate(-0.5f, -0.5f);
-
-        drawShape(ctx, style, cx, cy, size, thick, gap, color,
-                useIndicator ? cfg.crosshairIndicatorCustomPixels : cfg.crosshairCustomPixels,
-                useIndicator ? cfg.crosshairIndicatorCustomWidth : cfg.crosshairCustomWidth,
-                useIndicator ? cfg.crosshairIndicatorCustomHeight : cfg.crosshairCustomHeight,
-                cfg.crosshairVanillaBlend);
-
-        ctx.pose().popMatrix();
+        drawConfigured(ctx, cfg, useIndicator, cx, cy, 1f);
         if (cfg.crosshairAttackIndicatorEnabled && client.player != null && !client.player.isSpectator()) {
-            var layout = CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize, style, size, thick, gap,
-                    useIndicator ? cfg.crosshairIndicatorCustomWidth : cfg.crosshairCustomWidth,
-                    useIndicator ? cfg.crosshairIndicatorCustomHeight : cfg.crosshairCustomHeight);
+            var layout = useIndicator
+                    ? CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize, cfg.crosshairIndicatorStyle,
+                            cfg.crosshairIndicatorSize, cfg.crosshairIndicatorThickness, cfg.crosshairIndicatorGap,
+                            cfg.crosshairIndicatorCustomWidth, cfg.crosshairIndicatorCustomHeight)
+                    : CrosshairAttackIndicator.layout(cfg.crosshairAttackIndicatorSize, cfg.crosshairStyle,
+                            cfg.crosshairSize, cfg.crosshairThickness, cfg.crosshairGap,
+                            cfg.crosshairCustomWidth, cfg.crosshairCustomHeight);
             drawAttackIndicator(ctx, client, cx, cy, layout);
         }
     }
 
-    private static void drawAttackIndicator(GuiGraphicsExtractor ctx, Minecraft client, int cx, int cy,
+    private static void drawAttackIndicator(GuiGraphicsExtractor ctx, Minecraft client, float cx, float cy,
                                             CrosshairAttackIndicator.Layout layout) {
         LocalPlayer player = client.player;
         float cooldown = player.getAttackStrengthScale(0.0f);
@@ -118,36 +76,50 @@ public final class CrosshairRenderer {
         ctx.pose().popMatrix();
     }
 
-    /**
-     * Draws one crosshair shape centered on {@code (cx, cy)} — the single
-     * implementation behind every caller (the in-game HUD crosshair today;
-     * formerly the settings screen's preset preview rows, removed by owner
-     * ruling 2026-10-30). The caller owns the half-pixel
-     * translate — apply {@code translate(-0.5, -0.5)} before calling to get
-     * the seam-straddling centering the HUD path uses.
-     *
-     * <p>For {@code CUSTOM}, the canvas pixels/dims are passed in by the
-     * caller (the HUD path selects main vs indicator canvas).
-     */
+    // Both samples can be visible every frame. Keep their geometry independently so
+    // two different canvases never evict each other while the player is painting.
+    private static final ShapeCache NORMAL = new ShapeCache();
+    private static final ShapeCache REACH = new ShapeCache();
+
+    /** Same centre, blend and pixel coverage in both the menu and the HUD. */
+    public static void drawConfigured(GuiGraphicsExtractor ctx, AuroraConfig cfg, boolean indicator,
+                                      float cx, float cy, float zoom) {
+        ShapeCache cache = indicator ? REACH : NORMAL;
+        ctx.pose().pushMatrix();
+        ctx.pose().translate(cx, cy);
+        ctx.pose().scale(zoom, zoom);
+        cache.draw(ctx, safe(indicator ? cfg.crosshairIndicatorStyle : cfg.crosshairStyle),
+                Math.max(1, indicator ? cfg.crosshairIndicatorSize : cfg.crosshairSize),
+                Math.max(1, indicator ? cfg.crosshairIndicatorThickness : cfg.crosshairThickness),
+                Math.max(0, indicator ? cfg.crosshairIndicatorGap : cfg.crosshairGap),
+                indicator ? cfg.crosshairIndicatorColor : cfg.crosshairColor,
+                indicator ? cfg.crosshairIndicatorCustomPixels : cfg.crosshairCustomPixels,
+                indicator ? cfg.crosshairIndicatorCustomWidth : cfg.crosshairCustomWidth,
+                indicator ? cfg.crosshairIndicatorCustomHeight : cfg.crosshairCustomHeight,
+                cfg.crosshairVanillaBlend, MenuScaleContext.activeScale() * zoom);
+        ctx.pose().popMatrix();
+    }
+
+    /** Legacy shape entry point. The caller supplies the original half-pixel translation. */
     public static void drawShape(GuiGraphicsExtractor ctx, AuroraConfig.CrosshairStyle style,
                                  int cx, int cy, int size, int thick, int gap, int color,
                                  boolean[] customPixels, int customW, int customH) {
         drawShape(ctx, style, cx, cy, size, thick, gap, color, customPixels, customW, customH, false);
     }
 
-    /**
-     * As above; {@code invert} draws with vanilla's crosshair blending
-     * ({@code GUI_INVERT}), which inverts what is behind each pixel. Shapes
-     * then cover each pixel once, since a second cover would invert it back.
-     */
     public static void drawShape(GuiGraphicsExtractor ctx, AuroraConfig.CrosshairStyle style,
                                  int cx, int cy, int size, int thick, int gap, int color,
                                  boolean[] customPixels, int customW, int customH, boolean invert) {
-        switch (safe(style)) {
-            case DOT, CIRCLE, SQUARE -> drawRaster(ctx, safe(style), cx, cy, size, thick, gap, color, invert);
-            case CROSS  -> drawCross(ctx, cx, cy, size, thick, gap, color, invert);
-            case CUSTOM -> drawCustom(ctx, cx, cy, size, color, customPixels, customW, customH, invert);
-        }
+        style = safe(style);
+        float bias = switch (style) {
+            case CROSS -> (thick & 1) * 0.5f;
+            case DOT, CIRCLE, SQUARE -> 0.5f;
+            case CUSTOM -> 0f;
+        };
+        ctx.pose().pushMatrix();
+        ctx.pose().translate(cx + bias, cy + bias);
+        NORMAL.draw(ctx, style, size, thick, gap, color, customPixels, customW, customH, invert, MenuScaleContext.activeScale());
+        ctx.pose().popMatrix();
     }
 
     private static void fill(GuiGraphicsExtractor ctx, boolean invert, int x0, int y0, int x1, int y1, int color) {
@@ -185,184 +157,124 @@ public final class CrosshairRenderer {
                 && !living.isSpectator() && target != client.player;
     }
 
-    // ===== Shape drawing =====
-    //
-    // Each shape is drawn assuming the matrix has already been translated
-    // by (-0.5, -0.5), so a single-pixel center column at column index `cx`
-    // visually straddles the screen seam.
-
-    private record RasterKey(AuroraConfig.CrosshairStyle style, int size, int thickness, int gap, double scale) {}
-    private static final java.util.Map<RasterKey, java.util.List<CrosshairRaster.Run>> RASTERS =
-            new java.util.LinkedHashMap<>(16, 0.75f, true) {
-                @Override protected boolean removeEldestEntry(java.util.Map.Entry<RasterKey, java.util.List<CrosshairRaster.Run>> entry) {
-                    return size() > 16;
-                }
-            };
-
-    private static AuroraConfig.CrosshairStyle lastRasterStyle;
-    private static int lastRasterSize, lastRasterThick, lastRasterGap;
-    private static double lastRasterScale = Double.NaN;
-    private static java.util.List<CrosshairRaster.Run> lastRasterRuns;
-
-    private static void drawRaster(GuiGraphicsExtractor ctx, AuroraConfig.CrosshairStyle style,
-                                   int cx, int cy, int size, int thickness, int gap, int color, boolean invert) {
-        double scale = Minecraft.getInstance().getWindow().getGuiScale();
-        java.util.List<CrosshairRaster.Run> runs;
-        if (lastRasterRuns != null && style == lastRasterStyle && size == lastRasterSize
-                && thickness == lastRasterThick && gap == lastRasterGap && scale == lastRasterScale) {
-            runs = lastRasterRuns;
-        } else {
-            var key = new RasterKey(style, size, thickness, gap, scale);
-            runs = RASTERS.computeIfAbsent(key,
-                    k -> CrosshairRaster.raster(k.style(), k.size(), k.thickness(), k.gap(), k.scale()));
-            lastRasterStyle = style;
-            lastRasterSize = size;
-            lastRasterThick = thickness;
-            lastRasterGap = gap;
-            lastRasterScale = scale;
-            lastRasterRuns = runs;
-        }
-        ctx.pose().pushMatrix();
-        // Undo the caller's half-pixel bias for symmetric even device-pixel bounds.
-        ctx.pose().translate(cx + 0.5f, cy + 0.5f);
-        ctx.pose().scale((float) (1.0 / scale), (float) (1.0 / scale));
-        for (int i = 0, n = runs.size(); i < n; i++) {
-            var run = runs.get(i);
-            int alpha = ((color >>> 24) * run.alpha() + 127) / 255;
-            if (alpha > 0) fill(ctx, invert, run.x(), run.y(), run.x() + run.width(), run.y() + 1,
-                    (alpha << 24) | (color & 0x00ffffff));
-        }
-        ctx.pose().popMatrix();
-    }
-
-    private static int plainCrossKey = -1;
-    private static int[] plainCrossRects;
-
-    private static void drawCross(GuiGraphicsExtractor ctx, int cx, int cy, int size, int thick, int gap, int color,
-                                  boolean invert) {
-        int[] rects;
-        if (invert) {
-            rects = crossUnion(size, thick, gap);
-        } else {
-            int key = (size << 20) | (thick << 10) | gap;
-            if (key != plainCrossKey || plainCrossRects == null) {
-                plainCrossRects = crossRects(size, thick, gap);
-                plainCrossKey = key;
+    private static final class ShapeCache {
+        void draw(GuiGraphicsExtractor ctx, AuroraConfig.CrosshairStyle style, int size, int thick, int gap,
+                  int color, boolean[] pixels, int w, int h, boolean invert, double density) {
+            switch (style) {
+                case DOT, CIRCLE, SQUARE -> drawRaster(ctx, style, size, thick, gap, color, invert, density);
+                case CROSS -> drawCross(ctx, size, thick, gap, color, invert, density);
+                case CUSTOM -> drawCustom(ctx, size, color, pixels, w, h, invert, density);
             }
-            rects = plainCrossRects;
         }
-        for (int i = 0; i < rects.length; i += 4) {
-            fill(ctx, invert, cx + rects[i], cy + rects[i + 1], cx + rects[i + 2], cy + rects[i + 3], color);
+
+        private AuroraConfig.CrosshairStyle rasterStyle;
+        private int rasterSize, rasterThickness, rasterGap;
+        private double rasterScale;
+        private List<CrosshairRaster.Run> runs;
+
+        void drawRaster(GuiGraphicsExtractor ctx, AuroraConfig.CrosshairStyle style, int size, int thickness,
+                        int gap, int color, boolean invert, double scale) {
+            if (runs == null || style != rasterStyle || size != rasterSize || thickness != rasterThickness
+                    || gap != rasterGap || scale != rasterScale) {
+                runs = CrosshairRaster.raster(style, size, thickness, gap, scale);
+                rasterStyle = style;
+                rasterSize = size;
+                rasterThickness = thickness;
+                rasterGap = gap;
+                rasterScale = scale;
+            }
+            drawRuns(ctx, runs, scale, color, invert);
+        }
+
+        private static void drawRuns(GuiGraphicsExtractor ctx, List<CrosshairRaster.Run> runs, double scale,
+                                     int color, boolean invert) {
+            ctx.pose().scale((float) (1.0 / scale), (float) (1.0 / scale));
+            for (int i = 0, n = runs.size(); i < n; i++) {
+                var run = runs.get(i);
+                int alpha = ((color >>> 24) * run.alpha() + 127) / 255;
+                if (alpha > 0) fill(ctx, invert, run.x(), run.y(), run.x() + run.width(), run.y() + 1,
+                        (alpha << 24) | (color & 0x00ffffff));
+            }
+        }
+
+        private int crossSize, crossThickness, crossGap;
+        private int[] arms;
+
+        void drawCross(GuiGraphicsExtractor ctx, int size, int thick, int gap, int color, boolean invert, double density) {
+            if (arms == null || size != crossSize || thick != crossThickness || gap != crossGap) {
+                arms = crossRects(size, thick, gap);
+                crossSize = size;
+                crossThickness = thick;
+                crossGap = gap;
+            }
+            // Only odd-width arms are centred on a cell instead of the seam.
+            float center = (thick & 1) * 0.5f;
+            drawRects(ctx, arms, center, center, density, color, invert);
+        }
+
+        private int canvasWidth, canvasHeight;
+        private boolean[] canvas;
+        private int[] cells;
+
+        void drawCustom(GuiGraphicsExtractor ctx, int size, int color, boolean[] pixels, int w, int h, boolean invert, double density) {
+            if (pixels == null || pixels.length == 0) return;
+            if ((long) w * h != pixels.length || w <= 0 || h <= 0) {
+                GridDims dims = GridDims.resolve(pixels.length, w, h);
+                if (!dims.matches(pixels)) return;
+                w = dims.w;
+                h = dims.h;
+            }
+            // The editor paints in place. Compare the actual cells, including on a profile swap.
+            if (w != canvasWidth || h != canvasHeight || !Arrays.equals(canvas, pixels)) {
+                canvasWidth = w;
+                canvasHeight = h;
+                canvas = pixels.clone();
+                cells = customRects(pixels, w, h);
+            }
+            float scale = (float) CrosshairGeometry.span(AuroraConfig.CrosshairStyle.CUSTOM, size, 1, 0) / Math.max(w, h);
+            ctx.pose().scale(scale, scale);
+            drawRects(ctx, cells, w / 2f, h / 2f, density * scale, color, invert);
+        }
+
+        private int[] reducedSource;
+        private double reducedScale;
+        private List<CrosshairRaster.Run> reduced;
+
+        private void drawRects(GuiGraphicsExtractor ctx, int[] rects, float cx, float cy, double density,
+                               int color, boolean invert) {
+            if (density < 1) {
+                // A thin arm or painted cell can otherwise land entirely between pixel centres.
+                if (rects != reducedSource || density != reducedScale) {
+                    reduced = CrosshairRaster.downsample(rects, cx, cy, density);
+                    reducedSource = rects;
+                    reducedScale = density;
+                }
+                drawRuns(ctx, reduced, density, color, invert);
+                return;
+            }
+            ctx.pose().translate(-cx, -cy);
+            for (int i = 0; i < rects.length; i += 4)
+                fill(ctx, invert, rects[i], rects[i + 1], rects[i + 2], rects[i + 3], color);
         }
     }
 
-    /** The cross's arms (and hub) relative to the centre pixel, as {@code x0, y0, x1, y1} quads. */
-    private static int[] crossRects(int size, int thick, int gap) {
-        int halfT = thick / 2;
-        int innerLeft = -gap;
-        int innerRight = gap + (thick % 2);
-        int innerTop = -gap;
-        int innerBottom = gap + (thick % 2);
-        int armTop = -halfT;
-        int armBottom = armTop + thick;
-        int armLeft = -halfT;
-        int armRight = armLeft + thick;
+    /** Disjoint coverage keeps translucent joints even and prevents double inversion. */
+    static int[] crossRects(int size, int thick, int gap) {
+        int low = -(thick / 2), high = low + thick;
+        int start = gap + (thick & 1);
         int[] arms = {
-                innerLeft - size, armTop, innerLeft, armBottom,
-                innerRight, armTop, innerRight + size, armBottom,
-                armLeft, innerTop - size, armRight, innerTop,
-                armLeft, innerBottom, armRight, innerBottom + size,
+                -gap - size, low, -gap, high,
+                start, low, start + size, high,
+                low, -gap - size, high, -gap,
+                low, start, high, start + size,
         };
-        // With no gap the arms should form a solid plus, but for odd
-        // thicknesses the four arms straddle the center without covering the
-        // central hub itself (e.g. thick=1, gap=0 leaves the middle pixel
-        // empty). Fill the thick×thick hub to close that hole. A positive gap
-        // is an intentional opening, so only do this when gap == 0.
-        if (gap != 0) return arms;
-        int[] withHub = java.util.Arrays.copyOf(arms, arms.length + 4);
-        withHub[16] = armLeft;
-        withHub[17] = armTop;
-        withHub[18] = armRight;
-        withHub[19] = armBottom;
-        return withHub;
-    }
-
-    private static int unionKey = -1;
-    private static int[] unionRects;
-
-    /** Thick or gapless arms overlap each other and the hub; the union covers each pixel once. */
-    private static int[] crossUnion(int size, int thick, int gap) {
-        int key = (size << 20) | (thick << 10) | gap;
-        if (key != unionKey) {
-            unionRects = RectUnion.of(crossRects(size, thick, gap));
-            unionKey = key;
+        if (gap == 0) {
+            // Close the hub even for a one-pixel stroke.
+            arms = Arrays.copyOf(arms, 20);
+            arms[16] = arms[17] = low;
+            arms[18] = arms[19] = high;
         }
-        return unionRects;
-    }
-
-    /**
-     * Renders the user-painted custom grid (free-form width×height; the
-     * dims come from the config fields, with a legacy perfect-square
-     * fallback for old configs — see {@link com.aurora.client.util.GridDims}).
-     * The grid's center cell lands on screen column {@code cx} at any
-     * zoom; combined with the matrix translate, that means the center of
-     * the canvas visually straddles the screen seam.
-     *
-     * <p>Lit cells are merged into horizontal runs before submission —
-     * one {@code fill()} per run of consecutive lit cells instead of one
-     * per cell (a solid 33×33 block costs 33 fills, not 1089; each fill
-     * allocates a render state, so this matters at high resolutions).
-     * Merged runs produce the identical pixel coverage as the per-cell
-     * fills they replace.
-     *
-     * <p>Defensive: if the array is null or matches no valid dims, draws
-     * nothing rather than crashing.
-     */
-    private static void drawCustom(GuiGraphicsExtractor ctx, int cx, int cy, int size, int color,
-                                   boolean[] pixels, int cfgW, int cfgH, boolean invert) {
-        if (pixels == null || pixels.length == 0) return;
-
-        com.aurora.client.util.GridDims dims =
-                com.aurora.client.util.GridDims.resolve(pixels.length, cfgW, cfgH);
-        if (!dims.matches(pixels)) return;
-        int gridW = dims.w;
-        int gridH = dims.h;
-
-        // Scale the canvas so it occupies the same physical space regardless
-        // of grid resolution: the LARGER axis spans size*3 logical pixels
-        // (a size of 5 ⇒ 15-px crosshair, matching vanilla), keeping cells
-        // square for non-square grids.
-        float totalLogical = size * 3.0f;
-        float scaleFactor = totalLogical / Math.max(gridW, gridH);
-
-        ctx.pose().pushMatrix();
-        ctx.pose().translate(cx, cy);
-        ctx.pose().scale(scaleFactor, scaleFactor);
-        ctx.pose().translate(-gridW / 2.0f, -gridH / 2.0f);
-
-        // GPU matrix perfectly aligns integer vertices, preventing subpixel seams.
-        int[] rects = cachedCustomRects(pixels, gridW, gridH);
-        for (int i = 0; i < rects.length; i += 4) fill(ctx, invert, rects[i], rects[i + 1], rects[i + 2], rects[i + 3], color);
-
-        ctx.pose().popMatrix();
-    }
-
-    private static boolean[] lastCustomPixels;
-    private static int lastCustomW, lastCustomH, lastCustomHash;
-    private static int[] lastCustomRects;
-
-    private static int[] cachedCustomRects(boolean[] pixels, int gridW, int gridH) {
-        int hash = java.util.Arrays.hashCode(pixels);
-        if (lastCustomRects != null && pixels == lastCustomPixels
-                && gridW == lastCustomW && gridH == lastCustomH && hash == lastCustomHash) {
-            return lastCustomRects;
-        }
-        lastCustomPixels = pixels;
-        lastCustomW = gridW;
-        lastCustomH = gridH;
-        lastCustomHash = hash;
-        lastCustomRects = customRects(pixels, gridW, gridH);
-        return lastCustomRects;
+        return RectUnion.of(arms);
     }
 
     /**
@@ -376,9 +288,9 @@ public final class CrosshairRenderer {
         int count = 0;
         // Index into out of the rectangle each run of the previous row ended, by its start column.
         int[] open = new int[gridW], next = new int[gridW];
-        java.util.Arrays.fill(open, -1);
+        Arrays.fill(open, -1);
         for (int gy = 0; gy < gridH; gy++) {
-            java.util.Arrays.fill(next, -1);
+            Arrays.fill(next, -1);
             int rowBase = gy * gridW;
             int gx = 0;
             while (gx < gridW) {
@@ -393,7 +305,7 @@ public final class CrosshairRenderer {
                     out[above + 3] = gy + 1;
                     next[runStart] = above;
                 } else {
-                    if (count + 4 > out.length) out = java.util.Arrays.copyOf(out, out.length * 2);
+                    if (count + 4 > out.length) out = Arrays.copyOf(out, out.length * 2);
                     out[count] = runStart; out[count + 1] = gy; out[count + 2] = gx; out[count + 3] = gy + 1;
                     next[runStart] = count;
                     count += 4;
@@ -401,6 +313,6 @@ public final class CrosshairRenderer {
             }
             int[] swap = open; open = next; next = swap;
         }
-        return java.util.Arrays.copyOf(out, count);
+        return Arrays.copyOf(out, count);
     }
 }
