@@ -29,15 +29,15 @@ public final class MemoryClips {
 
     /** {@code meta.json} per file, kept while the file is unchanged. */
     private static final Map<Path, Entry> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]|^\\.|\\.$");
 
     // Published after each completed library change. No polling the filesystem from a dashboard tick.
-    private static volatile long revision;
+    private static final java.util.concurrent.atomic.AtomicLong REVISION = new java.util.concurrent.atomic.AtomicLong();
+    static final MemoryProgress PROGRESS = new MemoryProgress();
 
-    public static long revision() { return revision; }
+    public static long revision() { return REVISION.get(); }
 
-    /** Writes are serialized by MemoryRecorder.WORKER. */
-    static void changed() { revision++; }
+    /** Both worker writes and failed playback reads invalidate the dashboard's file list. */
+    static void changed() { REVISION.incrementAndGet(); }
 
     private MemoryClips() {}
 
@@ -107,14 +107,16 @@ public final class MemoryClips {
      */
     public static Path rename(Path file, String name) {
         String trimmed = name == null ? "" : name.strip();
-        if (trimmed.isEmpty() || trimmed.length() > 120 || BAD_NAME.matcher(trimmed).find()) {
-            MemoryNotices.record("That name can't be used for a file");
+        String problem = MemoryLibrary.nameProblem(trimmed);
+        if (problem != null) {
+            MemoryNotices.record(problem);
             return null;
         }
         Path target = file.resolveSibling(trimmed + MemoryClipFile.EXTENSION);
         if (target.equals(file)) return file;
         try {
             Path moved = MemoryLibrary.moveClip(file, target);
+            PROGRESS.renamed(file, moved);
             CACHE.remove(file);
             changed();
             MemoryThumbnails.invalidate(file);
@@ -132,6 +134,7 @@ public final class MemoryClips {
     public static boolean delete(Path file) {
         try {
             java.nio.file.Files.deleteIfExists(file);
+            PROGRESS.forget(file);
             java.nio.file.Files.deleteIfExists(MemoryEdits.pathFor(file));
             java.nio.file.Files.deleteIfExists(MemoryLibrary.thumbnailPath(file));
             CACHE.remove(file);
@@ -239,7 +242,7 @@ public final class MemoryClips {
         MemoryThumbnails.CaptureHandle thumbnail = held.thumbnail;
         long untilMs = held.untilMs;
         long durationMs = held.durationMs();
-        String extra = suffix == null ? "" : BAD_NAME.matcher(suffix.strip()).replaceAll("");
+        String extra = MemoryLibrary.cleanSuffix(suffix);
         String base = MemoryClipFile.baseName(meta) + (extra.isBlank() ? "" : " " + extra);
         MemoryRecorder.WORKER.execute(() -> {
             Path file;

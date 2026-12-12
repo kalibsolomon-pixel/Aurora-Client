@@ -19,7 +19,7 @@ public final class WordWrap {
                 result.add(line);
                 line = "";
                 if (result.size() == maxLines) {
-                    result.set(maxLines - 1, fit(result.get(maxLines - 1) + " …", maxWidth, measure));
+                    result.set(maxLines - 1, indicateMore(result.get(maxLines - 1), maxWidth, measure));
                     return List.copyOf(result);
                 }
                 candidate = words[i];
@@ -29,6 +29,16 @@ public final class WordWrap {
         }
         if (!line.isEmpty()) result.add(line);
         return List.copyOf(result);
+    }
+
+    /** Reserve the last line's ellipsis without cutting a word that fit before it was added. */
+    private static String indicateMore(String line, int maxWidth, TextMetrics measure) {
+        if (line.endsWith("…")) return line;
+        if (measure.width(line + " …") <= maxWidth) return line + " …";
+        if (measure.width(line + "…") <= maxWidth) return line + "…";
+        int end = TextFit.ellipsizedEnd(line, maxWidth, 0, measure::width);
+        int space = line.lastIndexOf(' ', end);
+        return space > 0 ? line.substring(0, space) + "…" : fit(line + "…", maxWidth, measure);
     }
 
     private static String fit(String text, int maxWidth, TextMetrics measure) {

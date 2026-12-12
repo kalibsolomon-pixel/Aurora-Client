@@ -18,6 +18,16 @@ class MemoryLibraryTest {
         return new StubItem(name, new MemoryClipFile.Meta("26.3", 775, recordedAt, durationMs, false, null), bytes);
     }
 
+    @Test void theEditorAndFileWriterAcceptTheSameLongNames() {
+        assertNull(MemoryLibrary.nameProblem("a".repeat(120)));
+        assertEquals("Use at most 120 characters", MemoryLibrary.nameProblem("a".repeat(121)));
+        assertNotNull(MemoryLibrary.nameProblem(" "));
+        assertNotNull(MemoryLibrary.nameProblem(".hidden"));
+        assertNotNull(MemoryLibrary.nameProblem("folder/clip"));
+        assertNotNull(MemoryLibrary.nameProblem("bad:name"));
+        assertEquals("vs Other", MemoryLibrary.cleanSuffix("vs Other?"));
+    }
+
     @Test void longestIgnoresSetupAndRecordingPauses() {
         var meta = new MemoryClipFile.Meta("26.3", 775, Instant.EPOCH, 70_000, false, null,
                 MemoryClipFile.KIND_RECORDING, 1, List.of(), 0,

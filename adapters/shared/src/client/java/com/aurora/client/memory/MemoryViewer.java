@@ -181,7 +181,11 @@ public final class MemoryViewer {
 
     /** Opening a fight from the library follows the player just like watching it from Pulsar. */
     static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry) {
-        watch(mc, parent, entry.file(), 0, entry.meta().fightId() == null ? MemoryCamera.Mode.FREE : MemoryCamera.Mode.FOLLOW);
+        watchEntry(mc, parent, entry, 0);
+    }
+
+    static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry, long offsetMs) {
+        watch(mc, parent, entry.file(), offsetMs, entry.meta().fightId() == null ? MemoryCamera.Mode.FREE : MemoryCamera.Mode.FOLLOW);
     }
 
     /** Only retain navigation data during playback. The previous screen may own a disconnected world. */
@@ -290,7 +294,10 @@ public final class MemoryViewer {
 
     /** Returns to a fresh instance of the screen that launched the review. */
     public static void leave(Minecraft mc) {
-        Destination back = session == null ? Destination.TITLE : session.back;
+        Session s = session;
+        if (s != null && !s.loading && !MemoryExport.active())
+            MemoryClips.PROGRESS.remember(s.file, s.meta, s.positionFromStart(), s.timeline.durationMs());
+        Destination back = s == null ? Destination.TITLE : s.back;
         stop(mc, back.screen().get());
     }
 

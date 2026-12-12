@@ -252,6 +252,9 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
     /** The name column's width — drives the inline editor's width and fitName truncation. */
     protected abstract int nameColumnWidth();
 
+    /** May exceed the storage limit so the editor can explain why a pasted name is too long. */
+    protected int nameInputLimit() { return 48; }
+
     /** The inline rename editor's X position inside a row/cell whose left edge is {@code cellX} (each screen clears different leading columns). */
     protected abstract int editorFieldX(int listX);
 
@@ -1074,7 +1077,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         editingRowId = rowId;
         editorError = null;
         nameField = new EditBox(this.font, 0, 0, nameColumnWidth(), 16, Component.literal("Name"));
-        nameField.setMaxLength(48);
+        nameField.setMaxLength(nameInputLimit());
         nameField.setValue(currentValue);
         nameField.setFocused(true);
         nameField.moveCursorToEnd(false);

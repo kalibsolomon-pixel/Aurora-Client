@@ -18,6 +18,22 @@ public final class MemoryLibrary {
     public static final String THUMBNAIL_SUFFIX = ".png";
     public static final int THUMBNAIL_TARGET_WIDTH = 256;
 
+    private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]|^\\.|\\.$");
+    public static final int MAX_NAME_LENGTH = 120;
+
+    /** Shared by the inline field and the worker that moves the file and sidecars. */
+    public static String nameProblem(String name) {
+        if (name.isBlank()) return "Enter a name";
+        if (name.length() > MAX_NAME_LENGTH) return "Use at most " + MAX_NAME_LENGTH + " characters";
+        if (name.startsWith(".") || name.endsWith(".")) return "Remove the dot at the start or end";
+        if (BAD_NAME.matcher(name).find()) return "Remove \\ / : * ? \" < > | from the name";
+        return null;
+    }
+
+    static String cleanSuffix(String suffix) {
+        return suffix == null ? "" : BAD_NAME.matcher(suffix.strip()).replaceAll("");
+    }
+
     /** Sort orders offered in the library toolbar. */
     public enum Sort {
         NEWEST("Newest"),

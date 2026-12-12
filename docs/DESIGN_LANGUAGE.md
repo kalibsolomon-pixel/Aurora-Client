@@ -471,7 +471,9 @@ inherit their containing material. Active feature cards use an accent outline,
 wash and halo, without left indicator bars. Search fields retain their neutral
 edge while editing. Scrollable content is clipped inside the stationary frame;
 search/add headers stay fixed above that body. Overflow text stays centered and
-wraps only at whole-word boundaries. See `UNIFIED_THEME_PILOT.md`.
+wraps only at whole-word boundaries. When the final line needs an ellipsis, make room
+by dropping whole words. Only a word too wide to stand alone may be shortened at a
+grapheme boundary. See `UNIFIED_THEME_PILOT.md`.
 
 **Window bevel.** Every window frame has one bevel strength. There is no setting (owner,
 2026-11-18: "we don't need window bevel levels"). The former Subtle level read best, and the
