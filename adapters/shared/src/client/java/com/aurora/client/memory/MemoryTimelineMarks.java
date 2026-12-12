@@ -41,6 +41,15 @@ final class MemoryTimelineMarks {
     static int markerColor() { return ThemeManager.color(ThemeToken.SEMANTIC_WARNING); }
     static int recordedMarkerColor() { return ThemeManager.withAlpha(ThemeManager.color(ThemeToken.SEMANTIC_WARNING), 0x99); }
 
+    static int cueColor(MemoryTimeline.Marker marker, int recorded) {
+        return switch (marker.cue()) {
+            case RECORDED -> recorded;
+            case HIT -> ThemeManager.color(ThemeToken.SEMANTIC_SUCCESS);
+            case EMPTY -> ThemeManager.color(ThemeToken.SEMANTIC_ERROR);
+            case UNCONFIRMED -> ThemeManager.color(ThemeToken.ACCENT_MARKER);
+        };
+    }
+
     /** Over a track at {@code x, y} of {@code w × h}; ticks stand {@code rise} px above and below it. */
     static void draw(GuiGraphicsExtractor g, MemoryViewer.Session s, float x, float y, float w, float h, float rise) {
         if (s.edits.inMs >= 0 || s.edits.outMs >= 0) {
@@ -68,8 +77,14 @@ final class MemoryTimelineMarks {
             RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(k.timeMs) - 1, y + h, 2, 1 + rise, AuroraTheme.RADIUS, timeKey);
         }
         int recorded = recordedMarkerColor();
+        float lastCue = Float.NEGATIVE_INFINITY;
         for (MemoryTimeline.Marker m : s.timeline.markers()) {
-            RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(m.timeMs()) - 1, y - rise, 2, h + 2 * rise, AuroraTheme.RADIUS, recorded);
+            float at = x + w * s.fraction(m.timeMs());
+            if (m.cue() != MemoryTimeline.Cue.RECORDED) {
+                if (at - lastCue < 2) continue;
+                lastCue = at;
+            }
+            RenderUtil.drawRoundedRectAA(g, at - 1, y - rise, 2, h + 2 * rise, AuroraTheme.RADIUS, cueColor(m, recorded));
         }
         int marker = markerColor();
         for (MemoryEdits.Marker m : s.edits.markers) {

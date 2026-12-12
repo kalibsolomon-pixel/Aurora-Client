@@ -469,6 +469,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
       moments = PulsarMemory.moments(reviewClip, fight.startEpochMillis(), analytics.hits, analytics.misses);
       hasPlayablePoint = moments.stream().anyMatch(m -> Double.isFinite(m.reach()) && m.reach() >= 0);
     }
+    s.replay.reviewMoments(clip, moments);
     if (moments.isEmpty()) return null;
     var attacks = moments;
     var replays = new Chart.Replays() {
@@ -492,12 +493,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     KButton[] buttons = new KButton[end - firstMoment];
     for (int i = firstMoment; i < end; i++) {
       var moment = moments.get(i);
-      String outcome = switch (moment.outcome()) {
-        case HIT -> "Hit";
-        case EMPTY -> "Empty swing";
-        case UNCONFIRMED -> "Unconfirmed";
-      };
-      String label = outcome + " · " + MemoryTimelineView.formatPrecise(moment.fightMs());
+      String label = moment.outcome().label + " · " + MemoryTimelineView.formatPrecise(moment.fightMs());
       String reach = Double.isFinite(moment.reach()) && moment.reach() >= 0
           ? (moment.outcome() == PulsarMemory.Outcome.HIT ? " · " : " · Estimated ") + meters(moment.reach()) : "";
       String tip = label + reach + ". Watch in Memory from " + MemoryTimelineView.formatPrecise(moment.offsetMs()) + ".";

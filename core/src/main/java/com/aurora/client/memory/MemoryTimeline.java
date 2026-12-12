@@ -15,8 +15,12 @@ public final class MemoryTimeline {
     /** A complete keyframe: record indices of its markers and their times. */
     public record Keyframe(int beginIndex, int endIndex, long beginMs, long endMs) {}
 
-    /** A marker placed while recording: its recorded time and label. */
-    public record Marker(long timeMs, String label) {}
+    public enum Cue { RECORDED, HIT, EMPTY, UNCONFIRMED }
+
+    /** Recorded flags and read-only review cues share navigation but never the edit history. */
+    public record Marker(long timeMs, String label, Cue cue) {
+        public Marker(long timeMs, String label) { this(timeMs, label, Cue.RECORDED); }
+    }
 
     /** Open interval between the final frame before a pause and the first complete frame after it. */
     public record Gap(long beforeMs, long afterMs) {}
@@ -125,6 +129,20 @@ public final class MemoryTimeline {
     public List<Keyframe> keyframes() { return keyframes; }
     public List<Marker> markers() { return markers; }
     public List<Gap> gaps() { return gaps; }
+
+    /** Overlay clip-relative cues on this viewing session only. The packet stream stays untouched. */
+    public MemoryTimeline withReviewMarkers(List<Marker> cues) {
+        if (cues.isEmpty()) return this;
+        var combined = new ArrayList<>(markers);
+        for (Marker cue : cues) {
+            if (cue.cue() == Cue.RECORDED || cue.timeMs() < 0 || cue.timeMs() > durationMs()) continue;
+            long at = startMs + cue.timeMs();
+            if (gapAt(at) == null) combined.add(new Marker(at, cue.label(), cue.cue()));
+        }
+        if (combined.size() == markers.size()) return this;
+        combined.sort(java.util.Comparator.comparingLong(Marker::timeMs));
+        return new MemoryTimeline(stream, kinds, times, offsets, lengths, keyframes, combined, gaps, startMs);
+    }
 
     /** First gap that might be visible, including one spanning the entire zoom window. */
     public int firstGapAfter(long timeMs) { return firstGapAfter(gaps, timeMs); }

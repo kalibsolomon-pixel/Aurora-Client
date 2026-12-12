@@ -184,7 +184,17 @@ public final class MemoryViewer {
         watchEntry(mc, parent, entry, 0, null);
     }
 
-    record Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker) {}
+    public record Review(MemoryClipFile.Meta expected, Supplier<List<MemoryTimeline.Marker>> cues) {}
+
+    record Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker, Review review) {
+        Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker) {
+            this(offsetMs, camera, marker, null);
+        }
+    }
+
+    public static void watchReview(Minecraft mc, Screen parent, Path file, long offsetMs, Review review) {
+        watch(mc, parent, file, new Start(offsetMs, MemoryCamera.Mode.FOLLOW, null, review));
+    }
 
     static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry, long offsetMs, MemoryLibrary.NamedMarker marker) {
         var camera = entry.meta().fightId() == null ? MemoryCamera.Mode.FREE : MemoryCamera.Mode.FOLLOW;
@@ -251,7 +261,7 @@ public final class MemoryViewer {
         // Do not switch worlds if another screen or a disconnect supersedes this request.
         var world = mc.level;
         long gen = ++openGeneration;
-        CompletableFuture.supplyAsync(() -> load(file, start.marker()), MemoryRecorder.WORKER).thenAcceptAsync(result -> {
+        CompletableFuture.supplyAsync(() -> load(file, start.marker(), start.review()), MemoryRecorder.WORKER).thenAcceptAsync(result -> {
             if (gen != openGeneration || NativeUi.screen(mc) != opening || mc.level != world) return;
             Session loaded = result.session();
             if (loaded == null) {
@@ -283,7 +293,7 @@ public final class MemoryViewer {
 
     private record OpenResult(Session session, String problem) {}
 
-    private static OpenResult load(Path file, MemoryLibrary.NamedMarker marker) {
+    private static OpenResult load(Path file, MemoryLibrary.NamedMarker marker, Review review) {
         try {
             MemoryClipFile.Contents contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES);
             int protocol = SharedConstants.getCurrentVersion().protocolVersion();
@@ -298,6 +308,11 @@ public final class MemoryViewer {
             var edits = MemoryEdits.load(file);
             if (marker != null && !marker.available(timeline, edits))
                 return new OpenResult(null, "This marker changed or was removed. Return to Memories and search again.");
+            if (review != null) {
+                if (!review.expected().equals(contents.meta()))
+                    return new OpenResult(null, "This clip changed. Return to Pulsar and select the recording again.");
+                timeline = timeline.withReviewMarkers(review.cues().get());
+            }
             return new OpenResult(new Session(file, contents, timeline, edits), null);
         } catch (java.nio.file.NoSuchFileException missing) {
             return new OpenResult(null, "The file was moved or deleted. Restore it to the memories folder and try again.");
@@ -681,8 +696,9 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         long here = s.playback.positionMs();
-        long to = forward ? MemoryEdits.next(s.markerTimes, here, MARKER_SLACK_MS)
-                : MemoryEdits.previous(s.markerTimes, here, MARKER_SLACK_MS);
+        long slack = s.playback.paused() ? 0 : MARKER_SLACK_MS;
+        long to = forward ? MemoryEdits.next(s.markerTimes, here, slack)
+                : MemoryEdits.previous(s.markerTimes, here, slack);
         if (to < 0) MemoryNotices.editorStatus(forward ? "No marker after this" : "No marker before this");
         else seek(mc, to);
     }
@@ -700,7 +716,7 @@ public final class MemoryViewer {
     public static void jumpMoment(Minecraft mc, boolean forward) {
         Session s = session;
         if (s == null) return;
-        long to = s.edits.jumpTarget(s.markerTimes, s.playback.positionMs(), MARKER_SLACK_MS, forward);
+        long to = s.edits.jumpTarget(s.markerTimes, s.playback.positionMs(), s.playback.paused() ? 0 : MARKER_SLACK_MS, forward);
         if (to < 0) MemoryNotices.editorStatus(forward ? "No marker or keyframe after this" : "No marker or keyframe before this");
         else seek(mc, to);
     }

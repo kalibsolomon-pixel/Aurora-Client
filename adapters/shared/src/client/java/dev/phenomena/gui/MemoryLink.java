@@ -1,6 +1,8 @@
 package dev.phenomena.gui;
 
-import com.aurora.client.memory.MemoryCamera;
+import com.aurora.client.memory.MemoryTimeline;
+import dev.phenomena.PhenomenaClient;
+import dev.phenomena.analytics.FightAnalytics;
 import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.pulsar.ClipOffers;
@@ -25,6 +27,7 @@ public final class MemoryLink {
   private boolean loading;
   private FightRecord selected;
   private PulsarMemory.Match<MemoryClips.Entry> match;
+  private List<PulsarMemory.Moment> reviewMoments;
   private ClipOffers.State state = ClipOffers.State.UNAVAILABLE;
   private int version;
 
@@ -50,6 +53,7 @@ public final class MemoryLink {
     this.listing = listing;
     if (selected != fight) {
       selected = fight;
+      reviewMoments = null;
       state = fight == null ? ClipOffers.State.UNAVAILABLE : MemoryPrompt.state(fight.id());
       match = find();
     }
@@ -93,6 +97,7 @@ public final class MemoryLink {
       boolean changed = !catalog.equals(updated);
       if (previous == null || !Objects.equals(match, next) || changed) version++;
       if (changed) catalog = updated;
+      if (!Objects.equals(match, next)) reviewMoments = null;
       match = next;
     });
   }
@@ -100,6 +105,11 @@ public final class MemoryLink {
   public void save(FightRecord fight) {
     MemoryPrompt.save(fight.id());
     refresh();
+  }
+
+  /** Details already resolved these offsets for the chart and shortcuts. */
+  public void reviewMoments(MemoryClips.Entry clip, List<PulsarMemory.Moment> moments) {
+    if (match != null && match.item().equals(clip)) reviewMoments = moments;
   }
 
   public void watch(Screen parent) {
@@ -110,6 +120,24 @@ public final class MemoryLink {
   /** A history shortcut belongs to the file it was calculated for, even during a library refresh. */
   public void watch(Screen parent, MemoryClips.Entry clip, long offsetMs) {
     if (match == null || !match.item().equals(clip)) return;
-    MemoryViewer.watch(Minecraft.getInstance(), parent, clip.file(), offsetMs, MemoryCamera.Mode.FOLLOW);
+    var fight = selected;
+    var moments = reviewMoments;
+    var full = moments == null ? DataCache.full(fight.id()) : null;
+    var store = PhenomenaClient.store;
+    // Loading, analysis and label formatting run on Memory's worker. Capture no screen or live world.
+    var review = new MemoryViewer.Review(clip.meta(), () -> {
+      try {
+        if (moments != null) return PulsarMemory.reviewMarkers(moments);
+        var recording = full != null ? full : store == null ? null : store.readOne(fight.id());
+        if (recording == null) return List.<MemoryTimeline.Marker>of();
+        var stats = FightAnalytics.of(recording);
+        return PulsarMemory.reviewMarkers(PulsarMemory.moments(clip.meta(), fight.startEpochMillis(),
+            stats.hits, stats.misses));
+      } catch (java.io.IOException | RuntimeException unavailable) {
+        PhenomenaClient.LOG.debug("Pulsar attack markers unavailable", unavailable);
+        return List.of();
+      }
+    });
+    MemoryViewer.watchReview(Minecraft.getInstance(), parent, clip.file(), offsetMs, review);
   }
 }

@@ -121,6 +121,10 @@ class PulsarMemoryTest {
         assertEquals(List.of(1250L, 3250L, 6000L), moments.stream().map(PulsarMemory.Moment::fightMs).toList());
         assertEquals(List.of(0L, 1250L, 4000L), moments.stream().map(PulsarMemory.Moment::offsetMs).toList());
         assertEquals(PulsarMemory.Outcome.UNCONFIRMED, moments.getFirst().outcome());
+        var flags = PulsarMemory.reviewMarkers(moments);
+        assertEquals(List.of(250L, 2250L, 5000L), flags.stream().map(m -> m.timeMs()).toList());
+        assertEquals("Unconfirmed", flags.getFirst().label());
+        assertTrue(flags.getLast().label().startsWith("Hit"));
         assertTrue(Double.isNaN(moments.getFirst().reach()));
         assertEquals(PulsarMemory.Outcome.HIT, moments.getLast().outcome());
     }

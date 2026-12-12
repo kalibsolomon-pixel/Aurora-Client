@@ -2,6 +2,7 @@ package com.aurora.client.pulsar;
 
 import com.aurora.client.memory.MemoryClipFile;
 import com.aurora.client.memory.MemoryLibrary;
+import com.aurora.client.memory.MemoryTimeline;
 import dev.phenomena.analytics.FightAnalytics;
 import dev.phenomena.combat.events.CombatEvent;
 import java.util.ArrayList;
@@ -48,8 +49,20 @@ public final class PulsarMemory {
     }
 
     /** A timestamp in the fight and the corresponding play-from offset in the selected file. */
-    public record Moment(long fightMs, long offsetMs, Outcome outcome, double reach) {}
-    public enum Outcome { HIT, EMPTY, UNCONFIRMED }
+    public record Moment(long fightMs, long offsetMs, long swingMs, Outcome outcome, double reach) {}
+    public enum Outcome {
+        HIT("Hit", MemoryTimeline.Cue.HIT),
+        EMPTY("Empty swing", MemoryTimeline.Cue.EMPTY),
+        UNCONFIRMED("Unconfirmed", MemoryTimeline.Cue.UNCONFIRMED);
+
+        public final String label;
+        final MemoryTimeline.Cue cue;
+
+        Outcome(String label, MemoryTimeline.Cue cue) {
+            this.label = label;
+            this.cue = cue;
+        }
+    }
 
     /** Only offer attacks that can be watched in this replay. Use the swing time, not later hit evidence. */
     public static List<Moment> moments(MemoryClipFile.Meta meta, long fightStartMs,
@@ -65,6 +78,21 @@ public final class PulsarMemory {
         }
         result.sort(Comparator.comparingLong(Moment::fightMs));
         return List.copyOf(result);
+    }
+
+    /** Mark the swing itself. The shortcut starts earlier to show its lead-in. */
+    public static List<MemoryTimeline.Marker> reviewMarkers(List<Moment> moments) {
+        var markers = new ArrayList<MemoryTimeline.Marker>(moments.size());
+        for (var moment : moments) {
+            var cue = moment.outcome().cue;
+            String label = moment.outcome().label;
+            if (Double.isFinite(moment.reach()) && moment.reach() >= 0) {
+                label += cue == MemoryTimeline.Cue.HIT ? " · " : " · Estimated ";
+                label += dev.phenomena.analytics.Format.meters(moment.reach());
+            }
+            markers.add(new MemoryTimeline.Marker(moment.swingMs(), label, cue));
+        }
+        return markers;
     }
 
     /** Match a reach sample to its exact swing, never a nearby attack outside the replay. */
@@ -109,7 +137,7 @@ public final class PulsarMemory {
             origin = ranges.getFirst().fromMs();
         }
         // Give the swing one second of context, without jumping back across a recording pause.
-        result.add(new Moment(fightMs, Math.max(earliest, at - 1000) - origin, outcome, reach));
+        result.add(new Moment(fightMs, Math.max(earliest, at - 1000) - origin, at - origin, outcome, reach));
     }
 
     /** A fight's clip runs on this long after its last action. */

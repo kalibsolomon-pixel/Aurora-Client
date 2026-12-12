@@ -30,6 +30,24 @@ class MemoryTimelineTest {
         return MemoryTimeline.index(b.toByteArray());
     }
 
+    @Test void temporaryReviewCuesSharePacketsAndLeaveTheSourceUntouched() {
+        var original = MemoryTimeline.index(sample().array(), 30_000);
+        var cues = java.util.List.of(
+                new MemoryTimeline.Marker(720, "Hit", MemoryTimeline.Cue.HIT),
+                new MemoryTimeline.Marker(540, "Empty swing", MemoryTimeline.Cue.EMPTY),
+                new MemoryTimeline.Marker(-1, "Before", MemoryTimeline.Cue.HIT),
+                new MemoryTimeline.Marker(original.durationMs() + 1, "After", MemoryTimeline.Cue.HIT));
+        var review = original.withReviewMarkers(cues);
+        assertSame(original.array(), review.array());
+        assertTrue(original.markers().isEmpty());
+        assertEquals(2, review.markers().size());
+        assertEquals(original.startMs() + 540, review.markers().getFirst().timeMs());
+        assertEquals(MemoryTimeline.Cue.EMPTY, review.markers().getFirst().cue());
+        var times = new MemoryEdits().allMarkerTimes(review.markers());
+        assertEquals(original.startMs() + 720, MemoryEdits.next(times, original.startMs() + 540, 0));
+        assertEquals(original.startMs() + 540, MemoryEdits.previous(times, original.startMs() + 720, 0));
+    }
+
     @Test void indexesRecordsAndCompleteKeyframesOnly() {
         MemoryTimeline t = sample();
         assertEquals(13, t.size());

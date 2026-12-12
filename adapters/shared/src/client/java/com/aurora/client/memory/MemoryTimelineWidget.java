@@ -348,16 +348,23 @@ final class MemoryTimelineWidget {
         // Recorded markers (fixed, calmer alpha).
         int recColor = MemoryTimelineMarks.recordedMarkerColor();
         var recMarkers = s.timeline.markers();
+        float lastCue = Float.NEGATIVE_INFINITY;
         for (int i = MemoryEdits.bound(recMarkers, minVis, false, MemoryTimeline.Marker::timeMs); i < recMarkers.size(); i++) {
             long t = recMarkers.get(i).timeMs();
             if (t > maxVis) break;
             float mx = view.msToX(t - startMs, trackX, trackW);
             if (mx < trackX - 1f || mx > trackX + trackW + 1f) continue;
             boolean hov = hoverKind == ItemKind.RECORDED_MARKER && hoverIndex == i;
+            var flag = recMarkers.get(i);
+            if (flag.cue() != MemoryTimeline.Cue.RECORDED) {
+                if (!hov && mx - lastCue < 2) continue;
+                lastCue = mx;
+            }
             boolean onHandle = t == effIn || t == effOut;
             float inset = onHandle ? 1.5f : 0f;
             RenderUtil.drawRoundedRectAA(g, mx - 1f, ty + inset, 2f, TRACK_H - 2 * inset, AuroraTheme.RADIUS,
-                    hov || onHandle ? MemoryTimelineMarks.markerColor() : recColor);
+                    hov ? ThemeManager.color(ThemeToken.ON_SURFACE)
+                            : MemoryTimelineMarks.cueColor(flag, onHandle ? MemoryTimelineMarks.markerColor() : recColor));
         }
 
         // Added markers (draggable, bright warning color + top flag).
@@ -533,11 +540,10 @@ final class MemoryTimelineWidget {
         int px = Math.max(left, Math.min(right - pillW, Math.round(anchorX - pillW * 0.5f)));
 
         g.nextStratum();
-        float radius = AuroraTheme.RADIUS;
-        MaterialSurface.overlayFace(g, px, py, pillW, pillH, radius,
-                MaterialSurface.windowCornerClearance(radius, PILL_PAD_X, PILL_PAD_Y), 1f);
+        // The timeline floats over the world. Keep this tooltip legible against sky and snow.
+        MaterialSurface.floating(g, px, py, pillW, pillH, AuroraTheme.RADIUS_SMALL, 1f);
         int textY = py + (pillH - font.lineHeight) / 2;
-        g.text(font, fittedText, px + PILL_PAD_X, textY, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+        g.text(font, fittedText, px + PILL_PAD_X, textY, MaterialSurface.color(ThemeToken.ON_SURFACE), false);
     }
 
     private String rangeLabel(MemoryViewer.Session s) {
@@ -626,7 +632,10 @@ final class MemoryTimelineWidget {
                 yield time + MemoryText.SEPARATOR + (label.isEmpty() ? "Click to name marker" : label);
             }
             case RECORDED_MARKER -> {
-                String label = index >= 0 && index < s.timeline.markers().size() ? s.timeline.markers().get(index).label() : null;
+                var flag = index >= 0 && index < s.timeline.markers().size() ? s.timeline.markers().get(index) : null;
+                if (flag != null && flag.cue() != MemoryTimeline.Cue.RECORDED)
+                    yield "Pulsar" + MemoryText.SEPARATOR + flag.label() + MemoryText.SEPARATOR + time;
+                String label = flag == null ? null : flag.label();
                 String prefix = (label != null && !label.isBlank()) ? "Recorded" + MemoryText.SEPARATOR + label : "Recorded marker";
                 yield prefix + MemoryText.SEPARATOR + time;
             }
@@ -845,7 +854,8 @@ final class MemoryTimelineWidget {
                     return true;
                 }
                 case RECORDED_MARKER -> {
-                    MemoryNotices.record("Recorded markers can't be removed");
+                    MemoryNotices.record(s.timeline.markers().get(hoverIndex).cue() == MemoryTimeline.Cue.RECORDED
+                            ? "Recorded markers can't be removed" : "Pulsar markers only appear during review");
                     return true;
                 }
                 default -> {
@@ -885,7 +895,7 @@ final class MemoryTimelineWidget {
 
         // Otherwise left button scrubs the playhead (seeks on release).
         dragMode = DragMode.SCRUB;
-        scrubOffsetMs = scrubTime(s, mx);
+        scrubOffsetMs = hoverKind == ItemKind.RECORDED_MARKER ? hoverOffsetMs : scrubTime(s, mx);
         return true;
     }
 
