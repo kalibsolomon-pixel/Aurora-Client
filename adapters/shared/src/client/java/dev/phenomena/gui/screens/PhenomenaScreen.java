@@ -115,6 +115,16 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
         previous == null ? new TitleScreen() : previous.screen().get()));
   }
 
+  void locateClip() {
+    var entry = replay.otherVersion();
+    if (entry == null) return;
+    // A fight opened from Memories returns to that library instead of nesting the two screens.
+    var library = parent instanceof com.aurora.client.memory.MemoryLibraryScreen existing
+        ? existing : new com.aurora.client.memory.MemoryLibraryScreen(this);
+    library.locate(entry);
+    com.aurora.client.adapter.NativeUi.setScreen(minecraft, library);
+  }
+
   public Page page() {
     return pages.get(state.tab);
   }

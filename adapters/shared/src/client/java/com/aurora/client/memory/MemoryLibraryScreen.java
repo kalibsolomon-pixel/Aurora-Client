@@ -151,6 +151,22 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         return -1;
     }
 
+    /** Locate a linked clip without starting playback or leaving the current world. */
+    public void locate(MemoryClips.Entry entry) {
+        String query = query();
+        if (indexOf(entry.file()) < 0) {
+            filter = MemoryLibrary.Filter.ALL;
+            String name = entry.name();
+            int end = Math.min(name.length(), 64);
+            if (end > 0 && Character.isHighSurrogate(name.charAt(end - 1))) end--;
+            query = name.substring(0, end);
+            if (searchField != null) searchField.setValue(query);
+        }
+        // Anchor this file at the top even when several clips share a display name.
+        restore = new Position(query, sort, filter, entry.file(), 0, 0);
+        confirmingDelete = null;
+    }
+
     public MemoryLibraryScreen(Screen parent) {
         super(Component.literal("Memories"), parent);
         filterControl = new SegmentedControl(Arrays.stream(FILTERS).map(MemoryLibrary.Filter::label).toArray(String[]::new),

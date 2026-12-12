@@ -24,6 +24,7 @@ final class ReplayRow {
     var screen = c.screen;
     var link = screen.replay;
     var match = link.match();
+    var other = link.otherVersion();
     var font = screen.getFont();
     String name = fight.manual() ? "Manual session" : Format.opponent(fight.opponentLabel(), fight.opponent());
     String title = latest ? "Latest · " + name + " · " + Format.result(fight) : "Memory";
@@ -33,6 +34,7 @@ final class ReplayRow {
         : offer != null ? duration(offer.clip().durationMs()) + " clip · Save within "
         : match != null ? (match.covers(fight.durationNanos() / 1_000_000) ? "Replay" : "Partial replay")
             + (match.offsetMs() == 0 ? "" : " from " + duration(match.offsetMs())) + " · " + match.item().name()
+        : other != null ? "Needs Minecraft " + other.meta().minecraftVersion() + " · " + other.name()
         : link.looking() ? "Looking for a replay…"
         : latest ? Format.dateTime(fight.startEpochMillis()) + " · " + Format.duration(fight.durationNanos())
         : "No compatible clip overlaps this recording";
@@ -41,6 +43,9 @@ final class ReplayRow {
         .tooltip("Save the clip offered in chat. Both buttons save the same footage."));
     if (match != null) actions.add(new KButton("Watch in Memory", () -> link.watch(screen))
         .tooltip("Follow your player from " + duration(match.offsetMs()) + ". You’ll be asked before leaving a world."));
+    if (other != null && !link.offered() && !link.saving())
+      actions.add(new KButton("Find clip", screen::locateClip)
+          .tooltip("Find this clip in Memories. Playback needs Minecraft " + other.meta().minecraftVersion() + "."));
     if (latest) actions.add(new KButton("Details", () -> {
       screen.state.openFight(fight.id());
       screen.rebuild();

@@ -238,9 +238,12 @@ final class HistoryPage implements PhenomenaScreen.Page {
     // Keep the list at the same height when a selection changes or the library scan completes.
     boolean offer = has && s.replay.offered();
     boolean playable = has && s.replay.match() != null;
+    var other = s.replay.otherVersion();
     var replay = offer
         ? new KButton("Save clip", () -> s.replay.save(selected)).tooltip("Save the clip offered in chat.")
         : has && s.replay.saving() ? new KButton("Saving…", () -> {}).enabled(false)
+        : other != null ? new KButton("Find clip", s::locateClip)
+            .tooltip("Find this clip in Memories. Playback needs Minecraft " + other.meta().minecraftVersion() + ".")
         : new KButton("Watch", () -> s.replay.watch(s)).enabled(playable)
             .tooltip(!has ? "Select a recording" : playable ? "Watch in Memory"
                 : s.replay.looking() ? "Looking for a replay…" : "No compatible replay");

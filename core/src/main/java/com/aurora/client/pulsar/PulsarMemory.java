@@ -6,7 +6,9 @@ import dev.phenomena.analytics.FightAnalytics;
 import dev.phenomena.combat.events.CombatEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Finds the saved Memory clip that shows a Pulsar recording, and where in it the fight begins. */
 public final class PulsarMemory {
@@ -19,6 +21,24 @@ public final class PulsarMemory {
     }
 
     private PulsarMemory() {}
+
+    /** History may identify a dedicated clip even when this client cannot decode its packets. */
+    public record Catalog<T extends MemoryLibrary.Item>(Map<String, String> labels, Map<String, T> incompatible) {}
+
+    /** Library order breaks ties. A local playable copy always takes precedence over another version. */
+    public static <T extends MemoryLibrary.Item> Catalog<T> catalog(List<T> items, int protocol) {
+        var labels = new HashMap<String, String>();
+        var other = new HashMap<String, T>();
+        for (T item : items) {
+            String id = item.meta().fightId();
+            if (id == null) continue;
+            if (item.meta().protocolVersion() == protocol) labels.putIfAbsent(id, item.name());
+            else other.putIfAbsent(id, item);
+        }
+        other.keySet().removeAll(labels.keySet());
+        other.forEach((id, item) -> labels.put(id, "MC " + item.meta().minecraftVersion() + " · " + item.name()));
+        return new Catalog<>(Map.copyOf(labels), Map.copyOf(other));
+    }
 
     /** A timestamp in the fight and the corresponding play-from offset in the selected file. */
     public record Moment(long fightMs, long offsetMs, Outcome outcome, double reach) {}

@@ -103,6 +103,21 @@ class PulsarMemoryTest {
     }
 
     @Test
+    void historyFindsDedicatedClipsFromOtherVersionsButPrefersLocalCopiesInEitherOrder() {
+        var older = new Clip("ice", new MemoryClipFile.Meta("26.2", 776,
+                Instant.ofEpochMilli(T), 10_000, true, null).forFight("a", 12_000));
+        var local = new Clip("ice again", clip("current", T, 10_000).meta().forFight("a", 12_000));
+        var library = PulsarMemory.catalog(List.of(older, clip("unrelated", T, 10_000)), 777);
+        assertEquals(java.util.Map.of("a", "MC 26.2 · ice"), library.labels());
+        assertSame(older, library.incompatible().get("a"));
+        for (var files : List.of(List.of(older, local), List.of(local, older))) {
+            var both = PulsarMemory.catalog(files, 777);
+            assertEquals("ice again", both.labels().get("a"));
+            assertTrue(both.incompatible().isEmpty());
+        }
+    }
+
+    @Test
     void incompatibleFilesCannotDisplaceAPlayablePartialReplay() {
         var partial = clip("opening", T - 55_000, 30_000);
         var wrong = new Clip("old version", new MemoryClipFile.Meta("26.2", 776,

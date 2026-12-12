@@ -7,7 +7,6 @@ import com.aurora.client.pulsar.ClipOffers;
 import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.recording.MemoryPrompt;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,7 +18,7 @@ import net.minecraft.client.gui.screens.Screen;
 public final class MemoryLink {
   private static final long FRESH_NANOS = 5_000_000_000L;
   private List<MemoryClips.Entry> clips;
-  private Map<String, String> saved = Map.of();
+  private PulsarMemory.Catalog<MemoryClips.Entry> catalog = new PulsarMemory.Catalog<>(Map.of(), Map.of());
   private boolean listing;
   private long refreshed, revision;
   private boolean loading;
@@ -35,7 +34,12 @@ public final class MemoryLink {
   public PulsarMemory.Match<MemoryClips.Entry> match() { return match; }
 
   /** One index per library refresh, shared by the visible rows and History search. */
-  public Map<String, String> saved() { return saved; }
+  public Map<String, String> saved() { return catalog.labels(); }
+
+  /** Only suggest switching versions if no playable recording covers the fight. */
+  public MemoryClips.Entry otherVersion() {
+    return selected == null || match != null ? null : catalog.incompatible().get(selected.id());
+  }
 
   public void select(FightRecord fight) { select(fight, false); }
 
@@ -74,15 +78,10 @@ public final class MemoryLink {
       revision = requestedRevision;
       loading = false;
       var next = find();
-      var names = new HashMap<String, String>();
-      int protocol = SharedConstants.getCurrentVersion().protocolVersion();
-      for (var entry : clips) {
-        String id = entry.meta().fightId();
-        if (id != null && entry.meta().protocolVersion() == protocol) names.putIfAbsent(id, entry.name());
-      }
-      boolean changed = !saved.equals(names);
+      var updated = PulsarMemory.catalog(clips, SharedConstants.getCurrentVersion().protocolVersion());
+      boolean changed = !catalog.equals(updated);
       if (initial || !Objects.equals(match, next) || changed) version++;
-      if (changed) saved = Map.copyOf(names);
+      if (changed) catalog = updated;
       match = next;
     });
   }
