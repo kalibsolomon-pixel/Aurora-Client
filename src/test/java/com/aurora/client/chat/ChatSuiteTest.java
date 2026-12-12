@@ -79,6 +79,40 @@ class ChatSuiteTest {
     }
 
     @Test
+    void openChatAndCopyUseTheSameVisibleRows() {
+        ChatViewport view = new ChatViewport();
+        view.update(240, 320, 1, 9, 2);
+        assertFalse(view.intersects(0, 160, 20, 22));
+        assertTrue(view.intersects(0, 160, 20, 23));
+        assertFalse(view.intersects(0, 200, 20, 22));
+        assertTrue(view.intersects(331, 191, 4, 4));
+        assertFalse(view.intersects(332, 191, 4, 4));
+        assertFalse(view.intersects(20, 191, 0, 4));
+        assertEquals(-1, view.rowAt(0, 200));
+        assertEquals(0, view.rowAt(0, 191));
+        assertEquals(1, view.rowAt(0, 190.99));
+        assertEquals(1, view.rowAt(0, 182));
+        assertEquals(-1, view.rowAt(0, 181.99));
+        assertEquals(-1, view.rowAt(332, 191));
+        view.update(240, 320, 1, 9, 0);
+        assertFalse(view.intersects(0, 191, 20, 9));
+        assertEquals(-1, view.rowAt(0, 191));
+    }
+
+    @Test
+    void chatRowsRespectScaledEdgesAndLineSpacing() {
+        ChatViewport view = new ChatViewport();
+        view.update(300, 80, 0.8f, 11, 3);
+        float edge = (325 - 11) * 0.8f;
+        assertEquals(0, view.rowAt(2, edge));
+        assertEquals(1, view.rowAt(2, Math.nextDown(edge)));
+        assertFalse(view.intersects(90, 245, 20, 8));
+        assertTrue(view.intersects(89, 245, 20, 8));
+        view.update(300, 80, 0, 11, 3);
+        assertEquals(-1, view.rowAt(2, edge));
+    }
+
+    @Test
     void matchesMultiTermSearchCaseInsensitively() {
         assertTrue(ChatFormatting.matchesSearch("[21:05] <Alex> Diamond sword trade", "alex sword"));
         assertTrue(ChatFormatting.matchesSearch("<Alex> hello", ""));

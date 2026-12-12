@@ -3,6 +3,7 @@ package com.aurora.client.mixin;
 import com.aurora.client.chat.ChatFormatting;
 import com.aurora.client.chat.ChatSuite;
 import com.aurora.client.chat.ChatSuiteAccess;
+import com.aurora.client.chat.ChatViewport;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.util.StreamerMode;
 import net.minecraft.client.Minecraft;
@@ -12,7 +13,6 @@ import net.minecraft.client.multiplayer.chat.GuiMessageSource;
 import net.minecraft.client.multiplayer.chat.GuiMessageTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MessageSignature;
-import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -57,6 +57,7 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
 
     @Unique private boolean aurora$inDecoratedAdd;
     @Unique private String aurora$searchQuery = "";
+    @Unique private final ChatViewport aurora$viewport = new ChatViewport();
     @Unique private ChatSuite.MessageMeta aurora$pendingMeta;
     @Unique private GuiMessage aurora$pendingDuplicateToRemove;
     @Unique private boolean aurora$pendingRecordHistory;
@@ -197,25 +198,25 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
         }
     }
 
+    @Unique
+    private ChatViewport aurora$currentViewport() {
+        int rows = Math.min(getLinesPerPage(), trimmedMessages.size() - chatScrollbarPos);
+        aurora$viewport.update(minecraft.getWindow().getGuiScaledHeight(), getWidth(),
+                (float) getScale(), getLineHeight(), rows);
+        return aurora$viewport;
+    }
+
+    @Override
+    public boolean aurora$overlapsChat(int x, int y, int width, int height) {
+        return minecraft != null && !trimmedMessages.isEmpty()
+                && aurora$currentViewport().intersects(x, y, width, height);
+    }
+
     @Override
     public GuiMessage aurora$messageAtScreenPos(double mouseX, double mouseY) {
         if (minecraft == null || trimmedMessages.isEmpty()) return null;
-        double scale = getScale();
-        if (scale <= 0.0) return null;
-        double chatX = mouseX / scale - 4.0;
-        double maxWidth = Mth.ceil(getWidth() / scale) + 8.0;
-        if (chatX < -4.0 || chatX > maxWidth) return null;
-
-        int guiHeight = minecraft.getWindow().getGuiScaledHeight();
-        double bottomY = Math.floor((guiHeight - 40.0) / scale);
-        double scaledY = mouseY / scale;
-        double relFromBottom = bottomY - scaledY;
-        if (relFromBottom < 0.0) return null;
-
-        int lineHeight = getLineHeight();
-        if (lineHeight <= 0) return null;
-        int visibleRow = (int) (relFromBottom / lineHeight);
-        if (visibleRow < 0 || visibleRow >= getLinesPerPage()) return null;
+        int visibleRow = aurora$currentViewport().rowAt(mouseX, mouseY);
+        if (visibleRow < 0) return null;
 
         int lineIndex = visibleRow + chatScrollbarPos;
         if (lineIndex < 0 || lineIndex >= trimmedMessages.size()) return null;

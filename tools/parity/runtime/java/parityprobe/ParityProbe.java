@@ -765,6 +765,20 @@ public final class ParityProbe implements ClientModInitializer {
             }
             case "hud-failure" -> probeHudFailure = true;
             case "hud-editor" -> NativeUi.setScreen(client, new HudEditorScreen());
+            case "expect-chat-row" -> {
+                if (!(NativeUi.chat(client) instanceof com.aurora.client.chat.ChatSuiteAccess access)) {
+                    throw new AssertionError("Chat access missing");
+                }
+                int y = client.getWindow().getGuiScaledHeight() - Integer.parseInt(args[1]);
+                var message = access.aurora$messageAtScreenPos(5, y);
+                if (access.aurora$overlapsChat(5, y, 1, 1) != (message != null)) {
+                    throw new AssertionError("Chat bounds and click disagree");
+                }
+                if (args[2].equals("none") ? message != null
+                        : message == null || !message.content().getString().contains(args[2])) {
+                    throw new AssertionError("Unexpected chat row");
+                }
+            }
             case "profiles" -> NativeUi.setScreen(client, new ProfileManagerScreen(AuroraScreen.create()));
             case "packs" -> NativeUi.setScreen(client, com.aurora.client.screen.ResourcePackManagerScreen.open(null));
             case "pack-feed" -> NativeUi.setScreen(client, new PackFeed());

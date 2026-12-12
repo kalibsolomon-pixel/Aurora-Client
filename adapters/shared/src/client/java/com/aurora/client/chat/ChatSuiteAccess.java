@@ -7,6 +7,9 @@ public interface ChatSuiteAccess {
     /** Returns the {@link GuiMessage} under the given GUI-scaled cursor coordinates, or null. */
     GuiMessage aurora$messageAtScreenPos(double mouseX, double mouseY);
 
+    /** Whether a GUI-space rectangle covers any visible message rows. */
+    boolean aurora$overlapsChat(int x, int y, int width, int height);
+
     /** Sets Aurora's inline chat search query without replacing vanilla's visibleMessageFilter. */
     void aurora$setSearchQuery(String query);
 
