@@ -111,6 +111,45 @@ class MemoryBufferTest {
         assertFalse(buffer.listenerReady());
     }
 
+    @Test void fixedLengthClipsKeepSetupWithoutShowingEarlierMarkersOrExtendingTheReplay(@TempDir Path dir)
+            throws Exception {
+        var buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(5_000);
+        buffer.append(MemoryRecordKind.MARKER, 10_000, payload(3));
+        buffer.append(MemoryRecordKind.MARKER, 24_500, payload(3));
+        buffer.append(MemoryRecordKind.PACKET, 30_000, payload(4));
+        assertEquals(25_000, buffer.preview(15_000).durationMs());
+        // A later keyframe and housekeeping packets arrive while the player is in the pause menu.
+        buffer.beginKeyframe(35_000);
+        buffer.endKeyframe(40_000);
+        buffer.append(MemoryRecordKind.MARKER, 60_000, payload(3));
+        assertEquals(15_000, buffer.preview(15_000, true, 30_000).durationMs());
+        assertEquals(25_000, buffer.preview(60_000, true, 30_000).durationMs());
+        assertEquals(25_000, buffer.preview(15_000, false, 30_000).durationMs());
+        assertEquals(0, buffer.preview(15_000, true, 3_000).durationMs());
+        assertEquals(35_000, buffer.clip(15_000).startMs());
+        var clip = buffer.clip(15_000, 30_000);
+        var window = clip.window(30_000, 15_000, 0);
+        var meta = new MemoryClipFile.Meta("26.3", 777, Instant.EPOCH, 0, false, null).forWindow(window.fromMs());
+        var file = MemoryClipFile.write(dir, "short", clip.header(), clip, meta, window.untilMs());
+        var saved = MemoryClipFile.read(file);
+        var timeline = MemoryTimeline.index(saved.stream(), saved.meta().startMs());
+        assertEquals(15_000, timeline.durationMs());
+        assertEquals(15_000, saved.meta().footageMs());
+        assertEquals(List.of(24_500L), saved.meta().markers());
+        assertEquals(1, timeline.markers().size());
+        assertTrue(saved.meta().bufferWindow());
+        assertFalse(saved.meta().asTrim(20_000).bufferWindow());
+        assertNull(saved.meta().fightId());
+        var marked = MemoryClipFile.write(dir, "marked", clip.header(), clip, meta, window.untilMs(), true);
+        var contents = MemoryClipFile.read(marked);
+        assertEquals(List.of(24_500L, 30_000L), contents.meta().markers());
+        var replay = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
+        assertEquals(new MemoryTimeline.Marker(30_000, "Marker"), replay.markers().getLast());
+        assertEquals(15_000, replay.durationMs());
+    }
+
     @Test void recordingStatusReplacesStaleFeedbackWithoutDroppingSaveResults() {
         MemoryNotices.clear();
         try {

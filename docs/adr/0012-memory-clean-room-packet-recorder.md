@@ -61,7 +61,14 @@ from the client's state:
 Keyframe records (`STATE`) apply only when playback starts at their keyframe; otherwise they would reload
 the world in the middle of a clip. The session start is a keyframe of its own, because everything from the
 login packet on is in the stream. Playback may only start at a completed keyframe. A clip therefore
-starts at the newest one fully in place by the requested time. The extra footage depends on keyframe timing.
+starts at the newest one fully in place by the requested time. The extra footage with the default Save Clip key depends on keyframe timing.
+The pause panel also offers one-time 15, 30 and 60 second windows. These play only the selected tail
+of the available buffer and keep earlier reconstruction packets hidden. If the world pauses, all panel saves
+end at the packet time when the pause menu opened. Markers added inside the paused panel appear
+on the last visible frame. Where a marker and a range handle overlap, use the upper half to inspect
+the marker and the lower lip to drag the handle. Servers that keep playing use the latest packet. The optional
+`bufferWindow` metadata flag identifies an original capture with a known end time for Pulsar matching.
+Save Range removes that flag. Saving or closing the panel returns the choice to Default without writing config.
 
 Known gaps, which the viewer will show as vanilla would after a fresh join:
 

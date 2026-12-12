@@ -231,8 +231,11 @@ public final class MemoryBuffer {
      * when the session is younger than the window). Null when no keyframe is
      * complete yet.
      */
-    public synchronized Clip clip(long lengthMs) {
-        Segment start = clipStart(lengthMs);
+    public synchronized Clip clip(long lengthMs) { return clip(lengthMs, Long.MAX_VALUE); }
+
+    /** Choose the reconstruction frame relative to the pause boundary, even if later packets arrived. */
+    public synchronized Clip clip(long lengthMs, long throughMs) {
+        Segment start = clipStart(Math.min(lastTimeMs, throughMs) - lengthMs);
         if (start == null) return null;
         closeOpen();
         List<Segment> picked = new ArrayList<>();
@@ -253,14 +256,19 @@ public final class MemoryBuffer {
     /** Playback bounds in stream time. A clip retains the setup packets before this range. */
     public record Window(long fromMs, long untilMs) {}
 
-    public synchronized Preview preview(long lengthMs) {
-        Segment start = clipStart(lengthMs);
-        return new Preview(start != null, start == null ? 0 : lastTimeMs - start.playableMs, memoryBytes());
+    public synchronized Preview preview(long lengthMs) { return preview(lengthMs, false, Long.MAX_VALUE); }
+
+    /** Exact-length saves keep the reconstruction packets but only play the selected tail. */
+    public synchronized Preview preview(long lengthMs, boolean fixedLength, long throughMs) {
+        long end = Math.min(lastTimeMs, throughMs);
+        Segment start = clipStart(end - lengthMs);
+        long available = start == null ? 0 : Math.max(0, end - start.playableMs);
+        long duration = fixedLength ? Math.min(available, Math.max(0, lengthMs)) : available;
+        return new Preview(start != null && (!fixedLength || duration > 0), duration, memoryBytes());
     }
 
-    private Segment clipStart(long lengthMs) {
+    private Segment clipStart(long from) {
         Segment start = null;
-        long from = lastTimeMs - lengthMs;
         for (Segment s : segments) {
             if (!s.isStart()) continue;
             if (start == null || s.playableMs <= from) start = s;

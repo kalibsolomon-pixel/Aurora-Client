@@ -380,7 +380,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
       return true;
     }
     var bar = scrollTrack();
-    if (bar != null && e.button() == 0 && e.x() >= bar.x() - 2 && e.x() < bar.right() + 2 && bar.contains(bar.x(), e.y())) {
+    if (bar != null && e.button() == InputConstants.MOUSE_BUTTON_LEFT && e.x() >= bar.x() - 2 && e.x() < bar.right() + 2 && bar.contains(bar.x(), e.y())) {
       draggingBar = true;
       var thumb = Layout.thumb(bar, contentHeight, scroll);
       // On the thumb, keep the grab point; on the track, centre the thumb on the pointer.

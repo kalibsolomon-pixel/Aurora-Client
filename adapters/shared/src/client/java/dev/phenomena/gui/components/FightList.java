@@ -110,7 +110,7 @@ public final class FightList extends AbstractWidget {
 
   @Override
   public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
-    if (!Viewport.contains(e.x(), e.y()) || !isMouseOver(e.x(), e.y()) || e.button() != 0)
+    if (!Viewport.contains(e.x(), e.y()) || !isMouseOver(e.x(), e.y()) || e.button() != InputConstants.MOUSE_BUTTON_LEFT)
       return false;
     int i = rowAt(e.y());
     if (i < 0) return true;

@@ -81,6 +81,21 @@ class MemoryRecordingFileTest {
         assertEquals(800, MemoryTimeline.index(records.toByteArray(), 350).startMs());
     }
 
+    @Test void thinningWaitsForCompleteInitialAndResumeSnapshots() throws Exception {
+        var records = new MemoryRecords.Bytes(256);
+        byte[] kinds = {MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_END,
+                MemoryRecordKind.PACKET, MemoryRecordKind.CUT, MemoryRecordKind.KEYFRAME_BEGIN,
+                MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_END, MemoryRecordKind.PACKET,
+                MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_END, MemoryRecordKind.PACKET};
+        for (int i = 0; i < kinds.length; i++) records.writeRecord(kinds[i], i * 100, new byte[0], 0, 0);
+        var input = new java.io.ByteArrayInputStream(records.toByteArray());
+        var timeline = MemoryTimeline.index(MemoryClipFile.thinKeyframes(input, 10, 256));
+        assertEquals(2, timeline.keyframes().size());
+        assertEquals(200, timeline.startMs());
+        assertEquals(List.of(new MemoryTimeline.Gap(300, 700)), timeline.gaps());
+        assertEquals(1100, timeline.endMs());
+    }
+
     @Test void replayMatchingSkipsSetupAndPauseAndUsesTheViewerClock() throws Exception {
         var source = meta(1);
         var file = MemoryRecordingFile.create(dir, source, new byte[0], 1_000);

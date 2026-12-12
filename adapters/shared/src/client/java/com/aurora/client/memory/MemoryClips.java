@@ -198,6 +198,25 @@ public final class MemoryClips {
         if (held != null) MemoryRecorder.WORKER.execute(held.thumbnail::discard);
     }
 
+    /** Save through the pause boundary. Default retains the full keyframe lead-in, presets hide it. */
+    static void saveWindow(Minecraft client, long lengthMs, boolean fixedLength, long throughMs,
+                           boolean markedAtPause, java.util.function.Consumer<Boolean> done) {
+        var clip = MemoryRecorder.BUFFER.clip(lengthMs, throughMs);
+        var window = clip == null ? null : clip.window(Math.min(clip.endMs(), throughMs), lengthMs, 0);
+        if (window == null) {
+            MemoryNotices.record("Nothing to clip yet");
+            done.accept(false);
+            return;
+        }
+        var base = meta(client);
+        var end = base.recordedAt().minusMillis(Math.max(0, MemoryRecorder.now() - window.untilMs()));
+        var timed = base.at(end);
+        var meta = fixedLength ? timed.forWindow(window.fromMs()) : timed;
+        save(new Held(clip, meta, MemoryRecorder.configurationProtocol(),
+                MemoryRecorder.playProtocol(), MemoryThumbnails.requestCapture(false), window.untilMs()), null, done,
+                markedAtPause && throughMs != Long.MAX_VALUE);
+    }
+
     /** Writes {@code clip} off the client thread and reports the result in a toast. */
     public static void save(Minecraft client, MemoryBuffer.Clip clip) {
         save(new Held(clip, meta(client), MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
@@ -209,6 +228,10 @@ public final class MemoryClips {
      * (characters a file name cannot hold are dropped), and reports the result in a toast.
      */
     public static void save(Held held, String suffix, java.util.function.Consumer<Boolean> done) {
+        save(held, suffix, done, false);
+    }
+
+    private static void save(Held held, String suffix, java.util.function.Consumer<Boolean> done, boolean markEnd) {
         MemoryBuffer.Clip clip = held.clip;
         MemoryClipFile.Meta meta = held.meta;
         ProtocolInfo<?> configuration = held.configuration;
@@ -221,13 +244,13 @@ public final class MemoryClips {
         MemoryRecorder.WORKER.execute(() -> {
             Path file;
             try {
-                file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs);
+                file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs, markEnd);
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a clip", e);
                 MemoryNotices.record("Couldn't save the clip");
                 // An expiring offer can retry with the original thumbnail. Its owner releases it on expiry.
-                if (done == null) thumbnail.discard();
-                else Minecraft.getInstance().execute(() -> done.accept(false));
+                if (meta.fightId() == null) thumbnail.discard();
+                if (done != null) Minecraft.getInstance().execute(() -> done.accept(false));
                 return;
             }
             changed();

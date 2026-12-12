@@ -55,6 +55,14 @@ class PulsarMemoryTest {
         assertTrue(PulsarMemory.moments(meta.asTrim(5_000), T, List.of(hit(3)), List.of()).isEmpty());
     }
 
+    @Test void fixedLengthBufferSavesHaveKnownEndTimesButTheirEditorCopiesDoNot() {
+        var meta = clip("short", T, 15_000).meta().forWindow(80_000);
+        var saved = new Clip("short", meta);
+        assertEquals(7_000, PulsarMemory.find(List.of(saved), T - 5_000, T).offsetMs());
+        assertNull(PulsarMemory.find(List.of(saved), T - 30_000, T - 16_000));
+        assertNull(PulsarMemory.find(List.of(new Clip("trim", meta.asTrim(82_000))), T - 5_000, T));
+    }
+
     @Test
     void clipSavedAfterTheFightOpensJustBeforeIt() {
         // Saved at T with 120 s of buffer: it covers T-120 s to T. The fight ran from T-60 s for 10 s.

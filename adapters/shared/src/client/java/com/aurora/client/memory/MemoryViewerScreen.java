@@ -66,7 +66,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
     private final MemoryTimelineWidget timeline;
     private int x, y, w, h;
-    private int leaveY;
+    private int leaveY, labelLeft, labelRight;
     /** The top line: where the time may run to, and the speed readout's box. */
     private int timeRoom;
     private int speedX, speedW;
@@ -138,10 +138,13 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
         // Above the strip and apart from it: the game's options on the left, Leave Clip on the right.
         leaveY = y - LEAVE_GAP - bh;
+        int optionsW = iconLabelWidth(OPTIONS);
         addRenderableWidget(button(new Control(OPTIONS, "Minecraft's options: render distance, controls and the rest.",
                 () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))),
-                x, leaveY, iconLabelWidth(OPTIONS), bh).icon(IconCatalog.glyph("settings")));
+                x, leaveY, optionsW, bh).icon(IconCatalog.glyph("settings")));
         int leaveW = iconLabelWidth(LEAVE);
+        labelLeft = x + optionsW + 4;
+        labelRight = x + w - leaveW - 4;
         addRenderableWidget(button(new Control(LEAVE, "Stops watching and returns to the title screen.",
                 () -> MemoryViewer.leave(minecraft)), x + w - leaveW, leaveY, leaveW, bh)
                 .destructive(true).icon(IconCatalog.glyph("logout")));
@@ -479,7 +482,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         timeline.layout(x + PAD, timelineY(), w - 2 * PAD);
         timeline.render(g, font, s, y, width, mouseX, mouseY);
         super.extractRenderState(g, mouseX, mouseY, delta);
-        timeline.renderOverlay(g, font, s, y, width);
+        timeline.renderOverlay(g, font, s, leaveY, y - LEAVE_GAP, labelLeft, labelRight);
         TooltipPresenter.draw(g, 0, 0, width, height);
     }
 
@@ -562,7 +565,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         if (w <= 0) init();
 
         String lower = kindName.toLowerCase(java.util.Locale.ROOT);
-        int button = "pan".equals(lower) ? 1 : 0;
+        int button = "pan".equals(lower) ? InputConstants.MOUSE_BUTTON_MIDDLE : InputConstants.MOUSE_BUTTON_LEFT;
         MemoryTimelineWidget.ItemKind kind = MemoryTimelineWidget.parseKind(lower);
         long fromMs = kind == MemoryTimelineWidget.ItemKind.NONE
                 ? Math.round(fromSeconds * 1000.0)
@@ -596,7 +599,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         long itemMs = timeline.resolveItemOffsetMs(s, kind, Math.round(atSeconds * 1000.0));
         double ix = s.timelineView.msToX(itemMs, timeline.trackX(), timeline.trackW());
         double iy = timeline.laneCenterY(kind);
-        mouseClicked(new MouseButtonEvent(ix, iy, new MouseButtonInfo(1, 0)), false);
+        mouseClicked(new MouseButtonEvent(ix, iy, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0)), false);
         return String.format(java.util.Locale.ROOT, "remove %s at %.2fs (x %.1f y %.1f)", kindName, itemMs / 1000.0, ix, iy);
     }
 

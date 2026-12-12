@@ -25,6 +25,11 @@ import net.minecraft.network.chat.Component;
  */
 public final class MemoryPanelScreen extends Screen implements ThemedScreen {
     private static final int GAP = 6;
+    private static final int[] LENGTHS = {0, 15, 30, 60};
+    private final ButtonWidget[] choices = new ButtonWidget[LENGTHS.length];
+    private int selected;
+    private final long openedAt;
+    private boolean saving, markedAtPause;
     private final Screen parent;
     private int x, y, w, h;
     private ButtonWidget clip;
@@ -34,19 +39,25 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
     private float fraction;
 
     public MemoryPanelScreen(Screen parent) {
+        this(parent, MemoryRecorder.BUFFER.lastTimeMs());
+    }
+
+    private MemoryPanelScreen(Screen parent, long openedAt) {
         super(Component.literal("Memory"));
         this.parent = parent;
+        this.openedAt = openedAt;
     }
 
     /** A Memory icon in the pause menu's top-left corner while Memory is on (vanilla toasts use the top right). */
     public static void register() {
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (!(screen instanceof net.minecraft.client.gui.screens.PauseScreen) || !AuroraConfig.get().memoryEnabled) return;
+            long pauseTime = MemoryRecorder.BUFFER.lastTimeMs();
             int size = 20;
             net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(
                     com.aurora.client.ui.component.IconButton.glyph(8, 8, size, Component.literal("Memory"),
                             () -> com.aurora.client.screen.IconCatalog.glyph("video_library"),
-                            () -> NativeUi.setScreen(client, new MemoryPanelScreen(screen))));
+                            () -> NativeUi.setScreen(client, new MemoryPanelScreen(screen, pauseTime))));
         });
     }
 
@@ -56,7 +67,7 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
     protected void init() {
         var frame = UiDensity.window(width, height);
         w = frame.width();
-        h = Math.min(frame.height(), 196);
+        h = Math.min(frame.height(), 222);
         x = frame.x();
         y = (height - h) / 2;
         int left = x + UiDensity.FRAME_EDGE;
@@ -78,12 +89,25 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
         int half = (inner - GAP) / 2;
         int bottom = y + h - UiDensity.FRAME_EDGE - bh;
         int actions = bottom - 54;
+        int step = (inner + GAP) / choices.length;
+        for (int i = 0; i < choices.length; i++) {
+            int choice = i, seconds = LENGTHS[i];
+            int bx = left + i * step, bw = i + 1 == choices.length ? left + inner - bx : step - GAP;
+            String label = seconds == 0 ? "Default" : seconds + " s";
+            String hint = seconds == 0 ? "Use the same buffer as your Save Clip key."
+                    : "Save up to the last " + seconds + " seconds for this clip only.";
+            choices[i] = addRenderableWidget(ButtonWidget.semantic(bx, actions - bh - GAP, bw, bh,
+                    Component.literal(label), hint, () -> select(choice)));
+        }
         clip = addRenderableWidget(ButtonWidget.semantic(left, actions, half, bh,
-                Component.literal("Save Clip"), "Save the footage currently in the buffer.",
-                () -> MemoryFeature.saveClip(minecraft)).icon(IconCatalog.glyph("movie")));
+                Component.literal("Save Clip"), "Save the selected footage. Your clip key keeps its usual length.",
+                this::saveClip).icon(IconCatalog.glyph("movie")));
         addRenderableWidget(ButtonWidget.semantic(left + half + GAP, actions, inner - half - GAP, bh,
                 Component.literal("Add Marker"), "Mark this moment on the clip timeline.",
-                MemoryFeature::addMarker).icon(IconCatalog.glyph("bookmark"))).active = playing;
+                () -> {
+                    MemoryFeature.addMarker();
+                    if (minecraft.isPaused()) markedAtPause = true;
+                }).icon(IconCatalog.glyph("bookmark"))).active = playing;
         addRenderableWidget(ButtonWidget.semantic(left, bottom, half, bh,
                 Component.literal(active ? "Stop Recording" : "Start Recording"),
                 active ? "Stop and save this recording." : "Save a full session to disk until you stop.",
@@ -93,20 +117,51 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
                 Component.literal(paused ? "Resume Recording" : "Pause Recording"),
                 paused ? "Continue from a new keyframe." : "Skip the paused time during playback.",
                 () -> { MemoryRecording.togglePause(); rebuildWidgets(); })).active = active;
+        select(selected);
+    }
+
+    private void select(int choice) {
+        selected = choice;
+        for (int i = 0; i < choices.length; i++) {
+            boolean on = i == choice;
+            choices[i].primary(on).glassStyle(on ? Button.GlassStyle.STAINED : Button.GlassStyle.NEUTRAL);
+        }
         refresh();
+    }
+
+    /** Integrated servers still send housekeeping packets while the pause menu is open. */
+    private long throughMs() {
+        return minecraft.isPaused() ? openedAt : Long.MAX_VALUE;
+    }
+
+    private void saveClip() {
+        if (saving) return;
+        saving = true;
+        refresh();
+        MemoryClips.saveWindow(minecraft, targetMs(), selected != 0, throughMs(), markedAtPause, saved -> {
+            saving = false;
+            select(saved ? 0 : selected);
+        });
+    }
+
+    private long targetMs() {
+        return (selected == 0 ? AuroraConfig.get().memoryLengthSeconds : LENGTHS[selected]) * 1000L;
     }
 
     private void refresh() {
         var cfg = AuroraConfig.get();
-        long target = cfg.memoryLengthSeconds * 1000L;
-        var preview = MemoryRecorder.BUFFER.preview(target);
-        clip.active = cfg.memoryEnabled && preview.ready();
+        long target = targetMs();
+        var preview = MemoryRecorder.BUFFER.preview(target, selected != 0, throughMs());
+        for (var choice : choices) choice.active = cfg.memoryEnabled && !saving;
+        clip.active = !saving && cfg.memoryEnabled && preview.ready() && preview.durationMs() > 0;
         fraction = Math.min(1f, preview.durationMs() / (float) Math.max(1, target));
-        length = MemoryNotices.duration(preview.durationMs()) + " available";
+        length = saving ? "Saving clip…"
+                : (selected == 0 ? "Clip buffer" : "Next clip") + MemoryText.SEPARATOR
+                    + MemoryNotices.duration(preview.durationMs()) + " available";
         detail = !cfg.memoryEnabled ? "Turn on Memory in Aurora settings."
                 : MemoryRecorder.waitingForNextSession() ? "Clips start when you next join a world."
                 : !preview.ready() ? "Preparing the first frame…"
-                : "Clip length " + MemoryNotices.duration(target) + MemoryText.SEPARATOR
+                : (selected == 0 ? "Target " : "This save only · Up to ") + MemoryNotices.duration(target) + MemoryText.SEPARATOR
                     + MemoryLibrary.formatSize(preview.bytes()) + " of " + cfg.memoryBufferMb + " MB RAM";
         if (MemoryRecording.preparing()) {
             recording = (MemoryCapture.waitingForFrame() ? "Finishing previous frame " : "Preparing ")
@@ -142,10 +197,12 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
                 ink, false);
         int top = y + UiDensity.HEADER + 8;
         int bottom = y + h - UiDensity.FRAME_EDGE - UiDensity.HEADER_BUTTON_H;
-        int boxH = bottom - 54 - GAP - top;
+        int boxH = bottom - 54 - UiDensity.HEADER_BUTTON_H - 2 * GAP - top;
         MaterialSurface.inset(g, left, top, inner, boxH, AuroraTheme.RADIUS_SMALL, false);
         int tx = left + 8, tw = inner - 16;
-        g.text(font, AuroraFontRenderer.role(length, AuroraFontRenderer.Role.HEADING), tx, top + 7, ink, false);
+        var heading = AuroraFontRenderer.Role.HEADING;
+        g.text(font, AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(font, length, tw, heading), heading),
+                tx, top + 7, ink, false);
         int bar = top + boxH / 2 - 2;
         RenderUtil.drawRoundedRectAA(g, tx, bar, tw, 4, AuroraTheme.RADIUS_SMALL, ThemeManager.withAlpha(ink, 0x30));
         if (fraction > 0) RenderUtil.drawRoundedRectAA(g, tx, bar, Math.max(1, tw * fraction), 4, AuroraTheme.RADIUS_SMALL,
