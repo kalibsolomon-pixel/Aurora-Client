@@ -123,6 +123,10 @@ missing, and records it in `MixinHealth.standDowns()`. A stood-down mixin is not
 failure: its gates are not held off, its feature reports no issue, and the startup
 log and diagnostics report say "applied or stood down" and list the reasons.
 
+Full Bright tracks the latest vanilla slider value separately from the gamma it applies.
+The options save hook uses that value until the tick that actually restores brightness,
+including saves between switching the feature off and the next tick.
+
 Persistence uses ordered atomic writes. Profiles reset absent scoped fields to
 defaults and run migrations independently. A profile also stores its icon, hotkey
 and the game's own key bindings; the core reads and applies those through the

@@ -41,6 +41,8 @@ lookup must wait, not fail.
 | `ui-suppress` | Trigger the same 400 ms glass suppression as F2, without writing a screenshot |
 | `ui-tooltip remember` / `unchanged` / `changed` / `absent` | Assert prepared-tooltip reuse, invalidation or release after hovering a described label |
 | `fps-cap 120` | Set the disposable client's native FPS option and disable VSync |
+| `brightness 0.25` / `brightness save` / `brightness disable` | Save options immediately after setting vanilla brightness, without a change, or just after disabling Full Bright |
+| `expect-brightness 5.0` | Check live gamma, including any active Full Bright override |
 | `assert-inactivity afk` | Assert that the fixture's prior inactivity option was restored |
 | `settings` | Open Aurora settings |
 | `stable-settings` | Open the same screen with the singleplayer world paused |
