@@ -88,7 +88,7 @@ Other things drawn on the HUD that are not movable modules:
 - **Features** tab (named Mods until 2026-11-14): the feature cards. `{ui:tabMods}`
 - **Settings** tab: global settings on five pages, chosen from sub-tabs across the top (see 4.3). `{ui:tabSettings}`
 - **Profiles** button: opens the profile manager (an action, not a tab). `{ui:profiles}`
-- **Search features and settings…** field (Features tab): finds features by name, by the settings inside them and by description, and Settings-tab entries too, best match first, within the Search Typo Tolerance. A result found through a setting names it on a second line; clicking that line (or right-clicking the card) opens the feature scrolled to the setting, outlined for a moment. A Settings entry opens on its page. Typing on the Settings tab starts a search. Escape clears the query first, then closes the menu. `{ui:search}`
+- **Search features and settings…** field (Features tab): searches names, descriptions, settings and Settings-tab entries. Combine a feature and a setting in either order, like “crosshair thickness”. The best matches appear first. Click the setting name below the feature, right-click the card or use Shift+Enter on a focused card to open the matching row. A Settings entry opens on its page. Typing on the Settings tab starts a search. Escape clears the search and returns to your previous scroll position. Press it again to close the menu. `{ui:search}`
 - **List / Grid** layout buttons (Features tab) · default Grid. `{moduleGridView}`
 - **On a card**: left-click or Enter turns the feature on/off; right-click opens its detail screen. `{ui:card}`
 - **On a detail screen**: the feature's on/off toggle, its settings, **Reset** (restores this feature's defaults) and **Done**. `{ui:detail}`
@@ -485,7 +485,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - >> Optional later: a read-only list of every Aurora keybind with links to its feature (section 5). `{new}`
 - *Search*
   - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
-  - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · typos a search word may have; words of 3 letters or fewer always match exactly, 4–6 letters allow at most 1. Applies to every search field. Global. `{searchTypoTolerance}`
+  - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · maximum typos per search word. Words of 1–3 letters allow none, 4–6 allow one, 7–9 allow two and 10 or more allow three, up to the chosen limit. Global. `{searchTypoTolerance}`
 - *Per-Sound Volume* `{card:sound_volumes}`
   - **Enabled**: toggle · on; **Open Sound Volume Mixer…**: button; **Reset All Sound Overrides**: button. `{soundVolumesEnabled}`
 - *Server List* `{card:server_list}`

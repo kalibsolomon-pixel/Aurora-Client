@@ -75,6 +75,18 @@ public final class SearchIndex<T> {
             return new Entries<>(this, fields);
         }
 
+        /**
+         * A setting can be addressed by its label alone or with its feature name.
+         * Keep one target per setting so a hit always has a single destination.
+         * The higher-weight name wins when the query needs no setting at all.
+         */
+        public void feature(T value, String name, String description, Iterable<String> labels) {
+            var entry = entry(value).field(name, 3, null).field(description, 1, null);
+            for (String label : labels) {
+                if (label != null && !label.isBlank()) entry.field(name + " " + label, 2, label);
+            }
+        }
+
         public SearchIndex<T> build() { return new SearchIndex<>(entries); }
     }
 

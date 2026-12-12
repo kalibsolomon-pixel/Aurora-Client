@@ -135,8 +135,10 @@ whose evictions are freed at the next frame start.
 
 Every search field matches through the core `search/SearchMatcher` (normalized
 words, prefix and substring hits, bounded Damerau-Levenshtein typos within the
-owner's tolerance); `search/SearchIndex` ranks weighted fields (a feature's
-name, its settings' names, its description) and memoizes per query. Text
+owner's tolerance). `search/SearchIndex` ranks a feature's name, each setting
+paired with that name, and the description. Each setting hit links to one
+row. The Features tab reuses results until the query, tolerance or card order
+changes, and clears both links and captions when the query clears. Text
 options resolve in `AuroraFontRenderer`: family, weight and italic pick the
 provider (`<family>_<weight>[_italic][_ui]`, built by `tools/build_fonts.py`),
 underline and italic flags ride on the style, and the letter case is mapped per

@@ -6,6 +6,8 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.module.Module;
 import com.aurora.client.module.ModuleManager;
 import com.aurora.client.screen.setting.FeatureSetting;
+import com.aurora.client.search.SearchIndex;
+import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassEditBox;
@@ -272,10 +274,14 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     // owner's typo tolerance. Settings-tab entries appear as tiles too
     // (synthetic Modules, never toggled from the grid); a tile found through
     // a setting names that setting on a second line.
-    private com.aurora.client.search.SearchIndex<Module> searchIndex;
+    private SearchIndex<Module> searchIndex;
+    private List<Module> indexedModules;
+    private String lastSearchQuery;
+    private int lastTolerance;
+    private double scrollBeforeSearch;
     /** Settings-tab entries as result tiles, by id. */
     private final Map<String, Module> settingsResults = new HashMap<>();
-    private List<com.aurora.client.search.SearchIndex.Hit<Module>> lastHits;
+    private List<SearchIndex.Hit<Module>> lastHits;
     private List<Module> lastResults = List.of();
     /** The setting a result matched through, by tile id (absent when its name or description matched). */
     private final Map<String, String> resultVia = new HashMap<>();
@@ -2465,12 +2471,30 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      * when the hits change, so the per-frame callers cost nothing.
      */
     private List<Module> filteredModules() {
-        String q = searchQuery == null ? "" : searchQuery;
-        if (com.aurora.client.search.SearchMatcher.normalize(q).isEmpty()) {
-            return ModuleManager.getInstance().getModules();
+        List<Module> modules = ModuleManager.getInstance().getModules();
+        int tolerance = SearchMatcher.configuredTolerance();
+        if (modules == indexedModules && searchQuery.equals(lastSearchQuery) && tolerance == lastTolerance) {
+            return lastResults;
         }
-        var hits = searchIndex().search(q, com.aurora.client.search.SearchMatcher.configuredTolerance());
+        if (modules != indexedModules) {
+            indexedModules = modules;
+            searchIndex = null; // Ties follow the user's current card order.
+        }
+        lastSearchQuery = searchQuery;
+        lastTolerance = tolerance;
+        if (SearchMatcher.normalize(searchQuery).isEmpty()) {
+            // Returning to all cards also retires their clickable setting links.
+            if (lastHits != null) scrolls[0].set(scrollBeforeSearch);
+            lastHits = null;
+            resultVia.clear();
+            resultSubtitle.clear();
+            lastResults = modules;
+            return modules;
+        }
+        var hits = searchIndex().search(searchQuery, tolerance);
         if (hits != lastHits) {
+            if (lastHits == null) scrollBeforeSearch = scrolls[0].current();
+            scrolls[0].set(0);
             lastHits = hits;
             List<Module> results = new ArrayList<>(hits.size());
             resultVia.clear();
@@ -2493,10 +2517,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return lastResults;
     }
 
-    private com.aurora.client.search.SearchIndex<Module> searchIndex() {
+    private SearchIndex<Module> searchIndex() {
         if (searchIndex == null) {
-            var builder = com.aurora.client.search.SearchIndex.<Module>builder();
-            for (Module m : ModuleManager.getInstance().getModules()) addSearchEntry(builder, m, findMeta(m.id));
+            var builder = SearchIndex.<Module>builder();
+            for (Module m : indexedModules) addSearchEntry(builder, m, findMeta(m.id));
             for (FeatureMetadata fm : allPageEntries) {
                 Module m = settingsResults.computeIfAbsent(fm.id,
                         id -> new Module(fm.id, fm.displayName, fm.description == null ? "" : fm.description));
@@ -2507,14 +2531,14 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return searchIndex;
     }
 
-    private static void addSearchEntry(com.aurora.client.search.SearchIndex.Builder<Module> builder,
-                                       Module m, FeatureMetadata fm) {
-        var entry = builder.entry(m).field(m.name, 3, null).field(m.description, 1, null);
-        if (fm == null) return;
-        for (FeatureSetting setting : fm.settings) for (FeatureSetting part : setting.rowParts()) {
-            String label = part.label;
-            if (label != null && !label.isBlank()) entry.field(label, 2, label);
+    private static void addSearchEntry(SearchIndex.Builder<Module> builder, Module m, FeatureMetadata fm) {
+        List<String> labels = new ArrayList<>();
+        if (fm != null) {
+            for (FeatureSetting setting : fm.settings) for (FeatureSetting part : setting.rowParts()) {
+                labels.add(part.label);
+            }
         }
+        builder.feature(m, m.name, m.description, labels);
     }
 
     /** Whether {@code m} is a Settings-tab entry shown as a result tile (it navigates; it never toggles). */

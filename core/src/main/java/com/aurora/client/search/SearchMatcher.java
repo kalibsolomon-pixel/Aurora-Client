@@ -39,7 +39,7 @@ public final class SearchMatcher {
     /** A normalized search target, prepared once and matched many times. */
     public record Target(String text, String[] words) {}
 
-    /** The typo tolerance the owner set (Settings → Tools → Search), clamped to 0–3. */
+    /** The typo tolerance in Settings → General → Search, clamped to 0–3. */
     public static int configuredTolerance() {
         AuroraConfig config = AuroraConfig.get();
         return config == null ? 0 : Math.max(0, Math.min(MAX_TOLERANCE, config.searchTypoTolerance));
@@ -105,9 +105,9 @@ public final class SearchMatcher {
         return new Target(text, words(text));
     }
 
-    /** Typos a query word of this length may carry: 0 up to 3 letters, 1 up to 6, then 2 — never above the setting. */
+    /** Allow another typo at 4, 7 and 10 letters, up to the chosen tolerance. */
     static int allowedTypos(int wordLength, int tolerance) {
-        int cap = wordLength <= 3 ? 0 : wordLength <= 6 ? 1 : 2;
+        int cap = wordLength <= 3 ? 0 : wordLength <= 6 ? 1 : wordLength <= 9 ? 2 : 3;
         return Math.min(cap, tolerance);
     }
 
