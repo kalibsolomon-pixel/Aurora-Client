@@ -194,6 +194,22 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         rescanDiskAndModel(false);
     }
 
+    private boolean refreshAfterInstall;
+
+    /** An install may finish while the browser is open or after returning to this manager. */
+    void packsChanged() {
+        refreshAfterInstall = true;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (refreshAfterInstall && !packDrag.active()) {
+            refreshAfterInstall = false;
+            rescanDiskAndModel(true);
+        }
+    }
+
     private void rescanDiskAndModel(boolean reloadRepo) {
         if (reloadRepo) {
             model.findNewPacks();

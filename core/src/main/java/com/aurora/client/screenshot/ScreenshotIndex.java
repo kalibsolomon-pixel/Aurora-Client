@@ -1,5 +1,7 @@
 package com.aurora.client.screenshot;
 
+import com.aurora.client.util.ExclusiveFile;
+
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
@@ -180,7 +182,7 @@ public final class ScreenshotIndex {
                             ? dir.resolve(base + ".png")
                             : dir.resolve(base + "_" + i + ".png");
                     try {
-                        publish(temp, candidate);
+                        ExclusiveFile.publish(temp, candidate);
                         return candidate;
                     } catch (FileAlreadyExistsException ignored) {
                         // Claim the next suffix.
@@ -190,7 +192,7 @@ public final class ScreenshotIndex {
                     Path candidate = dir.resolve(base + "_" + System.currentTimeMillis()
                             + (attempt == 0 ? "" : "_" + attempt) + ".png");
                     try {
-                        publish(temp, candidate);
+                        ExclusiveFile.publish(temp, candidate);
                         return candidate;
                     } catch (FileAlreadyExistsException ignored) {
                         // Retry with a different suffix.
@@ -200,26 +202,6 @@ public final class ScreenshotIndex {
             }
         } finally {
             try { Files.deleteIfExists(temp); } catch (IOException ignored) {}
-        }
-    }
-
-    private static void publish(Path temp, Path target) throws IOException {
-        try {
-            // Publish the completed PNG in one step, with exclusive creation even across processes.
-            Files.createLink(target, temp);
-        } catch (FileAlreadyExistsException occupied) {
-            throw occupied;
-        } catch (UnsupportedOperationException | IOException linkUnavailable) {
-            // Filesystems without hard links still need an exclusive claim on the output name.
-            // Creating the stream outside the copy's try block keeps existing files safe on collision.
-            var output = Files.newOutputStream(target, java.nio.file.StandardOpenOption.CREATE_NEW,
-                    java.nio.file.StandardOpenOption.WRITE);
-            try (output) {
-                Files.copy(temp, output);
-            } catch (IOException | RuntimeException failure) {
-                try { Files.deleteIfExists(target); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
-                throw failure;
-            }
         }
     }
 
