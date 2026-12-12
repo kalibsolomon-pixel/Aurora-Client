@@ -79,7 +79,10 @@ HUD modules place themselves through `HudModule.screenX/screenY` and the editor
 moves them through `moveTo`. A module can grow along an axis
 (`core/hud/HudGrowth`): its anchor places a nominal-size reference box and the
 real box keeps the edge facing the screen centre (Armor HUD, away from the
-centre) or the screen border (Potion HUD, toward the centre).
+centre) or the screen border (Potion HUD, toward the centre). The HUD Editor
+applies the release coordinates even if no drag frame was drawn. Holding Alt
+hides the editor buttons, instructions and disable badges so a module behind
+them can be moved or resized. These controls also hide during a drag.
 
 `RenderUtil` owns native transforms and fill accounting. It sends physical-pixel
 rectangles to core's `ShapeRasterizer` through `DrawSurface`. Both live GUI and

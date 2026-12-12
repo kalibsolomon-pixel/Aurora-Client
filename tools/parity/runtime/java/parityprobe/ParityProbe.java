@@ -167,8 +167,9 @@ public final class ParityProbe implements ClientModInitializer {
 
     /** The native modifier bit for `ctrl`/`shift`: GLFW bits on 26.1/26.2, SDL pairs on 26.3. */
     private static int modifierBit(String name) {
-        for (int bit : new int[]{1, 2, 3, 64, 128, 192}) {
+        for (int bit : new int[]{1, 2, 3, 4, 64, 128, 192, 256}) {
             var event = new KeyEvent(0, 0, bit);
+            if (name.equals("alt") && event.hasAltDown()) return bit;
             if (name.equals("ctrl") && event.hasControlDownWithQuirk() && !event.hasShiftDown()) return bit;
             if (name.equals("shift") && event.hasShiftDown() && !event.hasControlDown()) return bit;
         }
@@ -1344,6 +1345,32 @@ public final class ParityProbe implements ClientModInitializer {
                                 + " key=" + mapping.getTranslatedKeyMessage().getString()
                                 + " default=" + mapping.isDefault() + " extra=" + extra);
                     }
+                }
+            }
+            case "hud-drag" -> {
+                String[] parts = text.split(" ");
+                var screen = NativeUi.screen(client);
+                if (!(screen instanceof HudEditorScreen)) throw new IllegalStateException("Open the HUD Editor first");
+                var button = new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT,
+                        parts.length > 5 ? modifierBit(parts[5]) : 0);
+                screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(
+                        Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), button), false);
+                screen.mouseReleased(new net.minecraft.client.input.MouseButtonEvent(
+                        Integer.parseInt(parts[3]), Integer.parseInt(parts[4]), button));
+            }
+            case "hud-bounds" -> {
+                String[] parts = text.split(" ");
+                var mod = com.aurora.client.AuroraClient.modules().get(parts[1]);
+                var screen = NativeUi.screen(client);
+                int width = mod.getScaledWidth(), height = mod.getScaledHeight();
+                int x = mod.screenX(screen.width, width), y = mod.screenY(screen.height, height);
+                System.out.println("[parity-probe] hud-bounds " + mod.id() + " " + x + " " + y
+                        + " size " + width + " " + height + " scale " + mod.scale + " enabled " + mod.enabled);
+                if (parts.length > 3 && (x != Integer.parseInt(parts[2]) || y != Integer.parseInt(parts[3]))) {
+                    throw new AssertionError(mod.id() + " at " + x + ", " + y);
+                }
+                if (parts.length > 4 && Math.abs(mod.scale - Float.parseFloat(parts[4])) > 0.001f) {
+                    throw new AssertionError(mod.id() + " scale " + mod.scale);
                 }
             }
             case "vhud-layout" -> {

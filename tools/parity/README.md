@@ -112,6 +112,8 @@ lookup must wait, not fail.
 | `profile-hotkey <name> <key>` | Create the profile if missing and bind its hotkey (stored SDL/KeyCombo int) |
 | `profile-options <name>` | Open `ProfileOptionsScreen` for that profile |
 | `controls` | Open vanilla's `KeyBindsScreen` and log Aurora/profile extra conflict detection |
+| `hud-drag 20 30 60 70 [alt]` | In the HUD Editor, press and release at two GUI coordinates in one tick, without an intervening draw |
+| `hud-bounds keystrokes [x y [scale]]` | Log the module rectangle and optionally check its top left and scale |
 | `vhud-layout <id> <anchor> <ox> <oy> <scale> [enabled]` | Position/scale/hide a HUD module in memory |
 | `vhud-toast` | Push a sample `SystemToast` onto the client's `ToastManager` |
 | `inventory` / `hover-slot 0` | Open the survival inventory / park the GUI pointer on an inventory slot, showing its tooltip |
