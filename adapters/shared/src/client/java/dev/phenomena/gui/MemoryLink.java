@@ -7,7 +7,9 @@ import com.aurora.client.pulsar.ClipOffers;
 import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.recording.MemoryPrompt;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -17,6 +19,8 @@ import net.minecraft.client.gui.screens.Screen;
 public final class MemoryLink {
   private static final long FRESH_NANOS = 5_000_000_000L;
   private List<MemoryClips.Entry> clips;
+  private Map<String, String> saved = Map.of();
+  private boolean listing;
   private long refreshed, revision;
   private boolean loading;
   private FightRecord selected;
@@ -30,8 +34,13 @@ public final class MemoryLink {
   public boolean looking() { return clips == null; }
   public PulsarMemory.Match<MemoryClips.Entry> match() { return match; }
 
-  /** Called on page build. No library work for unrelated tabs or unselected lists. */
-  public void select(FightRecord fight) {
+  /** One index per library refresh, shared by the visible rows and History search. */
+  public Map<String, String> saved() { return saved; }
+
+  public void select(FightRecord fight) { select(fight, false); }
+
+  public void select(FightRecord fight, boolean listing) {
+    this.listing = listing;
     if (selected != fight) {
       selected = fight;
       state = fight == null ? ClipOffers.State.UNAVAILABLE : MemoryPrompt.state(fight.id());
@@ -49,8 +58,8 @@ public final class MemoryLink {
   }
 
   public void refresh() {
-    if (selected == null) return;
-    var nextState = MemoryPrompt.state(selected.id());
+    if (selected == null && !listing) return;
+    var nextState = selected == null ? ClipOffers.State.UNAVAILABLE : MemoryPrompt.state(selected.id());
     if (nextState != state) {
       state = nextState;
       version++;
@@ -65,7 +74,15 @@ public final class MemoryLink {
       revision = requestedRevision;
       loading = false;
       var next = find();
-      if (initial || !Objects.equals(match, next)) version++;
+      var names = new HashMap<String, String>();
+      int protocol = SharedConstants.getCurrentVersion().protocolVersion();
+      for (var entry : clips) {
+        String id = entry.meta().fightId();
+        if (id != null && entry.meta().protocolVersion() == protocol) names.putIfAbsent(id, entry.name());
+      }
+      boolean changed = !saved.equals(names);
+      if (initial || !Objects.equals(match, next) || changed) version++;
+      if (changed) saved = Map.copyOf(names);
       match = next;
     });
   }

@@ -38,6 +38,36 @@ class OpponentRecordTest {
   }
 
   @Test
+  void searchCombinesOnlyVisibleTermsBeforeOutcomeAndOpponentFilters() {
+    var win = fight(B, Outcome.WIN);
+    var loss = fight(B, Outcome.LOSS);
+    var other = fight(C, Outcome.WIN);
+    var all = List.of(win, loss, other);
+    var search = new HistoryQuery.Search(all);
+    assertEquals(all, search.matching("  "));
+    assertEquals(List.of(win), search.matching("Win   pLaYeRB"));
+    String when = dev.phenomena.analytics.Format.historyTime(loss.startEpochMillis());
+    assertEquals(List.of(loss), search.matching(when + " loss"));
+    assertEquals(List.of(other), HistoryQuery.apply(search.matching("win"),
+        HistoryQuery.OutcomeFilter.WIN, HistoryQuery.Sort.NEWEST, "PlayerC"));
+    var saved = Map.of(win.id(), "Ice canyon");
+    assertEquals(List.of(win), search.matching("clip canyon win", saved));
+    assertTrue(search.matching("canyon").isEmpty(), "library changes must not leave stale names in the search index");
+    assertTrue(search.matching("unconfigured.test").isEmpty());
+    assertTrue(search.matching(win.id()).isEmpty());
+  }
+
+  @Test
+  void noResultIsSearchableUsingTheSameLabelAsTheFilter() {
+    var s = new Sim("unconfigured.test");
+    s.attack(1, B, 3, false, false).hurt(1.01, B).tick(20);
+    var fight = s.last();
+    var search = new HistoryQuery.Search(List.of(fight));
+    assertTrue(HistoryQuery.OutcomeFilter.UNKNOWN.accepts(fight));
+    assertEquals(List.of(fight), search.matching(HistoryQuery.OutcomeFilter.UNKNOWN.label));
+  }
+
+  @Test
   void filterKeepsOnlyTheChosenOpponent() {
     var all = List.of(fight(B, Outcome.WIN), fight(C, Outcome.LOSS), fight(B, Outcome.LOSS));
     var shown =

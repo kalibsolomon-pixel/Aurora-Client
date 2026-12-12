@@ -1,5 +1,6 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.ui.util.WordWrap;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.phenomena.analytics.*;
 import dev.phenomena.combat.fights.FightRecord;
@@ -27,23 +28,30 @@ public final class FightList extends AbstractWidget {
   private static final int INSET = 8;
   public static final int HEADER = 15;
   private final List<FightRecord> rows;
+  private final Map<String, String> clips;
   private final Map<Integer, String[]> formatted = new HashMap<>();
+  private final Map<Integer, String> titles = new HashMap<>();
   private final Supplier<String> selected;
   private final Consumer<String> onSelect, onOpen;
   private final BiConsumer<Integer, Integer> reveal;
   private final int rowHeight;
-  private static final String[] TITLES = {"Opponent", "Result", "Duration", "Accuracy", "Reach"};
+  private int rowScroll;
+  private int selectedIndex = -1;
+  private String[] selectedHeader;
+  private static final String[] TITLES = {"Recording", "Result", "Duration", "Accuracy", "Reach"};
   private final int[] widths = new int[TITLES.length];
   private int columnsWidth = -1, columnsStyle;
 
   public FightList(
       List<FightRecord> fights,
+      Map<String, String> clips,
       int rowHeight,
       Supplier<String> selected,
       Consumer<String> onSelect,
       Consumer<String> onOpen,
       BiConsumer<Integer, Integer> reveal) {
     super(0, 0, 100, HEADER + Math.max(1, fights.size()) * rowHeight, Component.literal("Recordings"));
+    this.clips = clips;
     this.rowHeight = rowHeight;
     this.selected = selected;
     this.onSelect = onSelect;
@@ -56,13 +64,15 @@ public final class FightList extends AbstractWidget {
   private String[] cells(int index) {
     return formatted.computeIfAbsent(index, i -> {
       var f = rows.get(i);
+      String clip = clips.get(f.id());
+      String who = f.manual() ? "Manual session" : Format.opponent(f.opponentLabel(), f.opponent());
       return new String[] {
-        f.manual() ? "Manual session" : Format.opponent(f.opponentLabel(), f.opponent()),
+        clip == null ? who : f.manual() ? clip : who + " · " + clip,
         Format.result(f),
         Format.duration(f.durationNanos()),
         Format.percent(Aggregate.trendValue(f, TrendMetric.ACCURACY)),
         Format.meters(Aggregate.trendValue(f, TrendMetric.REACH)),
-        Format.dateTime(f.startEpochMillis())
+        Format.historyTime(f.startEpochMillis()) + (clip == null ? "" : f.manual() ? " · Manual clip" : " · Clip")
       };
     });
   }
@@ -75,6 +85,7 @@ public final class FightList extends AbstractWidget {
   private void layoutColumns(Font font) {
     int style = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
     if (columnsWidth == width && columnsStyle == style) return;
+    titles.clear();
     columnsWidth = width;
     columnsStyle = style;
     int space = width - INSET * 2;
@@ -84,7 +95,7 @@ public final class FightList extends AbstractWidget {
       space -= widths[i];
     }
     int first = Math.max(font.width(samples[0]), com.aurora.client.ui.util.AuroraFontRenderer.captionWidth(
-        font, "0000-00-00 00:00")) + 14;
+        font, "0000-00-00 00:00:00")) + 14;
     for (int drop : new int[] {2, 4, 3}) {
       if (space >= first) break;
       space += widths[drop];
@@ -98,13 +109,49 @@ public final class FightList extends AbstractWidget {
     widths[0] = space;
   }
 
-  private int indexOf(String id) {
-    for (int i = 0; i < rows.size(); i++) if (rows.get(i).id().equals(id)) return i;
+  public int indexOf(String id) {
+    if (id == null) return -1;
+    if (selectedIndex >= 0 && rows.get(selectedIndex).id().equals(id)) return selectedIndex;
+    for (int i = 0; i < rows.size(); i++) if (rows.get(i).id().equals(id)) return remember(i);
     return -1;
   }
 
+  // Pointer and keyboard navigation already know the row. Reuse it across focus and action updates.
+  private int remember(int index) {
+    if (index != selectedIndex) selectedHeader = null;
+    return selectedIndex = index;
+  }
+
+  private boolean selectionHidden() {
+    int i = indexOf(selected.get());
+    if (i < 0) return false;
+    int top = HEADER + i * rowHeight - rowScroll;
+    return top + rowHeight <= HEADER || top >= height;
+  }
+
+  private String[] header() {
+    if (!selectionHidden()) return TITLES;
+    if (selectedHeader == null) {
+      selectedHeader = TITLES.clone();
+      selectedHeader[0] = "Selected · " + cells(selectedIndex)[0];
+    }
+    return selectedHeader;
+  }
+
+  public void scrollRows(int pixels) { rowScroll = pixels; }
+
+  private int rowOrigin() { return getY() + HEADER - rowScroll; }
+
+  /** A long list cannot fit in the viewport. Focus follows the active row, including on rebuild. */
+  public void revealSelection() {
+    int i = indexOf(selected.get());
+    int top = rowOrigin() + Math.max(0, i) * rowHeight;
+    reveal.accept(i < 0 ? getY() : top, top + rowHeight);
+  }
+
   private int rowAt(double y) {
-    int i = (int) Math.floor((y - getY() - HEADER) / rowHeight);
+    if (y < getY() + HEADER) return -1;
+    int i = (int) Math.floor((y - rowOrigin()) / rowHeight);
     return i >= 0 && i < rows.size() ? i : -1;
   }
 
@@ -113,7 +160,11 @@ public final class FightList extends AbstractWidget {
     if (!Viewport.contains(e.x(), e.y()) || !isMouseOver(e.x(), e.y()) || e.button() != InputConstants.MOUSE_BUTTON_LEFT)
       return false;
     int i = rowAt(e.y());
-    if (i < 0) return true;
+    if (i < 0) {
+      if (selectionHidden()) revealSelection();
+      return true;
+    }
+    remember(i);
     String id = rows.get(i).id();
     setFocused(true);
     if (doubleClick || Objects.equals(selected.get(), id)) onOpen.accept(id);
@@ -131,7 +182,12 @@ public final class FightList extends AbstractWidget {
   public boolean keyPressed(KeyEvent e) {
     if (!isFocused() || rows.isEmpty()) return false;
     int i = indexOf(selected.get());
+    int page = Viewport.get() == null ? 1 : Math.max(1, (Math.min(height - HEADER, Viewport.get().h()) - 16) / rowHeight);
     switch (e.key()) {
+      case InputConstants.KEY_HOME -> i = 0;
+      case InputConstants.KEY_END -> i = rows.size() - 1;
+      case InputConstants.KEY_PAGEUP -> i = Math.max(0, i - page);
+      case InputConstants.KEY_PAGEDOWN -> i = Math.min(rows.size() - 1, i + page);
       case InputConstants.KEY_DOWN -> i = Math.min(rows.size() - 1, i + 1);
       case InputConstants.KEY_UP -> i = Math.max(0, i < 0 ? 0 : i - 1);
       case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
@@ -143,8 +199,9 @@ public final class FightList extends AbstractWidget {
       }
     }
     if (i < 0) i = 0;
+    remember(i);
     onSelect.accept(rows.get(i).id());
-    int top = getY() + HEADER + i * rowHeight;
+    int top = rowOrigin() + i * rowHeight;
     reveal.accept(top, top + rowHeight);
     return true;
   }
@@ -158,8 +215,11 @@ public final class FightList extends AbstractWidget {
     // as a group; hairlines separate rows instead of alternating stripes.
     com.aurora.client.ui.component.MaterialSurface.inset(g, x, y, width, height, Theme.radiusSmall(), false);
     Pixel.fillLogical(g, x, y, x + width, y + HEADER - 1, Theme.SURFACE_2());
-    drawCells(
-        g, font, TITLES, y + 3, true);
+    var headings = header();
+    drawCells(g, font, headings, y + 3, -1);
+    if (headings != TITLES && isHovered() && my >= y && my < y + HEADER)
+      com.aurora.client.ui.component.TooltipPresenter.offer(this, -1,
+          headings[0] + " · Click to return to this recording", x, y, width, HEADER);
     Pixel.fillLogical(g, x, y + HEADER - 1, x + width, y + HEADER, Theme.BORDER_SOFT());
     if (rows.isEmpty()) {
       g.text(
@@ -169,14 +229,16 @@ public final class FightList extends AbstractWidget {
     var view = Viewport.get();
     int first = 0, last = rows.size() - 1;
     if (view != null) {
-      first = Math.max(0, (view.y() - y - HEADER) / rowHeight);
-      last = Math.min(rows.size() - 1, (view.bottom() - y - HEADER) / rowHeight + 1);
+      int top = Math.max(view.y(), y + HEADER);
+      first = Math.max(0, (top - rowOrigin()) / rowHeight);
+      last = Math.min(rows.size() - 1, (view.bottom() - 1 - rowOrigin()) / rowHeight);
     }
+    g.enableScissor(x, y + HEADER, x + width, y + height);
     String sel = selected.get();
     int hovered = isHovered() ? rowAt(my) : -1;
     for (int i = first; i <= last; i++) {
       var row = rows.get(i);
-      int ry = y + HEADER + i * rowHeight;
+      int ry = rowOrigin() + i * rowHeight;
       boolean isSel = row.id().equals(sel);
       if (isSel) {
         Pixel.rounded(g, x + 1, ry + 1, width - 2, rowHeight - 2, Theme.radiusSmall(), Theme.SURFACE_HOVER());
@@ -185,22 +247,28 @@ public final class FightList extends AbstractWidget {
         Pixel.rounded(g, x + 1, ry + 1, width - 2, rowHeight - 2, Theme.radiusSmall(), Theme.SURFACE_2());
       else if (i > 0) com.aurora.client.ui.component.MaterialSurface.groove(g, x + 4, ry, width - 8);
       var values = cells(i);
-      drawCells(g, font, values, ry + (rowHeight - 8) / 2, false);
-      if (i == hovered)
+      boolean clipped = drawCells(g, font, values, ry + (rowHeight - 8) / 2, i);
+      if (i == hovered && clipped)
         com.aurora.client.ui.component.TooltipPresenter.offer(
             this, i, String.join(" · ", values), x, ry, width, rowHeight);
     }
+    g.disableScissor();
     if (KButton.keyboardFocus(this))
       Pixel.outline(g, x, y, width, height, 0, 1, Theme.alpha(Theme.accent(), 0x90));
   }
 
-  private void drawCells(GuiGraphicsExtractor g, Font font, String[] values, int ty, boolean header) {
+  private boolean drawCells(GuiGraphicsExtractor g, Font font, String[] values, int ty, int row) {
+    boolean header = row < 0;
     int x = getX() + INSET;
+    boolean clipped = false;
     for (int i = 0; i < widths.length; i++) {
       int w = widths[i];
-      if (w == 0) continue;
+      if (w == 0) { clipped = true; continue; }
       boolean numeric = i >= 2;
-      String text = KButton.fit(font, values[i], w - (numeric ? 6 : 10));
+      String text = !header && i == 0
+          ? titles.computeIfAbsent(row, key -> fitTitle(font, values[0], w - 10))
+          : KButton.fit(font, values[i], w - (numeric ? 6 : 10));
+      clipped |= !text.equals(values[i]);
       int ink = header ? Theme.MUTED() : Theme.TEXT();
       if (!header && i == 1) {
         ink = Theme.MUTED();
@@ -210,11 +278,20 @@ public final class FightList extends AbstractWidget {
       int tx = numeric ? x + w - font.width(text) : x;
       if (i == 0 && !header) {
         g.text(font, text, tx, ty - 5, ink, false);
-        g.text(font, Blocks.caption(Blocks.fitCaption(font, values[5], w - 10)), tx,
+        String date = Blocks.fitCaption(font, values[5], w - 10);
+        clipped |= !date.equals(values[5]);
+        g.text(font, Blocks.caption(date), tx,
             Blocks.captionY(font, ty + 6, -1), Theme.MUTED(), false);
       } else g.text(font, text, tx, ty, ink, false);
       x += w;
     }
+    return clipped;
+  }
+
+  private static String fitTitle(Font font, String title, int width) {
+    if (font.width(title) <= width) return title;
+    var lines = WordWrap.lines(title, width, 1, font::width);
+    return lines.isEmpty() ? "" : lines.getFirst();
   }
 
   @Override

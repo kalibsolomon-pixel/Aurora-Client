@@ -19,6 +19,10 @@ import dev.phenomena.recording.RecordingCommands;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.network.chat.Component;
 
 /**
  * Manual recording controls and local recording management. The list works on in-memory
@@ -31,6 +35,19 @@ final class HistoryPage implements PhenomenaScreen.Page {
   private MemoryClipFile.Meta reviewClip;
   private List<PulsarMemory.Moment> moments = List.of();
   private boolean hasPlayablePoint;
+  private EditBox search;
+  private long indexedVersion = -1;
+  private HistoryQuery.Search index;
+  private List<HistoryQuery.Opponent> opponents = List.of();
+  private List<String> opponentLabels = List.of();
+  private List<FightRecord> results = List.of();
+  private String builtQuery = "";
+  private record Filters(long version, String query, HistoryQuery.OutcomeFilter outcome,
+      HistoryQuery.Sort sort, String opponent) {}
+  private Filters filters;
+  private Map<String, String> saved;
+  private FightList table;
+  private String countLabel;
 
   HistoryPage(PhenomenaScreen s) {
     this.s = s;
@@ -44,13 +61,13 @@ final class HistoryPage implements PhenomenaScreen.Page {
   public String title() {
     var f = selected();
     return s.state.detail && f != null
-        ? (f.manual() ? "Manual session / " : "Fight / ") + dateTime(f.startEpochMillis())
+        ? (f.manual() ? "Manual session / " : "Fight / ") + historyTime(f.startEpochMillis())
         : "History";
   }
 
   @Override
   public String context() {
-    return s.state.detail ? null : recordings(PhenomenaClient.history.size());
+    return s.state.detail || PhenomenaClient.history.isEmpty() ? null : countLabel;
   }
 
   @Override
@@ -69,19 +86,51 @@ final class HistoryPage implements PhenomenaScreen.Page {
           resultMenu(screen));
     var filters = HistoryQuery.OutcomeFilter.values();
     var sorts = HistoryQuery.Sort.values();
-    return List.of(
-        screen.dropdown(
-            "filter",
-            () -> s.state.outcome.label,
-            Arrays.stream(filters).map(f -> f.label).toList(),
-            () -> s.state.outcome.ordinal(),
-            i -> s.state.outcome = filters[i]),
-        screen.dropdown(
-            "sort",
-            () -> "Sort: " + s.state.sort.label,
-            Arrays.stream(sorts).map(v -> v.label).toList(),
-            () -> s.state.sort.ordinal(),
-            i -> s.state.sort = sorts[i]));
+    var outcome = screen.dropdown("filter", () -> s.state.outcome.label,
+        Arrays.stream(filters).map(f -> f.label).toList(), () -> s.state.outcome.ordinal(),
+        i -> { s.state.outcome = filters[i]; s.state.setScroll(0); });
+    var sort = screen.dropdown("sort", () -> "Sort: " + s.state.sort.label,
+        Arrays.stream(sorts).map(v -> v.label).toList(), () -> s.state.sort.ordinal(),
+        i -> { s.state.sort = sorts[i]; s.state.setScroll(0); });
+    if (search == null) {
+      search = new EditBox(screen.getFont(), 0, 0, 120, 16, Component.literal("Search by opponent, date, result or saved clip"));
+      search.setMaxLength(64);
+      search.setValue(s.state.historyQuery);
+      search.setResponder(value -> {
+        s.state.historyQuery = value;
+        s.state.setScroll(0);
+      });
+    }
+    int free = screen.toolbarWidth() - outcome.getWidth() - sort.getWidth() - 8;
+    search.setWidth(Math.max(48, Math.min(180, free > 170 ? free - 72 : free)));
+    search.setHint(Component.literal(search.getWidth() < 110 ? "Search" : "Search recordings"));
+    return List.of(search, outcome, sort);
+  }
+
+  boolean queryChanged() {
+    return !s.state.detail && !PhenomenaClient.history.isEmpty() && !builtQuery.equals(s.state.historyQuery);
+  }
+
+  boolean searchKey(KeyEvent key) {
+    if (s.state.detail || search == null || PhenomenaClient.history.isEmpty()) return false;
+    if (key.key() == InputConstants.KEY_F && key.hasControlDownWithQuirk()) {
+      s.setFocused(search);
+      search.moveCursorToEnd(false);
+      search.setHighlightPos(0);
+      return true;
+    }
+    if (s.getFocused() != search) return false;
+    if (key.key() == InputConstants.KEY_ESCAPE) {
+      if (search.getValue().isEmpty()) s.setFocused(null);
+      else search.setValue("");
+      return true;
+    }
+    if (key.key() == InputConstants.KEY_RETURN || key.key() == InputConstants.KEY_NUMPADENTER) {
+      s.rebuild(); // Include any capture, library refresh or edit since the last tick.
+      if (!results.isEmpty()) open(results.getFirst().id());
+      return true;
+    }
+    return false;
   }
 
   /** The results you can set by hand; the first restores the one Pulsar established. */
@@ -119,8 +168,9 @@ final class HistoryPage implements PhenomenaScreen.Page {
 
   @Override
   public Object liveKey() {
-    return List.of(PhenomenaClient.recording.manual(),
-        com.aurora.client.config.AuroraConfig.get().pulsarEnabled, Minecraft.getInstance().level != null);
+    return (PhenomenaClient.recording.manual() ? 1 : 0)
+        | (com.aurora.client.config.AuroraConfig.get().pulsarEnabled ? 2 : 0)
+        | (Minecraft.getInstance().level != null ? 4 : 0);
   }
 
   private void recording(Content c) {
@@ -146,18 +196,45 @@ final class HistoryPage implements PhenomenaScreen.Page {
               + " resets and an offline report.");
       return;
     }
-    var opponents = HistoryQuery.opponents(PhenomenaClient.history);
-    if (opponents.stream().noneMatch(o -> o.name().equals(s.state.opponent)))
+    if (index == null || PhenomenaClient.historyVersion != indexedVersion) {
+      indexedVersion = PhenomenaClient.historyVersion;
+      index = new HistoryQuery.Search(PhenomenaClient.history);
+      opponents = HistoryQuery.opponents(PhenomenaClient.history);
+      var labels = new ArrayList<String>(opponents.size() + 1);
+      labels.add("All opponents");
+      for (var o : opponents) labels.add(o.name() + " (" + o.recordings() + ")");
+      opponentLabels = List.copyOf(labels);
+    }
+    if (s.state.opponent != null && opponents.stream().noneMatch(o -> o.name().equals(s.state.opponent)))
       s.state.opponent = null;
-    var fights =
-        HistoryQuery.apply(
-            PhenomenaClient.history, s.state.outcome, s.state.sort, s.state.opponent);
-    if (s.state.selectedFight != null
-        && fights.stream().noneMatch(x -> x.id().equals(s.state.selectedFight)))
+    builtQuery = s.state.historyQuery;
+    if (!builtQuery.isBlank() && s.replay.looking()) {
+      s.replay.select(selected(), true);
+      countLabel = null;
+      results = List.of();
+      c.text("Looking for saved clips…");
+      return;
+    }
+    var next = new Filters(indexedVersion, builtQuery, s.state.outcome, s.state.sort, s.state.opponent);
+    if (!next.equals(filters) || saved != s.replay.saved()) {
+      filters = next;
+      saved = s.replay.saved();
+      results = HistoryQuery.apply(index.matching(builtQuery, saved), next.outcome(), next.sort(), next.opponent());
+      table = new FightList(results, saved, ROW_H, () -> s.state.selectedFight,
+          id -> {
+            if (id.equals(s.state.selectedFight)) return;
+            s.state.selectedFight = id;
+            s.rebuild(); // Refresh actions, keeping the mounted list and formatted rows.
+          }, this::open, s::reveal);
+    }
+    var fights = results;
+    int total = PhenomenaClient.history.size();
+    countLabel = fights.size() == total ? recordings(total) : fights.size() + " of " + total;
+    if (table.indexOf(s.state.selectedFight) < 0)
       s.state.selectedFight = null;
     var selected = selected();
     boolean has = selected != null;
-    s.replay.select(selected);
+    s.replay.select(selected, true);
     // Keep the list at the same height when a selection changes or the library scan completes.
     boolean offer = has && s.replay.offered();
     boolean playable = has && s.replay.match() != null;
@@ -167,7 +244,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
         : new KButton("Watch", () -> s.replay.watch(s)).enabled(playable)
             .tooltip(!has ? "Select a recording" : playable ? "Watch in Memory"
                 : s.replay.looking() ? "Looking for a replay…" : "No compatible replay");
-    if (!opponents.isEmpty()) opponentFilter(c, opponents);
+    if (!opponents.isEmpty()) opponentFilter(c);
     c.row(
         new KButton("Details", () -> open(s.state.selectedFight)).enabled(has).content(),
         replay.content(),
@@ -178,42 +255,27 @@ final class HistoryPage implements PhenomenaScreen.Page {
         new KButton("Delete", KButton.Style.DANGER, () -> confirmDelete(selected()))
             .enabled(has)
             .content());
-    c.widget(
-        new FightList(
-            fights,
-            ROW_H,
-            () -> s.state.selectedFight,
-            id -> {
-              boolean changed = !id.equals(s.state.selectedFight);
-              s.state.selectedFight = id;
-              if (changed) s.rebuild(); // enables the selection toolbar
-            },
-            this::open,
-            s::reveal),
-        FightList.heightFor(fights.size(), ROW_H));
-    if (!fights.isEmpty()) c.text(fights.size() + " shown. Click the selected row or press Enter for details.");
+    c.recordings(table, fights.size(), ROW_H);
+    if (fights.isEmpty() && !builtQuery.isBlank()) c.text("Clear the search or try another name, date or result.");
   }
 
   /** Narrows the list to one opponent and states your record against them. */
-  private void opponentFilter(Content c, List<HistoryQuery.Opponent> opponents) {
-    var shown = opponents.subList(0, Math.min(opponents.size(), 200));
-    List<String> labels = new ArrayList<>(shown.size() + 1);
-    labels.add("All opponents");
-    for (var o : shown) labels.add(o.name() + " (" + o.recordings() + ")");
+  private void opponentFilter(Content c) {
     c.setting(
         "Opponent",
         "Show only recordings against one opponent, with your record against them",
         s.dropdown(
             "opponent",
             () -> s.state.opponent == null ? "All opponents" : s.state.opponent,
-            labels,
+            opponentLabels,
             () -> {
-              for (int i = 0; i < shown.size(); i++)
-                if (shown.get(i).name().equals(s.state.opponent)) return i + 1;
+              for (int i = 0; i < opponents.size(); i++)
+                if (opponents.get(i).name().equals(s.state.opponent)) return i + 1;
               return 0;
             },
             i -> {
-              s.state.opponent = i == 0 ? null : shown.get(i - 1).name();
+              s.state.opponent = i == 0 ? null : opponents.get(i - 1).name();
+              s.state.setScroll(0);
               s.state.selectedFight = null;
             }).content());
     if (s.state.opponent != null)
@@ -252,12 +314,9 @@ final class HistoryPage implements PhenomenaScreen.Page {
     if (f == null) return;
     s.confirm(
         "Delete recording?",
-        "Delete the recording from "
-            + dateTime(f.startEpochMillis())
-            + " ("
-            + hits(f.statistics().hits)
-            + ")? Its file is removed from the recordings folder. Exported reports are not"
-            + " affected.",
+        "Delete " + (f.manual() ? "the manual session" : "the fight against " + HistoryQuery.opponent(f))
+            + " from " + historyTime(f.startEpochMillis()) + " (" + hits(f.statistics().hits)
+            + ")? Saved Memory clips and exported reports will stay on disk.",
         "Delete",
         () ->
             FightActions.delete(

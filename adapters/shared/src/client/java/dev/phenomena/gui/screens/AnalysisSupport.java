@@ -209,17 +209,10 @@ final class AnalysisSupport {
     return n + (n == 1 ? " recording" : " recordings");
   }
 
-  /**
-   * The result headline: a manual session has no declared outcome, so it reads "No result" rather
-   * than "Unknown", which would look like a missing value.
-   */
+  /** Keep unknown outcomes consistent with History's filter and recording list. */
   static String resultLabel(dev.phenomena.combat.fights.FightRecord f) {
-    return noResult(f) ? "No result" : f.resolution().classification().label;
-  }
-
-  private static boolean noResult(dev.phenomena.combat.fights.FightRecord f) {
-    return f.manual()
-        && f.resolution().classification() == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN;
+    return f.resolution().classification() == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN
+        ? "No result" : f.resolution().classification().label;
   }
 
   /** "1 hit", "2 hits". */

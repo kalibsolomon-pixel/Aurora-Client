@@ -100,6 +100,12 @@ public final class Layout {
     return Math.max(1, Math.min(max, (width + gap) / (minCard + gap)));
   }
 
+  /** Short windows keep whole-page scrolling so controls never crowd out the table. */
+  public static boolean pinTable(int viewport, int header, int row, int count) {
+    int available = viewport - header;
+    return available >= 3 * row && (long) count * row > available;
+  }
+
   /** Scroll step keeps the wheel responsive at every density. */
   public static int wheelStep(int viewportHeight) {
     return Math.max(12, Math.min(48, viewportHeight / 6));

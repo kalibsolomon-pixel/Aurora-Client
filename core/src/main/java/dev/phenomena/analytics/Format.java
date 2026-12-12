@@ -10,6 +10,8 @@ public final class Format {
   public static final String NONE = "-";
   private static final DateTimeFormatter DATE =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT);
+  private static final DateTimeFormatter HISTORY =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
   private static final DateTimeFormatter SHORT =
       DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT);
 
@@ -42,6 +44,11 @@ public final class Format {
     return DATE.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()));
   }
 
+  /** Seconds distinguish short sessions recorded within the same minute. */
+  public static String historyTime(long epochMillis) {
+    return HISTORY.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()));
+  }
+
   public static String shortDate(long epochMillis) {
     return SHORT.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()));
   }
@@ -63,11 +70,11 @@ public final class Format {
   }
 
   /**
-   * The list label for a recording: a manual session with no declared outcome reads "No result"
-   * rather than "Unknown", which would look like a missing value.
+   * Keep unclassified recordings consistent with History's "No result" filter.
+   * Explicit corrections still carry their provenance.
    */
   public static String result(dev.phenomena.combat.fights.FightRecord f) {
-    return f.manual()
+    return !f.resolution().corrected()
             && f.resolution().classification()
                 == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN
         ? "No result"

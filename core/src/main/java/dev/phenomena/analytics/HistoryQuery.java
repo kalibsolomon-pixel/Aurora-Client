@@ -7,7 +7,7 @@ import java.util.*;
 public final class HistoryQuery {
   public enum OutcomeFilter {
     ALL("All outcomes"),
-    UNKNOWN("Unknown"),
+    UNKNOWN("No result"),
     LOSS("Loss"),
     INTERRUPTED("Interrupted"),
     WIN("Win"),
@@ -47,6 +47,45 @@ public final class HistoryQuery {
   }
 
   private HistoryQuery() {}
+
+  /** Search the same labels the player sees. Never index raw IDs, server addresses or event payloads. */
+  public static final class Search {
+    private final List<FightRecord> fights;
+    private final String[] labels;
+
+    public Search(List<FightRecord> summaries) {
+      fights = List.copyOf(summaries);
+      labels = new String[fights.size()];
+    }
+
+    public List<FightRecord> matching(String query) { return matching(query, Map.of()); }
+
+    public List<FightRecord> matching(String query, Map<String, String> saved) {
+      if (query == null || query.isBlank()) return fights;
+      String[] terms = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
+      var matches = new ArrayList<FightRecord>();
+      rows: for (int i = 0; i < fights.size(); i++) {
+        var f = fights.get(i);
+        if (labels[i] == null) {
+          String name = f.manual() ? "Manual session" : opponent(f);
+          labels[i] = (name + " " + Format.result(f) + " " + Format.historyTime(f.startEpochMillis()))
+              .toLowerCase(Locale.ROOT);
+        }
+        String clip = null;
+        for (String term : terms) {
+          if (labels[i].contains(term)) continue;
+          if (clip == null) {
+            String name = saved.get(f.id());
+            if (name == null) continue rows;
+            clip = "clip " + name.toLowerCase(Locale.ROOT);
+          }
+          if (!clip.contains(term)) continue rows;
+        }
+        matches.add(f);
+      }
+      return matches;
+    }
+  }
 
   /** The opponent a recording is filed under, or null for a manual session (any players). */
   public static String opponent(FightRecord f) {

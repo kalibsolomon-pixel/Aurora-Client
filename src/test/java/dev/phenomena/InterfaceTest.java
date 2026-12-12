@@ -130,6 +130,17 @@ class InterfaceTest {
   }
 
   @Test
+  void fixedTableNeedsRoomForThreeRowsAndMoreRowsThanFit() {
+    assertFalse(Layout.pinTable(169, 80, 30, 252));
+    assertTrue(Layout.pinTable(170, 80, 30, 252));
+    assertFalse(Layout.pinTable(170, 80, 30, 3));
+    assertFalse(Layout.pinTable(170, 80, 30, 0));
+    var rows = new Layout.Rect(0, 80, 3, 90);
+    assertEquals(249 * 30, Layout.scrollForThumb(rows, 252 * 30, rows.bottom()));
+    assertEquals(80, Layout.thumb(rows, 252 * 30, 0).y());
+  }
+
+  @Test
   void columnsScrollbarAndReveal() {
     assertEquals(1, Layout.columns(80, 104, 4, 5));
     assertEquals(5, Layout.columns(2000, 104, 4, 5));

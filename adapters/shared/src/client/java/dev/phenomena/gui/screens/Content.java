@@ -31,6 +31,7 @@ public final class Content {
    * Integer.MAX_VALUE when no chart crosses it (DESIGN_LANGUAGE section 13.0).
    */
   int restBottom = Integer.MAX_VALUE;
+  int fixedHeight;
 
   /** The least plot height a chart keeps when it shrinks to end on the fold. */
   private static final int MIN_CHART = 64;
@@ -174,6 +175,20 @@ public final class Content {
     if (room >= MIN_CHART) return room;
     restBottom = headingTop >= 0 ? headingTop : y;
     return full;
+  }
+
+  /** When at least three full rows fit, keep the controls and column titles above a scrolling table. */
+  void recordings(FightList list, int count, int rowHeight) {
+    int h = FightList.heightFor(count, rowHeight);
+    if (Layout.pinTable(fold, y + FightList.HEADER, rowHeight, count)) {
+      fixedHeight = y + FightList.HEADER;
+      add(list, 0, y, width, fold - y);
+      y += h + gap;
+    } else {
+      widget(list, h);
+      if (count > 0 && y + 12 <= fold)
+        text("Select a recording for actions. Click it again or press Enter for details.");
+    }
   }
 
   /** Places a widget at full width. */

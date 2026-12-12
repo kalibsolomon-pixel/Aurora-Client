@@ -182,6 +182,20 @@ public final class ParityProbe implements ClientModInitializer {
                 dev.phenomena.gui.ui.UiState.SESSION.openFight(fight.id());
                 dev.phenomena.PhenomenaClient.openDashboard(null);
             }
+            // In-memory summaries for checking large History lists, never submitted to the recording store.
+            case "pulsar-opponents" -> {
+                var history = dev.phenomena.PhenomenaClient.history;
+                var sample = history.getFirst();
+                for (int i = 1; i <= 250; i++) {
+                    String label = String.format(java.util.Locale.ROOT, "Practice%03d", i);
+                    long delta = i * 60_000L;
+                    history.add(new dev.phenomena.combat.fights.FightRecord(sample.schemaVersion(), "probe-" + i,
+                            sample.startEpochMillis() - delta, sample.endEpochMillis() - delta, sample.durationNanos(),
+                            label, sample.outcome(), sample.reason(), sample.statistics(), java.util.List.of(),
+                            sample.policy(), java.util.List.of(), label));
+                }
+                dev.phenomena.PhenomenaClient.historyVersion++;
+            }
             case "pulsar-list" -> {
                 dev.phenomena.gui.ui.UiState.SESSION.closeDetail();
                 dev.phenomena.gui.ui.UiState.SESSION.tab = dev.phenomena.gui.ui.UiState.Tab.HISTORY;
@@ -992,8 +1006,13 @@ public final class ParityProbe implements ClientModInitializer {
                     case "z" -> new int[]{InputConstants.KEY_Z, 'z'};
                     case "y" -> new int[]{InputConstants.KEY_Y, 'y'};
                     case "a" -> new int[]{InputConstants.KEY_A, 'a'};
+                    case "f" -> new int[]{InputConstants.KEY_F, 'f'};
                     case "left" -> new int[]{InputConstants.KEY_LEFT, 0x40000050};
                     case "right" -> new int[]{InputConstants.KEY_RIGHT, 0x4000004F};
+                    case "up" -> new int[]{InputConstants.KEY_UP, 0x40000052};
+                    case "down" -> new int[]{InputConstants.KEY_DOWN, 0x40000051};
+                    case "pageup" -> new int[]{InputConstants.KEY_PAGEUP, 0x4000004B};
+                    case "pagedown" -> new int[]{InputConstants.KEY_PAGEDOWN, 0x4000004E};
                     case "home" -> new int[]{InputConstants.KEY_HOME, 0x4000004A};
                     case "end" -> new int[]{InputConstants.KEY_END, 0x4000004D};
                     case "backspace" -> new int[]{InputConstants.KEY_BACKSPACE, 8};

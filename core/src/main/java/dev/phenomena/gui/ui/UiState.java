@@ -75,6 +75,9 @@ public final class UiState {
   /** Selected fight in History; detail view when {@link #detail} is true. */
   public String selectedFight;
 
+  /** Keep the same History search across details and Memory playback. */
+  public String historyQuery = "";
+
   public boolean detail;
 
   /** Attack to keep visible when returning from a replay or changing the menu scale. */

@@ -79,7 +79,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   private final Map<Tab, Page> pages = new EnumMap<>(Tab.class);
   private final List<Content.Item> items = new ArrayList<>();
   private final List<KButton> tabButtons = new ArrayList<>();
-  private Rect frame, viewport, panel;
+  private Rect frame, body, viewport;
   private int contentHeight, scroll, headerH, tabsY, titleY, toolY, footerRule;
   private final SmoothScroll focusScroll = new SmoothScroll(60).boundedMotion();
   private Popup popup;
@@ -199,7 +199,6 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     }
     // The status line keeps the frame room under it (one text line above FRAME_EDGE).
     int footerH = (compact ? 15 : 19) + com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
-    panel = frame;
     viewport = new Rect(frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, y, frame.w() - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - com.aurora.client.ui.util.UiDensity.scrollRightInset(), Math.max(20, frame.bottom() - footerH - y - 4));
     Viewport.set(viewport);
 
@@ -214,14 +213,21 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     // before its heading instead of through its axes (DESIGN_LANGUAGE section 13.0).
     if (content.restBottom > 0 && content.restBottom < viewport.h())
       viewport = new Rect(viewport.x(), viewport.y(), viewport.w(), content.restBottom);
-    Viewport.set(viewport);
+    body = viewport;
+    if (content.fixedHeight > 0) {
+      int fixed = content.fixedHeight;
+      viewport = new Rect(body.x(), body.y() + fixed, body.w(), body.h() - fixed);
+      contentHeight -= fixed;
+    }
+    Viewport.set(body);
     for (var item : content.items) {
       items.add(item);
       if (item.widget() != null) addWidget(item.widget());
     }
-    boolean loadingDetail = state.tab == Tab.HISTORY && state.detail && state.selectedFight != null
-        && (replay.looking() || dev.phenomena.gui.DataCache.loading(state.selectedFight));
-    scroll = state.clampScroll(contentHeight, viewport.h(), loadingDetail);
+    boolean loadingHistory = state.tab == Tab.HISTORY && (state.detail
+        ? state.selectedFight != null && (replay.looking() || dev.phenomena.gui.DataCache.loading(state.selectedFight))
+        : replay.looking() && !state.historyQuery.isBlank());
+    scroll = state.clampScroll(contentHeight, viewport.h(), loadingHistory);
     focusScroll.set(scroll);
     placeWidgets();
 
@@ -241,8 +247,14 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     for (var item : items) {
       if (item.widget() == null) continue;
       item.widget().setX(viewport.x() + item.x() + item.insetX());
-      item.widget().setY(viewport.y() + item.y() + item.insetY() - scroll);
+      // When only rows scroll, every control (including the list's own bounds) stays fixed.
+      item.widget().setY(body.y() + item.y() + item.insetY() - pageScroll());
+      if (item.widget() instanceof FightList list) list.scrollRows(scroll - pageScroll());
     }
+  }
+
+  private int pageScroll() {
+    return body.y() == viewport.y() ? scroll : 0;
   }
 
   /** Rebuild the current page, keeping scroll and restoring keyboard focus by widget id. */
@@ -261,6 +273,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     if (l instanceof KButton b) return "b:" + b.id;
     if (l instanceof KSlider s) return "s:" + s.id;
     if (l instanceof FightList) return "list";
+    if (l instanceof EditBox) return "search";
     if (l instanceof ReadableBlock b) return "read:" + b.getMessage().getString();
     return null;
   }
@@ -313,6 +326,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     if (listener instanceof AbstractWidget w && viewport != null)
       for (var item : items)
         if (item.widget() == w) {
+          if (w instanceof FightList list) { list.revealSelection(); break; }
+          if (body.y() != viewport.y()) break;
           if (w instanceof ReadableBlock readable) { readable.revealFocus(); break; }
           int top = viewport.y() + item.y() - scroll;
           reveal(top, top + item.h());
@@ -377,6 +392,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   public boolean isContentWidget(GuiEventListener l) {
     for (var item : items) if (item.widget() == l) return true;
     return false;
+  }
+
+  int toolbarWidth() {
+    return frame.w() - 2 * com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
   }
 
   public int contentWidth() {
@@ -460,6 +479,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
       capture.accept(e);
       return true;
     }
+    if (page() instanceof HistoryPage history && history.searchKey(e)) return true;
+    if (getFocused() instanceof FightList list && list.keyPressed(e)) return true;
     boolean typing = getFocused() instanceof EditBox;
     if (!typing) {
       switch (e.key()) {
@@ -529,10 +550,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   @Override
   public void tick() {
     replay.refresh();
-    if ((builtReplay != replay.version() || builtVersion != PhenomenaClient.historyVersion || !Objects.equals(builtKey, page().liveKey()))
-        && popup == null
-        && !(getFocused() instanceof EditBox)
-        && !draggingBar) rebuild();
+    if (popup != null || draggingBar) return;
+    boolean searching = page() instanceof HistoryPage history && history.queryChanged();
+    if (searching || builtReplay != replay.version() || builtVersion != PhenomenaClient.historyVersion
+        || !Objects.equals(builtKey, page().liveKey())) rebuild();
   }
 
   @Override
@@ -571,9 +592,11 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
         if (next != scroll) applyScroll(next);
       }
     }
-    Viewport.set(viewport);
+    Viewport.set(body);
     com.aurora.client.ui.component.GlassSurface.beginGlassPass();
     com.aurora.client.ui.component.GlassSurface.container(g, frame.x(), frame.y(), frame.w(), frame.h(), Theme.radius());
+    for (var child : children())
+      if (child instanceof com.aurora.client.ui.component.GlassEditBox field) field.aurora$renderGlassPass(g);
     com.aurora.client.ui.component.GlassSurface.overlayDim(g, width, height);
     com.aurora.client.ui.component.MaterialSurface.parent(g, frame.x(), frame.y(), frame.w(), frame.h(), Theme.radius(),
         com.aurora.client.ui.component.MaterialSurface.frameInset(Theme.radius()));
@@ -608,11 +631,11 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
           Theme.DIM(), false);
     super.extractRenderState(g, mx, my, delta);
 
-    g.enableScissor(viewport.x(), viewport.y(), viewport.right(), viewport.bottom());
-    int top = viewport.y() - scroll;
+    g.enableScissor(body.x(), body.y(), body.right(), body.bottom());
+    int top = body.y() - pageScroll();
     for (var item : items) {
       int iy = top + item.y();
-      if (iy + item.h() < viewport.y() || iy > viewport.bottom()) continue;
+      if (iy + item.h() < body.y() || iy > body.bottom()) continue;
       if (item.block() != null) item.block().render(g, viewport.x() + item.x(), iy, item.w(), item.h(), mx, my);
       else item.widget().extractRenderState(g, mx, my, delta);
     }
