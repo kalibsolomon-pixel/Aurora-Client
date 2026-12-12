@@ -42,7 +42,7 @@ How Aurora's Memory ([ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) 
 | Time, weather, night vision overrides | ✓ | partial | ✓ | ✓ |
 | Hide nametags, players, single entities | ✓ | ✓ | ✓ | ✓ |
 | Trim (in/out) and save a range | ✓ split | ✓ editor | ✓ | ✓ |
-| Undo / redo | ✓ | – | partial (FlashbackNH) | ✓ 50 deep |
+| Undo / redo | ✓ | – | partial (FlashbackNH) | ✓ up to 50 steps, with autosave and file conflict recovery |
 | Composition guides | – | – | ✓ | ✓ rule of thirds |
 | Clean footage (no debug overlays) | ✓ | ✓ | ✓ | ✓ Aurora overlays off unless asked |
 | Zoomable timeline with draggable keyframes | ✓ | ✓ | ✓ | ✓ wheel zoom to ~5 s, pan with overview strip, draggable camera/speed/time keys with the selected key on top, markers and in/out handles (50 ms tick + playhead snap, right-click delete, undoable) |

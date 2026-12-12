@@ -26,7 +26,8 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
     }
     private final String start;
     private final String explanation;
-    private final boolean failed;
+    private enum Prompt { WATCH, RETRY, DISCARD, BACKUP }
+    private final Prompt prompt;
     private java.util.List<net.minecraft.util.FormattedCharSequence> lines;
 
     private final Screen parent;
@@ -39,18 +40,36 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
                 + MemoryText.SEPARATOR + target.marker().name()
                 : "Start at " + MemoryTimelineView.formatPrecise(target.offsetMs())
                 + (target.camera() == MemoryCamera.Mode.FOLLOW ? MemoryText.SEPARATOR + "Follow your player" : ""),
-                EXPLANATION, false, watch);
+                EXPLANATION, Prompt.WATCH, watch);
     }
 
     static MemoryConfirmScreen failed(Screen parent, java.nio.file.Path file, String problem, boolean inWorld, Runnable retry) {
         return new MemoryConfirmScreen(parent, file, inWorld ? "You stayed in your world" : "Playback did not start",
-                problem, true, retry);
+                problem, Prompt.RETRY, retry);
+    }
+
+    static MemoryConfirmScreen backup(Screen parent, java.nio.file.Path file, Runnable save) {
+        return new MemoryConfirmScreen(parent, file, "Edits changed on disk",
+                "Memory will back up any existing edits to a .bak file beside your clip, then save your changes. "
+                + "The recording stays untouched.", Prompt.BACKUP, save);
+    }
+
+    static MemoryConfirmScreen unsaved(Screen parent, java.nio.file.Path file, boolean conflict, Runnable leave) {
+        return new MemoryConfirmScreen(parent, file, "Unsaved changes",
+                (conflict ? "The edits file changed outside Memory. " : "Memory could not save your latest edits. ")
+                + "Leaving now discards your unsaved changes. Stay to retry with Ctrl+S.",
+                Prompt.DISCARD, leave);
     }
 
     private MemoryConfirmScreen(Screen parent, java.nio.file.Path file, String detail, String message,
-                                boolean failed, Runnable watch) {
-        super(Component.literal(failed ? "Clip unavailable" : "Leave to Watch?"));
-        this.failed = failed;
+                                Prompt prompt, Runnable watch) {
+        super(Component.literal(switch (prompt) {
+            case WATCH -> "Leave to Watch?";
+            case RETRY -> "Clip unavailable";
+            case DISCARD -> "Leave without saving?";
+            case BACKUP -> "Save with a backup?";
+        }));
+        this.prompt = prompt;
         this.explanation = message;
         String name = file.getFileName().toString();
         String clip = name.endsWith(MemoryClipFile.EXTENSION)
@@ -74,6 +93,21 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
         int bh = UiDensity.HEADER_BUTTON_H;
         int bottom = y + h - UiDensity.FRAME_EDGE - bh;
         int right = x + w - UiDensity.FRAME_EDGE;
+        if (prompt == Prompt.DISCARD) {
+            addRenderableWidget(ButtonWidget.semantic(right - 64, bottom, 64, bh, Component.literal("Stay"),
+                    "Return to your edits.", this::onClose).glassStyle(Button.GlassStyle.STAINED).primary(true));
+            addRenderableWidget(ButtonWidget.semantic(right - 182, bottom, 112, bh, Component.literal("Discard and leave"),
+                    "Leave without saving these changes.", watch).destructive(true));
+            return;
+        }
+        if (prompt == Prompt.BACKUP) {
+            addRenderableWidget(ButtonWidget.semantic(right - 112, bottom, 112, bh, Component.literal("Back up and save"),
+                    "Keep the disk copy and save your edits.", watch).glassStyle(Button.GlassStyle.STAINED).primary(true));
+            addRenderableWidget(ButtonWidget.semantic(right - 182, bottom, 64, bh, Component.literal("Cancel"),
+                    "Return without writing.", this::onClose));
+            return;
+        }
+        boolean failed = prompt == Prompt.RETRY;
         addRenderableWidget(ButtonWidget.semantic(right - 112, bottom, 112, bh, Component.literal(failed ? "Try again" : "Leave and Watch"),
                 failed ? "Check the file again." : "Leaves this world and plays the clip.", watch)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));

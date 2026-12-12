@@ -105,7 +105,7 @@ final class MemoryTimelineWidget {
     private String rangeLabel;
     private boolean lastPreview;
     private Font measuredFont;
-    private int measuredLimit, fittedWidth;
+    private int measuredLimit, measuredStyle, fittedWidth;
 
     private final Runnable onEditsMutated;
 
@@ -125,6 +125,7 @@ final class MemoryTimelineWidget {
     }
 
     void layout(int x, int y, int w) {
+        if (this.x != x || this.y != y || this.w != w) measuredText = null;
         this.x = x;
         this.y = y;
         this.w = w;
@@ -491,14 +492,21 @@ final class MemoryTimelineWidget {
                                      MemoryTimelineView view, long startMs, int rowTop, int rowBottom, int left, int right) {
         boolean selection = !pointerInside && dragMode == DragMode.NONE;
         String paused = selection ? s.pausedMarker() : "";
-        if (selection && paused.isEmpty() && s.edits.inMs < 0 && s.edits.outMs < 0) return;
+        String warning = selection ? switch (s.editStore.status()) {
+            case DAMAGED -> "Damaged edits · Backup on first change";
+            case UNREADABLE -> "Could not read saved edits";
+            case FAILED -> "Edits not saved · Ctrl+S to retry";
+            case CONFLICT -> "Edits changed on disk · Save paused";
+            default -> "";
+        } : "";
+        if (selection && warning.isEmpty() && paused.isEmpty() && s.edits.inMs < 0 && s.edits.outMs < 0) return;
         if (!selection) TooltipPresenter.suppressFrame();
 
         String text;
         float anchorX;
         if (selection || (dragMode == DragMode.ITEM
                 && (dragKind == ItemKind.IN_HANDLE || dragKind == ItemKind.OUT_HANDLE))) {
-            text = paused.isEmpty() ? rangeLabel(s) : paused;
+            text = !warning.isEmpty() ? warning : paused.isEmpty() ? rangeLabel(s) : paused;
             anchorX = (left + right) * 0.5f;
         } else if (dragMode == DragMode.ITEM) {
             text = formatItemLabel(s, dragKind, dragIndex, dragCurrentMs - startMs);
@@ -527,7 +535,9 @@ final class MemoryTimelineWidget {
         boolean roomAbove = rowTop >= pillH + 5;
         int limit = (roomAbove ? w : right - left) - 2 * PILL_PAD_X;
         if (limit <= 0) return;
-        if (text != measuredText || font != measuredFont || limit != measuredLimit) {
+        int style = AuroraFontRenderer.styleKey();
+        if (text != measuredText || font != measuredFont || limit != measuredLimit || style != measuredStyle) {
+            measuredStyle = style;
             measuredText = text;
             measuredFont = font;
             measuredLimit = limit;

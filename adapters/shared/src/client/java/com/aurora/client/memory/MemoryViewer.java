@@ -299,11 +299,11 @@ public final class MemoryViewer {
             var contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES, protocol,
                     review == null ? null : review.expected());
             MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
-            var edits = MemoryEdits.load(file);
-            if (marker != null && !marker.available(timeline, edits))
+            var opened = MemoryEditStore.open(file);
+            if (marker != null && !marker.available(timeline, opened.edits()))
                 return new OpenResult(null, "This marker changed or was removed. Return to Memories and search again.");
             if (review != null) timeline = timeline.withReviewMarkers(review.cues().get());
-            return new OpenResult(new Session(file, contents, timeline, edits), null);
+            return new OpenResult(new Session(file, contents, timeline, opened), null);
         } catch (MemoryClipFile.Unavailable unavailable) {
             return new OpenResult(null, unavailable.getMessage());
         } catch (java.nio.file.NoSuchFileException missing) {
@@ -411,6 +411,15 @@ public final class MemoryViewer {
         else return 0;
         // Chat and notices draw in GUI units. Round the occupied fraction up, including partial pixels.
         return screenH - Math.clamp((long) top * screenH / Math.max(1, screen.height), 0, screenH);
+    }
+
+    /** Screen tips are extracted before toasts. Convert their top edge back to GUI units. */
+    public static int noticeReserve(Minecraft mc, int screenH) {
+        if (NativeUi.screen(mc) instanceof MemoryViewerScreen controls) {
+            int top = Math.clamp((long) controls.noticeTop() * screenH / Math.max(1, controls.height), 0, screenH);
+            if (top >= 32) return screenH - top;
+        }
+        return bottomReserve(mc, screenH);
     }
 
     /** One line about the clip being watched, for logs and the acceptance probe. */
@@ -803,12 +812,18 @@ public final class MemoryViewer {
     /** Something in the clip's edits changed: tell the player, refresh the markers, save beside the clip. */
     static void editsChanged(Session s, String notice) {
         String now = s.edits.toJson();
-        if (!now.equals(s.editsJson)) {
-            s.undo.push(s.editsJson);
-            while (s.undo.size() > UNDO_DEPTH) s.undo.removeLast();
-            s.redo.clear();
-            s.editsJson = now;
+        if (now.equals(s.editsJson)) {
+            MemoryNotices.editorStatus(notice);
+            return;
         }
+        s.undo.push(s.editsJson);
+        s.redo.clear();
+        s.editsJson = now;
+        // Keep the normal 50-step history without holding hundreds of MiB for a large imported path.
+        long chars = 0;
+        for (String state : s.undo) chars += state.length();
+        while (s.undo.size() > UNDO_DEPTH || (s.undo.size() > 1 && chars > 8 * 1024 * 1024))
+            chars -= s.undo.removeLast().length();
         saveEdits(s, notice);
     }
 
@@ -838,16 +853,18 @@ public final class MemoryViewer {
         MemoryNotices.editorStatus(notice);
         s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
         s.syncHiddenEntities();
-        String snapshot = s.edits.isEmpty() ? null : s.editsJson;
+        writeEdits(s, false);
+    }
+
+    static void writeEdits(Session s, boolean backup) {
         Path file = s.file;
-        MemoryRecorder.WORKER.execute(() -> {
-            try {
-                MemoryEdits.saveSnapshot(file, snapshot);
-            } catch (IOException e) {
-                AuroraClient.LOGGER.warn("Memory could not save edits for {}", file, e);
-                MemoryNotices.record("Couldn't save edits to disk");
-            }
-        });
+        String snapshot = s.edits.isEmpty() ? null : s.editsJson;
+        java.util.function.Consumer<Exception> failed = e -> {
+            AuroraClient.LOGGER.warn("Memory could not save edits for {}", file, e);
+            MemoryNotices.record("Edits not saved. Retry in the clip controls.");
+        };
+        if (backup) s.editStore.saveWithBackup(snapshot, MemoryRecorder.WORKER, failed);
+        else s.editStore.save(snapshot, MemoryRecorder.WORKER, failed);
     }
 
     /** The world is in place: put the camera where the recorded player is and start the clock. */
@@ -1005,6 +1022,7 @@ public final class MemoryViewer {
         float recordedRain;
         float recordedThunder;
         /** Replaced whole by Undo and Redo. */
+        final MemoryEditStore editStore;
         MemoryEdits edits;
         /** The edits as last saved, and the states before (undo) and after (redo) it, newest first. */
         String editsJson;
@@ -1031,12 +1049,13 @@ public final class MemoryViewer {
         /** Editor timeline zoom and pan state, preserved while this clip stays open. */
         final MemoryTimelineView timelineView;
 
-        Session(Path file, MemoryClipFile.Contents contents, MemoryTimeline timeline, MemoryEdits edits) {
+        Session(Path file, MemoryClipFile.Contents contents, MemoryTimeline timeline, MemoryEditStore.Opened opened) {
             this.file = file;
             this.meta = contents.meta();
             this.header = contents.header();
             this.timeline = timeline;
-            this.edits = edits;
+            this.editStore = opened.store();
+            this.edits = opened.edits();
             this.editsJson = edits.toJson();
             this.markerTimes = edits.allMarkerTimes(timeline.markers());
             this.timelineView = new MemoryTimelineView(timeline.durationMs());

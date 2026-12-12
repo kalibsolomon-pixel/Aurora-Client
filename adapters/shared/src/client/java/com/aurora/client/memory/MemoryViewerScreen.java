@@ -64,10 +64,13 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
     private final MemoryTimelineWidget timeline;
     private int x, y, w, h;
-    private int leaveY, labelLeft, labelRight;
+    private int leaveY, labelLeft, labelRight, noticeTop;
     /** The top line: where the time may run to, and the speed readout's box. */
     private int timeRoom;
     private ButtonWidget speedButton;
+    private ButtonWidget editSave, undoButton, redoButton;
+    private MemoryEditStore.Status shownSaveStatus;
+    private boolean leaving;
     private ButtonWidget playButton, timeButton, zoomButton;
     private boolean playShowsPlay;
 
@@ -167,7 +170,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         timeline.layout(left, timelineY(), inner);
 
         // Above the strip and apart from it: the game's options on the left, Leave Clip on the right.
-        leaveY = y - LEAVE_GAP - bh;
+        noticeTop = leaveY = y - LEAVE_GAP - bh;
         int optionsW = iconLabelWidth(OPTIONS);
         addRenderableWidget(button(new Control(OPTIONS, "Minecraft's options: render distance, controls and the rest.",
                 () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))),
@@ -176,13 +179,13 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         labelLeft = x + optionsW + 4;
         labelRight = x + w - leaveW - 4;
         addRenderableWidget(button(new Control(LEAVE, "Stops watching and returns to " + s.back.name() + ".",
-                () -> MemoryViewer.leave(minecraft)), x + w - leaveW, leaveY, leaveW, bh)
+                () -> requestLeave(s)), x + w - leaveW, leaveY, leaveW, bh)
                 .destructive(true).icon(IconCatalog.glyph("logout")));
 
         topLine(s, left, y + PAD, inner, bh);
 
         int tabsTop = timelineY() + TIMELINE_H + GAP;
-        tabs(left, tabsTop, inner, bh);
+        tabs(s, left, tabsTop, inner, bh);
         int top = tabsTop + bh + GAP;
         for (Control[] line : lines) {
             row(line, left, top, inner, bh);
@@ -414,16 +417,66 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     }
 
     /** The tabs, with Undo and Redo at the row's right end: they step through edits made on any tab. */
-    private void tabs(int left, int top, int width, int bh) {
+    private void tabs(MemoryViewer.Session s, int left, int top, int width, int bh) {
         int redoX = left + width - ICON_W;
         int undoX = redoX - GAP - ICON_W;
+        int saveX = undoX - GAP - ICON_W;
         Control[] tabs = new Control[Tab.values().length];
         for (Tab t : Tab.values()) tabs[t.ordinal()] = new Control(t.label, null, () -> { tab = t; rebuildWidgets(); }, t == tab);
-        row(tabs, left, top, undoX - 2 * GAP - left, bh);
-        addRenderableWidget(iconButton(new Control("Undo", "Steps back the last change to this clip's edits: keyframes, keys, markers, range and looks (Ctrl+Z).",
+        row(tabs, left, top, saveX - 2 * GAP - left, bh);
+        editSave = addRenderableWidget(iconButton(new Control("Save edits", "", () -> retry(s)), "save", saveX, top, bh));
+        undoButton = addRenderableWidget(iconButton(new Control("Undo", "Step back one change (Ctrl+Z).",
                 act(() -> MemoryViewer.undo(true))), "undo", undoX, top, bh));
-        addRenderableWidget(iconButton(new Control("Redo", "Puts back the last change undone (Ctrl+Y).",
+        redoButton = addRenderableWidget(iconButton(new Control("Redo", "Restore the last undone change (Ctrl+Y).",
                 act(() -> MemoryViewer.undo(false))), "redo", redoX, top, bh));
+        shownSaveStatus = null;
+        editStatus(s);
+    }
+
+    private void requestLeave(MemoryViewer.Session s) {
+        var status = s.editStore.status();
+        leaving = status == MemoryEditStore.Status.SAVING;
+        if (leaving) return;
+        if (status == MemoryEditStore.Status.FAILED || status == MemoryEditStore.Status.CONFLICT) {
+            NativeUi.setScreen(minecraft, MemoryConfirmScreen.unsaved(this, s.file,
+                    status == MemoryEditStore.Status.CONFLICT, () -> MemoryViewer.leave(minecraft)));
+        } else MemoryViewer.leave(minecraft);
+    }
+
+    private void retry(MemoryViewer.Session s) {
+        switch (s.editStore.status()) {
+            case FAILED -> MemoryViewer.writeEdits(s, false);
+            case CONFLICT -> NativeUi.setScreen(minecraft, MemoryConfirmScreen.backup(this, s.file, () -> {
+                MemoryViewer.writeEdits(s, true);
+                NativeUi.setScreen(minecraft, this);
+            }));
+            default -> MemoryNotices.editorStatus(editSave.getMessage().getString());
+        }
+    }
+
+    private void editStatus(MemoryViewer.Session s) {
+        undoButton.active = !s.undo.isEmpty();
+        redoButton.active = !s.redo.isEmpty();
+        var status = s.editStore.status();
+        if (shownSaveStatus == status) return;
+        shownSaveStatus = status;
+        switch (status) {
+            case CLEAN -> saveIcon("save", "Autosave on", "Changes save beside the clip. The original recording stays intact.", false);
+            case SAVING -> saveIcon("pending", "Saving edits…", "Writing your latest change.", false);
+            case SAVED -> saveIcon("check_circle", "Edits saved", "Your latest changes are on disk.", false);
+            case BACKED_UP -> saveIcon("check_circle", "Edits saved", "The earlier edits are in a .bak file beside your clip.", false);
+            case DAMAGED -> saveIcon("warning", "Damaged edits", "Your first change will back up the old file beside the clip.", true);
+            case UNREADABLE -> saveIcon("warning", "Edits unavailable", "Check the edits file and reopen this clip.", true);
+            case FAILED -> saveIcon("error", "Retry save", "Check free space and file permissions, then click or press Ctrl+S.", true);
+            case CONFLICT -> saveIcon("error", "Edits changed on disk", "Click or press Ctrl+S to back up the disk copy and save your changes.", true);
+        }
+    }
+
+    private void saveIcon(String glyph, String label, String hint, boolean warning) {
+        editSave.setMessage(Component.literal(label));
+        editSave.iconOnly(IconCatalog.glyph(glyph)).destructive(warning);
+        editSave.tooltip(Component.literal(label + ". " + hint));
+        editSave.active = shownSaveStatus == MemoryEditStore.Status.FAILED || shownSaveStatus == MemoryEditStore.Status.CONFLICT;
     }
 
     private Control formatButton(AuroraConfig cfg) {
@@ -559,6 +612,11 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         super.tick();
         var s = MemoryViewer.session();
         if (s == null) return;
+        editStatus(s);
+        if (leaving) {
+            requestLeave(s);
+            return;
+        }
         if (tab == Tab.CAMERA && (shownMode != s.mode || shownKeys != s.edits.camera.size()
                 || shownTarget != s.targetId)) rebuildWidgets();
         if (tab == Tab.EDIT && showingSave != s.savingRange.get()) rebuildWidgets();
@@ -578,6 +636,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
     /** Top of the detached buttons in menu coordinates. */
     int overlayTop() { return leaveY; }
+
+    int noticeTop() { return noticeTop; }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
@@ -653,7 +713,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         timeline.render(g, font, s, y, width, mouseX, mouseY);
         super.extractRenderState(g, mouseX, mouseY, delta);
         timeline.renderOverlay(g, font, s, leaveY, y - LEAVE_GAP, labelLeft, labelRight);
-        TooltipPresenter.drawAbove(g, width, height, leaveY);
+        noticeTop = TooltipPresenter.drawAbove(g, width, height, leaveY);
     }
 
     @Override
@@ -694,6 +754,11 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == InputConstants.KEY_ESCAPE && timeline.cancelDrag()) return true;
         if (event.hasControlDownWithQuirk()) {
+            if (event.key() == InputConstants.KEY_S) {
+                var s = MemoryViewer.session();
+                if (s != null) retry(s);
+                return true;
+            }
             if (event.key() == InputConstants.KEY_G) {
                 jumpToTime();
                 return true;

@@ -92,7 +92,7 @@ public final class RecoveryToastOverlay {
         }
         // Leave room for armor, health and the hotbar in play, or the timeline in the viewer.
         int reserve = NativeUi.screen(mc) == null && !MemoryViewer.watching()
-                ? Math.clamp(screenH / 2 - 44, 0, 54) : MemoryViewer.bottomReserve(mc, screenH);
+                ? Math.clamp(screenH / 2 - 44, 0, 54) : MemoryViewer.noticeReserve(mc, screenH);
         TOAST.render(graphics, mc.font, screenW, screenH - reserve,
                 Math.round(AuroraTheme.RADIUS_SMALL));
     }

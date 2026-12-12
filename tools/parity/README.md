@@ -87,7 +87,7 @@ lookup must wait, not fail.
 | `expect-down sprint on` | Fail unless the sprint mapping is down (`on`) or up (`off`); in Toggle mode, whether sprint is toggled on |
 | `open-world New World` | Join a saved singleplayer world by its folder name, as the world list's Play button does |
 | `type <text>` | Send each code point through the active screen's character handler |
-| `key z ctrl shift` | Send one key (`z y a left right home end backspace enter`, optional `ctrl`/`shift`) through the screen's key handler |
+| `key z ctrl shift` | Send one key (`z y a f g s left right home end backspace enter`, optional `ctrl`/`shift`) through the screen's key handler |
 | `field-state` | Log the focused text field's value, caret and selected text |
 | `capture` | Capture F7 through a real KeybindSetting and save |
 | `bindings` | Assert config/vanilla sync and the native C reset default |

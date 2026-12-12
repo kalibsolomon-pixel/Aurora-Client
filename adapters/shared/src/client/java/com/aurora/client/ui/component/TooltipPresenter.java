@@ -132,14 +132,15 @@ public final class TooltipPresenter {
         draw(graphics, left, top, width, height, reduced, false, backing);
     }
 
-    /** Keep the playback strip unobscured, using the hovered control's horizontal position. */
-    public static void drawAbove(GuiGraphicsExtractor graphics, int width, int height, int stripTop) {
+    /** Return the top of the drawn hint so notices can sit above it without shifting chat. */
+    public static int drawAbove(GuiGraphicsExtractor graphics, int width, int height, int stripTop) {
         boolean fits = stripTop >= 2 * OverlayLayout.MARGIN + 2 * PAD_Y + OverlayLayout.GAP
                 + 3 * AuroraFontRenderer.linePitch(Minecraft.getInstance().font);
-        draw(graphics, 0, 0, width, fits ? stripTop : height, AuroraConfig.get().reducedMotion, fits, Backing.FLOATING);
+        return Math.min(stripTop, draw(graphics, 0, 0, width, fits ? stripTop : height,
+                AuroraConfig.get().reducedMotion, fits, Backing.FLOATING));
     }
 
-    private static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
+    private static int draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
                              boolean reduced, boolean above, Backing backing) {
         var minecraft = Minecraft.getInstance();
         Screen current = NativeUi.screen(minecraft);
@@ -189,13 +190,13 @@ public final class TooltipPresenter {
         focusedScreen = null;
         float alpha = fade.update(claimed);
         if (reduced) alpha = claimed ? 1 : 0;
-        if (showing == null) return;
+        if (showing == null) return top + height;
         if (!claimed && alpha == 0) {
             showing = null;
             layout = null;
-            return;
+            return top + height;
         }
-        if (alpha < .015f) return;
+        if (alpha < .015f) return top + height;
 
         Font font = minecraft.font;
         int pitch = AuroraFontRenderer.linePitch(font);
@@ -207,7 +208,7 @@ public final class TooltipPresenter {
         int anchorTop = above ? bottom : shownY;
         int maxHeight = Math.max(anchorTop - top, bottom - anchorTop - shownH) - OverlayLayout.MARGIN - OverlayLayout.GAP;
         int maxLines = (maxHeight - 2 * PAD_Y) / pitch;
-        if (maxWidth <= 0 || maxLines <= 0) return;
+        if (maxWidth <= 0 || maxLines <= 0) return top + height;
 
         long generation = ThemeManager.generation();
         int style = AuroraFontRenderer.styleKey();
@@ -221,11 +222,11 @@ public final class TooltipPresenter {
             for (var line : lines) textWidth = Math.max(textWidth, font.width(line));
             layout = new Prepared(showing, font, language, generation, style, maxWidth, maxLines, lines, textWidth);
         }
-        if (layout.lines().isEmpty()) return;
+        if (layout.lines().isEmpty()) return top + height;
         int boxWidth = layout.width() + 2 * PAD_X;
         int boxHeight = layout.lines().size() * pitch + 2 * PAD_Y;
         long position = OverlayLayout.tooltip(left, top, right, bottom, shownX, anchorTop, shownW, shownH, boxWidth, boxHeight);
-        if (position == OverlayLayout.NO_POSITION) return;
+        if (position == OverlayLayout.NO_POSITION) return top + height;
         int x = OverlayLayout.x(position), y = OverlayLayout.y(position);
         graphics.nextStratum();
         float radius = Math.min(AuroraTheme.RADIUS, Math.min(boxWidth, boxHeight) * .5f);
@@ -239,5 +240,6 @@ public final class TooltipPresenter {
             graphics.text(font, layout.lines().get(index), x + PAD_X, textY, color, false);
             textY += pitch;
         }
+        return y;
     }
 }

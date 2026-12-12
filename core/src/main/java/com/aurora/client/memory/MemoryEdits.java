@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -103,13 +102,7 @@ public final class MemoryEdits {
 
     /** The clip's edits, or empty ones when it has none or they cannot be read. */
     public static MemoryEdits load(Path clip) {
-        Path file = pathFor(clip);
-        if (!Files.isRegularFile(file)) return new MemoryEdits();
-        try {
-            return fromJson(Files.readString(file, StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            return new MemoryEdits();
-        }
+        return MemoryEditStore.open(clip).edits();
     }
 
     /** These edits as JSON: what the file holds, and the viewer's undo history keeps. */
@@ -120,25 +113,38 @@ public final class MemoryEdits {
     /** Edits read back from {@link #toJson}; missing or unreadable parts fall back to their defaults. */
     public static MemoryEdits fromJson(String json) {
         try {
-            MemoryEdits edits = GSON.fromJson(json, MemoryEdits.class);
-            if (edits == null) return new MemoryEdits();
-            if (edits.markers == null) edits.markers = new ArrayList<>();
-            if (edits.recordedNames == null) edits.recordedNames = new HashMap<>();
-            edits.recordedNames.entrySet().removeIf(e -> e.getKey() == null || !validName(e.getValue())
-                    || e.getValue().isBlank());
-            if (edits.camera == null) edits.camera = new ArrayList<>();
-            if (edits.hiddenEntities == null) edits.hiddenEntities = new ArrayList<>();
-            if (edits.speedKeys == null) edits.speedKeys = new ArrayList<>();
-            if (edits.timeKeys == null) edits.timeKeys = new ArrayList<>();
-            if (edits.weather == null) edits.weather = "RECORDED";
-            order(edits.markers, m -> m.timeMs);
-            order(edits.camera, k -> k.timeMs);
-            order(edits.speedKeys, k -> k.timeMs);
-            order(edits.timeKeys, k -> k.timeMs);
-            return edits;
-        } catch (JsonParseException e) {
+            return parse(json);
+        } catch (JsonParseException | IllegalArgumentException e) {
             return new MemoryEdits();
         }
+    }
+
+    static MemoryEdits parse(String json) {
+        MemoryEdits edits = GSON.fromJson(json, MemoryEdits.class);
+        if (edits == null) throw new JsonParseException("Empty edits");
+        if (edits.markers == null) edits.markers = new ArrayList<>();
+        if (edits.recordedNames == null) edits.recordedNames = new HashMap<>();
+        edits.recordedNames.entrySet().removeIf(e -> e.getKey() == null || !validName(e.getValue())
+                || e.getValue().isBlank());
+        if (edits.camera == null) edits.camera = new ArrayList<>();
+        if (edits.hiddenEntities == null) edits.hiddenEntities = new ArrayList<>();
+        if (edits.speedKeys == null) edits.speedKeys = new ArrayList<>();
+        if (edits.timeKeys == null) edits.timeKeys = new ArrayList<>();
+        if (edits.weather == null) edits.weather = "RECORDED";
+        order(edits.markers, m -> m.timeMs);
+        order(edits.camera, k -> k.timeMs);
+        order(edits.speedKeys, k -> k.timeMs);
+        order(edits.timeKeys, k -> k.timeMs);
+        edits.hiddenEntities.removeIf(java.util.Objects::isNull);
+        for (var key : edits.camera) {
+            if (!Double.isFinite(key.x) || !Double.isFinite(key.y) || !Double.isFinite(key.z)
+                    || !Float.isFinite(key.yaw) || !Float.isFinite(key.pitch)
+                    || !Float.isFinite(key.fov) || !Float.isFinite(key.roll))
+                throw new JsonParseException("Invalid camera key");
+        }
+        for (var key : edits.speedKeys) if (!Double.isFinite(key.value)) throw new JsonParseException("Invalid speed");
+        for (var key : edits.timeKeys) if (!Double.isFinite(key.value)) throw new JsonParseException("Invalid time");
+        return edits;
     }
 
     private static <T> void order(List<T> track, ToLongFunction<T> time) {
@@ -153,15 +159,22 @@ public final class MemoryEdits {
 
     /** The same immutable snapshot as undo. A null snapshot clears the sidecar. */
     public static void saveSnapshot(Path clip, String json) throws IOException {
-        Path file = pathFor(clip);
-        if (json == null) {
+        write(pathFor(clip), MemoryEditStore.encode(json));
+    }
+
+    static void write(Path file, byte[] bytes) throws IOException {
+        if (bytes == null) {
             Files.deleteIfExists(file);
             return;
         }
         Path temp = Files.createTempFile(file.getParent(), "edits", ".tmp");
         try {
-            Files.writeString(temp, json, StandardCharsets.UTF_8);
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            Files.write(temp, bytes);
+            try {
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
         } finally {
             Files.deleteIfExists(temp);
         }
