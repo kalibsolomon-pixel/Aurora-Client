@@ -3,6 +3,7 @@ package dev.phenomena.gui.components;
 import static dev.phenomena.gui.components.Blocks.*;
 
 import dev.phenomena.analytics.Format;
+import dev.phenomena.analytics.ReachDistribution;
 import dev.phenomena.gui.pixel.Pixel;
 import dev.phenomena.gui.theme.Theme;
 import java.util.*;
@@ -42,101 +43,104 @@ public final class FlowCharts {
 
   // ---- reach histogram --------------------------------------------------------------------
 
-  /**
-   * Eligible confirmed-hit reach in 0.05-block bins between 2.0 and 4.0 blocks, plus open-ended
-   * edge bins. The configured target window is shaded and the target is a vertical line; bars in
-   * the window are green and every bar shows its count on hover.
-   */
+  /** Each bar splits its actual hit counts. A guide line only makes sense for a shared target. */
   public static final class ReachHistogram implements Blocks.Block {
-    public static final double LO = 2, HI = 4, BIN = .05;
-    private final int[] bins;
-    private final double target, tolerance;
-    private final int max, total;
+    private static final double LO = ReachDistribution.LOW, HI = ReachDistribution.HIGH, BIN = ReachDistribution.STEP;
+    private static final int N = ReachDistribution.BINS;
+    private final ReachDistribution data;
+    private final int max;
+    private final String[] descriptions = new String[N];
+    private final String[] labels = new String[5];
+    private final String[] legendNames;
+    private final int[] legendColors;
+    private final String top;
+    private final boolean guide, grid;
+
+    public ReachHistogram(ReachDistribution data, boolean grid) {
+      this.data = data;
+      this.grid = grid;
+      max = Math.max(1, data.peak());
+      top = Integer.toString(max);
+      guide = data.target() >= LO && data.target() <= HI;
+      legendNames = guide ? new String[] {"In window", "Outside", "Target " + Format.number(data.target(), 2) + " m"}
+          : new String[] {"In window", "Outside"};
+      legendColors = new int[] {GOOD, LOCAL, Theme.TEXT()};
+      for (int i = 0; i < labels.length; i++) labels[i] = Format.number(LO + .5 * i, 1);
+      for (int i = 0; i < N; i++) {
+        double start = LO + (i - 1) * BIN;
+        String range = i == 0 ? "Under 2 m" : i == N - 1 ? "4 m or more"
+            : Format.number(start, 2) + "–" + Format.number(start + BIN, 2) + " m";
+        int count = data.count(i);
+        descriptions[i] = range + " · " + count + (count == 1 ? " hit" : " hits")
+            + (count == 0 ? "" : " · " + data.within(i) + " in window");
+      }
+    }
+
     @Override public List<String> narration() {
       var lines = new ArrayList<String>();
-      lines.add("Reach distribution: " + total + " eligible confirmed hits. Target "
-          + Format.number(target, 2) + " blocks, tolerance " + Format.number(tolerance, 2)
-          + ". Reach is client geometry, not a server verdict.");
-      for (int i = 0; i < bins.length; i++) if (bins[i] > 0) lines.add(range(i, bins.length) + ": " + bins[i] + " hits.");
+      lines.add("Reach distribution. " + data.within() + " of " + data.count() + " eligible hits in range. "
+          + (data.mixed() ? "Targets vary by recording." : "Target " + Format.number(data.target(), 2)
+              + " blocks, tolerance " + Format.number(data.tolerance(), 2) + "."));
+      for (int i = 0; i < N; i++) if (data.count(i) > 0) lines.add(descriptions[i]);
       return lines;
-    }
-
-    public ReachHistogram(double[] values, double target, double tolerance) {
-      int n = (int) Math.round((HI - LO) / BIN) + 2;
-      bins = new int[n];
-      for (double v : values) bins[bin(v)]++;
-      int m = 0;
-      for (int b : bins) m = Math.max(m, b);
-      max = m;
-      total = values.length;
-      this.target = target;
-      this.tolerance = tolerance;
-    }
-
-    static int bin(double v) {
-      if (v < LO) return 0;
-      if (v >= HI) return (int) Math.round((HI - LO) / BIN) + 1;
-      return 1 + (int) Math.floor((v - LO) / BIN + 1e-9);
-    }
-
-    static String range(int i, int n) {
-      if (i == 0) return "< " + Format.number(LO, 2) + " blocks";
-      if (i == n - 1) return ">= " + Format.number(HI, 2) + " blocks";
-      double a = LO + (i - 1) * BIN;
-      return Format.number(a, 2) + "-" + Format.number(a + BIN, 2) + " blocks";
     }
 
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      String top = Integer.toString(Math.max(1, max));
       int gutter = captionWidth(f, top) + 6;
-      int px = x + gutter, py = y + 4, pw = w - gutter - 2, ph = h - 32;
-      int n = bins.length;
-      double slot = pw / (double) n;
-      // Shaded window
-      double a = target - tolerance, b = target + tolerance;
-      int wx0 = px + (int) Math.round(xOf(a) * slot), wx1 = px + (int) Math.round(xOf(b) * slot);
-      Pixel.fillLogical(g, wx0, py, Math.max(wx0 + 1, wx1), py + ph, Theme.alpha(GOOD, 0x30));
+      int px = x + gutter + 3, py = y + 4, pw = w - gutter - 10, ph = h - 32;
+      double slot = pw / (double) N;
+      com.aurora.client.ui.component.MaterialSurface.inset(g, px - 2, py - 3, pw + 4, ph + 5, Theme.radiusSmall(), false);
+      if (grid) {
+        for (int i = 1; i <= 3; i++) {
+          int gx = px + (int) Math.round(xOf(LO + .5 * i) * slot);
+          Pixel.fillLogical(g, gx, py, gx + 1, py + ph, Theme.GRID());
+        }
+      }
+      if (guide) {
+        double target = data.target(), tolerance = data.tolerance();
+        int left = px + (int) Math.round(xOf(Math.max(LO, target - tolerance)) * slot);
+        int right = px + (int) Math.round(xOf(Math.min(HI, target + tolerance)) * slot);
+        Pixel.fillLogical(g, left, py, Math.max(left + 1, right), py + ph, Theme.alpha(GOOD, 0x30));
+      }
       Pixel.fillLogical(g, px, py + ph, px + pw, py + ph + 1, Theme.BORDER());
       g.text(f, caption(top), px - 4 - captionWidth(f, top), captionY(f, py - 3, 0), Theme.DIM(), false);
       g.text(f, caption("0"), px - 4 - captionWidth(f, "0"), captionY(f, py + ph - 4, 0), Theme.DIM(), false);
-      for (int i = 0; i < n; i++) {
-        int bx = px + (int) Math.round(i * slot), bw = Math.max(1, (int) Math.round(slot) - 1);
-        int bh = max == 0 ? 0 : (int) Math.round((ph - 2) * bins[i] / (double) max);
-        double mid = i == 0 ? LO - BIN : i == n - 1 ? HI + BIN : LO + (i - .5) * BIN;
-        boolean in = Math.abs(mid - target) <= tolerance + 1e-9;
-        if (bins[i] > 0) Pixel.fillLogical(g, bx, py + ph - bh, bx + bw, py + ph, in ? GOOD : LOCAL);
-        if (hover(mx, my, bx, py, bw + 1, ph + 1))
-          tooltip(this, i, range(i, n) + ": " + bins[i] + (in ? " (in target window)" : ""), bx, py, bw + 1, ph + 1);
+      for (int i = 0; i < N; i++) {
+        int bx = px + (int) Math.round(i * slot);
+        int next = px + (int) Math.round((i + 1) * slot);
+        int right = Math.max(bx + 1, next - 1);
+        int total = data.count(i), within = data.within(i);
+        if (total > 0) {
+          int min = within > 0 && within < total ? 2 : 1;
+          int bh = Math.max(min, (int) Math.round((ph - 2.0) * total / max));
+          int good = within == 0 ? 0 : within == total ? bh
+              : Math.clamp(Math.round(bh * (double) within / total), 1, bh - 1);
+          if (good < bh) Pixel.fillLogical(g, bx, py + ph - bh, right, py + ph - good, LOCAL);
+          if (good > 0) Pixel.fillLogical(g, bx, py + ph - good, right, py + ph, GOOD);
+        }
+        if (hover(mx, my, bx, py, next - bx, ph + 1)) {
+          Pixel.outline(g, bx, py, right - bx, ph, 0, 1, Theme.alpha(Theme.TEXT(), 0x90));
+          tooltip(this, i, descriptions[i], bx, py, next - bx, ph + 1);
+        }
       }
-      int tx = px + (int) Math.round(xOf(target) * slot);
-      Pixel.fillLogical(g, tx, py, tx + 1, py + ph, Theme.TEXT());
-      // Axis labels every 0.5 blocks, in blocks.
-      for (double v = LO; v <= HI + 1e-9; v += .5) {
-        String l = Format.number(v, 1);
-        int lx = px + (int) Math.round(xOf(v) * slot);
-        g.text(f, caption(l), lx - captionWidth(f, l) / 2, captionY(f, py + ph + 3, -1), Theme.DIM(), false);
+      if (guide) {
+        int tx = px + (int) Math.round(xOf(data.target()) * slot);
+        Pixel.fillLogical(g, tx, py, tx + 1, py + ph, Theme.TEXT());
       }
-      String unit = "reach (blocks, eye to hitbox)";
+      for (int i = 0; i < labels.length; i++) {
+        int lx = px + (int) Math.round(xOf(LO + .5 * i) * slot);
+        g.text(f, caption(labels[i]), lx - captionWidth(f, labels[i]) / 2, captionY(f, py + ph + 3, -1), Theme.DIM(), false);
+      }
+      String unit = data.mixed() ? "Targets vary by recording" : "Eye to hitbox (m)";
       int unitW = captionWidth(f, unit);
-      g.text(f, caption(unit), px + pw - unitW, captionY(f, py + ph + 13, 0), Theme.DIM(), false);
-      legend(
-          g,
-          px,
-          py + ph + 13,
-          px + pw - unitW - 8,
-          new String[] {"In window", "Outside", "Target " + Format.number(target, 2) + " m"},
-          new int[] {GOOD, LOCAL, Theme.TEXT()});
-      if (total == 0) emptyState(g, px, py, pw, ph, "No eligible confirmed hits (ray contact)");
+      boolean fits = pw >= unitW + 12 + captionWidth(f, "In window") + captionWidth(f, "Outside") + 52;
+      if (fits) g.text(f, caption(unit), px + pw - unitW, captionY(f, py + ph + 13, 0), Theme.DIM(), false);
+      legend(g, px, py + ph + 13, px + pw - (fits ? unitW + 8 : 0), legendNames, legendColors);
     }
 
-    /** Slot coordinate (in bins) of a reach value. */
-    private static double xOf(double v) {
-      if (v < LO) return .5;
-      if (v > HI) return (HI - LO) / BIN + 1.5;
-      return 1 + (v - LO) / BIN;
-    }
+    private static double xOf(double v) { return 1 + (v - LO) / BIN; }
   }
 
   // ---- jump offset strip --------------------------------------------------------------------

@@ -121,18 +121,26 @@ public final class TooltipPresenter {
     }
 
     public static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height, boolean reduced) {
-        draw(graphics, left, top, width, height, reduced, false);
+        draw(graphics, left, top, width, height, reduced, Backing.WINDOW);
+    }
+
+    /** An opaque floating face keeps chart data and gameplay from showing through the label. */
+    public enum Backing { WINDOW, FLOATING }
+
+    public static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
+                            boolean reduced, Backing backing) {
+        draw(graphics, left, top, width, height, reduced, false, backing);
     }
 
     /** Keep the playback strip unobscured, using the hovered control's horizontal position. */
     public static void drawAbove(GuiGraphicsExtractor graphics, int width, int height, int stripTop) {
         boolean fits = stripTop >= 2 * OverlayLayout.MARGIN + 2 * PAD_Y + OverlayLayout.GAP
                 + 3 * AuroraFontRenderer.linePitch(Minecraft.getInstance().font);
-        draw(graphics, 0, 0, width, fits ? stripTop : height, AuroraConfig.get().reducedMotion, fits);
+        draw(graphics, 0, 0, width, fits ? stripTop : height, AuroraConfig.get().reducedMotion, fits, Backing.FLOATING);
     }
 
     private static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
-                             boolean reduced, boolean above) {
+                             boolean reduced, boolean above, Backing backing) {
         var minecraft = Minecraft.getInstance();
         Screen current = NativeUi.screen(minecraft);
         if (screen != current) reset(current);
@@ -221,7 +229,9 @@ public final class TooltipPresenter {
         int x = OverlayLayout.x(position), y = OverlayLayout.y(position);
         graphics.nextStratum();
         float radius = Math.min(AuroraTheme.RADIUS, Math.min(boxWidth, boxHeight) * .5f);
-        MaterialSurface.overlayFace(graphics, x, y, boxWidth, boxHeight, radius,
+        if (backing == Backing.FLOATING)
+            MaterialSurface.floating(graphics, x, y, boxWidth, boxHeight, Math.round(radius), alpha);
+        else MaterialSurface.overlayFace(graphics, x, y, boxWidth, boxHeight, radius,
                 MaterialSurface.windowCornerClearance(radius, PAD_X, PAD_Y), alpha);
         int color = AuroraAnim.scaleAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), alpha);
         int textY = AuroraFontRenderer.blockY(font, y, boxHeight, layout.lines().size());

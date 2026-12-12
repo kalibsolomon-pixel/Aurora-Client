@@ -52,8 +52,11 @@ final class OverviewPage implements PhenomenaScreen.Page {
   @Override
   public Object liveKey() {
     var cfg = PhenomenaClient.config;
-    return List.of(AuroraConfig.get().pulsarEnabled, CrashQuarantine.isQuarantined(FEATURE),
-        PhenomenaClient.recording.manual(), cfg.tracking, cfg.recording, Minecraft.getInstance().level != null);
+    return (AuroraConfig.get().pulsarEnabled ? 1 : 0)
+        | (CrashQuarantine.isQuarantined(FEATURE) ? 2 : 0)
+        | (PhenomenaClient.recording.manual() ? 4 : 0)
+        | (cfg.tracking ? 8 : 0) | (cfg.recording ? 16 : 0)
+        | (Minecraft.getInstance().level != null ? 32 : 0);
   }
 
   @Override
@@ -187,18 +190,15 @@ final class OverviewPage implements PhenomenaScreen.Page {
   // ---- figures -------------------------------------------------------------------
 
   private void headline(Content c, Aggregate a) {
-    double target = Double.isNaN(a.reachTarget) ? 3 : a.reachTarget;
-    double tolerance = Double.isNaN(a.reachTolerance) ? .06 : a.reachTolerance;
-    int within = 0;
-    for (double v : a.reachValues) if (Math.abs(v - target) <= tolerance + 1e-9) within++;
-    int n = a.reachValues.length;
+    var reach = a.reach;
+    String window = reach.count() == 0 ? "No per-hit samples" : reach.mixed() ? "Per recording"
+        : number(reach.target(), 2) + " ± " + number(reach.tolerance(), 2) + " m";
     c.stats(
         List.of(
             stat("accuracy", percent(a.accuracy()), a.hits + " / " + a.accuracyDenominator() + " attacks"),
-            stat("averageReach", meters(a.averageReach()), "max " + meters(a.maxReachOrNaN())),
+            stat("averageReach", meters(a.averageReach()), a.reachCount == 0 ? "No eligible hits" : "max " + meters(a.maxReachOrNaN())),
             // The card's label is shortened for narrow columns; its help keeps the full name.
-            withLabel(stat("reachWithin", n == 0 ? NONE : percent(100.0 * within / n),
-                number(target, 2) + " ± " + number(tolerance, 2) + " m"), "Within target"),
+            withLabel(stat("reachWithin", percent(reach.withinPercent()), window), "Within target"),
             stat("jumpCandidates", Integer.toString(a.jumpCandidates), "success not measured"),
             critStat(a.critFights == 0 ? null : a.crits, a.critHits),
             comboStat(a.critFights == 0 ? null : a.bestCombo, a.combos)));

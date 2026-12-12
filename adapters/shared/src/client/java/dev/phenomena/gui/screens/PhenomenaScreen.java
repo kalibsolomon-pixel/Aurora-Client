@@ -79,7 +79,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   private final Map<Tab, Page> pages = new EnumMap<>(Tab.class);
   private final List<Content.Item> items = new ArrayList<>();
   private final List<KButton> tabButtons = new ArrayList<>();
-  private Rect frame, body, viewport;
+  /** Body holds the widgets, viewport is the scroll track, restClip only hides a cut-off first chart. */
+  private Rect frame, body, viewport, restClip;
   private int contentHeight, scroll, headerH, tabsY, titleY, toolY, footerRule;
   private final SmoothScroll focusScroll = new SmoothScroll(60).boundedMotion();
   private Popup popup;
@@ -211,15 +212,14 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     contentHeight = content.height();
     // A chart that cannot fit above the fold starts whole below it: the resting viewport ends
     // before its heading instead of through its axes (DESIGN_LANGUAGE section 13.0).
-    if (content.restBottom > 0 && content.restBottom < viewport.h())
-      viewport = new Rect(viewport.x(), viewport.y(), viewport.w(), content.restBottom);
     body = viewport;
+    restClip = content.restBottom > 0 && content.restBottom < body.h() && contentHeight > body.h()
+        ? new Rect(body.x(), body.y(), body.w(), content.restBottom) : body;
     if (content.fixedHeight > 0) {
       int fixed = content.fixedHeight;
       viewport = new Rect(body.x(), body.y() + fixed, body.w(), body.h() - fixed);
       contentHeight -= fixed;
     }
-    Viewport.set(body);
     for (var item : content.items) {
       items.add(item);
       if (item.widget() != null) addWidget(item.widget());
@@ -243,7 +243,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     builtKey = page.liveKey();
   }
 
+  private Rect visibleBody() { return scroll == 0 ? restClip : body; }
+
   private void placeWidgets() {
+    Viewport.set(visibleBody());
     for (var item : items) {
       if (item.widget() == null) continue;
       item.widget().setX(viewport.x() + item.x() + item.insetX());
@@ -592,7 +595,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
         if (next != scroll) applyScroll(next);
       }
     }
-    Viewport.set(body);
+    var visible = visibleBody();
+    Viewport.set(visible);
     com.aurora.client.ui.component.GlassSurface.beginGlassPass();
     com.aurora.client.ui.component.GlassSurface.container(g, frame.x(), frame.y(), frame.w(), frame.h(), Theme.radius());
     for (var child : children())
@@ -631,11 +635,11 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
           Theme.DIM(), false);
     super.extractRenderState(g, mx, my, delta);
 
-    g.enableScissor(body.x(), body.y(), body.right(), body.bottom());
+    g.enableScissor(body.x(), body.y(), body.right(), visible.bottom());
     int top = body.y() - pageScroll();
     for (var item : items) {
       int iy = top + item.y();
-      if (iy + item.h() < body.y() || iy > body.bottom()) continue;
+      if (iy + item.h() < body.y() || iy >= visible.bottom()) continue;
       if (item.block() != null) item.block().render(g, viewport.x() + item.x(), iy, item.w(), item.h(), mx, my);
       else item.widget().extractRenderState(g, mx, my, delta);
     }
@@ -645,7 +649,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     int surface = com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.WINDOW_FILL);
     com.aurora.client.util.ScrollFade.drawTop(g, viewport.x(), viewport.w(), viewport.y(),
         com.aurora.client.util.ScrollFade.FADE_PX, scroll, surface);
-    com.aurora.client.util.ScrollFade.drawBottom(g, viewport.x(), viewport.w(), viewport.bottom(),
+    com.aurora.client.util.ScrollFade.drawBottom(g, viewport.x(), viewport.w(), visible.bottom(),
         com.aurora.client.util.ScrollFade.BOTTOM_FADE_PX, Math.max(0, contentHeight - viewport.h()) - scroll, surface);
     var track = scrollTrack();
     if (track != null) {
@@ -692,7 +696,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
       com.aurora.client.ui.component.TooltipPresenter.suppressFrame();
     }
     com.aurora.client.ui.component.TooltipPresenter.draw(g, frame.x(), frame.y(), frame.w(), frame.h(),
-        Theme.reducedMotion() || com.aurora.client.config.AuroraConfig.get().reducedMotion);
+        Theme.reducedMotion() || AuroraConfig.get().reducedMotion,
+        com.aurora.client.ui.component.TooltipPresenter.Backing.FLOATING);
   }
 
   private String liveStatus() {

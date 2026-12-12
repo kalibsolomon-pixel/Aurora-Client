@@ -33,9 +33,6 @@ public final class Content {
   int restBottom = Integer.MAX_VALUE;
   int fixedHeight;
 
-  /** The least plot height a chart keeps when it shrinks to end on the fold. */
-  private static final int MIN_CHART = 64;
-
   Content(PhenomenaScreen screen, int width, int fold, boolean compact) {
     this.screen = screen;
     this.width = width;
@@ -172,7 +169,8 @@ public final class Content {
     }
     int room = fold - y - extra;
     if (room >= full) return full;
-    if (room >= MIN_CHART) return room;
+    // Charts with a separate legend reserve its space in extra, outside the plot.
+    if (room >= Math.max(48, 64 - extra)) return room;
     restBottom = headingTop >= 0 ? headingTop : y;
     return full;
   }

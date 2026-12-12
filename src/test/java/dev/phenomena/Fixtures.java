@@ -38,6 +38,12 @@ final class Fixtures {
     return new Attack(reach, ax, ay, contact ? .0 : -1, contact);
   }
 
+  Fixtures reachWindow(double target, double tolerance) {
+    config.perfectReachTarget = target;
+    config.perfectReachTolerance = tolerance;
+    return this;
+  }
+
   Fixtures attackAt(double seconds, Attack a) {
     emit(seconds, Kind.ATTACK, "local", TARGET, Confidence.OBSERVED, a, "test");
     return this;

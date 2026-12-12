@@ -527,7 +527,9 @@ reaches content. Heavy blur makes the bend subtle; lower Blur Radius shows it mo
 text at 220 GUI px before padding (6 px horizontal, 4 px vertical), wraps
 between words, and fits the result inside the window and screen with an 8 px margin. It
 prefers below-right, then flips or clamps without painting the face over the source.
-Vanilla item tooltips are unchanged.
+Pulsar dropdowns and tooltips and the Memory playback strip's tooltips use the opaque
+floating face so underlying chart labels, controls and world text cannot show through.
+They retain the shared placement and motion rules. Vanilla item tooltips are unchanged.
 
 ### 7.4 Integration invariants
 
@@ -1110,6 +1112,8 @@ treatment; each supersedes the client wording it names.
   ladder instead of all clamping to black.
 - **Pulsar wells:** stat cards, chart plots, the history table and the Overview status panel are
   the cached sunken well (`MaterialSurface.inset`), as the launcher's charts and lists are.
+  A chart that cannot fit at rest starts below the fold. Scrolling uses the full body height,
+  including on short windows. Charts that reserve a separate legend keep at least 48 GUI px for the plot.
 
 ### 12.4 Section footers and body explanation
 

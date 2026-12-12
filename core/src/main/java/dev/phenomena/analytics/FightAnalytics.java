@@ -601,9 +601,13 @@ public final class FightAnalytics {
         Map.copyOf(byWeapon));
   }
 
+  static boolean inWindow(double value, double target, double tolerance) {
+    return Math.abs(value - target) <= tolerance + 1e-9;
+  }
+
   private static int within(double[] v, double target, double tolerance) {
     int n = 0;
-    for (double x : v) if (Math.abs(x - target) <= tolerance + 1e-9) n++;
+    for (double x : v) if (inWindow(x, target, tolerance)) n++;
     return n;
   }
 

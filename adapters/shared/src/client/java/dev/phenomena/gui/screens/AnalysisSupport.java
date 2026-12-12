@@ -13,6 +13,8 @@ import net.minecraft.client.gui.components.AbstractWidget;
 final class AnalysisSupport {
   private AnalysisSupport() {}
 
+  static final String REACH_REQUIREMENTS = "Reach needs a confirmed melee hit with a measured hitbox contact. Creative hits are excluded.";
+
   static List<AbstractWidget> scopeToolbar(PhenomenaScreen screen) {
     var scopes = Scope.values();
     return List.of(

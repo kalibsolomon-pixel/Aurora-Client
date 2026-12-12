@@ -80,7 +80,7 @@ class AnalyticsTest {
     assertEquals(2, agg.timelineFights);
     assertEquals(full.statistics().hits * 2, agg.hits);
     assertEquals(full.statistics().attempts * 2 + 1, agg.attempts);
-    assertEquals(FightAnalytics.of(full).reach.eligible(), agg.reachValues.length);
+    assertEquals(FightAnalytics.of(full).reach.eligible(), agg.reach.count());
     double[] trend = agg.trend(TrendMetric.REACH);
     assertEquals(3, trend.length);
     assertTrue(Double.isNaN(trend[2]), "fight without hits has no reach sample");
@@ -92,6 +92,45 @@ class AnalyticsTest {
     assertTrue(Double.isNaN(none.averageReach()));
     assertTrue(Double.isNaN(none.maxReachOrNaN()));
     assertEquals(Format.NONE, Format.percent(none.accuracy()));
+  }
+
+  @Test
+  void eachRecordingKeepsItsOwnTargetIncludingTheWeaponBreakdown() {
+    var first = new Fixtures().reachWindow(2.5, .02)
+        .hit(0, attack(1, 2.52, .5, .5, false, false, true))
+        .hit(1, attack(1, 2.54, .5, .5, false, false, true)).finish(2);
+    var second = new Fixtures().reachWindow(3, .06)
+        .hit(0, attack(1, 2.94, .5, .5, false, false, true)).finish(2);
+    for (var order : List.of(List.of(first, second), List.of(second, first))) {
+      var pooled = new Aggregate(order, FightAnalytics::of);
+      assertEquals(1, pooled.reachByWeapon.size());
+      for (var r : List.of(pooled.reach, pooled.reachByWeapon.values().iterator().next())) {
+        assertTrue(r.mixed());
+        assertTrue(Double.isNaN(r.target()));
+        assertEquals(3, r.count());
+        assertEquals(2, r.within());
+        assertEquals(2, r.count(ReachDistribution.bin(2.52)));
+        assertEquals(1, r.within(ReachDistribution.bin(2.52)));
+        assertEquals(.04, r.error(), 1e-9);
+        assertEquals(8.0 / 3, r.mean(), 1e-9);
+        assertEquals(2.94, r.max());
+        assertEquals(200.0 / 3, r.withinPercent(), 1e-9);
+      }
+    }
+    var summary = new Aggregate(List.of(second.summaryOnly()), FightAnalytics::of);
+    assertEquals(2.94, summary.averageReach());
+    assertEquals(0, summary.reach.count());
+    assertTrue(Double.isNaN(summary.reach.error()));
+    assertTrue(Double.isNaN(summary.reach.deviation()));
+  }
+
+  @Test
+  void reachBucketsHaveSeparateOverflowBarsAndStableDecimalBoundaries() {
+    assertEquals(0, ReachDistribution.bin(1.999));
+    assertEquals(1, ReachDistribution.bin(2));
+    assertEquals(2, ReachDistribution.bin(2.05));
+    assertEquals(ReachDistribution.BINS - 2, ReachDistribution.bin(Math.nextDown(4.0)));
+    assertEquals(ReachDistribution.BINS - 1, ReachDistribution.bin(4));
   }
 
   @Test

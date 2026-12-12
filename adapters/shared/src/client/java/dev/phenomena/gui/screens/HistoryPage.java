@@ -358,7 +358,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
             stat(
                 "averageReach",
                 meters(Aggregate.trendValue(f, TrendMetric.REACH)),
-                "max " + meters(st.reachCount == 0 ? Double.NaN : st.maxReach)),
+                st.reachCount == 0 ? "No eligible hits" : "max " + meters(st.maxReach)),
             stat("emptyMisses", Integer.toString(st.emptyMisses), "aimed, no hit"),
             stat("jumpCandidates", Integer.toString(st.jumpCandidates), "success not measured"),
             critStat(st.crits, st.hits),
@@ -384,8 +384,14 @@ final class HistoryPage implements PhenomenaScreen.Page {
     }
     var a = DataCache.analytics(full);
     var replays = reviewAttacks(c, f, a);
-    c.heading("Reach per hit", replays == null ? "Time into the fight" : "Click a point to replay");
-    var est = a.misses.stream().filter(m -> m.geometry() && m.estimatedReach() >= 0).toList();
+    var est = a.misses.stream().filter(m -> m.geometry() && Double.isFinite(m.estimatedReach())
+        && m.estimatedReach() >= 0).toList();
+    if (a.reach.eligible() == 0 && est.isEmpty()) {
+      c.note(REACH_REQUIREMENTS);
+      return;
+    }
+    c.heading(a.reach.eligible() == 0 ? "Estimated reach on misses" : "Reach per hit",
+        replays == null ? "Time into the fight" : "Click a point to replay");
     c.block(
         c.chartHeight(),
         new Chart(
