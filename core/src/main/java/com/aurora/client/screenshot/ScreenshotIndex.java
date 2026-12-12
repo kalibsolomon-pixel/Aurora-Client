@@ -27,7 +27,7 @@ public final class ScreenshotIndex {
     public static List<Entry> scan(Path screenshotsDir) {
         if (screenshotsDir == null || !Files.isDirectory(screenshotsDir)) return List.of();
         List<Entry> out = new ArrayList<>();
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(screenshotsDir, "*.png")) {
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(screenshotsDir, "*.[pP][nN][gG]")) {
             for (Path p : ds) {
                 if (!Files.isRegularFile(p)) continue;
                 String name = p.getFileName().toString();
@@ -45,6 +45,15 @@ public final class ScreenshotIndex {
         out.sort(Comparator.comparingLong(Entry::modifiedMs).reversed()
                 .thenComparing(Entry::fileName, Comparator.reverseOrder()));
         return List.copyOf(out);
+    }
+
+    /** Resolve the same card after a rescan or a change in sort order. */
+    public static int indexOf(List<Entry> entries, Path path) {
+        if (path == null) return -1;
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i).path().equals(path)) return i;
+        }
+        return -1;
     }
 
     /** Multi-term case-insensitive filename filter. */
@@ -81,11 +90,12 @@ public final class ScreenshotIndex {
      * refusal reason or {@code null} when acceptable.
      */
     public static String validateRename(String rawName, Path dir, Path currentFile) {
+        if (unchanged(currentFile, rawName)) return null;
         if (rawName == null || rawName.isBlank()) return "Enter a filename";
         String trimmed = rawName.trim();
         String base = stripPng(trimmed);
         if (base.isEmpty() || base.equals(".") || base.equals("..")) return "Invalid filename";
-        if (base.length() > 120) return "Filename is too long";
+        if (base.length() > 120) return "Use at most 120 characters before .png";
         for (int i = 0; i < trimmed.length(); i++) {
             char c = trimmed.charAt(i);
             if (c < 0x20 || ILLEGAL_CHARS.indexOf(c) >= 0) {
@@ -102,8 +112,15 @@ public final class ScreenshotIndex {
         return null;
     }
 
+    // The editor hides exactly one extension. Normalizing its unchanged contents would
+    // silently shorten names like "photo.png.png" or change a mixed-case extension.
+    private static boolean unchanged(Path file, String rawName) {
+        return file != null && stripPng(file.getFileName().toString()).equals(rawName);
+    }
+
     /** Renames {@code source} inside its parent directory. */
     public static Path rename(Path source, String rawNewName) throws IOException {
+        if (unchanged(source, rawNewName)) return source;
         Path dir = source.getParent();
         String problem = validateRename(rawNewName, dir, source);
         if (problem != null) throw new IllegalArgumentException(problem);

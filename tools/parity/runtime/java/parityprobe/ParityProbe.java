@@ -520,6 +520,8 @@ public final class ParityProbe implements ClientModInitializer {
                 press.invoke(client.keyboardHandler, client.getWindow().handle(), 0, event);
             }
             case "settings" -> NativeUi.setScreen(client, AuroraScreen.create());
+            case "screenshots" -> NativeUi.setScreen(client,
+                    new com.aurora.client.screen.ScreenshotManagerScreen(AuroraScreen.create()));
             case "ui-bounds" -> {
                 if (args.length != 2 || !args[1].matches("[a-zA-Z0-9_-]+"))
                     throw new IllegalArgumentException("A safe, unique result label is required");
