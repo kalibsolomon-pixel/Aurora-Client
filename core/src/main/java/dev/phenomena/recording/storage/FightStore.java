@@ -12,7 +12,11 @@ import java.util.function.Consumer;
  */
 public final class FightStore implements AutoCloseable {
   public static final long MAX_RECORDING_BYTES = 512L * 1024 * 1024;
+  private static final int SCAN_LIMIT = 2000;
+  private static final int HISTORY_LIMIT = 1000;
   private final Path directory;
+  // Confined to the storage worker. Revalidate before use because recordings may move on disk.
+  private Map<String, Path> loadedPaths = Map.of();
   private final Consumer<String> errors;
   private final ThreadPoolExecutor writer;
 
@@ -115,11 +119,8 @@ public final class FightStore implements AutoCloseable {
       readOne(fight.id());
       return existing;
     }
-    Path file =
-        Files.exists(existing)
-            ? existing
-            : dev.phenomena.platform.SafePaths.recordingFolder(directory.getParent(), fight)
-                .resolve(fight.id() + ".json");
+    Path file = dev.phenomena.platform.SafePaths.recordingFolder(directory.getParent(), fight)
+        .resolve(fight.id() + ".json");
     AtomicJson.write(file, fight);
     return file;
   }
@@ -147,40 +148,67 @@ public final class FightStore implements AutoCloseable {
     }
   }
 
+  private record Candidate(Path path, long modified) {}
+
+  /** Keep the newest candidates with one metadata read per file and a bounded sort. */
+  private List<Candidate> candidates() throws IOException {
+    var order = Comparator.comparingLong(Candidate::modified).thenComparing(Candidate::path);
+    var newest = new PriorityQueue<>(SCAN_LIMIT, order);
+    Files.walkFileTree(directory, Set.of(), 2, new SimpleFileVisitor<>() {
+      @Override
+      public FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes attributes) {
+        if (attributes.isRegularFile() && file.getFileName().toString().endsWith(".json")) {
+          var candidate = new Candidate(file, attributes.lastModifiedTime().toMillis());
+          if (newest.size() < SCAN_LIMIT) newest.add(candidate);
+          else if (order.compare(candidate, newest.element()) > 0) {
+            newest.remove();
+            newest.add(candidate);
+          }
+        }
+        return FileVisitResult.CONTINUE;
+      }
+
+      @Override
+      public FileVisitResult visitFileFailed(Path file, IOException failure) throws IOException {
+        if (file.equals(directory)) throw failure;
+        errors.accept("Skipped unreadable entry " + file.getFileName());
+        return FileVisitResult.CONTINUE;
+      }
+    });
+    return newest.stream().sorted(order.reversed()).toList();
+  }
+
   public List<FightRecord> readAll() throws IOException {
+    if (Files.isSymbolicLink(directory)) throw new IOException("Refusing redirected fights folder");
     Files.createDirectories(directory);
     List<FightRecord> result = new ArrayList<>();
+    Map<String, Path> paths = new HashMap<>();
     long loadedBytes = 0;
     int loadedEvents = 0;
-    try (var files = Files.walk(directory, 2)) {
-      for (var p :
-          files
-              .filter(Files::isRegularFile)
-              .filter(f -> f.getFileName().toString().endsWith(".json"))
-              .sorted(Comparator.comparingLong(FightStore::modified).reversed())
-              .limit(2000)
-              .toList()) {
-        try {
-          if (Files.isSymbolicLink(p)
-              || Files.isSymbolicLink(p.getParent())
-              || Files.size(p) > MAX_RECORDING_BYTES) throw new IOException("Oversize or symlink");
-          var f = decode(Files.readString(p));
-          if (!p.getFileName().toString().equals(f.id() + ".json"))
-            throw new IOException("ID mismatch");
-          if (loadedBytes + Files.size(p) <= 64L * 1024 * 1024
-              && loadedEvents + f.events().size() <= 50000
-              && result.size() < 1000) {
-            result.add(f);
-            loadedBytes += Files.size(p);
-            loadedEvents += f.events().size();
-          } else if (result.size() < 1000) {
-            result.add(f.summaryOnly());
-          }
-        } catch (IOException | RuntimeException ex) {
-          errors.accept("Skipped report " + p.getFileName() + ": " + ex.getMessage());
+    for (var candidate : candidates()) {
+      if (result.size() == HISTORY_LIMIT) break;
+      Path p = candidate.path();
+      try {
+        if (Files.isSymbolicLink(p) || Files.isSymbolicLink(p.getParent()))
+          throw new IOException("Refusing symbolic link");
+        long size = Files.size(p);
+        if (size > MAX_RECORDING_BYTES) throw new IOException("Oversize recording");
+        var f = decode(Files.readString(p));
+        if (!p.getFileName().toString().equals(f.id() + ".json"))
+          throw new IOException("ID mismatch");
+        if (paths.putIfAbsent(f.id(), p) != null) continue;
+        if (loadedBytes + size <= 64L * 1024 * 1024 && loadedEvents + f.events().size() <= 50000) {
+          result.add(f);
+          loadedBytes += size;
+          loadedEvents += f.events().size();
+        } else {
+          result.add(f.summaryOnly());
         }
+      } catch (IOException | RuntimeException ex) {
+        errors.accept("Skipped report " + p.getFileName() + ": " + ex.getMessage());
       }
     }
+    loadedPaths = paths;
     result.sort(Comparator.comparingLong(FightRecord::startEpochMillis).reversed());
     return result;
   }
@@ -238,26 +266,20 @@ public final class FightStore implements AutoCloseable {
     }
   }
 
-  private static long modified(Path p) {
-    try {
-      return Files.getLastModifiedTime(p).toMillis();
-    } catch (IOException ex) {
-      return 0;
-    }
-  }
-
   private Path path(String id) {
     UUID.fromString(id);
+    if (Files.isSymbolicLink(directory)) throw new IllegalStateException("Refusing redirected fights folder");
+    Path known = loadedPaths.get(id);
+    if (known != null && !Files.isSymbolicLink(known.getParent())
+        && Files.isRegularFile(known, LinkOption.NOFOLLOW_LINKS)) return known;
     Path legacy = directory.resolve(id + ".json");
-    if (Files.exists(legacy) || !Files.isDirectory(directory)) return legacy;
-    try (var folders = Files.list(directory)) {
-      for (var folder :
-          folders
-              .filter(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS))
-              .limit(2000)
-              .toList()) {
+    if (Files.exists(legacy, LinkOption.NOFOLLOW_LINKS) || !Files.isDirectory(directory)) return legacy;
+    // An imported or renamed file can be in any folder, including beyond the startup scan limit.
+    try (var folders = Files.newDirectoryStream(directory)) {
+      for (var folder : folders) {
+        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue;
         Path candidate = folder.resolve(id + ".json");
-        if (Files.exists(candidate) && !Files.isSymbolicLink(candidate)) return candidate;
+        if (Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) return candidate;
       }
     } catch (IOException ex) {
       throw new IllegalStateException("Cannot resolve recording", ex);

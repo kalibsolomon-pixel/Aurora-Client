@@ -70,6 +70,8 @@ Existing `phenomena/` recordings and exports are reused in place. Upstream `kwam
 | Server compatibility inventory | `phenomena/server-compatibility.json` |
 | Results you set by hand | `phenomena/corrections.json` |
 
+History indexes the locations of loaded recordings. If you rename a recording folder, Pulsar checks the other folders for the same recording ID the next time you open the file.
+
 Deleting a recording from History also removes its recovery checkpoint and stops pending automatic report retries. Exported reports and saved Memory clips remain on disk. If the checkpoint cannot be removed, History keeps the recording and displays an error.
 
 A result you set is saved in `corrections.json`, never in the recording: the loaded copy carries your result with the recording's own resolution inside it, so History, filters and reports show yours, the details say what Pulsar established, and choosing Pulsar's result restores it exactly. An unreadable corrections file is backed up as `.corrupt-<time>.bak` and treated as empty. Nothing is uploaded. Export anonymization is on by default; local recordings retain their known opponent labels. Source-compatible recording and report formats allow standalone history to remain readable. Recovery is performed on the bounded storage worker, with the upstream 512 MiB individual-recording limit and a bounded startup pass. Additional preserved checkpoints can recover on a later startup.
