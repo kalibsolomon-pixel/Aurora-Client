@@ -33,6 +33,8 @@ import net.minecraft.network.chat.Component;
  */
 public final class PhenomenaScreen extends Screen implements com.aurora.client.ui.component.ThemedScreen {
   private final Screen parent;
+  final dev.phenomena.gui.MemoryLink replay = new dev.phenomena.gui.MemoryLink();
+  private int builtReplay;
   @Override public boolean parentGlassOnly() { return true; }
   @Override public boolean compactText() { return true; }
   /** One primary tab. */
@@ -192,7 +194,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
     footerRule = viewport.bottom() + 2;
     var content = new Content(this, viewport.w(), viewport.h(), compact);
+    if (PhenomenaClient.history.isEmpty() || (state.tab != Tab.HISTORY && state.tab != Tab.OVERVIEW))
+      replay.select(null);
     page.build(content);
+    builtReplay = replay.version();
     contentHeight = content.height();
     // A chart that cannot fit above the fold starts whole below it: the resting viewport ends
     // before its heading instead of through its axes (DESIGN_LANGUAGE section 13.0).
@@ -510,7 +515,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   public void tick() {
-    if ((builtVersion != PhenomenaClient.historyVersion || !Objects.equals(builtKey, page().liveKey()))
+    replay.refresh();
+    if ((builtReplay != replay.version() || builtVersion != PhenomenaClient.historyVersion || !Objects.equals(builtKey, page().liveKey()))
         && popup == null
         && !(getFocused() instanceof EditBox)
         && !draggingBar) rebuild();
@@ -571,7 +577,10 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     int contextX = frame.x() + com.aurora.client.ui.util.UiDensity.TITLE_X;
     boolean titled = !page().title().equals(state.tab.label);
     if (titled) {
-      Component title = com.aurora.client.ui.util.AuroraFontRenderer.role(page().title(), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
+      var role = com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING;
+      String fitted = com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeRole(
+          font, page().title(), Math.max(0, toolsLeft - contextX - 6), role);
+      Component title = com.aurora.client.ui.util.AuroraFontRenderer.role(fitted, role);
       g.text(font, title, contextX, titleY, Theme.TEXT(), false);
       contextX += 6 + font.width(title);
     }
@@ -653,7 +662,9 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   private String liveStatus() {
     var e = PhenomenaClient.engine;
     if (!com.aurora.client.config.AuroraConfig.get().pulsarEnabled) return "Capture off. Turn Pulsar on in Overview to record.";
-    if (PhenomenaClient.recording.manual()) return "Manual recording in progress";
+    if (PhenomenaClient.recording.manual()) return "Manual recording · " + dev.phenomena.analytics.Format.duration(
+        PhenomenaClient.recording.duration(dev.phenomena.combat.tracking.ClientCapture.now()));
+    if (minecraft.level == null) return "Join a world to capture fights";
     if (!PhenomenaClient.config.tracking) return "Automatic capture off";
     String rec = PhenomenaClient.config.recording ? "" : " / not recording";
     return switch (e.state()) {

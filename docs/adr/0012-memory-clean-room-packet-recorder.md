@@ -55,13 +55,13 @@ from the client's state:
 - **First tick:** the latest login, respawn, time, world border, spawn, difficulty, abilities, health and
   experience as the server last sent them, plus weather and game mode, the tab list (chat sessions left
   out) and every entity with its data, equipment and passengers.
-- **Following ticks:** every loaded chunk, as `ClientboundLevelChunkWithLightPacket`. At most 0.5 ms is
-  spent per tick, so at render distance 16 a keyframe takes about 5 s and no frame stalls.
+- **Following ticks:** every loaded chunk, as `ClientboundLevelChunkWithLightPacket`. The chunk pass
+  targets 0.12 ms per tick and processes at least its share of the queue over 400 ticks (20 s at 20 TPS).
 
 Keyframe records (`STATE`) apply only when playback starts at their keyframe; otherwise they would reload
 the world in the middle of a clip. The session start is a keyframe of its own, because everything from the
 login packet on is in the stream. Playback may only start at a completed keyframe. A clip therefore
-starts at the newest one at or before the time asked for, up to 30 s earlier.
+starts at the newest one fully in place by the requested time. The extra footage depends on keyframe timing.
 
 Known gaps, which the viewer will show as vanilla would after a fresh join:
 
@@ -87,6 +87,10 @@ Known gaps, which the viewer will show as vanilla would after a fresh join:
 
 - **`meta.json`:** the format, the Minecraft version and protocol, the time, the duration, and whether the
   clip is from singleplayer or multiplayer. The server address is included only when Streamer Mode is off.
+  Optional `playable` intervals (`fromMs`, `toMs` relative to the first stream record) describe when the world
+  was ready, excluding setup and recording gaps. `durationMs` keeps the stream duration. The library uses
+  `timelineMs()` to subtract the initial setup time. The viewer jumps across pauses at cuts. Files without
+  intervals still load and use their stored duration.
 - **`config.bin`:** the session header.
 - **`stream.bin`:** the records, from the starting keyframe on.
 
@@ -133,17 +137,17 @@ Memory buffer survives this, so a clip can still be saved afterwards.
 
 Besides the always-on buffer, Memory records whole sessions, as Lunar's Rewind does (owner scope, 2026-12-10).
 
-- **Writing to disk:** a recording taps the buffer (`MemoryBuffer.SegmentListener`) and writes each segment as it is compressed, on the same thread, to an append-only `*.recording` file (`core` `MemoryRecordingFile`). Each chunk is written whole and forced to disk, so a recording's length is not bounded by RAM. Stopping turns the file into an ordinary clip (`kind: recording` in `meta.json`).
-- **Starting:** a recording starts at a fresh keyframe, which it asks the capture for. It writes nothing before that keyframe.
-- **Pausing:** pausing stops writing. Resuming asks for another keyframe and writes a `CUT` record before it. The world in between is unknown, so playback that reaches a cut restarts at the keyframe after it.
+- **Writing to disk:** the worker opens the file and a recording taps the buffer (`MemoryBuffer.SegmentListener`) and writes each segment as it is compressed, on the same thread, to an append-only `*.recording` file (`core` `MemoryRecordingFile`). Each chunk is written whole and forced to disk, so a recording's length is not bounded by RAM. Stopping turns the file into an ordinary clip (`kind: recording` in `meta.json`).
+- **Starting:** a recording starts at a fresh keyframe, which it asks the capture for. It writes nothing before that keyframe. An optional `T` chunk stores the request time on the capture clock so finalization and crash recovery can date the recording from its actual first record.
+- **Pausing:** each change of listener seals the open segment. Queued segments retain the listener they had when submitted, so pausing or stopping drains the right recording even when compression falls behind. Resuming asks for another keyframe and writes a `CUT` record before it. The world in between is unknown, so playback that reaches a cut restarts at the keyframe after it.
 - **Markers:** a marker is a `MARKER` record carrying its label. Markers go into the stream, so clips saved afterwards carry them too. `meta.json` lists their times.
 - **Server switches:** a reconfiguration ends the current part. With Keep Recording on Server Switch on, the next part starts when the new server's world arrives, as `… recording part N`. Leaving the world ends the recording; Record When Joining starts one on every join.
 - **Crash recovery:** at launch, recordings a crash left behind are turned into clips, minus any half-written last chunk.
 - **Controls:**
   - Record, Pause and Marker keys, all unbound by default;
-  - a red recording dot with the time, top right, which can be hidden;
-  - a Memory icon in the pause menu's top-left corner that opens a panel: Start/Stop, Pause, Save Clip, Add Marker, Library.
-- **Library** (`MemoryLibraryScreen`, on the shared list screen; pure sorting/filtering/sidecar logic in `core` `MemoryLibrary`): every clip and recording with a thumbnail preview, kind (`Clip` / `Recording` / `Recording part N`), duration, marker count (recorded plus viewer-added), date and time, file size, and server or `Singleplayer` (omitted in Streamer Mode), plus the Minecraft version first when it differs. A toolbar row adds a glass name-search field (`Ctrl+F` focuses, `Esc` clears) and a `SegmentedControl` to sort by Newest, Oldest, Longest or Largest. It lists clips from `meta.json` (and `.edits.json` marker count when present), cached per file. Click a name to rename the file; Watch plays it; Delete asks again on the same button. It opens from Memory's settings, the pause-menu panel, and a title-screen icon shown while Memory is on.
+  - a hideable top-right indicator for preparation, elapsed time and pause state, with a steady dot under reduced motion;
+  - a Memory icon in the pause menu opens the recording controls, marker action and Library. The panel previews how much footage Save Clip can include, the buffer target and RAM usage. It reports preparation while waiting for a complete keyframe.
+- **Library** (`MemoryLibraryScreen`, on the shared list screen; pure sorting/filtering/sidecar logic in `core` `MemoryLibrary`): every clip and recording with a thumbnail preview, kind (`Clip` / `Recording` / `Recording part N`), duration, marker count (recorded plus viewer-added), date and time, file size, and server or `Singleplayer` (omitted in Streamer Mode), plus the Minecraft version first when it differs. Filter by All, Clips, Recordings or Marked and sort by Newest, Oldest, Longest or Largest. Search matches the name, kind, Minecraft version or visible server label. Streamer Mode excludes server labels from search too. Ctrl+F focuses search and Esc clears search or resets the filter. The summary shows the matching count and size. Listing, renaming and deleting run on the worker. Renaming checks for sidecar conflicts and attempts to roll back a partial move. Watch is disabled for incompatible protocols and Watch Latest skips those files. Delete asks again on the same button. Open the library from Memory's settings, the pause panel or the title-screen icon while Memory is on.
 - **Thumbnails** (`MemoryThumbnails`): saving a clip, starting a recording, or trimming a range queues a world-only capture inside `GuiRendererGlassMixin` right after the world renders and before the GUI/HUD draws, using `Screenshot.takeScreenshot` (async readback, never stalling the client thread), downscaling to 256 px wide on `MemoryRecorder.WORKER`, and atomically writing a `<clip file>.png` sidecar beside `<clip file>.edits.json`. Renaming or deleting carries or removes the sidecar; finished or recovered recordings carry their `.recording.png` sidecar along. Library rows decode thumbnails lazily off-thread into a bounded LRU texture cache, show a themed placeholder icon when missing, and defer GPU texture release to `UiLayerCache.beginFrame()` (closing the screen retires all cached textures).
 
 ### The editor timeline

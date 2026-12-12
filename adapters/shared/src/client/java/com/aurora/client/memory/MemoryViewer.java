@@ -168,12 +168,14 @@ public final class MemoryViewer {
 
     /** From Memory's settings: watch the newest saved clip, asking first when a world is open. */
     public static void watchLatest(Minecraft mc, Screen parent) {
-        Path latest = MemoryClips.latest();
-        if (latest == null) {
-            MemoryNotices.record("No saved clips yet");
-            return;
-        }
-        watch(mc, parent, latest);
+        MemoryClips.listLater(mc, entries -> {
+            if (NativeUi.screen(mc) != parent) return;
+            int protocol = SharedConstants.getCurrentVersion().protocolVersion();
+            var latest = entries.stream().filter(e -> e.meta().protocolVersion() == protocol)
+                    .max(java.util.Comparator.comparingLong(MemoryClips.Entry::modified));
+            if (latest.isPresent()) watch(mc, parent, latest.get().file());
+            else MemoryNotices.record(entries.isEmpty() ? "No saved clips yet" : "No clips for this Minecraft version");
+        });
     }
 
     /** Plays {@code file}, asking first when a world (other than a clip) is open. */
@@ -189,7 +191,8 @@ public final class MemoryViewer {
     /** As {@link #watch(Minecraft, Screen, Path, long)}, starting with the {@code camera} mode. */
     public static void watch(Minecraft mc, Screen parent, Path file, long offsetMs, MemoryCamera.Mode camera) {
         if (mc.level != null && session == null)
-            NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, file, offsetMs, camera)));
+            NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, file, offsetMs, camera,
+                    () -> open(mc, file, offsetMs, camera)));
         else open(mc, file, offsetMs, camera);
     }
 
@@ -645,6 +648,7 @@ public final class MemoryViewer {
             Path trimmed = null;
             try {
                 trimmed = MemoryClipFile.trim(s.file, in, out, MemoryClips.directory(), base);
+                MemoryClips.changed();
                 AuroraClient.LOGGER.info("Memory saved a trimmed clip to {}", trimmed);
                 MemoryNotices.record("Saved " + MemoryNotices.duration(out - in) + " as a new clip");
             } catch (IOException | RuntimeException e) {
@@ -689,12 +693,14 @@ public final class MemoryViewer {
         MemoryNotices.record(notice);
         s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
         s.syncHiddenEntities();
-        MemoryEdits edits = s.edits;
+        String snapshot = s.edits.isEmpty() ? null : s.editsJson;
+        Path file = s.file;
         MemoryRecorder.WORKER.execute(() -> {
             try {
-                edits.save(s.file);
+                MemoryEdits.saveSnapshot(file, snapshot);
             } catch (IOException e) {
-                AuroraClient.LOGGER.warn("Memory could not save edits for {}", s.file, e);
+                AuroraClient.LOGGER.warn("Memory could not save edits for {}", file, e);
+                MemoryNotices.record("Couldn't save edits to disk");
             }
         });
     }

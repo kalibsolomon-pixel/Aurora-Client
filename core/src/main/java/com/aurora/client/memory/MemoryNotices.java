@@ -26,6 +26,6 @@ public final class MemoryNotices {
     /** {@code 125_000} -> {@code "2:05"}. */
     public static String duration(long ms) {
         long seconds = Math.max(0, Math.round(ms / 1000.0));
-        return seconds / 60 + ":" + String.format("%02d", seconds % 60);
+        return seconds / 60 + (seconds % 60 < 10 ? ":0" : ":") + seconds % 60;
     }
 }

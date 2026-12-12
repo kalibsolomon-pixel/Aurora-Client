@@ -72,18 +72,27 @@ public final class MemoryBuffer {
         void segment(long startMs, boolean keyframeStart, byte[] deflated);
     }
 
-    private volatile SegmentListener listener;
+    private SegmentListener listener;
+    private boolean listenerSawBegin;
+    private volatile boolean listenerReady;
+
+    /** The current recording has a whole starting keyframe, even if compression is still queued. */
+    public boolean listenerReady() { return listenerReady; }
 
     public MemoryBuffer(Executor compressor) {
         this.compressor = compressor;
     }
 
     /** A recording taps the stream here; null stops it. */
-    public void listen(SegmentListener listener) {
+    public synchronized void listen(SegmentListener listener) {
+        if (this.listener == listener) return;
+        // Close under the old owner. A queued segment must never follow a later pause,
+        // resume or server switch merely because the compressor was busy.
+        closeOpen();
         this.listener = listener;
+        listenerSawBegin = false;
+        listenerReady = false;
     }
-
-    public SegmentListener listener() { return listener; }
 
     /** A copy of the session header. */
     public synchronized byte[] header() {
@@ -109,6 +118,7 @@ public final class MemoryBuffer {
     public void clear() {
         synchronized (this) {
             generation++;
+            listenerSawBegin = listenerReady = false;
             for (Segment s : segments) {
                 s.dropped = true;
                 if (!s.clipped) s.raw = null;
@@ -158,6 +168,7 @@ public final class MemoryBuffer {
         open = new Segment(timeMs, true, borrowSegmentBuffer());
         segments.addLast(open);
         pendingKeyframe = open;
+        listenerSawBegin = listener != null;
         append(MemoryRecordKind.KEYFRAME_BEGIN, timeMs, EMPTY, 0, 0);
     }
 
@@ -166,6 +177,8 @@ public final class MemoryBuffer {
         if (pendingKeyframe == null) return;
         append(MemoryRecordKind.KEYFRAME_END, timeMs, EMPTY, 0, 0);
         pendingKeyframe.keyframeComplete = true;
+        pendingKeyframe.playableMs = timeMs;
+        if (listenerSawBegin) listenerReady = true;
         pendingKeyframe = null;
     }
 
@@ -188,15 +201,17 @@ public final class MemoryBuffer {
         Segment keep = null;
         for (Segment s : segments) {
             if (s.startMs > windowStart) break;
-            if (s.isStart()) keep = s;
+            if (s.isStart() && s.playableMs <= windowStart) keep = s;
         }
         if (keep != null) dropBefore(keep);
 
         int dropped = 0;
-        while (memoryBytesLocked() > maxBytes) {
+        // Account for each evicted group once, including shared state freed by its last owner.
+        long remaining = memoryBytesLocked();
+        while (remaining > maxBytes) {
             Segment next = secondStart();
             if (next == null) break;
-            dropBefore(next);
+            remaining -= dropBefore(next);
             dropped++;
         }
         return dropped;
@@ -209,12 +224,7 @@ public final class MemoryBuffer {
      * complete yet.
      */
     public synchronized Clip clip(long lengthMs) {
-        Segment start = null;
-        long from = lastTimeMs - lengthMs;
-        for (Segment s : segments) {
-            if (!s.isStart()) continue;
-            if (start == null || s.startMs <= from) start = s;
-        }
+        Segment start = clipStart(lengthMs);
         if (start == null) return null;
         closeOpen();
         List<Segment> picked = new ArrayList<>();
@@ -227,6 +237,24 @@ public final class MemoryBuffer {
             }
         }
         return new Clip(header.toByteArray(), List.copyOf(picked), start.startMs, lastTimeMs);
+    }
+
+    /** A read-only preview of Save Clip. Never flushes, pins segments or copies packet data. */
+    public record Preview(boolean ready, long durationMs, long bytes) {}
+
+    public synchronized Preview preview(long lengthMs) {
+        Segment start = clipStart(lengthMs);
+        return new Preview(start != null, start == null ? 0 : lastTimeMs - start.playableMs, memoryBytes());
+    }
+
+    private Segment clipStart(long lengthMs) {
+        Segment start = null;
+        long from = lastTimeMs - lengthMs;
+        for (Segment s : segments) {
+            if (!s.isStart()) continue;
+            if (start == null || s.playableMs <= from) start = s;
+        }
+        return start;
     }
 
     public synchronized long memoryBytes() {
@@ -261,13 +289,16 @@ public final class MemoryBuffer {
         return null;
     }
 
-    private void dropBefore(Segment keep) {
+    private long dropBefore(Segment keep) {
+        long poolBefore = statePoolBytes, released = 0;
         while (!segments.isEmpty() && segments.peekFirst() != keep) {
             Segment dropped = segments.removeFirst();
+            released += dropped.memoryBytes();
             dropped.dropped = true;
             if (dropped == pendingKeyframe) pendingKeyframe = null;
             releaseStateRefsLocked(dropped);
         }
+        return released + (poolBefore - statePoolBytes);
     }
 
     private void releaseStateRefsLocked(Segment segment) {
@@ -315,11 +346,11 @@ public final class MemoryBuffer {
         segment.raw = raw;
         segment.rawLength = rawLength;
         long taskGen = generation;
-        compressor.execute(() -> compressSegment(segment, raw, rawLength, taskGen));
+        SegmentListener tap = listener;
+        compressor.execute(() -> compressSegment(segment, raw, rawLength, taskGen, tap));
     }
 
-    private void compressSegment(Segment segment, byte[] raw, int rawLength, long taskGen) {
-        SegmentListener tap = listener;
+    private void compressSegment(Segment segment, byte[] raw, int rawLength, long taskGen, SegmentListener tap) {
         synchronized (this) {
             if ((generation != taskGen || segment.dropped) && !segment.clipped && tap == null) {
                 segment.raw = null;
@@ -586,6 +617,7 @@ public final class MemoryBuffer {
         final boolean keyframeStart;
         long endMs;
         boolean keyframeComplete;
+        long playableMs;
         boolean hasDedupCandidates;
         boolean dropped;
         boolean clipped;
@@ -633,6 +665,7 @@ public final class MemoryBuffer {
         public byte[] header() { return header; }
         public long startMs() { return startMs; }
         public long endMs() { return endMs; }
+        public long playableMs() { return segments.getFirst().playableMs; }
         public long durationMs() { return endMs - startMs; }
         @Override public int segmentCount() { return segments.size(); }
 

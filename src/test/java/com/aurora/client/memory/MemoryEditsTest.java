@@ -73,6 +73,18 @@ class MemoryEditsTest {
         assertFalse(Files.exists(MemoryEdits.pathFor(clip)), "nothing left to keep removes the file");
     }
 
+    @Test void queuedEditsAreImmutableUntilWritten() throws Exception {
+        Path file = clip();
+        var edits = new MemoryEdits();
+        edits.addMarker(1000, "First");
+        String first = edits.toJson();
+        edits.addMarker(2000, "Second");
+        MemoryEdits.saveSnapshot(file, first);
+        assertEquals(1, MemoryEdits.load(file).markers.size());
+        MemoryEdits.saveSnapshot(file, null);
+        assertFalse(Files.exists(MemoryEdits.pathFor(file)));
+    }
+
     @Test void markerJumpsSkipTheOneYouAreOn() {
         MemoryEdits edits = new MemoryEdits();
         edits.addMarker(40_000, "b");

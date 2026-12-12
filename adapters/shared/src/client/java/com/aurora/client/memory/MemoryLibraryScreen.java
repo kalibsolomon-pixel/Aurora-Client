@@ -38,6 +38,7 @@ import net.minecraft.network.chat.Component;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -93,6 +94,10 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private List<MemoryClips.Entry> memoSource;
     private String memoQuery;
     private MemoryLibrary.Sort memoSort;
+    private MemoryLibrary.Filter memoFilter;
+    private boolean memoStreamer;
+    private String summary = "";
+    private final Set<Path> pending = new HashSet<>();
     private List<MemoryClips.Entry> memoRows = List.of();
 
     private EditBox searchField;
@@ -100,6 +105,11 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private final List<SemanticActionControl> sortControls;
     private MemoryLibrary.Sort sort = MemoryLibrary.Sort.NEWEST;
     private int sortX, sortY, sortW;
+    private static final MemoryLibrary.Filter[] FILTERS = MemoryLibrary.Filter.values();
+    private MemoryLibrary.Filter filter = MemoryLibrary.Filter.ALL;
+    private final SegmentedControl filterControl;
+    private final List<SemanticActionControl> filterControls;
+    private int filterW;
 
     private boolean loaded;
     private Path confirmingDelete;
@@ -107,6 +117,14 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     public MemoryLibraryScreen(Screen parent) {
         super(Component.literal("Memories"), parent);
+        filterControl = new SegmentedControl(Arrays.stream(FILTERS).map(MemoryLibrary.Filter::label).toArray(String[]::new),
+                () -> filter.ordinal(), i -> {
+                    filter = FILTERS[i];
+                    confirmingDelete = null;
+                    scroll.set(0);
+                }).trackHeight(UiDensity.HEADER_BUTTON_H).glassEnabled(true);
+        filterControls = filterControl.interactionControls("Show");
+        for (var control : filterControls) registerSemanticControl(control);
         this.sortControl = new SegmentedControl(
                 MemoryLibrary.Sort.labels(),
                 () -> sort.ordinal(),
@@ -118,19 +136,19 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                 }).trackHeight(UiDensity.HEADER_BUTTON_H).glassEnabled(true);
         this.sortControls = sortControl.interactionControls("Sort");
         for (SemanticActionControl control : sortControls) registerSemanticControl(control);
-        reload();
     }
 
     @Override
     protected void init() {
         super.init();
+        reload();
         nameFitCache.clear();
         rowTextCache.clear();
         String query = searchField != null ? searchField.getValue() : "";
         boolean searchFocused = searchField != null && searchField.isFocused();
         searchField = new EditBox(this.font, 0, 0, SEARCH_MIN, UiDensity.HEADER_BUTTON_H, Component.literal("Search clips"));
         searchField.setMaxLength(64);
-        searchField.setHint(Component.literal("Search clips"));
+        searchField.setHint(Component.literal("Search memories"));
         searchField.setValue(query);
         searchField.setFocused(searchFocused);
         searchField.setResponder(v -> scroll.set(0));
@@ -159,15 +177,19 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         sortX = left + searchW + TOOLS_GAP;
         sortY = y;
         sortControl.layout(sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);
+        int widest = 0;
+        for (var f : FILTERS) widest = Math.max(widest, font.width(f.label()));
+        filterW = Math.min(totalW, (widest + 2 * TextAlignment.FACE_PAD + 4) * FILTERS.length + 6);
+        filterControl.layout(left, y + TOOLS_ROW, filterW, UiDensity.HEADER_BUTTON_H);
     }
 
     private void reload() {
-        CompletableFuture.supplyAsync(MemoryClips::list, MemoryRecorder.WORKER).thenAcceptAsync(list -> {
+        MemoryClips.listLater(minecraft, list -> {
             allRows = list;
             loaded = true;
             nameFitCache.clear();
             rowTextCache.clear();
-        }, net.minecraft.client.Minecraft.getInstance());
+        });
     }
 
     private String query() {
@@ -180,7 +202,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private int nameWidth() { return Math.max(48, watchDx() - textDx() - GAP); }
 
     @Override protected int listWidth() { return frameListWidth(); }
-    @Override protected int listTop() { return super.listTop() + TOOLS_ROW + 2; }
+    @Override protected int listTop() { return super.listTop() + (toolsShown() ? 2 * TOOLS_ROW + 2 : 0); }
     @Override protected int rowHeight() { return ROW_H; }
     @Override protected int rowGap() { return 6; }
     @Override protected int nameColumnWidth() { return nameWidth(); }
@@ -193,8 +215,14 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     protected List<MemoryClips.Entry> currentRows() {
         List<MemoryClips.Entry> source = allRows;
         String q = query();
-        if (source != memoSource || !q.equals(memoQuery) || sort != memoSort) {
-            memoRows = MemoryLibrary.filterAndSort(source, q, sort);
+        boolean streamer = AuroraConfig.get().streamerModeEnabled;
+        if (source != memoSource || !q.equals(memoQuery) || sort != memoSort
+                || filter != memoFilter || streamer != memoStreamer) {
+            memoRows = MemoryLibrary.filterAndSort(source, q, sort, filter, streamer);
+            memoFilter = filter;
+            memoStreamer = streamer;
+            summary = memoRows.size() + " of " + source.size() + MemoryText.SEPARATOR
+                    + MemoryLibrary.formatSize(memoRows.stream().mapToLong(MemoryClips.Entry::bytes).sum());
             memoSource = source;
             memoQuery = q;
             memoSort = sort;
@@ -217,6 +245,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (!allRows.isEmpty() && !query().isEmpty()) {
             return ListStateView.noResults("clips", searchField.getValue());
         }
+        if (!allRows.isEmpty()) return ListStateView.empty(CLIP_GLYPH,
+                filter == MemoryLibrary.Filter.MARKED ? "No marked memories" : "No " + filter.label().toLowerCase(Locale.ROOT),
+                filter == MemoryLibrary.Filter.MARKED ? "Press M while watching to add a marker" : "Select All to see every memory");
         return ListStateView.empty(CLIP_GLYPH, "No clips or recordings yet",
                 "Bind Save Clip or Record in Memory's settings");
     }
@@ -228,7 +259,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                     Path folder = MemoryClips.directory();
                     try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }
                     NativeUi.openPath(folder);
-                }).glassBackground(true).theming(Button.Theming.OUTLINED).icon(IconCatalog.glyph("folder_open"));
+                }).glassBackground(true).theming(Button.Theming.OUTLINED);
     }
 
     @Override
@@ -244,7 +275,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         searchField.visible = tools;
         searchField.active = tools;
         for (SemanticActionControl control : sortControls) control.setAvailable(tools);
+        for (var control : filterControls) control.setAvailable(tools);
         if (!tools) return;
+        filterControl.renderGlassPass(ctx, listX(), sortY + TOOLS_ROW, filterW, UiDensity.HEADER_BUTTON_H);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
         sortControl.renderGlassPass(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);
     }
@@ -352,11 +385,13 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         int bh = UiDensity.FIELD_H;
         int by = y + (ROW_H - bh) / 2;
         Button watch = watchButton(row);
+        watch.disabled(text.otherVersion() || pending.contains(row.file()));
         watch.layout(x + watchDx(), by, BTN_WATCH_W, bh);
         sync(watchControl(row), x + watchDx(), BTN_WATCH_W, y, mouseX, mouseY);
         watch.focused(watchControl(row).isFocused());
         watch.render(ctx, x + watchDx(), by, BTN_WATCH_W, bh, mouseX, mouseY);
         Button delete = deleteButton(row);
+        delete.disabled(pending.contains(row.file()));
         delete.label(confirming(row) ? SURE : DELETE);
         delete.layout(x + deleteDx(), by, BTN_DELETE_W, bh);
         sync(deleteControl(row), x + deleteDx(), BTN_DELETE_W, y, mouseX, mouseY);
@@ -402,11 +437,10 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     /** {@code Clip · 1:00 · 2 markers}, or the Minecraft version first when incompatible. */
     private static String primaryDetails(MemoryClips.Entry row, boolean otherVersion) {
         MemoryClipFile.Meta meta = row.meta();
-        StringBuilder b = new StringBuilder(MemoryLibrary.kindLabel(meta));
-        if (otherVersion) {
-            b.append(SEPARATOR).append("needs Minecraft ").append(meta.minecraftVersion());
-        }
-        b.append(SEPARATOR).append(MemoryNotices.duration(meta.durationMs()));
+        StringBuilder b = new StringBuilder();
+        if (otherVersion) b.append("Needs Minecraft ").append(meta.minecraftVersion()).append(SEPARATOR);
+        b.append(MemoryLibrary.kindLabel(meta));
+        b.append(SEPARATOR).append(MemoryNotices.duration(meta.timelineMs()));
         b.append(SEPARATOR).append(MemoryLibrary.markerLabel(row.markerCount()));
         return b.toString();
     }
@@ -447,15 +481,17 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     private Button watchButton(MemoryClips.Entry row) {
         return watchButtons.computeIfAbsent(row, k -> {
-            Button b = new Button("Watch", () -> {}).glassBackground(true).priority(BlurPanelRenderer.Priority.DETAIL);
+            boolean compatible = k.meta().protocolVersion() == SharedConstants.getCurrentVersion().protocolVersion();
+            Button b = new Button("Watch", () -> {}).disabled(!compatible).glassBackground(true).priority(BlurPanelRenderer.Priority.DETAIL);
             SemanticActionControl control = new SemanticActionControl(SemanticAction.button(
                     Component.literal("Watch " + k.name()),
-                    () -> Component.literal("Plays this clip with a timeline and a free camera."),
+                    () -> Component.literal(compatible ? "Play this clip with a timeline and a free camera."
+                            : "Requires Minecraft " + k.meta().minecraftVersion()),
                     Component::empty,
-                    () -> true,
+                    () -> compatible && !pending.contains(k.file()),
                     () -> {
                         commitEditors();
-                        MemoryViewer.watch(minecraft, this, k.file());
+                        if (!pending.contains(k.file())) MemoryViewer.watch(minecraft, this, k.file());
                     }),
                     MinecraftSemanticFeedback.INSTANCE, b::triggerPressAnimation, SemanticActionControl.PointerRouting.MANUAL);
             watchControls.put(k, control);
@@ -476,9 +512,10 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                     Component.literal("Delete " + k.name()),
                     () -> Component.literal("Deletes this file. Press again within three seconds to confirm."),
                     Component::empty,
-                    () -> true,
+                    () -> !pending.contains(k.file()),
                     () -> {
                         commitEditors();
+                        if (pending.contains(k.file())) return;
                         if (!confirming(k)) {
                             confirmingDelete = k.file();
                             confirmUntil = System.currentTimeMillis() + CONFIRM_MS;
@@ -486,8 +523,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                         }
                         confirmingDelete = null;
                         if (editing(k)) cancelEdit();
-                        if (MemoryClips.delete(k.file())) flash("Deleted " + k.name());
-                        reload();
+                        update(k, () -> MemoryClips.delete(k.file()), "Deleted " + k.name());
                     }),
                     MinecraftSemanticFeedback.INSTANCE, b::triggerPressAnimation, SemanticActionControl.PointerRouting.MANUAL);
             deleteControls.put(k, control);
@@ -511,7 +547,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     @Override
     protected boolean rowAreaClickFirst(double mouseX, double mouseY) {
-        if (toolsShown() && sortControl.mouseClicked(mouseX, mouseY, InputConstants.MOUSE_BUTTON_LEFT)) {
+        if (toolsShown() && (sortControl.mouseClicked(mouseX, mouseY, InputConstants.MOUSE_BUTTON_LEFT)
+                || filterControl.mouseClicked(mouseX, mouseY, InputConstants.MOUSE_BUTTON_LEFT))) {
             commitEditors();
             if (searchField != null) searchField.setFocused(false);
             return true;
@@ -533,6 +570,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             if (searchField != null) searchField.setFocused(false);
             return true;
         }
+        if (pending.contains(row.file())) return true;
         int nameLeft = editorFieldX((int) box.x());
         if (mouseX >= nameLeft && mouseX < nameLeft + nameWidth()) {
             if (searchField != null) searchField.setFocused(false);
@@ -548,7 +586,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             return super.keyPressed(event);
         }
         int key = event.key();
-        if (key == InputConstants.KEY_F && event.hasControlDown() && searchField != null) {
+        if (key == InputConstants.KEY_F && event.hasControlDown() && toolsShown() && searchField != null) {
             this.setFocused(searchField);
             searchField.setFocused(true);
             searchField.moveCursorToEnd(false);
@@ -557,6 +595,11 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
             searchField.setValue("");
             searchField.setFocused(false);
+            return true;
+        }
+        if (key == InputConstants.KEY_ESCAPE && filter != MemoryLibrary.Filter.ALL) {
+            filter = MemoryLibrary.Filter.ALL;
+            scroll.set(0);
             return true;
         }
         if (searchField != null && searchField.isFocused()) {
@@ -597,7 +640,16 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     @Override
     protected void applyRename(MemoryClips.Entry row, String newValue) {
-        if (MemoryClips.rename(row.file(), newValue) != null) reload();
+        update(row, () -> MemoryClips.rename(row.file(), newValue) != null, "Renamed to " + newValue);
+    }
+
+    private void update(MemoryClips.Entry row, java.util.function.Supplier<Boolean> operation, String success) {
+        if (!pending.add(row.file())) return;
+        CompletableFuture.supplyAsync(operation, MemoryRecorder.WORKER).whenCompleteAsync((ok, error) -> {
+            pending.remove(row.file());
+            flash(Boolean.TRUE.equals(ok) ? success : "Couldn't update " + row.name());
+            reload();
+        }, minecraft);
     }
 
     @Override protected void commitEditors() { commitEdit(); }
@@ -611,6 +663,14 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected void paintTail(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta, List<MemoryClips.Entry> rows, int listX) {
         if (toolsShown()) {
+            int fy = sortY + TOOLS_ROW;
+            filterControl.renderShapes(ctx, listX, fy, filterW, UiDensity.HEADER_BUTTON_H);
+            filterControl.renderOverlay(ctx, listX, fy, filterW, UiDensity.HEADER_BUTTON_H, mouseX, mouseY);
+            int sw = AuroraFontRenderer.captionWidth(font, summary);
+            if (sw + TOOLS_GAP <= listWidth() - filterW) {
+                ctx.text(font, AuroraFontRenderer.caption(summary), listX + listWidth() - sw,
+                        AuroraFontRenderer.captionY(font, fy + 6, -1), ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+            }
             sortControl.renderShapes(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);
             sortControl.renderOverlay(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H, mouseX, mouseY);
         }

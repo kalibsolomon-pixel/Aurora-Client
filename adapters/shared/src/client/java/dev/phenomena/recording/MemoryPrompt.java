@@ -81,6 +81,7 @@ public final class MemoryPrompt {
         MemoryClips.hold(mc, PulsarMemory.fightClipMs(f.startEpochMillis(), now), now - endMillis);
     if (held == null) return;
     String name = f.manual() ? "manual session" : "vs " + Format.opponent(f.opponentLabel(), f.opponent());
+    release(f.id());
     OFFERED.put(f.id(), new Offer(held, name, now));
     while (OFFERED.size() > OFFERS) release(OFFERED.keySet().iterator().next());
     NativeUi.chat(mc).addClientSystemMessage(message(f, held.durationMs()));
@@ -114,6 +115,12 @@ public final class MemoryPrompt {
                                         + " to Memory's library, from just before the fight to 1 s"
                                         + " after it ended. Offered for 5 minutes."))));
     return Component.literal("[Pulsar] " + what + " Save it as a Memory clip? ").append(save);
+  }
+
+  /** Dashboard and chat share the same expiring offer, without pinning another copy. */
+  public static boolean available(String id) {
+    var offer = OFFERED.get(id);
+    return offer != null && !off() && System.currentTimeMillis() - offer.at() <= OFFER_MILLIS;
   }
 
   /** The Save link: writes the held clip, named after the fight. */

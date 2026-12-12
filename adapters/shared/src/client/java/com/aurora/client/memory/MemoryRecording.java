@@ -27,6 +27,10 @@ public final class MemoryRecording {
 
     public static boolean active() { return current != null; }
 
+    public static boolean preparing() {
+        return active() && !paused() && !MemoryRecorder.BUFFER.listenerReady();
+    }
+
     public static boolean paused() {
         Run run = current;
         return run != null && run.paused;
@@ -55,26 +59,28 @@ public final class MemoryRecording {
                     : "Join a world to record");
             return;
         }
-        if (begin(mc, 1, false)) MemoryNotices.record("Recording started");
+        begin(mc, 1, false);
     }
 
-    /** Opens a recording file and taps the buffer; the first keyframe from now on starts it. */
-    private static boolean begin(Minecraft mc, int part, boolean waitForWorld) {
-        try {
-            MemoryClipFile.Meta meta = MemoryClips.meta(mc).asRecording(part);
-            MemoryRecordingFile file = MemoryRecordingFile.create(MemoryClips.directory(), meta, MemoryRecorder.BUFFER.header());
-            MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(waitForWorld);
-            MemoryRecorder.WORKER.execute(() -> thumbnail.bindRecording(file.file()));
-            Run run = new Run(file, part, MemoryRecorder.now(), thumbnail);
-            current = run;
-            MemoryRecorder.BUFFER.listen(run);
-            MemoryCapture.requestKeyframe();
-            return true;
-        } catch (IOException e) {
-            AuroraClient.LOGGER.warn("Memory could not start a recording", e);
-            MemoryNotices.record("Couldn't start recording");
-            return false;
-        }
+    /** Queue the file open ahead of this run's segments on the same FIFO worker. */
+    private static void begin(Minecraft mc, int part, boolean waitForWorld) {
+        var meta = MemoryClips.meta(mc).asRecording(part);
+        long requestedMs = MemoryRecorder.now();
+        byte[] header = MemoryRecorder.BUFFER.header();
+        Run run = new Run(part, MemoryThumbnails.requestCapture(waitForWorld));
+        current = run;
+        MemoryRecorder.WORKER.execute(() -> {
+            try {
+                run.file = MemoryRecordingFile.create(MemoryClips.directory(), meta, header, requestedMs);
+                run.thumbnail.bindRecording(run.file.file());
+                if (current == run) MemoryNotices.record(part == 1 ? "Recording started"
+                        : "Recording continues (part " + part + ")");
+            } catch (IOException | RuntimeException e) {
+                run.fail("Couldn't start recording", e);
+            }
+        });
+        MemoryRecorder.BUFFER.listen(run);
+        MemoryCapture.requestKeyframe();
     }
 
     /** Stops and turns the recording into a clip, off the client thread. */
@@ -83,12 +89,12 @@ public final class MemoryRecording {
         if (run == null) return;
         current = null;
         continueOnNextSession = false;
-        MemoryRecorder.BUFFER.flush();
+        MemoryRecorder.BUFFER.listen(null);
         MemoryRecorder.BUFFER.afterPending(() -> finish(run, announce));
     }
 
     private static void finish(Run run, boolean announce) {
-        if (MemoryRecorder.BUFFER.listener() == run) MemoryRecorder.BUFFER.listen(null);
+        if (run.file == null) return;
         try {
             run.file.close();
             Path clip = MemoryRecordingFile.finish(run.file.file(), MemoryClips.directory());
@@ -97,8 +103,9 @@ public final class MemoryRecording {
                 if (announce) MemoryNotices.record("The recording was too short to keep");
                 return;
             }
+            MemoryClips.changed();
             AuroraClient.LOGGER.info("Memory saved a recording to {}", clip);
-            if (announce) MemoryNotices.record("Recording saved (" + MemoryNotices.duration(MemoryClipFile.readMeta(clip).durationMs()) + ")");
+            if (announce && !run.failed) MemoryNotices.record("Recording saved (" + MemoryNotices.duration(MemoryClipFile.readMeta(clip).timelineMs()) + ")");
         } catch (IOException | RuntimeException e) {
             run.thumbnail.discard();
             AuroraClient.LOGGER.warn("Memory could not finish a recording; it is kept as {}", run.file.file(), e);
@@ -113,10 +120,14 @@ public final class MemoryRecording {
             return;
         }
         if (run.paused) {
-            run.resumeFrom(MemoryRecorder.now());
+            run.pausedNanos += System.nanoTime() - run.pausedSince;
+            run.paused = false;
+            MemoryRecorder.BUFFER.afterPending(run::resume);
+            MemoryRecorder.BUFFER.listen(run);
             MemoryCapture.requestKeyframe();
             MemoryNotices.record("Recording resumed");
         } else {
+            MemoryRecorder.BUFFER.listen(null);
             run.paused = true;
             run.pausedSince = System.nanoTime();
             MemoryNotices.record("Recording paused");
@@ -129,9 +140,9 @@ public final class MemoryRecording {
         AuroraConfig cfg = AuroraConfig.get();
         if (continueOnNextSession) {
             continueOnNextSession = false;
-            if (begin(mc, nextPart, true)) MemoryNotices.record("Recording continues (part " + nextPart + ")");
+            begin(mc, nextPart, true);
         } else if (cfg.memoryAutoRecord) {
-            if (begin(mc, 1, true)) MemoryNotices.record("Recording started");
+            begin(mc, 1, true);
         }
     }
 
@@ -155,12 +166,18 @@ public final class MemoryRecording {
 
     /** Recordings a crash left behind become clips again, off the client thread. */
     public static void recoverUnfinished() {
-        if (!java.nio.file.Files.isDirectory(MemoryClips.directory())) return;
         MemoryRecorder.WORKER.execute(() -> {
             try {
                 int recovered = 0;
                 for (Path file : MemoryRecordingFile.unfinished(MemoryClips.directory())) {
-                    if (MemoryRecordingFile.finish(file, MemoryClips.directory()) != null) recovered++;
+                    try {
+                        if (MemoryRecordingFile.finish(file, MemoryClips.directory()) != null) {
+                            MemoryClips.changed();
+                            recovered++;
+                        }
+                    } catch (IOException | RuntimeException e) {
+                        AuroraClient.LOGGER.warn("Memory could not recover {}", file, e);
+                    }
                 }
                 if (recovered > 0) {
                     MemoryNotices.record(recovered == 1 ? "Recovered an interrupted recording" : "Recovered " + recovered + " interrupted recordings");
@@ -173,39 +190,43 @@ public final class MemoryRecording {
 
     /** One recording part: writes each segment from its first keyframe on, on the compressor thread. */
     private static final class Run implements MemoryBuffer.SegmentListener {
-        final MemoryRecordingFile file;
+        MemoryRecordingFile file;
         final int part;
         final MemoryThumbnails.CaptureHandle thumbnail;
         final long startedNanos = System.nanoTime();
         volatile boolean paused;
         volatile long pausedSince;
         volatile long pausedNanos;
-        /** The writer waits for a keyframe starting at or after this recorded time. */
-        private volatile long fromMs;
-        private volatile boolean writing;
-        private volatile boolean cutPending;
+        // Only the FIFO worker touches the file and these flags.
+        private boolean writing;
+        private boolean cutPending;
         private boolean failed;
 
-        Run(MemoryRecordingFile file, int part, long fromMs, MemoryThumbnails.CaptureHandle thumbnail) {
-            this.file = file;
+        Run(int part, MemoryThumbnails.CaptureHandle thumbnail) {
             this.part = part;
-            this.fromMs = fromMs;
             this.thumbnail = thumbnail;
         }
 
-        void resumeFrom(long ms) {
-            pausedNanos += System.nanoTime() - pausedSince;
-            fromMs = ms;
+        void resume() {
+            cutPending |= writing;
             writing = false;
-            cutPending = true;
-            paused = false;
+        }
+
+        void fail(String message, Exception e) {
+            failed = true;
+            thumbnail.discard();
+            AuroraClient.LOGGER.warn("Memory: {}", message, e);
+            MemoryNotices.record(message);
+            Minecraft.getInstance().execute(() -> {
+                if (current == this) stop(false);
+            });
         }
 
         @Override
         public void segment(long startMs, boolean keyframeStart, byte[] deflated) {
-            if (paused || failed) return;
+            if (failed) return;
             if (!writing) {
-                if (!keyframeStart || startMs < fromMs) return;
+                if (!keyframeStart) return;
                 writing = true;
             }
             try {
@@ -217,9 +238,7 @@ public final class MemoryRecording {
                 }
                 file.appendDeflated(deflated);
             } catch (IOException e) {
-                failed = true;
-                AuroraClient.LOGGER.warn("Memory could not write to the recording {}", file.file(), e);
-                MemoryNotices.record("Recording stopped: the disk could not be written");
+                fail("Recording stopped. Couldn't write to disk.", e);
             }
         }
     }

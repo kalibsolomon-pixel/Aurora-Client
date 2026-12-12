@@ -31,6 +31,14 @@ public final class MemoryClips {
     private static final Map<Path, Entry> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]|^\\.|\\.$");
 
+    // Published after each completed library change. No polling the filesystem from a dashboard tick.
+    private static volatile long revision;
+
+    public static long revision() { return revision; }
+
+    /** Writes are serialized by MemoryRecorder.WORKER. */
+    static void changed() { revision++; }
+
     private MemoryClips() {}
 
     public static Path directory() {
@@ -106,15 +114,9 @@ public final class MemoryClips {
         Path target = file.resolveSibling(trimmed + MemoryClipFile.EXTENSION);
         if (target.equals(file)) return file;
         try {
-            Path moved = java.nio.file.Files.move(file, target);
-            Path edits = MemoryEdits.pathFor(file);
-            if (java.nio.file.Files.exists(edits)) java.nio.file.Files.move(edits, MemoryEdits.pathFor(moved));
-            Path thumb = MemoryLibrary.thumbnailPath(file);
-            if (java.nio.file.Files.exists(thumb)) {
-                java.nio.file.Files.move(thumb, MemoryLibrary.thumbnailPath(moved),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
+            Path moved = MemoryLibrary.moveClip(file, target);
             CACHE.remove(file);
+            changed();
             MemoryThumbnails.invalidate(file);
             MemoryThumbnails.notifyWritten(moved);
             return moved;
@@ -133,6 +135,7 @@ public final class MemoryClips {
             java.nio.file.Files.deleteIfExists(MemoryEdits.pathFor(file));
             java.nio.file.Files.deleteIfExists(MemoryLibrary.thumbnailPath(file));
             CACHE.remove(file);
+            changed();
             MemoryThumbnails.invalidate(file);
             return true;
         } catch (IOException e) {
@@ -174,7 +177,7 @@ public final class MemoryClips {
             this.untilMs = untilMs;
         }
 
-        public long durationMs() { return Math.max(0, Math.min(clip.endMs(), untilMs) - clip.startMs()); }
+        public long durationMs() { return Math.max(0, Math.min(clip.endMs(), untilMs) - clip.playableMs()); }
     }
 
     /** Cuts the last {@code lengthMs} now and holds it, or returns null when there is no complete keyframe yet. */
@@ -190,6 +193,7 @@ public final class MemoryClips {
         MemoryBuffer.Clip clip = MemoryRecorder.clip(lengthMs);
         if (clip == null) return null;
         long early = Math.max(0, Math.min(endEarlyMs, clip.durationMs()));
+        if (clip.endMs() - early <= clip.playableMs()) return null;
         MemoryClipFile.Meta m = meta(client);
         MemoryClipFile.Meta meta = new MemoryClipFile.Meta(m.minecraftVersion(), m.protocolVersion(),
                 m.recordedAt().minusMillis(early), m.durationMs(), m.multiplayer(), m.server(), m.kind(), m.part(),
@@ -227,6 +231,7 @@ public final class MemoryClips {
             Path file = null;
             try {
                 file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs);
+                changed();
                 AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(durationMs), file);
                 MemoryNotices.record("Clip saved (" + MemoryNotices.duration(durationMs) + ")");
                 if (MemoryRecorder.VERIFY) verify(file, configuration, play);

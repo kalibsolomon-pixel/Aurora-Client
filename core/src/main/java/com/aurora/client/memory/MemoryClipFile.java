@@ -43,6 +43,9 @@ public final class MemoryClipFile {
     public static final String KIND_CLIP = "clip";
     public static final String KIND_RECORDING = "recording";
 
+    /** A playable interval relative to the first record. Pauses and keyframe assembly leave gaps. */
+    public record Span(long fromMs, long toMs) {}
+
     /**
      * What {@code meta.json} says about a clip. {@code server} is null in singleplayer
      * and in Streamer Mode. {@code kind} is {@link #KIND_CLIP} (saved from the buffer)
@@ -51,7 +54,13 @@ public final class MemoryClipFile {
      */
     public record Meta(String minecraftVersion, int protocolVersion, Instant recordedAt,
                        long durationMs, boolean multiplayer, String server,
-                       String kind, int part, List<Long> markers, long startMs) {
+                       String kind, int part, List<Long> markers, long startMs, List<Span> playable) {
+        public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt, long durationMs, boolean multiplayer,
+                    String server, String kind, int part, List<Long> markers, long startMs) {
+            this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers,
+                    startMs, List.of());
+        }
+
         public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt,
                     long durationMs, boolean multiplayer, String server) {
             this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_CLIP, 1, List.of(), 0);
@@ -64,6 +73,23 @@ public final class MemoryClipFile {
 
         public Meta {
             markers = List.copyOf(markers);
+            playable = List.copyOf(playable);
+            long previous = 0;
+            for (Span span : playable) {
+                if (span.fromMs() < previous || span.toMs() < span.fromMs() || span.toMs() > durationMs)
+                    throw new IllegalArgumentException("Invalid playable interval");
+                previous = span.toMs();
+            }
+        }
+
+        /** The viewer clock starts after the first keyframe and jumps across later cuts. */
+        public long timelineMs() {
+            return playable.isEmpty() ? durationMs : durationMs - playable.getFirst().fromMs();
+        }
+
+        public Meta at(Instant time) {
+            return new Meta(minecraftVersion, protocolVersion, time, durationMs, multiplayer, server, kind, part,
+                    markers, startMs, playable);
         }
 
         public Meta withContent(long durationMs, List<Long> markers) {
@@ -123,6 +149,8 @@ public final class MemoryClipFile {
         Path part = Files.createTempFile(dir, "memory", ".part");
         try {
             long first = -1;
+            long ready = -1;
+            List<Span> playable = new ArrayList<>();
             long last = 0;
             List<Long> markers = new ArrayList<>();
             try (OutputStream file = Files.newOutputStream(part);
@@ -144,8 +172,14 @@ public final class MemoryClipFile {
                             break;
                         }
                         if (first < 0) first = t;
+                        if (cursor.kind() == MemoryRecordKind.CUT) {
+                            if (ready >= 0) playable.add(new Span(ready - first, last - first));
+                            ready = -1;
+                        } else if (cursor.kind() == MemoryRecordKind.KEYFRAME_END && ready < 0) {
+                            ready = t;
+                        }
                         if (t > last) last = t;
-                        if (cursor.kind() == MemoryRecordKind.MARKER) markers.add(t);
+                        if (cursor.kind() == MemoryRecordKind.MARKER && t >= meta.startMs()) markers.add(t);
                         keep = cursor.position();
                     }
                     zip.write(raw, 0, keep);
@@ -154,7 +188,15 @@ public final class MemoryClipFile {
                 // Last, once the records have been read for it; readers find entries by name.
                 zip.putNextEntry(new ZipEntry("meta.json"));
                 long from = first < 0 ? 0 : Math.max(first, meta.startMs());
-                zip.write(metaJson(meta.withContent(first < 0 ? 0 : Math.max(0, last - from), markers)).getBytes(StandardCharsets.UTF_8));
+                if (ready >= 0 && (ready > first || !playable.isEmpty())) {
+                    playable.add(new Span(ready - first, last - first));
+                }
+                // Trimmed copies already start at their in point and have no reliable wall-clock anchor.
+                if (meta.startMs() > 0) playable.clear();
+                Meta saved = new Meta(meta.minecraftVersion(), meta.protocolVersion(), meta.recordedAt(),
+                        first < 0 ? 0 : Math.max(0, last - from), meta.multiplayer(), meta.server(),
+                        meta.kind(), meta.part(), markers, meta.startMs(), playable);
+                zip.write(metaJson(saved).getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
             }
             for (int n = 1; ; n++) {
@@ -222,16 +264,18 @@ public final class MemoryClipFile {
     static byte[] thinKeyframes(InputStream in, int keepEvery, long sizeHint) throws IOException {
         MemoryRecords.Bytes out = new MemoryRecords.Bytes((int) Math.min(Integer.MAX_VALUE - 64, Math.max(1 << 16, sizeHint)));
         int keyframe = -1;
-        boolean dropping = false;
+        boolean dropping = false, afterCut = false;
         byte[] buf = new byte[1 << 16];
         for (int kind; (kind = in.read()) != -1; ) {
             long time = readVarLong(in);
             int length = (int) readVarLong(in);
             if (buf.length < length) buf = new byte[length];
             if (in.readNBytes(buf, 0, length) != length) throw new IOException("truncated Memory stream");
+            if (kind == MemoryRecordKind.CUT) afterCut = true;
             if (kind == MemoryRecordKind.KEYFRAME_BEGIN) {
                 keyframe++;
-                dropping = keyframe % keepEvery != 0;
+                dropping = !afterCut && keyframe % keepEvery != 0;
+                afterCut = false;
                 if (dropping) continue;
             } else if (kind == MemoryRecordKind.KEYFRAME_END && dropping) {
                 dropping = false;
@@ -297,13 +341,15 @@ public final class MemoryClipFile {
         JsonObject o = GSON.fromJson(metaJson, JsonObject.class);
         List<Long> markers = new ArrayList<>();
         if (o.has("markers")) o.getAsJsonArray("markers").forEach(e -> markers.add(e.getAsLong()));
+        List<Span> playable = new ArrayList<>();
+        if (o.has("playable")) o.getAsJsonArray("playable").forEach(e -> playable.add(GSON.fromJson(e, Span.class)));
         return new ParsedMeta(o.get("format").getAsInt(), new Meta(o.get("minecraftVersion").getAsString(),
                 o.get("protocolVersion").getAsInt(), Instant.parse(o.get("recordedAt").getAsString()),
                 o.get("durationMs").getAsLong(), o.get("multiplayer").getAsBoolean(),
                 o.has("server") ? o.get("server").getAsString() : null,
                 o.has("kind") ? o.get("kind").getAsString() : KIND_CLIP,
                 o.has("part") ? o.get("part").getAsInt() : 1, markers,
-                o.has("startMs") ? o.get("startMs").getAsLong() : 0));
+                o.has("startMs") ? o.get("startMs").getAsLong() : 0, playable));
     }
 
     static String metaJson(Meta meta) {
@@ -321,6 +367,7 @@ public final class MemoryClipFile {
         meta.markers().forEach(markers::add);
         o.add("markers", markers);
         if (meta.startMs() > 0) o.addProperty("startMs", meta.startMs());
+        if (!meta.playable().isEmpty()) o.add("playable", GSON.toJsonTree(meta.playable()));
         return GSON.toJson(o);
     }
 

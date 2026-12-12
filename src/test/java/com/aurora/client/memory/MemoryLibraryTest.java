@@ -28,6 +28,23 @@ class MemoryLibraryTest {
     }
 
     @Test
+    void renameKeepsTheWholeClipTogetherAndRejectsOrphanedSidecars(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("original.aurora-memory"), target = dir.resolve("final.aurora-memory");
+        Files.writeString(file, "clip");
+        Files.writeString(MemoryEdits.pathFor(file), "edits");
+        Files.writeString(MemoryLibrary.thumbnailPath(file), "preview");
+        Files.writeString(MemoryEdits.pathFor(target), "other");
+        assertThrows(java.nio.file.FileAlreadyExistsException.class, () -> MemoryLibrary.moveClip(file, target));
+        assertFalse(Files.exists(target));
+        assertEquals("other", Files.readString(MemoryEdits.pathFor(target)));
+        Files.delete(MemoryEdits.pathFor(target));
+        assertEquals(target, MemoryLibrary.moveClip(file, target));
+        assertEquals("clip", Files.readString(target));
+        assertEquals("edits", Files.readString(MemoryEdits.pathFor(target)));
+        assertEquals("preview", Files.readString(MemoryLibrary.thumbnailPath(target)));
+    }
+
+    @Test
     void scaledSizeDownscalesPreservingAspectAndNeverUpscales() {
         assertEquals(new MemoryLibrary.Size(256, 144), MemoryLibrary.scaledSize(1920, 1080, 256));
         assertEquals(new MemoryLibrary.Size(256, 144), MemoryLibrary.scaledSize(1280, 720, 256));
@@ -61,6 +78,25 @@ class MemoryLibraryTest {
         assertEquals(List.of(c, a), MemoryLibrary.filterAndSort(items, "BEDWARS", MemoryLibrary.Sort.OLDEST));
         assertEquals(List.of(a), MemoryLibrary.filterAndSort(items, "finals clutch", MemoryLibrary.Sort.NEWEST));
         assertTrue(MemoryLibrary.filterAndSort(items, "nonexistent", MemoryLibrary.Sort.NEWEST).isEmpty());
+    }
+
+    @Test
+    void filtersUseBothMarkerSourcesAndRespectStreamerMode() {
+        var clip = item("Finals", Instant.EPOCH, 800, 100);
+        var rec = new StubItem("Finals", new MemoryClipFile.Meta("26.3", 775, Instant.EPOCH, 800, true,
+                "play.example.net").asRecording(2).withContent(800, List.of(400L)), 100);
+        MemoryLibrary.Item edited = new MemoryLibrary.Item() {
+            public String name() { return "Edited"; }
+            public MemoryClipFile.Meta meta() { return clip.meta(); }
+            public long bytes() { return 120; }
+            public int markerCount() { return 1; }
+        };
+        var rows = List.of(clip, rec, edited);
+        var sort = MemoryLibrary.Sort.NEWEST;
+        assertEquals(List.of(edited, rec), MemoryLibrary.filterAndSort(rows, "", sort, MemoryLibrary.Filter.MARKED, false));
+        assertEquals(List.of(rec), MemoryLibrary.filterAndSort(rows, "example FINALS", sort, MemoryLibrary.Filter.RECORDINGS, false));
+        assertTrue(MemoryLibrary.filterAndSort(rows, "example", sort, MemoryLibrary.Filter.ALL, true).isEmpty());
+        assertEquals(List.of(clip), MemoryLibrary.filterAndSort(rows, "26.3 finals", sort, MemoryLibrary.Filter.CLIPS, true));
     }
 
     @Test

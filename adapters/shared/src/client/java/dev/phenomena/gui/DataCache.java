@@ -30,6 +30,7 @@ public final class DataCache {
           return size() > FULL_CAPACITY;
         }
       };
+  private static final Set<String> FAILED = new HashSet<>();
   private static final Set<String> LOADING = new HashSet<>();
 
   private DataCache() {}
@@ -40,6 +41,9 @@ public final class DataCache {
       AGGREGATES.clear();
       BY_ID.clear();
       for (var f : PhenomenaClient.history) BY_ID.put(f.id(), f);
+      FAILED.retainAll(BY_ID.keySet());
+      FULL.keySet().retainAll(BY_ID.keySet());
+      ANALYTICS.keySet().retainAll(BY_ID.keySet());
     }
   }
 
@@ -68,9 +72,11 @@ public final class DataCache {
   /** The record with timeline if available now: in history or the on-demand LRU. */
   public static FightRecord full(String id) {
     var s = summary(id);
-    if (s != null && s.hasTimeline()) return s;
+    if (s == null || s.hasTimeline()) return s;
     return FULL.get(id);
   }
+
+  public static boolean failed(String id) { return FAILED.contains(id); }
 
   public static boolean loading(String id) {
     return LOADING.contains(id);
@@ -82,6 +88,7 @@ public final class DataCache {
    */
   public static void requestTimeline(String id, Runnable done) {
     if (id == null || full(id) != null || LOADING.contains(id) || PhenomenaClient.store == null) return;
+    FAILED.remove(id);
     LOADING.add(id);
     var mc = net.minecraft.client.Minecraft.getInstance();
     boolean queued =
@@ -91,7 +98,7 @@ public final class DataCache {
               String error = null;
               try {
                 loaded = PhenomenaClient.store.readOne(id);
-              } catch (java.io.IOException ex) {
+              } catch (java.io.IOException | RuntimeException ex) {
                 error = ex.getMessage();
               }
               var result = loaded;
@@ -99,16 +106,23 @@ public final class DataCache {
               mc.execute(
                   () -> {
                     LOADING.remove(id);
+                    if (summary(id) == null) return;
                     if (result != null) {
                       FULL.put(id, PhenomenaClient.corrections.apply(result));
                       ANALYTICS.remove(id);
                       PhenomenaClient.historyChanged();
                     }
-                    else Notices.post("Timeline unavailable: " + message, Notices.Level.ERROR);
+                    else {
+                      FAILED.add(id);
+                      Notices.post("Timeline unavailable" + (message == null ? "" : ". " + message), Notices.Level.ERROR);
+                    }
                     done.run();
                   });
             });
-    if (!queued) LOADING.remove(id);
+    if (!queued) {
+      LOADING.remove(id);
+      FAILED.add(id);
+    }
   }
 
   /** Applies a result you set (null restores Pulsar's) to a loaded timeline. */
@@ -118,6 +132,7 @@ public final class DataCache {
   }
 
   public static void forget(String id) {
+    FAILED.remove(id);
     FULL.remove(id);
     ANALYTICS.remove(id);
   }

@@ -148,7 +148,7 @@ public final class Blocks {
       if (right != null && !right.isEmpty()) {
         String r = fitCaption(f, right, Math.max(0, w - tw - 10));
         int rw = captionWidth(f, r);
-        g.text(f, caption(r), x + w - rw, AuroraFontRenderer.captionBaseline(f, y + 2, AuroraFontRenderer.Role.HEADING),
+        g.text(f, caption(r), x + w - rw - 3, AuroraFontRenderer.captionBaseline(f, y + 2, AuroraFontRenderer.Role.HEADING),
             Theme.DIM(), false);
       }
     }
@@ -257,12 +257,15 @@ public final class Blocks {
     private final String[] names;
     private final int[] values, colors;
     private final int total;
+    private final String[] labels;
 
     public StackBar(String[] names, int[] values, int[] colors) {
       this.names = names;
       this.values = values;
       this.colors = colors;
       this.total = Arrays.stream(values).sum();
+      labels = new String[values.length];
+      for (int i = 0; i < values.length; i++) labels[i] = names[i] + " " + values[i];
     }
 
     public static int height() {
@@ -279,12 +282,14 @@ public final class Blocks {
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
       Pixel.rounded(g, x, y, w, 10, Theme.radiusSmall(), Theme.SURFACE_2());
-      int cx = x;
+      int cx = x, cumulative = 0;
       for (int i = 0; i < values.length; i++) {
         if (total == 0 || values[i] == 0) continue;
-        int sw = (int) Math.round(w * values[i] / (double) total);
-        if (i == values.length - 1) sw = x + w - cx;
-        g.fill(cx, y, cx + Math.max(1, sw - 2), y + 10, colors[i]);
+        cumulative += values[i];
+        int end = x + (int) Math.round((double) w * cumulative / total);
+        int sw = end - cx;
+        if (sw <= 0) continue;
+        g.fill(cx, y, end == x + w ? end : Math.max(cx + 1, end - 2), y + 10, colors[i]);
         if (hover(mx, my, cx, y, sw, 10))
           tooltip(
               this, i,
@@ -294,10 +299,11 @@ public final class Blocks {
       }
       int lx = x;
       for (int i = 0; i < names.length; i++) {
-        String label = names[i] + " " + values[i];
-        Pixel.rounded(g, lx, y + 17, 6, 6, 2, colors[i]);
-        g.text(f, caption(label), lx + 9, captionY(f, y + 16, 0), Theme.MUTED(), false);
-        lx += captionWidth(f, label) + 20;
+        int column = (w - (lx - x)) / (names.length - i);
+        String label = fitCaption(f, labels[i], Math.max(0, column - 12));
+        Pixel.rounded(g, lx, y + 15, 6, 6, 2, colors[i]);
+        g.text(f, caption(label), lx + 9, captionY(f, y + 14, 0), Theme.MUTED(), false);
+        lx += column;
       }
       if (total == 0) g.text(f, "No attempts recorded", x + 4, y + 1, Theme.DIM(), false);
     }

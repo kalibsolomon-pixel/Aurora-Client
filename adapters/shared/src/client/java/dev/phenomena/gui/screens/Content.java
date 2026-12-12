@@ -53,7 +53,12 @@ public final class Content {
   }
 
   public void block(int h, Block block) {
-    place(0, width, h, block);
+    block(h, width, block);
+  }
+
+  /** Limit the readable widget's hit area when a button shares its row. */
+  void block(int h, int readWidth, Block block) {
+    place(0, readWidth, h, block);
     y += h + gap;
     headingTop = -1;
   }
@@ -133,6 +138,7 @@ public final class Content {
     // Prefer the widest column count whose last row holds more than one card; if every multi-column
     // width leaves a remainder of 1 (e.g., 7 cards with max=3), keep max columns rather than
     // collapsing the entire grid into a single vertical stack.
+    if (stats.size() == 6) max = Math.min(max, 3);
     int cols = Math.max(1, Math.min(max, stats.size()));
     for (int c = max; c >= 2; c--) {
       int rem = stats.size() % c;
@@ -158,7 +164,11 @@ public final class Content {
    */
   public int chartHeight(int extra) {
     int full = compact ? 92 : 112;
-    if (restBottom != Integer.MAX_VALUE || y >= fold) return full;
+    if (restBottom != Integer.MAX_VALUE) return full;
+    if (y >= fold) {
+      if (headingTop >= 0 && headingTop < fold) restBottom = headingTop;
+      return full;
+    }
     int room = fold - y - extra;
     if (room >= full) return full;
     if (room >= MIN_CHART) return room;

@@ -1,5 +1,6 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.pulsar.PulsarMemory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -63,6 +64,42 @@ class MemoryRecordingFileTest {
         MemoryClipFile.Contents contents = MemoryClipFile.read(clip);
         assertArrayEquals(new byte[]{9, 9}, contents.header());
         assertEquals(10_000, MemoryTimeline.index(contents.stream()).keyframes().get(0).beginMs());
+    }
+
+    @Test void replayMatchingSkipsSetupAndPauseAndUsesTheViewerClock() throws Exception {
+        var source = meta(1);
+        var file = MemoryRecordingFile.create(dir, source, new byte[0], 1_000);
+        MemoryRecords.Bytes records = new MemoryRecords.Bytes(256);
+        byte[] empty = new byte[0];
+        records.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 6_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_END, 8_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.PACKET, 14_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.CUT, 20_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 20_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_END, 23_000, empty, 0, 0);
+        records.writeRecord(MemoryRecordKind.PACKET, 29_000, empty, 0, 0);
+        file.appendRecords(records.toByteArray());
+        file.close();
+        var path = MemoryRecordingFile.finish(file.file(), dir);
+        var saved = MemoryClipFile.read(path);
+        var meta = saved.meta();
+        assertEquals(source.recordedAt().plusMillis(5_000), meta.recordedAt());
+        assertEquals(21_000, meta.timelineMs());
+        assertEquals(MemoryTimeline.index(saved.stream()).durationMs(), meta.timelineMs());
+        var thinned = MemoryClipFile.readForPlayback(path, 1);
+        assertEquals(2, MemoryTimeline.index(thinned.stream()).keyframes().size(), "resume keyframe survives thinning");
+        record Item(MemoryClipFile.Meta meta) implements MemoryLibrary.Item {
+            public String name() { return "test"; }
+            public long bytes() { return 1; }
+        }
+        var clips = List.of(new Item(meta));
+        long at = meta.recordedAt().toEpochMilli();
+        assertNull(PulsarMemory.find(clips, at, at + 1_000));
+        assertNull(PulsarMemory.find(clips, at + 9_000, at + 16_000));
+        var resumed = PulsarMemory.find(clips, at + 18_000, at + 20_000);
+        assertEquals(15_000, resumed.offsetMs());
+        assertEquals(2_000, resumed.overlapMs());
+        assertEquals(12_000, PulsarMemory.find(clips, at, at + 23_000).overlapMs());
     }
 
     @Test void aTruncatedLastChunkIsLeftOutAndTheRestRecovered() throws Exception {

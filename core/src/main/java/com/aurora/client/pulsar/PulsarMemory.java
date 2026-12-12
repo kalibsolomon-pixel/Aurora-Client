@@ -11,7 +11,9 @@ public final class PulsarMemory {
     static final long LEAD_IN_MS = 3_000;
 
     /** The clip to open and the time into it, from its first frame, to start at. */
-    public record Match<T extends MemoryLibrary.Item>(T item, long offsetMs) {}
+    public record Match<T extends MemoryLibrary.Item>(T item, long offsetMs, long overlapMs) {
+        public boolean covers(long fightMs) { return overlapMs >= Math.max(1, fightMs); }
+    }
 
     private PulsarMemory() {}
 
@@ -62,22 +64,45 @@ public final class PulsarMemory {
      * on a tie), or null when none overlaps it.
      */
     public static <T extends MemoryLibrary.Item> Match<T> find(List<T> items, long fromMillis, long toMillis) {
+        return find(items, fromMillis, toMillis, -1);
+    }
+
+    /** Rank only playable files, so an incompatible overlapping recording cannot hide a valid clip. */
+    public static <T extends MemoryLibrary.Item> Match<T> find(List<T> items, long fromMillis, long toMillis,
+                                                               int protocol) {
         T best = null;
-        long bestOverlap = 0, bestStart = 0;
+        long bestOverlap = 0, bestOffset = 0;
+        long end = Math.max(toMillis, fromMillis + 1);
         for (T item : items) {
+            if (protocol >= 0 && item.meta().protocolVersion() != protocol) continue;
             long[] span = span(item.meta());
             if (span == null) continue;
-            long overlap = Math.min(span[1], Math.max(toMillis, fromMillis + 1)) - Math.max(span[0], fromMillis);
+            long overlap = Math.min(span[1], end) - Math.max(span[0], fromMillis);
+            if (overlap <= 0) continue;
+            long offset = Math.max(0, fromMillis - span[0] - LEAD_IN_MS);
+            var ranges = item.meta().playable();
+            if (!ranges.isEmpty()) {
+                overlap = 0;
+                for (var range : ranges) {
+                    long start = span[0] + range.fromMs();
+                    long covered = Math.min(span[0] + range.toMs(), end) - Math.max(start, fromMillis);
+                    if (covered <= 0) continue;
+                    if (overlap == 0) {
+                        // The lead-in cannot send playback into the gap before a resumed recording.
+                        offset = Math.max(start, fromMillis - LEAD_IN_MS) - span[0] - ranges.getFirst().fromMs();
+                    }
+                    overlap += covered;
+                }
+            }
             if (overlap <= 0) continue;
             if (best == null || overlap > bestOverlap
                     || overlap == bestOverlap && item.meta().recordedAt().isAfter(best.meta().recordedAt())) {
                 best = item;
                 bestOverlap = overlap;
-                bestStart = span[0];
+                bestOffset = offset;
             }
         }
         if (best == null) return null;
-        long offset = Math.max(0, Math.min(best.meta().durationMs(), fromMillis - LEAD_IN_MS - bestStart));
-        return new Match<>(best, offset);
+        return new Match<>(best, bestOffset, bestOverlap);
     }
 }

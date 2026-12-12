@@ -8,7 +8,6 @@ import dev.phenomena.analytics.*;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.gui.DataCache;
 import dev.phenomena.gui.FightActions;
-import dev.phenomena.gui.MemoryLink;
 import dev.phenomena.gui.components.*;
 import dev.phenomena.gui.components.Blocks.*;
 import dev.phenomena.gui.theme.Theme;
@@ -23,7 +22,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
  * summaries; a fight's full timeline is loaded from disk only when its details are opened.
  */
 final class HistoryPage implements PhenomenaScreen.Page {
-  private static final int ROW_H = 24;
+  private static final int ROW_H = 30;
   private final PhenomenaScreen s;
 
   HistoryPage(PhenomenaScreen s) {
@@ -111,48 +110,25 @@ final class HistoryPage implements PhenomenaScreen.Page {
     }
   }
 
-  /** Live recording status, manual Start/End recording, and the two managed folders. */
+  @Override
+  public Object liveKey() {
+    return List.of(PhenomenaClient.recording.manual(),
+        com.aurora.client.config.AuroraConfig.get().pulsarEnabled, Minecraft.getInstance().level != null);
+  }
+
   private void recording(Content c) {
-    c.textBlock(12, (g, x, y, w, h, mx, my) -> {
-      var r = PhenomenaClient.recording;
-      String status = !com.aurora.client.config.AuroraConfig.get().pulsarEnabled
-          ? "Capture is off. Turn Pulsar on in Overview."
-          : r.manual() ? "Manual session / " + duration(r.duration(dev.phenomena.combat.tracking.ClientCapture.now()))
-          : PhenomenaClient.engine.engaged() ? "Automatic capture active" : "Ready for your next fight";
-      var font = Minecraft.getInstance().font;
-      g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.caption(
-          com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeCaption(font, status, w)),
-          x, com.aurora.client.ui.util.AuroraFontRenderer.captionY(font, y, -1), Theme.MUTED(), false);
-    });
     boolean manual = PhenomenaClient.recording.manual();
     c.row(
-        new KButton(
-                "Start recording",
-                // The action available now carries the accent.
-                manual ? KButton.Style.NORMAL : KButton.Style.PRIMARY,
-                () -> {
-                  RecordingCommands.start();
-                  s.rebuild();
-                })
-            .enabled(com.aurora.client.config.AuroraConfig.get().pulsarEnabled
-                && Minecraft.getInstance().level != null && !manual)
-            .content(),
-        new KButton(
-                "End recording",
-                manual ? KButton.Style.PRIMARY : KButton.Style.NORMAL,
-                () -> {
-                  RecordingCommands.end();
-                  s.rebuild();
-                })
-            .enabled(manual)
-            .content());
-    c.row(
+        new KButton(manual ? "End recording" : "Start recording", KButton.Style.PRIMARY, () -> {
+          if (manual) RecordingCommands.end();
+          else RecordingCommands.start();
+          s.rebuild();
+        }).enabled(manual || (com.aurora.client.config.AuroraConfig.get().pulsarEnabled
+            && Minecraft.getInstance().level != null)).content(),
         new KButton("Recordings folder", () -> FightActions.openFolder(SafePaths.Managed.FIGHTS))
-            .tooltip("phenomena/fights in the Minecraft game directory")
-            .content(),
+            .tooltip("phenomena/fights in the Minecraft game directory").content(),
         new KButton("Exports folder", () -> FightActions.openFolder(SafePaths.Managed.EXPORTS))
-            .tooltip("phenomena/exports in the Minecraft game directory")
-            .content());
+            .tooltip("phenomena/exports in the Minecraft game directory").content());
   }
 
   private void list(Content c) {
@@ -172,12 +148,22 @@ final class HistoryPage implements PhenomenaScreen.Page {
     if (s.state.selectedFight != null
         && fights.stream().noneMatch(x -> x.id().equals(s.state.selectedFight)))
       s.state.selectedFight = null;
-    boolean has = selected() != null;
-    c.heading("Recordings", "select a row");
+    var selected = selected();
+    boolean has = selected != null;
+    s.replay.select(selected);
+    // Keep the list at the same height when a selection changes or the library scan completes.
+    boolean offer = has && s.replay.offered();
+    boolean playable = has && s.replay.match() != null;
+    var replay = offer
+        ? new KButton("Save clip", () -> s.replay.save(selected)).tooltip("Save the clip offered in chat.")
+        : new KButton("Watch", () -> s.replay.watch(s)).enabled(playable)
+            .tooltip(!has ? "Select a recording" : playable ? "Watch in Memory"
+                : s.replay.looking() ? "Looking for a replay…" : "No compatible replay");
     if (!opponents.isEmpty()) opponentFilter(c, opponents);
     c.row(
         new KButton("Details", () -> open(s.state.selectedFight)).enabled(has).content(),
-        new KButton("View report", () -> FightActions.viewInBrowser(selected()))
+        replay.content(),
+        new KButton("Report", () -> FightActions.viewInBrowser(selected()))
             .enabled(has)
             .content(),
         exportButton(has),
@@ -197,9 +183,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
             this::open,
             s::reveal),
         FightList.heightFor(fights.size(), ROW_H));
-    c.text(
-        fights.size()
-            + " shown. Click a row to select it; click again or press Enter for details.");
+    if (!fights.isEmpty()) c.text(fights.size() + " shown. Click the selected row or press Enter for details.");
   }
 
   /** Narrows the list to one opponent and states your record against them. */
@@ -276,27 +260,17 @@ final class HistoryPage implements PhenomenaScreen.Page {
                 }));
   }
 
+  private void refreshTimeline(FightRecord f) {
+    if (com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance()) == s
+        && s.state.detail && f.id().equals(s.state.selectedFight)) s.rebuild();
+  }
+
   private void detail(Content c, FightRecord f) {
     var st = f.statistics();
-    var memory =
-        MemoryLink.state(
-            f,
-            () -> {
-              if (s.state.detail && f.id().equals(s.state.selectedFight)) s.rebuild();
-            });
+    s.replay.select(f);
+    ReplayRow.add(c, f, false);
     c.row(
-        new KButton("View report", KButton.Style.PRIMARY, () -> FightActions.viewInBrowser(f))
-            .content(),
-        new KButton("Watch in Memory", () -> MemoryLink.watch(f, s))
-            .enabled(memory == MemoryLink.State.FOUND)
-            .tooltip(
-                switch (memory) {
-                  case FOUND -> "Opens the saved Memory clip just before this fight, following"
-                      + " you. Watching leaves the world you are in, after asking.";
-                  case NONE -> "No saved Memory clip shows this fight";
-                  case LOOKING -> "Looking for a Memory clip…";
-                })
-            .content(),
+        new KButton("View report", KButton.Style.PRIMARY, () -> FightActions.viewInBrowser(f)).content(),
         exportButton(true),
         new KButton("Delete", KButton.Style.DANGER, () -> confirmDelete(f)).content());
     c.heading(
@@ -318,18 +292,23 @@ final class HistoryPage implements PhenomenaScreen.Page {
                 "averageReach",
                 meters(Aggregate.trendValue(f, TrendMetric.REACH)),
                 "max " + meters(st.reachCount == 0 ? Double.NaN : st.maxReach)),
+            stat("emptyMisses", Integer.toString(st.emptyMisses), "aimed, no hit"),
             stat("jumpCandidates", Integer.toString(st.jumpCandidates), "success not measured"),
             critStat(st.crits, st.hits),
             comboStat(st.bestCombo, st.combos)));
 
     var full = DataCache.full(f.id());
     if (full == null) {
+      if (DataCache.failed(f.id())) {
+        c.note("Couldn't load the timeline. The recording summary is still available.");
+        c.row(new KButton("Retry timeline", () -> {
+          DataCache.requestTimeline(f.id(), () -> refreshTimeline(f));
+          s.rebuild();
+        }).content());
+        return;
+      }
       if (!DataCache.loading(f.id()))
-        DataCache.requestTimeline(
-            f.id(),
-            () -> {
-              if (s.state.detail && f.id().equals(s.state.selectedFight)) s.rebuild();
-            });
+        DataCache.requestTimeline(f.id(), () -> refreshTimeline(f));
       c.note(
           DataCache.loading(f.id())
               ? "Loading timeline from disk..."

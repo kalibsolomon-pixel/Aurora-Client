@@ -50,6 +50,20 @@ class PulsarMemoryTest {
     }
 
     @Test
+    void incompatibleFilesCannotDisplaceAPlayablePartialReplay() {
+        var partial = clip("opening", T - 55_000, 30_000);
+        var wrong = new Clip("old version", new MemoryClipFile.Meta("26.2", 776,
+                Instant.ofEpochMilli(T), 120_000, true, null));
+        var items = List.of(wrong, partial);
+        var match = PulsarMemory.find(items, T - 60_000, T - 50_000, 777);
+        assertSame(partial, match.item());
+        assertEquals(5_000, match.overlapMs());
+        assertFalse(match.covers(10_000));
+        assertTrue(PulsarMemory.find(items, T - 60_000, T - 50_000, 776).covers(10_000));
+        assertNull(PulsarMemory.find(items, T - 60_000, T - 50_000, 775));
+    }
+
+    @Test
     void aFightClipReachesBackToJustBeforeTheFight() {
         assertEquals(45_000 + PulsarMemory.LEAD_IN_MS, PulsarMemory.fightClipMs(T - 45_000, T));
         assertEquals(PulsarMemory.LEAD_IN_MS, PulsarMemory.fightClipMs(T + 1_000, T), "a clock step back never goes negative");

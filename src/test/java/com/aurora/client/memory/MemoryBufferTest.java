@@ -52,6 +52,65 @@ class MemoryBufferTest {
         return out;
     }
 
+    @Test void queuedSegmentsKeepTheirRecordingThroughPauseAndRapidRestart() {
+        List<Runnable> queue = new ArrayList<>();
+        MemoryBuffer buffer = new MemoryBuffer(queue::add);
+        List<Long> first = new ArrayList<>(), second = new ArrayList<>();
+        buffer.listen((time, key, bytes) -> first.add(time));
+        buffer.beginKeyframe(10);
+        buffer.endKeyframe(11);
+        buffer.listen(null);
+        buffer.append(MemoryRecordKind.PACKET, 12, payload(8));
+        buffer.listen((time, key, bytes) -> first.add(time));
+        buffer.beginKeyframe(13);
+        buffer.endKeyframe(14);
+        buffer.listen(null);
+        buffer.listen((time, key, bytes) -> second.add(time));
+        buffer.beginKeyframe(15);
+        buffer.endKeyframe(16);
+        buffer.listen(null);
+        buffer.clear();
+        queue.forEach(Runnable::run);
+        assertEquals(List.of(10L, 13L), first);
+        assertEquals(List.of(15L), second);
+    }
+
+    @Test void previewUsesTheSameCompleteKeyframeWithoutClosingTheOpenSegment() {
+        List<Runnable> queue = new ArrayList<>();
+        MemoryBuffer buffer = new MemoryBuffer(queue::add);
+        buffer.beginKeyframe(100);
+        assertFalse(buffer.preview(500).ready());
+        buffer.endKeyframe(120);
+        buffer.append(MemoryRecordKind.PACKET, 900, payload(8));
+        var preview = buffer.preview(500);
+        assertTrue(preview.ready());
+        assertEquals(buffer.memoryBytes(), preview.bytes());
+        assertTrue(queue.isEmpty());
+        assertEquals(780, preview.durationMs());
+        var clip = buffer.clip(500);
+        assertEquals(preview.durationMs(), clip.endMs() - clip.playableMs());
+        assertEquals(1, queue.size());
+    }
+
+    @Test void aKeyframeStillLoadingAtTheRequestedTimeCannotHideTheFightOpening() {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(0);
+        buffer.beginKeyframe(1000);
+        buffer.listen((t, key, bytes) -> {});
+        buffer.endKeyframe(3000);
+        assertFalse(buffer.listenerReady(), "a recording joined partway through this keyframe");
+        buffer.append(MemoryRecordKind.PACKET, 4000, payload(8));
+        buffer.trim(2000, Long.MAX_VALUE);
+        assertEquals(0, buffer.clip(2000).startMs());
+        assertEquals(1000, buffer.clip(1000).startMs());
+        buffer.beginKeyframe(5000);
+        buffer.endKeyframe(5500);
+        assertTrue(buffer.listenerReady());
+        buffer.listen(null);
+        assertFalse(buffer.listenerReady());
+    }
+
     @Test void recordsRoundTripThroughTheByteLayout() {
         MemoryRecords.Bytes bytes = new MemoryRecords.Bytes(4);
         bytes.writeRecord(MemoryRecordKind.PACKET, 0, payload(3), 0, 3);

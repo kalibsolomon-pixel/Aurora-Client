@@ -1,5 +1,8 @@
 package com.aurora.client.memory;
 
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,11 +43,56 @@ public final class MemoryLibrary {
         }
     }
 
+    public enum Filter {
+        ALL("All"), CLIPS("Clips"), RECORDINGS("Recordings"), MARKED("Marked");
+
+        private final String label;
+
+        Filter(String label) { this.label = label; }
+
+        public String label() { return label; }
+
+        boolean accepts(Item item) {
+            return switch (this) {
+                case ALL -> true;
+                case CLIPS -> MemoryClipFile.KIND_CLIP.equals(item.meta().kind());
+                case RECORDINGS -> MemoryClipFile.KIND_RECORDING.equals(item.meta().kind());
+                case MARKED -> item.markerCount() > 0;
+            };
+        }
+    }
+
     /** Metadata needed to sort, filter, and describe one clip or recording in the library. */
     public interface Item {
         String name();
         MemoryClipFile.Meta meta();
         long bytes();
+        default int markerCount() { return meta().markers().size(); }
+    }
+
+    /** Move a clip with its sidecars. Never replace or adopt another clip's orphaned edits. */
+    public static Path moveClip(Path source, Path target) throws IOException {
+        if (source.equals(target)) return source;
+        var from = List.of(source, MemoryEdits.pathFor(source), thumbnailPath(source));
+        var to = List.of(target, MemoryEdits.pathFor(target), thumbnailPath(target));
+        for (Path path : to) {
+            if (Files.exists(path)) throw new FileAlreadyExistsException(path.toString());
+        }
+        List<Integer> moved = new ArrayList<>(3);
+        try {
+            for (int i = 0; i < from.size(); i++) {
+                if (i > 0 && Files.notExists(from.get(i))) continue;
+                Files.move(from.get(i), to.get(i));
+                moved.add(i);
+            }
+            return target;
+        } catch (IOException failure) {
+            for (int i : moved.reversed()) {
+                try { Files.move(to.get(i), from.get(i)); }
+                catch (IOException rollback) { failure.addSuppressed(rollback); }
+            }
+            throw failure;
+        }
     }
 
     /** Dimensions of a scaled thumbnail, in pixels. */
@@ -70,6 +118,12 @@ public final class MemoryLibrary {
 
     /** Filters {@code items} by name (case-insensitive multi-term substring match) and sorts them. */
     public static <T extends Item> List<T> filterAndSort(List<T> items, String query, Sort sort) {
+        return filterAndSort(items, query, sort, Filter.ALL, true);
+    }
+
+    /** Search only metadata the player can see. Never use a hidden server as a search oracle. */
+    public static <T extends Item> List<T> filterAndSort(List<T> items, String query, Sort sort,
+                                                         Filter filter, boolean streamerMode) {
         if (items == null || items.isEmpty()) return List.of();
         Sort order = sort == null ? Sort.NEWEST : sort;
         String[] terms = query == null || query.isBlank()
@@ -78,7 +132,7 @@ public final class MemoryLibrary {
 
         List<T> result = new ArrayList<>(items.size());
         for (T item : items) {
-            if (terms == null || matchesName(item.name(), terms)) {
+            if (filter.accepts(item) && (terms == null || matches(item, terms, streamerMode))) {
                 result.add(item);
             }
         }
@@ -86,9 +140,10 @@ public final class MemoryLibrary {
         return List.copyOf(result);
     }
 
-    private static boolean matchesName(String name, String[] terms) {
-        if (name == null) return false;
-        String lower = name.toLowerCase(Locale.ROOT);
+    private static boolean matches(Item item, String[] terms, boolean streamerMode) {
+        String server = serverLabel(item.meta(), streamerMode);
+        String lower = (item.name() + " " + kindLabel(item.meta()) + " " + item.meta().minecraftVersion()
+                + (server == null ? "" : " " + server)).toLowerCase(Locale.ROOT);
         for (String term : terms) {
             if (!term.isEmpty() && !lower.contains(term)) return false;
         }
@@ -103,7 +158,7 @@ public final class MemoryLibrary {
             case NEWEST -> newestFirst;
             case OLDEST -> Comparator.comparing((Item i) -> recordedAt(i))
                     .thenComparing(Item::name, String.CASE_INSENSITIVE_ORDER);
-            case LONGEST -> Comparator.comparingLong((Item i) -> i.meta().durationMs()).reversed()
+            case LONGEST -> Comparator.comparingLong((Item i) -> i.meta().timelineMs()).reversed()
                     .thenComparing(newestFirst);
             case LARGEST -> Comparator.comparingLong(Item::bytes).reversed()
                     .thenComparing(newestFirst);

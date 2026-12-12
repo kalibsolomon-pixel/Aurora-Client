@@ -24,23 +24,17 @@ import net.minecraft.network.chat.Component;
  * details.
  */
 public final class FightList extends AbstractWidget {
-  private record Row(FightRecord fight, String[] cells) {}
-
-  /** {@code inset}: room after the text; a right-aligned column before left-aligned text keeps a wider gutter. */
-  private record Column(String title, int width, boolean right, int inset) {}
-
-  private static final int INSET = 6, GUTTER = 14;
-
-  public static final int HEADER = 13;
-  private final List<Row> rows = new ArrayList<>();
+  private static final int INSET = 8;
+  public static final int HEADER = 15;
+  private final List<FightRecord> rows;
+  private final Map<Integer, String[]> formatted = new HashMap<>();
   private final Supplier<String> selected;
   private final Consumer<String> onSelect, onOpen;
   private final BiConsumer<Integer, Integer> reveal;
   private final int rowHeight;
-  private List<Column> columns = List.of();
-  private boolean[] shown = new boolean[0];
+  private static final String[] TITLES = {"Opponent", "Result", "Duration", "Accuracy", "Reach"};
+  private final int[] widths = new int[TITLES.length];
   private int columnsWidth = -1, columnsStyle;
-  private static final String[] TITLES = {"Date", "Duration", "Opponent", "Result", "Accuracy", "Reach"};
 
   public FightList(
       List<FightRecord> fights,
@@ -55,73 +49,57 @@ public final class FightList extends AbstractWidget {
     this.onSelect = onSelect;
     this.onOpen = onOpen;
     this.reveal = reveal;
-    for (var f : fights)
-      rows.add(
-          new Row(
-              f,
-              new String[] {
-                Format.dateTime(f.startEpochMillis()),
-                Format.duration(f.durationNanos()),
-                f.manual() ? "Manual session" : Format.opponent(f.opponentLabel(), f.opponent()),
-                Format.result(f),
-                Format.percent(Aggregate.trendValue(f, TrendMetric.ACCURACY)),
-                Format.meters(Aggregate.trendValue(f, TrendMetric.REACH))
-              }));
+    rows = List.copyOf(fights);
+  }
+
+  /** Only visible rows pay for date and number formatting, once per layout. */
+  private String[] cells(int index) {
+    return formatted.computeIfAbsent(index, i -> {
+      var f = rows.get(i);
+      return new String[] {
+        f.manual() ? "Manual session" : Format.opponent(f.opponentLabel(), f.opponent()),
+        Format.result(f),
+        Format.duration(f.durationNanos()),
+        Format.percent(Aggregate.trendValue(f, TrendMetric.ACCURACY)),
+        Format.meters(Aggregate.trendValue(f, TrendMetric.REACH)),
+        Format.dateTime(f.startEpochMillis())
+      };
+    });
   }
 
   public static int heightFor(int count, int rowHeight) {
     return HEADER + Math.max(1, count) * rowHeight;
   }
 
-  private static final boolean[] RIGHT = {false, true, false, false, true, true};
-
-  /** Chooses visible columns for the current width: least important columns drop first. */
+  /** Keep the result and its evidence visible. The date sits under the opponent at every width. */
   private void layoutColumns(Font font) {
-    boolean[] right = RIGHT;
     int style = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
     if (columnsWidth == width && columnsStyle == style) return;
     columnsWidth = width;
     columnsStyle = style;
-    String[] titles = TITLES;
-    String[] samples = {
-      "0000-00-00 00:00", "00m 00s", "Opponent", "Loss (confirmed)", "100.0%", "0.00 m"
-    };
-    int[] widths = new int[titles.length];
-    for (int i = 0; i < titles.length; i++)
-      widths[i] = Math.max(font.width(titles[i]), font.width(samples[i])) + (i >= 4 ? 12 : 8)
-          + (right[i] && i + 1 < titles.length && !right[i + 1] ? GUTTER - INSET : 0);
-    widths[2] = Math.max(widths[2], 78);
-    int[] dropOrder = {1, 5, 0, 3};
-    shown = new boolean[titles.length];
-    Arrays.fill(shown, true);
-    int total = 0;
-    for (int i = 0; i < titles.length; i++) if (shown[i]) total += widths[i];
-    for (int d : dropOrder) {
-      if (total <= width - 4) break;
-      shown[d] = false;
-      total -= widths[d];
+    int space = width - INSET * 2;
+    String[] samples = {"Manual session", "No result (set by you)", "00m 00s", "100.0%", "0.00 m"};
+    for (int i = 1; i < widths.length; i++) {
+      widths[i] = Math.max(font.width(TITLES[i]), font.width(samples[i])) + 12;
+      space -= widths[i];
     }
-    if (shown[0] && total > width - 4) {
-      widths[0] = font.width("00-00 00:00") + 8;
+    int first = Math.max(font.width(samples[0]), com.aurora.client.ui.util.AuroraFontRenderer.captionWidth(
+        font, "0000-00-00 00:00")) + 14;
+    for (int drop : new int[] {2, 4, 3}) {
+      if (space >= first) break;
+      space += widths[drop];
+      widths[drop] = 0;
     }
-    // Spread spare width over the opponent (or date) column.
-    int spare = Math.max(0, width - 4 - total);
-    if (shown[2]) widths[2] += spare;
-    else if (shown[0]) widths[0] += spare;
-    List<Column> cols = new ArrayList<>();
-    for (int i = 0; i < titles.length; i++) {
-      // Duration (right-aligned) beside Opponent (left-aligned) read as one run; a wider gutter
-      // separates them when the next shown column starts its text at its left edge.
-      int next = i + 1;
-      while (next < titles.length && !shown[next]) next++;
-      int inset = right[i] && next < titles.length && !right[next] ? GUTTER : INSET;
-      cols.add(new Column(titles[i], shown[i] ? widths[i] : 0, right[i], inset));
+    if (space < first) {
+      int total = space + widths[1];
+      space = total / 2;
+      widths[1] = total - space;
     }
-    columns = cols;
+    widths[0] = space;
   }
 
   private int indexOf(String id) {
-    for (int i = 0; i < rows.size(); i++) if (rows.get(i).fight.id().equals(id)) return i;
+    for (int i = 0; i < rows.size(); i++) if (rows.get(i).id().equals(id)) return i;
     return -1;
   }
 
@@ -136,7 +114,7 @@ public final class FightList extends AbstractWidget {
       return false;
     int i = rowAt(e.y());
     if (i < 0) return true;
-    String id = rows.get(i).fight.id();
+    String id = rows.get(i).id();
     setFocused(true);
     if (doubleClick || Objects.equals(selected.get(), id)) onOpen.accept(id);
     else onSelect.accept(id);
@@ -157,7 +135,7 @@ public final class FightList extends AbstractWidget {
       case InputConstants.KEY_DOWN -> i = Math.min(rows.size() - 1, i + 1);
       case InputConstants.KEY_UP -> i = Math.max(0, i < 0 ? 0 : i - 1);
       case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
-        if (i >= 0) onOpen.accept(rows.get(i).fight.id());
+        if (i >= 0) onOpen.accept(rows.get(i).id());
         return true;
       }
       default -> {
@@ -165,7 +143,7 @@ public final class FightList extends AbstractWidget {
       }
     }
     if (i < 0) i = 0;
-    onSelect.accept(rows.get(i).fight.id());
+    onSelect.accept(rows.get(i).id());
     int top = getY() + HEADER + i * rowHeight;
     reveal.accept(top, top + rowHeight);
     return true;
@@ -181,7 +159,7 @@ public final class FightList extends AbstractWidget {
     com.aurora.client.ui.component.MaterialSurface.inset(g, x, y, width, height, Theme.radiusSmall(), false);
     Pixel.fillLogical(g, x, y, x + width, y + HEADER - 1, Theme.SURFACE_2());
     drawCells(
-        g, font, TITLES, y + 2, Theme.DIM());
+        g, font, TITLES, y + 3, true);
     Pixel.fillLogical(g, x, y + HEADER - 1, x + width, y + HEADER, Theme.BORDER_SOFT());
     if (rows.isEmpty()) {
       g.text(
@@ -199,37 +177,43 @@ public final class FightList extends AbstractWidget {
     for (int i = first; i <= last; i++) {
       var row = rows.get(i);
       int ry = y + HEADER + i * rowHeight;
-      boolean isSel = row.fight.id().equals(sel);
+      boolean isSel = row.id().equals(sel);
       if (isSel) {
         Pixel.rounded(g, x + 1, ry + 1, width - 2, rowHeight - 2, Theme.radiusSmall(), Theme.SURFACE_HOVER());
         Pixel.rounded(g, x + 1, ry + 2, 2, rowHeight - 4, Theme.radiusSmall(), Theme.accent());
       } else if (i == hovered)
         Pixel.rounded(g, x + 1, ry + 1, width - 2, rowHeight - 2, Theme.radiusSmall(), Theme.SURFACE_2());
       else if (i > 0) com.aurora.client.ui.component.MaterialSurface.groove(g, x + 4, ry, width - 8);
-      drawCells(g, font, row.cells, ry + (rowHeight - 8) / 2, -1);
+      var values = cells(i);
+      drawCells(g, font, values, ry + (rowHeight - 8) / 2, false);
+      if (i == hovered)
+        com.aurora.client.ui.component.TooltipPresenter.offer(
+            this, i, String.join(" · ", values), x, ry, width, rowHeight);
     }
     if (KButton.keyboardFocus(this))
       Pixel.outline(g, x, y, width, height, 0, 1, Theme.alpha(Theme.accent(), 0x90));
   }
 
-  private void drawCells(GuiGraphicsExtractor g, Font font, String[] cells, int ty, int color) {
-    int cx = getX() + 4;
-    for (int c = 0; c < columns.size(); c++) {
-      var col = columns.get(c);
-      if (col.width == 0) continue;
-      String text = KButton.fit(font, cells[c], col.width - col.inset);
-      int ink = color;
-      if (ink == -1) {
-        ink = c == 0 || c >= 4 ? Theme.TEXT() : Theme.MUTED();
-        // Result column: semantic status ink, never color alone — the word carries the meaning.
-        // Only confirmed results take status ink; inferred ones must not borrow it.
-        boolean confirmed = c == 3 && cells[c].contains("confirmed");
-        if (confirmed && text.startsWith("Win")) ink = Theme.OK();
-        else if (confirmed && text.startsWith("Loss")) ink = Theme.ERROR();
+  private void drawCells(GuiGraphicsExtractor g, Font font, String[] values, int ty, boolean header) {
+    int x = getX() + INSET;
+    for (int i = 0; i < widths.length; i++) {
+      int w = widths[i];
+      if (w == 0) continue;
+      boolean numeric = i >= 2;
+      String text = KButton.fit(font, values[i], w - (numeric ? 6 : 10));
+      int ink = header ? Theme.MUTED() : Theme.TEXT();
+      if (!header && i == 1) {
+        ink = Theme.MUTED();
+        if (values[i].equals("Win (confirmed)")) ink = Theme.OK();
+        else if (values[i].equals("Loss (confirmed)")) ink = Theme.ERROR();
       }
-      int tx = col.right ? cx + col.width - col.inset - font.width(text) : cx;
-      g.text(font, text, tx, ty, ink, false);
-      cx += col.width;
+      int tx = numeric ? x + w - font.width(text) : x;
+      if (i == 0 && !header) {
+        g.text(font, text, tx, ty - 5, ink, false);
+        g.text(font, Blocks.caption(Blocks.fitCaption(font, values[5], w - 10)), tx,
+            Blocks.captionY(font, ty + 6, -1), Theme.MUTED(), false);
+      } else g.text(font, text, tx, ty, ink, false);
+      x += w;
     }
   }
 
@@ -239,7 +223,7 @@ public final class FightList extends AbstractWidget {
     String text =
         i < 0
             ? rows.size() + (rows.size() == 1 ? " recording" : " recordings") + ". Use arrow keys to select."
-            : String.join(", ", rows.get(i).cells);
+            : String.join(", ", cells(i));
     out.add(NarratedElementType.TITLE, Component.literal(text));
   }
 }

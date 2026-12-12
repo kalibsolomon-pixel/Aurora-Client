@@ -27,7 +27,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
  */
 final class OverviewPage implements PhenomenaScreen.Page {
   private static final String FEATURE = "pulsar";
-  private static final int RECENT = 5, ROW_H = 22;
+  private static final int RECENT = 5, ROW_H = 30;
   private final PhenomenaScreen s;
 
   OverviewPage(PhenomenaScreen s) {
@@ -62,12 +62,18 @@ final class OverviewPage implements PhenomenaScreen.Page {
     if (PhenomenaClient.history.isEmpty()) {
       c.heading("No recordings yet");
       c.text(
-          "Fights are captured automatically while Pulsar is on. To choose when a recording begins"
-              + " and ends, use Start recording above or /pulsar start. Recordings stay on this computer.");
+          "Pulsar saves automatic fights with a win or loss. Use Start recording to keep a session"
+              + " regardless of the result. Recordings stay on this computer.");
+      c.heading("Watch your fights in Memory");
+      c.text("Turn on Memory before joining a world. Save an offered clip here or in chat,"
+          + " then open the replay from History.");
       return;
     }
     var a = aggregate(s);
+    s.replay.select(PhenomenaClient.history.getFirst());
+    ReplayRow.add(c, PhenomenaClient.history.getFirst(), true);
     headline(c, a);
+    results(c, a);
     trends(c, a);
     recent(c);
   }
@@ -91,6 +97,9 @@ final class OverviewPage implements PhenomenaScreen.Page {
           note != null ? note : "Turn it on to capture fights. Past recordings stay viewable.",
           "Turn on", this::turnOn, note == null);
     }
+    if (!world && !r.manual())
+      return new Status(Theme.MUTED(), "Waiting for a world",
+          "Join a world to record. You can review saved fights here.", "Start recording", this::start, false);
     if (r.manual())
       return new Status(Theme.accent(), "Recording",
           "Manual session / " + duration(r.duration(ClientCapture.now())),
@@ -114,15 +123,15 @@ final class OverviewPage implements PhenomenaScreen.Page {
   private void status(Content c) {
     var font = Minecraft.getInstance().font;
     Status built = current();
-    int h = c.compact ? 34 : 40, pad = 8;
+    int h = c.compact ? 29 : 40, pad = 8;
     int buttonW = Math.min(c.width / 3, font.width(built.action()) + 28);
     int textW = c.width - buttonW - 3 * pad - 10;
     int top = c.y();
-    c.block(h, new Block() {
+    c.block(h, c.width - buttonW - pad - 4, new Block() {
       @Override
       public void render(net.minecraft.client.gui.GuiGraphicsExtractor g, int x, int y, int w, int h2, int mx, int my) {
         Status now = current();
-        com.aurora.client.ui.component.MaterialSurface.inset(g, x, y, w, h2, Theme.radius(), false);
+        com.aurora.client.ui.component.MaterialSurface.inset(g, x, y, c.width, h2, Theme.radius(), false);
         int mid = y + h2 / 2;
         Pixel.rounded(g, x + pad, mid - 9, 6, 6, 3, now.dot()); // centred on the title line
         int tx = x + pad + 10;
@@ -133,7 +142,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
                 com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeCaption(font, now.detail(), textW)),
             tx, com.aurora.client.ui.util.AuroraFontRenderer.captionY(font, mid + 2, -1), Theme.MUTED(), false);
         if (com.aurora.client.ui.util.AuroraFontRenderer.captionWidth(font, now.detail()) > textW && Viewport.contains(mx, my)
-            && com.aurora.client.ui.component.TooltipPresenter.hit(x, y, w - buttonW - pad, h2, mx, my))
+            && com.aurora.client.ui.component.TooltipPresenter.hit(x, y, w, h2, mx, my))
           com.aurora.client.ui.component.TooltipPresenter.offer(this, now.title() + ". " + now.detail(), x, y, w, h2);
       }
 
@@ -187,7 +196,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
         List.of(
             stat("accuracy", percent(a.accuracy()), a.hits + " / " + a.accuracyDenominator() + " attacks"),
             stat("averageReach", meters(a.averageReach()), "max " + meters(a.maxReachOrNaN())),
-            // The card's label is shortened to fit four across; its help keeps the full name.
+            // The card's label is shortened for narrow columns; its help keeps the full name.
             withLabel(stat("reachWithin", n == 0 ? NONE : percent(100.0 * within / n),
                 number(target, 2) + " ± " + number(tolerance, 2) + " m"), "Within target"),
             stat("jumpCandidates", Integer.toString(a.jumpCandidates), "success not measured"),
@@ -195,12 +204,37 @@ final class OverviewPage implements PhenomenaScreen.Page {
             comboStat(a.critFights == 0 ? null : a.bestCombo, a.combos)));
   }
 
+  /** Keep undecided manual sessions out of the win and loss counts. */
+  private void results(Content c, Aggregate a) {
+    int wins = 0, losses = 0, draws = 0;
+    for (var fight : a.chronological) {
+      switch (fight.outcome()) {
+        case WIN -> wins++;
+        case LOSS -> losses++;
+        case DRAW -> draws++;
+        default -> { }
+      }
+    }
+    if (wins + losses + draws == 0) {
+      c.heading("Attacks", "across " + recordings(a.fights));
+      c.block(StackBar.height(), new StackBar(
+          new String[] {"Hits", "Misses", "Uncertain", "Blocked"},
+          new int[] {a.hits, a.emptyMisses, a.uncertain, a.shieldBlocks},
+          new int[] {Theme.SERIES_1, Theme.SERIES_2, Theme.MUTED(), Theme.SERIES_3}));
+    } else {
+      c.heading("Results", "across " + recordings(a.fights));
+      c.block(StackBar.height(), new StackBar(
+          new String[] {"Wins", "Losses", "Draws", "Other"},
+          new int[] {wins, losses, draws, a.fights - wins - losses - draws},
+          new int[] {Theme.SERIES_1, Theme.SERIES_2, Theme.SERIES_3, Theme.MUTED()}));
+    }
+  }
+
   private void trends(Content c, Aggregate a) {
     c.heading("Trends", "per recording, oldest to newest");
     String[] labels = fightLabels(a);
-    // Shorter than the analysis tabs' charts, so the recent recordings start above the fold.
     c.pair(
-        c.compact ? 64 : 80,
+        c.chartHeight(),
         150,
         new Chart(
             List.of(new Series("Accuracy", null, a.trend(TrendMetric.ACCURACY), Theme.SERIES_1, Mark.LINE)),
@@ -211,8 +245,8 @@ final class OverviewPage implements PhenomenaScreen.Page {
   }
 
   private void recent(Content c) {
-    var fights = HistoryQuery.apply(PhenomenaClient.history, HistoryQuery.OutcomeFilter.ALL, HistoryQuery.Sort.NEWEST);
-    var shown = fights.subList(0, Math.min(RECENT, fights.size()));
+    var fights = PhenomenaClient.history; // Maintained newest first by capture and storage load.
+    var shown = List.copyOf(fights.subList(0, Math.min(RECENT, fights.size())));
     c.heading("Recent recordings", "newest first");
     c.widget(
         new FightList(

@@ -125,14 +125,19 @@ public final class MemoryEdits {
 
     /** Writes beside the clip, whole or not at all; with nothing to keep, removes the file. */
     public void save(Path clip) throws IOException {
+        saveSnapshot(clip, isEmpty() ? null : toJson());
+    }
+
+    /** The same immutable snapshot as undo. A null snapshot clears the sidecar. */
+    public static void saveSnapshot(Path clip, String json) throws IOException {
         Path file = pathFor(clip);
-        if (isEmpty()) {
+        if (json == null) {
             Files.deleteIfExists(file);
             return;
         }
         Path temp = Files.createTempFile(file.getParent(), "edits", ".tmp");
         try {
-            Files.writeString(temp, GSON.toJson(this), StandardCharsets.UTF_8);
+            Files.writeString(temp, json, StandardCharsets.UTF_8);
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temp);

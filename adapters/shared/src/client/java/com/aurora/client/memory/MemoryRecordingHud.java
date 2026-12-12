@@ -17,7 +17,7 @@ public final class MemoryRecordingHud {
     private static final int PAD = 4;
     private static final int DOT = 5;
 
-    private static boolean lastPaused;
+    private static boolean lastPaused, lastPreparing;
     private static long lastSecond = -1;
     private static String cachedText = "";
 
@@ -29,12 +29,14 @@ public final class MemoryRecordingHud {
                     if (!MemoryRecording.active() || !AuroraConfig.get().memoryRecordingIndicator) return;
                     Minecraft mc = Minecraft.getInstance();
                     boolean paused = MemoryRecording.paused();
+                    boolean preparing = MemoryRecording.preparing();
                     long elapsedMs = MemoryRecording.elapsedMs();
                     long sec = Math.max(0L, (elapsedMs + 500L) / 1000L);
-                    if (sec != lastSecond || paused != lastPaused) {
+                    if (sec != lastSecond || paused != lastPaused || preparing != lastPreparing) {
+                        lastPreparing = preparing;
                         lastSecond = sec;
                         lastPaused = paused;
-                        cachedText = (paused ? "Paused " : "Rec ") + MemoryNotices.duration(elapsedMs);
+                        cachedText = preparing ? "Preparing…" : (paused ? "Paused " : "Rec ") + MemoryNotices.duration(elapsedMs);
                     }
                     String text = cachedText;
                     AuroraFontRenderer.setDrawingHud(true);
@@ -45,9 +47,10 @@ public final class MemoryRecordingHud {
                         int y = PAD;
                         RenderUtil.drawRoundedRectAA(g, x, y, w, h, AuroraTheme.RADIUS_SMALL, 0x90000000);
                         // The dot blinks once a second while recording and stays dim while paused.
-                        boolean lit = !paused && (System.currentTimeMillis() / 500) % 2 == 0;
-                        int dot = paused ? ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED)
-                                : lit ? ThemeManager.color(ThemeToken.SEMANTIC_ERROR)
+                        boolean lit = !paused && !AuroraConfig.get().reducedMotion && (System.currentTimeMillis() / 500) % 2 == 0;
+                        int dot = preparing ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING)
+                                : paused ? ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED)
+                                : lit || AuroraConfig.get().reducedMotion ? ThemeManager.color(ThemeToken.SEMANTIC_ERROR)
                                 : ThemeManager.withAlpha(ThemeManager.color(ThemeToken.SEMANTIC_ERROR), 0x66);
                         RenderUtil.drawRoundedRectAA(g, x + PAD, y + (h - DOT) / 2f, DOT, DOT, AuroraTheme.RADIUS, dot);
                         g.text(mc.font, text, x + PAD + DOT + PAD, y + PAD + 1, ThemeManager.color(ThemeToken.ON_SURFACE), false);

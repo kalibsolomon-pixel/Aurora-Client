@@ -90,7 +90,8 @@ class MemoryTimelineTest {
         MemoryClipFile.Contents thin = MemoryClipFile.readForPlayback(file, 40_000);
         MemoryTimeline t = MemoryTimeline.index(thin.stream());
         assertTrue(t.keyframes().size() < 5 && t.keyframes().get(0).beginMs() == 0, "the first keyframe always stays");
-        assertEquals(meta, thin.meta());
+        assertEquals(MemoryClipFile.readMeta(file), thin.meta(), "thinning keeps the saved playback intervals");
+        assertEquals(meta.durationMs() - 10, thin.meta().timelineMs());
         int seen = 0;
         for (int i = 0; i < t.size(); i++) if (t.kind(i) == MemoryRecordKind.PACKET) seen++;
         assertEquals(packets, seen, "live packets are never dropped");
