@@ -102,6 +102,17 @@ layout, the 460×308 window, the 80×80 feature tiles and the sidebar are unchan
   from the raster.
 - Layout constants in `UiDensity` and its tests keep their numbers. They are now Aurora units.
 
+## Resource pack browser
+
+Keep the screen dimensions equal to the Aurora viewport. The scale check uses those
+dimensions to detect a resize. The Modrinth browser keeps its panel bounds separately
+and translates input and drawing by the same origin. Otherwise the screen rebuilds
+on every frame and discards keyboard input.
+
+Resizing preserves the search text, caret and category. Only the latest search can
+publish results or an error, including when switching back to a cached category.
+A failed request clears the previous cards and shows Retry for the current search.
+
 ## Verification
 
 Before release, in a dev client, check:

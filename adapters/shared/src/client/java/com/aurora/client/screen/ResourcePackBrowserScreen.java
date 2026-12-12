@@ -3,6 +3,7 @@ import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 
 import com.aurora.client.modrinth.ModrinthApi;
+import com.aurora.client.modrinth.PackSearch;
 import com.aurora.client.modrinth.ModrinthProject;
 import com.aurora.client.modrinth.ModrinthVersion;
 import com.aurora.client.modrinth.PackIconCache;
@@ -36,14 +37,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * In-game browser for Modrinth resource packs.
@@ -108,8 +106,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * </ul>
  *
  * <p>Threading: all network I/O runs on {@link ModrinthApi#IO_EXECUTOR}.
- * Results are marshalled back into render-thread state via a single
- * {@link AtomicReference} snapshot that {@link #tick()} drains.
+ * The client thread consumes only the latest finished search, including cache hits.
  */
 public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     /** The window owns the one backdrop capture; child buttons/rows use cached faces
@@ -144,18 +141,14 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     private static final int HEADER_H       = 16;
 
     // ---- Uniform window (compact pass, 2026-10-30) ----
-    // The browser keeps its own frame-relative layout but runs inside the shared Aurora
-    // window: init() narrows width/height to the frame, render translates by the frame
-    // origin (vanilla scissor honours the pose), input is shifted back, and the three
-    // backdrop captures plus the full-screen dim run in screen space.
-    private int ox, oy, fullW, fullH;
+    // Screen dimensions must remain the Aurora viewport. The menu scale check uses
+    // them every frame to decide when Minecraft needs to rebuild this screen.
+    private int ox, oy, frameW, frameH;
 
     private void frameViewport() {
-        fullW = Minecraft.getInstance().getWindow().getGuiScaledWidth();
-        fullH = Minecraft.getInstance().getWindow().getGuiScaledHeight();
-        var frame = com.aurora.client.ui.util.UiDensity.window(fullW, fullH);
+        var frame = com.aurora.client.ui.util.UiDensity.window(width, height);
         ox = frame.x(); oy = frame.y();
-        this.width = frame.width(); this.height = frame.height();
+        frameW = frame.width(); frameH = frame.height();
     }
 
     /** Runs {@code body} with the frame translation undone (screen-space coordinates). */
@@ -225,27 +218,10 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     private static final long DEBOUNCE_MS = 400L;
 
     // ---- Result state (render-thread owned) ----
-    private volatile List<ModrinthProject> results = Collections.emptyList();
-    private volatile String loadError = null;
-    private volatile boolean loading = false;
-    private CompletableFuture<?> activeSearch = null;
-
-    private final AtomicReference<List<ModrinthProject>> pendingResults = new AtomicReference<>();
-    private final AtomicReference<String> pendingError = new AtomicReference<>();
-
-    /**
-     * LRU cache of recent search results keyed by {@code query|category}.
-     * Mirrors how Resourcify works — once a category or search has been
-     * fetched, returning to it shows instantly without another network
-     * round-trip. Capped at 32 entries to bound memory.
-     */
-    private final Map<String, List<ModrinthProject>> resultCache =
-            new LinkedHashMap<>(32, 0.75f, true) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, List<ModrinthProject>> eldest) {
-                    return size() > 32;
-                }
-            };
+    private final PackSearch search = new PackSearch(this::fetchPacks);
+    private List<ModrinthProject> results = List.of();
+    private boolean loadFailed;
+    private boolean loading;
 
     // ---- Per-card install state ----
     private final Map<String, CardState> cardStates = new HashMap<>();
@@ -432,13 +408,13 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     // through every sampled animation frame. Every consumer now derives from
     // these three helpers, so the interactive rect IS the painted rect at
     // each animation sample (and settles to the final rect on completion).
-    private int detailModalW() { return Math.min(460, this.width - 40); }
-    private int detailModalH() { return Math.min(360, this.height - 60); }
-    private int detailModalX() { return (this.width - detailModalW()) / 2; }
+    private int detailModalW() { return Math.min(460, frameW - 40); }
+    private int detailModalH() { return Math.min(360, frameH - 60); }
+    private int detailModalX() { return (frameW - detailModalW()) / 2; }
     /** The eased sheet translate — the only place the animation enters geometry. */
     private int detailModalY() {
         float openT = AuroraAnim.easeOutCubic(detailOpenT);
-        return (this.height - detailModalH()) / 2 + (int) ((1f - openT) * 16);
+        return (frameH - detailModalH()) / 2 + (int) ((1f - openT) * 16);
     }
 
     private void registerSemanticControl(SemanticActionControl control) {
@@ -592,16 +568,21 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // Search bar — positioned to the right of the sidebar.
         int fieldX = SIDEBAR_W + 12;
         int fieldH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
-        int fieldW = Math.max(40, this.width - fieldX - com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W - 8 - com.aurora.client.ui.util.UiDensity.FRAME_EDGE);
-        searchField = new EditBox(Minecraft.getInstance().font,
-                fieldX, com.aurora.client.ui.util.UiDensity.headerTop(fieldH), fieldW, fieldH, Component.literal("Search resource packs"));
-        searchField.setMaxLength(80);
-        searchField.setHint(Component.literal("Search resource packs on Modrinth…"));
-        searchField.setResponder(s -> { lastTypedMs = System.currentTimeMillis(); });
+        int fieldW = Math.max(40, frameW - fieldX - com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W - 8 - com.aurora.client.ui.util.UiDensity.FRAME_EDGE);
+        int fieldY = com.aurora.client.ui.util.UiDensity.headerTop(fieldH);
+        if (searchField == null) {
+            searchField = new EditBox(this.font, fieldX, fieldY, fieldW, fieldH, Component.literal("Search resource packs"));
+            searchField.setMaxLength(80);
+            searchField.setHint(Component.literal("Search resource packs on Modrinth…"));
+            searchField.setResponder(s -> { lastTypedMs = System.currentTimeMillis(); });
+        }
+        searchField.setX(fieldX);
+        searchField.setY(fieldY);
+        searchField.setWidth(fieldW);
         this.addRenderableWidget(searchField);
 
         doneBtn = ButtonWidget.semantic(
-                this.width - com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W - com.aurora.client.ui.util.UiDensity.FRAME_EDGE, com.aurora.client.ui.util.UiDensity.headerTop(com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H), com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W, com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H,
+                frameW - com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W - com.aurora.client.ui.util.UiDensity.FRAME_EDGE, com.aurora.client.ui.util.UiDensity.headerTop(com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H), com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W, com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H,
                 Component.literal("Done"),
                 "Close this screen and return.",
                 this::onClose).glassBackground(true)
@@ -630,70 +611,32 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         }
         semanticWidgetsLive = true;
 
-        // Focus the search field immediately so typing works without a click.
-        this.setInitialFocus(searchField);
         if (firstInit) {
             firstInit = false;
+            this.setInitialFocus(searchField);
             windowMotion.beginOpen(System.nanoTime());
-        }
-
-        // Kick off an initial empty-query feed so the screen isn't blank.
-        if (results.isEmpty() && !loading) {
             submitSearch("", null);
         }
+    }
+
+    @Override
+    protected void rebuildWidgets() {
+        var focused = getFocused();
+        super.rebuildWidgets();
+        if (focused != null && children().contains(focused)) setFocused(focused);
     }
 
     @Override
     public void tick() {
         super.tick();
         // Debounced search trigger.
-        if (System.currentTimeMillis() - lastTypedMs >= DEBOUNCE_MS
+        if (detailProject == null && System.currentTimeMillis() - lastTypedMs >= DEBOUNCE_MS
                 && searchField != null
                 && !searchField.getValue().equals(pendingQuery)) {
             pendingQuery = searchField.getValue();
             submitSearch(pendingQuery, activeCategory);
         }
-        // Drain pending results onto the render thread.
-        List<ModrinthProject> pr = pendingResults.getAndSet(null);
-        if (pr != null) {
-            results = pr;
-            loading = false;
-            // Prune install state for cards no longer in the result set so
-            // the map doesn't grow unboundedly across many searches. The
-            // pruned states' semantic controls (card + modal install buttons)
-            // are unregistered too — removeWidget takes them out of the
-            // vanilla child/narratable lists and clears screen focus if one
-            // held it, so a vanished card can never leave a stale focusable
-            // region behind (the manager-row lifecycle rule).
-            Set<String> liveIds = pr.stream()
-                    .map(p -> p.projectId)
-                    .collect(java.util.stream.Collectors.toSet());
-            for (Map.Entry<String, CardState> entry : cardStates.entrySet()) {
-                if (!liveIds.contains(entry.getKey())) {
-                    CardState removed = entry.getValue();
-                    for (SemanticActionControl control : removed.cardPhaseControls) {
-                        unregisterSemanticControl(control);
-                    }
-                    for (SemanticActionControl control : removed.modalPhaseControls) {
-                        unregisterSemanticControl(control);
-                    }
-                }
-            }
-            cardStates.keySet().retainAll(liveIds);
-            // Card hover animators are keyed by the same stable ids — prune
-            // them with their CardState so vanished cards never leave stale
-            // animator entries behind (tab animators are index-keyed and
-            // live for the screen's lifetime).
-            Set<String> liveHoverKeys = new java.util.HashSet<>(liveIds.size());
-            for (String id : liveIds) liveHoverKeys.add("card:" + id);
-            hovers.keySet().removeIf(k -> k.startsWith("card:") && !liveHoverKeys.contains(k));
-            materialHovers.keySet().removeIf(k -> k.startsWith("card:") && !liveHoverKeys.contains(k));
-        }
-        String err = pendingError.getAndSet(null);
-        if (err != null) {
-            loadError = err;
-            loading = false;
-        }
+        if (loading) acceptSearch();
 
         // NOTE: scroll easing moved into render() so it advances every frame
         // (delta-time based) instead of at the 20 Hz tick rate — high-refresh
@@ -703,43 +646,56 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         spinnerAngle = (spinnerAngle + 18f) % 360f;
     }
 
-    private static String cacheKey(String query, String category) {
-        return query + "|" + (category == null ? "" : category);
+    protected CompletableFuture<List<ModrinthProject>> fetchPacks(String query, String category) {
+        return ModrinthApi.search(query, category);
     }
 
     private void submitSearch(String query, String category) {
-        // New result set incoming — invalidate the per-card text-fit cache so
-        // stale truncations from a previous search can't bleed through.
         textFitCache.clear();
-        // Cache hit — show instantly, no network round-trip.
-        String key = cacheKey(query, category);
-        List<ModrinthProject> cached = resultCache.get(key);
-        if (cached != null) {
-            results = cached;
-            loading = false;
-            loadError = null;
-            gridScroll.set(0);
-            return;
-        }
-
-        loading = true;
-        loadError = null;
         gridScroll.set(0);
-        final String q = query;
-        final String cat = category;
-        final CompletableFuture<List<ModrinthProject>> future = ModrinthApi.search(q, cat);
-        activeSearch = future;
-        future.whenComplete((list, err) -> {
-            if (activeSearch != future) return;
-            if (err != null) {
-                pendingError.set(err.getMessage() == null ? err.toString() : err.getMessage());
-            } else {
-                List<ModrinthProject> safe = list == null ? Collections.emptyList() : list;
-                // Populate cache for instant re-display next time.
-                resultCache.put(cacheKey(q, cat), safe);
-                pendingResults.set(safe);
+        results = List.of();
+        loading = true;
+        loadFailed = false;
+        search.submit(query, category);
+        acceptSearch();
+    }
+
+    private void acceptSearch() {
+        var response = search.poll();
+        if (response == null) return;
+        loading = false;
+        loadFailed = response.failed();
+        results = response.projects();
+        // Prune install state for cards no longer in the result set so
+        // the map doesn't grow unboundedly across many searches. The
+        // pruned states' semantic controls (card + modal install buttons)
+        // are unregistered too — removeWidget takes them out of the
+        // vanilla child/narratable lists and clears screen focus if one
+        // held it, so a vanished card can never leave a stale focusable
+        // region behind (the manager-row lifecycle rule).
+        Set<String> liveIds = results.stream()
+                .map(p -> p.projectId)
+                .collect(java.util.stream.Collectors.toSet());
+        for (Map.Entry<String, CardState> entry : cardStates.entrySet()) {
+            if (!liveIds.contains(entry.getKey())) {
+                CardState removed = entry.getValue();
+                for (SemanticActionControl control : removed.cardPhaseControls) {
+                    unregisterSemanticControl(control);
+                }
+                for (SemanticActionControl control : removed.modalPhaseControls) {
+                    unregisterSemanticControl(control);
+                }
             }
-        });
+        }
+        cardStates.keySet().retainAll(liveIds);
+        // Card hover animators are keyed by the same stable ids — prune
+        // them with their CardState so vanished cards never leave stale
+        // animator entries behind (tab animators are index-keyed and
+        // live for the screen's lifetime).
+        Set<String> liveHoverKeys = new java.util.HashSet<>(liveIds.size());
+        for (String id : liveIds) liveHoverKeys.add("card:" + id);
+        hovers.keySet().removeIf(k -> k.startsWith("card:") && !liveHoverKeys.contains(k));
+        materialHovers.keySet().removeIf(k -> k.startsWith("card:") && !liveHoverKeys.contains(k));
     }
 
     // ------------------------------------------------------------------
@@ -798,8 +754,8 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
         List<ModrinthProject> list = results;
         int gridLeft = gridLeft();
-        int gridW = Math.max(1, this.width - gridLeft - com.aurora.client.ui.util.UiDensity.FRAME_EDGE);
-        int listBottom = this.height - LIST_BOTTOM_PAD;
+        int gridW = Math.max(1, frameW - gridLeft - com.aurora.client.ui.util.UiDensity.FRAME_EDGE);
+        int listBottom = frameH - LIST_BOTTOM_PAD;
         int listH = Math.max(1, listBottom - LIST_TOP);
         com.aurora.client.ui.component.ListStateView.Spec stateSpec = resolveListState(list);
         boolean showRetry = stateSpec != null && stateSpec.kind() == com.aurora.client.ui.component.ListStateView.Kind.ERROR;
@@ -826,19 +782,19 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // design (§9) and paints in the content phase through the above-dim
         // escape hatches.
         GlassSurface.beginGlassPass();
-        screenSpace(g, () -> GlassSurface.container(g,ox,oy,this.width,this.height,AuroraTheme.RADIUS_LARGE));
+        screenSpace(g, () -> GlassSurface.container(g,ox,oy,frameW,frameH,AuroraTheme.RADIUS_LARGE));
         paintGlassPass(g, mouseX, mouseY);
 
         // ---- 2. Dim — this screen's original 0x55 strength of the OVERLAY_DIM ----
         // token, through the argb overload built for exactly this; it closes
         // the glass pass and flushes the deferred rims.
-        screenSpace(g, () -> { GlassSurface.overlayDim(g, fullW, fullH,
+        screenSpace(g, () -> { GlassSurface.overlayDim(g, this.width, this.height,
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.OVERLAY_DIM), 0x55)); return null; });
 
         float winP = windowMotion.progress(now, reduced);
-        boolean winPosed = com.aurora.client.ui.component.WindowPose.push(g, this.width / 2f, this.height / 2f, winP);
+        boolean winPosed = com.aurora.client.ui.component.WindowPose.push(g, frameW / 2f, frameH / 2f, winP);
         try {
-        MaterialSurface.parent(g,0,0,this.width,this.height,AuroraTheme.RADIUS_LARGE,MaterialSurface.frameInset(AuroraTheme.RADIUS_LARGE), winP);
+        MaterialSurface.parent(g,0,0,frameW,frameH,AuroraTheme.RADIUS_LARGE,MaterialSurface.frameInset(AuroraTheme.RADIUS_LARGE), winP);
 
         // ---- 3. Content ----
         // ---- Sidebar ----
@@ -904,7 +860,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // 2026-10-30); rows dissolve into the same dim veil at the fold.
         ScrollFade.drawBottom(g, gridLeft - 4,
                 cols * (cardW() + CARD_GAP) - CARD_GAP + 8,
-                this.height - LIST_BOTTOM_PAD, ScrollFade.FADE_PX,
+                frameH - LIST_BOTTOM_PAD, ScrollFade.FADE_PX,
                 maxScroll() - gridScroll.current(),
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.OVERLAY_DIM), 0x55));
 
@@ -914,7 +870,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         super.extractRenderState(g, mouseX, mouseY, delta);
 
         // Toast
-        toast.render(g, this.font, this.width, this.height, AuroraTheme.RADIUS_SMALL);
+        toast.render(g, this.font, frameW, frameH, AuroraTheme.RADIUS_SMALL);
 
         // Detail modal (drawn last so it overlays everything).
         if (detailProject != null || detailOpenT > 0f) {
@@ -976,7 +932,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         if (loading && list.isEmpty()) {
             return com.aurora.client.ui.component.ListStateView.loading("packs");
         }
-        if (loadError != null && list.isEmpty()) {
+        if (loadFailed && list.isEmpty()) {
             return com.aurora.client.ui.component.ListStateView.error(
                     "Couldn't reach Modrinth", "Check your connection and try again");
         }
@@ -1058,7 +1014,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     private void paintCardButtonsPass(GuiGraphicsExtractor g) {
         int gridLeft = gridLeft();
         int cols = columns();
-        int listBottom = this.height - LIST_BOTTOM_PAD;
+        int listBottom = frameH - LIST_BOTTOM_PAD;
         List<ModrinthProject> list = results;
         boolean modalInteractive = modalInteractive();
         GlassSurface.enableScissor(g, gridLeft - 4, LIST_TOP - 2,
@@ -1437,7 +1393,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
         // Dim backdrop fades in with the modal.
         int dimAlpha = (int) (180 * openT);
-        screenSpace(g, () -> { g.fill(0, 0, fullW, fullH, (dimAlpha << 24)); return null; });
+        screenSpace(g, () -> { g.fill(0, 0, this.width, this.height, (dimAlpha << 24)); return null; });
 
         // C-8: the modal's geometry comes from the ONE truth (the same
         // helpers handleDetailClick hit-tests against), so the painted sheet
@@ -1448,7 +1404,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // Slight upward translate during open for a sheet-like feel.
         int modalY = detailModalY();
 
-        g.enableScissor(0, 0, this.width, this.height);
+        g.enableScissor(0, 0, frameW, frameH);
         // Modal body — ABOVE the dim by design (§9's other named case: the
         // modal must float over the dimmed screen, its own translucent
         // backdrop already darkening what is behind it), so it paints here
@@ -1661,9 +1617,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // conditional on the same validity check the renderer uses.
         if (liveWorldBackdrop()) return;
         // The panorama spans the whole screen, not the framed viewport.
-        int w = this.width, h = this.height;
-        this.width = fullW; this.height = fullH;
-        try { GlassSurface.renderMenuPanorama(this,g,delta); } finally { this.width = w; this.height = h; }
+        GlassSurface.renderMenuPanorama(this, g, delta);
     }
 
     // ------------------------------------------------------------------
@@ -1738,7 +1692,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             int gridLeft = gridLeft();
             int trackX = scrollbarTrackX();
             int trackTop = LIST_TOP;
-            int trackH = (this.height - LIST_BOTTOM_PAD) - LIST_TOP;
+            int trackH = (frameH - LIST_BOTTOM_PAD) - LIST_TOP;
             double thumbH = gridScroll.thumbHeight(trackH, ms, 30);
             int thumbY = trackTop + (int) ((trackH - thumbH) * gridScroll.ratio(ms));
             if (mouseX >= trackX - 4 && mouseX <= trackX + 8
@@ -1749,7 +1703,10 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         }
 
         // Search field
-        if (searchField != null && searchField.mouseClicked(ev, dbl)) return true;
+        if (searchField != null && searchField.mouseClicked(ev, dbl)) {
+            setFocused(searchField);
+            return true;
+        }
 
         // Card clicks: install button first, then card body (opens detail).
         // The install button routes through its semantic control (enabled
@@ -1768,7 +1725,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         List<ModrinthProject> list = results;
         int cols = columns();
         int gridLeft = gridLeft();
-        int gridBottom = this.height - LIST_BOTTOM_PAD;
+        int gridBottom = frameH - LIST_BOTTOM_PAD;
         ClipBand gridBand = new ClipBand(gridLeft - 4, LIST_TOP - 2,
                 cols * (cardW() + CARD_GAP) - CARD_GAP + 8, gridBottom - (LIST_TOP - 2));
         final boolean[] cardHit = {false};
@@ -1889,7 +1846,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         int cols = columns();
         int rows = (list.size() + cols - 1) / cols;
         int totalH = rows * (CARD_H + CARD_GAP);
-        return Math.max(0, totalH - (this.height - LIST_TOP - LIST_BOTTOM_PAD));
+        return Math.max(0, totalH - (frameH - LIST_TOP - LIST_BOTTOM_PAD));
     }
 
     private double sidebarMaxScroll() {
@@ -1949,7 +1906,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             double ms = maxScroll();
             if (ms <= 0) return true;
             int trackTop = LIST_TOP;
-            int trackH = (this.height - LIST_BOTTOM_PAD) - LIST_TOP;
+            int trackH = (frameH - LIST_BOTTOM_PAD) - LIST_TOP;
             if (trackH - gridScroll.thumbHeight(trackH, ms, 30) <= 0) return true;
             // jumpCurrent = true: no easing while dragging (the screen's
             // historical center-on-cursor feel).
@@ -1992,25 +1949,24 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         if (detailOpenT <= 0f && key == com.mojang.blaze3d.platform.InputConstants.KEY_F
                 && _kev.hasControlDown() && searchField != null) {
             this.setFocused(searchField);
-            searchField.setFocused(true);
             searchField.moveCursorToEnd(false);
+            searchField.setHighlightPos(0);
             return true;
         }
         if (detailOpenT <= 0f && key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE
                 && searchField != null && !searchField.getValue().isEmpty()) {
             searchField.setValue("");
-            searchField.setFocused(false);
+            this.setFocused(null);
             return true;
         }
         if (searchField != null && searchField.isFocused()) {
             if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
-                searchField.setFocused(false);
+                this.setFocused(null);
                 return true;
             }
             if (key == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN && !semanticControls.isEmpty()) {
                 for (SemanticActionControl ctrl : semanticControls) {
                     if (ctrl.canReceiveFocus()) {
-                        searchField.setFocused(false);
                         this.setFocused(ctrl);
                         return true;
                     }
@@ -2029,8 +1985,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     public boolean charTyped(net.minecraft.client.input.CharacterEvent _ev) {
         if (detailOpenT > 0f) return super.charTyped(_ev);
         if (searchField != null && searchField.visible && searchField.active) {
-            this.setFocused(searchField);
-            searchField.setFocused(true);
+            if (getFocused() != searchField) setFocused(searchField);
             if (searchField.charTyped(_ev)) return true;
         }
         return super.charTyped(_ev);
@@ -2095,7 +2050,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     }
 
     private int sidebarBottom() {
-        return this.height - LIST_BOTTOM_PAD;
+        return frameH - LIST_BOTTOM_PAD;
     }
 
     private static int sidebarPanelW() {
@@ -2123,19 +2078,19 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     /** Scrollbar track X — inside the window's right gutter (the old
      *  gridRight+8 put the track outside the 336-wide frame entirely). */
     private int scrollbarTrackX() {
-        return this.width - RIGHT_PAD + com.aurora.client.ui.util.UiDensity.SCROLLBAR_GAP;
+        return frameW - RIGHT_PAD + com.aurora.client.ui.util.UiDensity.SCROLLBAR_GAP;
     }
 
     /** Card columns that fit the content column; one at the 336-wide frame. */
     private int columns() {
-        int avail = this.width - gridLeft() - RIGHT_PAD;
+        int avail = frameW - gridLeft() - RIGHT_PAD;
         return Math.max(1, Math.min(6, avail / (CARD_MIN_W + CARD_GAP)));
     }
 
     /** Card width: fills the content column for the current column count —
      *  always inside the window with the scrollbar gutter reserved. */
     private int cardW() {
-        int avail = this.width - gridLeft() - RIGHT_PAD;
+        int avail = frameW - gridLeft() - RIGHT_PAD;
         int c = columns();
         return Math.max(120, (avail - (c - 1) * CARD_GAP) / c);
     }
