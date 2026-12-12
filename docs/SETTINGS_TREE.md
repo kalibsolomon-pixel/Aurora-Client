@@ -349,6 +349,9 @@ Markers in the world, plus automatic death waypoints.
 - **Death Waypoint**: toggle · on. `{deathWaypointEnabled}`
 - **Replace Previous Death Waypoint**: toggle · on. `{deathWaypointReplacesPrevious}`
 - **Max Death Waypoints**: slider 1–20 · 3. `{deathWaypointMaxCount}`
+  - With replacement off, the next death removes the oldest death markers beyond the limit.
+    Manually placed waypoints stay where they are. If a removed marker was your destination,
+    navigation stops in that world.
 - *Visibility & Limits*
   - **Visible Marker Limit**: slider 8–128 · 64. `{waypointMaxVisible}`
   - **World Beam Limit**: slider 1–64 · 16. `{waypointWorldMarkerLimit}`
