@@ -22,7 +22,7 @@ import java.util.TreeMap;
 public final class MemoryClips {
     /** One file in the library. */
     public record Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified,
-                        long editsModified, int markerCount, List<String> markerNames) implements MemoryLibrary.Item {
+                        long editsModified, int markerCount, List<MemoryLibrary.NamedMarker> namedMarkers) implements MemoryLibrary.Item {
         public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {
             this(file, name, meta, bytes, modified, 0L, meta.markers().size(), List.of());
         }
@@ -82,8 +82,9 @@ public final class MemoryClips {
                 try {
                     MemoryClipFile.Meta meta = MemoryClipFile.readMeta(file);
                     List<MemoryEdits.Marker> flags = editsModified == 0L ? List.of() : MemoryEdits.load(file).markers;
-                    List<String> names = flags.isEmpty() ? List.of() : flags.stream()
-                            .map(MemoryEdits.Marker::displayName).filter(name -> !name.isEmpty()).toList();
+                    List<MemoryLibrary.NamedMarker> names = flags.isEmpty() ? List.of() : flags.stream()
+                            .filter(flag -> !flag.displayName().isEmpty())
+                            .map(flag -> new MemoryLibrary.NamedMarker(flag.displayName(), flag.timeMs)).toList();
                     Entry entry = new Entry(file, fileName.substring(0, fileName.length() - MemoryClipFile.EXTENSION.length()),
                             meta, java.nio.file.Files.size(file), modified, editsModified, meta.markers().size() + flags.size(), names);
                     CACHE.put(file, entry);

@@ -79,13 +79,22 @@ public final class MemoryLibrary {
         }
     }
 
+    /** A marker time belongs to the packet stream, before the viewer subtracts its setup time. */
+    public record NamedMarker(String name, long timeMs) {
+        public boolean available(MemoryTimeline timeline, MemoryEdits edits) {
+            return timeMs >= timeline.startMs() && timeMs <= timeline.endMs()
+                    && timeline.playableTime(timeMs, true) == timeMs
+                    && edits.markers.stream().anyMatch(m -> m.timeMs == timeMs && name.equals(m.displayName()));
+        }
+    }
+
     /** Metadata needed to sort, filter, and describe one clip or recording in the library. */
     public interface Item {
         String name();
         MemoryClipFile.Meta meta();
         long bytes();
         default int markerCount() { return meta().markers().size(); }
-        default List<String> markerNames() { return List.of(); }
+        default List<NamedMarker> namedMarkers() { return List.of(); }
     }
 
     /** Move a clip with its sidecars. Never replace or adopt another clip's orphaned edits. */
@@ -170,8 +179,8 @@ public final class MemoryLibrary {
     }
 
     /** Only one flag can supply the extra terms. Show the matching label alongside the result. */
-    public static String matchingMarker(Item item, String query, boolean streamerMode) {
-        if (query == null || query.isBlank() || item.markerNames().isEmpty()) return null;
+    public static NamedMarker matchingMarker(Item item, String query, boolean streamerMode) {
+        if (query == null || query.isBlank() || item.namedMarkers().isEmpty()) return null;
         String[] terms = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
         String lower = metadata(item, streamerMode);
         return containsAll(lower, terms) ? null : matchingMarker(item, lower, terms);
@@ -182,11 +191,11 @@ public final class MemoryLibrary {
         return true;
     }
 
-    private static String matchingMarker(Item item, String lower, String[] terms) {
-        names: for (String name : item.markerNames()) {
-            String label = name.toLowerCase(Locale.ROOT);
+    private static NamedMarker matchingMarker(Item item, String lower, String[] terms) {
+        names: for (NamedMarker marker : item.namedMarkers()) {
+            String label = marker.name().toLowerCase(Locale.ROOT);
             for (String term : terms) if (!lower.contains(term) && !label.contains(term)) continue names;
-            return name;
+            return marker;
         }
         return null;
     }

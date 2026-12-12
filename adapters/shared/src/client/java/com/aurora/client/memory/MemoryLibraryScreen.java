@@ -81,7 +81,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private static final MemoryLibrary.Sort[] SORTS = MemoryLibrary.Sort.values();
 
     private enum Command {
-        WATCH("Watch"), RESUME("Resume"), RESTART("Restart"), PULSAR("Pulsar"), DELETE("Delete");
+        WATCH("Watch"), MARKER("Jump"), RESUME("Resume"), RESTART("Restart"), PULSAR("Pulsar"), DELETE("Delete");
 
         final String label;
         Command(String label) { this.label = label; }
@@ -89,7 +89,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     }
 
     private record RowAction(Command command, Button button, SemanticActionControl control, int dy) {}
-    private record RowActions(RowAction[] buttons, MemoryProgress.Point position) {}
+    private record RowActions(RowAction[] buttons, MemoryProgress.Point position,
+                              MemoryLibrary.NamedMarker marker, int searchVersion) {}
 
     private final Map<MemoryClips.Entry, RowActions> actions = new HashMap<>();
     private final Map<MemoryClips.Entry, RowTextCache> rowTextCache = new HashMap<>();
@@ -103,6 +104,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private List<MemoryClips.Entry> lastReconciledSource;
     private List<MemoryClips.Entry> memoSource;
     private String memoQuery;
+    private int searchVersion;
     private MemoryLibrary.Sort memoSort;
     private MemoryLibrary.Filter memoFilter;
     private boolean memoStreamer;
@@ -281,7 +283,10 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         boolean streamer = AuroraConfig.get().streamerModeEnabled;
         if (source != memoSource || !q.equals(memoQuery) || sort != memoSort
                 || filter != memoFilter || streamer != memoStreamer) {
-            if (!q.equals(memoQuery)) rowTextCache.clear();
+            if (!q.equals(memoQuery) || streamer != memoStreamer) {
+                rowTextCache.clear();
+                searchVersion++;
+            }
             memoRows = MemoryLibrary.filterAndSort(source, q, sort, filter, streamer);
             memoFilter = filter;
             memoStreamer = streamer;
@@ -430,9 +435,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (text == null) {
             boolean otherVersion = row.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion();
             String l1 = MemoryText.fitCaptionParts(font, primaryDetails(row, otherVersion, play.position()), tw);
-            String marker = MemoryLibrary.matchingMarker(row, memoQuery, streamerMode);
+            var marker = play.marker();
             String l2 = marker == null ? MemoryText.fitCaptionPartsEllipsizeLastWord(font, secondaryDetails(row, streamerMode), tw)
-                    : AuroraFontRenderer.ellipsizeCaption(font, "Marker" + MemoryText.SEPARATOR + marker, tw);
+                    : AuroraFontRenderer.ellipsizeCaption(font, "Marker" + MemoryText.SEPARATOR + marker.name(), tw);
             String name = row.name();
             List<String> expanded = List.of();
             if (!name.isBlank() && font.width(name) > tw - 6) {
@@ -462,7 +467,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         }
         if (lines == 1) {
             ctx.text(font, AuroraFontRenderer.caption(text.line2()), tx, lowerY,
-                    ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x88), false);
+                    play.marker() == null ? ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0xA8)
+                            : ThemeManager.color(ThemeToken.ON_BACKGROUND), false);
         }
 
         int bh = UiDensity.FIELD_H;
@@ -529,7 +535,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         b.append(MemoryLibrary.kindLabel(meta));
         b.append(SEPARATOR);
         if (point == null || meta.playable().size() > 1) b.append(MemoryNotices.duration(meta.footageMs()));
-        else b.append(MemoryNotices.duration(point.offsetMs())).append(" / ").append(MemoryNotices.duration(point.timelineMs()));
+        else b.append(MemoryTimelineView.formatPrecise(point.offsetMs())).append(" / ").append(MemoryTimelineView.formatPrecise(point.timelineMs()));
         if (meta.playable().size() > 1) {
             int pauses = meta.playable().size() - 1;
             b.append(SEPARATOR).append(pauses).append(pauses == 1 ? " pause" : " pauses");
@@ -572,36 +578,56 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     private RowActions actions(MemoryClips.Entry row) {
         RowActions cached = actions.get(row);
-        if (cached != null) return cached;
+        if (cached != null && (row.namedMarkers().isEmpty() || cached.searchVersion() == searchVersion)) return cached;
+        var marker = MemoryLibrary.matchingMarker(row, memoQuery, memoStreamer);
+        if (cached != null) {
+            if (java.util.Objects.equals(marker, cached.marker())) {
+                var same = new RowActions(cached.buttons(), cached.position(), marker, searchVersion);
+                actions.put(row, same);
+                return same;
+            }
+            for (RowAction action : cached.buttons()) unregisterSemanticControl(action.control());
+        }
         boolean compatible = row.meta().protocolVersion() == SharedConstants.getCurrentVersion().protocolVersion();
         boolean linked = row.meta().fightId() != null;
         var point = compatible ? MemoryClips.PROGRESS.get(row.file(), row.meta()) : null;
         int center = (ROW_H - UiDensity.FIELD_H) / 2;
         int shift = (UiDensity.FIELD_H + 2) / 2;
-        RowAction[] buttons = new RowAction[2 + (point == null ? 0 : 1) + (linked ? 1 : 0)];
+        boolean jump = compatible && marker != null;
+        RowAction[] buttons = new RowAction[2 + (point != null || jump ? 1 : 0) + (linked ? 1 : 0)];
         int i = 0;
-        if (point == null) buttons[i++] = action(row, Command.WATCH, center, 0, compatible);
+        if (jump) {
+            buttons[i++] = action(row, Command.MARKER, center - shift, 0, true, marker, true);
+            buttons[i++] = point == null ? action(row, Command.WATCH, center + shift, 0, true)
+                    : action(row, Command.RESUME, center + shift, point.offsetMs(), true, null, false);
+        } else if (point == null) buttons[i++] = action(row, Command.WATCH, center, 0, compatible);
         else {
             buttons[i++] = action(row, Command.RESUME, center - shift, point.offsetMs(), true);
             buttons[i++] = action(row, Command.RESTART, center + shift, 0, true);
         }
         if (linked) buttons[i++] = action(row, Command.PULSAR, center - shift, 0, true);
         buttons[i] = action(row, Command.DELETE, linked ? center + shift : center, 0, true);
-        var result = new RowActions(buttons, point);
+        var result = new RowActions(buttons, point, marker, searchVersion);
         actions.put(row, result);
         return result;
     }
 
     private RowAction action(MemoryClips.Entry row, Command command, int dy, long offsetMs, boolean enabled) {
+        return action(row, command, dy, offsetMs, enabled, null, command == Command.RESUME);
+    }
+
+    private RowAction action(MemoryClips.Entry row, Command command, int dy, long offsetMs,
+                             boolean enabled, MemoryLibrary.NamedMarker marker, boolean primary) {
         boolean resume = command == Command.RESUME;
-        Button button = new Button(command.label, () -> {}).disabled(!enabled).primary(resume)
+        Button button = new Button(command.label, () -> {}).disabled(!enabled).primary(primary)
                 .destructive(command == Command.DELETE);
-        if (command != Command.DELETE) button.glassStyle(resume ? Button.GlassStyle.STAINED : Button.GlassStyle.NEUTRAL)
+        if (command != Command.DELETE) button.glassStyle(primary ? Button.GlassStyle.STAINED : Button.GlassStyle.NEUTRAL)
                 .priority(BlurPanelRenderer.Priority.DETAIL);
-        String at = resume ? " at " + MemoryTimelineView.formatPrecise(offsetMs) : "";
+        String at = marker != null ? " to marker · " + marker.name() : resume ? " at " + MemoryTimelineView.formatPrecise(offsetMs) : "";
         String hint = switch (command) {
             case PULSAR -> "Open the fight in Pulsar History without leaving your world.";
             case DELETE -> "Deletes this file. Press again within three seconds to confirm.";
+            case MARKER -> "Open the clip paused at this marker with Edit controls.";
             case RESUME -> "Continue where you left off in this game session.";
             case WATCH, RESTART -> !enabled ? "Requires Minecraft " + row.meta().minecraftVersion()
                     : row.meta().fightId() != null ? "Follow your player from the beginning."
@@ -611,13 +637,13 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                 Component.literal(command.label + at + MemoryText.SEPARATOR + row.name()),
                 () -> Component.literal(hint), Component::empty,
                 () -> enabled && !pending.contains(row.file()),
-                () -> activate(row, command, offsetMs)),
+                () -> activate(row, command, offsetMs, marker)),
                 MinecraftSemanticFeedback.INSTANCE, button::triggerPressAnimation, SemanticActionControl.PointerRouting.MANUAL);
         registerSemanticControl(control);
         return new RowAction(command, button, control, dy);
     }
 
-    private void activate(MemoryClips.Entry row, Command command, long offsetMs) {
+    private void activate(MemoryClips.Entry row, Command command, long offsetMs, MemoryLibrary.NamedMarker marker) {
         commitEditors();
         if (pending.contains(row.file()) || editorError != null) return;
         if (command == Command.DELETE && !confirming(row)) {
@@ -630,7 +656,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.name());
             case PULSAR -> dev.phenomena.PhenomenaClient.openFight(this, row.meta().fightId(),
                     () -> flash("Recording unavailable in Pulsar History"));
-            case WATCH, RESUME, RESTART -> MemoryViewer.watchEntry(minecraft, this, row, offsetMs);
+            case MARKER, WATCH, RESUME, RESTART -> MemoryViewer.watchEntry(minecraft, this, row, offsetMs, marker);
         }
     }
 

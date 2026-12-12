@@ -181,11 +181,14 @@ public final class MemoryViewer {
 
     /** Opening a fight from the library follows the player just like watching it from Pulsar. */
     static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry) {
-        watchEntry(mc, parent, entry, 0);
+        watchEntry(mc, parent, entry, 0, null);
     }
 
-    static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry, long offsetMs) {
-        watch(mc, parent, entry.file(), offsetMs, entry.meta().fightId() == null ? MemoryCamera.Mode.FREE : MemoryCamera.Mode.FOLLOW);
+    record Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker) {}
+
+    static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry, long offsetMs, MemoryLibrary.NamedMarker marker) {
+        var camera = entry.meta().fightId() == null ? MemoryCamera.Mode.FREE : MemoryCamera.Mode.FOLLOW;
+        watch(mc, parent, entry.file(), new Start(offsetMs, camera, marker));
     }
 
     /** Only retain navigation data during playback. The previous screen may own a disconnected world. */
@@ -209,11 +212,15 @@ public final class MemoryViewer {
 
     /** As {@link #watch(Minecraft, Screen, Path, long)}, starting with the {@code camera} mode. */
     public static void watch(Minecraft mc, Screen parent, Path file, long offsetMs, MemoryCamera.Mode camera) {
+        watch(mc, parent, file, new Start(offsetMs, camera, null));
+    }
+
+    private static void watch(Minecraft mc, Screen parent, Path file, Start start) {
         Destination back = parent instanceof ReviewSource source ? source.returnTo(file) : Destination.TITLE;
         if (mc.level != null && session == null)
-            NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, file, offsetMs, camera,
-                    () -> open(mc, file, offsetMs, camera, back, parent)));
-        else open(mc, file, offsetMs, camera, back, null);
+            NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, file, start,
+                    () -> open(mc, file, start, back, parent)));
+        else open(mc, file, start, back, null);
     }
 
     /** Leaves the current world, if any, and plays {@code file}. */
@@ -231,10 +238,10 @@ public final class MemoryViewer {
      * needs keyframes the clip may not have, so it starts as Free Camera.
      */
     public static void open(Minecraft mc, Path file, long offsetMs, MemoryCamera.Mode camera) {
-        open(mc, file, offsetMs, camera, Destination.TITLE, null);
+        open(mc, file, new Start(offsetMs, camera, null), Destination.TITLE, null);
     }
 
-    private static void open(Minecraft mc, Path file, long offsetMs, MemoryCamera.Mode camera,
+    private static void open(Minecraft mc, Path file, Start start,
                              Destination back, Screen inWorldParent) {
         Screen opening = new MemoryLoadingScreen("Opening clip…");
         if (session != null) stop(mc, opening);
@@ -244,7 +251,7 @@ public final class MemoryViewer {
         // Do not switch worlds if another screen or a disconnect supersedes this request.
         var world = mc.level;
         long gen = ++openGeneration;
-        CompletableFuture.supplyAsync(() -> load(file), MemoryRecorder.WORKER).thenAcceptAsync(result -> {
+        CompletableFuture.supplyAsync(() -> load(file, start.marker()), MemoryRecorder.WORKER).thenAcceptAsync(result -> {
             if (gen != openGeneration || NativeUi.screen(mc) != opening || mc.level != world) return;
             Session loaded = result.session();
             if (loaded == null) {
@@ -252,8 +259,8 @@ public final class MemoryViewer {
                 Screen parent = world == null ? back.screen().get() : inWorldParent;
                 NativeUi.setScreen(mc, MemoryConfirmScreen.failed(parent, file, result.problem(), world != null,
                         () -> {
-                            if (world == null) open(mc, file, offsetMs, camera, back, null);
-                            else watch(mc, parent, file, offsetMs, camera);
+                            if (world == null) open(mc, file, start, back, null);
+                            else watch(mc, parent, file, start);
                         }));
                 return;
             }
@@ -263,15 +270,20 @@ public final class MemoryViewer {
             }
             loaded.back = back;
             session = loaded;
-            if (camera != MemoryCamera.Mode.PATH) loaded.mode = camera;
+            if (start.camera() != MemoryCamera.Mode.PATH) loaded.mode = start.camera();
             MemoryTimeline t = loaded.timeline;
-            start(mc, loaded, t.startMs() + Math.max(0, Math.min(t.durationMs(), offsetMs)));
+            if (start.marker() != null) {
+                loaded.playback.setPaused(true);
+                loaded.restoreControls = true;
+                loaded.openMarker = start.marker();
+                start(mc, loaded, start.marker().timeMs());
+            } else start(mc, loaded, t.startMs() + Math.clamp(start.offsetMs(), 0, t.durationMs()));
         }, mc);
     }
 
     private record OpenResult(Session session, String problem) {}
 
-    private static OpenResult load(Path file) {
+    private static OpenResult load(Path file, MemoryLibrary.NamedMarker marker) {
         try {
             MemoryClipFile.Contents contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES);
             int protocol = SharedConstants.getCurrentVersion().protocolVersion();
@@ -283,7 +295,10 @@ public final class MemoryViewer {
             }
             MemoryRecords.checkConfiguration(contents.header());
             MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
-            return new OpenResult(new Session(file, contents, timeline, MemoryEdits.load(file)), null);
+            var edits = MemoryEdits.load(file);
+            if (marker != null && !marker.available(timeline, edits))
+                return new OpenResult(null, "This marker changed or was removed. Return to Memories and search again.");
+            return new OpenResult(new Session(file, contents, timeline, edits), null);
         } catch (java.nio.file.NoSuchFileException missing) {
             return new OpenResult(null, "The file was moved or deleted. Restore it to the memories folder and try again.");
         } catch (IOException | RuntimeException e) {
@@ -524,7 +539,12 @@ public final class MemoryViewer {
             if (open == null || open != s.loadingScreen || MemoryExport.active()) {
                 s.restoreControls = false;
                 s.loadingScreen = null;
-                if (open == null && !MemoryExport.active()) NativeUi.setScreen(mc, new MemoryViewerScreen());
+                if (open == null && !MemoryExport.active()) {
+                    boolean marker = s.openMarker != null;
+                    NativeUi.setScreen(mc, marker ? MemoryViewerScreen.edit() : new MemoryViewerScreen());
+                    if (marker) MemoryNotices.editorStatus("Paused at " + s.openMarker.name());
+                }
+                s.openMarker = null;
             }
         }
 
@@ -921,6 +941,7 @@ public final class MemoryViewer {
         boolean placeCamera;
         boolean restarting;
         boolean restoreControls;
+        MemoryLibrary.NamedMarker openMarker;
         Screen loadingScreen;
         MemoryCamera.Mode mode = MemoryCamera.Mode.FREE;
         /** Recorded time the Camera Path last placed the camera at, or -1; a cut since then snaps it. */

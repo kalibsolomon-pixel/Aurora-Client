@@ -104,6 +104,11 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
     private static Tab tab = Tab.CAMERA;
 
+    static MemoryViewerScreen edit() {
+        tab = Tab.EDIT;
+        return new MemoryViewerScreen();
+    }
+
     /** Opens the controls on a tab by its label (the acceptance probe). */
     public static MemoryViewerScreen onTab(String label) {
         for (Tab t : Tab.values()) if (t.label.equalsIgnoreCase(label)) tab = t;

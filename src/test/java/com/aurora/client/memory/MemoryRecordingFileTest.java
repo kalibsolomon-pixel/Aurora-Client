@@ -81,6 +81,23 @@ class MemoryRecordingFileTest {
         assertEquals(800, MemoryTimeline.index(records.toByteArray(), 350).startMs());
     }
 
+    @Test void namedMarkerChecksTheRecordedTimeBeforeOpeningAnEditedClip() {
+        var records = new MemoryRecords.Bytes(256);
+        byte[] kinds = {MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_END, MemoryRecordKind.PACKET,
+                MemoryRecordKind.CUT, MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_END, MemoryRecordKind.PACKET};
+        for (int i = 0; i < kinds.length; i++) records.writeRecord(kinds[i], 8000 + i * 100, new byte[0], 0, 0);
+        var timeline = MemoryTimeline.index(records.toByteArray(), 8150);
+        var edits = new MemoryEdits();
+        for (int ms : new int[] {8100, 8200, 8400, 8500, 8650}) edits.markers.add(new MemoryEdits.Marker(ms, "Turn"));
+        assertFalse(new MemoryLibrary.NamedMarker("Turn", 8100).available(timeline, edits));
+        assertTrue(new MemoryLibrary.NamedMarker("Turn", 8200).available(timeline, edits));
+        assertFalse(new MemoryLibrary.NamedMarker("Turn", 8400).available(timeline, edits));
+        assertTrue(new MemoryLibrary.NamedMarker("Turn", 8500).available(timeline, edits));
+        assertFalse(new MemoryLibrary.NamedMarker("Turn", 8650).available(timeline, edits));
+        assertFalse(new MemoryLibrary.NamedMarker("Renamed", 8200).available(timeline, edits));
+        assertFalse(new MemoryLibrary.NamedMarker("Turn", 8200).available(timeline, new MemoryEdits()));
+    }
+
     @Test void thinningWaitsForCompleteInitialAndResumeSnapshots() throws Exception {
         var records = new MemoryRecords.Bytes(256);
         byte[] kinds = {MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_BEGIN, MemoryRecordKind.KEYFRAME_END,
