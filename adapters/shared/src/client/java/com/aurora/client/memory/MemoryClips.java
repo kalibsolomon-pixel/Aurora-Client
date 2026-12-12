@@ -75,60 +75,77 @@ public final class MemoryClips {
         }
     }
 
-    /**
-     * Every clip and recording, newest first. Reads each new or changed file's
-     * {@code meta.json} only, so call it off the client thread.
-     */
-    public static java.util.List<Entry> list() {
-        java.util.List<Entry> entries = new java.util.ArrayList<>();
+    /** Keep playable entries available even when a sibling file is unreadable. */
+    public record Scan(List<Entry> entries, int skipped, boolean failed) {
+        public Scan { entries = List.copyOf(entries); }
+        public boolean incomplete() { return failed || skipped > 0; }
+        public String problem() {
+            if (failed) return "Couldn’t read the Memories folder";
+            if (skipped == 0) return "";
+            return skipped == 1 ? "1 file couldn’t be read" : skipped + " files couldn’t be read";
+        }
+    }
+
+    /** Reads only metadata and marker sidecars for new or changed files, on the Memory worker. */
+    static Scan scan(Path folder) {
+        List<Entry> entries = new java.util.ArrayList<>();
         java.util.Set<Path> seen = new java.util.HashSet<>();
-        try (var files = java.nio.file.Files.list(directory())) {
+        int skipped = 0;
+        try (var files = java.nio.file.Files.list(folder)) {
             for (Path file : (Iterable<Path>) files::iterator) {
                 String fileName = file.getFileName().toString();
                 if (!fileName.endsWith(MemoryClipFile.EXTENSION)) continue;
                 seen.add(file);
-                long modified = file.toFile().lastModified();
-                Path editsPath = MemoryEdits.pathFor(file);
-                long editsModified = java.nio.file.Files.isRegularFile(editsPath) ? editsPath.toFile().lastModified() : 0L;
-                Entry cached = CACHE.get(file);
-                if (cached != null && cached.modified() == modified && cached.editsModified() == editsModified) {
-                    entries.add(cached);
-                    continue;
-                }
                 try {
+                    var attrs = java.nio.file.Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+                    long modified = attrs.lastModifiedTime().toMillis();
+                    Path editsPath = MemoryEdits.pathFor(file);
+                    long editsModified = java.nio.file.Files.isRegularFile(editsPath)
+                            ? java.nio.file.Files.getLastModifiedTime(editsPath).toMillis() : 0L;
+                    if (!attrs.isRegularFile()) throw new IOException("Expected a Memory file");
+                    Entry cached = CACHE.get(file);
+                    if (cached != null && cached.modified() == modified && cached.bytes() == attrs.size()
+                            && cached.editsModified() == editsModified) {
+                        entries.add(cached);
+                        continue;
+                    }
                     MemoryClipFile.Meta meta = MemoryClipFile.readMeta(file);
                     List<MemoryEdits.Marker> flags = editsModified == 0L ? List.of() : MemoryEdits.load(file).markers;
                     List<MemoryLibrary.NamedMarker> names = flags.isEmpty() ? List.of() : flags.stream()
                             .filter(flag -> !flag.displayName().isEmpty())
                             .map(flag -> new MemoryLibrary.NamedMarker(flag.displayName(), flag.timeMs)).toList();
                     Entry entry = new Entry(file, fileName.substring(0, fileName.length() - MemoryClipFile.EXTENSION.length()),
-                            meta, java.nio.file.Files.size(file), modified, editsModified, meta.markers().size() + flags.size(), names);
+                            meta, attrs.size(), modified, editsModified, meta.markers().size() + flags.size(), names);
                     CACHE.put(file, entry);
                     entries.add(entry);
                 } catch (IOException | RuntimeException e) {
+                    CACHE.remove(file);
+                    skipped++;
                     AuroraClient.LOGGER.debug("Memory skipped {} in the library", file, e);
                 }
             }
-        } catch (IOException e) {
-            return java.util.List.of();
+        } catch (java.nio.file.NoSuchFileException empty) {
+            // The directory is created by the first save.
+        } catch (IOException | java.io.UncheckedIOException | SecurityException e) {
+            AuroraClient.LOGGER.warn("Memory could not list the library", e);
+            return new Scan(entries, skipped, true);
         }
         CACHE.keySet().retainAll(seen);
         entries.sort(java.util.Comparator.comparing((Entry e) -> e.meta().recordedAt()).reversed());
-        return entries;
+        return new Scan(entries, skipped, false);
     }
 
-    /** Lists the library on Memory's worker and hands the entries to {@code done} on the client thread. */
-    public static void listLater(Minecraft mc, java.util.function.Consumer<java.util.List<Entry>> done) {
-        listLater(mc, java.util.function.Function.identity(), done);
+    public static void scanLater(Minecraft mc, java.util.function.Consumer<Scan> done) {
+        scanLater(mc, java.util.function.Function.identity(), done);
     }
 
     /** Build an immutable lookup on the same worker as the scan, before handing it to the UI. */
-    public static <T> void listLater(Minecraft mc, java.util.function.Function<List<Entry>, T> prepare,
-                                     java.util.function.Consumer<T> done) {
-        java.util.concurrent.CompletableFuture.supplyAsync(() -> prepare.apply(list()), MemoryRecorder.WORKER)
+    public static <T> void scanLater(Minecraft mc, java.util.function.Function<Scan, T> prepare,
+                                    java.util.function.Consumer<T> done) {
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> prepare.apply(scan(directory())), MemoryRecorder.WORKER)
                 .exceptionally(e -> {
                     AuroraClient.LOGGER.warn("Memory could not prepare the library", e);
-                    return prepare.apply(List.of());
+                    return prepare.apply(new Scan(List.of(), 0, true));
                 })
                 .thenAcceptAsync(done, mc);
     }

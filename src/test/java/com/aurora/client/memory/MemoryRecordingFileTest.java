@@ -24,6 +24,40 @@ class MemoryRecordingFileTest {
                 MemoryClipFile.KIND_RECORDING, part, List.of());
     }
 
+    @Test void libraryDistinguishesFirstRunFromReadErrorsAndRetriesPartialScans() throws Exception {
+        assertFalse(MemoryClips.scan(dir.resolve("not created yet")).incomplete());
+        var blocked = Files.writeString(dir.resolve("blocked"), "file instead of folder");
+        assertTrue(MemoryClips.scan(blocked).failed());
+        var bad = Files.writeString(dir.resolve("damaged" + MemoryClipFile.EXTENSION), "not a clip");
+        assertEquals(1, MemoryClips.scan(dir).skipped());
+        var recording = MemoryRecordingFile.create(dir, meta(1), new byte[]{1});
+        var buffer = tapped(recording, 0, new ArrayList<>());
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(0);
+        buffer.append(MemoryRecordKind.PACKET, 200, new byte[]{1});
+        buffer.flush();
+        recording.close();
+        Path clip = MemoryRecordingFile.finish(recording.file(), dir);
+        var partial = MemoryClips.scan(dir);
+        assertEquals(1, partial.skipped());
+        assertEquals(clip, partial.entries().getFirst().file());
+        Files.copy(clip, bad, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        var recovered = MemoryClips.scan(dir);
+        assertFalse(recovered.incomplete());
+        assertEquals(2, recovered.entries().size());
+        var stamp = Files.getLastModifiedTime(bad);
+        Files.writeString(bad, "changed size");
+        Files.setLastModifiedTime(bad, stamp);
+        assertEquals(1, MemoryClips.scan(dir).skipped(), "do not reuse metadata after a file changes size");
+        try (var source = new java.util.zip.ZipFile(clip.toFile());
+             var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(bad))) {
+            out.putNextEntry(new java.util.zip.ZipEntry("meta.json"));
+            try (var in = source.getInputStream(source.getEntry("meta.json"))) { in.transferTo(out); }
+        }
+        assertThrows(java.io.IOException.class, () -> MemoryClipFile.readMeta(bad));
+        assertEquals(1, MemoryClips.scan(dir).skipped(), "metadata alone does not make a replay");
+    }
+
     /** A buffer whose segments go to {@code recording} once it sees a keyframe at or after {@code fromMs}. */
     private static MemoryBuffer tapped(MemoryRecordingFile recording, long fromMs, List<Long> starts) {
         MemoryBuffer buffer = new MemoryBuffer(Runnable::run);

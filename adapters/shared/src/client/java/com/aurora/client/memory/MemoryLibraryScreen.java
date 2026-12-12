@@ -77,6 +77,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.ENGLISH);
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.ENGLISH);
     private static final String CLIP_GLYPH = FeatureIcons.get("memory");
+    private static final String FOLDER_OFF = com.aurora.client.screen.IconCatalog.glyph("folder_off");
     private static final MemoryLibrary.Sort[] SORTS = MemoryLibrary.Sort.values();
 
     private enum Command {
@@ -130,7 +131,11 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private final List<SemanticActionControl> filterControls;
     private int filterW;
 
-    private boolean loaded;
+    private boolean loaded, scanning;
+    private int scanRequest;
+    private String scanProblem;
+    private String problemLabel;
+    private ButtonWidget retry;
     private Path confirmingDelete;
     private long confirmUntil;
 
@@ -217,6 +222,12 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             scroll.set(0);
         });
         this.addRenderableWidget(searchField);
+        retry = addRenderableWidget(ButtonWidget.semantic(0, 0, 66, UiDensity.HEADER_BUTTON_H, Component.literal("Retry"),
+                "Check the Memories folder again without changing your search.", () -> {
+                    if (scanning) return;
+                    reload(true);
+                }));
+        retry.visible = false;
     }
 
     private void layoutHeader() {
@@ -248,13 +259,24 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         filterControl.layout(left, y + TOOLS_ROW, filterW, UiDensity.HEADER_BUTTON_H);
     }
 
-    private void reload() {
-        MemoryClips.listLater(minecraft, list -> {
-            allRows = list;
+    private void reload() { reload(false); }
+
+    private void reload(boolean retried) {
+        int request = ++scanRequest;
+        scanning = true;
+        MemoryClips.scanLater(minecraft, scan -> {
+            if (request != scanRequest) return;
+            scanning = false;
+            allRows = scan.entries();
             loaded = true;
+            scanProblem = scan.incomplete() ? scan.problem() : null;
+            problemLabel = scanProblem == null ? null : AuroraFontRenderer.ellipsizeCaption(font, scanProblem,
+                    Math.max(1, listWidth() - retry.getWidth() - 12));
+            if (scanProblem != null) retry.tooltip(Component.literal(scanProblem + ". Check the folder again."));
+            if (retried) flash(scanProblem == null ? "Memories refreshed" : "Checked again. " + scanProblem);
             // A trim or a new recording can have displaced the watched row while the viewer was open.
             var saved = restore;
-            if (saved != null) {
+            if (saved != null && !(scan.incomplete() && allRows.isEmpty())) {
                 int now = indexOf(saved.file());
                 int shift = now < 0 || saved.row() < 0 ? 0 : (now - saved.row()) * (rowHeight() + rowGap());
                 scroll.set(Math.max(0, saved.scroll() + shift));
@@ -280,7 +302,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private int nameWidth() { return Math.max(48, watchDx() - textDx() - GAP); }
 
     @Override protected int listWidth() { return frameListWidth(); }
-    @Override protected int listTop() { return super.listTop() + (toolsShown() ? 2 * TOOLS_ROW + 2 : 0); }
+    @Override protected int listTop() {
+        return super.listTop() + (toolsShown() ? 2 * TOOLS_ROW + 2 : 0) + (scanProblem != null ? TOOLS_ROW : 0);
+    }
     @Override protected int rowHeight() { return ROW_H; }
     @Override protected int rowGap() { return ROW_GAP; }
     @Override protected int nameInputLimit() { return 256; }
@@ -323,6 +347,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected Component emptyMessage() {
         if (!loaded) return Component.literal("Loading…");
+        if (scanProblem != null && allRows.isEmpty()) return Component.literal(scanProblem);
         if (!allRows.isEmpty() && !query().isEmpty()) {
             return Component.literal(com.aurora.client.ui.util.ListStateText.noResultsTitle("clips", searchField.getValue()));
         }
@@ -331,7 +356,10 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     @Override
     protected ListStateView.Spec emptyStateSpec() {
-        if (!loaded) return ListStateView.loading("clips");
+        if (!loaded || scanning && allRows.isEmpty()) return ListStateView.loading("clips");
+        if (scanProblem != null && allRows.isEmpty())
+            return new ListStateView.Spec(ListStateView.Kind.ERROR, FOLDER_OFF,
+                    "Memories unavailable", "Check the folder, then choose Retry");
         if (!allRows.isEmpty() && !query().isEmpty()) {
             return ListStateView.noResults("clips", searchField.getValue());
         }
@@ -349,8 +377,14 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         return ButtonWidget.semantic(16, 16, 160, 22, Component.literal("Folder"),
                 "Opens the folder your clips and recordings are in.", () -> {
                     Path folder = MemoryClips.directory();
-                    try { java.nio.file.Files.createDirectories(folder); } catch (java.io.IOException ignored) { }
-                    NativeUi.openPath(folder);
+                    CompletableFuture.supplyAsync(() -> {
+                        try { return java.nio.file.Files.createDirectories(folder); }
+                        catch (java.io.IOException e) { throw new java.util.concurrent.CompletionException(e); }
+                    }, MemoryRecorder.WORKER).whenCompleteAsync((path, error) -> {
+                        if (NativeUi.screen(minecraft) != this) return;
+                        if (error != null) flash("Couldn’t open the Memories folder");
+                        else NativeUi.openPath(path);
+                    }, minecraft);
                 }).glassBackground(true).theming(Button.Theming.OUTLINED);
     }
 
@@ -364,6 +398,13 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     protected void paintHeaderGlassPass(GuiGraphicsExtractor ctx) {
         layoutHeader();
         boolean tools = toolsShown();
+        retry.visible = scanProblem != null;
+        retry.active = retry.visible && !scanning;
+        if (retry.visible) {
+            retry.setX(listX() + listWidth() - retry.getWidth());
+            retry.setY(sortY + (tools ? 2 * TOOLS_ROW : 0));
+            retry.renderGlassPass(ctx);
+        }
         searchField.visible = tools;
         searchField.active = tools;
         for (SemanticActionControl control : sortControls) control.setAvailable(tools);
@@ -858,6 +899,11 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             }
             sortControl.renderShapes(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);
             sortControl.renderOverlay(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H, mouseX, mouseY);
+        }
+        if (retry.visible && problemLabel != null) {
+            ctx.text(font, AuroraFontRenderer.caption(scanning ? "Checking files…" : problemLabel), listX + 4,
+                    AuroraFontRenderer.captionY(font, retry.getY() + 6, -1),
+                    ThemeManager.color(ThemeToken.ON_SURFACE), false);
         }
         renderToast(ctx);
         EditBox editor = layoutRenameField();

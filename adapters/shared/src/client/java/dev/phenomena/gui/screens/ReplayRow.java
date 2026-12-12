@@ -43,6 +43,7 @@ final class ReplayRow {
         : other != null ? "Needs Minecraft " + other.meta().minecraftVersion() + " · "
             + (latest ? other.title().text() : duration(other.meta().footageMs()) + " in Memory")
         : link.looking() ? "Looking for a replay…"
+        : link.incomplete() ? "Couldn’t check every Memory clip"
         : latest ? Format.dateTime(fight.startEpochMillis()) + " · " + Format.duration(fight.durationNanos())
         : "No compatible clip overlaps this recording";
     var actions = new java.util.ArrayList<KButton>();
@@ -53,6 +54,8 @@ final class ReplayRow {
     if (other != null && !link.offered() && !link.saving())
       actions.add(new KButton("Find clip", screen::locateClip)
           .tooltip("Find this clip in Memories. Playback needs Minecraft " + other.meta().minecraftVersion() + "."));
+    if (clip == null && link.incomplete() && !link.offered() && !link.saving())
+      actions.add(new KButton("Retry", link::retry).enabled(!link.looking()).tooltip("Check Memories again for a replay."));
     if (latest) actions.add(new KButton("Details", () -> {
       screen.state.openFight(fight.id());
       screen.rebuild();

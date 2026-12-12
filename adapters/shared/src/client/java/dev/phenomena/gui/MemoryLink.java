@@ -19,7 +19,7 @@ import net.minecraft.client.gui.screens.Screen;
 /** One dashboard's replay selection. A library read serves all selections made while it runs. */
 public final class MemoryLink {
   private static final long FRESH_NANOS = 5_000_000_000L;
-  private record Library(List<MemoryClips.Entry> clips, PulsarMemory.Index<MemoryClips.Entry> index) {}
+  private record Library(List<MemoryClips.Entry> clips, PulsarMemory.Index<MemoryClips.Entry> index, boolean incomplete) {}
   private Library library;
   private PulsarMemory.Catalog<MemoryClips.Entry> catalog = new PulsarMemory.Catalog<>(Map.of(), Map.of(), Map.of());
   private boolean listing;
@@ -34,7 +34,15 @@ public final class MemoryLink {
   public int version() { return version; }
   public boolean offered() { return state == ClipOffers.State.AVAILABLE; }
   public boolean saving() { return state == ClipOffers.State.SAVING; }
-  public boolean looking() { return library == null; }
+  public boolean looking() { return library == null || loading && incomplete(); }
+  public boolean incomplete() { return library != null && library.incomplete(); }
+
+  public void retry() {
+    if (loading) return;
+    refreshed = 0;
+    version++;
+    refresh();
+  }
   public PulsarMemory.Match<MemoryClips.Entry> match() { return match; }
 
   /** One index per library refresh, shared by the visible rows and History search. */
@@ -84,18 +92,21 @@ public final class MemoryLink {
     long requestedRevision = MemoryClips.revision();
     Library previous = library;
     int protocol = SharedConstants.getCurrentVersion().protocolVersion();
-    MemoryClips.listLater(Minecraft.getInstance(), list ->
-        previous != null && previous.clips().equals(list) ? previous
-            : new Library(List.copyOf(list), new PulsarMemory.Index<>(list, protocol)), snapshot -> {
+    MemoryClips.scanLater(Minecraft.getInstance(), scan ->
+        previous != null && previous.incomplete() == scan.incomplete() && previous.clips().equals(scan.entries()) ? previous
+            : new Library(scan.entries(), new PulsarMemory.Index<>(scan.entries(), protocol), scan.incomplete()), snapshot -> {
       library = snapshot;
       refreshed = System.nanoTime();
       revision = requestedRevision;
       loading = false;
-      if (previous == snapshot) return;
+      if (previous == snapshot) {
+        if (snapshot.incomplete()) version++;
+        return;
+      }
       var next = find();
       var updated = PulsarMemory.catalog(snapshot.clips(), protocol);
       boolean changed = !catalog.equals(updated);
-      if (previous == null || !Objects.equals(match, next) || changed) version++;
+      if (previous == null || previous.incomplete() != snapshot.incomplete() || !Objects.equals(match, next) || changed) version++;
       if (changed) catalog = updated;
       if (!Objects.equals(match, next)) reviewMoments = null;
       match = next;

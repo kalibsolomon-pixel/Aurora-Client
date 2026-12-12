@@ -169,12 +169,14 @@ public final class MemoryViewer {
 
     /** From Memory's settings: watch the newest saved clip, asking first when a world is open. */
     public static void watchLatest(Minecraft mc, Screen parent) {
-        MemoryClips.listLater(mc, entries -> {
+        MemoryClips.scanLater(mc, scan -> {
+            var entries = scan.entries();
             if (NativeUi.screen(mc) != parent) return;
             int protocol = SharedConstants.getCurrentVersion().protocolVersion();
             var latest = entries.stream().filter(e -> e.meta().protocolVersion() == protocol)
                     .max(java.util.Comparator.comparingLong(MemoryClips.Entry::modified));
             if (latest.isPresent()) watchEntry(mc, parent, latest.get());
+            else if (scan.incomplete()) MemoryNotices.record(scan.problem() + ". Retry in Memories.");
             else MemoryNotices.record(entries.isEmpty() ? "No saved clips yet" : "No clips for this Minecraft version");
         });
     }

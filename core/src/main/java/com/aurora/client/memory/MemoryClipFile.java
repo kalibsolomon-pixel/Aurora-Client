@@ -451,7 +451,9 @@ public final class MemoryClipFile {
     public static Meta readMeta(Path file) throws IOException {
         try (ZipFile zip = new ZipFile(file.toFile())) {
             ZipEntry entry = zip.getEntry("meta.json");
-            if (entry == null) throw new IOException("not a Memory clip: " + file);
+            // Check the directory only. A partial archive must not displace a working replay in Pulsar.
+            if (entry == null || zip.getEntry("config.bin") == null || zip.getEntry("stream.bin") == null)
+                throw new IOException("incomplete Memory clip: " + file);
             try (InputStream in = zip.getInputStream(entry)) {
                 return parseMeta(new String(readAll(in), StandardCharsets.UTF_8)).meta();
             }

@@ -288,6 +288,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
         : has && s.replay.saving() ? new KButton("Saving…", () -> {}).enabled(false)
         : other != null ? new KButton("Find clip", s::locateClip)
             .tooltip("Find this clip in Memories. Playback needs Minecraft " + other.meta().minecraftVersion() + ".")
+        : has && !playable && s.replay.incomplete() ? new KButton("Retry", s.replay::retry).enabled(!s.replay.looking())
+            .tooltip("Couldn’t check every Memory clip. Look again for a replay.")
         : new KButton("Watch", () -> s.replay.watch(s)).enabled(playable)
             .tooltip(!has ? "Select a recording" : playable ? "Watch in Memory"
                 : s.replay.looking() ? "Looking for a replay…" : "No compatible replay");
