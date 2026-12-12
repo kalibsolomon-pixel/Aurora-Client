@@ -258,11 +258,14 @@ public abstract class HudModule {
         // Scaled path: translate to (x, y), scale uniformly, then renderContent
         // draws into its native unscaled AABB at (0, 0) post-transform.
         ctx.pose().pushMatrix();
-        ctx.pose().translate(x, y);
-        ctx.pose().scale(scale, scale);
-        HudBackgrounds.draw(ctx, 0, 0, w, h, backgroundMode(), backgroundColor(), bgAlpha);
-        renderContent(ctx, client, 0, 0);
-        ctx.pose().popMatrix();
+        try {
+            ctx.pose().translate(x, y);
+            ctx.pose().scale(scale, scale);
+            HudBackgrounds.draw(ctx, 0, 0, w, h, backgroundMode(), backgroundColor(), bgAlpha);
+            renderContent(ctx, client, 0, 0);
+        } finally {
+            ctx.pose().popMatrix();
+        }
     }
 
     /** Snap (offsetX, offsetY) to nearest screen edge / 4px grid using SCALED dimensions. */

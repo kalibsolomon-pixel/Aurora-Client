@@ -159,10 +159,13 @@ public final class VanillaHudModule extends HudModule {
                                                 int x, int y, int w, int h, float textScale) {
         int textW = font.width(text);
         ctx.pose().pushMatrix();
-        ctx.pose().translate(x + w * 0.5f, y + h * 0.5f);
-        ctx.pose().scale(textScale, textScale);
-        HudTextPainter.draw(ctx, font, text, -textW / 2, -4, 0xFFFFFFFF);
-        ctx.pose().popMatrix();
+        try {
+            ctx.pose().translate(x + w * 0.5f, y + h * 0.5f);
+            ctx.pose().scale(textScale, textScale);
+            HudTextPainter.draw(ctx, font, text, -textW / 2, -4, 0xFFFFFFFF);
+        } finally {
+            ctx.pose().popMatrix();
+        }
     }
 
     private static void renderToastPreview(GuiGraphicsExtractor ctx, Font font, int x, int y,

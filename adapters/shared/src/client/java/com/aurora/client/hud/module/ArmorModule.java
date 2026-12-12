@@ -388,17 +388,20 @@ public class ArmorModule extends HudModule {
         int tw = tr.width(text);
         float s = tw > maxW ? Math.max(MIN_TEXT_SCALE, maxW / (float) tw) : 1f;
         boolean unit = s >= 0.999f;
-        if (!unit) {
-            ctx.pose().pushMatrix();
-            // Keep the smaller line vertically centred in the full-size text row.
-            ctx.pose().translate(centerX, y + tr.lineHeight * (1f - s) / 2f);
-            ctx.pose().scale(s, s);
+        if (!unit) ctx.pose().pushMatrix();
+        try {
+            if (!unit) {
+                // Keep the smaller line vertically centred in the full-size text row.
+                ctx.pose().translate(centerX, y + tr.lineHeight * (1f - s) / 2f);
+                ctx.pose().scale(s, s);
+            }
+            int tx = unit ? Math.round(centerX - tw / 2f) : Math.round(-tw / 2f);
+            int ty = unit ? y : 0;
+            if (plate) ctx.fill(tx - 2, ty - 1, tx + tw + 1, ty + tr.lineHeight, READOUT_PLATE);
+            com.aurora.client.hud.HudTextPainter.draw(ctx, tr, textCache.text(slot, text), tx, ty, color);
+        } finally {
+            if (!unit) ctx.pose().popMatrix();
         }
-        int tx = unit ? Math.round(centerX - tw / 2f) : Math.round(-tw / 2f);
-        int ty = unit ? y : 0;
-        if (plate) ctx.fill(tx - 2, ty - 1, tx + tw + 1, ty + tr.lineHeight, READOUT_PLATE);
-        com.aurora.client.hud.HudTextPainter.draw(ctx, tr, textCache.text(slot, text), tx, ty, color);
-        if (!unit) ctx.pose().popMatrix();
     }
 
     /**

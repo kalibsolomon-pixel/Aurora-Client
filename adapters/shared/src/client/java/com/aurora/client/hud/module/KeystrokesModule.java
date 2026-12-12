@@ -454,10 +454,13 @@ public class KeystrokesModule extends HudModule {
             ty = Math.round(ty * density) / density;
         }
         ctx.pose().pushMatrix();
-        ctx.pose().translate(tx, ty);
-        if (scale != 1f) ctx.pose().scale(scale, scale);
-        com.aurora.client.hud.HudTextPainter.draw(ctx, font, text, 0, 0, color);
-        ctx.pose().popMatrix();
+        try {
+            ctx.pose().translate(tx, ty);
+            if (scale != 1f) ctx.pose().scale(scale, scale);
+            com.aurora.client.hud.HudTextPainter.draw(ctx, font, text, 0, 0, color);
+        } finally {
+            ctx.pose().popMatrix();
+        }
     }
 
 

@@ -120,6 +120,11 @@ screens keep their existing geometry paths.
 
 ## Feature and failure contracts
 
+HUD modules restore their pose transforms in `finally` so a failed draw cannot move later
+widgets. The HUD and feature managers continue with the next callback and retry on the next
+frame or tick. They log the first failure immediately and group repeated exceptions of the
+same type from the same callback for ten seconds. The next report includes the skipped count.
+
 `FeatureCatalog` is the single feature/mixin/fair-play inventory. Each adapter's
 `aurora.mixins.json` selects its applicable bindings from that inventory; the
 health audit counts those hooks rather than treating another line's hooks as
