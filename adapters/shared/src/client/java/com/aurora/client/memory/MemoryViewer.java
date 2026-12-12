@@ -406,6 +406,7 @@ public final class MemoryViewer {
         int top;
         if (screen instanceof MemoryViewerScreen controls) top = controls.overlayTop();
         else if (screen instanceof MemoryPlayersScreen players) top = players.overlayTop();
+        else if (screen instanceof MemorySkyScreen sky) top = sky.overlayTop();
         else if (screen instanceof MemoryInputScreen editor) top = editor.overlayTop();
         else return 0;
         // Chat and notices draw in GUI units. Round the occupied fraction up, including partial pixels.
@@ -997,6 +998,7 @@ public final class MemoryViewer {
         /** The lens set by hand for Free, Follow and Orbit: field of view (0 = the game's) and roll in degrees. */
         float lensFov;
         float lensRoll;
+        Long skyPreview;
         final MemoryWorldClocks clocks = new MemoryWorldClocks();
         /** The newest recorded weather, for turning an override off again. */
         boolean recordedRaining;

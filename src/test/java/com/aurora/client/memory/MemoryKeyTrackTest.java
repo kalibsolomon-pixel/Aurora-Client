@@ -14,6 +14,21 @@ class MemoryKeyTrackTest {
         return out;
     }
 
+    @Test void skyClockRoundTripsEveryMinuteAndRejectsInvalidTimes() {
+        assertEquals(0, MemoryKeyTrack.parseClock("6:00"));
+        assertEquals(6000, MemoryKeyTrack.parseClock("12:00"));
+        assertEquals(12000, MemoryKeyTrack.parseClock(" 18:00 "));
+        assertEquals(18000, MemoryKeyTrack.parseClock("00:00"));
+        for (long minute = 0; minute < 1440; minute++) {
+            long tick = MemoryKeyTrack.parseClock(MemoryVisuals.clockLabel(minute));
+            assertTrue(tick >= 0 && tick < MemoryKeyTrack.DAY);
+            assertEquals(minute, MemoryKeyTrack.dayMinute(tick));
+            assertNotEquals(minute, MemoryKeyTrack.dayMinute(tick - 1));
+        }
+        for (String bad : new String[]{null, "", ":", "24:00", "23:60", "6:1", "6:000", "9.30", "-1:33", "0:aa"})
+            assertEquals(-1, MemoryKeyTrack.parseClock(bad));
+    }
+
     @Test void longTracksSampleAndPickWithoutScanningThePrefix() {
         var track = new java.util.AbstractList<MemoryKeyTrack.Key>() {
             int reads;

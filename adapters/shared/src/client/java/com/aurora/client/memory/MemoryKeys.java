@@ -72,7 +72,10 @@ public final class MemoryKeys {
     public static void addTimeKey() {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
-        long ticks = MemoryVisuals.shownDayTime(s);
+        addTimeKey(s, MemoryVisuals.shownDayTime(s));
+    }
+
+    static void addTimeKey(MemoryViewer.Session s, long ticks) {
         MemoryKeyTrack.put(s.edits.timeKeys, new MemoryKeyTrack.Key(s.playback.positionMs(), ticks), SNAP_MS);
         MemoryViewer.editsChanged(s, "Time key: " + MemoryVisuals.dayTimeLabel(ticks) + " at " + MemoryNotices.duration(s.positionFromStart()));
     }

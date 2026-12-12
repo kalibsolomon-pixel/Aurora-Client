@@ -25,8 +25,12 @@ public final class MemoryVisuals {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
         int i = indexOf(TIMES, s.edits.timeOfDay);
-        s.edits.timeOfDay = TIMES[(i + 1) % TIMES.length];
-        apply(s);
+        setTime(s, TIMES[(i + 1) % TIMES.length]);
+    }
+
+    static void setTime(MemoryViewer.Session s, long ticks) {
+        s.edits.timeOfDay = ticks;
+        applyTime(s);
         // With time keys the sky follows them; Time chooses what the next key keeps.
         MemoryViewer.editsChanged(s, s.edits.timeKeys.isEmpty() ? "Time: " + timeLabel(s)
                 : "Next time key: " + (s.edits.timeOfDay < 0 ? "the recorded time" : dayTimeLabel(s.edits.timeOfDay)));
@@ -35,7 +39,7 @@ public final class MemoryVisuals {
     static String timeLabel(MemoryViewer.Session s) {
         if (!s.edits.timeKeys.isEmpty()) return "Keyed";
         int i = indexOf(TIMES, s.edits.timeOfDay);
-        return i < 0 ? (s.edits.timeOfDay + " ticks") : TIME_LABELS[i];
+        return i < 0 ? dayTimeLabel(s.edits.timeOfDay) : TIME_LABELS[i];
     }
 
     public static void cycleWeather() {
@@ -96,14 +100,17 @@ public final class MemoryVisuals {
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (s.listener == null || s.loading || level == null || mc.getConnection() != s.listener) return;
-        long desired = s.edits.timeKeys.isEmpty() ? s.edits.timeOfDay
+        long desired = s.skyPreview != null ? s.skyPreview : s.edits.timeKeys.isEmpty() ? s.edits.timeOfDay
                 : MemoryKeyTrack.sampleDayTime(s.edits.timeKeys, s.playback.positionMs());
         s.clocks.show(level, desired);
     }
 
     /** A deliberate preset wins. Otherwise read the visible sky, including ticks since the last update. */
     static long shownDayTime(MemoryViewer.Session s) {
-        if (s.edits.timeOfDay >= 0) return s.edits.timeOfDay;
+        return s.edits.timeOfDay >= 0 ? s.edits.timeOfDay : visibleTicks(s);
+    }
+
+    static long visibleTicks(MemoryViewer.Session s) {
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (level == null || mc.getConnection() != s.listener) return 0;
@@ -118,7 +125,7 @@ public final class MemoryVisuals {
     }
 
     static long dayMinute(long ticks) {
-        return (Math.floorMod(ticks, MemoryKeyTrack.DAY) * 1440 / MemoryKeyTrack.DAY + 360) % 1440;
+        return MemoryKeyTrack.dayMinute(ticks);
     }
 
     static String clockLabel(long minutes) {

@@ -219,7 +219,8 @@ These follow the shape of Flashback's camera tools (its public feature list only
   - The path is drawn in the world while the camera is not flying it.
   - FOV and roll are applied per frame through `MemoryFovMixin` (the camera's FOV) and `MemoryRollMixin` (`GameRenderer.bobHurt`, `rotateAround`, ordered ahead of the hurt-camera hooks).
 - **Look:**
-  - **Time of day** (Recorded, Sunrise, Noon, Sunset, Midnight) freezes only the current dimension’s clock. Recorded time packets still update game time and the other clocks. Turning the override off restores the recorded sky at the current game time, including paused and fractional rates. Older clips missing a clock sync use the sky visible in the replay as their starting point.
+  - **Time of day** on Look previews the paused scene. Try Recorded, Sunrise, Noon, Sunset or Midnight, drag the slider, or enter a 24-hour time such as 18:07. The focused slider moves by a minute with the arrows or ten minutes with Shift. **Apply to clip** sets a fixed sky or restores Recorded. **Set key** saves a time at the playhead. If keys already control the sky, **Use for next key** chooses the value for Edit without changing the existing keys. Enter in the field or slider activates the highlighted action. Cancel restores the prior sky and playback state without saving a draft.
+  - A time override freezes only the current dimension’s clock. Recorded time packets still update game time and the other clocks. Turning the override off restores the recorded sky at the current game time, including paused and fractional rates. Older clips missing a clock sync use the sky visible in the replay as their starting point.
   - **Weather** (Recorded, Clear, Rain, Thunder) works the same way with the rain and thunder game events.
   - **Hiding:**
     - nametags, through `MemoryNametagMixin`;
@@ -237,7 +238,7 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **The lens** (`-`/`=` zoom in 5° steps, `Z`/`X` roll, `R` level): field of view and roll for the cameras the player steers (Free, Follow, Orbit), through the same FOV and roll hooks Camera Path uses. A new camera keyframe keeps the lens, so a path can zoom and tilt from key to key. Their View keeps the recorded player's own view. While paused, `,` and `.` step one tick back or forward (a step back may reload from a keyframe).
 - **Speed and time keys** (Edit tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
   - a speed key keeps the speed chosen with Slower and Faster at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
-  - a time key keeps the preset chosen with Time, or the visible sky when set to Recorded. The sky turns forwards between keys, crossing midnight when the next time is earlier. The first frame after a seek or a cut uses the new playhead position.
+  - a time key on Edit keeps the time chosen on Look, or the visible sky when set to Recorded. The sky turns forwards between keys, crossing midnight when the next time is earlier. The first frame after a seek or a cut uses the new playhead position.
   - both drive the same clock exports use, so a video follows them.
 - **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
 - **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):

@@ -14,6 +14,30 @@ public final class MemoryKeyTrack {
 
     private MemoryKeyTrack() {}
 
+    /** The Minecraft day starts at 06:00. */
+    public static long dayMinute(long ticks) {
+        return (Math.floorMod(ticks, DAY) * 1440 / DAY + 360) % 1440;
+    }
+
+    /** Parse H:mm or HH:mm. Round up to the first tick of the minute so the label round-trips. */
+    public static long parseClock(String value) {
+        if (value == null) return -1;
+        String text = value.strip();
+        int colon = text.length() - 3;
+        if (colon < 1 || colon > 2 || text.charAt(colon) != ':') return -1;
+        for (int i = 0; i < text.length(); i++) {
+            if (i != colon && (text.charAt(i) < '0' || text.charAt(i) > '9')) return -1;
+        }
+        int hour = Integer.parseInt(text, 0, colon, 10);
+        int minute = Integer.parseInt(text, colon + 1, text.length(), 10);
+        if (hour >= 24 || minute >= 60) return -1;
+        return dayTicks(hour * 60 + minute);
+    }
+
+    public static long dayTicks(int minute) {
+        return Math.ceilDiv(Math.floorMod(minute - 360, 1440) * DAY, 1440);
+    }
+
     /** One key: a value at a recorded time. */
     public static final class Key {
         public long timeMs;

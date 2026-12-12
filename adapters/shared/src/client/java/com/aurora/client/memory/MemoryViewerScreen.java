@@ -219,8 +219,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             };
             case LOOK -> new Control[][]{
                 new Control[]{
-                        new Control("Time: " + MemoryVisuals.timeLabel(s), "Shows the clip at another time of day, or as recorded. With time keys, chooses what the next one keeps.",
-                                act(MemoryVisuals::cycleTime)),
+                        new Control("Time: " + MemoryVisuals.timeLabel(s), "Preview the sky at a preset or exact time. Apply it to the clip or set a key here.",
+                                () -> NativeUi.setScreen(minecraft, new MemorySkyScreen(this, s))),
                         new Control("Weather: " + MemoryVisuals.weatherLabel(s), "Shows the clip clear, raining, thundering, or as recorded.",
                                 act(MemoryVisuals::cycleWeather)),
                         new Control("Night Vision: " + onOff(s.edits.nightVision), "Lights dark places and night scenes; kept with the clip and in exports.",
