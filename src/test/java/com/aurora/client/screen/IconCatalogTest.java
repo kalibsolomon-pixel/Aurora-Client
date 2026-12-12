@@ -55,9 +55,11 @@ class IconCatalogTest {
 
     @Test void profileCardsReconcileAgainstASetAndSearchIsMemoized() {
         String src = SourceTree.read("screen/ProfileManagerScreen.java");
-        assertTrue(src.contains("Set<String> live = new HashSet<>(all);"));
-        assertTrue(src.contains("if (!query.equals(memoQuery) || tolerance != memoTolerance || !all.equals(memoSource))"),
-                "the filtered list rebuilds only when the query or the profiles change");
+        assertTrue(src.contains("Set<String> live = new HashSet<>(allProfiles);"));
+        assertTrue(src.contains("if (reconciledProfiles == allProfiles) return;"));
+        assertTrue(src.contains("!normalizedQuery.equals(memoQuery) || tolerance != memoTolerance"));
+        assertTrue(src.contains("allProfiles != memoSource || bindings != memoBindings"),
+                "editing server bindings must also refresh an active search");
         assertTrue(src.contains("com.aurora.client.adapter.NativeUi.openPath("), "Open folder goes through the version adapter");
     }
 }

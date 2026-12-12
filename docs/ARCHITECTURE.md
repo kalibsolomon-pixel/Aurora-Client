@@ -124,7 +124,13 @@ failure: its gates are not held off, its feature reports no issue, and the start
 log and diagnostics report say "applied or stood down" and list the reasons.
 
 Persistence uses ordered atomic writes. Profiles reset absent scoped fields to
-defaults and run migrations independently. A profile also stores its icon, hotkey
+defaults and run migrations independently. A profile's embedded display name
+is used only when it maps to its own filename. External copies and renames
+otherwise use the filename stem, including when recovering a last-good snapshot.
+The Profiles grid reuses immutable name and server-binding snapshots and
+refreshes filtered results when either changes.
+
+A profile also stores its icon, hotkey
 and the game's own key bindings; the core reads and applies those through the
 `ControlsBridge` the adapter installs after boot (`VanillaControlsBridge`), so
 starting the game never rewrites vanilla bindings. The global

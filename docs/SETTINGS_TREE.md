@@ -559,10 +559,10 @@ Machine settings below (ADR 0009): kept out of profiles and out of the defaults 
 A profile is a full snapshot of almost every setting: feature on/offs, all values, keybinds, theme, HUD positions, particle and item-scale lists, waypoints. It also keeps its own icon, hotkey and, since 2026-11-12, the game's (vanilla) key bindings. Not in profiles: which profile is active, Separate controls, and playtime totals.
 
 - *Header*
-  - **Search**: filters the cards by name. `{profile:search}`
+  - **Search**: filters cards by name or server address. Editing a profile's server list updates the results when you return. `{profile:search}`
   - **Separate controls**: chip, on by default. On: each profile keeps its own key bindings, Aurora's and Minecraft's, and switching applies them. Off: bindings stay the same whichever profile is active. `{profilesOwnControls}`
   - **Open folder**: opens the profiles folder in the file manager. `{profile:openFolder}`
-- **New profile**: the first card; opens an inline name field, Enter or Create to create, Esc to cancel. `{profile:create}`
+- **New profile**: the first card opens a name field for up to 64 characters. Press Enter or Create to save, or Esc to cancel. `{profile:create}`
 - **Profile cards**: icon, name and hotkey; the active card has the thin selected edge. Click a card to switch to it. `{profile:switch}`
   - **Rename**: inline, on the name. `{profile:rename}`
   - **Hotkey chip**: click, then press the key that switches to this profile in game; Esc or Backspace clears it. Hold Ctrl, Shift or Alt first and the chip waits for a second key ("Ctrl + P"); releasing the modifier alone binds just that key. A combo fires only with exactly its modifiers held, so P and Ctrl + P can switch to different profiles. One binding belongs to one profile. `{profile:hotkey}`
@@ -570,7 +570,7 @@ A profile is a full snapshot of almost every setting: feature on/offs, all value
 - *Profile options* `{ui:profileOptions}`
   - **Change icon**: opens the icon browser, every Material Symbols icon with search. `{profile:icon}`
   - **Name**, **Hotkey**: as on the card.
-  - **Duplicate**: copies all its settings; the copy has no hotkey. `{profile:duplicate}`
+  - **Duplicate**: copies the settings and icon, including your latest changes to the active profile. The copy gets a unique name ending in “Copy” or “Copy 2”, and so on. Its hotkey and server list start empty. `{profile:duplicate}`
   - **Delete**: press twice; hidden for the active profile and `default`. `{profile:delete}`
 - **Done**: back. `{profile:done}`
 

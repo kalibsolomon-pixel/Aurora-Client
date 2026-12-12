@@ -260,10 +260,10 @@ public class ProfileManager {
     //  GUI hooks
     // ------------------------------------------------------------------
 
-    /** @return the display names of all profiles, sorted alphabetically. */
+    /** Immutable, sorted snapshot shared by the grid and its search until membership changes. */
     public synchronized List<String> listProfileNames() {
-        if (cachedNames == null) cachedNames = scanNames();
-        return new ArrayList<>(cachedNames);
+        if (cachedNames == null) cachedNames = List.copyOf(scanNames());
+        return cachedNames;
     }
 
     /** @return the name of the profile currently applied to the live config. */
@@ -519,7 +519,8 @@ public class ProfileManager {
     }
 
     private List<String> reservedAndExistingNames() {
-        List<String> names = listProfileNames();
+        if (pendingRenames.isEmpty()) return listProfileNames();
+        List<String> names = new ArrayList<>(listProfileNames());
         for (PendingRename rename : pendingRenames.values()) names.add(rename.newName());
         return names;
     }
@@ -547,6 +548,12 @@ public class ProfileManager {
         return true;
     }
 
+    /** Pick and reserve a free copy name in the same operation as duplication. */
+    public synchronized String duplicate(String sourceName) {
+        String copy = ProfileNameValidator.copyName(sourceName, reservedAndExistingNames());
+        return duplicate(sourceName, copy) ? copy : null;
+    }
+
     /**
      * Duplicate an existing profile under a new name.
      *
@@ -558,6 +565,12 @@ public class ProfileManager {
         if (isRenameTarget(sourceName)) return false;
         Profile src = readProfileReadable(sourceName);
         if (src == null) return false;
+        if (sourceName.equals(currentProfileName)) {
+            // Live edits can be newer than the last switch or shutdown snapshot.
+            Profile live = captureCurrent();
+            live.icon = src.icon;
+            src = live;
+        }
         src.name = newName;
         src.createdAtMs = System.currentTimeMillis();
         src.hotkey = -1; // one key, one profile
@@ -925,7 +938,12 @@ public class ProfileManager {
         Profile p = GSON.fromJson(json, Profile.class);
         if (p == null) throw new JsonParseException("Profile is null");
         if (p.fields == null) p.fields = new LinkedHashMap<>();
-        if (p.name == null || p.name.isEmpty()) p.name = fallbackName;
+        // A file copied or renamed outside Aurora can still name its original.
+        // Keep a display name like "Day/Night" only if it maps back to this file.
+        if (p.name == null || p.name.isBlank()
+                || !ProfileNameValidator.sanitize(p.name).equals(ProfileNameValidator.sanitize(fallbackName))) {
+            p.name = fallbackName;
+        }
         return p;
     }
 
@@ -1035,14 +1053,10 @@ public class ProfileManager {
         Set<String> uniqueNames = new LinkedHashSet<>();
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(profilesDir(), "*.json")) {
             for (Path p : ds) {
+                if (pending.containsKey(p)) continue; // the writer's snapshot below owns this path
                 String fallbackName = stripJsonExt(p.getFileName().toString());
                 try {
-                    String json = Files.readString(p);
-                    Profile prof = GSON.fromJson(json, Profile.class);
-                    String n = (prof != null && prof.name != null && !prof.name.isEmpty())
-                            ? prof.name
-                            : fallbackName;
-                    uniqueNames.add(n);
+                    uniqueNames.add(parseProfile(Files.readString(p), fallbackName).name);
                 } catch (Exception e) {
                     LOGGER.warn("ProfileManager: unreadable profile {}; keeping listed for recovery/refusal", p.getFileName(), e);
                     Profile lg = readProfilePath(p.resolveSibling(p.getFileName() + ".last-good"), fallbackName, false);
@@ -1058,12 +1072,12 @@ public class ProfileManager {
             if (!profilesDir().equals(e.getKey().getParent())) continue;
             String fileName = e.getKey().getFileName().toString();
             if (!fileName.endsWith(".json")) continue; // ignore .json.last-good snapshots
-            uniqueNames.removeIf(n -> pathFor(n).getFileName().toString().equals(fileName));
             if (e.getValue() == com.aurora.client.config.AtomicJsonWriter.DELETED) continue;
             try {
-                Profile prof = GSON.fromJson(e.getValue(), Profile.class);
-                uniqueNames.add(prof != null && prof.name != null && !prof.name.isEmpty() ? prof.name : stripJsonExt(fileName));
-            } catch (RuntimeException ignored) { }
+                uniqueNames.add(parseProfile(e.getValue(), stripJsonExt(fileName)).name);
+            } catch (JsonParseException ignored) {
+                uniqueNames.add(stripJsonExt(fileName));
+            }
         }
         uniqueNames.removeIf(this::isRenameTarget);
         List<String> names = new ArrayList<>(uniqueNames);

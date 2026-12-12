@@ -112,9 +112,10 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                 colW - iconWell - 14, ROW_H, Component.literal("Change icon"),
                 "Opens the icon browser.", this::openIconPicker).glassBackground(true));
 
+        String editedName = nameField == null ? name : nameField.getValue();
         nameField = new EditBox(this.font, fieldX, nameRowY, fieldW, ROW_H, Component.literal("Name"));
-        nameField.setMaxLength(48);
-        nameField.setValue(name);
+        nameField.setMaxLength(Math.max(ProfileNameValidator.MAX_NAME_LENGTH, editedName.length()));
+        nameField.setValue(editedName);
         // Live recompute (design language §11.12): the message appears the
         // moment the typed name becomes refusable and clears when it is valid
         // again — the same field-to-message contract the hex fields follow.
@@ -138,10 +139,11 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                 ? Math.min(Math.max(94, this.font.width("Bind current server") + 22), Math.max(94, fieldW / 2))
                 : 0;
         int serversFieldW = hasLiveServer ? fieldW - currentBtnW - 6 : fieldW;
-        String existingServers = com.aurora.client.config.profile.ServerPatternMatcher.formatPatterns(
-                ProfileManager.getInstance().servers(name));
+        String existingServers = serversField == null
+                ? com.aurora.client.config.profile.ServerPatternMatcher.formatPatterns(ProfileManager.getInstance().servers(name))
+                : serversField.getValue();
         serversField = new EditBox(this.font, fieldX, serversRowY, serversFieldW, ROW_H, Component.literal("Servers"));
-        serversField.setMaxLength(256);
+        serversField.setMaxLength(Math.max(256, existingServers.length()));
         serversField.setHint(Component.literal("e.g. *.hypixel.net, minemen.club"));
         serversField.setValue(existingServers);
         this.addRenderableWidget(serversField);
@@ -156,7 +158,9 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                                 com.aurora.client.config.profile.ServerPatternMatcher.parsePatterns(serversField.getValue()));
                         String norm = com.aurora.client.config.profile.ServerPatternMatcher.normalizeServerAddress(liveIp);
                         if (!norm.isEmpty() && !list.contains(norm)) list.add(norm);
-                        serversField.setValue(com.aurora.client.config.profile.ServerPatternMatcher.formatPatterns(list));
+                        String updated = com.aurora.client.config.profile.ServerPatternMatcher.formatPatterns(list);
+                        serversField.setMaxLength(Math.max(256, updated.length()));
+                        serversField.setValue(updated);
                         commitServers();
                     }).glassBackground(true));
         }
@@ -199,10 +203,9 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
 
     private void duplicate() {
         commitRenameAsync(false, false, () -> {
-            String copy = uniqueName(name + " Copy");
-            if (ProfileManager.getInstance().duplicate(name, copy)) {
-                close("Duplicated → " + copy);
-            }
+            String copy = ProfileManager.getInstance().duplicate(name);
+            if (copy != null) close("Duplicated → " + copy);
+            else nameError = "Could not duplicate profile";
         });
     }
 
@@ -296,16 +299,6 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
         });
     }
 
-    private static String uniqueName(String base) {
-        var existing = ProfileManager.getInstance().listProfileNames();
-        if (!existing.contains(base)) return base;
-        for (int n = 2; n < 1000; n++) {
-            String candidate = base + " " + n;
-            if (!existing.contains(candidate)) return candidate;
-        }
-        return base + " " + System.currentTimeMillis();
-    }
-
     /** Returns to the Profiles grid, with a toast there when there is news. */
     private void close(String notice) {
         if (notice != null && parent instanceof ProfileManagerScreen profiles) profiles.notice(notice);
@@ -321,7 +314,8 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     private void commitServers() {
         if (serversField == null) return;
         var parsed = com.aurora.client.config.profile.ServerPatternMatcher.parsePatterns(serversField.getValue());
-        ProfileManager.getInstance().setServers(name, parsed);
+        ProfileManager manager = ProfileManager.getInstance();
+        if (!parsed.equals(manager.servers(name))) manager.setServers(name, parsed);
     }
 
     private void done() {
@@ -424,13 +418,16 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
             deleteConfirm.disarm();
             syncDeleteButton();
         }
-        if (nameField != null && !nameField.isMouseOver(event.x(), event.y()) && nameField.isFocused()) {
-            commitRenameAsync(false, false, null);
-        }
+        boolean leavingName = nameField != null && nameField.isFocused()
+                && !nameField.isMouseOver(event.x(), event.y());
         if (serversField != null && !serversField.isMouseOver(event.x(), event.y()) && serversField.isFocused()) {
             commitServers();
         }
-        return super.mouseClicked(event, doubleClick);
+        // Done, Duplicate and Change icon each attach their own action to a
+        // successful rename. Starting it on blur first would swallow that click.
+        boolean handled = super.mouseClicked(event, doubleClick);
+        if (leavingName && !handled) commitRenameAsync(false, false, null);
+        return handled;
     }
 
     @Override
