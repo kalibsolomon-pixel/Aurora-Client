@@ -591,6 +591,19 @@ public final class ParityProbe implements ClientModInitializer {
                     default -> throw new IllegalArgumentException(text);
                 }
             }
+            case "brightness" -> {
+                var gamma = client.options.gamma();
+                if (args[1].equals("disable")) config.fullBright = false;
+                else if (!args[1].equals("save")) gamma.set(Double.parseDouble(args[1]));
+                client.options.save();
+                System.out.println("[parity-probe] brightness after save=" + gamma.get());
+            }
+            case "expect-brightness" -> {
+                double actual = client.options.gamma().get();
+                if (Double.compare(actual, Double.parseDouble(args[1])) != 0) {
+                    throw new AssertionError("brightness " + actual + ", expected " + args[1]);
+                }
+            }
             case "fps-cap" -> {
                 client.options.framerateLimit().set(Integer.parseInt(args[1]));
                 client.options.enableVsync().set(false);

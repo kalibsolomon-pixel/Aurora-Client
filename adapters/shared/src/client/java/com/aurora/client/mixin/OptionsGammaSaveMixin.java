@@ -1,6 +1,5 @@
 package com.aurora.client.mixin;
 
-import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.FullBrightFeature;
 import com.aurora.client.health.MixinHealth;
 import net.minecraft.client.OptionInstance;
@@ -24,11 +23,14 @@ public abstract class OptionsGammaSaveMixin {
     @Inject(method = "save", at = @At("HEAD"))
     private void aurora$saveOwnGamma(CallbackInfo ci) {
         aurora$forcedGamma = null;
-        if (!AuroraConfig.get().fullBright || MixinHealth.failed("SimpleOptionMixin")) return;
-        Double own = FullBrightFeature.ownGamma();
+        // A config change can precede the next tick. Only an outstanding Full Bright
+        // override needs to be undone for the save, even when disable is already pending.
+        if (MixinHealth.failed("SimpleOptionMixin")) return;
         OptionInstance<Double> gamma = ((Options) (Object) this).gamma();
-        if (own == null || !((Object) gamma instanceof SimpleOptionMixin<?> accessor)) return;
-        aurora$forcedGamma = gamma.get();
+        double current = gamma.get();
+        Double own = FullBrightFeature.ownGamma(current);
+        if (own == null || own == current || !((Object) gamma instanceof SimpleOptionMixin<?> accessor)) return;
+        aurora$forcedGamma = current;
         aurora$write(accessor, own);
     }
 
