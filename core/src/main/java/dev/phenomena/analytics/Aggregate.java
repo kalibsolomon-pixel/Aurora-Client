@@ -27,7 +27,7 @@ public final class Aggregate {
 
   public final FightAnalytics latestTimeline;
   public final List<FightAnalytics> timelines;
-  public final List<FightAnalytics.Incoming> incomingSamples;
+  public final JumpTiming jumps = new JumpTiming();
   public final List<FightAnalytics.AimSample> aimSamples;
   public final ReachDistribution reach = new ReachDistribution();
   public final Map<String, ReachDistribution> reachByWeapon;
@@ -83,7 +83,6 @@ public final class Aggregate {
 
     int tf = 0;
     FightAnalytics latest = null;
-    List<FightAnalytics.Incoming> inl = new ArrayList<>();
     List<FightAnalytics.AimSample> aml = new ArrayList<>();
     var byWeapon = new TreeMap<String, ReachDistribution>();
     List<FightAnalytics> tl = new ArrayList<>();
@@ -93,7 +92,7 @@ public final class Aggregate {
       tf++;
       latest = a;
       tl.add(a);
-      inl.addAll(a.incoming);
+      jumps.add(a);
       aml.addAll(a.aim.samples());
       var r = a.reach;
       for (int k = 0; k < r.values().length; k++) {
@@ -107,7 +106,6 @@ public final class Aggregate {
     timelineFights = tf;
     latestTimeline = latest;
     timelines = List.copyOf(tl);
-    incomingSamples = List.copyOf(inl);
     aimSamples = List.copyOf(aml);
   }
 

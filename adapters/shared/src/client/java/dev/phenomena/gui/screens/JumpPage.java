@@ -6,7 +6,7 @@ import static dev.phenomena.gui.screens.AnalysisSupport.*;
 import dev.phenomena.analytics.*;
 import dev.phenomena.gui.components.*;
 import dev.phenomena.gui.components.Blocks.*;
-import dev.phenomena.gui.theme.Theme;
+import dev.phenomena.gui.ui.UiState;
 import java.util.*;
 import net.minecraft.client.gui.components.AbstractWidget;
 
@@ -33,70 +33,87 @@ final class JumpPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
+    var j = a.jumps;
+    if (j.attributed() == 0) {
+      c.heading("No hits linked to an opponent", coverage(a, s.state.scope));
+      c.text(j.unattributed() == 0
+          ? "These timelines contain no incoming hits. Record a fight where you take damage from another player."
+          : "These timelines contain damage from other sources. Jump timing only counts hits from the tracked opponent.");
+      c.note("Pulsar compares each hit with your nearest jump. Negative offsets mean early jumps, positive offsets mean late jumps.");
+      c.actions(
+          new KButton("Capture overview", () -> s.selectTab(UiState.Tab.OVERVIEW)).content(),
+          new KButton("Open History", () -> s.selectTab(UiState.Tab.HISTORY)).content());
+      return;
+    }
     c.heading("Jump timing", coverage(a, s.state.scope));
-    Map<String, Integer> classes = new HashMap<>();
-    List<Long> offsets = new ArrayList<>();
-    for (var in : a.incomingSamples) {
-      if (!in.attributed()) continue;
-      classes.merge(in.jumpClass(), 1, Integer::sum);
-      if (in.jumpOffsetTicks() != null) offsets.add(in.jumpOffsetTicks());
+    if (j.judged() > 0) {
+      c.stats(List.of(
+          count("Same tick", j.same(), "jumped on impact", "The jump and hit happened in the same client tick."),
+          count("Early or late", j.nearby(), "in window", "Within the recording’s timing window, excluding same-tick jumps."),
+          count("Outside", j.outside(), "beyond window", "The nearest jump was within 20 ticks but outside the saved window."),
+          count("No jump", j.absent(), "within 20 ticks", "No jump was recorded within 20 ticks of the hit.")));
     }
-    int window = a.timelines.isEmpty() ? 4 : a.timelines.getLast().fight.policy().jumpWindowTicks();
-    c.stats(
-        List.of(
-            count(classes, "IDEAL_CANDIDATE", "Same tick", "ideal-timing candidates",
-                "Actual jump in the same client tick as the attributed incoming hit."),
-            count(classes, "ATTEMPT_CANDIDATE", "Within ±" + window, "attempt candidates",
-                "Actual jump within the window, excluding the same tick."),
-            count(classes, "OUTSIDE_WINDOW", "Outside window", "not candidates",
-                "Nearest jump further than the window but within 20 ticks."),
-            count(classes, "NO_JUMP", "No jump", "within 20 ticks", "No actual jump near the hit."),
-            count(classes, "AIRBORNE", "In the air", "not counted",
-                "Taken in the air with no jump near it. You cannot jump until you land, so it is"
-                    + " not judged."),
-            count(classes, "EXCLUDED", "Excluded", "water, climbing, riding",
-                "Movement state at the hit did not allow a normal jump."),
-            count(classes, "UNAVAILABLE", "Unavailable", "no client ticks",
-                "Older recordings without tick numbers.")));
-    c.heading("Tick offsets", "jump minus attributed incoming hit");
-    c.block(c.chartHeight(18) + 18, new FlowCharts.OffsetStrip(offsets, window));
-    var latest = a.latestTimeline;
-    if (latest != null) {
-      c.heading(latestLabel(latest), dateTime(latest.fight.startEpochMillis()));
-      List<String[]> rows = new ArrayList<>();
-      for (var in : latest.incoming) {
-        if (!in.attributed()) continue;
-        rows.add(
-            new String[] {
-              seconds(in.time()),
-              in.jumpOffsetTicks() == null
-                  ? NONE
-                  : (in.jumpOffsetTicks() > 0 ? "+" : "") + in.jumpOffsetTicks(),
-              AnalysisSupport.title(in.jumpClass()),
-              in.ground() == null
-                  ? NONE
-                  : (in.ground() ? "ground" : "air")
-                      + (Boolean.TRUE.equals(in.sprinting()) ? ", sprint" : ""),
-              in.knockback() == null ? NONE : number(in.knockback(), 2)
-            });
-      }
-      c.block(
-          Table.height(rows.size()),
-          new Table(
-              new String[] {"Hit", "Offset", "Category", "Movement", "Knockback"},
-              new float[] {.8f, .8f, 1.7f, 1.2f, 1},
-              new boolean[] {true, true, false, false, true},
-              rows));
+    List<String> skipped = new ArrayList<>();
+    if (j.airborne() > 0) skipped.add(j.airborne() + " in the air");
+    if (j.excluded() > 0) skipped.add(j.excluded() + " unable to jump");
+    if (j.unknown() > 0) skipped.add(j.unknown() + " without tick data");
+    if (j.unattributed() > 0) skipped.add(j.unattributed() + " with no opponent match");
+    if (!skipped.isEmpty()) c.note("Skipped " + String.join(", ", skipped) + ".");
+    if (j.peak() > 0) {
+      c.heading("Jump offsets", "ticks before (−) or after (+) the hit");
+      c.block(c.chartHeight(18) + 18, new FlowCharts.OffsetStrip(j));
+      c.note("Same-tick jumps count toward the window. Client timing alone cannot confirm reduced knockback.");
     }
-    c.note(
-        "Offsets compare client ticks of the actual jump and the incoming-hit observation; server"
-            + " timing may differ by network delay. Only attributed opponent hits are considered."
-            + " A candidate is not a proven reset: reduced knockback is not measured.",
-        Theme.WARN());
+    var latest = j.latest();
+    c.heading("Latest with incoming hits", dateTime(latest.fight.startEpochMillis()));
+    c.actions(new KButton("Review recording", () -> {
+      s.state.openFight(latest.fight.id());
+      s.rebuild();
+    }).content());
+    hits(c, latest);
   }
 
-  private static Stat count(
-      Map<String, Integer> classes, String key, String label, String caption, String help) {
-    return new Stat(label, Integer.toString(classes.getOrDefault(key, 0)), caption, help);
+  private static void hits(Content c, FightAnalytics latest) {
+    List<String[]> rows = new ArrayList<>();
+    boolean measured = false;
+    for (var in : latest.incoming) {
+      if (!in.attributed()) continue;
+      measured |= in.knockback() != null;
+      rows.add(
+          new String[] {
+            seconds(in.time()),
+            in.jumpOffsetTicks() == null
+                ? NONE
+                : (in.jumpOffsetTicks() > 0 ? "+" : "") + in.jumpOffsetTicks(),
+            category(in),
+            in.ground() == null
+                ? NONE
+                : (in.ground() ? "ground" : "air")
+                    + (Boolean.TRUE.equals(in.sprinting()) ? ", sprint" : ""),
+            in.knockback() == null ? NONE : number(in.knockback(), 2)
+          });
+    }
+    c.block(
+        Table.height(rows.size()),
+        new Table(
+            measured ? new String[] {"Hit", "Offset", "Timing", "Movement", "Knockback"}
+                : new String[] {"Hit", "Offset", "Timing", "Movement"},
+            measured ? new float[] {.8f, .8f, 1.5f, 1.3f, 1} : new float[] {.8f, .8f, 1.5f, 1.3f},
+            new boolean[] {true, true, false, false, true},
+            rows));
+  }
+
+  private static String category(FightAnalytics.Incoming hit) {
+    return switch (hit.jumpClass()) {
+      case "IDEAL_CANDIDATE" -> "Same tick";
+      case "ATTEMPT_CANDIDATE" -> hit.jumpOffsetTicks() < 0 ? "Early" : "Late";
+      case "OUTSIDE_WINDOW" -> hit.jumpOffsetTicks() < 0 ? "Too early" : "Too late";
+      case "AIRBORNE" -> "In the air";
+      default -> AnalysisSupport.title(hit.jumpClass());
+    };
+  }
+
+  private static Stat count(String label, int n, String caption, String help) {
+    return new Stat(label, Integer.toString(n), caption, help);
   }
 }

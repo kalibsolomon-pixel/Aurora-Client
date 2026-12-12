@@ -49,6 +49,10 @@ final class AimPage implements PhenomenaScreen.Page {
             stat("uncertain", Integer.toString(a.uncertain), "not proven misses"),
             withLabel(stat("shieldBlocks", Integer.toString(a.shieldBlocks), "not in denominator"),
                 "Shield blocks")));
+    if (a.attempts == 0) {
+      c.text("No aimed attacks in these recordings. Select a wider time range or review a different fight in History.");
+      return;
+    }
     c.block(
         StackBar.height(),
         new StackBar(
@@ -99,6 +103,22 @@ final class AimPage implements PhenomenaScreen.Page {
       if (Double.isFinite(sm.distance())) distances.add(sm.distance());
     }
     int graded = grades[0] + grades[1] + grades[2] + grades[3];
+    if (hits.isEmpty() && others.isEmpty()) {
+      c.text("No hitbox contacts to plot. Placement needs a recording with measured attack coordinates.");
+      return;
+    }
+    if (graded > 0) grades(c, grades, graded, distances, byReach);
+    c.heading("Hit placement", "measured contact points");
+    c.row(mode("aim:markers", "Individual impacts", false), mode("aim:heat", "Aggregate density", true));
+    c.block(
+        c.compact ? 130 : 160,
+        new Hitbox(
+            hits.toArray(double[][]::new), others.toArray(double[][]::new), s.state.aimHeatmap));
+    c.note("Each point marks where the attack crossed the hitbox, from feet to head. "
+        + "The ideal point changes with elevation and pose. Attacks without contact are left out.");
+  }
+
+  private static void grades(Content c, int[] grades, int graded, List<Double> distances, Map<String, int[]> byReach) {
     double mean = distances.stream().mapToDouble(Double::doubleValue).average().orElse(Double.NaN);
     double sd =
         distances.isEmpty()
@@ -146,17 +166,6 @@ final class AimPage implements PhenomenaScreen.Page {
             new float[] {1.4f, .8f, 2, 1},
             new boolean[] {false, true, true, true},
             rows));
-    c.heading("Hit placement", "measured coordinates; color = grade");
-    c.row(mode("aim:markers", "Individual impacts", false), mode("aim:heat", "Aggregate density", true));
-    c.block(
-        c.compact ? 130 : 160,
-        new Hitbox(
-            hits.toArray(double[][]::new), others.toArray(double[][]::new), s.state.aimHeatmap));
-    c.note(
-        "Positions are measured ray intersections on the contacted face (0-1 across, feet to"
-            + " head). The ideal point follows the nearest reachable surface with an edge inset, so"
-            + " it moves with elevation and pose. Blue/green/orange/purple mark ideal, good,"
-            + " peripheral and poor. Attempts without ray contact are not plotted.");
   }
 
   private AbstractWidget mode(String id, String label, boolean heat) {

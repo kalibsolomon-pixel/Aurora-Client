@@ -1101,7 +1101,7 @@ public final class CombatEngine {
       while (!jumpWindow.isEmpty()
           && e.clientTick() != null
           && jumpWindow.peekFirst().clientTick() != null
-          && e.clientTick() - jumpWindow.peekFirst().clientTick() > 20) jumpWindow.removeFirst();
+          && e.clientTick() - jumpWindow.peekFirst().clientTick() > JumpResets.MAX_OFFSET) jumpWindow.removeFirst();
     }
     expirePending(e.nanoTime());
     switch (e.kind()) {
@@ -1129,7 +1129,7 @@ public final class CombatEngine {
           lastIncomingAt = e.nanoTime();
           lastHurtAt = Math.max(lastHurtAt, e.nanoTime());
           stats.incoming++;
-          updateJumpCandidates();
+          updateJumpCandidates(e);
           lastActivity = e.nanoTime();
           state = State.ENGAGED;
         } else if (e.actor() != null) stats.thirdPartyIncoming++;
@@ -1146,7 +1146,7 @@ public final class CombatEngine {
           if (!configuredMatch) opponentRemoved(e);
         }
       }
-      case JUMP -> updateJumpCandidates();
+      case JUMP -> updateJumpCandidates(e);
       case DEATH -> {
         if (configuredMatch) {
           if (Objects.equals(e.target(), opponent)) opponentGone = true;
@@ -1472,11 +1472,17 @@ public final class CombatEngine {
     }
   }
 
-  private void updateJumpCandidates() {
-    for (var j : JumpResets.analyze(List.copyOf(jumpWindow), policy.jumpWindowTicks(), opponent))
-      if (j.grade() == JumpResets.Grade.IDEAL_CANDIDATE
-          || j.grade() == JumpResets.Grade.ATTEMPT_CANDIDATE)
-        liveJumpCandidates.add(j.jumpSequence());
+  private void updateJumpCandidates(CombatEvent added) {
+    if (added.clientTick() == null) return;
+    // Older pairs were already considered when their second event arrived. Prelude events
+    // are jumps or raw input only, so the first incoming hit also covers pre-fight jumps.
+    boolean jump = added.kind() == Kind.JUMP;
+    for (var prior : jumpWindow) {
+      if (prior.clientTick() == null || !(jump ? prior.attributedTo(opponent) : prior.kind() == Kind.JUMP)) continue;
+      if (!JumpResets.inWindow(added.clientTick(), prior.clientTick(), policy.jumpWindowTicks())) continue;
+      liveJumpCandidates.add(jump ? added.sequence() : prior.sequence());
+      if (jump) break;
+    }
     stats.jumpCandidates = liveJumpCandidates.size();
   }
 
@@ -1737,14 +1743,7 @@ public final class CombatEngine {
 
   private void holdUndecided(long now) {
     expirePending(Long.MAX_VALUE);
-    stats.jumpCandidates =
-        (int)
-            JumpResets.analyze(events, policy.jumpWindowTicks(), opponent).stream()
-                .filter(
-                    j ->
-                        j.grade() == JumpResets.Grade.IDEAL_CANDIDATE
-                            || j.grade() == JumpResets.Grade.ATTEMPT_CANDIDATE)
-                .count();
+    stats.jumpCandidates = JumpResets.countCandidates(events, policy.jumpWindowTicks(), opponent);
     while (pendingUndecided.size() >= MAX_HELD_UNDECIDED) pendingUndecided.removeFirst();
     pendingUndecided.addLast(
         new HeldFight(
@@ -1848,14 +1847,7 @@ public final class CombatEngine {
 
   private void record(long now, Candidate c) {
     expirePending(Long.MAX_VALUE);
-    stats.jumpCandidates =
-        (int)
-            JumpResets.analyze(events, policy.jumpWindowTicks(), opponent).stream()
-                .filter(
-                    j ->
-                        j.grade() == JumpResets.Grade.IDEAL_CANDIDATE
-                            || j.grade() == JumpResets.Grade.ATTEMPT_CANDIDATE)
-                .count();
+    stats.jumpCandidates = JumpResets.countCandidates(events, policy.jumpWindowTicks(), opponent);
     var resolution =
         new Resolution(
             c.classification(),

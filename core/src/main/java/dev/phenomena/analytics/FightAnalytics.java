@@ -493,7 +493,7 @@ public final class FightAnalytics {
             }
           }
         }
-        if (bestIdx < 0 || best > 20) jumpClass = "NO_JUMP";
+        if (bestIdx < 0 || best < 0 || best > JumpTiming.LIMIT) jumpClass = "NO_JUMP";
         else {
           offset = jTick[bestIdx] - tick;
           jumpClass =

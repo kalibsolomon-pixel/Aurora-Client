@@ -132,15 +132,16 @@ public final class Content {
   }
 
   public void stats(List<Blocks.Stat> stats) {
-    int max = Layout.columns(width, compact ? 96 : 104, Blocks.StatGrid.GAP, 5);
+    if (stats.isEmpty()) return;
+    int max = Layout.columns(width, compact ? 96 : 104, Blocks.StatGrid.GAP, Math.min(5, stats.size()));
     // Prefer the widest column count whose last row holds more than one card; if every multi-column
     // width leaves a remainder of 1 (e.g., 7 cards with max=3), keep max columns rather than
     // collapsing the entire grid into a single vertical stack.
     if (stats.size() == 6) max = Math.min(max, 3);
-    int cols = Math.max(1, Math.min(max, stats.size()));
+    int cols = max;
     for (int c = max; c >= 2; c--) {
       int rem = stats.size() % c;
-      if (rem == 0 || rem >= 2 || stats.size() <= c) {
+      if (rem != 1) {
         cols = c;
         break;
       }
@@ -198,8 +199,17 @@ public final class Content {
 
   /** Chips at their label widths, wrapping onto further rows as whole controls. */
   public void chips(List<? extends AbstractWidget> chips) {
+    wrap(chips, 6);
+  }
+
+  /** Raised actions reserve the full inset used by the shared button painter. */
+  void actions(AbstractWidget... buttons) {
+    wrap(List.of(buttons), 12);
+  }
+
+  private void wrap(List<? extends AbstractWidget> chips, int pad) {
     var font = net.minecraft.client.Minecraft.getInstance().font;
-    var rects = Layout.wrap(chips, w -> font.width(w.getMessage().getString()), 0, y, width, rowH, 6, 4);
+    var rects = Layout.wrap(chips, w -> font.width(w.getMessage().getString()), 0, y, width, rowH, pad, 4);
     for (int i = 0; i < chips.size(); i++) {
       var r = rects.get(i);
       add(chips.get(i), r.x(), r.y(), r.w(), r.h());
