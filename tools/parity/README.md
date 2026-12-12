@@ -93,6 +93,7 @@ lookup must wait, not fail.
 | `bindings` | Assert config/vanilla sync and the native C reset default |
 | `persisted` | Assert the F7 capture survived restart |
 | `keycaps` | Assert the native extra-key label is F7 and show it in the HUD |
+| `expect-reach 1.50` / `expect-reach none` | Check Reach Display's local distance within 0.01 blocks or require an empty display |
 | `pulsar-target` | Summon a still husk 1.8 blocks east of the player |
 | `hitreg-state none` / `hitreg-state held` | Log Better Hitreg's static fight target and fail unless it is cleared (`none`) or set (`held`) |
 | `pulsar-reach 400 [creative]` | Switch to survival (or creative), then for N ticks sprint at the husk clicking the real attack key; logs `[parity-probe] pulsar-reach PASS/FAIL` comparing recorded reach with the vanilla pick (Reach Display) and the old interpolated formula |

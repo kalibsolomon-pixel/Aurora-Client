@@ -1,44 +1,45 @@
 package com.aurora.client.feature.impl;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.Feature;
+import com.aurora.client.hud.ReachReading;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.HitResult;
 
-/**
- * Tracks the distance between the player and whatever entity they most
- * recently attacked. Rather than mixing into attack logic, we poll the
- * crosshair target on the attack key press edge ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â close enough for a
- * display module and mixin-free.
- *
- * <p>Misses (attacking air, blocks, or no target) don't update state, so
- * the module keeps displaying the previous valid reach through its fade.
- */
+/** Observe the client's entity attack while vanilla's pick still describes that action. */
 public class ReachTrackerFeature implements Feature {
     public static final String ID = "reach_tracker";
 
-    public static volatile double lastReach = 0.0;
-    public static volatile long   lastReachTime = 0L;
-
-    private boolean lastAttack = false;
+    private static ReachReading reading;
+    private LocalPlayer source;
 
     @Override public String id() { return ID; }
+    public static ReachReading reading() { return reading; }
+
+    @Override
+    public void onRegister() {
+        AttackEntityCallback.EVENT.register((player, level, hand, target, hit) -> {
+            if (!level.isClientSide() || !AuroraConfig.get().reachEnabled) return InteractionResult.PASS;
+            Minecraft client = Minecraft.getInstance();
+            if (player == client.player && !player.isSpectator()
+                    && client.hitResult instanceof EntityHitResult pick && pick.getEntity() == target) {
+                source = client.player;
+                reading = new ReachReading(player.getEyePosition().distanceTo(pick.getLocation()), System.nanoTime());
+            }
+            return InteractionResult.PASS;
+        });
+    }
 
     @Override
     public void onTick(Minecraft client) {
-        if (client == null || client.player == null || client.options == null) return;
-
-        boolean attacking = client.options.keyAttack.isDown();
-        if (attacking && !lastAttack) {
-            HitResult target = client.hitResult;
-            if (target instanceof EntityHitResult ehr && ehr.getEntity() != null) {
-                double d = client.player.getEyePosition().distanceTo(ehr.getLocation());
-                lastReach = d;
-                lastReachTime = System.currentTimeMillis();
-            }
-            // If there's no entity target, leave previous values intact so
-            // the current display fade can finish cleanly.
+        if (reading == null) return;
+        if (client == null || client.player != source || !AuroraConfig.get().reachEnabled
+                || reading.opacity(System.nanoTime()) <= 0f) {
+            reading = null;
+            source = null;
         }
-        lastAttack = attacking;
     }
 }

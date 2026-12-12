@@ -218,6 +218,14 @@ public final class ParityProbe implements ClientModInitializer {
             }
             case "pulsar-confirm" -> ((dev.phenomena.gui.screens.PhenomenaScreen) NativeUi.screen(client))
                     .confirm("Delete recording?", "Delete this local recording? Exported reports are kept.", "Delete", () -> {});
+            case "expect-reach" -> {
+                var sample = com.aurora.client.feature.impl.ReachTrackerFeature.reading();
+                if (args[1].equals("none")) {
+                    if (sample != null) throw new AssertionError("Unexpected reach " + sample.distance());
+                } else if (sample == null || Math.abs(sample.distance() - Double.parseDouble(args[1])) > 0.01) {
+                    throw new AssertionError("Expected reach " + args[1] + ", got " + sample);
+                }
+            }
             case "pulsar-target" -> {
                 if (!Files.exists(root.resolve("DISPOSABLE.txt"))) throw new IllegalStateException("Disposable fixture required");
                 var server = client.getSingleplayerServer();
