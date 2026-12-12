@@ -77,9 +77,6 @@ public final class MemoryViewer {
     /** A forward jump up to this far plays the packets in between; further, it restarts at a keyframe. */
     private static final long CATCH_UP_MS = 60_000;
     private static final float BASE_FLY_SPEED = 0.05f;
-    /** Where the free camera starts: this far behind the recorded player's eyes, this far above, looking slightly down. */
-    private static final double START_DISTANCE = 3.0, START_RISE = 1.0;
-    private static final float START_PITCH = 15f;
 
     /**
      * Packets the viewer never applies: they would move or reshape the camera
@@ -563,6 +560,7 @@ public final class MemoryViewer {
                     applyClock(s);
                     MemoryVisuals.applyTime(s);
                 }
+                MemoryCamera.place(mc, s, true);
             }
             return;
         }
@@ -868,22 +866,8 @@ public final class MemoryViewer {
         Entity recorded = mc.level == null ? null : mc.level.getEntity(s.recordedPlayerId);
         if (camera == null || recorded == null) return false;
         // Behind and above them, looking their way: from their own eyes the camera would sit inside their head.
-        // Closer in when that spot is inside a block (a tree canopy, a ceiling), down to their eyes.
-        float yaw = recorded.getYRot();
-        net.minecraft.world.phys.Vec3 eye = recorded.getEyePosition();
-        net.minecraft.world.phys.Vec3 back = net.minecraft.world.phys.Vec3.directionFromRotation(0f, yaw).scale(-1);
-        net.minecraft.world.phys.Vec3 at = eye;
-        for (double d = START_DISTANCE; d > 0; d -= 0.5) {
-            net.minecraft.world.phys.Vec3 spot = eye.add(back.scale(d)).add(0, START_RISE * d / START_DISTANCE, 0);
-            // A clear line from their eyes, so no wall stands between the camera and them.
-            net.minecraft.world.phys.BlockHitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, spot,
-                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, recorded));
-            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
-                at = spot;
-                break;
-            }
-        }
-        camera.snapTo(at.x, at.y - camera.getEyeHeight(), at.z, yaw, at == eye ? recorded.getXRot() : START_PITCH);
+        var pose = MemoryCamera.opening(mc, recorded);
+        camera.snapTo(pose.x(), pose.y() - camera.getEyeHeight(), pose.z(), pose.yaw(), pose.pitch());
         return true;
     }
 
@@ -1009,7 +993,6 @@ public final class MemoryViewer {
         /** The entity Follow, Orbit and Their View look at; MIN_VALUE for the recorded player. */
         int targetId = Integer.MIN_VALUE;
         MemoryCameraPath.Interpolation interpolation = MemoryCameraPath.Interpolation.SMOOTH;
-        float orbitDegrees;
         /** The lens set by hand for Free, Follow and Orbit: field of view (0 = the game's) and roll in degrees. */
         float lensFov;
         float lensRoll;

@@ -199,6 +199,11 @@ class MemoryRecordingFileTest {
         assertThrows(java.io.IOException.class, () -> MemoryClipFile.trim(path, 15_000, 21_000, dir, "pause"));
         assertEquals(8_250, timeline.footageMs(10_000, 27_250));
         assertEquals(0, timeline.footageMs(15_000, 21_000));
+        assertEquals(2_000, timeline.footageMs(12_000, 21_000));
+        assertEquals(1_000, timeline.footageMs(15_000, 24_000));
+        assertEquals(180f, MemoryCameraPath.orbitYaw(timeline.footageMs(8_000, 14_000)), 0.001f);
+        assertEquals(180f, MemoryCameraPath.orbitYaw(timeline.footageMs(8_000, 23_000)), 0.001f);
+        assertEquals(0f, MemoryCameraPath.orbitYaw(timeline.footageMs(8_000, 29_000)), 0.001f);
         var trimmed = MemoryClipFile.trim(path, 10_000, 27_250, dir, "across");
         var range = MemoryClipFile.readMeta(trimmed);
         assertEquals(10_000, MemoryClipFile.markerClockStart(trimmed, range));

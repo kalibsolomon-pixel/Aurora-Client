@@ -33,6 +33,7 @@ public final class MemoryTimeline {
     private final List<Keyframe> keyframes;
     private final List<Marker> markers;
     private final List<Gap> gaps;
+    private final long[] pausedMs;
     private final long startMs;
 
     private MemoryTimeline(byte[] stream, byte[] kinds, long[] times, int[] offsets, int[] lengths, List<Keyframe> keyframes,
@@ -45,6 +46,11 @@ public final class MemoryTimeline {
         this.keyframes = List.copyOf(keyframes);
         this.markers = List.copyOf(markers);
         this.gaps = List.copyOf(gaps);
+        pausedMs = new long[gaps.size() + 1];
+        for (int i = 0; i < gaps.size(); i++) {
+            var gap = gaps.get(i);
+            pausedMs[i + 1] = pausedMs[i] + (gap.afterMs() - gap.beforeMs());
+        }
         this.startMs = startMs;
     }
 
@@ -196,15 +202,15 @@ public final class MemoryTimeline {
         return target - gap.beforeMs() <= gap.afterMs() - target ? gap.beforeMs() : gap.afterMs();
     }
 
-    /** Playback duration excluding pauses, for the editor selection and save notice. */
+    /** Playback duration excluding pauses. The orbit camera also samples this on every tick. */
     public long footageMs(long fromMs, long toMs) {
-        long total = toMs - fromMs;
-        for (int i = firstGapAfter(fromMs); i < gaps.size(); i++) {
-            Gap gap = gaps.get(i);
-            if (gap.beforeMs() >= toMs) break;
-            total -= Math.min(gap.afterMs(), toMs) - Math.max(gap.beforeMs(), fromMs);
-        }
-        return Math.max(0, total);
+        return Math.max(0, (toMs - fromMs) - (pausedBefore(toMs) - pausedBefore(fromMs)));
+    }
+
+    private long pausedBefore(long timeMs) {
+        int index = firstGapAfter(timeMs);
+        long partial = index < gaps.size() ? Math.max(0, timeMs - gaps.get(index).beforeMs()) : 0;
+        return pausedMs[index] + partial;
     }
 
     /** A range exactly spanning a pause has no footage between its handles. */

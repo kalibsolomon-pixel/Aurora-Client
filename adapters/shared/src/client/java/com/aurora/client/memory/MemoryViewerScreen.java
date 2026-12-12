@@ -77,6 +77,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private long lastShownTime = Long.MIN_VALUE;
     private boolean lastPrecise;
     private boolean showingPreview;
+    private MemoryCamera.Mode shownMode;
+    private int shownKeys, shownTarget;
     private final Runnable speedKeyAction = act(MemoryKeys::addSpeedKey);
     private final Runnable timeKeyAction = act(MemoryKeys::addTimeKey);
     private ButtonWidget speedKeyButton, timeKeyButton;
@@ -145,6 +147,9 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             return;
         }
         showingPreview = s.preview != null;
+        shownMode = s.mode;
+        shownKeys = s.edits.camera.size();
+        shownTarget = s.targetId;
         speedKeyButton = timeKeyButton = null;
         nextSpeed = s.playback.steppedSpeed();
         nextMinute = MemoryVisuals.dayMinute(MemoryVisuals.shownDayTime(s));
@@ -190,21 +195,20 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private Control[][] tabRows(MemoryViewer.Session s) {
         return switch (tab) {
             case CAMERA -> new Control[][]{
+                cameras(s),
                 new Control[]{
-                        new Control(MemoryCamera.label(minecraft, s),
-                                "The camera (C): Free Camera, Their View, Follow, Orbit, or Camera Path (needs two keyframes).",
-                                act(() -> MemoryCamera.cycle(minecraft))),
-                        new Control("Players", "Lists the players in the clip: watch through their eyes, follow them, or hide them (P).",
-                                () -> NativeUi.setScreen(minecraft, new MemoryPlayersScreen(this))),
+                        playersButton(s),
                         new Control("Pick Target", "The entity under the crosshair becomes who Their View, Follow and Orbit watch; nothing there picks you again (T).",
                                 act(() -> MemoryCamera.pickTarget(minecraft))),
                         new Control(hideTargetLabel(s), "Hides the picked target, or shows it again; with no target picked, shows everything hidden (H).",
-                                act(() -> MemoryVisuals.toggleTargetHidden(minecraft))),
+                                act(() -> MemoryVisuals.toggleTargetHidden(minecraft)), false,
+                                s.targetId != Integer.MIN_VALUE || !s.edits.hiddenEntities.isEmpty()),
                 },
                 new Control[]{
                         new Control("Add Key", "Adds a camera keyframe here: the camera's place, view and field of view (K). Drag one on the timeline to move it; right-click it, or press Delete near it, to remove it.",
                                 act(() -> MemoryCamera.addKeyframe(minecraft))),
-                        new Control("Clear Path", "Removes every camera keyframe.", act(MemoryCamera::clearKeyframes)),
+                        new Control("Clear Path", "Removes every camera keyframe.", act(MemoryCamera::clearKeyframes),
+                                false, !s.edits.camera.isEmpty()),
                         new Control("Motion: " + s.interpolation.label, "How new keyframes move on to the next: Smooth eases, Linear is steady, Spline curves through them, Hold stays still and then cuts.",
                                 act(MemoryCamera::cycleInterpolation)),
                         new Control("Shake: " + MemoryCamera.shakeLabel(s), "Handheld camera shake on Follow, Orbit and Camera Path; the same every time the clip plays, so exports match.",
@@ -251,6 +255,33 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             };
             case EXPORT -> exportRows(s);
         };
+    }
+
+    private Control[] cameras(MemoryViewer.Session s) {
+        var modes = MemoryCamera.Mode.values();
+        Control[] buttons = new Control[modes.length];
+        for (var mode : modes) {
+            String tip = switch (mode) {
+                case FREE -> "Fly around the scene, even while paused.";
+                case THEIR_VIEW -> "See through the target's eyes.";
+                case FOLLOW -> "Follow the target from behind. The camera moves closer near walls.";
+                case ORBIT -> "Circle the target once every 12 seconds of footage. Pausing holds the shot.";
+                case PATH -> "Add at least two camera keys to fly between saved views.";
+            };
+            boolean available = mode != MemoryCamera.Mode.PATH || s.edits.camera.size() >= 2;
+            buttons[mode.ordinal()] = new Control(mode.label, tip + " C cycles cameras during playback.",
+                    act(() -> MemoryCamera.set(minecraft, s, mode)), mode == s.mode, available);
+        }
+        return buttons;
+    }
+
+    private Control playersButton(MemoryViewer.Session s) {
+        var target = MemoryCamera.target(minecraft, s);
+        String name = target == null || target.getId() == s.recordedPlayerId ? "You" : target.getName().getString();
+        String title = "Players" + MemoryText.SEPARATOR + name;
+        return new Control(MemoryText.fitPartsEllipsizeLastWord(font, title, Math.max(0, Math.min(126, (w - 20) / 3 - 20))),
+                "Current target: " + name + ". Open Players to watch through their eyes, follow them or hide them (P).",
+                () -> NativeUi.setScreen(minecraft, new MemoryPlayersScreen(this)));
     }
 
     private String speedKeyLabel() {
@@ -338,7 +369,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 new Control("Previous", "Jumps to the marker or keyframe before this moment.", act(() -> MemoryViewer.jumpMoment(minecraft, false))),
                 new Control("Back 5 Seconds", "Back five seconds (←).",
                         act(() -> MemoryViewer.seek(minecraft, s.playback.positionMs() - MemoryViewer.SEEK_STEP_MS))),
-                new Control("Play or Pause", "Plays or pauses the clip (Enter). The camera still moves while it is paused.", act(MemoryViewer::togglePause)),
+                new Control("Play or Pause", "Plays or pauses the clip (Enter). Free Camera can still fly while paused. Orbit stops with the clip.", act(MemoryViewer::togglePause)),
                 new Control("Forward 5 Seconds", "Forward five seconds (→).",
                         act(() -> MemoryViewer.seek(minecraft, s.playback.positionMs() + MemoryViewer.SEEK_STEP_MS))),
                 new Control("Next", "Jumps to the next marker or keyframe.", act(() -> MemoryViewer.jumpMoment(minecraft, true))),
@@ -523,6 +554,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         super.tick();
         var s = MemoryViewer.session();
         if (s == null) return;
+        if (tab == Tab.CAMERA && (shownMode != s.mode || shownKeys != s.edits.camera.size()
+                || shownTarget != s.targetId)) rebuildWidgets();
         if ((tab == Tab.EDIT || tab == Tab.EXPORT) && showingPreview != (s.preview != null)) rebuildWidgets();
         if (speedKeyButton != null && nextSpeed != s.playback.steppedSpeed()) {
             nextSpeed = s.playback.steppedSpeed();

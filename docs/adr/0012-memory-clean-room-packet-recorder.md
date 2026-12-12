@@ -208,9 +208,10 @@ These follow the shape of Flashback's camera tools (its public feature list only
   - Free;
   - Their View, through the target's eyes;
   - Follow, behind and above the target;
-  - Orbit, circling the target;
+  - Orbit, circling the target every 12 seconds of playable footage. Pausing holds the view, and seeking or exporting uses the same angle at the same time. A prefix sum excludes recording pauses from the camera clock.
   - Camera Path.
 
+  The Camera tab offers all five modes directly. Camera Path becomes available with two keys. C still cycles through available modes during playback.
   The target is the recorded player, or any entity picked under the crosshair (T). Follow, Orbit and Path move an invisible marker entity, which the game renders from. It is placed every tick, so the game's own interpolation keeps motion smooth. The marker type comes from `MemoryNative`: `EntityType` on 26.1, `EntityTypes` from 26.2.
 - **Camera keyframes** (`core` `MemoryCameraPath`, stored in the edits file) hold position, yaw, pitch, field of view and roll. Each one moves on to the next by Smooth (eased), Linear, Spline (Catmull-Rom through its neighbours, never across a cut) or Hold (stays still, then cuts to the next keyframe at its time; the camera snaps there instead of gliding over the frame, and the drawn path breaks). Yaw turns the short way. The camera holds still before the first keyframe and after the last.
   - The path is drawn in the world while the camera is not flying it.
@@ -227,7 +228,7 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **Clean footage:** Aurora's world overlays (hitboxes, waypoints) are hidden in a clip unless its Overlays option is on, and the block outline never draws there; otherwise they would land in every export. The camera's own spectator body and rig are never drawn.
 - **Players** (P, or the Camera tab): a list of the players in range, the recorder first, to watch through one's eyes, follow one, or hide one (Replay Mod's player overview, Flashback's player list).
 - **Guides:** rule-of-thirds lines for framing, drawn with the interface, so never exported.
-- **Start view:** a clip opens with the free camera behind and above the recorded player rather than at their eyes, which put it inside their head.
+- **Start view:** the free camera starts behind and above the recorded player when there is space. Free Camera at startup, Follow and Orbit check the line of sight. Under ceilings they try eye height, then other angles if a wall is too close. Saved paths keep the chosen shot.
 - **Keys:** vanilla keys that open screens with nothing to show in a clip (chat on T, which picks the target; social interactions; advancements; inventory; saved hotbars on C) are swallowed while watching.
 - **Keyframe jumps** (Shift+[ and Shift+]): to the previous or next keyframe of any kind (camera, speed, time). The controls' Previous and Next buttons also stop at markers. They search the sorted tracks directly. Seeking backwards or crossing a recording pause reopens the controls after the world loads if they were open. Paused and scrubbed timestamps show hundredths. Recorded chat and notices clear the controls even when menu and GUI scales differ.
 - **Undo** (Ctrl+Z, Ctrl+Y to redo, or the Undo and Redo buttons beside the tabs): every change to a clip's edits (keyframes, keys, markers, range, looks) is kept as a snapshot of the edits file, 50 deep for the session, after FlashbackNH's keyframe undo.
