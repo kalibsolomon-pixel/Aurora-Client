@@ -159,6 +159,11 @@ class MemoryBufferTest {
             assertEquals("Resuming", MemoryNotices.recordingStatus().text());
             MemoryNotices.recordingStatus(null);
             assertNull(MemoryNotices.recordingStatus());
+            MemoryNotices.editorStatus("In point set");
+            MemoryNotices.editorStatus("Out point set");
+            assertEquals("Out point set", MemoryNotices.status().text());
+            MemoryNotices.editorStatus(null);
+            assertNull(MemoryNotices.status());
             assertEquals("Saved", MemoryNotices.poll());
             assertNull(MemoryNotices.poll());
         } finally {

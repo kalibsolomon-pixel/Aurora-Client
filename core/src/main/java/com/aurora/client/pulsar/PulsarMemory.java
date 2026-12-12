@@ -116,7 +116,7 @@ public final class PulsarMemory {
      */
     static long[] span(MemoryClipFile.Meta meta) {
         if (meta == null || meta.recordedAt() == null || meta.durationMs() <= 0) return null;
-        if (meta.startMs() > 0 && meta.fightId() == null && !meta.bufferWindow()) return null;
+        if (meta.trimmed()) return null;
         long at = meta.recordedAt().toEpochMilli();
         return MemoryClipFile.KIND_RECORDING.equals(meta.kind())
                 ? new long[] {at, at + meta.durationMs()}

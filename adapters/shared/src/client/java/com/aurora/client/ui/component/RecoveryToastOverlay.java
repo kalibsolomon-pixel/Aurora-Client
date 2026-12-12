@@ -64,7 +64,7 @@ public final class RecoveryToastOverlay {
     }
 
     private static boolean hasPendingOrActive() {
-        return !MemoryExport.interfaceExport() && (TOAST.isActive() || shown != MemoryNotices.recordingStatus()
+        return !MemoryExport.interfaceExport() && (TOAST.isActive() || shown != MemoryNotices.status()
                 || !ConfigRecoveryNotices.isEmpty() || !MemoryNotices.isEmpty());
     }
 
@@ -76,7 +76,7 @@ public final class RecoveryToastOverlay {
     }
 
     private static void renderActive(Minecraft mc, GuiGraphicsExtractor graphics, int screenW, int screenH) {
-        var status = MemoryNotices.recordingStatus();
+        var status = MemoryNotices.status();
         if (showingStatus && shown != status) TOAST.dismiss();
         if (status == null) shown = null;
         if (!TOAST.isActive()) {

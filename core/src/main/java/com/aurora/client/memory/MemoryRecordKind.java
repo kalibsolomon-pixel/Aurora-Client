@@ -31,6 +31,9 @@ public final class MemoryRecordKind {
      */
     public static final byte CUT = 8;
 
+    /** A trim ends between packets. Keep the final frame until this time without sending a packet. */
+    public static final byte END = 9;
+
     private MemoryRecordKind() {}
 
     public static String name(byte kind) {
@@ -44,6 +47,7 @@ public final class MemoryRecordKind {
             case KEYFRAME_END -> "keyframe_end";
             case MARKER -> "marker";
             case CUT -> "cut";
+            case END -> "end";
             default -> "unknown_" + kind;
         };
     }

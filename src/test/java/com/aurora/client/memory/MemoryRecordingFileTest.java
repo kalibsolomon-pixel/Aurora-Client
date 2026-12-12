@@ -132,6 +132,12 @@ class MemoryRecordingFileTest {
         assertFalse(timeline.hasFootage(14_000, 23_000));
         assertTrue(timeline.hasFootage(14_000, 23_050));
         assertThrows(java.io.IOException.class, () -> MemoryClipFile.trim(path, 15_000, 21_000, dir, "pause"));
+        assertEquals(8_250, timeline.footageMs(10_000, 27_250));
+        assertEquals(0, timeline.footageMs(15_000, 21_000));
+        var range = MemoryClipFile.readMeta(MemoryClipFile.trim(path, 10_000, 27_250, dir, "across"));
+        assertEquals(8_250, range.footageMs());
+        assertEquals(17_250, range.timelineMs());
+        assertEquals(List.of(new MemoryClipFile.Span(0, 4000), new MemoryClipFile.Span(13000, 17250)), range.playable());
         var after = MemoryClipFile.read(MemoryClipFile.trim(path, 15_000, 29_000, dir, "after"));
         assertEquals(23_000, after.meta().startMs());
         assertEquals(6_000, after.meta().durationMs());

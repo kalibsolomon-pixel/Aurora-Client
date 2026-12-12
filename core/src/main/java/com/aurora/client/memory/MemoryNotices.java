@@ -13,6 +13,17 @@ public final class MemoryNotices {
     /** Transient state replaces the previous message. Save results and errors still use the FIFO. */
     public record Status(String text) {}
     private static volatile Status recording;
+    private static volatile Status editor;
+
+    /** Rapid edits replace the previous acknowledgement. Save results and failures stay queued. */
+    public static void editorStatus(String text) {
+        editor = text == null ? null : new Status(text);
+    }
+
+    public static Status status() {
+        Status edit = editor;
+        return edit != null ? edit : recording;
+    }
 
     public static void recordingStatus(String text) {
         recording = text == null ? null : new Status(text);
@@ -31,7 +42,7 @@ public final class MemoryNotices {
 
     public static boolean isEmpty() { return PENDING.isEmpty(); }
 
-    public static void clear() { recording = null; PENDING.clear(); }
+    public static void clear() { recording = editor = null; PENDING.clear(); }
 
     /** {@code 125_000} -> {@code "2:05"}. */
     public static String duration(long ms) {

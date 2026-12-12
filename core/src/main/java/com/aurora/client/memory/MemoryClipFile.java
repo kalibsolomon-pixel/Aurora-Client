@@ -55,7 +55,14 @@ public final class MemoryClipFile {
     public record Meta(String minecraftVersion, int protocolVersion, Instant recordedAt,
                        long durationMs, boolean multiplayer, String server,
                        String kind, int part, List<Long> markers, long startMs, List<Span> playable, String fightId,
-                       boolean bufferWindow) {
+                       boolean bufferWindow, boolean trimmed) {
+        public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt, long durationMs, boolean multiplayer,
+                    String server, String kind, int part, List<Long> markers, long startMs, List<Span> playable,
+                    String fightId, boolean bufferWindow) {
+            this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers,
+                    startMs, playable, fightId, bufferWindow, false);
+        }
+
         public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt, long durationMs, boolean multiplayer,
                     String server, String kind, int part, List<Long> markers, long startMs, List<Span> playable, String fightId) {
             this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers,
@@ -85,6 +92,8 @@ public final class MemoryClipFile {
         }
 
         public Meta {
+            // Older files had only the in point. New ranges also identify a trim starting at zero.
+            trimmed |= startMs > 0 && fightId == null && !bufferWindow;
             markers = List.copyOf(markers);
             playable = List.copyOf(playable);
             long previous = 0;
@@ -110,7 +119,7 @@ public final class MemoryClipFile {
 
         public Meta at(Instant time) {
             return new Meta(minecraftVersion, protocolVersion, time, durationMs, multiplayer, server, kind, part,
-                    markers, startMs, playable, fightId, bufferWindow);
+                    markers, startMs, playable, fightId, bufferWindow, trimmed);
         }
 
         /** A fixed-length save has a known end time, unlike an editor trim of an older clip. */
@@ -126,7 +135,8 @@ public final class MemoryClipFile {
         }
 
         public Meta withContent(long durationMs, List<Long> markers) {
-            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers, startMs);
+            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part,
+                    markers, startMs, List.of(), fightId, bufferWindow, trimmed);
         }
 
         public Meta asRecording(int part) {
@@ -135,7 +145,8 @@ public final class MemoryClipFile {
 
         /** A clip cut from this one, playing from recorded time {@code startMs}. */
         public Meta asTrim(long startMs) {
-            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_CLIP, 1, markers, startMs);
+            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_CLIP, 1,
+                    markers, startMs, List.of(), null, false, true);
         }
     }
 
@@ -143,6 +154,7 @@ public final class MemoryClipFile {
     public interface Segments {
         int segmentCount();
         byte[] segment(int i);
+        default int offset(int i) { return 0; }
     }
 
     /** A clip read back from disk. */
@@ -184,6 +196,11 @@ public final class MemoryClipFile {
     /** A marker placed inside a paused menu belongs on the last visible frame of this save. */
     static Path write(Path dir, String base, byte[] header, Segments segments, Meta meta, long untilMs, boolean markEnd)
             throws IOException {
+        return write(dir, base, header, segments, meta, untilMs, markEnd, null);
+    }
+
+    private static Path write(Path dir, String base, byte[] header, Segments segments, Meta meta, long untilMs,
+                              boolean markEnd, String markerSnapshot) throws IOException {
         Files.createDirectories(dir);
         Path part = Files.createTempFile(dir, "memory", ".part");
         try {
@@ -203,8 +220,9 @@ public final class MemoryClipFile {
                 boolean ended = false;
                 for (int i = 0; i < segments.segmentCount() && !ended; i++) {
                     byte[] raw = segments.segment(i);
-                    MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(raw);
-                    int keep = 0;
+                    int offset = segments.offset(i);
+                    MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(raw, offset, raw.length - offset);
+                    int keep = offset;
                     while (cursor.next()) {
                         long t = cursor.timeMs();
                         if (t > untilMs) {
@@ -226,7 +244,13 @@ public final class MemoryClipFile {
                         if (cursor.kind() == MemoryRecordKind.MARKER && t >= meta.startMs()) markers.add(t);
                         keep = cursor.position();
                     }
-                    zip.write(raw, 0, keep);
+                    zip.write(raw, offset, keep - offset);
+                }
+                if (meta.trimmed() && ready >= 0 && untilMs != Long.MAX_VALUE && last < untilMs) {
+                    var end = new MemoryRecords.Bytes(16);
+                    end.writeRecord(MemoryRecordKind.END, untilMs, null, 0, 0);
+                    zip.write(end.toByteArray());
+                    last = untilMs;
                 }
                 if (markEnd && ready >= 0 && (markers.isEmpty() || markers.getLast() != last)) {
                     var marker = new MemoryRecords.Bytes(24);
@@ -246,8 +270,12 @@ public final class MemoryClipFile {
                 if (ready >= 0 && (ready > first || !playable.isEmpty())) {
                     playable.add(new Span(ready - first, last - first));
                 }
-                // Both editor ranges and fight clips keep hidden setup records before their in point.
-                if (meta.startMs() > 0 || meta.fightId() != null || meta.bufferWindow()) playable.clear();
+                // Hidden setup precedes the in point. Keep pauses on the new clip's own clock.
+                if (meta.trimmed() && !playable.isEmpty()) {
+                    long skip = from - first;
+                    playable.removeIf(span -> span.toMs() < skip);
+                    playable.replaceAll(span -> new Span(Math.max(0, span.fromMs() - skip), span.toMs() - skip));
+                } else if (meta.fightId() != null || meta.bufferWindow()) playable.clear();
                 Instant at = meta.recordedAt();
                 if (meta.fightId() != null || meta.bufferWindow()) {
                     if (last <= from) throw new IOException("No playable footage in the clip window");
@@ -256,22 +284,38 @@ public final class MemoryClipFile {
                 }
                 Meta saved = new Meta(meta.minecraftVersion(), meta.protocolVersion(), at,
                         first < 0 ? 0 : Math.max(0, last - from), meta.multiplayer(), meta.server(),
-                        meta.kind(), meta.part(), markers, meta.startMs(), playable, meta.fightId(), meta.bufferWindow());
+                        meta.kind(), meta.part(), markers, meta.startMs(), playable, meta.fightId(), meta.bufferWindow(), meta.trimmed());
                 zip.write(metaJson(saved).getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
             }
-            for (int n = 1; ; n++) {
+            return publish(dir, base, part, markerSnapshot);
+        } finally {
+            Files.deleteIfExists(part);
+        }
+    }
+
+    /** Publish the clip last, without replacing or adopting another file's edits or thumbnail. */
+    private static Path publish(Path dir, String base, Path part, String markerSnapshot) throws IOException {
+        Path staged = markerSnapshot == null ? null : Files.createTempFile(dir, "markers", ".part");
+        try {
+            if (staged != null) Files.writeString(staged, markerSnapshot, StandardCharsets.UTF_8);
+            for (int n = 1; n <= 100; n++) {
                 Path target = dir.resolve(base + (n == 1 ? "" : "_" + n) + EXTENSION);
-                // A plain rename in one directory: ATOMIC_MOVE may replace an existing file on Windows.
+                Path sidecar = MemoryEdits.pathFor(target);
+                if (Files.exists(target) || Files.exists(sidecar) || Files.exists(MemoryLibrary.thumbnailPath(target))) continue;
+                // A plain move in one directory. ATOMIC_MOVE may replace an existing file on Windows.
+                if (staged != null) Files.move(staged, sidecar);
                 try {
                     Files.move(part, target);
                     return target;
-                } catch (FileAlreadyExistsException taken) {
-                    if (n >= 100) throw taken;
+                } catch (IOException failure) {
+                    if (staged != null) Files.move(sidecar, staged);
+                    if (!(failure instanceof FileAlreadyExistsException)) throw failure;
                 }
             }
+            throw new FileAlreadyExistsException(base + EXTENSION);
         } finally {
-            Files.deleteIfExists(part);
+            if (staged != null) Files.deleteIfExists(staged);
         }
     }
 
@@ -388,21 +432,28 @@ public final class MemoryClipFile {
      * later keyframes for seeking. Returns the new file.
      */
     public static Path trim(Path source, long inMs, long outMs, Path dir, String base) throws IOException {
-        Contents contents = read(source);
+        return trim(source, inMs, outMs, dir, base, MemoryEdits.load(source));
+    }
+
+    /** Called on the worker with the immutable editor snapshot captured at the click. */
+    static Path trim(Path source, long inMs, long outMs, Path dir, String base, MemoryEdits edits) throws IOException {
+        Contents contents = readForPlayback(source, Long.MAX_VALUE);
         MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
-        inMs = timeline.playableTime(inMs, true);
-        outMs = timeline.playableTime(outMs, false);
-        if (!timeline.hasFootage(inMs, outMs)) throw new IOException("No playable footage in the selected range");
-        MemoryTimeline.Keyframe from = timeline.keyframeFor(inMs);
-        MemoryRecords.Bytes out = new MemoryRecords.Bytes(1 << 20);
-        for (int i = from.beginIndex(); i < timeline.size() && timeline.time(i) <= outMs; i++) {
-            out.writeRecord(timeline.kind(i), timeline.time(i), timeline.array(), timeline.offset(i), timeline.length(i));
+        long start = timeline.playableTime(inMs, true);
+        long end = timeline.playableTime(outMs, false);
+        if (!timeline.hasFootage(start, end)) throw new IOException("No playable footage in the selected range");
+        int offset = timeline.recordStart(timeline.keyframeFor(start).beginIndex());
+        var copy = new MemoryEdits();
+        for (var marker : edits.markers) {
+            if (marker.timeMs >= start && marker.timeMs <= end && timeline.gapAt(marker.timeMs) == null)
+                copy.markers.add(marker);
         }
-        byte[] records = out.toByteArray();
+        // The writer can consume a slice of the original stream. Avoid re-encoding and copying the range.
         return write(dir, base, contents.header(), new Segments() {
             @Override public int segmentCount() { return 1; }
-            @Override public byte[] segment(int i) { return records; }
-        }, contents.meta().asTrim(Math.max(inMs, from.endMs())));
+            @Override public byte[] segment(int i) { return contents.stream(); }
+            @Override public int offset(int i) { return offset; }
+        }, contents.meta().asTrim(start), end, false, copy.markers.isEmpty() ? null : copy.toJson());
     }
 
     static Meta parseMetaJson(String metaJson) {
@@ -423,7 +474,8 @@ public final class MemoryClipFile {
                 o.has("part") ? o.get("part").getAsInt() : 1, markers,
                 o.has("startMs") ? o.get("startMs").getAsLong() : 0, playable,
                 o.has("fightId") ? o.get("fightId").getAsString() : null,
-                o.has("bufferWindow") && o.get("bufferWindow").getAsBoolean()));
+                o.has("bufferWindow") && o.get("bufferWindow").getAsBoolean(),
+                o.has("trimmed") && o.get("trimmed").getAsBoolean()));
     }
 
     static String metaJson(Meta meta) {
@@ -443,6 +495,7 @@ public final class MemoryClipFile {
         if (meta.startMs() > 0) o.addProperty("startMs", meta.startMs());
         if (meta.fightId() != null) o.addProperty("fightId", meta.fightId());
         if (meta.bufferWindow()) o.addProperty("bufferWindow", true);
+        if (meta.trimmed()) o.addProperty("trimmed", true);
         if (!meta.playable().isEmpty()) o.add("playable", GSON.toJsonTree(meta.playable()));
         return GSON.toJson(o);
     }

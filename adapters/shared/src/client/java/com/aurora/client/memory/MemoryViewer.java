@@ -306,6 +306,7 @@ public final class MemoryViewer {
         MemoryExport.cancel();
         Session s = session;
         session = null;
+        MemoryNotices.editorStatus(null);
         MemoryViewerHud.clearCache();
         MemoryPathPreview.clearCache();
         if (s != null && mc.level != null) mc.disconnect(next, false);
@@ -319,6 +320,7 @@ public final class MemoryViewer {
             openGeneration++;
             MemoryExport.cancel();
             session = null;
+            MemoryNotices.editorStatus(null);
             MemoryViewerHud.clearCache();
             MemoryPathPreview.clearCache();
         }
@@ -593,14 +595,14 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         s.edits.setIn(s.playback.positionMs());
-        editsChanged(s, "In point set at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "In point set at " + MemoryTimelineView.formatPrecise(s.positionFromStart()));
     }
 
     public static void setOut() {
         Session s = session;
         if (s == null) return;
         s.edits.setOut(s.playback.positionMs());
-        editsChanged(s, "Out point set at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "Out point set at " + MemoryTimelineView.formatPrecise(s.positionFromStart()));
     }
 
     public static void clearRange() {
@@ -623,7 +625,7 @@ public final class MemoryViewer {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         s.edits.moveIn(clamped, STEP_MS);
-        editsChanged(s, "In point moved to " + MemoryNotices.duration(s.edits.inMs - s.timeline.startMs()));
+        editsChanged(s, "In point moved to " + MemoryTimelineView.formatPrecise(s.edits.inMs - s.timeline.startMs()));
     }
 
     /** Moves the out handle on the timeline without clearing an existing in point. */
@@ -632,7 +634,7 @@ public final class MemoryViewer {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         s.edits.moveOut(clamped, STEP_MS);
-        editsChanged(s, "Out point moved to " + MemoryNotices.duration(s.edits.outMs - s.timeline.startMs()));
+        editsChanged(s, "Out point moved to " + MemoryTimelineView.formatPrecise(s.edits.outMs - s.timeline.startMs()));
     }
 
     /** Moves viewer-added marker {@code index} to {@code recordedMs} and re-sorts. */
@@ -703,14 +705,18 @@ public final class MemoryViewer {
         }
         String name = s.file.getFileName().toString();
         String base = name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) + " trimmed";
+        MemoryNotices.editorStatus(null);
+        long footage = s.timeline.footageMs(in, out);
+        String snapshot = s.editsJson;
+        Path source = s.file;
         MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(false);
         MemoryRecorder.WORKER.execute(() -> {
             Path trimmed = null;
             try {
-                trimmed = MemoryClipFile.trim(s.file, in, out, MemoryClips.directory(), base);
+                trimmed = MemoryClipFile.trim(source, in, out, MemoryClips.directory(), base, MemoryEdits.fromJson(snapshot));
                 MemoryClips.changed();
                 AuroraClient.LOGGER.info("Memory saved a trimmed clip to {}", trimmed);
-                MemoryNotices.record("Saved " + MemoryNotices.duration(out - in) + " as a new clip");
+                MemoryNotices.record("Saved " + MemoryTimelineView.formatPrecise(footage) + " as a new clip");
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a trimmed clip", e);
                 MemoryNotices.record("Couldn't save the range");
@@ -750,7 +756,7 @@ public final class MemoryViewer {
 
     /** Refreshes what depends on the edits and writes them beside the clip. */
     private static void saveEdits(Session s, String notice) {
-        MemoryNotices.record(notice);
+        MemoryNotices.editorStatus(notice);
         s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
         s.syncHiddenEntities();
         String snapshot = s.edits.isEmpty() ? null : s.editsJson;

@@ -144,6 +144,39 @@ class MemoryEditsTest {
         assertArrayEquals(new byte[]{1}, contents.header());
     }
 
+    @Test void savingARangeKeepsOnlyItsFlagsAndEndsBetweenPackets() throws Exception {
+        Path source = clip();
+        var edits = new MemoryEdits();
+        edits.addMarker(34_999, "Before");
+        edits.addMarker(35_000, "Start");
+        edits.addMarker(35_450, "Finish");
+        edits.addMarker(35_451, "After");
+        edits.setIn(35_000);
+        edits.nightVision = true;
+        edits.save(source);
+        Path first = dir.resolve("selection" + MemoryClipFile.EXTENSION);
+        Files.writeString(MemoryEdits.pathFor(first), "orphan");
+        Path second = dir.resolve("selection_2" + MemoryClipFile.EXTENSION);
+        Files.writeString(MemoryLibrary.thumbnailPath(second), "preview");
+        Path saved = MemoryClipFile.trim(source, 35_000, 35_450, dir, "selection");
+        assertEquals("selection_3" + MemoryClipFile.EXTENSION, saved.getFileName().toString());
+        assertEquals("orphan", Files.readString(MemoryEdits.pathFor(first)));
+        assertEquals("preview", Files.readString(MemoryLibrary.thumbnailPath(second)));
+        var contents = MemoryClipFile.read(saved);
+        var timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
+        assertEquals(450, contents.meta().footageMs());
+        assertEquals(35_450, timeline.endMs());
+        assertFalse(timeline.applies(timeline.size() - 1, timeline.keyframes().getFirst()));
+        var copy = MemoryEdits.load(saved);
+        assertEquals(List.of("Start", "Finish"), copy.markers.stream().map(m -> m.label).toList());
+        assertEquals(-1, copy.inMs);
+        assertFalse(copy.nightVision);
+        assertEquals(4, MemoryEdits.load(source).markers.size());
+        var zero = MemoryClipFile.trim(source, 0, 100, dir, "zero");
+        assertTrue(MemoryClipFile.readMeta(zero).trimmed());
+        assertFalse(Files.exists(MemoryEdits.pathFor(zero)));
+    }
+
     @Test void movingKeyframesMarkersAndRangeKeepsOrderAndBounds() {
         MemoryEdits edits = new MemoryEdits();
         edits.putKeyframe(new MemoryEdits.CameraKeyframe(10_000, 1, 2, 3, 0, 0, 70, 0, MemoryCameraPath.Interpolation.SMOOTH), 100);

@@ -98,6 +98,8 @@ final class MemoryTimelineWidget {
     private String cachedPillText = "";
     private String cachedPillEdits;
     private String measuredText, fittedText;
+    private long lastRangeStart = Long.MIN_VALUE, lastRangeEnd = Long.MIN_VALUE;
+    private String rangeLabel;
     private Font measuredFont;
     private int measuredLimit, fittedWidth;
 
@@ -476,12 +478,17 @@ final class MemoryTimelineWidget {
 
     private void renderFloatingLabel(GuiGraphicsExtractor g, Font font, MemoryViewer.Session s,
                                      MemoryTimelineView view, long startMs, int rowTop, int rowBottom, int left, int right) {
-        if (!pointerInside && dragMode == DragMode.NONE) return;
-        TooltipPresenter.suppressFrame();
+        boolean selection = !pointerInside && dragMode == DragMode.NONE;
+        if (selection && s.edits.inMs < 0 && s.edits.outMs < 0) return;
+        if (!selection) TooltipPresenter.suppressFrame();
 
         String text;
         float anchorX;
-        if (dragMode == DragMode.ITEM) {
+        if (selection || (dragMode == DragMode.ITEM
+                && (dragKind == ItemKind.IN_HANDLE || dragKind == ItemKind.OUT_HANDLE))) {
+            text = rangeLabel(s);
+            anchorX = (left + right) * 0.5f;
+        } else if (dragMode == DragMode.ITEM) {
             text = formatItemLabel(s, dragKind, dragIndex, dragCurrentMs - startMs);
             anchorX = clampF(view.msToX(dragCurrentMs - startMs, trackX, trackW), trackX, trackX + trackW);
         } else if (dragMode == DragMode.SCRUB && scrubOffsetMs >= 0) {
@@ -531,6 +538,20 @@ final class MemoryTimelineWidget {
                 MaterialSurface.windowCornerClearance(radius, PILL_PAD_X, PILL_PAD_Y), 1f);
         int textY = py + (pillH - font.lineHeight) / 2;
         g.text(font, fittedText, px + PILL_PAD_X, textY, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+    }
+
+    private String rangeLabel(MemoryViewer.Session s) {
+        long from = effectiveInMs(s), to = effectiveOutMs(s);
+        if (rangeLabel == null || from != lastRangeStart || to != lastRangeEnd) {
+            lastRangeStart = from;
+            lastRangeEnd = to;
+            long start = s.timeline.startMs();
+            long footage = s.timeline.footageMs(from, to);
+            rangeLabel = MemoryTimelineView.formatPrecise(from - start) + "–"
+                    + MemoryTimelineView.formatPrecise(to - start) + MemoryText.SEPARATOR
+                    + (footage == 0 ? "No footage" : MemoryTimelineView.formatPrecise(footage) + " selected");
+        }
+        return rangeLabel;
     }
 
     private String formatGap(MemoryTimeline.Gap gap, long startMs) {

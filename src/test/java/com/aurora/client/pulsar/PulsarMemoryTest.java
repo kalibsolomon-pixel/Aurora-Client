@@ -75,6 +75,7 @@ class PulsarMemoryTest {
         assertEquals(7_000, PulsarMemory.find(List.of(saved), T - 5_000, T).offsetMs());
         assertNull(PulsarMemory.find(List.of(saved), T - 30_000, T - 16_000));
         assertNull(PulsarMemory.find(List.of(new Clip("trim", meta.asTrim(82_000))), T - 5_000, T));
+        assertNull(PulsarMemory.find(List.of(new Clip("trim", meta.asTrim(0))), T - 5_000, T));
     }
 
     @Test

@@ -119,6 +119,8 @@ public final class MemoryTimeline {
     public long time(int i) { return times[i]; }
     public byte[] array() { return stream; }
     public int offset(int i) { return offsets[i]; }
+    /** The record header begins immediately after the previous payload. */
+    int recordStart(int i) { return i == 0 ? 0 : offsets[i - 1] + lengths[i - 1]; }
     public int length(int i) { return lengths[i]; }
     public List<Keyframe> keyframes() { return keyframes; }
     public List<Marker> markers() { return markers; }
@@ -164,6 +166,17 @@ public final class MemoryTimeline {
         if (gap.beforeMs() < minMs) return gap.afterMs();
         if (gap.afterMs() > maxMs) return gap.beforeMs();
         return target - gap.beforeMs() <= gap.afterMs() - target ? gap.beforeMs() : gap.afterMs();
+    }
+
+    /** Playback duration excluding pauses, for the editor selection and save notice. */
+    public long footageMs(long fromMs, long toMs) {
+        long total = toMs - fromMs;
+        for (int i = firstGapAfter(fromMs); i < gaps.size(); i++) {
+            Gap gap = gaps.get(i);
+            if (gap.beforeMs() >= toMs) break;
+            total -= Math.min(gap.afterMs(), toMs) - Math.max(gap.beforeMs(), fromMs);
+        }
+        return Math.max(0, total);
     }
 
     /** A range exactly spanning a pause has no footage between its handles. */

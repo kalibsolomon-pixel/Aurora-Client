@@ -208,7 +208,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                 new Control[]{
                         new Control("Set In", "Starts the range to save or export here (I). Drag its handle on the timeline to move it.", act(MemoryViewer::setIn)),
                         new Control("Set Out", "Ends the range to save or export here (O). Drag its handle on the timeline to move it.", act(MemoryViewer::setOut)),
-                        new Control("Save Range", "Saves from the in point to the out point as a new clip. Either end defaults to the clip's own.",
+                        new Control("Save Range", "Saves a new clip with the markers inside the range. Unset ends use the beginning or end of the clip.",
                                 act(MemoryViewer::saveRange)),
                         new Control("Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)),
                 },
