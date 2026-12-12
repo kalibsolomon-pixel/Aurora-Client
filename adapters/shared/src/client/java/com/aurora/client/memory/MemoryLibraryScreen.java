@@ -55,6 +55,8 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Entry> implements MemoryViewer.ReviewSource {
     private static final int ROW_H = 48;
+    private static final int ROW_GAP = 6;
+    private final MemorySearchCursor cursor = new MemorySearchCursor(ROW_H, ROW_GAP);
     private static final int ROW_INSET = 6;
     /** The name line; the rename field (16 high, its text 4 below its top) sits on it and ends above the details at {@link #DETAILS_Y}. */
     private static final int NAME_Y = 6;
@@ -130,7 +132,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private long confirmUntil;
 
     private record Position(String query, MemoryLibrary.Sort sort, MemoryLibrary.Filter filter,
-                            Path file, int row, double scroll, boolean hidden) {
+                            Path file, int row, double scroll, boolean hidden, boolean fromSearch) {
         MemoryLibraryScreen reopen() {
             var library = new MemoryLibraryScreen(new TitleScreen());
             library.sort = sort;
@@ -145,7 +147,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     public MemoryViewer.Destination returnTo(Path file) {
         var saved = restore != null ? restore : new Position(searchField == null ? "" : searchField.getValue(),
-                sort, filter, file, indexOf(file), scroll.current(), hiddenNames());
+                sort, filter, file, indexOf(file), scroll.current(), hiddenNames(), false);
         return new MemoryViewer.Destination("Memories", saved::reopen);
     }
 
@@ -167,7 +169,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             if (searchField != null) searchField.setValue(query);
         }
         // Anchor this file at the top even when several clips share a display name.
-        restore = new Position(query, sort, filter, entry.file(), 0, 0, hiddenNames());
+        restore = new Position(query, sort, filter, entry.file(), 0, 0, hiddenNames(), false);
         confirmingDelete = null;
     }
 
@@ -248,10 +250,17 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             allRows = list;
             loaded = true;
             // A trim or a new recording can have displaced the watched row while the viewer was open.
-            if (restore != null) {
-                int now = indexOf(restore.file());
-                int shift = now < 0 || restore.row() < 0 ? 0 : (now - restore.row()) * (rowHeight() + rowGap());
-                scroll.set(Math.max(0, restore.scroll() + shift));
+            var saved = restore;
+            if (saved != null) {
+                int now = indexOf(saved.file());
+                int shift = now < 0 || saved.row() < 0 ? 0 : (now - saved.row()) * (rowHeight() + rowGap());
+                scroll.set(Math.max(0, saved.scroll() + shift));
+                if (saved.fromSearch() && now >= 0 && restore == saved) {
+                    cursor.select(now);
+                    setFocused(searchField);
+                    searchField.setFocused(true);
+                    searchField.moveCursorToEnd(false);
+                }
                 restore = null;
             }
             rowTextCache.clear();
@@ -270,7 +279,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override protected int listWidth() { return frameListWidth(); }
     @Override protected int listTop() { return super.listTop() + (toolsShown() ? 2 * TOOLS_ROW + 2 : 0); }
     @Override protected int rowHeight() { return ROW_H; }
-    @Override protected int rowGap() { return 6; }
+    @Override protected int rowGap() { return ROW_GAP; }
     @Override protected int nameInputLimit() { return 256; }
     @Override protected int nameColumnWidth() { return nameWidth(); }
     @Override protected int editorFieldX(int listX) { return listX + textDx(); }
@@ -294,6 +303,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                 rowTextCache.clear();
                 searchVersion++;
             }
+            cursor.select(0);
             memoRows = MemoryLibrary.filterAndSort(source, q, sort, filter, streamer);
             memoFilter = filter;
             memoStreamer = streamer;
@@ -380,6 +390,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     @Override
     protected void reconcileRowCaches(List<MemoryClips.Entry> visibleRows) {
         List<MemoryClips.Entry> source = allRows;
+        if (searching()) cursor.follow(visibleRows.size(), (int) layoutScroll(), viewportHeight());
         boolean hidden = hiddenNames();
         boolean changed = hidden != actionsHidden;
         if (source == lastReconciledSource && !changed) return;
@@ -491,6 +502,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                     ThemeManager.color(ThemeToken.ACCENT));
         }
         boolean busy = pending.contains(row.file());
+        boolean selected = searching() && index == cursor.index();
+        if (selected) ctx.fill(x, y + 2, x + 2, y + ROW_H - 2, ThemeManager.color(ThemeToken.ACCENT));
         for (RowAction action : play.buttons()) {
             Button button = action.button();
             int top = y + action.dy(), left = actionX(x, action), width = actionWidth(action);
@@ -498,7 +511,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             if (action.command() == Command.DELETE) button.label(confirming(row) ? SURE : DELETE);
             button.layout(left, top, width, bh);
             sync(action.control(), left, width, top, mouseX, mouseY);
-            button.focused(action.control().isFocused());
+            button.focused(action.control().isFocused()
+                    || (selected && action == play.buttons()[0] && !busy && !text.otherVersion()));
             button.render(ctx, left, top, width, bh, mouseX, mouseY);
         }
     }
@@ -677,6 +691,50 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         return false;
     }
 
+    private boolean searching() {
+        return searchField != null && searchField.visible && searchField.isFocused();
+    }
+
+    private int viewportHeight() { return Math.max(1, listClipBottom() - listTop()); }
+
+    private boolean resultKey(int key) {
+        int step = switch (key) {
+            case InputConstants.KEY_DOWN, InputConstants.KEY_PAGEDOWN -> 1;
+            case InputConstants.KEY_UP, InputConstants.KEY_PAGEUP -> -1;
+            default -> 0;
+        };
+        if (step == 0 && key != InputConstants.KEY_RETURN && key != InputConstants.KEY_NUMPADENTER) return false;
+        // A keystroke may arrive before the first frame after a paste or an async directory refresh.
+        var rows = currentRows();
+        if (rows.isEmpty()) return true;
+        boolean page = key == InputConstants.KEY_PAGEUP || key == InputConstants.KEY_PAGEDOWN;
+        scroll.set(cursor.move(rows.size(), (int) layoutScroll(), viewportHeight(), step, page));
+        if (step != 0) return true;
+        var row = rows.get(cursor.index());
+        if (row.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion()) {
+            flash("Needs Minecraft " + row.meta().minecraftVersion());
+            return true;
+        }
+        // Reuse the primary button including its busy check, feedback and leave-world confirmation.
+        var primary = actions(row).buttons()[0];
+        // The same screen returns on Cancel. Playback reconstructs a new one via returnTo.
+        restore = new Position(searchField.getValue(), sort, filter, row.file(), cursor.index(),
+                scroll.current(), hiddenNames(), true);
+        if (!primary.control().action().activate(MinecraftSemanticFeedback.INSTANCE, primary.button()::triggerPressAnimation))
+            restore = null;
+        return true;
+    }
+
+    @Override public Component getNarrationMessage() {
+        if (!searching() || cursor.index() >= memoRows.size()) return super.getNarrationMessage();
+        var row = memoRows.get(cursor.index());
+        var cached = actions.get(row);
+        if (cached == null) return super.getNarrationMessage();
+        var action = cached.buttons()[0].control().action();
+        return Component.literal("Result " + (cursor.index() + 1) + " of " + memoRows.size() + ". ")
+                .append(action.accessibleName()).append(". ").append(action.description());
+    }
+
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (nameField != null && nameField.isFocused() && renameEditorVisible()) {
@@ -687,6 +745,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             this.setFocused(searchField);
             searchField.setFocused(true);
             searchField.moveCursorToEnd(false);
+            searchField.setHighlightPos(0);
             return true;
         }
         if (key == InputConstants.KEY_ESCAPE && searchField != null && !searchField.getValue().isEmpty()) {
@@ -704,10 +763,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                 searchField.setFocused(false);
                 return true;
             }
-            if (searchField.keyPressed(event)) {
-                scroll.set(0);
-                return true;
-            }
+            if (resultKey(key) || searchField.keyPressed(event)) return true;
         }
         return super.keyPressed(event);
     }
@@ -758,12 +814,34 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (nameField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
     }
 
+    private int hintIndex = -1;
+    private int hintCount;
+    private RowActions hintActions;
+    private String hintText;
+
+    private String resultSummary(List<MemoryClips.Entry> rows) {
+        if (!searching() || rows.isEmpty()) return summary;
+        var row = rows.get(cursor.index());
+        var play = actions.get(row);
+        if (play == null || row.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion())
+            return summary;
+        if (hintIndex != cursor.index() || hintCount != rows.size() || hintActions != play) {
+            hintIndex = cursor.index();
+            hintCount = rows.size();
+            hintActions = play;
+            hintText = (hintIndex + 1) + "/" + hintCount + SEPARATOR + "Enter to "
+                    + play.buttons()[0].command().label.toLowerCase(Locale.ROOT);
+        }
+        return hintText;
+    }
+
     @Override
     protected void paintTail(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta, List<MemoryClips.Entry> rows, int listX) {
         if (toolsShown()) {
             int fy = sortY + TOOLS_ROW;
             filterControl.renderShapes(ctx, listX, fy, filterW, UiDensity.HEADER_BUTTON_H);
             filterControl.renderOverlay(ctx, listX, fy, filterW, UiDensity.HEADER_BUTTON_H, mouseX, mouseY);
+            String summary = resultSummary(rows);
             int sw = AuroraFontRenderer.captionWidth(font, summary);
             if (sw + TOOLS_GAP <= listWidth() - filterW) {
                 ctx.text(font, AuroraFontRenderer.caption(summary), listX + listWidth() - sw,
