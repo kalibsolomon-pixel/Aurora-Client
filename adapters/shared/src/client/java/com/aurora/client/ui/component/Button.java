@@ -188,13 +188,13 @@ public class Button extends Widget {
         int textY=AuroraFontRenderer.textY(font, py, h);
         if(icon.isEmpty()) {
             AuroraFontRenderer.drawCentered(g,font,
-                    AuroraFontRenderer.ellipsize(font,label.getString(),Math.max(0,(int)w-20-trailingSlot),0),(x+(w-trailingSlot)/2f),textY,text);
+                    AuroraFontRenderer.ellipsize(font,label.getString(),Math.max(0,(int)w-labelInsets()),0),(x+(w-trailingSlot)/2f),textY,text);
             return;
         }
         // The glyph and label centre on the face as one group, ICON_GAP apart (council 2026-11-18:
         // a glyph pinned to the left edge floated away from a centred label on wide buttons). The
         // label keeps its ellipsis budget, so a long label never runs into the glyph.
-        String fitted=AuroraFontRenderer.ellipsize(font,label.getString(),Math.max(0,(int)w-10-2*(ICON_EM+ICON_GAP)),0);
+        String fitted=AuroraFontRenderer.ellipsize(font,label.getString(),Math.max(0,(int)w-labelInsets()),0);
         int labelW=fitted.isEmpty() ? 0 : font.width(fitted);
         float groupW=ICON_EM+(labelW>0 ? ICON_GAP+labelW : 0);
         float groupX=Math.round(x+(w-groupW)/2f);
@@ -205,6 +205,11 @@ public class Button extends Widget {
     /** Leading icon glyph (Material Symbols), drawn with the label as one centred group; empty for none. */
     private String icon = "";
     public static final int ICON_EM = 12, ICON_GAP = 6;
+
+    /** The same horizontal budget for sizing the face and fitting the painted label. */
+    int labelInsets() {
+        return icon.isEmpty() ? 20 + trailingSlot : 10 + 2 * (ICON_EM + ICON_GAP);
+    }
 
     /** Gives the button a leading icon — a glyph from {@code IconCatalog.glyph(name)}. */
     public Button icon(String glyph) {

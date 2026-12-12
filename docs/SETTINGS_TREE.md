@@ -333,7 +333,7 @@ Counts totem pops.
 #### Waypoints · off `{card:waypoints}`
 Markers in the world, plus automatic death waypoints.
 - **Manage Waypoints…**: button · opens the Waypoint Manager. `{action:waypointManager}`
-  - *Waypoint Manager screen*: search by name, group, dimension or description; Drop at Player Position; per waypoint: Copy coordinates, Edit (name, coordinates, visibility and more; Save / Cancel), Delete. `{screen:waypointManager}`
+  - *Waypoint Manager screen* — Drop Waypoint marks your position. Ctrl+F searches by name, group, dimension or description. Escape cancels an inline rename first, then clears the search, clears group and dimension filters, and finally closes the manager. Each row has Copy, Edit and Delete. In Edit, Enter in a field saves, while Enter on a button activates it. Resizing keeps your draft, even with incomplete coordinates. `{screen:waypointManager}`
 - **Drop at Player Position**: button. `{action:waypointDrop}`
 - **Drop Key**: key · unbound. `{waypointDropKey}`
 - **Open Manager Key**: key · unbound. `{waypointManagerKey}`

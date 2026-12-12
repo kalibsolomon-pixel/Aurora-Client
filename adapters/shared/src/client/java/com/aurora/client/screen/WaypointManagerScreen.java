@@ -19,10 +19,13 @@ import com.aurora.client.ui.render.blur.BlurPanelRenderer;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.util.WorldScope;
 import com.aurora.client.util.AuroraTheme;
+import com.aurora.client.worldmap.WaypointForm;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
@@ -143,11 +146,19 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
 
     @Override protected void init() {
         toolbarShown = anyWaypoints();
+        if (!toolbarShown) {
+            // A hidden toolbar must not leave an invisible filter on the empty state.
+            search = null;
+            query = group = "";
+            currentDimensionOnly = false;
+            invalidateRows();
+        }
         super.init();
         if (!toolbarShown) return;
         int left = listX();
         int searchH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
         search = new EditBox(font, left, windowTop() + HEADER_H, listWidth(), searchH, Component.literal("Search waypoints"));
+        search.setMaxLength(256);
         search.setHint(Component.literal("Search name, group, dimension or description"));
         search.setValue(query);
         search.setResponder(value -> { commitEditors(); query = value; invalidateRows(); });
@@ -197,6 +208,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
 
     @Override protected int listWidth() { return frameListWidth(); }
     @Override protected int rowHeight() { return ROW_H; }
+    @Override protected int nameInputLimit() { return WaypointForm.NAME_LIMIT; }
     @Override protected int nameColumnWidth() { return nameWidth() - 16; }
     @Override protected int editorFieldX(int listX) {
         return listX + ROW_INSET + SWATCH_W + CONTROL_GAP + 16;
@@ -262,6 +274,31 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
 
     private boolean filtering() { return !query.isEmpty() || !group.isEmpty() || currentDimensionOnly; }
 
+    @Override public boolean keyPressed(KeyEvent event) {
+        if (search != null && event.key() == InputConstants.KEY_F && event.hasControlDownWithQuirk()) {
+            commitEditors();
+            setFocused(search);
+            search.setFocused(true);
+            search.moveCursorToEnd(false);
+            search.setHighlightPos(0);
+            return true;
+        }
+        if (search != null && nameField == null && event.key() == InputConstants.KEY_ESCAPE) {
+            if (!query.isEmpty()) {
+                search.setValue("");
+                return true;
+            }
+            if (!group.isEmpty() || currentDimensionOnly) {
+                group = "";
+                currentDimensionOnly = false;
+                invalidateRows();
+                rebuildWidgets();
+                return true;
+            }
+        }
+        return super.keyPressed(event);
+    }
+
     @Override protected String headerTitle() { return "Waypoints"; }
 
     @Override protected ButtonWidget createEmptyAction() {
@@ -293,10 +330,11 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
 
     @Override
     protected void reconcileRowCaches(List<Waypoint> all) {
-        int first = Math.max(0, (int) scroll.current() / (ROW_H + 4) - 2);
+        int stride = rowHeight() + rowGap();
+        int first = Math.max(0, (int) scroll.current() / stride - 2);
         if (reconciledRows == all && reconciledStart == first) return;
         reconciledRows = all; reconciledStart = first;
-        int last = Math.min(all.size(), first + Math.max(1, height / (ROW_H + 4)) + 6);
+        int last = Math.min(all.size(), first + Math.max(1, height / stride) + 6);
         // Row-widget cache hygiene: reconcile against the LIVE list every
         // frame — entries for removed waypoints drop immediately, new
         // waypoints lazily create theirs. The old count-only guard missed

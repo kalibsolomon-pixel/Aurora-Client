@@ -10,9 +10,11 @@ import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.util.HexText;
+import com.aurora.client.worldmap.WaypointForm;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
@@ -28,8 +30,9 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
     private final Waypoint draft;
     private final boolean creating;
     private final String scope;
-    private final EditBox[] fields = new EditBox[7];
-    private final String[] labels = {"Name", "X / Y / Z", "Dimension", "Group", "Description", "Color (ARGB)", ""};
+    private final EditBox[] fields = new EditBox[6];
+    private int lastTextField;
+    private final String[] labels = {"Name", "X / Y / Z", "Dimension", "Group", "Description", "Color (ARGB)"};
     private String error = "";
     /** Whether {@link #error} names a field problem (cleared live) rather than a save-time condition. */
     private boolean errorFromFields;
@@ -53,8 +56,15 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
         return fieldsTopY + (i / 3) * (captionH + 3 * pitch + groupGap) + captionH + (i % 3) * pitch;
     }
 
+    @Override public void setFocused(GuiEventListener listener) {
+        super.setFocused(listener);
+        // Vanilla clears focus before rebuilding the screen on resize.
+        if (listener instanceof EditBox) {
+            for (int i = 0; i < fields.length; i++) if (fields[i] == listener) lastTextField = i;
+        }
+    }
+
     @Override protected void init() {
-        remember();
         // Uniform window (compact pass, 2026-10-30): every field is visible at once under
         // two captions, so the former "Show details" switch is gone.
         var frame = com.aurora.client.ui.util.UiDensity.window(width, height);
@@ -73,19 +83,29 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
 
         String[] values = {draft.name, draft.x + " " + draft.y + " " + draft.z,
                 draft.dimension, draft.group, draft.description, String.format("%08X", draft.color)};
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < fields.length; i++) {
+            // Move the existing editor to preserve unfinished input, selection and undo.
+            if (fields[i] != null) {
+                fields[i].setX(left + edge + labelCol);
+                fields[i].setY(fieldY(i));
+                fields[i].setWidth(panelWidth - 2 * edge - labelCol);
+                fields[i].setHeight(fieldH);
+                addRenderableWidget(fields[i]);
+                continue;
+            }
+            String text = values[i] == null ? "" : values[i];
             fields[i] = new EditBox(font, left + edge + labelCol, fieldY(i), panelWidth - 2 * edge - labelCol, fieldH, Component.literal(labels[i]));
-            fields[i].setMaxLength(i == 4 ? 256 : 128);
-            fields[i].setValue(values[i] == null ? "" : values[i]);
+            fields[i].setMaxLength(Math.max(text.length(), i == 4 ? 256 : WaypointForm.NAME_LIMIT));
+            fields[i].setValue(text);
             if (i == 1 || i == 2) {
                 // The checked fields re-validate live, so a field error leaves
                 // the moment the form becomes valid again (§11.12).
-                fields[i].setResponder(value -> clearFieldError());
+                fields[i].setResponder(value -> refreshFieldError());
             } else if (i == 5) {
                 fields[i].setResponder(value -> {
                     Integer argb = HexText.parseArgb(value);
                     if (argb != null) draft.color = argb;
-                    clearFieldError();
+                    refreshFieldError();
                 });
             }
             addRenderableWidget(fields[i]);
@@ -93,52 +113,34 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
         int contentW = panelWidth - 2 * edge;
         WaypointFeature feature = WaypointFeature.get();
         boolean tracked = feature != null && original.id.equals(feature.navigationId());
-        if (tightY) {
-            // Compact vertical mode (e.g. Scale 3 / 854x480 at 240px GUI height):
-            // fit visibility, marker, and navigate on one balanced row above Cancel/Save.
-            int optionsY = Math.min(fieldY(5) + pitch + 3, by - bh - 4);
-            int gap = 4;
-            int w1 = (contentW - 2 * gap) / 3;
-            int w2 = (contentW - 2 * gap) / 3;
-            int w3 = contentW - w1 - w2 - 2 * gap;
-            visible = addRenderableWidget(ButtonWidget.semantic(left + edge, optionsY, w1, bh,
-                    Component.literal(visibilityLabel()), "Shows this waypoint on maps and in-world.",
-                    () -> { draft.visible = !draft.visible; visible.setMessage(Component.literal(visibilityLabel())); }));
-            marker = addRenderableWidget(ButtonWidget.semantic(left + edge + w1 + gap, optionsY, w2, bh,
-                    Component.literal(markerLabel()), "Cycles the waypoint marker style.", () -> {
-                        var all = AuroraConfig.WaypointMarker.values();
-                        draft.marker = all[(draft.marker.ordinal() + 1) % all.length];
-                        marker.setMessage(Component.literal(markerLabel()));
-                    }));
-            ButtonWidget navigate = addRenderableWidget(ButtonWidget.semantic(left + edge + w1 + gap + w2 + gap, optionsY, w3, bh,
-                    Component.literal(tracked ? "Stop nav" : "Navigate"),
-                    "Selects this waypoint for direction and distance indicators in every view.", () -> {
-                        if (java.util.Objects.equals(scope, WaypointFeature.scopeKey()) && feature != null) {
-                            feature.navigateTo(tracked ? null : original); onClose();
-                        }
-                    }));
-            navigate.active = !creating;
-        } else {
-            int half = (contentW - 6) / 2;
-            int optionsY = fieldY(5) + pitch + 8;
-            visible = addRenderableWidget(ButtonWidget.semantic(left + edge, optionsY, half, bh,
-                    Component.literal(visibilityLabel()), "Shows this waypoint on maps and in-world.",
-                    () -> { draft.visible = !draft.visible; visible.setMessage(Component.literal(visibilityLabel())); }));
-            marker = addRenderableWidget(ButtonWidget.semantic(left + edge + half + 6, optionsY, contentW - half - 6, bh,
-                    Component.literal(markerLabel()), "Cycles the waypoint marker style.", () -> {
-                        var all = AuroraConfig.WaypointMarker.values();
-                        draft.marker = all[(draft.marker.ordinal() + 1) % all.length];
-                        marker.setMessage(Component.literal(markerLabel()));
-                    }));
-            ButtonWidget navigate = addRenderableWidget(ButtonWidget.semantic(left + edge, optionsY + bh + 6, contentW, bh,
-                    Component.literal(tracked ? "Stop navigation" : "Navigate to waypoint"),
-                    "Selects this waypoint for direction and distance indicators in every view.", () -> {
-                        if (java.util.Objects.equals(scope, WaypointFeature.scopeKey()) && feature != null) {
-                            feature.navigateTo(tracked ? null : original); onClose();
-                        }
-                    }));
-            navigate.active = !creating;
-        }
+        // The full-size controls can fit even when a second row would overlap Save.
+        int optionsY = fieldY(5) + pitch + (tightY ? 3 : 8);
+        boolean inline = optionsY + 2 * bh + 12 > by;
+        int gap = inline ? 4 : 6;
+        int optionW = inline ? (contentW - 2 * gap) / 3 : (contentW - gap) / 2;
+        int markerW = inline ? optionW : contentW - optionW - gap;
+        int navOffset = inline ? 2 * (optionW + gap) : 0;
+        int navY = inline ? optionsY : optionsY + bh + gap;
+        visible = addRenderableWidget(ButtonWidget.semantic(left + edge, optionsY, optionW, bh,
+                Component.literal(visibilityLabel()), "Shows this waypoint on maps and in-world.",
+                () -> { draft.visible = !draft.visible; visible.setMessage(Component.literal(visibilityLabel())); }));
+        marker = addRenderableWidget(ButtonWidget.semantic(left + edge + optionW + gap, optionsY, markerW, bh,
+                Component.literal(markerLabel()), "Cycles the waypoint marker style.", () -> {
+                    var all = AuroraConfig.WaypointMarker.values();
+                    draft.marker = all[(draft.marker.ordinal() + 1) % all.length];
+                    marker.setMessage(Component.literal(markerLabel()));
+                }));
+        String navLabel = tracked ? (inline ? "Stop nav" : "Stop navigation")
+                : (inline ? "Navigate" : "Navigate to waypoint");
+        ButtonWidget navigate = addRenderableWidget(ButtonWidget.semantic(left + edge + navOffset, navY,
+                contentW - navOffset, bh, Component.literal(navLabel),
+                "Selects this waypoint for direction and distance indicators in every view.", () -> {
+                    if (java.util.Objects.equals(scope, WaypointFeature.scopeKey()) && feature != null) {
+                        feature.navigateTo(tracked ? null : original);
+                        onClose();
+                    }
+                }));
+        navigate.active = !creating;
         // Actions anchored to the window's bottom edge; the primary action is rightmost.
         int bw = 72;
         addRenderableWidget(ButtonWidget.semantic(left + panelWidth - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - bw - 6 - bw, by, bw, bh,
@@ -146,7 +148,7 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
         addRenderableWidget(ButtonWidget.semantic(left + panelWidth - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - bw, by, bw, bh,
                 Component.literal("Save"), "Saves this waypoint in the current world.", this::save)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
-        setInitialFocus(fields[0]);
+        setInitialFocus(fields[lastTextField]);
     }
 
     private String visibilityLabel() { return draft.visible ? "Shown on maps" : "Hidden from maps"; }
@@ -155,67 +157,30 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
         return "Marker: " + name.charAt(0) + name.substring(1).toLowerCase(java.util.Locale.ROOT);
     }
 
-    /**
-     * Names the first invalid field (reading order), or null when the form is
-     * valid — the heading's error states are specific, not a checklist
-     * (design language §11.12). Pure check: nothing is mutated.
-     */
-    private String fieldError() {
-        String[] coordinates = fields[1].getValue().trim().split("[ ,]+");
-        int x, y, z;
-        try {
-            if (coordinates.length != 3) throw new IllegalArgumentException();
-            x = Integer.parseInt(coordinates[0]);
-            y = Integer.parseInt(coordinates[1]);
-            z = Integer.parseInt(coordinates[2]);
-        } catch (RuntimeException invalid) {
-            return "X / Y / Z: use three numbers";
-        }
-        if (Math.abs((long) x) > 30_000_000 || Math.abs((long) z) > 30_000_000 || y < -2048 || y > 2048)
-            return "X / Y / Z: out of range";
-        if (!fields[2].getValue().trim().matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
-            return "Dimension: like minecraft:overworld";
-        if (HexText.parseArgb(fields[5].getValue()) == null)
-            return "Color: 8 hex digits, like 6633CCFF";
-        return null;
+    private String readDraft() {
+        return new WaypointForm(fields[0].getValue(), fields[1].getValue(), fields[2].getValue(),
+                fields[3].getValue(), fields[4].getValue(), fields[5].getValue()).applyTo(draft);
     }
 
-    /** Live clear: a field error leaves as soon as the form validates again. */
-    private void clearFieldError() {
-        if (errorFromFields && fieldError() == null) {
-            error = "";
-            errorFromFields = false;
-        }
-    }
-
-    private boolean remember() {
-        if (fields[0] == null) return true;
-        String problem = fieldError();
-        if (problem != null) {
-            error = problem;
-            errorFromFields = true;
-            return false;
-        }
-        draft.name = fields[0].getValue().trim();
-        draft.dimension = fields[2].getValue().trim();
-        draft.group = fields[3].getValue().trim();
-        draft.description = fields[4].getValue().trim();
-        String[] coordinates = fields[1].getValue().trim().split("[ ,]+");
-        draft.x = Integer.parseInt(coordinates[0]);
-        draft.y = Integer.parseInt(coordinates[1]);
-        draft.z = Integer.parseInt(coordinates[2]);
-        draft.color = HexText.parseArgb(fields[5].getValue());
-        return true;
+    private void refreshFieldError() {
+        if (!errorFromFields) return;
+        String problem = readDraft();
+        errorFromFields = problem != null;
+        error = problem == null ? "" : problem;
     }
 
     private void save() {
-        if (!remember()) return;
+        String problem = readDraft();
+        if (problem != null) {
+            error = problem;
+            errorFromFields = true;
+            return;
+        }
         if (!java.util.Objects.equals(scope, WaypointFeature.scopeKey()) || scope == null) {
             error = "World changed; reopen the editor in that world.";
             errorFromFields = false;
             return;
         }
-        if (draft.name.isBlank()) draft.name = "Waypoint";
         WaypointFeature feature = WaypointFeature.get();
         if (feature == null) return;
         if (creating) {
@@ -232,7 +197,11 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
         onClose();
     }
     @Override public boolean keyPressed(KeyEvent event) {
-        if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) { save(); return true; }
+        if (getFocused() instanceof EditBox && (event.key() == InputConstants.KEY_RETURN
+                || event.key() == InputConstants.KEY_NUMPADENTER)) {
+            save();
+            return true;
+        }
         return super.keyPressed(event);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
@@ -260,7 +229,7 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
             g.text(font, com.aurora.client.ui.util.AuroraFontRenderer.role(GROUPS[group], com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING),
                     left + edge, fieldY(group * 3) - captionH,
                     MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
-        for (int i = 0; i < 6; i++) g.text(font, labels[i], left + edge, com.aurora.client.ui.util.AuroraFontRenderer.textY(font, fieldY(i), fieldH),
+        for (int i = 0; i < fields.length; i++) g.text(font, labels[i], left + edge, com.aurora.client.ui.util.AuroraFontRenderer.textY(font, fieldY(i), fieldH),
                 ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
         super.extractRenderState(g, mx, my, delta);
     }

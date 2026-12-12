@@ -422,7 +422,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         // A titled screen reads like a detail screen (UI polish 2026-11-14): its name leads the
         // header and the action sits beside Done, sized to its label.
         if (headerTitle() != null && toolbarActionBtn != null) {
-            int w = this.font.width(toolbarActionBtn.getMessage()) + 24;
+            int w = Math.min(toolbarActionBtn.preferredWidth(this.font) + 4, doneBtn.getX() - listX() - 6);
             toolbarActionBtn.setWidth(w);
             toolbarActionBtn.setX(doneBtn.getX() - 6 - w);
         }
@@ -1076,7 +1076,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         editingRowId = rowId;
         editorError = null;
         nameField = new EditBox(this.font, 0, 0, nameColumnWidth(), 16, Component.literal("Name"));
-        nameField.setMaxLength(nameInputLimit());
+        nameField.setMaxLength(Math.max(nameInputLimit(), currentValue.length()));
         nameField.setValue(currentValue);
         nameField.setFocused(true);
         nameField.moveCursorToEnd(false);
