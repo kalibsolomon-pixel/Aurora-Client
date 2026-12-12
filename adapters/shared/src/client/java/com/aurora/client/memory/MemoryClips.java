@@ -251,15 +251,16 @@ public final class MemoryClips {
     }
 
     /** Save through the pause boundary. Default retains the full keyframe lead-in, presets hide it. */
-    static void saveWindow(Minecraft client, long lengthMs, boolean fixedLength, long throughMs,
-                           boolean markedAtPause, java.util.function.Consumer<Boolean> done) {
-        var clip = MemoryRecorder.BUFFER.clip(lengthMs, throughMs);
-        var window = clip == null ? null : clip.window(Math.min(clip.endMs(), throughMs), lengthMs, 0);
-        if (window == null) {
-            MemoryNotices.record("Nothing to clip yet");
+    static void saveWindow(Minecraft client, long lengthMs, boolean fixedLength, boolean fromMarker,
+                           long throughMs, boolean markedAtPause, java.util.function.Consumer<Boolean> done) {
+        var selection = MemoryRecorder.BUFFER.selectWindow(lengthMs, fromMarker, throughMs);
+        if (selection == null) {
+            MemoryNotices.record(fromMarker ? "No footage after a buffered marker" : "Nothing to clip yet");
             done.accept(false);
             return;
         }
+        var window = selection.window();
+        var clip = selection.clip();
         var base = meta(client);
         var end = base.recordedAt().minusMillis(Math.max(0, MemoryRecorder.now() - window.untilMs()));
         var timed = base.at(end);

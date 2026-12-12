@@ -19,6 +19,7 @@ class MemoryEditsTest {
         var recorded = List.of(new MemoryTimeline.Marker(80, "Start"),
                 new MemoryTimeline.Marker(100, "Hit · 1.50 m", MemoryTimeline.Cue.HIT),
                 new MemoryTimeline.Marker(101, "Empty swing", MemoryTimeline.Cue.EMPTY));
+        assertEquals("Recorded marker", edits.markerLabelAt(recorded, 80));
         assertEquals("", edits.markerLabelAt(recorded, 99));
         assertEquals("Pulsar · Hit · 1.50 m", edits.markerLabelAt(recorded, 100));
         edits.addMarker(100, "Marker");

@@ -54,6 +54,8 @@ public final class MemoryBuffer {
     private Segment open;
     private Segment pendingKeyframe;
     private long lastTimeMs;
+    private Segment markerSegment;
+    private long lastMarkerMs;
     private long generation;
 
     /** Reusable compressor state; guarded by itself and released on {@link #clear()}. */
@@ -139,6 +141,7 @@ public final class MemoryBuffer {
             open = null;
             pendingKeyframe = null;
             lastTimeMs = 0;
+            markerSegment = null;
         }
         synchronized (deflateLock) {
             if (reusableDeflater != null) {
@@ -159,6 +162,10 @@ public final class MemoryBuffer {
     public synchronized void append(byte kind, long timeMs, byte[] payload, int offset, int length) {
         Segment segment = openFor(timeMs);
         segment.bytes.writeRecord(kind, timeMs, payload, offset, length);
+        if (kind == MemoryRecordKind.MARKER) {
+            markerSegment = segment;
+            lastMarkerMs = timeMs;
+        }
         if (kind == MemoryRecordKind.STATE && length >= DEDUP_MIN_BYTES) {
             segment.hasDedupCandidates = true;
         }
@@ -235,7 +242,10 @@ public final class MemoryBuffer {
 
     /** Choose the reconstruction frame relative to the pause boundary, even if later packets arrived. */
     public synchronized Clip clip(long lengthMs, long throughMs) {
-        Segment start = clipStart(Math.min(lastTimeMs, throughMs) - lengthMs);
+        return freeze(clipStart(Math.min(lastTimeMs, throughMs) - lengthMs));
+    }
+
+    private Clip freeze(Segment start) {
         if (start == null) return null;
         closeOpen();
         List<Segment> picked = new ArrayList<>();
@@ -248,6 +258,37 @@ public final class MemoryBuffer {
             }
         }
         return new Clip(header.toByteArray(), List.copyOf(picked), start.startMs, lastTimeMs);
+    }
+
+    public record Selection(Clip clip, Window window) {}
+
+    /** Resolve the start and freeze its reconstruction packets under the same lock. */
+    public synchronized Selection selectWindow(long lengthMs, boolean fromMarker, long throughMs) {
+        long end = Math.min(lastTimeMs, throughMs);
+        if (fromMarker) {
+            Segment start = markerStart(end);
+            return start == null ? null : new Selection(freeze(start), new Window(lastMarkerMs, end));
+        }
+        Clip clip = clip(lengthMs, throughMs);
+        Window window = clip == null ? null : clip.window(end, lengthMs, 0);
+        return window == null ? null : new Selection(clip, window);
+    }
+
+    /** Do not shorten an expired bookmark to whatever is still buffered. */
+    public synchronized long sinceMarkerMs(long throughMs) {
+        long end = Math.min(lastTimeMs, throughMs);
+        return markerStart(end) == null ? 0 : end - lastMarkerMs;
+    }
+
+    private Segment markerStart(long end) {
+        if (markerSegment == null || lastMarkerMs >= end) return null;
+        Segment start = null;
+        for (Segment segment : segments) {
+            if (segment.isStart() && segment.playableMs <= lastMarkerMs) start = segment;
+            // A keyframe recorded later at exactly the same time must not hide the marker.
+            if (segment == markerSegment) return start;
+        }
+        return null;
     }
 
     /** A read-only preview of Save Clip. Never flushes, pins segments or copies packet data. */
@@ -315,6 +356,7 @@ public final class MemoryBuffer {
             released += dropped.memoryBytes();
             dropped.dropped = true;
             if (dropped == pendingKeyframe) pendingKeyframe = null;
+            if (dropped == markerSegment) markerSegment = null;
             releaseStateRefsLocked(dropped);
         }
         return released + (poolBefore - statePoolBytes);

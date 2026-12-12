@@ -111,6 +111,39 @@ class MemoryBufferTest {
         assertFalse(buffer.listenerReady());
     }
 
+    @Test void fromMarkerIsExactEvenWhenTheNextKeyframeHasTheSameTimestamp() throws Exception {
+        var buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(0);
+        buffer.append(MemoryRecordKind.MARKER, 10, payload(3));
+        buffer.endKeyframe(50);
+        assertEquals(0, buffer.sinceMarkerMs(100));
+        buffer.append(MemoryRecordKind.MARKER, 100, payload(3));
+        buffer.append(MemoryRecordKind.MARKER, 400, payload(3));
+        assertNull(buffer.selectWindow(100, true, Long.MAX_VALUE));
+        buffer.beginKeyframe(400);
+        buffer.endKeyframe(400);
+        buffer.append(MemoryRecordKind.PACKET, 2_000, payload(4));
+        buffer.append(MemoryRecordKind.PACKET, 4_000, payload(4));
+        assertEquals(1600, buffer.sinceMarkerMs(2_000));
+        var selection = buffer.selectWindow(100, true, 2_000);
+        assertEquals(new MemoryBuffer.Window(400, 2_000), selection.window());
+        var clip = selection.clip();
+        var meta = new MemoryClipFile.Meta("26.3", 777, Instant.EPOCH, 0, false, null).forWindow(400);
+        var file = MemoryClipFile.write(directory, "bookmark", clip.header(), clip, meta, selection.window().untilMs());
+        var saved = MemoryClipFile.read(file);
+        assertEquals(List.of(400L), saved.meta().markers());
+        assertEquals(1600, saved.meta().footageMs());
+        assertEquals(3600, buffer.sinceMarkerMs(Long.MAX_VALUE));
+        buffer.trim(1_000, Long.MAX_VALUE);
+        assertEquals(0, buffer.sinceMarkerMs(Long.MAX_VALUE));
+        assertNull(buffer.selectWindow(100, true, Long.MAX_VALUE));
+        buffer.append(MemoryRecordKind.MARKER, 4_100, payload(3));
+        buffer.append(MemoryRecordKind.PACKET, 4_800, payload(3));
+        assertEquals(700, buffer.sinceMarkerMs(Long.MAX_VALUE));
+        buffer.clear();
+        assertEquals(0, buffer.sinceMarkerMs(Long.MAX_VALUE));
+    }
+
     @Test void fixedLengthClipsKeepSetupWithoutShowingEarlierMarkersOrExtendingTheReplay(@TempDir Path dir)
             throws Exception {
         var buffer = new MemoryBuffer(Runnable::run);

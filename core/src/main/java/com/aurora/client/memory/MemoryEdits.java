@@ -288,12 +288,14 @@ public final class MemoryEdits {
             String name = markers.get(i).displayName();
             if (!name.isEmpty()) return name;
         }
+        boolean captured = false;
         for (int i = bound(recorded, at, false, MemoryTimeline.Marker::timeMs);
              i < recorded.size() && recorded.get(i).timeMs() == at; i++) {
             var marker = recorded.get(i);
             if (marker.cue() != MemoryTimeline.Cue.RECORDED) return "Pulsar · " + marker.label();
+            captured = true;
         }
-        return "";
+        return captured ? "Recorded marker" : "";
     }
 
     /** First item at or after target, or strictly after it when skipping the current timestamp. */

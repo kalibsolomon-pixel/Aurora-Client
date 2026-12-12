@@ -26,7 +26,8 @@ import net.minecraft.network.chat.Component;
 public final class MemoryPanelScreen extends Screen implements ThemedScreen {
     private static final int GAP = 6;
     private static final int[] LENGTHS = {0, 15, 30, 60};
-    private final ButtonWidget[] choices = new ButtonWidget[LENGTHS.length];
+    private static final int FROM_MARKER = LENGTHS.length;
+    private final ButtonWidget[] choices = new ButtonWidget[FROM_MARKER + 1];
     private int selected;
     private final long openedAt;
     private boolean saving, markedAtPause;
@@ -89,12 +90,14 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
         int half = (inner - GAP) / 2;
         int bottom = y + h - UiDensity.FRAME_EDGE - bh;
         int actions = bottom - 54;
-        int step = (inner + GAP) / choices.length;
+        int markerW = Math.min(inner / 3, Math.max(inner / choices.length, font.width("From marker") + 20));
+        int step = (inner - markerW) / FROM_MARKER;
         for (int i = 0; i < choices.length; i++) {
-            int choice = i, seconds = LENGTHS[i];
+            int choice = i, seconds = i == FROM_MARKER ? 0 : LENGTHS[i];
             int bx = left + i * step, bw = i + 1 == choices.length ? left + inner - bx : step - GAP;
-            String label = seconds == 0 ? "Default" : seconds + " s";
-            String hint = seconds == 0 ? "Use the same buffer as your Save Clip key."
+            String label = i == FROM_MARKER ? "From marker" : seconds == 0 ? "Default" : seconds + " s";
+            String hint = i == FROM_MARKER ? "Save from the latest marker still in the buffer. Add a marker and play on to make footage available."
+                    : seconds == 0 ? "Use the same buffer as your Save Clip key."
                     : "Save up to the last " + seconds + " seconds for this clip only.";
             choices[i] = addRenderableWidget(ButtonWidget.semantic(bx, actions - bh - GAP, bw, bh,
                     Component.literal(label), hint, () -> select(choice)));
@@ -107,6 +110,7 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
                 () -> {
                     MemoryFeature.addMarker();
                     if (minecraft.isPaused()) markedAtPause = true;
+                    refresh();
                 }).icon(IconCatalog.glyph("bookmark"))).active = playing;
         addRenderableWidget(ButtonWidget.semantic(left, bottom, half, bh,
                 Component.literal(active ? "Stop Recording" : "Start Recording"),
@@ -138,28 +142,38 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
         if (saving) return;
         saving = true;
         refresh();
-        MemoryClips.saveWindow(minecraft, targetMs(), selected != 0, throughMs(), markedAtPause, saved -> {
+        MemoryClips.saveWindow(minecraft, targetMs(), selected != 0, selected == FROM_MARKER, throughMs(), markedAtPause, saved -> {
             saving = false;
             select(saved ? 0 : selected);
         });
     }
 
     private long targetMs() {
-        return (selected == 0 ? AuroraConfig.get().memoryLengthSeconds : LENGTHS[selected]) * 1000L;
+        return (selected == 0 || selected == FROM_MARKER ? AuroraConfig.get().memoryLengthSeconds : LENGTHS[selected]) * 1000L;
     }
 
     private void refresh() {
         var cfg = AuroraConfig.get();
         long target = targetMs();
-        var preview = MemoryRecorder.BUFFER.preview(target, selected != 0, throughMs());
+        long through = throughMs();
+        boolean fromMarker = selected == FROM_MARKER;
+        long marked = MemoryRecorder.BUFFER.sinceMarkerMs(through);
+        var preview = MemoryRecorder.BUFFER.preview(fromMarker ? Long.MAX_VALUE : target, selected != 0 && !fromMarker, through);
         for (var choice : choices) choice.active = cfg.memoryEnabled && !saving;
-        clip.active = !saving && cfg.memoryEnabled && preview.ready() && preview.durationMs() > 0;
-        fraction = Math.min(1f, preview.durationMs() / (float) Math.max(1, target));
+        choices[FROM_MARKER].active &= marked > 0;
+        clip.active = !saving && cfg.memoryEnabled && (fromMarker ? marked > 0 : preview.ready() && preview.durationMs() > 0);
+        fraction = fromMarker ? Math.min(1f, marked / (float) Math.max(1, preview.durationMs()))
+                : Math.min(1f, preview.durationMs() / (float) Math.max(1, target));
         length = saving ? "Saving clip…"
+                : fromMarker ? marked > 0 ? "From marker" + MemoryText.SEPARATOR + MemoryTimelineView.formatPrecise(marked) : "Marker unavailable"
                 : (selected == 0 ? "Clip buffer" : "Next clip") + MemoryText.SEPARATOR
                     + MemoryNotices.duration(preview.durationMs()) + " available";
         detail = !cfg.memoryEnabled ? "Turn on Memory in Aurora settings."
                 : MemoryRecorder.waitingForNextSession() ? "Clips start when you next join a world."
+                : fromMarker ? marked > 0 ? "Highlighted footage" + MemoryText.SEPARATOR
+                    + MemoryTimelineView.formatPrecise(preview.durationMs()) + " buffered" + MemoryText.SEPARATOR
+                    + MemoryLibrary.formatSize(preview.bytes()) + " in RAM"
+                    : "Add a marker and play on, or choose another length."
                 : !preview.ready() ? "Preparing the first frame…"
                 : (selected == 0 ? "Target " : "This save only · Up to ") + MemoryNotices.duration(target) + MemoryText.SEPARATOR
                     + MemoryLibrary.formatSize(preview.bytes()) + " of " + cfg.memoryBufferMb + " MB RAM";
@@ -205,8 +219,16 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
                 tx, top + 7, ink, false);
         int bar = top + boxH / 2 - 2;
         RenderUtil.drawRoundedRectAA(g, tx, bar, tw, 4, AuroraTheme.RADIUS_SMALL, ThemeManager.withAlpha(ink, 0x30));
-        if (fraction > 0) RenderUtil.drawRoundedRectAA(g, tx, bar, Math.max(1, tw * fraction), 4, AuroraTheme.RADIUS_SMALL,
-                ThemeManager.color(ThemeToken.ACCENT));
+        if (fraction > 0) {
+            float span = Math.max(1, tw * fraction);
+            float start = selected == FROM_MARKER ? tx + tw - span : tx;
+            RenderUtil.drawRoundedRectAA(g, start, bar, span, 4, AuroraTheme.RADIUS_SMALL, ThemeManager.color(ThemeToken.ACCENT));
+            if (selected == FROM_MARKER) {
+                float flag = Math.clamp(start, tx + 1f, tx + tw - 2f);
+                RenderUtil.drawRoundedRectAA(g, flag - 1, bar - 4, 2, 11, AuroraTheme.RADIUS_SMALL, ink);
+                RenderUtil.drawRoundedRectAA(g, flag - 3, bar - 4, 6, 2, AuroraTheme.RADIUS_SMALL, ink);
+            }
+        }
         g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, detail, tw)), tx,
                 AuroraFontRenderer.captionY(font, top + boxH - 15, -1),
                 ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
