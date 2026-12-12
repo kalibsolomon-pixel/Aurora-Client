@@ -486,14 +486,15 @@ final class MemoryTimelineWidget {
     private void renderFloatingLabel(GuiGraphicsExtractor g, Font font, MemoryViewer.Session s,
                                      MemoryTimelineView view, long startMs, int rowTop, int rowBottom, int left, int right) {
         boolean selection = !pointerInside && dragMode == DragMode.NONE;
-        if (selection && s.edits.inMs < 0 && s.edits.outMs < 0) return;
+        String paused = selection ? s.pausedMarker() : "";
+        if (selection && paused.isEmpty() && s.edits.inMs < 0 && s.edits.outMs < 0) return;
         if (!selection) TooltipPresenter.suppressFrame();
 
         String text;
         float anchorX;
         if (selection || (dragMode == DragMode.ITEM
                 && (dragKind == ItemKind.IN_HANDLE || dragKind == ItemKind.OUT_HANDLE))) {
-            text = rangeLabel(s);
+            text = paused.isEmpty() ? rangeLabel(s) : paused;
             anchorX = (left + right) * 0.5f;
         } else if (dragMode == DragMode.ITEM) {
             text = formatItemLabel(s, dragKind, dragIndex, dragCurrentMs - startMs);

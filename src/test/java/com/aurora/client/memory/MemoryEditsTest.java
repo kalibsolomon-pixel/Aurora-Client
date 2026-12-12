@@ -14,6 +14,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class MemoryEditsTest {
     @TempDir Path dir;
 
+    @Test void pausedMarkerTextIsExactAndPrefersAnEditedNameOverAReviewCue() {
+        var edits = new MemoryEdits();
+        var recorded = List.of(new MemoryTimeline.Marker(80, "Start"),
+                new MemoryTimeline.Marker(100, "Hit · 1.50 m", MemoryTimeline.Cue.HIT),
+                new MemoryTimeline.Marker(101, "Empty swing", MemoryTimeline.Cue.EMPTY));
+        assertEquals("", edits.markerLabelAt(recorded, 99));
+        assertEquals("Pulsar · Hit · 1.50 m", edits.markerLabelAt(recorded, 100));
+        edits.addMarker(100, "Marker");
+        edits.addMarker(100, "Portal");
+        assertEquals("Portal", edits.markerLabelAt(recorded, 100));
+        assertEquals("Pulsar · Empty swing", edits.markerLabelAt(recorded, 101));
+        edits.renameMarker(edits.markers.getLast(), "");
+        assertEquals("Pulsar · Hit · 1.50 m", edits.markerLabelAt(recorded, 100));
+        assertEquals("", edits.markerLabelAt(recorded, 102));
+    }
+
     private static final byte[] EMPTY = new byte[0];
 
     /** Keyframes at 0 and 30 s, a recorded marker at 12 s, a packet every second to 60 s. */

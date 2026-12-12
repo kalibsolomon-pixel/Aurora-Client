@@ -557,7 +557,6 @@ public final class MemoryViewer {
                 if (open == null && !MemoryExport.active()) {
                     boolean marker = s.openMarker != null;
                     NativeUi.setScreen(mc, marker ? MemoryViewerScreen.edit() : new MemoryViewerScreen());
-                    if (marker) MemoryNotices.editorStatus("Paused at " + s.openMarker.name());
                 }
                 s.openMarker = null;
             }
@@ -984,6 +983,20 @@ public final class MemoryViewer {
         final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();
         /** Recorded and added marker times, in order; rebuilt when a marker is added. */
         List<Long> markerTimes;
+        private long labelTime = -1;
+        private String labelEdits, pausedLabel;
+
+        String pausedMarker() {
+            if (loading || !playback.paused()) return "";
+            long at = playback.positionMs();
+            if (labelTime != at || labelEdits != editsJson) {
+                pausedLabel = edits.markerLabelAt(timeline.markers(), at);
+                labelTime = at;
+                labelEdits = editsJson;
+            }
+            return pausedLabel;
+        }
+
         /** Unboxed O(1) lookup mirror of {@code edits.hiddenEntities} for per-frame entity rendering. */
         final it.unimi.dsi.fastutil.ints.IntOpenHashSet hiddenEntityIds = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
         /** Editor timeline zoom and pan state, preserved while this clip stays open. */

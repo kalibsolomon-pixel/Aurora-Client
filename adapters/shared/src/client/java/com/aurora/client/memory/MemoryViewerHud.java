@@ -56,6 +56,8 @@ public final class MemoryViewerHud {
     private static String cachedExportHint = "";
     private static String cachedPausedKeys = "";
     private static int cachedHintInner = -1;
+    private static String cachedMarker = "";
+    private static int cachedHintStyle;
 
     /** The bar's height now; it only spells out the keys while paused or exporting, to cover less of the clip. */
     static int height(MemoryViewer.Session s) {
@@ -76,6 +78,7 @@ public final class MemoryViewerHud {
         lastDurSec = Long.MIN_VALUE;
         lastInner = -1;
         cachedHintInner = -1;
+        cachedMarker = "";
     }
 
     private MemoryViewerHud() {}
@@ -209,10 +212,16 @@ public final class MemoryViewerHud {
         }
 
         if (exporting || s.playback.paused()) {
-            if (cachedHintInner != inner) {
+            String marker = exporting ? "" : s.pausedMarker();
+            int style = AuroraFontRenderer.styleKey();
+            if (cachedHintInner != inner || !marker.equals(cachedMarker) || cachedHintStyle != style) {
+                cachedMarker = marker;
                 cachedHintInner = inner;
+                cachedHintStyle = style;
                 cachedExportHint = MemoryText.fitParts(font, EXPORT_HINT, inner);
-                cachedPausedKeys = MemoryText.fitParts(font, PAUSED_KEYS, inner);
+                String hint = marker.isEmpty() ? PAUSED_KEYS
+                        : marker + MemoryText.SEPARATOR + "[ ] markers · Esc controls · Enter play";
+                cachedPausedKeys = MemoryText.fitParts(font, hint, inner);
             }
             g.text(font, exporting ? cachedExportHint : cachedPausedKeys, x + PAD, trackY + 3 + 4, secondary, false);
         }

@@ -281,6 +281,21 @@ public final class MemoryEdits {
         return times;
     }
 
+    /** Exact paused position. A name the player wrote takes priority over a review cue. */
+    public String markerLabelAt(List<MemoryTimeline.Marker> recorded, long at) {
+        int first = bound(markers, at, false, m -> m.timeMs);
+        for (int i = first; i < markers.size() && markers.get(i).timeMs == at; i++) {
+            String name = markers.get(i).displayName();
+            if (!name.isEmpty()) return name;
+        }
+        for (int i = bound(recorded, at, false, MemoryTimeline.Marker::timeMs);
+             i < recorded.size() && recorded.get(i).timeMs() == at; i++) {
+            var marker = recorded.get(i);
+            if (marker.cue() != MemoryTimeline.Cue.RECORDED) return "Pulsar · " + marker.label();
+        }
+        return "";
+    }
+
     /** First item at or after target, or strictly after it when skipping the current timestamp. */
     static <T> int bound(List<T> sorted, long target, boolean strict, ToLongFunction<T> time) {
         int lo = 0, hi = sorted.size();
