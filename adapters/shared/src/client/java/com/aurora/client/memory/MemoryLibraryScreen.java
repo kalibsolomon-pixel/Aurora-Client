@@ -181,7 +181,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         rowTextCache.clear();
         String query = searchField != null ? searchField.getValue() : restore == null ? "" : restore.query();
         boolean searchFocused = searchField != null && searchField.isFocused();
-        searchField = new EditBox(this.font, 0, 0, SEARCH_MIN, UiDensity.HEADER_BUTTON_H, Component.literal("Search clips"));
+        searchField = new EditBox(this.font, 0, 0, SEARCH_MIN, UiDensity.HEADER_BUTTON_H, Component.literal("Search clips and marker names"));
         searchField.setMaxLength(64);
         searchField.setHint(Component.literal("Search memories"));
         layoutHeader();
@@ -265,6 +265,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         boolean streamer = AuroraConfig.get().streamerModeEnabled;
         if (source != memoSource || !q.equals(memoQuery) || sort != memoSort
                 || filter != memoFilter || streamer != memoStreamer) {
+            if (!q.equals(memoQuery)) rowTextCache.clear();
             memoRows = MemoryLibrary.filterAndSort(source, q, sort, filter, streamer);
             memoFilter = filter;
             memoStreamer = streamer;
@@ -413,7 +414,9 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (text == null) {
             boolean otherVersion = row.meta().protocolVersion() != SharedConstants.getCurrentVersion().protocolVersion();
             String l1 = MemoryText.fitCaptionParts(font, primaryDetails(row, otherVersion, play.position()), tw);
-            String l2 = MemoryText.fitCaptionPartsEllipsizeLastWord(font, secondaryDetails(row, streamerMode), tw);
+            String marker = MemoryLibrary.matchingMarker(row, memoQuery, streamerMode);
+            String l2 = marker == null ? MemoryText.fitCaptionPartsEllipsizeLastWord(font, secondaryDetails(row, streamerMode), tw)
+                    : AuroraFontRenderer.ellipsizeCaption(font, "Marker" + MemoryText.SEPARATOR + marker, tw);
             String name = row.name();
             List<String> expanded = List.of();
             if (!name.isBlank() && font.width(name) > tw - 6) {

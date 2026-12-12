@@ -42,7 +42,7 @@ public final class MemoryViewerHud {
     private static UiLayerCache marksCache;
 
     // Text memoization (zero per-frame string allocations when unchanged).
-    private static long lastPosSec = Long.MIN_VALUE;
+    private static long lastPosition = Long.MIN_VALUE;
     private static long lastDurSec = Long.MIN_VALUE;
     private static String lastState = "";
     private static String lastSpeed = "";
@@ -72,7 +72,7 @@ public final class MemoryViewerHud {
             marksCache.retire();
             marksCache = null;
         }
-        lastPosSec = Long.MIN_VALUE;
+        lastPosition = Long.MIN_VALUE;
         lastDurSec = Long.MIN_VALUE;
         lastInner = -1;
         cachedHintInner = -1;
@@ -150,17 +150,18 @@ public final class MemoryViewerHud {
                 : s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
         long posMs = s.positionFromStart();
         long durMs = s.timeline.durationMs();
-        long posSec = Math.max(0L, (posMs + 500L) / 1000L);
+        boolean precise = !exporting && s.playback.paused();
+        long positionKey = precise ? posMs / 10L : Math.max(0L, (posMs + 500L) / 1000L);
         long durSec = Math.max(0L, (durMs + 500L) / 1000L);
         String speed = s.playback.speedLabel();
         String camera = MemoryCamera.label(mc, s);
         float lensFov = s.lensFov;
         float lensRoll = s.lensRoll;
 
-        if (posSec != lastPosSec || durSec != lastDurSec || inner != lastInner
+        if (positionKey != lastPosition || durSec != lastDurSec || inner != lastInner
                 || !state.equals(lastState) || !speed.equals(lastSpeed) || !camera.equals(lastCamera)
                 || lensFov != lastLensFov || lensRoll != lastLensRoll) {
-            lastPosSec = posSec;
+            lastPosition = positionKey;
             lastDurSec = durSec;
             lastInner = inner;
             lastState = state;
@@ -172,8 +173,10 @@ public final class MemoryViewerHud {
             String lens = MemoryCamera.lensLabel(s);
             cachedRight = speed + "  " + camera + (lens.isEmpty() ? "" : "  " + lens);
             cachedRightW = font.width(cachedRight);
-            String left = state + MemoryText.SEPARATOR + MemoryNotices.duration(posMs) + " / " + MemoryNotices.duration(durMs);
-            cachedLeftFitted = MemoryText.fitParts(font, left, Math.max(0, inner - cachedRightW - 8));
+            int room = Math.max(0, inner - cachedRightW - 8);
+            String prefix = state + MemoryText.SEPARATOR;
+            String left = prefix + MemoryText.playbackTime(font, posMs, durMs, precise, room - font.width(prefix));
+            cachedLeftFitted = MemoryText.fitParts(font, left, room);
         }
 
         g.text(font, cachedLeftFitted, x + PAD, y + PAD, text, false);

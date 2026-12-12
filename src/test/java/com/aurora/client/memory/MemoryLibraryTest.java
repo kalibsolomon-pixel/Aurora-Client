@@ -122,10 +122,15 @@ class MemoryLibraryTest {
             public String name() { return "Edited"; }
             public MemoryClipFile.Meta meta() { return clip.meta(); }
             public long bytes() { return 120; }
-            public int markerCount() { return 1; }
+            public int markerCount() { return 2; }
+            public List<String> markerNames() { return List.of("Ice bridge", "Canyon finish"); }
         };
         var rows = List.of(clip, rec, edited);
         var sort = MemoryLibrary.Sort.NEWEST;
+        assertEquals(List.of(edited), MemoryLibrary.filterAndSort(rows, "EDITED ice BRIDGE", sort, MemoryLibrary.Filter.MARKED, true));
+        assertEquals("Ice bridge", MemoryLibrary.matchingMarker(edited, "edited BRIDGE", true));
+        assertNull(MemoryLibrary.matchingMarker(edited, "edited", true));
+        assertTrue(MemoryLibrary.filterAndSort(rows, "ice finish", sort).isEmpty());
         assertEquals(List.of(edited, rec), MemoryLibrary.filterAndSort(rows, "", sort, MemoryLibrary.Filter.MARKED, false));
         assertEquals(List.of(rec), MemoryLibrary.filterAndSort(rows, "example FINALS", sort, MemoryLibrary.Filter.RECORDINGS, false));
         assertTrue(MemoryLibrary.filterAndSort(rows, "example", sort, MemoryLibrary.Filter.ALL, true).isEmpty());

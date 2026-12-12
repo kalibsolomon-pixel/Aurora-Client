@@ -96,14 +96,18 @@ final class MemoryTimelineWidget {
     private long cachedPillMs = Long.MIN_VALUE;
     private long cachedPillExtra = Long.MIN_VALUE;
     private String cachedPillText = "";
+    private String cachedPillEdits;
     private String measuredText, fittedText;
     private Font measuredFont;
     private int measuredLimit, fittedWidth;
 
     private final Runnable onEditsMutated;
 
-    MemoryTimelineWidget(Runnable onEditsMutated) {
+    private final java.util.function.ObjLongConsumer<MemoryEdits.Marker> onMarkerClick;
+
+    MemoryTimelineWidget(Runnable onEditsMutated, java.util.function.ObjLongConsumer<MemoryEdits.Marker> onMarkerClick) {
         this.onEditsMutated = onEditsMutated;
+        this.onMarkerClick = onMarkerClick;
     }
 
     /** Retires the cached timeline texture safely when the controls screen closes. */
@@ -342,7 +346,7 @@ final class MemoryTimelineWidget {
         // Recorded markers (fixed, calmer alpha).
         int recColor = MemoryTimelineMarks.recordedMarkerColor();
         var recMarkers = s.timeline.markers();
-        for (int i = lowerBoundRecMarker(recMarkers, minVis); i < recMarkers.size(); i++) {
+        for (int i = MemoryEdits.bound(recMarkers, minVis, false, MemoryTimeline.Marker::timeMs); i < recMarkers.size(); i++) {
             long t = recMarkers.get(i).timeMs();
             if (t > maxVis) break;
             float mx = view.msToX(t - startMs, trackX, trackW);
@@ -357,7 +361,9 @@ final class MemoryTimelineWidget {
         // Added markers (draggable, bright warning color + top flag).
         int markerColor = MemoryTimelineMarks.markerColor();
         int accentOutline = ThemeManager.color(ThemeToken.ON_SURFACE);
-        for (int i = 0; i < s.edits.markers.size(); i++) {
+        int first = MemoryEdits.bound(s.edits.markers, minVis, false, m -> m.timeMs);
+        for (int i = first; i < s.edits.markers.size(); i++) {
+            if (s.edits.markers.get(i).timeMs > maxVis) break;
             boolean draggingThis = dragMode == DragMode.ITEM && dragKind == ItemKind.MARKER && dragIndex == i;
             long t = draggingThis ? dragCurrentMs : s.edits.markers.get(i).timeMs;
             float mx = view.msToX(t - startMs, trackX, trackW);
@@ -367,18 +373,9 @@ final class MemoryTimelineWidget {
                 RenderUtil.drawRoundedRectAA(g, mx - 2.5f, ty - 1f, 5f, TRACK_H + 2f, AuroraTheme.RADIUS, accentOutline);
             }
             RenderUtil.drawRoundedRectAA(g, mx - 1f, ty, 2f, TRACK_H, AuroraTheme.RADIUS, markerColor);
-            RenderUtil.drawRoundedRectAA(g, mx - 2f, ty, 4f, 2f, AuroraTheme.RADIUS, markerColor);
+            // Leave the colored ends visible under the playhead at exactly the same time.
+            RenderUtil.drawRoundedRectAA(g, mx - 3.5f, ty + 1f, 7f, 2f, AuroraTheme.RADIUS, markerColor);
         }
-    }
-
-    private static int lowerBoundRecMarker(java.util.List<MemoryTimeline.Marker> sorted, long target) {
-        int lo = 0, hi = sorted.size();
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (sorted.get(mid).timeMs() < target) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
     }
 
     private void drawRangeHandle(GuiGraphicsExtractor g, MemoryTimelineView view, long offsetMs,
@@ -579,10 +576,12 @@ final class MemoryTimelineWidget {
 
     private String formatItemLabel(MemoryViewer.Session s, ItemKind kind, int index, long offsetMs) {
         long extra = itemExtraSignature(s, kind, index);
-        if (cachedPillKind == kind && cachedPillIndex == index && cachedPillMs == offsetMs && cachedPillExtra == extra) {
+        if (cachedPillKind == kind && cachedPillIndex == index && cachedPillMs == offsetMs
+                && cachedPillExtra == extra && cachedPillEdits == s.editsJson) {
             return cachedPillText;
         }
         cachedPillKind = kind;
+        cachedPillEdits = s.editsJson;
         cachedPillIndex = index;
         cachedPillMs = offsetMs;
         cachedPillExtra = extra;
@@ -602,9 +601,8 @@ final class MemoryTimelineWidget {
                 yield "Time" + tod + MemoryText.SEPARATOR + time;
             }
             case MARKER -> {
-                String label = index >= 0 && index < s.edits.markers.size() ? s.edits.markers.get(index).label : null;
-                String prefix = (label != null && !label.isBlank() && !"Marker".equals(label)) ? "Marker" + MemoryText.SEPARATOR + label : "Marker";
-                yield prefix + MemoryText.SEPARATOR + time;
+                String label = index >= 0 && index < s.edits.markers.size() ? s.edits.markers.get(index).displayName() : "";
+                yield time + MemoryText.SEPARATOR + (label.isEmpty() ? "Click to name marker" : label);
             }
             case RECORDED_MARKER -> {
                 String label = index >= 0 && index < s.timeline.markers().size() ? s.timeline.markers().get(index).label() : null;
@@ -667,7 +665,11 @@ final class MemoryTimelineWidget {
         int bestPriority = -1;
 
         // A marker and a handle can share the exact same time. Grab the lower lip to move the handle.
-        for (int i = 0; i < s.edits.markers.size(); i++) {
+        long min = startMs + view.xToMs(mx - PICK_RADIUS_PX, trackX, trackW) - 1;
+        long max = startMs + view.xToMs(mx + PICK_RADIUS_PX, trackX, trackW) + 1;
+        int first = MemoryEdits.bound(s.edits.markers, min, false, m -> m.timeMs);
+        for (int i = first; i < s.edits.markers.size(); i++) {
+            if (s.edits.markers.get(i).timeMs > max) break;
             long off = s.edits.markers.get(i).timeMs - startMs;
             float ix = view.msToX(off, trackX, trackW);
             float d = Math.abs((float) mx - ix);
@@ -713,9 +715,7 @@ final class MemoryTimelineWidget {
 
         // Recorded markers (hoverable for inspection, fixed on drag/remove).
         var recorded = s.timeline.markers();
-        long min = startMs + view.xToMs(mx - PICK_RADIUS_PX, trackX, trackW) - 1;
-        long max = startMs + view.xToMs(mx + PICK_RADIUS_PX, trackX, trackW) + 1;
-        for (int i = lowerBoundRecMarker(recorded, min); i < recorded.size(); i++) {
+        for (int i = MemoryEdits.bound(recorded, min, false, MemoryTimeline.Marker::timeMs); i < recorded.size(); i++) {
             long time = recorded.get(i).timeMs();
             if (time > max) break;
             long off = time - startMs;
@@ -938,7 +938,10 @@ final class MemoryTimelineWidget {
         }
         if (mode == DragMode.ITEM) {
             if (!moved) {
-                if (unsetHandle) MemoryViewer.seek(mc, origMs);
+                if (kind == ItemKind.MARKER && index >= 0 && index < s.edits.markers.size()) {
+                    var marker = s.edits.markers.get(index);
+                    if (marker.timeMs == origMs) onMarkerClick.accept(marker, origMs - s.timeline.startMs());
+                } else if (unsetHandle) MemoryViewer.seek(mc, origMs);
                 return true;
             }
             if (currMs != origMs || unsetHandle) {

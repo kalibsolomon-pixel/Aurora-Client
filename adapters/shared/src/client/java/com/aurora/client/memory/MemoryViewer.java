@@ -375,9 +375,15 @@ public final class MemoryViewer {
     public static int bottomReserve(Minecraft mc, int screenH) {
         // An export recording the interface hides the bar, so the clip's chat sits where it was recorded.
         if (session == null || MemoryExport.interfaceExport()) return 0;
-        if (NativeUi.screen(mc) instanceof MemoryViewerScreen controls) return controls.reservedHeight(screenH);
-        if (NativeUi.screen(mc) instanceof MemoryPlayersScreen players) return players.reservedHeight(screenH);
-        return NativeUi.screen(mc) == null ? MemoryViewerHud.height(session) + 2 * MemoryViewerHud.PAD : 0;
+        Screen screen = NativeUi.screen(mc);
+        if (screen == null) return MemoryViewerHud.height(session) + 2 * MemoryViewerHud.PAD;
+        int top;
+        if (screen instanceof MemoryViewerScreen controls) top = controls.overlayTop();
+        else if (screen instanceof MemoryPlayersScreen players) top = players.overlayTop();
+        else if (screen instanceof MemoryMarkerScreen editor) top = editor.overlayTop();
+        else return 0;
+        // Chat and notices draw in GUI units. Round the occupied fraction up, including partial pixels.
+        return screenH - Math.clamp((long) top * screenH / Math.max(1, screen.height), 0, screenH);
     }
 
     /** One line about the clip being watched, for logs and the acceptance probe. */
@@ -414,9 +420,14 @@ public final class MemoryViewer {
 
     /** Leaves the replay world and starts it again at the keyframe in place by {@code targetMs}. */
     private static void restart(Minecraft mc, Session s, long targetMs) {
+        // Backward seeks and cuts rebuild the world. Restore only an already open control strip.
+        if (NativeUi.screen(mc) instanceof MemoryViewerScreen) s.restoreControls = true;
         s.restarting = true;
-        mc.disconnect(new MemoryLoadingScreen("Seeking…"), false);
-        s.restarting = false;
+        try {
+            mc.disconnect(new MemoryLoadingScreen("Seeking…"), false);
+        } finally {
+            s.restarting = false;
+        }
         start(mc, s, targetMs);
     }
 
@@ -503,6 +514,15 @@ public final class MemoryViewer {
                 else applyClock(s);
             }
             return;
+        }
+
+        if (s.restoreControls && NativeUi.overlay(mc) == null) {
+            Screen open = NativeUi.screen(mc);
+            if (open == null || open != s.loadingScreen || MemoryExport.active()) {
+                s.restoreControls = false;
+                s.loadingScreen = null;
+                if (open == null && !MemoryExport.active()) NativeUi.setScreen(mc, new MemoryViewerScreen());
+            }
         }
 
         // An export plays the clip through on its own; the keys would change what it records.
@@ -594,7 +614,7 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         s.edits.addMarker(s.playback.positionMs(), "Marker");
-        editsChanged(s, "Marker added at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "Marker added at " + MemoryTimelineView.formatPrecise(s.positionFromStart()));
     }
 
     /** Moves the in handle on the timeline without clearing an existing out point. */
@@ -621,7 +641,7 @@ public final class MemoryViewer {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         if (s.edits.moveMarker(index, clamped) >= 0) {
-            editsChanged(s, "Marker moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+            editsChanged(s, "Marker moved to " + MemoryTimelineView.formatPrecise(clamped - s.timeline.startMs()));
         }
     }
 
@@ -648,13 +668,7 @@ public final class MemoryViewer {
     public static void jumpKey(Minecraft mc, boolean forward) {
         Session s = session;
         if (s == null) return;
-        List<Long> times = new java.util.ArrayList<>();
-        for (MemoryEdits.CameraKeyframe k : s.edits.camera) times.add(k.timeMs);
-        for (MemoryKeyTrack.Key k : s.edits.speedKeys) times.add(k.timeMs);
-        for (MemoryKeyTrack.Key k : s.edits.timeKeys) times.add(k.timeMs);
-        java.util.Collections.sort(times);
-        long here = s.playback.positionMs();
-        long to = forward ? MemoryEdits.next(times, here, MARKER_SLACK_MS) : MemoryEdits.previous(times, here, MARKER_SLACK_MS);
+        long to = s.edits.jumpTarget(List.of(), s.playback.positionMs(), MARKER_SLACK_MS, forward);
         if (to < 0) MemoryNotices.record(forward ? "No keyframe after this" : "No keyframe before this");
         else seek(mc, to);
     }
@@ -663,13 +677,7 @@ public final class MemoryViewer {
     public static void jumpMoment(Minecraft mc, boolean forward) {
         Session s = session;
         if (s == null) return;
-        List<Long> times = new java.util.ArrayList<>(s.markerTimes);
-        for (MemoryEdits.CameraKeyframe k : s.edits.camera) times.add(k.timeMs);
-        for (MemoryKeyTrack.Key k : s.edits.speedKeys) times.add(k.timeMs);
-        for (MemoryKeyTrack.Key k : s.edits.timeKeys) times.add(k.timeMs);
-        java.util.Collections.sort(times);
-        long here = s.playback.positionMs();
-        long to = forward ? MemoryEdits.next(times, here, MARKER_SLACK_MS) : MemoryEdits.previous(times, here, MARKER_SLACK_MS);
+        long to = s.edits.jumpTarget(s.markerTimes, s.playback.positionMs(), MARKER_SLACK_MS, forward);
         if (to < 0) MemoryNotices.record(forward ? "No marker or keyframe after this" : "No marker or keyframe before this");
         else seek(mc, to);
     }
@@ -763,6 +771,7 @@ public final class MemoryViewer {
         becomeSpectator(mc, s);
         s.placeCamera = !placeCamera(mc, s);
         s.cameraPlaced = true;
+        if (s.restoreControls) s.loadingScreen = NativeUi.screen(mc);
         applyClock(s);
         MemoryVisuals.apply(s);
     }
@@ -904,6 +913,8 @@ public final class MemoryViewer {
         boolean cameraPlaced;
         boolean placeCamera;
         boolean restarting;
+        boolean restoreControls;
+        Screen loadingScreen;
         MemoryCamera.Mode mode = MemoryCamera.Mode.FREE;
         /** Recorded time the Camera Path last placed the camera at, or -1; a cut since then snaps it. */
         long pathMs = -1;

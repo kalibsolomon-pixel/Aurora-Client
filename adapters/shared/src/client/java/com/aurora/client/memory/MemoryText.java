@@ -19,6 +19,14 @@ final class MemoryText {
 
     private MemoryText() {}
 
+    /** Keep the exact paused frame in view, dropping the total first on narrow strips. */
+    static String playbackTime(Font font, long position, long duration, boolean precise, int width) {
+        String current = precise ? MemoryTimelineView.formatPrecise(position) : MemoryNotices.duration(position);
+        String total = precise ? MemoryTimelineView.formatPrecise(duration) : MemoryNotices.duration(duration);
+        String pair = current + " / " + total;
+        return font.width(pair) <= width ? pair : current;
+    }
+
     /** Whole parts from the left while they fit; a bounded ellipsis only when the first part alone does not. */
     static String fitParts(Font font, String text, int width) {
         return fit(font, text, width, false, false);

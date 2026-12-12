@@ -74,7 +74,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private boolean playShowsPlay;
 
     // Top-line text memoization (zero per-frame string allocations on steady frames).
-    private long lastShownSec = Long.MIN_VALUE;
+    private long lastShownTime = Long.MIN_VALUE;
+    private boolean lastPrecise;
     private long lastDurSec = Long.MIN_VALUE;
     private double lastZoomSpan = Double.NaN;
     private float lastLensFov = Float.NaN;
@@ -88,7 +89,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         super(Component.literal("Memory"));
         this.timeline = new MemoryTimelineWidget(() -> {
             if (minecraft != null && NativeUi.screen(minecraft) == this) rebuildWidgets();
-        });
+        }, (marker, offset) -> NativeUi.setScreen(minecraft, new MemoryMarkerScreen(this, marker, offset)));
     }
 
     @Override public boolean parentGlassOnly() { return true; }
@@ -212,7 +213,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                         new Control("Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)),
                 },
                 new Control[]{
-                        new Control("Add Marker", "Marks this moment on the timeline (M); [ and ] jump between markers. Right-click a marker to remove it.",
+                        new Control("Add Marker", "Mark this moment (M). Click a flag to name it, drag to move it or right-click to remove it. [ and ] jump between markers.",
                                 act(MemoryViewer::addMarker)),
                         new Control("Add Speed Key", "Keeps the speed shown at the top at this moment. Playback eases from one speed key to the next: ramps into slow motion, timelapses. Exports follow them. Right-click a key to remove it.",
                                 act(MemoryKeys::addSpeedKey)),
@@ -415,10 +416,8 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         }
     }
 
-    /** The panel's height, the buttons above it, and the gap to the bottom edge. */
-    int reservedHeight(int screenH) {
-        return Math.max(0, screenH - leaveY);
-    }
+    /** Top of the detached buttons in menu coordinates. */
+    int overlayTop() { return leaveY; }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
@@ -449,14 +448,16 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         long scrubMs = timeline.scrubOffsetMs();
         long shown = scrubMs >= 0 ? scrubMs : s.positionFromStart();
         long durMs = s.timeline.durationMs();
-        long shownSec = Math.max(0L, (shown + 500L) / 1000L);
+        boolean precise = paused || scrubMs >= 0;
+        long shownTime = precise ? shown / 10L : Math.max(0L, (shown + 500L) / 1000L);
         long durSec = Math.max(0L, (durMs + 500L) / 1000L);
         double viewSpan = s.timelineView.viewSpanMs();
         float lensFov = s.lensFov;
         float lensRoll = s.lensRoll;
-        if (shownSec != lastShownSec || durSec != lastDurSec || viewSpan != lastZoomSpan || timeRoom != lastTimeRoom
+        if (shownTime != lastShownTime || precise != lastPrecise || durSec != lastDurSec || viewSpan != lastZoomSpan || timeRoom != lastTimeRoom
                 || lensFov != lastLensFov || lensRoll != lastLensRoll) {
-            lastShownSec = shownSec;
+            lastShownTime = shownTime;
+            lastPrecise = precise;
             lastDurSec = durSec;
             lastZoomSpan = viewSpan;
             lastTimeRoom = timeRoom;
@@ -465,7 +466,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
 
             String zoom = s.timelineView.formatZoom();
             String lens = MemoryCamera.lensLabel(s);
-            String time = MemoryNotices.duration(shown) + " / " + MemoryNotices.duration(durMs)
+            String time = MemoryText.playbackTime(font, shown, durMs, precise, timeRoom)
                     + (zoom.isEmpty() ? "" : MemoryText.SEPARATOR + "Zoom " + zoom)
                     + (lens.isEmpty() ? "" : MemoryText.SEPARATOR + lens);
             cachedTime = MemoryText.fitParts(font, time, timeRoom);

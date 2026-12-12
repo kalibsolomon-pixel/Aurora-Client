@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.ToLongFunction;
 
 /**
  * What a player changed about a clip in the viewer (ADR 0012): markers they
@@ -24,12 +25,18 @@ public final class MemoryEdits {
     public static final String SUFFIX = ".edits.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
+    public static final int MAX_MARKER_NAME = 64;
+
     /** A marker added in the viewer. */
     public static final class Marker {
         public long timeMs;
         public String label;
 
         public Marker() {}
+
+        public String displayName() {
+            return label == null || label.isBlank() || "Marker".equals(label) ? "" : label;
+        }
 
         public Marker(long timeMs, String label) {
             this.timeMs = timeMs;
@@ -117,10 +124,19 @@ public final class MemoryEdits {
             if (edits.speedKeys == null) edits.speedKeys = new ArrayList<>();
             if (edits.timeKeys == null) edits.timeKeys = new ArrayList<>();
             if (edits.weather == null) edits.weather = "RECORDED";
+            order(edits.markers, m -> m.timeMs);
+            order(edits.camera, k -> k.timeMs);
+            order(edits.speedKeys, k -> k.timeMs);
+            order(edits.timeKeys, k -> k.timeMs);
             return edits;
         } catch (JsonParseException e) {
             return new MemoryEdits();
         }
+    }
+
+    private static <T> void order(List<T> track, ToLongFunction<T> time) {
+        track.removeIf(java.util.Objects::isNull);
+        track.sort(Comparator.comparingLong(time));
     }
 
     /** Writes beside the clip, whole or not at all; with nothing to keep, removes the file. */
@@ -189,8 +205,7 @@ public final class MemoryEdits {
     }
 
     public void addMarker(long timeMs, String label) {
-        markers.add(new Marker(timeMs, label));
-        markers.sort(Comparator.comparingLong(m -> m.timeMs));
+        markers.add(bound(markers, timeMs, true, m -> m.timeMs), new Marker(timeMs, label));
     }
 
     /**
@@ -199,11 +214,23 @@ public final class MemoryEdits {
      */
     public int moveMarker(int index, long newTimeMs) {
         if (index < 0 || index >= markers.size()) return -1;
-        Marker moved = markers.get(index);
+        if (markers.get(index).timeMs == newTimeMs) return index;
+        Marker moved = markers.remove(index);
         moved.timeMs = newTimeMs;
-        markers.sort(Comparator.comparingLong(m -> m.timeMs));
-        for (int i = 0; i < markers.size(); i++) if (markers.get(i) == moved) return i;
-        return -1;
+        int to = bound(markers, newTimeMs, true, m -> m.timeMs);
+        markers.add(to, moved);
+        return to;
+    }
+
+    /** An editor opened before undo or removal must not overwrite a different flag at the same index. */
+    public boolean renameMarker(Marker marker, String name) {
+        if (marker == null || !markers.contains(marker)) return false;
+        String value = name == null ? "" : name.strip();
+        if (value.length() > MAX_MARKER_NAME || value.codePoints().anyMatch(Character::isISOControl)) return false;
+        if (value.isEmpty()) value = "Marker";
+        if (value.equals(marker.label)) return false;
+        marker.label = value;
+        return true;
     }
 
     /** Removes the viewer-added marker at {@code index}; false when out of range. */
@@ -254,19 +281,42 @@ public final class MemoryEdits {
         return times;
     }
 
-    /** The first marker after {@code timeMs} (by more than {@code slackMs}), or -1. */
-    public static long next(List<Long> markers, long timeMs, long slackMs) {
-        for (long t : markers) if (t > timeMs + slackMs) return t;
-        return -1;
+    /** First item at or after target, or strictly after it when skipping the current timestamp. */
+    static <T> int bound(List<T> sorted, long target, boolean strict, ToLongFunction<T> time) {
+        int lo = 0, hi = sorted.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            long t = time.applyAsLong(sorted.get(mid));
+            if (t < target || (strict && t == target)) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
     }
 
-    /** The last marker before {@code timeMs} (by more than {@code slackMs}), or -1. */
+    private static <T> long adjacent(List<T> track, long edge, boolean forward, ToLongFunction<T> time) {
+        int index = bound(track, edge, forward, time) - (forward ? 0 : 1);
+        return index >= 0 && index < track.size() ? time.applyAsLong(track.get(index)) : -1;
+    }
+
+    public static long next(List<Long> markers, long timeMs, long slackMs) {
+        return adjacent(markers, timeMs + slackMs, true, Long::longValue);
+    }
+
     public static long previous(List<Long> markers, long timeMs, long slackMs) {
-        long found = -1;
-        for (long t : markers) {
-            if (t < timeMs - slackMs) found = t;
-            else break;
-        }
-        return found;
+        return adjacent(markers, timeMs - slackMs, false, Long::longValue);
+    }
+
+    /** Pick the closest stop across the sorted tracks without building and sorting a list per click. */
+    public long jumpTarget(List<Long> markerTimes, long here, long slackMs, boolean forward) {
+        long edge = forward ? here + slackMs : here - slackMs;
+        long best = adjacent(markerTimes, edge, forward, Long::longValue);
+        best = closer(best, adjacent(camera, edge, forward, k -> k.timeMs), forward);
+        best = closer(best, adjacent(speedKeys, edge, forward, k -> k.timeMs), forward);
+        return closer(best, adjacent(timeKeys, edge, forward, k -> k.timeMs), forward);
+    }
+
+    private static long closer(long a, long b, boolean forward) {
+        if (a < 0 || b < 0) return Math.max(a, b);
+        return forward ? Math.min(a, b) : Math.max(a, b);
     }
 }

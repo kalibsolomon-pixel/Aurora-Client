@@ -44,7 +44,7 @@ public final class RecoveryToastOverlay {
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
                 ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, tickDelta) ->
-                        renderOnScreen(client, graphics, s.width, s.height)));
+                        renderOnScreen(client, graphics)));
 
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "recovery_toast"),
@@ -68,10 +68,11 @@ public final class RecoveryToastOverlay {
                 || !ConfigRecoveryNotices.isEmpty() || !MemoryNotices.isEmpty());
     }
 
-    private static void renderOnScreen(Minecraft mc, GuiGraphicsExtractor graphics, int screenW, int screenH) {
+    private static void renderOnScreen(Minecraft mc, GuiGraphicsExtractor graphics) {
         if (mc == null || !hasPendingOrActive()) return;
+        // Fabric calls afterExtract outside the menu transform. Screen dimensions may be in Aurora units.
         graphics.nextStratum();
-        renderActive(mc, graphics, screenW, screenH);
+        renderActive(mc, graphics, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
     }
 
     private static void renderActive(Minecraft mc, GuiGraphicsExtractor graphics, int screenW, int screenH) {

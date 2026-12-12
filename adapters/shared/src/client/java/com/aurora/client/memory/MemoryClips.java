@@ -14,6 +14,7 @@ import net.minecraft.network.protocol.Packet;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -21,9 +22,9 @@ import java.util.TreeMap;
 public final class MemoryClips {
     /** One file in the library. */
     public record Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified,
-                        long editsModified, int markerCount) implements MemoryLibrary.Item {
+                        long editsModified, int markerCount, List<String> markerNames) implements MemoryLibrary.Item {
         public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {
-            this(file, name, meta, bytes, modified, 0L, meta.markers().size());
+            this(file, name, meta, bytes, modified, 0L, meta.markers().size(), List.of());
         }
 
         // One row per file. Frame-time widget and glass lookups mustn't walk the entire marker list.
@@ -80,9 +81,11 @@ public final class MemoryClips {
                 }
                 try {
                     MemoryClipFile.Meta meta = MemoryClipFile.readMeta(file);
-                    int markers = meta.markers().size() + (editsModified != 0L ? MemoryEdits.load(file).markers.size() : 0);
+                    List<MemoryEdits.Marker> flags = editsModified == 0L ? List.of() : MemoryEdits.load(file).markers;
+                    List<String> names = flags.isEmpty() ? List.of() : flags.stream()
+                            .map(MemoryEdits.Marker::displayName).filter(name -> !name.isEmpty()).toList();
                     Entry entry = new Entry(file, fileName.substring(0, fileName.length() - MemoryClipFile.EXTENSION.length()),
-                            meta, java.nio.file.Files.size(file), modified, editsModified, markers);
+                            meta, java.nio.file.Files.size(file), modified, editsModified, meta.markers().size() + flags.size(), names);
                     CACHE.put(file, entry);
                     entries.add(entry);
                 } catch (IOException | RuntimeException e) {

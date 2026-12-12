@@ -85,6 +85,26 @@ class MemoryEditsTest {
         assertFalse(Files.exists(MemoryEdits.pathFor(file)));
     }
 
+    @Test void namesFollowMarkersAcrossMovesAndReloadsAndIgnoreStaleEdits() {
+        MemoryEdits edits = new MemoryEdits();
+        edits.addMarker(50, "Marker");
+        edits.addMarker(75, "Second");
+        var flag = edits.markers.getFirst();
+        assertEquals("", flag.displayName());
+        assertTrue(edits.renameMarker(flag, "  Ice bridge  "));
+        assertFalse(edits.renameMarker(flag, "Ice bridge"));
+        assertFalse(edits.renameMarker(flag, "x".repeat(MemoryEdits.MAX_MARKER_NAME + 1)));
+        assertFalse(edits.renameMarker(flag, "two\nlines"));
+        edits.moveMarker(0, 110);
+        var restored = MemoryEdits.fromJson(edits.toJson());
+        assertFalse(restored.renameMarker(flag, "Stale"));
+        var moved = restored.markers.getLast();
+        assertEquals("Ice bridge", moved.displayName());
+        assertEquals(110, moved.timeMs);
+        assertTrue(restored.renameMarker(moved, "  "));
+        assertEquals("", moved.displayName());
+    }
+
     @Test void markerJumpsSkipTheOneYouAreOn() {
         MemoryEdits edits = new MemoryEdits();
         edits.addMarker(40_000, "b");
@@ -94,6 +114,22 @@ class MemoryEditsTest {
         assertEquals(12_000, MemoryEdits.previous(all, 40_100, 250));
         assertEquals(-1, MemoryEdits.previous(all, 12_100, 250));
         assertEquals(-1, MemoryEdits.next(all, 40_000, 250));
+    }
+
+    @Test void jumpsSkipDuplicateTimesAndChooseTheClosestTrackInEitherDirection() {
+        MemoryEdits edits = new MemoryEdits();
+        edits.speedKeys.add(new MemoryKeyTrack.Key(1250, 1));
+        edits.speedKeys.add(new MemoryKeyTrack.Key(1800, 2));
+        edits.timeKeys.add(new MemoryKeyTrack.Key(600, 500));
+        var camera = new MemoryEdits.CameraKeyframe();
+        camera.timeMs = 1500;
+        edits.camera.add(camera);
+        var times = List.of(750L, 750L, 1250L, 1250L, 1450L);
+        assertEquals(1450, edits.jumpTarget(times, 1000, 250, true));
+        assertEquals(1500, edits.jumpTarget(List.of(), 1000, 250, true));
+        assertEquals(600, edits.jumpTarget(times, 1000, 250, false));
+        assertEquals(1800, edits.jumpTarget(times, 1500, 250, true));
+        assertEquals(-1, edits.jumpTarget(times, 2000, 0, true));
     }
 
     @Test void trimmingKeepsTheRangeFromTheKeyframeInPlace() throws Exception {

@@ -85,6 +85,7 @@ public final class MemoryLibrary {
         MemoryClipFile.Meta meta();
         long bytes();
         default int markerCount() { return meta().markers().size(); }
+        default List<String> markerNames() { return List.of(); }
     }
 
     /** Move a clip with its sidecars. Never replace or adopt another clip's orphaned edits. */
@@ -158,13 +159,36 @@ public final class MemoryLibrary {
     }
 
     private static boolean matches(Item item, String[] terms, boolean streamerMode) {
+        String lower = metadata(item, streamerMode);
+        return containsAll(lower, terms) || matchingMarker(item, lower, terms) != null;
+    }
+
+    private static String metadata(Item item, boolean streamerMode) {
         String server = serverLabel(item.meta(), streamerMode);
-        String lower = (item.name() + " " + kindLabel(item.meta()) + " " + item.meta().minecraftVersion()
+        return (item.name() + " " + kindLabel(item.meta()) + " " + item.meta().minecraftVersion()
                 + (server == null ? "" : " " + server)).toLowerCase(Locale.ROOT);
-        for (String term : terms) {
-            if (!term.isEmpty() && !lower.contains(term)) return false;
-        }
+    }
+
+    /** Only one flag can supply the extra terms. Show the matching label alongside the result. */
+    public static String matchingMarker(Item item, String query, boolean streamerMode) {
+        if (query == null || query.isBlank() || item.markerNames().isEmpty()) return null;
+        String[] terms = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
+        String lower = metadata(item, streamerMode);
+        return containsAll(lower, terms) ? null : matchingMarker(item, lower, terms);
+    }
+
+    private static boolean containsAll(String lower, String[] terms) {
+        for (String term : terms) if (!lower.contains(term)) return false;
         return true;
+    }
+
+    private static String matchingMarker(Item item, String lower, String[] terms) {
+        names: for (String name : item.markerNames()) {
+            String label = name.toLowerCase(Locale.ROOT);
+            for (String term : terms) if (!lower.contains(term) && !label.contains(term)) continue names;
+            return name;
+        }
+        return null;
     }
 
     public static Comparator<Item> comparator(Sort sort) {
