@@ -57,6 +57,56 @@ class MemoryEditsTest {
         }, new MemoryClipFile.Meta("26.3", 777, Instant.EPOCH, 0, false, null));
     }
 
+    @Test void recordedNamesSurviveRangeCopiesWithoutDuplicatingOrMovingFlags() throws Exception {
+        var source = clip();
+        byte[] original = Files.readAllBytes(source);
+        var timeline = MemoryTimeline.index(MemoryClipFile.read(source).stream());
+        var flag = timeline.markers().getFirst();
+        var edits = new MemoryEdits();
+        assertTrue(edits.renameRecorded(flag, "  Blue bridge  "));
+        assertFalse(edits.renameRecorded(flag, "Blue bridge"));
+        assertFalse(edits.renameRecorded(flag, "a".repeat(MemoryEdits.MAX_MARKER_NAME + 1)));
+        assertFalse(edits.renameRecorded(flag, "bad\nname"));
+        edits.save(source);
+        assertArrayEquals(original, Files.readAllBytes(source));
+        var loaded = MemoryEdits.load(source);
+        var match = new MemoryLibrary.NamedMarker("Blue bridge", 12_000);
+        assertTrue(loaded.markers.isEmpty());
+        assertEquals(List.of(match), loaded.namedMarkers(List.of(12_000L, 12_000L)));
+        assertTrue(loaded.namedMarkers(List.of()).isEmpty());
+        assertTrue(match.available(timeline, loaded));
+        assertTrue(loaded.renameRecorded(flag, "Bridge"));
+        assertFalse(match.available(timeline, loaded));
+        var saved = MemoryClipFile.trim(source, 12_000, 16_000, dir, "included");
+        var copy = MemoryEdits.load(saved);
+        var meta = MemoryClipFile.readMeta(saved);
+        assertEquals(List.of(match), copy.namedMarkers(meta.markers()));
+        assertEquals("Blue bridge", copy.markerLabelAt(timeline.markers(), 12_000));
+        assertEquals(List.of(12_000L), copy.allMarkerTimes(timeline.markers()));
+        var excluded = MemoryClipFile.trim(source, 12_001, 16_000, dir, "excluded");
+        assertFalse(Files.exists(MemoryEdits.pathFor(excluded)));
+        assertTrue(copy.renameRecorded(flag, "  "));
+        assertTrue(copy.isEmpty());
+        assertFalse(match.available(timeline, copy));
+        copy.save(saved);
+        assertFalse(Files.exists(MemoryEdits.pathFor(saved)));
+    }
+
+    @Test void temporaryReviewCuesCannotAcquireOrMaskRecordedNames() {
+        var edits = new MemoryEdits();
+        var review = new MemoryTimeline.Marker(100, "Hit", MemoryTimeline.Cue.HIT);
+        var fixed = new MemoryTimeline.Marker(100, "Marker");
+        assertFalse(edits.renameRecorded(review, "Wrong"));
+        assertTrue(edits.renameRecorded(fixed, "Portal"));
+        assertEquals("", edits.recordedName(review));
+        assertEquals("Portal", edits.markerLabelAt(List.of(review, fixed), 100));
+        edits.addMarker(80, "Early");
+        edits.addMarker(105, "Late");
+        assertEquals(List.of("Early", "Portal", "Late"), edits.namedMarkers(List.of(100L)).stream()
+                .map(MemoryLibrary.NamedMarker::name).toList());
+        assertEquals("Pulsar · Hit", edits.markerLabelAt(List.of(review), 100));
+    }
+
     @Test void timelinesListRecordedMarkersAndCuts() throws Exception {
         MemoryTimeline t = MemoryTimeline.index(MemoryClipFile.read(clip()).stream());
         assertEquals(List.of(new MemoryTimeline.Marker(12_000, "Fight")), t.markers());

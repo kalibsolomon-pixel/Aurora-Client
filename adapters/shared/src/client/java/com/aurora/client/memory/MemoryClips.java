@@ -110,12 +110,11 @@ public final class MemoryClips {
                         continue;
                     }
                     MemoryClipFile.Meta meta = MemoryClipFile.readMeta(file);
-                    List<MemoryEdits.Marker> flags = editsModified == 0L ? List.of() : MemoryEdits.load(file).markers;
-                    List<MemoryLibrary.NamedMarker> names = flags.isEmpty() ? List.of() : flags.stream()
-                            .filter(flag -> !flag.displayName().isEmpty())
-                            .map(flag -> new MemoryLibrary.NamedMarker(flag.displayName(), flag.timeMs)).toList();
+                    MemoryEdits edits = editsModified == 0L ? null : MemoryEdits.load(file);
+                    int added = edits == null ? 0 : edits.markers.size();
+                    List<MemoryLibrary.NamedMarker> names = edits == null ? List.of() : edits.namedMarkers(meta.markers());
                     Entry entry = new Entry(file, fileName.substring(0, fileName.length() - MemoryClipFile.EXTENSION.length()),
-                            meta, attrs.size(), modified, editsModified, meta.markers().size() + flags.size(), names);
+                            meta, attrs.size(), modified, editsModified, meta.markers().size() + added, names);
                     CACHE.put(file, entry);
                     entries.add(entry);
                 } catch (IOException | RuntimeException e) {

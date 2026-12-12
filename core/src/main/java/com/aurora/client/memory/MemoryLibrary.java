@@ -84,7 +84,9 @@ public final class MemoryLibrary {
         public boolean available(MemoryTimeline timeline, MemoryEdits edits) {
             return timeMs >= timeline.startMs() && timeMs <= timeline.endMs()
                     && timeline.playableTime(timeMs, true) == timeMs
-                    && edits.markers.stream().anyMatch(m -> m.timeMs == timeMs && name.equals(m.displayName()));
+                    && !name.isBlank()
+                    && (edits.markers.stream().anyMatch(m -> m.timeMs == timeMs && name.equals(m.displayName()))
+                    || timeline.markers().stream().anyMatch(m -> m.timeMs() == timeMs && name.equals(edits.recordedName(m))));
         }
     }
 

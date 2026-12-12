@@ -11,7 +11,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.ToLongFunction;
 
 /**
@@ -68,6 +70,8 @@ public final class MemoryEdits {
     }
 
     public List<Marker> markers = new ArrayList<>();
+    /** Names for fixed recording flags, keyed by stream time. Never add an extra marker or edit a packet. */
+    private Map<Long, String> recordedNames = new HashMap<>();
     /** Trim range; -1 when unset. */
     public long inMs = -1;
     public long outMs = -1;
@@ -119,6 +123,9 @@ public final class MemoryEdits {
             MemoryEdits edits = GSON.fromJson(json, MemoryEdits.class);
             if (edits == null) return new MemoryEdits();
             if (edits.markers == null) edits.markers = new ArrayList<>();
+            if (edits.recordedNames == null) edits.recordedNames = new HashMap<>();
+            edits.recordedNames.entrySet().removeIf(e -> e.getKey() == null || !validName(e.getValue())
+                    || e.getValue().isBlank());
             if (edits.camera == null) edits.camera = new ArrayList<>();
             if (edits.hiddenEntities == null) edits.hiddenEntities = new ArrayList<>();
             if (edits.speedKeys == null) edits.speedKeys = new ArrayList<>();
@@ -161,7 +168,7 @@ public final class MemoryEdits {
     }
 
     public boolean isEmpty() {
-        return markers.isEmpty() && inMs < 0 && outMs < 0 && camera.isEmpty() && timeOfDay < 0
+        return markers.isEmpty() && recordedNames.isEmpty() && inMs < 0 && outMs < 0 && camera.isEmpty() && timeOfDay < 0
                 && "RECORDED".equals(weather) && !hideNametags && !hideOtherPlayers && hiddenEntities.isEmpty()
                 && !nightVision && cameraShake == 0 && !showOverlays && speedKeys.isEmpty() && timeKeys.isEmpty();
     }
@@ -226,11 +233,49 @@ public final class MemoryEdits {
     public boolean renameMarker(Marker marker, String name) {
         if (marker == null || !markers.contains(marker)) return false;
         String value = name == null ? "" : name.strip();
-        if (value.length() > MAX_MARKER_NAME || value.codePoints().anyMatch(Character::isISOControl)) return false;
+        if (!validName(value)) return false;
         if (value.isEmpty()) value = "Marker";
         if (value.equals(marker.label)) return false;
         marker.label = value;
         return true;
+    }
+
+    private static boolean validName(String value) {
+        return value != null && value.length() <= MAX_MARKER_NAME && value.codePoints().noneMatch(Character::isISOControl);
+    }
+
+    public String recordedName(MemoryTimeline.Marker flag) {
+        return flag.cue() == MemoryTimeline.Cue.RECORDED ? recordedNames.getOrDefault(flag.timeMs(), "") : "";
+    }
+
+    public boolean renameRecorded(MemoryTimeline.Marker flag, String name) {
+        if (flag == null || flag.cue() != MemoryTimeline.Cue.RECORDED) return false;
+        String value = name == null ? "" : name.strip();
+        if (!validName(value) || value.equals(recordedName(flag))) return false;
+        if (value.isEmpty()) recordedNames.remove(flag.timeMs());
+        else recordedNames.put(flag.timeMs(), value);
+        return true;
+    }
+
+    /** Join the sidecar to real flags only. A copied or stale alias cannot invent a search result. */
+    public List<MemoryLibrary.NamedMarker> namedMarkers(List<Long> recorded) {
+        List<MemoryLibrary.NamedMarker> result = new ArrayList<>();
+        for (Marker flag : markers) {
+            String name = flag.displayName();
+            if (!name.isEmpty()) result.add(new MemoryLibrary.NamedMarker(name, flag.timeMs));
+        }
+        if (!recordedNames.isEmpty()) {
+            long last = Long.MIN_VALUE;
+            for (long time : recorded) {
+                String name = recordedNames.get(time);
+                if (name != null && time != last) {
+                    result.add(new MemoryLibrary.NamedMarker(name, time));
+                    last = time;
+                }
+            }
+            result.sort(Comparator.comparingLong(MemoryLibrary.NamedMarker::timeMs));
+        }
+        return List.copyOf(result);
     }
 
     /** Removes the viewer-added marker at {@code index}; false when out of range. */
@@ -289,12 +334,19 @@ public final class MemoryEdits {
             if (!name.isEmpty()) return name;
         }
         boolean captured = false;
+        String review = null;
         for (int i = bound(recorded, at, false, MemoryTimeline.Marker::timeMs);
              i < recorded.size() && recorded.get(i).timeMs() == at; i++) {
             var marker = recorded.get(i);
-            if (marker.cue() != MemoryTimeline.Cue.RECORDED) return "Pulsar · " + marker.label();
-            captured = true;
+            if (marker.cue() != MemoryTimeline.Cue.RECORDED) {
+                if (review == null) review = marker.label();
+            } else {
+                String name = recordedName(marker);
+                if (!name.isEmpty()) return name;
+                captured = true;
+            }
         }
+        if (review != null) return "Pulsar · " + review;
         return captured ? "Recorded marker" : "";
     }
 

@@ -22,7 +22,18 @@ import net.minecraft.network.chat.Component;
 final class MemoryInputScreen extends Screen implements ThemedScreen {
     private final MemoryViewerScreen parent;
     private final MemoryViewer.Session session;
-    private final MemoryEdits.Marker marker;
+    record MarkerName(String title, String initial, java.util.function.BiPredicate<MemoryEdits, String> rename) {
+        static MarkerName added(MemoryEdits.Marker flag) {
+            return new MarkerName("Marker name", flag.displayName(), (edits, value) -> edits.renameMarker(flag, value));
+        }
+
+        static MarkerName recorded(MemoryEdits edits, MemoryTimeline.Marker flag) {
+            return new MarkerName("Recorded marker name", edits.recordedName(flag),
+                    (current, value) -> current == edits && current.renameRecorded(flag, value));
+        }
+    }
+
+    private final MarkerName marker;
     private final String time, initial;
     private EditBox input;
     private ButtonWidget apply;
@@ -32,7 +43,7 @@ final class MemoryInputScreen extends Screen implements ThemedScreen {
     private boolean adjusted;
     private int x, y, w, h;
 
-    static MemoryInputScreen marker(MemoryViewerScreen parent, MemoryEdits.Marker marker, long offset) {
+    static MemoryInputScreen marker(MemoryViewerScreen parent, MarkerName marker, long offset) {
         return new MemoryInputScreen(parent, MemoryViewer.session(), marker, offset);
     }
 
@@ -41,15 +52,15 @@ final class MemoryInputScreen extends Screen implements ThemedScreen {
     }
 
     private MemoryInputScreen(MemoryViewerScreen parent, MemoryViewer.Session session,
-                              MemoryEdits.Marker marker, long offset) {
-        super(Component.literal(marker == null ? "Jump to time" : "Marker name"));
+                              MarkerName marker, long offset) {
+        super(Component.literal(marker == null ? "Jump to time" : marker.title()));
         this.parent = parent;
         this.marker = marker;
         this.session = session;
         resume = !session.playback.paused();
         if (resume) MemoryViewer.setPaused(true);
         time = marker == null ? "End " + MemoryTimelineView.inputTime(offset) : MemoryTimelineView.formatPrecise(offset);
-        initial = marker == null ? MemoryTimelineView.inputTime(session.positionFromStart()) : marker.displayName();
+        initial = marker == null ? MemoryTimelineView.inputTime(session.positionFromStart()) : marker.initial();
     }
 
     int overlayTop() { return y; }
@@ -113,7 +124,7 @@ final class MemoryInputScreen extends Screen implements ThemedScreen {
             MemoryViewer.seek(minecraft, target);
             return;
         }
-        if (session.edits.renameMarker(marker, input.getValue()))
+        if (marker.rename().test(session.edits, input.getValue()))
             MemoryViewer.editsChanged(session, "Marker renamed at " + time);
         onClose();
     }
@@ -133,7 +144,7 @@ final class MemoryInputScreen extends Screen implements ThemedScreen {
     }
 
     @Override public Component getNarrationMessage() {
-        return Component.literal(marker == null ? "Jump to time. " + time : "Marker name at " + time);
+        return Component.literal(marker == null ? "Jump to time. " + time : marker.title() + " at " + time);
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {}

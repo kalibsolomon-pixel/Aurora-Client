@@ -225,7 +225,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                         new Control("Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)),
                 },
                 new Control[]{
-                        new Control("Add Marker", "Mark this moment (M). Click a flag to name it, drag to move it or right-click to remove it. [ and ] jump between markers.",
+                        new Control("Add Marker", "Mark this moment (M). Click an added flag to name it, drag to move it or right-click to remove it. Right-click a recorded flag to name it. [ and ] jump between markers.",
                                 act(MemoryViewer::addMarker)),
                         new Control("Add Speed Key", "Keeps the speed shown at the top at this moment. Playback eases from one speed key to the next: ramps into slow motion, timelapses. Exports follow them. Right-click a key to remove it.",
                                 act(MemoryKeys::addSpeedKey)),

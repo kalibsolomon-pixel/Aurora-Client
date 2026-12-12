@@ -106,9 +106,9 @@ final class MemoryTimelineWidget {
 
     private final Runnable onEditsMutated;
 
-    private final java.util.function.ObjLongConsumer<MemoryEdits.Marker> onMarkerClick;
+    private final java.util.function.ObjLongConsumer<MemoryInputScreen.MarkerName> onMarkerClick;
 
-    MemoryTimelineWidget(Runnable onEditsMutated, java.util.function.ObjLongConsumer<MemoryEdits.Marker> onMarkerClick) {
+    MemoryTimelineWidget(Runnable onEditsMutated, java.util.function.ObjLongConsumer<MemoryInputScreen.MarkerName> onMarkerClick) {
         this.onEditsMutated = onEditsMutated;
         this.onMarkerClick = onMarkerClick;
     }
@@ -640,9 +640,11 @@ final class MemoryTimelineWidget {
                 var flag = index >= 0 && index < s.timeline.markers().size() ? s.timeline.markers().get(index) : null;
                 if (flag != null && flag.cue() != MemoryTimeline.Cue.RECORDED)
                     yield "Pulsar" + MemoryText.SEPARATOR + flag.label() + MemoryText.SEPARATOR + time;
-                String label = flag == null ? null : flag.label();
-                String prefix = (label != null && !label.isBlank()) ? "Recorded" + MemoryText.SEPARATOR + label : "Recorded marker";
-                yield prefix + MemoryText.SEPARATOR + time;
+                String label = flag == null ? "" : s.edits.recordedName(flag);
+                if (label.isEmpty() && flag != null && flag.label() != null && !"Marker".equals(flag.label()))
+                    label = flag.label();
+                yield time + MemoryText.SEPARATOR + (label.isBlank() ? "Right-click to name recorded marker"
+                        : label + MemoryText.SEPARATOR + "Right-click to rename");
             }
             default -> time;
         };
@@ -835,7 +837,7 @@ final class MemoryTimelineWidget {
             return true;
         }
 
-        // Right button: remove hovered key/added marker, or pan empty track.
+        // Right button: name a recorded flag, remove a key or added flag, or pan empty track.
         if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             switch (hoverKind) {
                 case CAMERA_KEY -> {
@@ -859,8 +861,10 @@ final class MemoryTimelineWidget {
                     return true;
                 }
                 case RECORDED_MARKER -> {
-                    MemoryNotices.record(s.timeline.markers().get(hoverIndex).cue() == MemoryTimeline.Cue.RECORDED
-                            ? "Recorded markers can't be removed" : "Pulsar markers only appear during review");
+                    var flag = s.timeline.markers().get(hoverIndex);
+                    if (flag.cue() == MemoryTimeline.Cue.RECORDED)
+                        onMarkerClick.accept(MemoryInputScreen.MarkerName.recorded(s.edits, flag), hoverOffsetMs);
+                    else MemoryNotices.record("Pulsar markers only appear during review");
                     return true;
                 }
                 default -> {
@@ -976,7 +980,7 @@ final class MemoryTimelineWidget {
             if (!moved) {
                 if (kind == ItemKind.MARKER && index >= 0 && index < s.edits.markers.size()) {
                     var marker = s.edits.markers.get(index);
-                    if (marker.timeMs == origMs) onMarkerClick.accept(marker, origMs - s.timeline.startMs());
+                    if (marker.timeMs == origMs) onMarkerClick.accept(MemoryInputScreen.MarkerName.added(marker), origMs - s.timeline.startMs());
                 } else if (unsetHandle) MemoryViewer.seek(mc, origMs);
                 return true;
             }

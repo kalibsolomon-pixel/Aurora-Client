@@ -483,12 +483,18 @@ public final class MemoryClipFile {
             if (marker.timeMs >= start && marker.timeMs <= end && timeline.gapAt(marker.timeMs) == null)
                 copy.markers.add(marker);
         }
+        for (var flag : timeline.markers()) {
+            if (flag.timeMs() >= start && flag.timeMs() <= end && timeline.gapAt(flag.timeMs()) == null) {
+                String name = edits.recordedName(flag);
+                if (!name.isEmpty()) copy.renameRecorded(flag, name);
+            }
+        }
         // The writer can consume a slice of the original stream. Avoid re-encoding and copying the range.
         return write(dir, base, contents.header(), new Segments() {
             @Override public int segmentCount() { return 1; }
             @Override public byte[] segment(int i) { return contents.stream(); }
             @Override public int offset(int i) { return offset; }
-        }, contents.meta().asTrim(start), end, false, copy.markers.isEmpty() ? null : copy.toJson());
+        }, contents.meta().asTrim(start), end, false, copy.isEmpty() ? null : copy.toJson());
     }
 
     static Meta parseMetaJson(String metaJson) {
