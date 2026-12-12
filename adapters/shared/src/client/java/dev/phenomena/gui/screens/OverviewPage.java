@@ -229,7 +229,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
     c.widget(
         new FightList(
             shown,
-            s.replay.saved(),
+            s.replay.catalog(),
             ROW_H,
             () -> s.state.selectedFight,
             id -> s.state.selectedFight = id,

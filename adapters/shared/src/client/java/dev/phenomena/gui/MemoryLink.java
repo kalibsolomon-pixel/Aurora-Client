@@ -20,9 +20,10 @@ import net.minecraft.client.gui.screens.Screen;
 /** One dashboard's replay selection. A library read serves all selections made while it runs. */
 public final class MemoryLink {
   private static final long FRESH_NANOS = 5_000_000_000L;
-  private record Library(List<MemoryClips.Entry> clips, PulsarMemory.Index<MemoryClips.Entry> index, boolean incomplete) {}
+  private record Library(List<MemoryClips.Entry> clips, PulsarMemory.Index<MemoryClips.Entry> index,
+      boolean incomplete, long historyVersion, Map<String, PulsarMemory.Replay<MemoryClips.Entry>> replays) {}
   private Library library;
-  private PulsarMemory.Catalog<MemoryClips.Entry> catalog = new PulsarMemory.Catalog<>(Map.of(), Map.of(), Map.of());
+  private PulsarMemory.Catalog<MemoryClips.Entry> catalog = PulsarMemory.catalog(List.of(), -1);
   private boolean listing;
   private long refreshed, revision;
   private boolean loading;
@@ -51,9 +52,11 @@ public final class MemoryLink {
   public PulsarMemory.Match<MemoryClips.Entry> match() { return match; }
 
   /** One index per library refresh, shared by the visible rows and History search. */
-  public Map<String, String> searchNames() { return catalog.searchNames(); }
+  public PulsarMemory.Catalog<MemoryClips.Entry> catalog() { return catalog; }
 
-  public Map<String, String> saved() { return catalog.labels(); }
+  public boolean checkingHistory() {
+    return library == null || library.historyVersion() != PhenomenaClient.historyVersion;
+  }
 
   /** Only suggest switching versions if no playable recording covers the fight. */
   public MemoryClips.Entry otherVersion() {
@@ -100,9 +103,9 @@ public final class MemoryLink {
       long from = selected.startEpochMillis();
       long to = from + selected.durationNanos() / 1_000_000;
       boolean restore = preferred != null && selected.id().equals(preferredFight);
-      if (listing && !restore) {
-        var best = library.index().find(from, to, selected.id());
-        if (best != null) choices = List.of(best);
+      if (listing && !restore && !checkingHistory()) {
+        var replay = library.replays().get(selected.id());
+        if (replay != null) choices = List.of(replay.best());
       } else {
         choices = library.index().matches(from, to, selected.id());
         if (restore) {
@@ -122,7 +125,8 @@ public final class MemoryLink {
 
   /** Recompute visible labels without waiting for a disk refresh when privacy settings change. */
   public void refreshLabels() {
-    if (library != null) catalog = PulsarMemory.catalog(library.clips(), SharedConstants.getCurrentVersion().protocolVersion());
+    if (library != null) catalog = PulsarMemory.catalog(library.clips(),
+        SharedConstants.getCurrentVersion().protocolVersion(), library.replays());
   }
 
   public void refresh() {
@@ -132,14 +136,19 @@ public final class MemoryLink {
       state = nextState;
       version++;
     }
-    if (loading || (library != null && refreshed != 0 && revision == MemoryClips.revision())) return;
+    if (loading || (!checkingHistory() && refreshed != 0 && revision == MemoryClips.revision())) return;
     loading = true;
     long requestedRevision = MemoryClips.revision();
     Library previous = library;
     int protocol = SharedConstants.getCurrentVersion().protocolVersion();
-    MemoryClips.scanLater(Minecraft.getInstance(), scan ->
-        previous != null && previous.incomplete() == scan.incomplete() && previous.clips().equals(scan.entries()) ? previous
-            : new Library(scan.entries(), new PulsarMemory.Index<>(scan.entries(), protocol), scan.incomplete()), snapshot -> {
+    long historyVersion = PhenomenaClient.historyVersion;
+    var fights = List.copyOf(PhenomenaClient.history);
+    MemoryClips.scanLater(Minecraft.getInstance(), scan -> {
+      boolean reuse = previous != null && previous.clips().equals(scan.entries());
+      if (reuse && previous.historyVersion() == historyVersion && previous.incomplete() == scan.incomplete()) return previous;
+      var index = reuse ? previous.index() : new PulsarMemory.Index<>(scan.entries(), protocol);
+      return new Library(scan.entries(), index, scan.incomplete(), historyVersion, index.coverage(fights));
+    }, snapshot -> {
       library = snapshot;
       refreshed = System.nanoTime();
       revision = requestedRevision;
@@ -148,12 +157,9 @@ public final class MemoryLink {
         if (snapshot.incomplete()) version++;
         return;
       }
-      var previousChoices = choices;
       resolve();
-      var updated = PulsarMemory.catalog(snapshot.clips(), protocol);
-      boolean changed = !catalog.equals(updated);
-      if (previous == null || previous.incomplete() != snapshot.incomplete() || !previousChoices.equals(choices) || changed) version++;
-      if (changed) catalog = updated;
+      catalog = PulsarMemory.catalog(snapshot.clips(), protocol, snapshot.replays());
+      version++;
     });
   }
 

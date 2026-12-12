@@ -3,6 +3,9 @@ package dev.phenomena;
 import static dev.phenomena.Sim.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.aurora.client.memory.MemoryClipFile;
+import com.aurora.client.memory.MemoryLibrary;
+import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.analytics.HistoryQuery;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.combat.fights.FightRecord.Outcome;
@@ -18,6 +21,37 @@ class OpponentRecordTest {
   }
 
   @Test
+  void coverageFiltersUsePlayableTimeAndCanFindAnOverlappingSessionByName() {
+    var fight = fight(B, Outcome.WIN);
+    long ms = fight.durationNanos() / 1_000_000;
+    assertTrue(ms > 1);
+    var at = java.time.Instant.ofEpochMilli(fight.startEpochMillis() + ms);
+    record Clip(String name, MemoryClipFile.Meta meta) implements MemoryLibrary.Item {
+      public long bytes() { return 1; }
+    }
+    var older = new Clip("Archive", new MemoryClipFile.Meta("26.2", 776, at, ms, false, null).forFight(fight.id(), 0));
+    var partial = new Clip("Half", new MemoryClipFile.Meta("26.3", 777, at, ms / 2, false, null));
+    var full = new Clip("Practice", new MemoryClipFile.Meta("26.3", 777, at, ms, false, null));
+    List<Clip> library = new ArrayList<>();
+    for (var mode : List.of(PulsarMemory.ReplayFilter.NONE, PulsarMemory.ReplayFilter.OTHER,
+        PulsarMemory.ReplayFilter.PARTIAL, PulsarMemory.ReplayFilter.FULL)) {
+      var index = new PulsarMemory.Index<>(library, 777);
+      var catalog = PulsarMemory.catalog(library, 777, index.coverage(List.of(fight)));
+      var options = PulsarMemory.ReplayFilter.options(catalog, List.of(fight));
+      for (var filter : PulsarMemory.ReplayFilter.values()) {
+        boolean expected = filter == PulsarMemory.ReplayFilter.ALL || filter == mode
+            || filter == PulsarMemory.ReplayFilter.PLAYABLE && library.size() >= 2;
+        assertEquals(expected, filter.accepts(catalog, fight.id()), mode + " in " + filter);
+        assertEquals(filter.label + (expected ? " (1)" : " (0)"), options.get(filter.ordinal()));
+      }
+      if (mode == PulsarMemory.ReplayFilter.FULL) {
+        assertEquals("Practice", catalog.labels().get(fight.id()));
+        assertEquals(List.of(fight), new HistoryQuery.Search(List.of(fight)).matching("practice win", catalog.searchNames()));
+      } else library.add(List.of(older, partial, full).get(library.size()));
+    }
+  }
+
+  @Test
   void clearingFiltersRestoresAllResultsAndKeepsSortAndUnrelatedScroll() {
     var state = new dev.phenomena.gui.ui.UiState();
     state.setScroll(49);
@@ -27,6 +61,7 @@ class OpponentRecordTest {
     state.opponent = "PlayerB";
     state.outcome = HistoryQuery.OutcomeFilter.LOSS;
     state.sort = HistoryQuery.Sort.OLDEST;
+    state.replayFilter = PulsarMemory.ReplayFilter.PARTIAL;
     state.selectedFight = "id";
     state.clearHistoryFilters();
     assertEquals("", state.historyQuery);
@@ -34,6 +69,7 @@ class OpponentRecordTest {
     assertNull(state.selectedFight);
     assertEquals(HistoryQuery.OutcomeFilter.ALL, state.outcome);
     assertEquals(HistoryQuery.Sort.OLDEST, state.sort);
+    assertEquals(PulsarMemory.ReplayFilter.ALL, state.replayFilter);
     assertEquals(0, state.scroll());
     state.select(dev.phenomena.gui.ui.UiState.Tab.OVERVIEW);
     assertEquals(49, state.scroll());

@@ -4,6 +4,7 @@ import static dev.phenomena.analytics.Format.*;
 import static dev.phenomena.gui.screens.AnalysisSupport.*;
 
 import com.aurora.client.memory.MemoryClipFile;
+import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryTimelineView;
 import com.aurora.client.pulsar.PulsarMemory;
 import com.aurora.client.screen.IconCatalog;
@@ -52,9 +53,10 @@ final class HistoryPage implements PhenomenaScreen.Page {
   private List<FightRecord> results = List.of();
   private String builtQuery = "";
   private record Filters(long version, String query, HistoryQuery.OutcomeFilter outcome,
-      HistoryQuery.Sort sort, String opponent) {}
+      HistoryQuery.Sort sort, String opponent, PulsarMemory.ReplayFilter replay) {}
   private Filters filters;
-  private Map<String, String> saved;
+  private PulsarMemory.Catalog<MemoryClips.Entry> catalog;
+  private List<String> replayOptions;
   private FightList table;
   private String countLabel;
   private KButton opponentMenu;
@@ -175,7 +177,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     switch (key.key()) {
       case InputConstants.KEY_UP, InputConstants.KEY_DOWN, InputConstants.KEY_PAGEUP, InputConstants.KEY_PAGEDOWN,
           InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
-        if (queryChanged() || indexedVersion != PhenomenaClient.historyVersion || saved != s.replay.saved())
+        if (queryChanged() || indexedVersion != PhenomenaClient.historyVersion || catalog != s.replay.catalog())
           s.rebuild();
         if (!results.isEmpty()) table.navigate(key);
         return true;
@@ -212,7 +214,6 @@ final class HistoryPage implements PhenomenaScreen.Page {
     if (s.state.detail && f != null) detail(c, f);
     else {
       s.state.closeDetail();
-      recording(c);
       list(c);
     }
   }
@@ -226,6 +227,16 @@ final class HistoryPage implements PhenomenaScreen.Page {
 
   private void recording(Content c) {
     boolean manual = PhenomenaClient.recording.manual();
+    var modes = PulsarMemory.ReplayFilter.values();
+    var footage = s.dropdown("footage", () -> s.state.replayFilter == PulsarMemory.ReplayFilter.ALL
+            ? "Replays: All" : s.state.replayFilter.label,
+        replayOptions == null ? Arrays.stream(modes).map(mode -> mode.label).toList() : replayOptions,
+        () -> s.state.replayFilter.ordinal(), i -> {
+          s.state.replayFilter = modes[i];
+          s.state.restartResults();
+        }).enabled(!PhenomenaClient.history.isEmpty()).tooltip("Filter by the best replay in Memory. Recording pauses do not count as footage.");
+    var folders = s.dropdown("folders", () -> "Open folder", List.of("Recordings folder", "Exports folder"),
+        () -> -1, i -> FightActions.openFolder(i == 0 ? SafePaths.Managed.FIGHTS : SafePaths.Managed.EXPORTS));
     c.row(
         new KButton(manual ? "End recording" : "Start recording", KButton.Style.PRIMARY, () -> {
           if (manual) RecordingCommands.end();
@@ -233,14 +244,13 @@ final class HistoryPage implements PhenomenaScreen.Page {
           s.rebuild();
         }).enabled(manual || (com.aurora.client.config.AuroraConfig.get().pulsarEnabled
             && PhenomenaClient.liveWorld())).content(),
-        new KButton("Recordings folder", () -> FightActions.openFolder(SafePaths.Managed.FIGHTS))
-            .tooltip("phenomena/fights in the Minecraft game directory").content(),
-        new KButton("Exports folder", () -> FightActions.openFolder(SafePaths.Managed.EXPORTS))
-            .tooltip("phenomena/exports in the Minecraft game directory").content());
+        folders.content(), footage.content());
   }
 
   private void list(Content c) {
     if (PhenomenaClient.history.isEmpty()) {
+      replayOptions = null;
+      recording(c);
       c.heading("No recordings yet");
       c.text(
           "Finished fights and manual sessions appear here, each with its reach, aim and jump"
@@ -248,25 +258,33 @@ final class HistoryPage implements PhenomenaScreen.Page {
       return;
     }
     builtQuery = s.state.historyQuery;
-    if (!builtQuery.isBlank() && s.replay.looking()) {
+    boolean filtering = s.state.replayFilter != PulsarMemory.ReplayFilter.ALL;
+    if ((!builtQuery.isBlank() || filtering) && (s.replay.checkingHistory() || s.replay.looking())) {
+      filters = null;
       s.replay.select(selected(), true);
       countLabel = null;
       results = List.of();
+      replayOptions = null;
+      recording(c);
       c.text("Looking for saved clips…");
       return;
     }
-    var next = new Filters(indexedVersion, builtQuery, s.state.outcome, s.state.sort, s.state.opponent);
-    if (!next.equals(filters) || saved != s.replay.saved()) {
+    var next = new Filters(indexedVersion, builtQuery, s.state.outcome, s.state.sort, s.state.opponent, s.state.replayFilter);
+    if (!next.equals(filters) || catalog != s.replay.catalog()) {
       filters = next;
-      saved = s.replay.saved();
-      results = HistoryQuery.apply(index.matching(builtQuery, s.replay.searchNames()), next.outcome(), next.sort(), next.opponent());
-      table = new FightList(results, saved, ROW_H, () -> s.state.selectedFight,
+      catalog = s.replay.catalog();
+      var matching = HistoryQuery.apply(index.matching(builtQuery, catalog.searchNames()),
+          next.outcome(), next.sort(), next.opponent());
+      replayOptions = s.replay.checkingHistory() ? null : PulsarMemory.ReplayFilter.options(catalog, matching);
+      results = filtering ? matching.stream().filter(f -> next.replay().accepts(catalog, f.id())).toList() : matching;
+      table = new FightList(results, catalog, ROW_H, () -> s.state.selectedFight,
           id -> {
             if (id.equals(s.state.selectedFight)) return;
             s.state.selectedFight = id;
             s.rebuild(); // Refresh actions, keeping the mounted list and formatted rows.
           }, this::open, s::reveal);
     }
+    recording(c);
     var fights = results;
     int total = PhenomenaClient.history.size();
     countLabel = fights.size() == total ? recordings(total) : fights.size() + " of " + total;
@@ -279,6 +297,9 @@ final class HistoryPage implements PhenomenaScreen.Page {
       c.setting("Opponent", "Filter fights by opponent", opponentMenu.content());
     if (s.state.opponent != null)
       c.text(record(opponents.get(opponentIndex.get(s.state.opponent) - 1)));
+    if (s.replay.incomplete() && (filtering || !builtQuery.isBlank()))
+      c.setting("Some clips could not be checked", "Results may change when all files can be read.",
+          new KButton("Retry", s.replay::retry).enabled(!s.replay.looking()).content());
     if (fights.isEmpty()) {
       c.heading("No matching recordings");
       c.text("Show " + (total == 1 ? "the only recording" : "all " + recordings(total)) + " and keep your sort order.");

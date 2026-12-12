@@ -1,5 +1,8 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.memory.MemoryClips;
+import com.aurora.client.memory.MemoryPreview;
+import com.aurora.client.pulsar.PulsarMemory;
 import com.aurora.client.ui.util.WordWrap;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.phenomena.PulsarLabels;
@@ -29,7 +32,7 @@ public final class FightList extends AbstractWidget {
   private static final int INSET = 8;
   public static final int HEADER = 15;
   private final List<FightRecord> rows;
-  private final Map<String, String> clips;
+  private final PulsarMemory.Catalog<MemoryClips.Entry> clips;
   private final Map<Integer, String[]> formatted = new HashMap<>();
   private final Map<Integer, String> titles = new HashMap<>();
   private final Supplier<String> selected;
@@ -41,11 +44,11 @@ public final class FightList extends AbstractWidget {
   private String[] selectedHeader;
   private static final String[] TITLES = {"Recording", "Result", "Duration", "Accuracy", "Reach"};
   private final int[] widths = new int[TITLES.length];
-  private int columnsWidth = -1, columnsStyle;
+  private int columnsWidth = -1, columnsStyle, previewWidth;
 
   public FightList(
       List<FightRecord> fights,
-      Map<String, String> clips,
+      PulsarMemory.Catalog<MemoryClips.Entry> clips,
       int rowHeight,
       Supplier<String> selected,
       Consumer<String> onSelect,
@@ -65,7 +68,10 @@ public final class FightList extends AbstractWidget {
   private String[] cells(int index) {
     return formatted.computeIfAbsent(index, i -> {
       var f = rows.get(i);
-      String clip = clips.get(f.id());
+      String clip = clips.labels().get(f.id());
+      var replay = clips.replays().get(f.id());
+      String footage = replay != null ? replay.full() ? "Full replay" : "Partial replay"
+          : clips.incompatible().containsKey(f.id()) ? "Other version" : null;
       String who = f.manual() ? "Manual session" : PulsarLabels.opponent(f);
       boolean includesOpponent = clip != null && clip.startsWith("Fight vs " + who + " · ");
       String recording = clip == null ? who : (f.manual() || includesOpponent) ? clip : who + " · " + clip;
@@ -76,7 +82,7 @@ public final class FightList extends AbstractWidget {
         Format.duration(f.durationNanos()),
         Format.percent(Aggregate.trendValue(f, TrendMetric.ACCURACY)),
         Format.meters(Aggregate.trendValue(f, TrendMetric.REACH)),
-        when + (clip == null ? "" : f.manual() ? " · Manual clip" : " · Clip")
+        when + (footage == null ? "" : " · " + footage)
       };
     });
   }
@@ -111,6 +117,10 @@ public final class FightList extends AbstractWidget {
       widths[1] = total - space;
     }
     widths[0] = space;
+    // Keep dates and coverage visible first. The thumbnail uses the free end of the first column.
+    int label = com.aurora.client.ui.util.AuroraFontRenderer.captionWidth(font, "0000-00-00 00:00:00 · Other version");
+    previewWidth = Math.min(36, Math.max(0, space - label - 15));
+    if (previewWidth < 24) previewWidth = 0;
   }
 
   public int indexOf(String id) {
@@ -273,9 +283,21 @@ public final class FightList extends AbstractWidget {
     for (int i = 0; i < widths.length; i++) {
       int w = widths[i];
       if (w == 0) { clipped = true; continue; }
+      int reserve = 0;
+      if (i == 0 && !header && previewWidth > 0) {
+        var id = rows.get(row).id();
+        var replay = clips.replays().get(id);
+        var clip = replay != null ? replay.best().item() : clips.incompatible().get(id);
+        if (clip != null) {
+          int height = Math.round(previewWidth * 9f / 16);
+          MemoryPreview.draw(g, font, clip, x + w - 10 - previewWidth, ty + 4 - height / 2, previewWidth, height);
+          reserve = previewWidth + 5;
+        }
+      }
+      int titleRoom = w - 10 - reserve;
       boolean numeric = i >= 2;
       String text = !header && i == 0
-          ? titles.computeIfAbsent(row, key -> fitTitle(font, values[0], w - 10))
+          ? titles.computeIfAbsent(row, key -> fitTitle(font, values[0], titleRoom))
           : KButton.fit(font, values[i], w - (numeric ? 6 : 10));
       clipped |= !text.equals(values[i]);
       int ink = header ? Theme.MUTED() : Theme.TEXT();
@@ -287,7 +309,7 @@ public final class FightList extends AbstractWidget {
       int tx = numeric ? x + w - font.width(text) : x;
       if (i == 0 && !header) {
         g.text(font, text, tx, ty - 5, ink, false);
-        String date = Blocks.fitCaption(font, values[5], w - 10);
+        String date = Blocks.fitCaption(font, values[5], titleRoom);
         clipped |= !date.equals(values[5]);
         g.text(font, Blocks.caption(date), tx,
             Blocks.captionY(font, ty + 6, -1), Theme.MUTED(), false);

@@ -4,6 +4,7 @@ import com.aurora.client.memory.MemoryClipFile;
 import com.aurora.client.memory.MemoryLibrary;
 import com.aurora.client.memory.MemoryTimeline;
 import dev.phenomena.analytics.FightAnalytics;
+import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.combat.events.CombatEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,13 +24,56 @@ public final class PulsarMemory {
 
     private PulsarMemory() {}
 
+    public record Replay<T extends MemoryLibrary.Item>(Match<T> best, boolean full) {}
+
+    public enum ReplayFilter {
+        ALL("All recordings"), PLAYABLE("Playable here"), FULL("Full replay"), PARTIAL("Partial replay"),
+        OTHER("Other version"), NONE("No replay");
+
+        public final String label;
+        ReplayFilter(String label) { this.label = label; }
+
+        public static List<String> options(Catalog<?> catalog, List<FightRecord> matches) {
+            int[] counts = new int[values().length];
+            counts[ALL.ordinal()] = matches.size();
+            for (var match : matches) {
+                var replay = catalog.replays().get(match.id());
+                if (replay != null) {
+                    counts[PLAYABLE.ordinal()]++;
+                    counts[(replay.full() ? FULL : PARTIAL).ordinal()]++;
+                } else counts[(catalog.incompatible().containsKey(match.id()) ? OTHER : NONE).ordinal()]++;
+            }
+            var labels = new ArrayList<String>();
+            for (var mode : values()) labels.add(mode.label + " (" + counts[mode.ordinal()] + ")");
+            return List.copyOf(labels);
+        }
+
+        public boolean accepts(Catalog<?> catalog, String id) {
+            Replay<?> replay = catalog.replays().get(id);
+            return switch (this) {
+                case ALL -> true;
+                case PLAYABLE -> replay != null;
+                case FULL -> replay != null && replay.full();
+                case PARTIAL -> replay != null && !replay.full();
+                case OTHER -> replay == null && catalog.incompatible().containsKey(id);
+                case NONE -> replay == null && !catalog.incompatible().containsKey(id);
+            };
+        }
+    }
+
     /** History may identify a dedicated clip even when this client cannot decode its packets. */
     public record Catalog<T extends MemoryLibrary.Item>(Map<String, String> labels,
                                                          Map<String, String> searchNames,
-                                                         Map<String, T> incompatible) {}
+                                                         Map<String, T> incompatible,
+                                                         Map<String, Replay<T>> replays) {}
 
     /** Library order breaks ties. A local playable copy always takes precedence over another version. */
     public static <T extends MemoryLibrary.Item> Catalog<T> catalog(List<T> items, int protocol) {
+        return catalog(items, protocol, Map.of());
+    }
+
+    public static <T extends MemoryLibrary.Item> Catalog<T> catalog(
+            List<T> items, int protocol, Map<String, Replay<T>> replays) {
         var labels = new HashMap<String, String>();
         var names = new HashMap<String, java.util.StringJoiner>();
         var other = new HashMap<String, T>();
@@ -42,6 +86,14 @@ public final class PulsarMemory {
                 names.computeIfAbsent(id, key -> new java.util.StringJoiner(" ")).add(item.searchName());
             }
         }
+        // A continuous recording can cover a fight better than an older dedicated clip.
+        // Format names on the UI thread so switching privacy modes can discard them immediately.
+        replays.forEach((id, replay) -> {
+            T best = replay.best().item();
+            labels.put(id, best.title().text());
+            if (best.meta().fightId() == null)
+                names.computeIfAbsent(id, key -> new java.util.StringJoiner(" ")).add(best.searchName());
+        });
         var search = new HashMap<String, String>();
         names.forEach((id, joined) -> search.put(id, joined.toString()));
         other.keySet().removeAll(labels.keySet());
@@ -50,7 +102,7 @@ public final class PulsarMemory {
             labels.put(id, version + item.title().text());
             search.put(id, version + item.searchName());
         });
-        return new Catalog<>(Map.copyOf(labels), Map.copyOf(search), Map.copyOf(other));
+        return new Catalog<>(Map.copyOf(labels), Map.copyOf(search), Map.copyOf(other), replays);
     }
 
     /** The fight clock is always available. Uncovered swings have no clip offsets. */
@@ -371,6 +423,19 @@ public final class PulsarMemory {
             var selection = new Selection<T>(from, to, fightId);
             search(0, windows.size(), selection);
             return selection.result();
+        }
+
+        /** Called on the library worker once per changed history or library, never per keystroke. */
+        public Map<String, Replay<T>> coverage(List<FightRecord> summaries) {
+            if (windows.isEmpty()) return Map.of();
+            var found = new HashMap<String, Replay<T>>();
+            for (var fight : summaries) {
+                long from = fight.startEpochMillis();
+                long duration = fight.durationNanos() / 1_000_000;
+                var best = find(from, from + duration, fight.id());
+                if (best != null) found.put(fight.id(), new Replay<>(best, best.covers(duration)));
+            }
+            return Map.copyOf(found);
         }
 
         /** All compatible replays for the picker, with the usual automatic selection first. */
