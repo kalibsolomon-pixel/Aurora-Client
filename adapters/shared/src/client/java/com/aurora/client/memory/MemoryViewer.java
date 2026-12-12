@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 /**
  * Plays a Memory clip back (ADR 0012). The clip's packets are handed to the
@@ -183,6 +184,15 @@ public final class MemoryViewer {
         watch(mc, parent, entry.file(), 0, entry.meta().fightId() == null ? MemoryCamera.Mode.FREE : MemoryCamera.Mode.FOLLOW);
     }
 
+    /** Only retain navigation data during playback. The previous screen may own a disconnected world. */
+    public interface ReviewSource {
+        Destination returnTo(Path file);
+    }
+
+    public record Destination(String name, Supplier<Screen> screen) {
+        private static final Destination TITLE = new Destination("the title screen", TitleScreen::new);
+    }
+
     /** Plays {@code file}, asking first when a world (other than a clip) is open. */
     public static void watch(Minecraft mc, Screen parent, Path file) {
         watch(mc, parent, file, 0);
@@ -195,10 +205,11 @@ public final class MemoryViewer {
 
     /** As {@link #watch(Minecraft, Screen, Path, long)}, starting with the {@code camera} mode. */
     public static void watch(Minecraft mc, Screen parent, Path file, long offsetMs, MemoryCamera.Mode camera) {
+        Destination back = parent instanceof ReviewSource source ? source.returnTo(file) : Destination.TITLE;
         if (mc.level != null && session == null)
             NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, file, offsetMs, camera,
-                    () -> open(mc, file, offsetMs, camera)));
-        else open(mc, file, offsetMs, camera);
+                    () -> open(mc, file, offsetMs, camera, back, parent)));
+        else open(mc, file, offsetMs, camera, back, null);
     }
 
     /** Leaves the current world, if any, and plays {@code file}. */
@@ -216,21 +227,37 @@ public final class MemoryViewer {
      * needs keyframes the clip may not have, so it starts as Free Camera.
      */
     public static void open(Minecraft mc, Path file, long offsetMs, MemoryCamera.Mode camera) {
+        open(mc, file, offsetMs, camera, Destination.TITLE, null);
+    }
+
+    private static void open(Minecraft mc, Path file, long offsetMs, MemoryCamera.Mode camera,
+                             Destination back, Screen inWorldParent) {
         Screen opening = new MemoryLoadingScreen("Opening clip…");
         if (session != null) stop(mc, opening);
-        else if (mc.level != null) {
-            mc.level.disconnect(Component.literal("Watching a Memory clip"));
-            mc.disconnect(opening, false);
-        } else {
-            NativeUi.setScreen(mc, opening);
-        }
+        else NativeUi.setScreen(mc, opening);
+
+        // A missing, unreadable or incompatible file must not cost the player their current world.
+        // Do not switch worlds if another screen or a disconnect supersedes this request.
+        var world = mc.level;
         long gen = ++openGeneration;
-        CompletableFuture.supplyAsync(() -> load(file), MemoryRecorder.WORKER).thenAcceptAsync(loaded -> {
-            if (gen != openGeneration) return;
+        CompletableFuture.supplyAsync(() -> load(file), MemoryRecorder.WORKER).thenAcceptAsync(result -> {
+            if (gen != openGeneration || NativeUi.screen(mc) != opening || mc.level != world) return;
+            Session loaded = result.session();
             if (loaded == null) {
-                NativeUi.setScreen(mc, new TitleScreen());
+                MemoryClips.changed();
+                Screen parent = world == null ? back.screen().get() : inWorldParent;
+                NativeUi.setScreen(mc, MemoryConfirmScreen.failed(parent, file, result.problem(), world != null,
+                        () -> {
+                            if (world == null) open(mc, file, offsetMs, camera, back, null);
+                            else watch(mc, parent, file, offsetMs, camera);
+                        }));
                 return;
             }
+            if (world != null) {
+                world.disconnect(Component.literal("Watching a Memory clip"));
+                mc.disconnect(opening, false);
+            }
+            loaded.back = back;
             session = loaded;
             if (camera != MemoryCamera.Mode.PATH) loaded.mode = camera;
             MemoryTimeline t = loaded.timeline;
@@ -238,25 +265,29 @@ public final class MemoryViewer {
         }, mc);
     }
 
-    private static Session load(Path file) {
+    private record OpenResult(Session session, String problem) {}
+
+    private static OpenResult load(Path file) {
         try {
             MemoryClipFile.Contents contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES);
             int protocol = SharedConstants.getCurrentVersion().protocolVersion();
             if (contents.meta().protocolVersion() != protocol) {
-                MemoryNotices.record("This clip is from Minecraft " + contents.meta().minecraftVersion());
-                return null;
+                return new OpenResult(null, "This clip needs Minecraft " + contents.meta().minecraftVersion() + ".");
             }
-            return new Session(file, contents, MemoryTimeline.index(contents.stream(), contents.meta().startMs()), MemoryEdits.load(file));
+            MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
+            return new OpenResult(new Session(file, contents, timeline, MemoryEdits.load(file)), null);
+        } catch (java.nio.file.NoSuchFileException missing) {
+            return new OpenResult(null, "The file was moved or deleted. Restore it to the memories folder and try again.");
         } catch (IOException | RuntimeException e) {
             AuroraClient.LOGGER.warn("Memory could not open {}", file, e);
-            MemoryNotices.record("Couldn't open the clip");
-            return null;
+            return new OpenResult(null, "The file could not be read. Check that the clip is complete and try again.");
         }
     }
 
-    /** Leaves the clip for the title screen. */
+    /** Returns to a fresh instance of the screen that launched the review. */
     public static void leave(Minecraft mc) {
-        stop(mc, new TitleScreen());
+        Destination back = session == null ? Destination.TITLE : session.back;
+        stop(mc, back.screen().get());
     }
 
     private static void stop(Minecraft mc, Screen next) {
@@ -843,6 +874,7 @@ public final class MemoryViewer {
 
     /** One clip being watched. */
     static final class Session {
+        Destination back = Destination.TITLE;
         final Path file;
         final MemoryClipFile.Meta meta;
         final byte[] header;

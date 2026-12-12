@@ -77,6 +77,18 @@ public final class UiState {
 
   public boolean detail;
 
+  /** Attack to keep visible when returning from a replay or changing the menu scale. */
+  private int attackIndex;
+
+  public void showAttack(int index) {
+    attackIndex = Math.max(0, index);
+  }
+
+  public int firstAttack(int count, int pageSize) {
+    int index = Math.min(attackIndex, Math.max(0, count - 1));
+    return index - index % pageSize;
+  }
+
   private final Map<String, Integer> scroll = new HashMap<>();
 
   /** Scroll key for the visible page: tab plus section or detail view. */
@@ -98,9 +110,14 @@ public final class UiState {
 
   /** Clamp after content height is known; keeps the stored value valid after resizes. */
   public int clampScroll(int contentHeight, int viewportHeight) {
+    return clampScroll(contentHeight, viewportHeight, false);
+  }
+
+  /** An incomplete page can be much shorter while its replay and timeline are loading. */
+  public int clampScroll(int contentHeight, int viewportHeight, boolean loading) {
     int max = Math.max(0, contentHeight - viewportHeight);
     int v = Math.max(0, Math.min(max, scroll()));
-    setScroll(v);
+    if (!loading) setScroll(v);
     return v;
   }
 
@@ -112,6 +129,7 @@ public final class UiState {
     tab = Tab.HISTORY;
     selectedFight = id;
     detail = true;
+    attackIndex = 0;
     scroll.remove("history/detail/" + id);
   }
 
@@ -123,6 +141,7 @@ public final class UiState {
   public void forget(String id) {
     if (Objects.equals(selectedFight, id)) {
       selectedFight = null;
+      attackIndex = 0;
       detail = false;
     }
     scroll.remove("history/detail/" + id);

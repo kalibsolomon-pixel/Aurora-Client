@@ -145,7 +145,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         int leaveW = iconLabelWidth(LEAVE);
         labelLeft = x + optionsW + 4;
         labelRight = x + w - leaveW - 4;
-        addRenderableWidget(button(new Control(LEAVE, "Stops watching and returns to the title screen.",
+        addRenderableWidget(button(new Control(LEAVE, "Stops watching and returns to " + s.back.name() + ".",
                 () -> MemoryViewer.leave(minecraft)), x + w - leaveW, leaveY, leaveW, bh)
                 .destructive(true).icon(IconCatalog.glyph("logout")));
 
@@ -483,7 +483,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         timeline.render(g, font, s, y, width, mouseX, mouseY);
         super.extractRenderState(g, mouseX, mouseY, delta);
         timeline.renderOverlay(g, font, s, leaveY, y - LEAVE_GAP, labelLeft, labelRight);
-        TooltipPresenter.draw(g, 0, 0, width, height);
+        TooltipPresenter.drawAbove(g, width, height, leaveY);
     }
 
     @Override

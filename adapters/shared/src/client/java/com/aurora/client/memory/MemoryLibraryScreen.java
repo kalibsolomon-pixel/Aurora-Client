@@ -29,6 +29,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -54,7 +55,7 @@ import java.util.concurrent.CompletableFuture;
  * name to rename it; Watch plays it (asking first inside a world); Delete asks
  * once more on the same button before removing the file and its sidecars.
  */
-public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Entry> {
+public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Entry> implements MemoryViewer.ReviewSource {
     private static final int ROW_H = 48;
     private static final int ROW_INSET = 6;
     /** The name line; the rename field (16 high, its text 4 below its top) sits on it and ends above the details at {@link #DETAILS_Y}. */
@@ -115,6 +116,31 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private Path confirmingDelete;
     private long confirmUntil;
 
+    private record Position(String query, MemoryLibrary.Sort sort, MemoryLibrary.Filter filter,
+                            Path file, int row, double scroll) {
+        MemoryLibraryScreen reopen() {
+            var library = new MemoryLibraryScreen(new TitleScreen());
+            library.sort = sort;
+            library.filter = filter;
+            library.restore = this;
+            return library;
+        }
+    }
+
+    private Position restore;
+
+    @Override
+    public MemoryViewer.Destination returnTo(Path file) {
+        var saved = new Position(searchField == null ? "" : searchField.getValue(), sort, filter, file, indexOf(file), scroll.current());
+        return new MemoryViewer.Destination("Memories", saved::reopen);
+    }
+
+    private int indexOf(Path file) {
+        var rows = currentRows();
+        for (int i = 0; i < rows.size(); i++) if (rows.get(i).file().equals(file)) return i;
+        return -1;
+    }
+
     public MemoryLibraryScreen(Screen parent) {
         super(Component.literal("Memories"), parent);
         filterControl = new SegmentedControl(Arrays.stream(FILTERS).map(MemoryLibrary.Filter::label).toArray(String[]::new),
@@ -144,16 +170,19 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         reload();
         nameFitCache.clear();
         rowTextCache.clear();
-        String query = searchField != null ? searchField.getValue() : "";
+        String query = searchField != null ? searchField.getValue() : restore == null ? "" : restore.query();
         boolean searchFocused = searchField != null && searchField.isFocused();
         searchField = new EditBox(this.font, 0, 0, SEARCH_MIN, UiDensity.HEADER_BUTTON_H, Component.literal("Search clips"));
         searchField.setMaxLength(64);
         searchField.setHint(Component.literal("Search memories"));
+        layoutHeader();
         searchField.setValue(query);
         searchField.setFocused(searchFocused);
-        searchField.setResponder(v -> scroll.set(0));
+        searchField.setResponder(v -> {
+            restore = null;
+            scroll.set(0);
+        });
         this.addRenderableWidget(searchField);
-        layoutHeader();
     }
 
     private void layoutHeader() {
@@ -187,6 +216,13 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         MemoryClips.listLater(minecraft, list -> {
             allRows = list;
             loaded = true;
+            // A trim or a new recording can have displaced the watched row while the viewer was open.
+            if (restore != null) {
+                int now = indexOf(restore.file());
+                int shift = now < 0 || restore.row() < 0 ? 0 : (now - restore.row()) * (rowHeight() + rowGap());
+                scroll.set(Math.max(0, restore.scroll() + shift));
+                restore = null;
+            }
             nameFitCache.clear();
             rowTextCache.clear();
         });

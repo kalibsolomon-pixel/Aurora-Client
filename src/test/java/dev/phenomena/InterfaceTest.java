@@ -72,6 +72,22 @@ class InterfaceTest {
   }
 
   @Test
+  void returningFromReplayKeepsTheChosenAttackUntilTheWholePageIsReady() {
+    var s = new UiState();
+    s.openFight("a");
+    s.setScroll(120);
+    s.showAttack(5);
+    assertEquals(0, s.clampScroll(150, 200, true));
+    assertEquals(120, s.clampScroll(450, 200, false));
+    assertEquals(4, s.firstAttack(6, 4));
+    assertEquals(3, s.firstAttack(6, 3));
+    assertEquals(0, s.firstAttack(2, 3));
+    s.openFight("b");
+    assertEquals(0, s.firstAttack(6, 4));
+    assertEquals(0, s.scroll());
+  }
+
+  @Test
   void scrollClampsAfterResize() {
     var s = new UiState();
     s.setScroll(900);

@@ -30,7 +30,6 @@ final class HistoryPage implements PhenomenaScreen.Page {
   private FightAnalytics reviewSource;
   private MemoryClipFile.Meta reviewClip;
   private List<PulsarMemory.Moment> moments = List.of();
-  private int firstMoment;
 
   HistoryPage(PhenomenaScreen s) {
     this.s = s;
@@ -362,14 +361,13 @@ final class HistoryPage implements PhenomenaScreen.Page {
       reviewSource = analytics;
       reviewClip = clip.meta();
       moments = PulsarMemory.moments(reviewClip, fight.startEpochMillis(), analytics.hits, analytics.misses);
-      firstMoment = 0;
     }
     if (moments.isEmpty()) return;
 
     var font = s.getFont();
     int column = font.width("Unconfirmed · " + MemoryTimelineView.formatPrecise(moments.getLast().fightMs())) + 20;
     int perPage = Math.clamp((c.width + 4) / (column + 4), 1, 4);
-    firstMoment -= firstMoment % perPage;
+    int firstMoment = s.state.firstAttack(moments.size(), perPage);
     int end = Math.min(firstMoment + perPage, moments.size());
     boolean paged = moments.size() > perPage;
     c.heading("Watch an attack", paged ? (firstMoment + 1) + "–" + end + " of " + moments.size() : "Time into the fight");
@@ -385,15 +383,19 @@ final class HistoryPage implements PhenomenaScreen.Page {
       String reach = Double.isFinite(moment.reach()) && moment.reach() >= 0
           ? (moment.outcome() == PulsarMemory.Outcome.HIT ? " · " : " · Estimated ") + meters(moment.reach()) : "";
       String tip = label + reach + ". Watch in Memory from " + MemoryTimelineView.formatPrecise(moment.offsetMs()) + ".";
-      buttons[i - firstMoment] = new KButton(label, () -> s.replay.watch(s, clip, moment.offsetMs()))
+      int index = i;
+      buttons[i - firstMoment] = new KButton(label, () -> {
+        s.state.showAttack(index);
+        s.replay.watch(s, clip, moment.offsetMs());
+      })
           .content().tooltip(tip);
     }
     c.row(buttons);
     if (paged) {
       c.row(
-          new KButton("Earlier attacks", () -> { firstMoment -= perPage; s.rebuild(); })
+          new KButton("Earlier attacks", () -> { s.state.showAttack(firstMoment - perPage); s.rebuild(); })
               .content().enabled(firstMoment > 0),
-          new KButton("Later attacks", () -> { firstMoment += perPage; s.rebuild(); })
+          new KButton("Later attacks", () -> { s.state.showAttack(firstMoment + perPage); s.rebuild(); })
               .content().enabled(end < moments.size()));
     }
   }

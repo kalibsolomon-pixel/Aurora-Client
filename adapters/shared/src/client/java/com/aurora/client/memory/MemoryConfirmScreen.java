@@ -21,18 +21,34 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
             + "You can still save the buffered footage until you join another world.";
     private final String clip;
     private final String start;
+    private final String explanation;
+    private final boolean failed;
+    private java.util.List<net.minecraft.util.FormattedCharSequence> lines;
 
     private final Screen parent;
     private final Runnable watch;
     private int x, y, w, h;
 
     public MemoryConfirmScreen(Screen parent, java.nio.file.Path file, long offsetMs, MemoryCamera.Mode camera, Runnable watch) {
-        super(Component.literal("Leave to Watch?"));
+        this(parent, file, "Start at " + MemoryTimelineView.formatPrecise(offsetMs)
+                + (camera == MemoryCamera.Mode.FOLLOW ? MemoryText.SEPARATOR + "Follow your player" : ""),
+                EXPLANATION, false, watch);
+    }
+
+    static MemoryConfirmScreen failed(Screen parent, java.nio.file.Path file, String problem, boolean inWorld, Runnable retry) {
+        return new MemoryConfirmScreen(parent, file, inWorld ? "You stayed in your world" : "Playback did not start",
+                problem, true, retry);
+    }
+
+    private MemoryConfirmScreen(Screen parent, java.nio.file.Path file, String detail, String message,
+                                boolean failed, Runnable watch) {
+        super(Component.literal(failed ? "Clip unavailable" : "Leave to Watch?"));
+        this.failed = failed;
+        this.explanation = message;
         String name = file.getFileName().toString();
         clip = name.endsWith(MemoryClipFile.EXTENSION)
                 ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
-        start = "Start at " + MemoryTimelineView.formatPrecise(offsetMs)
-                + (camera == MemoryCamera.Mode.FOLLOW ? MemoryText.SEPARATOR + "Follow your player" : "");
+        start = detail;
         this.parent = parent;
         this.watch = watch;
     }
@@ -43,18 +59,18 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
     protected void init() {
         var frame = UiDensity.window(width, height);
         w = Math.min(356, frame.width());
-        int lines = font.split(Component.literal(EXPLANATION), Math.max(1, w - 2 * UiDensity.TITLE_X)).size();
-        h = Math.min(frame.height(), 128 + lines * 11);
+        lines = font.split(Component.literal(explanation), Math.max(1, w - 2 * UiDensity.TITLE_X));
+        h = Math.min(frame.height(), 128 + lines.size() * 11);
         x = (width - w) / 2;
         y = (height - h) / 2;
         int bh = UiDensity.HEADER_BUTTON_H;
         int bottom = y + h - UiDensity.FRAME_EDGE - bh;
         int right = x + w - UiDensity.FRAME_EDGE;
-        addRenderableWidget(ButtonWidget.semantic(right - 112, bottom, 112, bh, Component.literal("Leave and Watch"),
-                "Leaves this world and plays the clip.", watch)
+        addRenderableWidget(ButtonWidget.semantic(right - 112, bottom, 112, bh, Component.literal(failed ? "Try again" : "Leave and Watch"),
+                failed ? "Check the file again." : "Leaves this world and plays the clip.", watch)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
-        addRenderableWidget(ButtonWidget.semantic(right - 112 - 6 - 64, bottom, 64, bh, Component.literal("Cancel"),
-                "Stay in this world.", this::onClose));
+        addRenderableWidget(ButtonWidget.semantic(right - 112 - 6 - 64, bottom, 64, bh, Component.literal(failed ? "Back" : "Cancel"),
+                failed ? "Return to the previous screen." : "Stay in this world.", this::onClose));
     }
 
     @Override
@@ -75,7 +91,7 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
                 left + 8, AuroraFontRenderer.captionY(font, top + 19, -1),
                 ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
         int lineY = top + 43;
-        for (var line : font.split(Component.literal(EXPLANATION), Math.max(1, w - 2 * edge))) {
+        for (var line : lines) {
             g.text(font, line, x + edge, lineY, ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
             lineY += 11;
         }
@@ -83,7 +99,7 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
     }
 
     @Override public Component getNarrationMessage() {
-        return Component.literal(title.getString() + " " + clip + ". " + start + ". " + EXPLANATION);
+        return Component.literal(title.getString() + " " + clip + ". " + start + ". " + explanation);
     }
 
     @Override public void onClose() { NativeUi.setScreen(minecraft, parent); }

@@ -2,6 +2,7 @@ package dev.phenomena.gui.screens;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.ui.util.OverlayLayout;
 import com.aurora.client.util.SmoothScroll;
 import dev.phenomena.PhenomenaClient;
@@ -20,6 +21,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -31,7 +33,7 @@ import net.minecraft.network.chat.Component;
  * sections, filters and scroll positions survive switching and reopening. Combat tracking never
  * depends on this screen being open.
  */
-public final class PhenomenaScreen extends Screen implements com.aurora.client.ui.component.ThemedScreen {
+public final class PhenomenaScreen extends Screen implements com.aurora.client.ui.component.ThemedScreen, MemoryViewer.ReviewSource {
   private final Screen parent;
   final dev.phenomena.gui.MemoryLink replay = new dev.phenomena.gui.MemoryLink();
   private int builtReplay;
@@ -101,6 +103,12 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     pages.put(Tab.JUMP, new JumpPage(this));
     pages.put(Tab.HISTORY, new HistoryPage(this));
     pages.put(Tab.SETTINGS, new SettingsPage(this));
+  }
+
+  @Override
+  public MemoryViewer.Destination returnTo(java.nio.file.Path file) {
+    // UiState.SESSION holds the current page, filters and selection. Never reuse the in-world parent.
+    return new MemoryViewer.Destination("Pulsar", () -> new PhenomenaScreen(new TitleScreen()));
   }
 
   public Page page() {
@@ -208,7 +216,9 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
       items.add(item);
       if (item.widget() != null) addWidget(item.widget());
     }
-    scroll = state.clampScroll(contentHeight, viewport.h());
+    boolean loadingDetail = state.tab == Tab.HISTORY && state.detail && state.selectedFight != null
+        && (replay.looking() || dev.phenomena.gui.DataCache.loading(state.selectedFight));
+    scroll = state.clampScroll(contentHeight, viewport.h(), loadingDetail);
     focusScroll.set(scroll);
     placeWidgets();
 

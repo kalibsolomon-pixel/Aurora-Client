@@ -139,7 +139,12 @@ Memory buffer survives this, so a clip can still be saved afterwards.
   keyframe (the first always) and all of its live packets, so it can still be seeked, at coarser points.
 - **Controls:** a timeline bar along the bottom while the clip plays. Esc opens the controls screen instead
   of the pause menu: a timeline to scrub, five seconds back and forward, pause, speed, camera, Minecraft's
-  options (above the strip's left end) and Leave Clip, a red button standing apart above its right end. The arrow keys seek
+  options (above the strip's left end) and Leave Clip, a red button standing apart above its right end.
+  A review opened from Memories returns to a fresh library with its search, sort, filter and watched row
+  in place. Pulsar restores its dashboard. Both use a new title screen as their parent after playback.
+  The worker reads the clip, checks its protocol and indexes its timeline before disconnecting. A missing
+  or unreadable file keeps the world open and offers Back or Try again. A superseded load cannot replace
+  a new screen or disconnect a new world. Direct playback returns to the title screen. The arrow keys seek
   and change speed, and Enter pauses. Until the clip browser (part 3), Memory's settings have a Watch
   button for the latest clip.
 

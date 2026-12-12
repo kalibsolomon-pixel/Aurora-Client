@@ -121,6 +121,18 @@ public final class TooltipPresenter {
     }
 
     public static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height, boolean reduced) {
+        draw(graphics, left, top, width, height, reduced, false);
+    }
+
+    /** Keep the playback strip unobscured, using the hovered control's horizontal position. */
+    public static void drawAbove(GuiGraphicsExtractor graphics, int width, int height, int stripTop) {
+        boolean fits = stripTop >= 2 * OverlayLayout.MARGIN + 2 * PAD_Y + OverlayLayout.GAP
+                + 3 * AuroraFontRenderer.linePitch(Minecraft.getInstance().font);
+        draw(graphics, 0, 0, width, fits ? stripTop : height, AuroraConfig.get().reducedMotion, fits);
+    }
+
+    private static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
+                             boolean reduced, boolean above) {
         var minecraft = Minecraft.getInstance();
         Screen current = NativeUi.screen(minecraft);
         if (screen != current) reset(current);
@@ -184,7 +196,8 @@ public final class TooltipPresenter {
         left = Math.max(0, left);
         top = Math.max(0, top);
         int maxWidth = Math.min(MAX_TEXT_WIDTH, right - left - 2 * (OverlayLayout.MARGIN + PAD_X));
-        int maxHeight = Math.max(shownY - top, bottom - shownY - shownH) - OverlayLayout.MARGIN - OverlayLayout.GAP;
+        int anchorTop = above ? bottom : shownY;
+        int maxHeight = Math.max(anchorTop - top, bottom - anchorTop - shownH) - OverlayLayout.MARGIN - OverlayLayout.GAP;
         int maxLines = (maxHeight - 2 * PAD_Y) / pitch;
         if (maxWidth <= 0 || maxLines <= 0) return;
 
@@ -203,7 +216,7 @@ public final class TooltipPresenter {
         if (layout.lines().isEmpty()) return;
         int boxWidth = layout.width() + 2 * PAD_X;
         int boxHeight = layout.lines().size() * pitch + 2 * PAD_Y;
-        long position = OverlayLayout.tooltip(left, top, right, bottom, shownX, shownY, shownW, shownH, boxWidth, boxHeight);
+        long position = OverlayLayout.tooltip(left, top, right, bottom, shownX, anchorTop, shownW, shownH, boxWidth, boxHeight);
         if (position == OverlayLayout.NO_POSITION) return;
         int x = OverlayLayout.x(position), y = OverlayLayout.y(position);
         graphics.nextStratum();
