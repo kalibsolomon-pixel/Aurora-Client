@@ -384,6 +384,13 @@ public final class Blocks {
     private PlotPoints samples;
     private int insetX, plotWidth, plotHeight;
     private Replays replays;
+    private double selectedTime = Double.NaN, selectedReach = Double.NaN;
+
+    public Chart selectedAttack(double time, double reach) {
+      selectedTime = time;
+      selectedReach = reach;
+      return this;
+    }
     private Series tipSeries;
     private int tipSample = -1;
     private String tip;
@@ -392,6 +399,7 @@ public final class Blocks {
     /** An optional link from each scatter sample to the corresponding replay shortcut. */
     public interface Replays {
       int find(int group, int sample);
+      boolean playable(int index);
       void open(int index);
     }
 
@@ -602,6 +610,13 @@ public final class Blocks {
       plotWidth = pw;
       plotHeight = ph;
       drawPlot(g, px, py, pw, ph);
+      if (Double.isFinite(selectedTime) && selectedTime >= xMin && selectedTime <= xMax) {
+        int cx = sx(selectedTime, px, pw);
+        Pixel.line(g, cx + .5f, py, cx + .5f, py + ph, 1, Theme.alpha(Theme.accent(), 0xb0));
+        // No fabricated distance for empty swings and blocks without a measurement.
+        if (Double.isFinite(selectedReach) && selectedReach >= 0)
+          Pixel.outline(g, cx - 4, sy(selectedReach, py, ph) - 4, 9, 9, 4, 1, Theme.TEXT());
+      }
       int point = !inPlot ? -1 : openRecording != null ? samples.nearestColumn(mx - px)
           : samples.nearest(mx - px, my - py);
       if (keyboard && keySample >= 0) {
@@ -632,12 +647,13 @@ public final class Blocks {
           String where = recordingLabel != null ? recordingLabel.apply(hi) : hs.xs() == null && xLabels != null && hi < xLabels.length
               ? xLabels[hi] : xUnit == null || xUnit.isEmpty() ? "#" + (hi + 1)
               : timed ? timestamp(xv) : Format.number(xv, 2) + " " + xUnit;
-          playable = openRecording != null || replays != null && replays.find(group, hi) >= 0;
+          int attack = replays == null ? -1 : replays.find(group, hi);
+          playable = openRecording != null || attack >= 0 && replays.playable(attack);
           selectedValue = value(hs.ys()[hi]);
           if (openRecording != null) selectedDetail = where + " · " + selectedValue;
           tip = hs.name() + " · " + where + " · " + selectedValue
               + (openRecording != null ? " · Open recording" : replays == null ? ""
-                  : playable ? " · Click to replay" : " · Outside this replay");
+                  : playable ? " · Click to replay" : attack >= 0 ? " · Click to inspect" : "");
         }
         if (playable) {
           int cy = sy(hs.ys()[hi], py, ph);

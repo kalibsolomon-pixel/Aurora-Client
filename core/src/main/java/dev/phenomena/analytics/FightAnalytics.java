@@ -53,6 +53,9 @@ public final class FightAnalytics {
       double aimHorizontal,
       double aimVertical) {}
 
+  /** A confirmed shield block or disable, timed at the swing that led to it. */
+  public record Blocked(long sequence, double time) {}
+
   /**
    * One incoming damage observation. {@code attribution} is the stored server-source attribution
    * (OPPONENT_DIRECT, OPPONENT_INDIRECT, OTHER_ENTITY, UNATTRIBUTED) or, for recordings before
@@ -134,6 +137,7 @@ public final class FightAnalytics {
 
   /** Opponent shield blocks confirmed by the engine; excluded from the accuracy denominator. */
   public final int shieldBlocks;
+  public final List<Blocked> blocked;
 
   public final boolean contextAvailable;
   public final List<Incoming> incoming;
@@ -171,7 +175,7 @@ public final class FightAnalytics {
     Set<Long> hitAttacks = new HashSet<>();
     Map<Long, String> outcomes = new HashMap<>();
     List<Double> interactions = new ArrayList<>();
-    int blocks = 0;
+    var blockList = new ArrayList<Blocked>();
     int c = 0, ed = 0, hi = 0, lo = 0;
     for (var ev : f.evaluations()) {
       var attackEvent = bySequence.get(ev.attackSequence());
@@ -183,7 +187,7 @@ public final class FightAnalytics {
               ? seconds(attackEvent.nanoTime(), base)
               : seconds(evidence.nanoTime(), base);
       if (ev.shield()) {
-        blocks++;
+        blockList.add(new Blocked(ev.attackSequence(), seconds(attackEvent.nanoTime(), base)));
         outcomes.put(ev.attackSequence(), ev.result());
         interactions.add(evidenceTime);
         continue;
@@ -226,7 +230,8 @@ public final class FightAnalytics {
     high = hi;
     low = lo;
     hits = List.copyOf(hitList);
-    shieldBlocks = blocks;
+    blocked = List.copyOf(blockList);
+    shieldBlocks = blocked.size();
 
     // ---- attempts without a confirmed result
     List<Miss> missList = new ArrayList<>();

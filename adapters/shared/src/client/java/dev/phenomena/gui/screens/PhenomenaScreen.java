@@ -346,6 +346,13 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     placeWidgets();
   }
 
+  /** Reveal a band in the scrolling page after its controls have been rebuilt. */
+  void revealContent(int top, int bottom) {
+    int y = body.y() - pageScroll();
+    if (y + top >= viewport.y() && y + bottom <= viewport.bottom()) return;
+    reveal(y + top, y + bottom);
+  }
+
   /** Scrolls so an absolute screen-space band becomes visible. */
   public void reveal(int top, int bottom) {
     int max = Math.max(0, contentHeight - viewport.h());
@@ -358,7 +365,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   @Override
   public void setFocused(GuiEventListener listener) {
     // A click can replace the page before vanilla tries to focus the widget that handled it.
-    if (listener instanceof ReadableBlock && !children().contains(listener)) return;
+    if ((listener instanceof ReadableBlock || listener instanceof KButton) && !children().contains(listener)) return;
     super.setFocused(listener);
     if (listener instanceof AbstractWidget w && viewport != null)
       for (var item : items)

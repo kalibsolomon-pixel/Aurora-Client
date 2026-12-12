@@ -20,10 +20,11 @@ class PulsarMemoryTest {
     @Test void attackFiltersKeepTheExactSourceAndSelectionThroughPagingAndChartJumps() {
         var moments = new java.util.ArrayList<PulsarMemory.Moment>();
         var outcomes = PulsarMemory.Outcome.values();
-        for (int i = 0; i < 3000; i++)
-            moments.add(new PulsarMemory.Moment(i / 3, i, i, outcomes[i % 3], Double.NaN, i));
+        int size = 1000 * outcomes.length;
+        for (int i = 0; i < size; i++)
+            moments.add(new PulsarMemory.Moment(i / outcomes.length, i, i, outcomes[i % outcomes.length], Double.NaN, i));
         var attacks = new PulsarMemory.AttackIndex(moments);
-        assertEquals(3000, attacks.size(null));
+        assertEquals(size, attacks.size(null));
         for (var outcome : outcomes) {
             assertEquals(1000, attacks.size(outcome));
             for (int i = 0; i < attacks.size(outcome); i++) {
@@ -36,13 +37,14 @@ class PulsarMemoryTest {
         var state = new dev.phenomena.gui.ui.UiState();
         state.openFight("long");
         state.filterAttacks(attacks, PulsarMemory.Outcome.EMPTY);
-        state.watchAttack(attacks, 2998);
+        int lastHit = size - outcomes.length;
+        state.watchAttack(attacks, lastHit + 1);
         assertEquals(PulsarMemory.Outcome.EMPTY, state.attackFilter());
         assertEquals(996, state.firstAttack(1000, 4));
-        assertEquals(2998, state.watchedAttack());
-        state.watchAttack(attacks, 2997);
+        assertEquals(lastHit + 1, state.watchedAttack());
+        state.watchAttack(attacks, lastHit);
         assertNull(state.attackFilter());
-        assertEquals(2996, state.firstAttack(3000, 4));
+        assertEquals(lastHit / 4 * 4, state.firstAttack(size, 4));
         state.filterAttacks(attacks, PulsarMemory.Outcome.HIT);
         assertEquals(999, state.firstAttack(1000, 3));
         state.reconcileAttacks(new PulsarMemory.AttackIndex(moments.subList(1, moments.size())));
@@ -163,6 +165,25 @@ class PulsarMemoryTest {
         assertTrue(flags.getLast().label().startsWith("Hit"));
         assertTrue(Double.isNaN(moments.getFirst().reach()));
         assertEquals(PulsarMemory.Outcome.HIT, moments.getLast().outcome());
+    }
+
+    @Test void inspectionKeepsUncoveredSwingsAndOnlyMarksPlayableOnes() {
+        var hits = List.of(hit(1), hit(9));
+        var block = new FightAnalytics.Blocked(2, 3.35);
+        var empty = new FightAnalytics.Miss(3, 2, true, false, -1, false, 0, 0);
+        var all = PulsarMemory.attacks(null, T, hits, List.of(empty), List.of(block));
+        assertEquals(4, all.size());
+        assertTrue(all.stream().noneMatch(PulsarMemory.Moment::playable));
+        assertTrue(PulsarMemory.reviewMarkers(all).isEmpty());
+        var partial = PulsarMemory.attacks(recording("partial", T, 5000).meta(), T, hits, List.of(empty), List.of(block));
+        assertEquals(all.stream().map(PulsarMemory.Moment::sequence).toList(),
+                partial.stream().map(PulsarMemory.Moment::sequence).toList());
+        assertEquals(PulsarMemory.Outcome.BLOCKED, partial.get(2).outcome());
+        assertFalse(partial.getLast().playable());
+        var flags = PulsarMemory.reviewMarkers(partial);
+        assertEquals(3, flags.size());
+        assertEquals(3350, flags.getLast().timeMs());
+        assertEquals(com.aurora.client.memory.MemoryTimeline.Cue.BLOCKED, flags.getLast().cue());
     }
 
     @Test void attacksDuringSetupAndPausesAreHiddenAndTheLeadInStopsAtResume() {

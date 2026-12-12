@@ -142,8 +142,7 @@ public final class MemoryLink {
         var recording = full != null ? full : store == null ? null : store.readOne(fight.id());
         if (recording == null) return List.<MemoryTimeline.Marker>of();
         var stats = FightAnalytics.of(recording);
-        return PulsarMemory.reviewMarkers(PulsarMemory.moments(clip.meta(), fight.startEpochMillis(),
-            stats.hits, stats.misses));
+        return PulsarMemory.reviewMarkers(PulsarMemory.attacks(clip.meta(), fight.startEpochMillis(), stats));
       } catch (java.io.IOException | RuntimeException unavailable) {
         PhenomenaClient.LOG.debug("Pulsar attack markers unavailable", unavailable);
         return List.of();

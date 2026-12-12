@@ -46,6 +46,7 @@ final class MemoryTimelineMarks {
             case RECORDED -> recorded;
             case HIT -> ThemeManager.color(ThemeToken.SEMANTIC_SUCCESS);
             case EMPTY -> ThemeManager.color(ThemeToken.SEMANTIC_ERROR);
+            case BLOCKED -> ThemeManager.color(ThemeToken.ON_SURFACE);
             case UNCONFIRMED -> ThemeManager.color(ThemeToken.ACCENT_MARKER);
         };
     }

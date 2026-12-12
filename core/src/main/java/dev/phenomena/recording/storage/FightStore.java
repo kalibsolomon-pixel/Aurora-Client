@@ -15,8 +15,8 @@ public final class FightStore implements AutoCloseable {
   private static final int SCAN_LIMIT = 2000;
   private static final int HISTORY_LIMIT = 1000;
   private final Path directory;
-  // Confined to the storage worker. Revalidate before use because recordings may move on disk.
-  private Map<String, Path> loadedPaths = Map.of();
+  // Memory can resolve a report on its own worker. Publish only the completed index.
+  private volatile Map<String, Path> loadedPaths = Map.of();
   private final Consumer<String> errors;
   private final ThreadPoolExecutor writer;
 
@@ -208,7 +208,7 @@ public final class FightStore implements AutoCloseable {
         errors.accept("Skipped report " + p.getFileName() + ": " + ex.getMessage());
       }
     }
-    loadedPaths = paths;
+    loadedPaths = Map.copyOf(paths);
     result.sort(Comparator.comparingLong(FightRecord::startEpochMillis).reversed());
     return result;
   }

@@ -15,7 +15,7 @@ public final class MemoryTimeline {
     /** A complete keyframe: record indices of its markers and their times. */
     public record Keyframe(int beginIndex, int endIndex, long beginMs, long endMs) {}
 
-    public enum Cue { RECORDED, HIT, EMPTY, UNCONFIRMED }
+    public enum Cue { RECORDED, HIT, EMPTY, UNCONFIRMED, BLOCKED }
 
     /** Recorded flags and read-only review cues share navigation but never the edit history. */
     public record Marker(long timeMs, String label, Cue cue) {

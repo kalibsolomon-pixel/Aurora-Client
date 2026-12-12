@@ -48,12 +48,15 @@ public final class PulsarMemory {
         return new Catalog<>(Map.copyOf(labels), Map.copyOf(search), Map.copyOf(other));
     }
 
-    /** A timestamp in the fight and the corresponding play-from offset in the selected file. */
-    public record Moment(long fightMs, long offsetMs, long swingMs, Outcome outcome, double reach, long sequence) {}
+    /** The fight clock is always available. Uncovered swings have no clip offsets. */
+    public record Moment(long fightMs, long offsetMs, long swingMs, Outcome outcome, double reach, long sequence) {
+        public boolean playable() { return swingMs >= 0; }
+    }
     public enum Outcome {
         HIT("Hit", MemoryTimeline.Cue.HIT),
         EMPTY("Empty swing", MemoryTimeline.Cue.EMPTY),
-        UNCONFIRMED("Unconfirmed", MemoryTimeline.Cue.UNCONFIRMED);
+        UNCONFIRMED("Unconfirmed", MemoryTimeline.Cue.UNCONFIRMED),
+        BLOCKED("Blocked", MemoryTimeline.Cue.BLOCKED);
 
         public final String label;
         final MemoryTimeline.Cue cue;
@@ -65,7 +68,7 @@ public final class PulsarMemory {
     }
 
     /**
-     * Index the playable swings once per timeline. The chart and replay markers always use
+     * Index swings once per timeline. The chart and replay markers always use
      * the full list, even when the shortcut row shows only one outcome. Null means all.
      */
     public static final class AttackIndex {
@@ -104,26 +107,39 @@ public final class PulsarMemory {
         }
     }
 
-    /** Only offer attacks that can be watched in this replay. Use the swing time, not later hit evidence. */
-    public static List<Moment> moments(MemoryClipFile.Meta meta, long fightStartMs,
-                                       List<FightAnalytics.Hit> hits, List<FightAnalytics.Miss> misses) {
+    /** Include every recorded outcome, even if a clip is missing or contains a pause. */
+    public static List<Moment> attacks(MemoryClipFile.Meta meta, long fightStartMs, FightAnalytics analytics) {
+        return attacks(meta, fightStartMs, analytics.hits, analytics.misses, analytics.blocked);
+    }
+
+    static List<Moment> attacks(MemoryClipFile.Meta meta, long fightStartMs, List<FightAnalytics.Hit> hits,
+                                List<FightAnalytics.Miss> misses, List<FightAnalytics.Blocked> blocked) {
         long[] bounds = span(meta);
-        if (bounds == null) return List.of();
-        List<Moment> result = new ArrayList<>();
-        long start = fightStartMs - bounds[0];
+        if (bounds == null) meta = null;
+        long start = bounds == null ? 0 : fightStartMs - bounds[0];
+        List<Moment> result = new ArrayList<>(hits.size() + misses.size() + blocked.size());
         for (var hit : hits) addMoment(result, meta, start, hit.time(), Outcome.HIT, hit.reach(), hit.attackSequence());
         for (var miss : misses) {
             addMoment(result, meta, start, miss.time(), miss.empty() ? Outcome.EMPTY : Outcome.UNCONFIRMED,
                     miss.geometry() ? miss.estimatedReach() : Double.NaN, miss.sequence());
         }
+        for (var block : blocked)
+            addMoment(result, meta, start, block.time(), Outcome.BLOCKED, Double.NaN, block.sequence());
         result.sort(Comparator.comparingLong(Moment::fightMs).thenComparingLong(Moment::sequence));
         return List.copyOf(result);
+    }
+
+    /** Playable subset for callers with only hit and miss samples. */
+    public static List<Moment> moments(MemoryClipFile.Meta meta, long fightStartMs,
+                                       List<FightAnalytics.Hit> hits, List<FightAnalytics.Miss> misses) {
+        return attacks(meta, fightStartMs, hits, misses, List.of()).stream().filter(Moment::playable).toList();
     }
 
     /** Mark the swing itself. The shortcut starts earlier to show its lead-in. */
     public static List<MemoryTimeline.Marker> reviewMarkers(List<Moment> moments) {
         var markers = new ArrayList<MemoryTimeline.Marker>(moments.size());
         for (var moment : moments) {
+            if (!moment.playable()) continue;
             var cue = moment.outcome().cue;
             String label = moment.outcome().label;
             if (Double.isFinite(moment.reach()) && moment.reach() >= 0) {
@@ -166,14 +182,20 @@ public final class PulsarMemory {
         if (!Double.isFinite(seconds) || seconds < 0) return;
         long fightMs = Math.round(seconds * 1000);
         long at = start + fightMs;
-        if (at < 0 || at > meta.durationMs()) return;
+        boolean covered = meta != null && at >= 0 && at <= meta.durationMs();
         long earliest = 0, origin = 0;
-        var ranges = meta.playable();
-        if (!ranges.isEmpty()) {
+        if (covered && !meta.playable().isEmpty()) {
+            var ranges = meta.playable();
             int lo = firstRangeEndingAtOrAfter(ranges, at);
-            if (lo == ranges.size() || ranges.get(lo).fromMs() > at) return;
-            earliest = ranges.get(lo).fromMs();
-            origin = ranges.getFirst().fromMs();
+            covered = lo < ranges.size() && ranges.get(lo).fromMs() <= at;
+            if (covered) {
+                earliest = ranges.get(lo).fromMs();
+                origin = ranges.getFirst().fromMs();
+            }
+        }
+        if (!covered) {
+            result.add(new Moment(fightMs, -1, -1, outcome, reach, sequence));
+            return;
         }
         // Give the swing one second of context, without jumping back across a recording pause.
         result.add(new Moment(fightMs, Math.max(earliest, at - 1000) - origin, at - origin, outcome, reach, sequence));
