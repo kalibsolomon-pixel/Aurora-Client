@@ -11,7 +11,9 @@ import dev.phenomena.gui.components.Blocks.Block;
 import dev.phenomena.gui.components.KButton;
 import dev.phenomena.gui.components.Viewport;
 import dev.phenomena.gui.theme.Theme;
+import dev.phenomena.recording.MemoryPrompt;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** The latest fight on Overview, or the selected recording in History. */
@@ -25,10 +27,12 @@ final class ReplayRow {
     var font = screen.getFont();
     String name = fight.manual() ? "Manual session" : Format.opponent(fight.opponentLabel(), fight.opponent());
     String title = latest ? "Latest · " + name + " · " + Format.result(fight) : "Memory";
-    String detail = match != null
-        ? (match.covers(fight.durationNanos() / 1_000_000) ? "Replay" : "Partial replay")
-            + " from " + duration(match.offsetMs()) + " · " + match.item().name()
-        : link.offered() ? "Clip available for a limited time"
+    var offer = MemoryPrompt.available(fight.id());
+    long expiresAt = offer == null ? 0 : offer.expiresAt();
+    String detail = link.saving() ? "Saving clip to Memory…"
+        : offer != null ? duration(offer.clip().durationMs()) + " clip · Save within "
+        : match != null ? (match.covers(fight.durationNanos() / 1_000_000) ? "Replay" : "Partial replay")
+            + (match.offsetMs() == 0 ? "" : " from " + duration(match.offsetMs())) + " · " + match.item().name()
         : link.looking() ? "Looking for a replay…"
         : latest ? Format.dateTime(fight.startEpochMillis()) + " · " + Format.duration(fight.durationNanos())
         : "No compatible clip overlaps this recording";
@@ -52,17 +56,31 @@ final class ReplayRow {
     int textW = rowWidth - 16;
     int top = c.y(), h = c.compact ? 29 : 34;
     var heading = role(ellipsizeRole(font, title, textW, Role.HEADING), Role.HEADING);
-    var caption = caption(ellipsizeCaption(font, detail, textW));
     c.block(h, rowWidth, new Block() {
-      @Override public List<String> narration() { return List.of(title + ". " + detail); }
+      private long shownSeconds = -1;
+      private String description;
+      private Component fitted;
+
+      private void update() {
+        long seconds = expiresAt == 0 ? 0 : Math.max(0, expiresAt - System.currentTimeMillis() + 999) / 1000;
+        if (shownSeconds == seconds) return;
+        shownSeconds = seconds;
+        String line = expiresAt == 0 ? detail : seconds == 0 ? "Offer expired" : detail + duration(seconds * 1000);
+        description = title + ". " + line;
+        fitted = caption(ellipsizeCaption(font, line, textW));
+      }
+
+      @Override public boolean liveNarration() { return expiresAt != 0; }
+      @Override public List<String> narration() { update(); return List.of(description); }
 
       @Override public void render(GuiGraphicsExtractor g, int x, int y, int w, int height, int mx, int my) {
         MaterialSurface.inset(g, x, y, c.width, height, Theme.radiusSmall(), false);
         int mid = y + height / 2;
         g.text(font, heading, x + 8, mid - 10, Theme.TEXT(), false);
-        g.text(font, caption, x + 8, captionY(font, mid + 2, -1), Theme.MUTED(), false);
+        update();
+        g.text(font, fitted, x + 8, captionY(font, mid + 2, -1), Theme.MUTED(), false);
         if (Viewport.contains(mx, my) && TooltipPresenter.hit(x, y, textW + 8, height, mx, my))
-          TooltipPresenter.offer(this, title + ". " + detail, x, y, w, height);
+          TooltipPresenter.offer(this, description, x, y, w, height);
       }
     });
     if (stack && !actions.isEmpty()) {

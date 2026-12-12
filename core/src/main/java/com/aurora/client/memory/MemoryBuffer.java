@@ -242,6 +242,9 @@ public final class MemoryBuffer {
     /** A read-only preview of Save Clip. Never flushes, pins segments or copies packet data. */
     public record Preview(boolean ready, long durationMs, long bytes) {}
 
+    /** Playback bounds in stream time. A clip retains the setup packets before this range. */
+    public record Window(long fromMs, long untilMs) {}
+
     public synchronized Preview preview(long lengthMs) {
         Segment start = clipStart(lengthMs);
         return new Preview(start != null, start == null ? 0 : lastTimeMs - start.playableMs, memoryBytes());
@@ -666,6 +669,14 @@ public final class MemoryBuffer {
         public long startMs() { return startMs; }
         public long endMs() { return endMs; }
         public long playableMs() { return segments.getFirst().playableMs; }
+
+        /** Anchor both bounds to the capture clock, even if the last packet arrived a few ticks ago. */
+        public Window window(long nowMs, long lengthMs, long endEarlyMs) {
+            long from = Math.max(playableMs(), nowMs - Math.max(0, lengthMs));
+            long until = Math.min(endMs, nowMs - Math.max(0, endEarlyMs));
+            return until > from ? new Window(from, until) : null;
+        }
+
         public long durationMs() { return endMs - startMs; }
         @Override public int segmentCount() { return segments.size(); }
 

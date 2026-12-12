@@ -245,6 +245,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         if (!allRows.isEmpty() && !query().isEmpty()) {
             return ListStateView.noResults("clips", searchField.getValue());
         }
+        if (filter == MemoryLibrary.Filter.PULSAR) return ListStateView.empty(CLIP_GLYPH,
+                "No Pulsar clips", "Use Save clip in Pulsar after a fight");
         if (!allRows.isEmpty()) return ListStateView.empty(CLIP_GLYPH,
                 filter == MemoryLibrary.Filter.MARKED ? "No marked memories" : "No " + filter.label().toLowerCase(Locale.ROOT),
                 filter == MemoryLibrary.Filter.MARKED ? "Press M while watching to add a marker" : "Select All to see every memory");
@@ -485,13 +487,14 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             Button b = new Button("Watch", () -> {}).disabled(!compatible).glassBackground(true).priority(BlurPanelRenderer.Priority.DETAIL);
             SemanticActionControl control = new SemanticActionControl(SemanticAction.button(
                     Component.literal("Watch " + k.name()),
-                    () -> Component.literal(compatible ? "Play this clip with a timeline and a free camera."
-                            : "Requires Minecraft " + k.meta().minecraftVersion()),
+                    () -> Component.literal(!compatible ? "Requires Minecraft " + k.meta().minecraftVersion()
+                            : k.meta().fightId() != null ? "Follow your player through this fight."
+                            : "Play this clip with a timeline and a free camera."),
                     Component::empty,
                     () -> compatible && !pending.contains(k.file()),
                     () -> {
                         commitEditors();
-                        if (!pending.contains(k.file())) MemoryViewer.watch(minecraft, this, k.file());
+                        if (!pending.contains(k.file())) MemoryViewer.watchEntry(minecraft, this, k);
                     }),
                     MinecraftSemanticFeedback.INSTANCE, b::triggerPressAnimation, SemanticActionControl.PointerRouting.MANUAL);
             watchControls.put(k, control);

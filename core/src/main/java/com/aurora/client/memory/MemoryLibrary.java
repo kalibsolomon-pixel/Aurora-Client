@@ -44,7 +44,7 @@ public final class MemoryLibrary {
     }
 
     public enum Filter {
-        ALL("All"), CLIPS("Clips"), RECORDINGS("Recordings"), MARKED("Marked");
+        ALL("All"), CLIPS("Clips"), RECORDINGS("Recordings"), PULSAR("Pulsar"), MARKED("Marked");
 
         private final String label;
 
@@ -57,6 +57,7 @@ public final class MemoryLibrary {
                 case ALL -> true;
                 case CLIPS -> MemoryClipFile.KIND_CLIP.equals(item.meta().kind());
                 case RECORDINGS -> MemoryClipFile.KIND_RECORDING.equals(item.meta().kind());
+                case PULSAR -> item.meta().fightId() != null;
                 case MARKED -> item.markerCount() > 0;
             };
         }
@@ -183,6 +184,7 @@ public final class MemoryLibrary {
 
     /** Kind label: {@code Clip}, {@code Recording}, or {@code Recording part N}. */
     public static String kindLabel(MemoryClipFile.Meta meta) {
+        if (meta.fightId() != null) return "Pulsar clip";
         if (!MemoryClipFile.KIND_RECORDING.equals(meta.kind())) return "Clip";
         return meta.part() > 1 ? "Recording part " + meta.part() : "Recording";
     }

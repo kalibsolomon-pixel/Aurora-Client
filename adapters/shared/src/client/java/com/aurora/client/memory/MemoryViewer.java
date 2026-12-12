@@ -173,9 +173,14 @@ public final class MemoryViewer {
             int protocol = SharedConstants.getCurrentVersion().protocolVersion();
             var latest = entries.stream().filter(e -> e.meta().protocolVersion() == protocol)
                     .max(java.util.Comparator.comparingLong(MemoryClips.Entry::modified));
-            if (latest.isPresent()) watch(mc, parent, latest.get().file());
+            if (latest.isPresent()) watchEntry(mc, parent, latest.get());
             else MemoryNotices.record(entries.isEmpty() ? "No saved clips yet" : "No clips for this Minecraft version");
         });
+    }
+
+    /** Opening a fight from the library follows the player just like watching it from Pulsar. */
+    static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry) {
+        watch(mc, parent, entry.file(), 0, entry.meta().fightId() == null ? MemoryCamera.Mode.FREE : MemoryCamera.Mode.FOLLOW);
     }
 
     /** Plays {@code file}, asking first when a world (other than a clip) is open. */

@@ -177,29 +177,20 @@ public final class MemoryClips {
             this.untilMs = untilMs;
         }
 
-        public long durationMs() { return Math.max(0, Math.min(clip.endMs(), untilMs) - clip.playableMs()); }
+        public long durationMs() { return Math.max(0, Math.min(clip.endMs(), untilMs) - Math.max(meta.startMs(), clip.playableMs())); }
     }
 
-    /** Cuts the last {@code lengthMs} now and holds it, or returns null when there is no complete keyframe yet. */
-    public static Held hold(Minecraft client, long lengthMs) {
-        return hold(client, lengthMs, 0);
-    }
-
-    /**
-     * As {@link #hold(Minecraft, long)}, ending the clip {@code endEarlyMs} before now: the records
-     * after that are left out and its time moves back to match, so it still ends when it says.
-     */
-    public static Held hold(Minecraft client, long lengthMs, long endEarlyMs) {
+    /** Hold a fight with its own playback in point, keeping the earlier keyframe for reconstruction. */
+    public static Held holdFight(Minecraft client, String fightId, long lengthMs, long endEarlyMs) {
+        long now = MemoryRecorder.now();
         MemoryBuffer.Clip clip = MemoryRecorder.clip(lengthMs);
         if (clip == null) return null;
-        long early = Math.max(0, Math.min(endEarlyMs, clip.durationMs()));
-        if (clip.endMs() - early <= clip.playableMs()) return null;
-        MemoryClipFile.Meta m = meta(client);
-        MemoryClipFile.Meta meta = new MemoryClipFile.Meta(m.minecraftVersion(), m.protocolVersion(),
-                m.recordedAt().minusMillis(early), m.durationMs(), m.multiplayer(), m.server(), m.kind(), m.part(),
-                m.markers(), m.startMs());
+        var window = clip.window(now, lengthMs, endEarlyMs);
+        if (window == null) return null;
+        var base = meta(client);
+        var meta = base.at(base.recordedAt().minusMillis(now - window.untilMs())).forFight(fightId, window.fromMs());
         return new Held(clip, meta, MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
-                MemoryThumbnails.requestCapture(false), early == 0 ? Long.MAX_VALUE : clip.endMs() - early);
+                MemoryThumbnails.requestCapture(false), window.untilMs());
     }
 
     /** Lets go of a held clip that will not be saved. */
@@ -210,14 +201,14 @@ public final class MemoryClips {
     /** Writes {@code clip} off the client thread and reports the result in a toast. */
     public static void save(Minecraft client, MemoryBuffer.Clip clip) {
         save(new Held(clip, meta(client), MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
-                MemoryThumbnails.requestCapture(false), Long.MAX_VALUE), null);
+                MemoryThumbnails.requestCapture(false), Long.MAX_VALUE), null, null);
     }
 
     /**
      * Writes a held clip off the client thread, named by its time and then {@code suffix} when given
      * (characters a file name cannot hold are dropped), and reports the result in a toast.
      */
-    public static void save(Held held, String suffix) {
+    public static void save(Held held, String suffix, java.util.function.Consumer<Boolean> done) {
         MemoryBuffer.Clip clip = held.clip;
         MemoryClipFile.Meta meta = held.meta;
         ProtocolInfo<?> configuration = held.configuration;
@@ -228,18 +219,28 @@ public final class MemoryClips {
         String extra = suffix == null ? "" : BAD_NAME.matcher(suffix.strip()).replaceAll("");
         String base = MemoryClipFile.baseName(meta) + (extra.isBlank() ? "" : " " + extra);
         MemoryRecorder.WORKER.execute(() -> {
-            Path file = null;
+            Path file;
             try {
                 file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs);
-                changed();
-                AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(durationMs), file);
-                MemoryNotices.record("Clip saved (" + MemoryNotices.duration(durationMs) + ")");
-                if (MemoryRecorder.VERIFY) verify(file, configuration, play);
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a clip", e);
                 MemoryNotices.record("Couldn't save the clip");
+                // An expiring offer can retry with the original thumbnail. Its owner releases it on expiry.
+                if (done == null) thumbnail.discard();
+                else Minecraft.getInstance().execute(() -> done.accept(false));
+                return;
             }
+            changed();
+            if (done != null) Minecraft.getInstance().execute(() -> done.accept(true));
+            AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(durationMs), file);
+            MemoryNotices.record("Clip saved (" + MemoryNotices.duration(durationMs) + ")");
             thumbnail.bindOrDiscard(file);
+            if (MemoryRecorder.VERIFY) {
+                try { verify(file, configuration, play); }
+                catch (IOException | RuntimeException e) {
+                    AuroraClient.LOGGER.warn("Memory could not verify the saved clip {}", file, e);
+                }
+            }
         });
     }
 

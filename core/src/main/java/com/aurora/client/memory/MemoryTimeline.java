@@ -93,6 +93,9 @@ public final class MemoryTimeline {
         if (keyframes.isEmpty()) throw new IllegalArgumentException("the clip has no complete keyframe");
         long last = n == 0 ? 0 : times[n - 1];
         long start = Math.min(Math.max(keyframes.get(0).endMs(), notBeforeMs), Math.max(keyframes.get(0).endMs(), last));
+        // Earlier records are required to rebuild the world, but their markers cannot be reached.
+        markers.removeIf(marker -> marker.timeMs() < start);
+        cuts.removeIf(time -> time < start);
         return new MemoryTimeline(stream, java.util.Arrays.copyOf(kinds, n), java.util.Arrays.copyOf(times, n),
                 java.util.Arrays.copyOf(offsets, n), java.util.Arrays.copyOf(lengths, n), keyframes, markers, cuts, start);
     }

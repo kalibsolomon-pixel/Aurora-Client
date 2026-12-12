@@ -54,7 +54,13 @@ public final class MemoryClipFile {
      */
     public record Meta(String minecraftVersion, int protocolVersion, Instant recordedAt,
                        long durationMs, boolean multiplayer, String server,
-                       String kind, int part, List<Long> markers, long startMs, List<Span> playable) {
+                       String kind, int part, List<Long> markers, long startMs, List<Span> playable, String fightId) {
+        public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt, long durationMs, boolean multiplayer,
+                    String server, String kind, int part, List<Long> markers, long startMs, List<Span> playable) {
+            this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers,
+                    startMs, playable, null);
+        }
+
         public Meta(String minecraftVersion, int protocolVersion, Instant recordedAt, long durationMs, boolean multiplayer,
                     String server, String kind, int part, List<Long> markers, long startMs) {
             this(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, kind, part, markers,
@@ -89,7 +95,13 @@ public final class MemoryClipFile {
 
         public Meta at(Instant time) {
             return new Meta(minecraftVersion, protocolVersion, time, durationMs, multiplayer, server, kind, part,
-                    markers, startMs, playable);
+                    markers, startMs, playable, fightId);
+        }
+
+        /** A buffer highlight retains the actual end time, unlike a range copied in the editor. */
+        public Meta forFight(String id, long fromMs) {
+            return new Meta(minecraftVersion, protocolVersion, recordedAt, durationMs, multiplayer, server, KIND_CLIP,
+                    1, markers, fromMs, List.of(), java.util.Objects.requireNonNull(id));
         }
 
         public Meta withContent(long durationMs, List<Long> markers) {
@@ -191,11 +203,17 @@ public final class MemoryClipFile {
                 if (ready >= 0 && (ready > first || !playable.isEmpty())) {
                     playable.add(new Span(ready - first, last - first));
                 }
-                // Trimmed copies already start at their in point and have no reliable wall-clock anchor.
-                if (meta.startMs() > 0) playable.clear();
-                Meta saved = new Meta(meta.minecraftVersion(), meta.protocolVersion(), meta.recordedAt(),
+                // Both editor ranges and fight clips keep hidden setup records before their in point.
+                if (meta.startMs() > 0 || meta.fightId() != null) playable.clear();
+                Instant at = meta.recordedAt();
+                if (meta.fightId() != null) {
+                    if (last <= from) throw new IOException("No playable footage in the fight window");
+                    // The cutoff can fall between packets. Anchor playback to the last packet actually kept.
+                    if (untilMs != Long.MAX_VALUE) at = at.minusMillis(untilMs - last);
+                }
+                Meta saved = new Meta(meta.minecraftVersion(), meta.protocolVersion(), at,
                         first < 0 ? 0 : Math.max(0, last - from), meta.multiplayer(), meta.server(),
-                        meta.kind(), meta.part(), markers, meta.startMs(), playable);
+                        meta.kind(), meta.part(), markers, meta.startMs(), playable, meta.fightId());
                 zip.write(metaJson(saved).getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
             }
@@ -349,7 +367,8 @@ public final class MemoryClipFile {
                 o.has("server") ? o.get("server").getAsString() : null,
                 o.has("kind") ? o.get("kind").getAsString() : KIND_CLIP,
                 o.has("part") ? o.get("part").getAsInt() : 1, markers,
-                o.has("startMs") ? o.get("startMs").getAsLong() : 0, playable));
+                o.has("startMs") ? o.get("startMs").getAsLong() : 0, playable,
+                o.has("fightId") ? o.get("fightId").getAsString() : null));
     }
 
     static String metaJson(Meta meta) {
@@ -367,6 +386,7 @@ public final class MemoryClipFile {
         meta.markers().forEach(markers::add);
         o.add("markers", markers);
         if (meta.startMs() > 0) o.addProperty("startMs", meta.startMs());
+        if (meta.fightId() != null) o.addProperty("fightId", meta.fightId());
         if (!meta.playable().isEmpty()) o.add("playable", GSON.toJsonTree(meta.playable()));
         return GSON.toJson(o);
     }

@@ -52,7 +52,7 @@ public final class PulsarMemory {
      * A trimmed copy keeps its source's time, so where its own content falls is unknown.
      */
     static long[] span(MemoryClipFile.Meta meta) {
-        if (meta == null || meta.recordedAt() == null || meta.startMs() > 0 || meta.durationMs() <= 0) return null;
+        if (meta == null || meta.recordedAt() == null || (meta.startMs() > 0 && meta.fightId() == null) || meta.durationMs() <= 0) return null;
         long at = meta.recordedAt().toEpochMilli();
         return MemoryClipFile.KIND_RECORDING.equals(meta.kind())
                 ? new long[] {at, at + meta.durationMs()}
@@ -70,11 +70,21 @@ public final class PulsarMemory {
     /** Rank only playable files, so an incompatible overlapping recording cannot hide a valid clip. */
     public static <T extends MemoryLibrary.Item> Match<T> find(List<T> items, long fromMillis, long toMillis,
                                                                int protocol) {
+        return find(items, fromMillis, toMillis, protocol, null);
+    }
+
+    /** A dedicated highlight belongs to just one fight, even when adjacent rounds overlap. */
+    public static <T extends MemoryLibrary.Item> Match<T> find(List<T> items, long fromMillis, long toMillis,
+                                                               int protocol, String fightId) {
         T best = null;
+        boolean bestDedicated = false;
         long bestOverlap = 0, bestOffset = 0;
         long end = Math.max(toMillis, fromMillis + 1);
         for (T item : items) {
             if (protocol >= 0 && item.meta().protocolVersion() != protocol) continue;
+            String id = item.meta().fightId();
+            if (id != null && fightId != null && !id.equals(fightId)) continue;
+            boolean dedicated = id != null && id.equals(fightId);
             long[] span = span(item.meta());
             if (span == null) continue;
             long overlap = Math.min(span[1], end) - Math.max(span[0], fromMillis);
@@ -96,8 +106,10 @@ public final class PulsarMemory {
             }
             if (overlap <= 0) continue;
             if (best == null || overlap > bestOverlap
-                    || overlap == bestOverlap && item.meta().recordedAt().isAfter(best.meta().recordedAt())) {
+                    || overlap == bestOverlap && (dedicated != bestDedicated ? dedicated
+                        : item.meta().recordedAt().isAfter(best.meta().recordedAt()))) {
                 best = item;
+                bestDedicated = dedicated;
                 bestOverlap = overlap;
                 bestOffset = offset;
             }

@@ -19,6 +19,17 @@ class MemoryLibraryTest {
     }
 
     @Test
+    void renamedHighlightsAppearInBothPulsarAndClips() {
+        var regular = item("ordinary", Instant.EPOCH, 12_000, 100);
+        var highlight = new StubItem("round", regular.meta().forFight("abc", 2_000), 100);
+        var all = List.of(regular, highlight);
+        assertEquals(List.of(highlight), MemoryLibrary.filterAndSort(all, "", null, MemoryLibrary.Filter.PULSAR, true));
+        assertEquals(all, MemoryLibrary.filterAndSort(all, "", null, MemoryLibrary.Filter.CLIPS, false));
+        assertEquals(List.of(highlight), MemoryLibrary.filterAndSort(all, "pulsar", null));
+        assertNull(highlight.meta().asTrim(5_000).fightId());
+    }
+
+    @Test
     void thumbnailSidecarSitsBesideClipAndEdits() {
         Path clip = Path.of("memories", "2026-12-10_03.30.00.aurora-memory");
         assertEquals(Path.of("memories", "2026-12-10_03.30.00.aurora-memory.png"),

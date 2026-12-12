@@ -64,6 +64,19 @@ class PulsarMemoryTest {
     }
 
     @Test
+    void aSavedHighlightStaysWithItsOwnFightAfterRename() {
+        var exact = new Clip("practice", clip("highlight", T, 10_000).meta().forFight("round-a", 18_000));
+        var other = new Clip("other", clip("next", T + 500, 10_000).meta().forFight("round-b", 18_500));
+        var longer = clip("recent", T + 1000, 120_000);
+        var match = PulsarMemory.find(List.of(longer, exact, other), T - 7000, T - 1000, 777, "round-a");
+        assertSame(exact, match.item());
+        assertTrue(match.covers(6000));
+        assertEquals(0, match.offsetMs());
+        assertNull(PulsarMemory.find(List.of(other), T - 7000, T - 1000, 777, "round-a"));
+        assertNull(PulsarMemory.find(List.of(exact), T - 7000, T - 1000, 776, "round-a"));
+    }
+
+    @Test
     void aFightClipReachesBackToJustBeforeTheFight() {
         assertEquals(45_000 + PulsarMemory.LEAD_IN_MS, PulsarMemory.fightClipMs(T - 45_000, T));
         assertEquals(PulsarMemory.LEAD_IN_MS, PulsarMemory.fightClipMs(T + 1_000, T), "a clock step back never goes negative");

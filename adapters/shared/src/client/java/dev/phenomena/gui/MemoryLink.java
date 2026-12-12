@@ -3,6 +3,7 @@ package dev.phenomena.gui;
 import com.aurora.client.memory.MemoryCamera;
 import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryViewer;
+import com.aurora.client.pulsar.ClipOffers;
 import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.recording.MemoryPrompt;
@@ -20,12 +21,12 @@ public final class MemoryLink {
   private boolean loading;
   private FightRecord selected;
   private PulsarMemory.Match<MemoryClips.Entry> match;
-  private boolean offered;
+  private ClipOffers.State state = ClipOffers.State.UNAVAILABLE;
   private int version;
-  private int generation;
 
   public int version() { return version; }
-  public boolean offered() { return offered; }
+  public boolean offered() { return state == ClipOffers.State.AVAILABLE; }
+  public boolean saving() { return state == ClipOffers.State.SAVING; }
   public boolean looking() { return clips == null; }
   public PulsarMemory.Match<MemoryClips.Entry> match() { return match; }
 
@@ -33,7 +34,7 @@ public final class MemoryLink {
   public void select(FightRecord fight) {
     if (selected != fight) {
       selected = fight;
-      offered = fight != null && MemoryPrompt.available(fight.id());
+      state = fight == null ? ClipOffers.State.UNAVAILABLE : MemoryPrompt.state(fight.id());
       match = find();
     }
     if (clips != null && System.nanoTime() - refreshed >= FRESH_NANOS) refreshed = 0;
@@ -44,23 +45,20 @@ public final class MemoryLink {
     if (selected == null || clips == null) return null;
     long from = selected.startEpochMillis();
     return PulsarMemory.find(clips, from, from + selected.durationNanos() / 1_000_000,
-        SharedConstants.getCurrentVersion().protocolVersion());
+        SharedConstants.getCurrentVersion().protocolVersion(), selected.id());
   }
 
   public void refresh() {
     if (selected == null) return;
-    boolean available = MemoryPrompt.available(selected.id());
-    if (available != offered) {
-      offered = available;
+    var nextState = MemoryPrompt.state(selected.id());
+    if (nextState != state) {
+      state = nextState;
       version++;
-      if (!available) refreshed = 0;
     }
     if (loading || (clips != null && refreshed != 0 && revision == MemoryClips.revision())) return;
     loading = true;
-    int request = ++generation;
     long requestedRevision = MemoryClips.revision();
     MemoryClips.listLater(Minecraft.getInstance(), list -> {
-      if (request != generation) return;
       boolean initial = clips == null;
       clips = list;
       refreshed = System.nanoTime();
@@ -73,14 +71,7 @@ public final class MemoryLink {
   }
 
   public void save(FightRecord fight) {
-    if (MemoryPrompt.save(fight.id()) == 1) {
-      Notices.post("Saving clip to Memory…", Notices.Level.INFO);
-      // The next scan follows the save in Memory's FIFO queue.
-      loading = false;
-      clips = null;
-      match = null;
-      version++;
-    }
+    MemoryPrompt.save(fight.id());
     refresh();
   }
 

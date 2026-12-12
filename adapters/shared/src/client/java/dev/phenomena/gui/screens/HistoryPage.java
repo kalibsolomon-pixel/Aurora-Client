@@ -156,6 +156,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
     boolean playable = has && s.replay.match() != null;
     var replay = offer
         ? new KButton("Save clip", () -> s.replay.save(selected)).tooltip("Save the clip offered in chat.")
+        : has && s.replay.saving() ? new KButton("Saving…", () -> {}).enabled(false)
         : new KButton("Watch", () -> s.replay.watch(s)).enabled(playable)
             .tooltip(!has ? "Select a recording" : playable ? "Watch in Memory"
                 : s.replay.looking() ? "Looking for a replay…" : "No compatible replay");

@@ -238,6 +238,34 @@ class MemoryBufferTest {
         assertArrayEquals(expected.toByteArray(), contents.stream());
     }
 
+    @Test void aHighlightOpensAtTheRequestedTimeAndHidesEarlierMarkers() throws Exception {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(1_000);
+        buffer.endKeyframe(3_000);
+        buffer.append(MemoryRecordKind.MARKER, 5_000, "Warmup".getBytes());
+        buffer.append(MemoryRecordKind.MARKER, 28_000, "Combo".getBytes());
+        buffer.append(MemoryRecordKind.PACKET, 32_950, payload(20));
+        buffer.append(MemoryRecordKind.PACKET, 34_000, payload(20));
+        var clip = buffer.clip(10_000);
+        var window = clip.window(35_000, 10_000, 2_000);
+        assertEquals(new MemoryBuffer.Window(25_000, 33_000), window);
+        assertEquals(new MemoryBuffer.Window(3_000, 34_000), clip.window(35_000, 90_000, 0));
+        assertNull(clip.window(35_000, 10_000, 12_000));
+        Instant end = Instant.parse("2026-12-10T12:00:00Z");
+        var meta = new MemoryClipFile.Meta("26.3", 777, end, 0, false, null).forFight("fight", window.fromMs());
+        Path file = MemoryClipFile.write(directory, "highlight", clip.header(), clip, meta, window.untilMs());
+        var saved = MemoryClipFile.read(file);
+        assertEquals("fight", saved.meta().fightId());
+        assertEquals(end.minusMillis(50), saved.meta().recordedAt());
+        assertEquals(7_950, saved.meta().timelineMs());
+        assertEquals(List.of(28_000L), saved.meta().markers());
+        var timeline = MemoryTimeline.index(saved.stream(), saved.meta().startMs());
+        assertEquals(25_000, timeline.startMs());
+        assertEquals(7_950, timeline.durationMs());
+        assertEquals(1_000, timeline.keyframeFor(timeline.startMs()).beginMs());
+        assertEquals(List.of(new MemoryTimeline.Marker(28_000, "Combo")), timeline.markers());
+    }
+
     @Test void aClipCanEndBeforeItsLastRecord() throws Exception {
         MemoryRecords.Bytes first = new MemoryRecords.Bytes(32);
         first.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 0, new byte[0], 0, 0);
