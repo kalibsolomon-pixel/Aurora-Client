@@ -5,6 +5,29 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryTimelineViewTest {
+    @Test void keyPickingMatchesTheFirstClosestRenderedDotAcrossZoomAndPan() {
+        var view = new MemoryTimelineView(240_000);
+        var times = new java.util.ArrayList<Long>();
+        long start = 71_999;
+        for (int i = 0; i < 600; i++) times.add(start + (i / 3) * 1200);
+        for (double zoom : new double[]{1, 3.2, 12, 48}) {
+            view.setZoom(zoom, 120_000);
+            view.panByMs(1234.5);
+            for (float x = 16; x < 421; x += 0.625f) {
+                int expected = -1;
+                float best = Float.POSITIVE_INFINITY;
+                for (int i = 0; i < times.size(); i++) {
+                    float distance = Math.abs(x - view.msToX(times.get(i) - start, 18, 400));
+                    if (distance <= 6 && distance < best) {
+                        expected = i;
+                        best = distance;
+                    }
+                }
+                assertEquals(expected, view.keyAtX(times, Long::longValue, start, 18, 400, x, 6));
+            }
+        }
+    }
+
     @Test void zoomCentersOnCursorAndClampsToFiveSeconds() {
         MemoryTimelineView view = new MemoryTimelineView(60_000);
         assertFalse(view.isZoomed());
@@ -72,6 +95,31 @@ class MemoryTimelineViewTest {
 
         // Respects min/max bounds even if playhead is outside them.
         assertEquals(19_950L, view.snap(25_000L, 24_000L, trackX, trackW, 0L, 19_950L));
+    }
+
+    @Test void typedTimeIsDecimalAndRoundTripsExactClipPositions() {
+        assertEquals(1250, MemoryTimelineView.parseTime(" 1.25 "));
+        assertEquals(90400, MemoryTimelineView.parseTime("90,4"));
+        assertEquals(125006, MemoryTimelineView.parseTime("2:05.006"));
+        for (long ms : new long[]{0, 1, 9, 10, 99, 500, 59999, 60000, 3600001, 86_400_000})
+            assertEquals(ms, MemoryTimelineView.parseTime(MemoryTimelineView.inputTime(ms)));
+        for (var invalid : new String[]{"", "1:", "0:60", "1:02:03", "2.1234", "NaN", "1e2",
+                "-1", "1.2.3", "9223372036854775807", "123456789012345:00"})
+            assertEquals(-1, MemoryTimelineView.parseTime(invalid), invalid);
+    }
+
+    @Test void jumpsKeepTheZoomAndOnlyPanWhenNecessary() {
+        var view = new MemoryTimelineView(60_000);
+        view.setZoom(4, 0);
+        view.reveal(9_000);
+        assertEquals(0, view.viewStartMs());
+        view.reveal(35_000);
+        assertEquals(27_500, view.viewStartMs());
+        view.reveal(60_000);
+        assertEquals(60_000, view.viewEndMs());
+        view.reveal(0);
+        assertEquals(0, view.viewStartMs());
+        assertEquals(4, view.zoomFactor());
     }
 
     @Test void formattingMatchesCentisecondsAndZoom() {

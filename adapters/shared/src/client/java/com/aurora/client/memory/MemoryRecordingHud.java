@@ -12,14 +12,15 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
-/** The recording indicator in the top-right corner: a red dot and the recorded time, or Paused. */
+/** The recording indicator distinguishes preparation, playable footage and a paused recording. */
 public final class MemoryRecordingHud {
     private static final int PAD = 4;
-    private static final int DOT = 5;
+    private static final int DOT = 6;
 
-    private static boolean lastPaused;
+    private static boolean lastPaused, lastPreparing, lastWaiting;
+    private static int lastPercent = -1;
     private static long lastSecond = -1;
-    private static String cachedText = "";
+    private static String label = "", value = "";
 
     private MemoryRecordingHud() {}
 
@@ -29,28 +30,53 @@ public final class MemoryRecordingHud {
                     if (!MemoryRecording.active() || !AuroraConfig.get().memoryRecordingIndicator) return;
                     Minecraft mc = Minecraft.getInstance();
                     boolean paused = MemoryRecording.paused();
+                    boolean preparing = MemoryRecording.preparing();
                     long elapsedMs = MemoryRecording.elapsedMs();
-                    long sec = Math.max(0L, (elapsedMs + 500L) / 1000L);
-                    if (sec != lastSecond || paused != lastPaused) {
+                    long sec = elapsedMs / 1000;
+                    int percent = preparing ? MemoryCapture.preparationPercent() : -1;
+                    boolean waiting = preparing && MemoryCapture.waitingForFrame();
+                    if (sec != lastSecond || paused != lastPaused || preparing != lastPreparing
+                            || percent != lastPercent || waiting != lastWaiting) {
+                        lastWaiting = waiting;
+                        lastPercent = percent;
+                        lastPreparing = preparing;
                         lastSecond = sec;
                         lastPaused = paused;
-                        cachedText = (paused ? "Paused " : "Rec ") + MemoryNotices.duration(elapsedMs);
+                        label = preparing ? (waiting ? "Finishing previous frame" : "Preparing")
+                                : paused ? "Paused" : "REC";
+                        value = preparing ? percent + "%" : MemoryNotices.elapsed(elapsedMs);
                     }
-                    String text = cachedText;
                     AuroraFontRenderer.setDrawingHud(true);
                     try {
-                        int w = PAD + DOT + PAD + mc.font.width(text) + PAD;
-                        int h = 9 + 2 * PAD;
+                        int valueWidth = mc.font.width(value);
+                        int slot = Math.max(valueWidth, mc.font.width(preparing ? "99%" : "0:00"));
+                        int w = PAD * 4 + DOT + mc.font.width(label) + slot;
+                        int h = 9 + 2 * PAD + (preparing ? 5 : 0);
                         int x = mc.getWindow().getGuiScaledWidth() - w - PAD;
                         int y = PAD;
-                        RenderUtil.drawRoundedRectAA(g, x, y, w, h, AuroraTheme.RADIUS_SMALL, 0x90000000);
-                        // The dot blinks once a second while recording and stays dim while paused.
-                        boolean lit = !paused && (System.currentTimeMillis() / 500) % 2 == 0;
-                        int dot = paused ? ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED)
-                                : lit ? ThemeManager.color(ThemeToken.SEMANTIC_ERROR)
-                                : ThemeManager.withAlpha(ThemeManager.color(ThemeToken.SEMANTIC_ERROR), 0x66);
-                        RenderUtil.drawRoundedRectAA(g, x + PAD, y + (h - DOT) / 2f, DOT, DOT, AuroraTheme.RADIUS, dot);
-                        g.text(mc.font, text, x + PAD + DOT + PAD, y + PAD + 1, ThemeManager.color(ThemeToken.ON_SURFACE), false);
+                        int left = x + PAD, top = y + PAD, right = x + w - PAD;
+                        RenderUtil.drawRoundedRectAA(g, x, y, w, h, AuroraTheme.RADIUS_SMALL, 0xB0000000);
+                        int text = ThemeManager.color(ThemeToken.ON_SURFACE);
+                        int highlight = preparing ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING)
+                                : paused ? ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY)
+                                : ThemeManager.color(ThemeToken.SEMANTIC_ERROR);
+                        if (preparing) {
+                            int track = top + 12;
+                            int fill = Math.round((right - left) * percent / 100f);
+                            RenderUtil.fillLogical(g, left, track, right, track + 2, ThemeManager.withAlpha(text, 0x44));
+                            if (fill > 0) RenderUtil.fillLogical(g, left, track, left + fill, track + 2, highlight);
+                        }
+                        if (paused) {
+                            RenderUtil.fillLogical(g, left, top + 1, left + 2, top + 8, highlight);
+                            RenderUtil.fillLogical(g, left + 4, top + 1, left + 6, top + 8, highlight);
+                        } else {
+                            boolean dim = !preparing && !AuroraConfig.get().reducedMotion
+                                    && (System.currentTimeMillis() / 500) % 2 != 0;
+                            RenderUtil.drawRoundedRectAA(g, left, top + 1.5f, DOT, DOT, DOT / 2f,
+                                    dim ? ThemeManager.withAlpha(highlight, 0x88) : highlight);
+                        }
+                        g.text(mc.font, label, left + DOT + PAD, top + 1, text, false);
+                        g.text(mc.font, value, right - valueWidth, top + 1, preparing ? highlight : text, false);
                     } finally {
                         AuroraFontRenderer.setDrawingHud(false);
                     }

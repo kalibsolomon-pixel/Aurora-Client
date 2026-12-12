@@ -12,6 +12,133 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryExportPlanTest {
+    @Test void aSeekRestartsFractionalTimingAndTheLastTickStopsAtTheOutPoint() {
+        var playback = new MemoryPlayback();
+        playback.setKeyedSpeed(1.375);
+        assertEquals(68, playback.tick());
+        assertEquals(137, playback.tick());
+        playback.setPositionMs(0);
+        assertEquals(68, playback.tick());
+        assertEquals(100, playback.tick(100));
+        assertEquals(100, playback.positionMs());
+    }
+
+    @Test void slowRampsApplyEvenTheSmallestClockChanges() {
+        var keys = List.of(new MemoryKeyTrack.Key(0, 0.25), new MemoryKeyTrack.Key(60_000, 0.75));
+        var clock = new MemoryPlayback();
+        float applied = clock.tickRate();
+        for (int i = 0; i <= 1200; i++) {
+            if (clock.sampleSpeed(keys)) applied = clock.tickRate();
+            assertEquals(clock.tickRate(), applied);
+            clock.tick();
+        }
+        assertEquals(15, applied);
+        assertTrue(clock.sampleSpeed(List.of()));
+        assertEquals(20, clock.tickRate());
+    }
+
+    @Test void keyedEstimatesExcludeCutsAndDoNotDependOnTheNextKeySetting() {
+        var keys = List.of(new MemoryKeyTrack.Key(0, 0.25), new MemoryKeyTrack.Key(52_905, 0.75));
+        var gaps = List.of(new MemoryTimeline.Gap(10_912, 45_798));
+        var plan = new MemoryExportPlan(6_000, 50_000, 30, 16, gaps, keys);
+        assertEquals(9_114, plan.playableMs());
+        assertEquals(22_965, plan.videoMs());
+        assertEquals(690, plan.frameCount());
+        assertTrue(plan.shouldCapture(517, 10_900));
+        assertFalse(plan.shouldCapture(518, 10_900));
+        assertTrue(plan.shouldCapture(518, 45_798));
+        assertFalse(plan.shouldCapture(689, 49_999));
+        assertTrue(plan.shouldCapture(689, 50_000));
+        var fixed = List.of(new MemoryKeyTrack.Key(8_000, 2));
+        assertEquals(4_557, new MemoryExportPlan(6_000, 50_000, 30, 1, gaps, fixed).videoMs());
+    }
+
+    @Test void speedChangesInBothDirectionsAndAcrossMidRampCuts() {
+        var gaps = List.of(new MemoryTimeline.Gap(10_912, 45_798));
+        var descending = List.of(new MemoryKeyTrack.Key(0, 0.75), new MemoryKeyTrack.Key(52_905, 0.25));
+        var slow = new MemoryExportPlan(6_000, 50_000, 60, 1, gaps, descending);
+        assertEquals(22_843, slow.videoMs());
+        assertEquals(1372, slow.frameCount());
+        var mixed = List.of(new MemoryKeyTrack.Key(5700, 0.5), new MemoryKeyTrack.Key(8000, 1),
+                new MemoryKeyTrack.Key(9300, 1.5), new MemoryKeyTrack.Key(10300, 1),
+                new MemoryKeyTrack.Key(46000, 1), new MemoryKeyTrack.Key(49500, 2),
+                new MemoryKeyTrack.Key(52700, 1));
+        var plan = new MemoryExportPlan(6_000, 50_000, 30, 1, gaps, mixed);
+        assertEquals(8071, plan.videoMs());
+        assertEquals(244, plan.frameCount());
+        var extreme = List.of(new MemoryKeyTrack.Key(0, 0.25), new MemoryKeyTrack.Key(10_000, 16));
+        double reference = 0;
+        for (int ms = 0; ms <= 10_000; ms++)
+            reference += (ms == 0 || ms == 10_000 ? 0.5 : 1) / MemoryKeyTrack.sample(extreme, ms);
+        assertEquals(reference, MemoryKeyTrack.videoMs(extreme, 0, 10_000), 0.05);
+    }
+
+    @Test void delayedTicksDoNotPadEachSideOfACut() {
+        var gaps = List.of(new MemoryTimeline.Gap(10_912, 45_798));
+        for (int fps : List.of(30, 60)) {
+            var plan = new MemoryExportPlan(10_000, 46_000, fps, 1, gaps);
+            int frame = 0;
+            while (frame < 100 && plan.shouldCapture(frame, 10_900)) frame++;
+            assertEquals(fps == 30 ? 28 : 55, frame);
+            assertTrue(plan.shouldCapture(frame, 45_798));
+            while (frame < 100 && plan.shouldCapture(frame, 45_998)) frame++;
+            assertEquals(fps == 30 ? 34 : 67, frame);
+            assertTrue(plan.shouldCapture(frame, 46_000));
+            assertEquals(plan.frameCount(), frame + 1);
+        }
+        var fast = new MemoryExportPlan(0, 1_001, 60, 16);
+        assertFalse(fast.shouldCapture(4, 999));
+        assertTrue(fast.shouldCapture(4, 1_001));
+    }
+
+    @Test void progressAndDurationExcludePauseAndResumeSetup() {
+        var gaps = java.util.List.of(new MemoryTimeline.Gap(0, 1_000),
+                new MemoryTimeline.Gap(4_000, 40_000), new MemoryTimeline.Gap(45_000, 50_000));
+        var plan = new MemoryExportPlan(2_000, 42_000, 30, 1, gaps);
+        assertEquals(4_000, plan.videoMs());
+        assertEquals(121, plan.frameCount());
+        assertEquals(0.25f, plan.progress(3_000));
+        assertEquals(0.5f, plan.progress(4_000));
+        assertEquals(0.5f, plan.progress(25_000));
+        assertEquals(0.5f, plan.progress(40_000));
+        assertEquals(0.75f, plan.progress(41_000));
+        assertEquals(1f, plan.progress(42_000));
+        assertThrows(IllegalArgumentException.class, () -> new MemoryExportPlan(5_000, 10_000, 30, 1, gaps));
+    }
+
+    @Test void eachSceneWaitsForSectionFadeEvenWhenTheRendererRunsAtHundredsOfFramesPerSecond() {
+        var warmup = new MemoryExportPlan.Warmup();
+        for (int ms = 0; ms < 500; ms++) assertFalse(warmup.ready(ms, ms >= 40, 750));
+        assertFalse(warmup.ready(500, false, 750));
+        assertFalse(warmup.ready(510, true, 750));
+        assertFalse(warmup.ready(1259, true, 750));
+        assertTrue(warmup.ready(1260, true, 750));
+        warmup.reset();
+        for (int ms = 2000; ms < 2019; ms++) assertFalse(warmup.ready(ms, true, 0));
+        assertTrue(warmup.ready(2019, true, 0));
+        warmup.reset();
+        for (int ms = 3000; ms < 13000; ms += 50) assertFalse(warmup.ready(ms, false, 750));
+        assertTrue(warmup.ready(13000, false, 750));
+    }
+
+    @Test void exportClockMeasuresOnlyTheSelectionAndFreezesOverPauses() {
+        var plan = new MemoryExportPlan(9_000, 31_500, 60, 2,
+                java.util.List.of(new MemoryTimeline.Gap(10_500, 30_000)));
+        assertEquals(3_000, plan.playableMs());
+        assertEquals(1_500, plan.videoMs());
+        assertEquals(0, plan.elapsedMs(8_000));
+        assertEquals(500, plan.elapsedMs(9_500));
+        assertEquals(1_500, plan.elapsedMs(11_000));
+        assertEquals(1_500, plan.elapsedMs(30_000));
+        assertEquals(3_000, plan.elapsedMs(32_000));
+        for (long at = 8_000; at < 33_000; at += 17)
+            assertEquals(plan.elapsedMs(at) / 3000f, plan.progress(at));
+        assertEquals("PNG · 854×480 · 60 fps", plan.outputLabel(MemoryExportPlan.Format.PNG, 854, 480));
+        assertEquals("MP4 · 60 fps", plan.outputLabel(MemoryExportPlan.Format.MP4, 0, 0));
+        assertEquals("GIF · 640 px wide · 20 fps", plan.outputLabel(MemoryExportPlan.Format.GIF, 1920, 1080));
+        assertEquals("GIF · 480 px wide · 20 fps", plan.outputLabel(MemoryExportPlan.Format.GIF, 480, 720));
+    }
+
     @Test void framesCoverTheRangeAtTheRateAndSpeed() {
         MemoryExportPlan plan = new MemoryExportPlan(10_000, 12_000, 60, 1);
         assertEquals(2_000, plan.videoMs());

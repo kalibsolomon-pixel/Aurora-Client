@@ -88,6 +88,33 @@ class ManualRecordingTest {
   }
 
   @Test
+  void deletingAManualRecordingKeepsExportsAndOtherCheckpointsAcrossRestart() throws Exception {
+    start();
+    hit(1, "B");
+    var fight = end(3);
+    start();
+    var other = end(4);
+    try (var store = new FightStore(data.resolve("fights"), notices::add)) {
+      var recovery = new SessionRecovery(store, data, notices::add);
+      var reports = new AutoReports(store, data, notices::add);
+      recovery.checkpoint(fight);
+      recovery.checkpoint(other);
+      reports.finalized(fight, ReportExporter.Options.DEFAULT);
+      assertTrue(store.await(10000));
+      var export = SafePaths.exportFolder(data, fight, true);
+      assertEquals(fight.id(), store.readOne(fight.id()).id());
+      reports.deleteRecording(fight.id());
+      assertTrue(Files.isRegularFile(export.resolve("index.html")));
+      assertTrue(Files.isRegularFile(export.resolve("report.json")));
+      assertFalse(Files.exists(data.resolve("pending-sessions/" + fight.id() + ".json")));
+    }
+    try (var store = new FightStore(data.resolve("fights"), notices::add)) {
+      var recovered = new SessionRecovery(store, data, notices::add).recover(store.readAll());
+      assertEquals(List.of(other.id()), recovered.stream().map(FightRecord::id).toList());
+    }
+  }
+
+  @Test
   void startWithoutOpponentAndDuplicateStarts() {
     start();
     assertEquals(RecordingController.State.MANUAL_ACTIVE, controller.state());
@@ -158,6 +185,30 @@ class ManualRecordingTest {
   }
 
   @Test
+  void liveManualTotalsFollowActiveAndCompletedExchangesWithoutCountingCheckpoints() {
+    start();
+    assertEquals(0, controller.manualHits());
+    assertEquals(0, controller.manualExchanges());
+    hit(1, "B");
+    hit(2, "B");
+    assertEquals(2, controller.manualHits());
+    assertEquals(1, controller.manualExchanges());
+    hit(2.7, "C");
+    hit(3.5, "C");
+    controller.tick(Sim.ns(5), Sim.clientTick(5));
+    assertEquals(4, controller.manualHits());
+    assertEquals(2, controller.manualExchanges());
+    assertEquals(controller.manualHits(), checkpoints.getLast().statistics().hits);
+    assertEquals(4, end(6).statistics().hits);
+    assertEquals(0, controller.manualHits());
+    assertEquals(0, controller.manualExchanges());
+    assertTrue(controller.start("minemen.club", "PlayerA", "world", Sim.ns(7), Sim.clientTick(7)));
+    hit(8, "B");
+    assertEquals(1, controller.manualHits());
+    assertEquals(1, controller.manualExchanges());
+  }
+
+  @Test
   void multipleOpponentsKeepIndependentScopes() {
     start();
     hit(1, "B");
@@ -190,7 +241,10 @@ class ManualRecordingTest {
     chat(1, Sim.MM_START);
     hit(1, "B");
     assertTrue(controller.start("minemen.club", "PlayerA", "world", Sim.ns(2), 60));
+    assertEquals(1, controller.manualHits());
+    assertEquals(1, controller.manualExchanges());
     hit(3, "B");
+    assertEquals(2, controller.manualHits());
     var f = end(5);
     assertEquals(2, f.statistics().hits);
     assertEquals(4, f.events().size());

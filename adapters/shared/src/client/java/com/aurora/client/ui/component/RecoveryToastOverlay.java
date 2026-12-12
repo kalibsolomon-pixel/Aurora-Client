@@ -4,7 +4,9 @@ import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.ConfigRecoveryNotices;
 import com.aurora.client.diagnostics.Timed;
+import com.aurora.client.memory.MemoryExport;
 import com.aurora.client.memory.MemoryNotices;
+import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.util.AuroraTheme;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -31,6 +33,8 @@ public final class RecoveryToastOverlay {
 
     private static final Toast TOAST = new Toast();
     private static boolean registered;
+    private static boolean showingStatus;
+    private static MemoryNotices.Status shown;
 
     private RecoveryToastOverlay() {}
 
@@ -40,7 +44,7 @@ public final class RecoveryToastOverlay {
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
                 ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, tickDelta) ->
-                        renderOnScreen(client, graphics, s.width, s.height)));
+                        renderOnScreen(client, graphics)));
 
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "recovery_toast"),
@@ -60,24 +64,36 @@ public final class RecoveryToastOverlay {
     }
 
     private static boolean hasPendingOrActive() {
-        return TOAST.isActive() || !ConfigRecoveryNotices.isEmpty() || !MemoryNotices.isEmpty();
+        return !MemoryExport.interfaceExport() && (TOAST.isActive() || shown != MemoryNotices.status()
+                || !ConfigRecoveryNotices.isEmpty() || !MemoryNotices.isEmpty());
     }
 
-    private static void renderOnScreen(Minecraft mc, GuiGraphicsExtractor graphics, int screenW, int screenH) {
+    private static void renderOnScreen(Minecraft mc, GuiGraphicsExtractor graphics) {
         if (mc == null || !hasPendingOrActive()) return;
+        // Fabric calls afterExtract outside the menu transform. Screen dimensions may be in Aurora units.
         graphics.nextStratum();
-        renderActive(mc, graphics, screenW, screenH);
+        renderActive(mc, graphics, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
     }
 
     private static void renderActive(Minecraft mc, GuiGraphicsExtractor graphics, int screenW, int screenH) {
+        var status = MemoryNotices.status();
+        if (showingStatus && shown != status) TOAST.dismiss();
+        if (status == null) shown = null;
         if (!TOAST.isActive()) {
             String next = ConfigRecoveryNotices.poll();
             if (next == null) next = MemoryNotices.poll();
+            showingStatus = next == null && status != null && shown != status;
+            if (showingStatus) {
+                shown = status;
+                next = status.text();
+            }
             if (next == null) return;
             TOAST.flash(next, DISPLAY_DURATION_MS);
         }
-        // Above the Memory viewer's timeline bar or controls, which own the bottom of the screen.
-        TOAST.render(graphics, mc.font, screenW, screenH - com.aurora.client.memory.MemoryViewer.bottomReserve(mc, screenH),
+        // Leave room for armor, health and the hotbar in play, or the timeline in the viewer.
+        int reserve = NativeUi.screen(mc) == null && !MemoryViewer.watching()
+                ? Math.clamp(screenH / 2 - 44, 0, 54) : MemoryViewer.noticeReserve(mc, screenH);
+        TOAST.render(graphics, mc.font, screenW, screenH - reserve,
                 Math.round(AuroraTheme.RADIUS_SMALL));
     }
 }

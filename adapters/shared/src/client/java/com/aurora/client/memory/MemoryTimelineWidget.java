@@ -5,14 +5,19 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.UiLayerCache;
 import com.aurora.client.util.AuroraKey;
 import com.aurora.client.util.AuroraTheme;
 import com.aurora.client.util.KeyCombo;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+
+import java.util.List;
+import java.util.function.ToLongFunction;
 
 /**
  * Compact multi-lane editor timeline for {@link MemoryViewerScreen} (ADR 0012):
@@ -94,11 +99,21 @@ final class MemoryTimelineWidget {
     private long cachedPillMs = Long.MIN_VALUE;
     private long cachedPillExtra = Long.MIN_VALUE;
     private String cachedPillText = "";
+    private String cachedPillEdits;
+    private String measuredText, fittedText;
+    private long lastRangeStart = Long.MIN_VALUE, lastRangeEnd = Long.MIN_VALUE;
+    private String rangeLabel;
+    private boolean lastPreview;
+    private Font measuredFont;
+    private int measuredLimit, measuredStyle, fittedWidth;
 
     private final Runnable onEditsMutated;
 
-    MemoryTimelineWidget(Runnable onEditsMutated) {
+    private final java.util.function.ObjLongConsumer<MemoryInputScreen.MarkerName> onMarkerClick;
+
+    MemoryTimelineWidget(Runnable onEditsMutated, java.util.function.ObjLongConsumer<MemoryInputScreen.MarkerName> onMarkerClick) {
         this.onEditsMutated = onEditsMutated;
+        this.onMarkerClick = onMarkerClick;
     }
 
     /** Retires the cached timeline texture safely when the controls screen closes. */
@@ -110,6 +125,7 @@ final class MemoryTimelineWidget {
     }
 
     void layout(int x, int y, int w) {
+        if (this.x != x || this.y != y || this.w != w) measuredText = null;
         this.x = x;
         this.y = y;
         this.w = w;
@@ -142,6 +158,7 @@ final class MemoryTimelineWidget {
     /** Screen Y center for a given lane kind, used by picking, rendering and the acceptance probe. */
     float laneCenterY(ItemKind kind) {
         return switch (kind) {
+            case IN_HANDLE, OUT_HANDLE -> y + TRACK_Y + TRACK_H * 0.75f;
             case OVERVIEW -> y + OVERVIEW_Y + OVERVIEW_H * 0.5f;
             case CAMERA_KEY -> y + CAMERA_Y + CAMERA_H * 0.5f;
             case SPEED_KEY -> y + SPEED_Y + SPEED_H * 0.5f;
@@ -189,7 +206,8 @@ final class MemoryTimelineWidget {
         }
 
         // Cached static timeline geometry (overview/ruler, range, cuts, markers, handles, key lanes).
-        float scale = Minecraft.getInstance().getWindow().getGuiScale();
+        // The capture sink rasterizes in menu pixels, which can differ from the HUD scale.
+        float scale = MenuScaleContext.activeScale();
         int physW = Math.max(1, Math.round(w * scale));
         int physH = Math.max(1, Math.round(HEIGHT * scale));
         if (staticLayer == null) staticLayer = new UiLayerCache();
@@ -234,7 +252,7 @@ final class MemoryTimelineWidget {
         h = h * 31L + Double.doubleToRawLongBits(view.viewSpanMs());
         h = h * 31L + System.identityHashCode(s);
         h = h * 31L + System.identityHashCode(s.editsJson);
-        h = h * 31L + s.timeline.cuts().size();
+        h = h * 31L + s.timeline.gaps().size();
         h = h * 31L + s.timeline.markers().size();
         h = h * 31L + hoverKind.ordinal();
         h = h * 31L + hoverIndex;
@@ -249,8 +267,9 @@ final class MemoryTimelineWidget {
     }
 
     /** Draws the floating hover/drag pill above the panel; call after screen buttons and before {@link TooltipPresenter#draw}. */
-    void renderOverlay(GuiGraphicsExtractor g, Font font, MemoryViewer.Session s, int panelTop, int screenW) {
-        renderFloatingLabel(g, font, s, s.timelineView, s.timeline.startMs(), panelTop, screenW);
+    void renderOverlay(GuiGraphicsExtractor g, Font font, MemoryViewer.Session s,
+                       int rowTop, int rowBottom, int left, int right) {
+        renderFloatingLabel(g, font, s, s.timelineView, s.timeline.startMs(), rowTop, rowBottom, left, right);
     }
 
     private void renderOverviewOrRulerStatic(GuiGraphicsExtractor g, MemoryViewer.Session s, MemoryTimelineView view,
@@ -310,36 +329,55 @@ final class MemoryTimelineWidget {
             }
         }
 
-        // Cuts (fixed, binary-searched to visible window).
-        int cutColor = MemoryTimelineMarks.cutColor();
+        // Start by the end of the gap, so zooming into its middle still paints the band.
         long minVis = startMs + (long) Math.floor(view.viewStartMs()) - 1000L;
         long maxVis = startMs + (long) Math.ceil(view.viewEndMs()) + 1000L;
-        var cuts = s.timeline.cuts();
-        for (int i = lowerBoundLong(cuts, minVis); i < cuts.size(); i++) {
-            long t = cuts.get(i);
-            if (t > maxVis) break;
-            float cx = view.msToX(t - startMs, trackX, trackW);
-            if (cx < trackX - 1f || cx > trackX + trackW + 1f) continue;
-            RenderUtil.drawRoundedRectAA(g, cx - 0.5f, ty, 1f, TRACK_H, AuroraTheme.RADIUS, cutColor);
+        var gaps = s.timeline.gaps();
+        for (int i = s.timeline.firstGapAfter(minVis); i < gaps.size(); i++) {
+            var gap = gaps.get(i);
+            if (gap.beforeMs() > maxVis) break;
+            MemoryTimelineMarks.gap(g, view.msToX(gap.beforeMs() - startMs, trackX, trackW),
+                    view.msToX(gap.afterMs() - startMs, trackX, trackW), ty, TRACK_H, trackX, trackX + trackW);
         }
+
+        // Paint brackets first so markers at the clip edges are visible inside the handles.
+        drawRangeHandle(g, view, effIn - startMs, true,
+                s.edits.inMs >= 0 || (dragMode == DragMode.ITEM && dragKind == ItemKind.IN_HANDLE && dragMoved),
+                (dragMode == DragMode.ITEM && dragKind == ItemKind.IN_HANDLE)
+                        || (dragMode == DragMode.NONE && hoverKind == ItemKind.IN_HANDLE));
+        drawRangeHandle(g, view, effOut - startMs, false,
+                s.edits.outMs >= 0 || (dragMode == DragMode.ITEM && dragKind == ItemKind.OUT_HANDLE && dragMoved),
+                (dragMode == DragMode.ITEM && dragKind == ItemKind.OUT_HANDLE)
+                        || (dragMode == DragMode.NONE && hoverKind == ItemKind.OUT_HANDLE));
 
         // Recorded markers (fixed, calmer alpha).
         int recColor = MemoryTimelineMarks.recordedMarkerColor();
         var recMarkers = s.timeline.markers();
-        for (int i = lowerBoundRecMarker(recMarkers, minVis); i < recMarkers.size(); i++) {
+        float lastCue = Float.NEGATIVE_INFINITY;
+        for (int i = MemoryEdits.bound(recMarkers, minVis, false, MemoryTimeline.Marker::timeMs); i < recMarkers.size(); i++) {
             long t = recMarkers.get(i).timeMs();
             if (t > maxVis) break;
             float mx = view.msToX(t - startMs, trackX, trackW);
             if (mx < trackX - 1f || mx > trackX + trackW + 1f) continue;
             boolean hov = hoverKind == ItemKind.RECORDED_MARKER && hoverIndex == i;
-            RenderUtil.drawRoundedRectAA(g, mx - 1f, ty, 2f, TRACK_H, AuroraTheme.RADIUS,
-                    hov ? MemoryTimelineMarks.markerColor() : recColor);
+            var flag = recMarkers.get(i);
+            if (flag.cue() != MemoryTimeline.Cue.RECORDED) {
+                if (!hov && mx - lastCue < 2) continue;
+                lastCue = mx;
+            }
+            boolean onHandle = t == effIn || t == effOut;
+            float inset = onHandle ? 1.5f : 0f;
+            RenderUtil.drawRoundedRectAA(g, mx - 1f, ty + inset, 2f, TRACK_H - 2 * inset, AuroraTheme.RADIUS,
+                    hov ? ThemeManager.color(ThemeToken.ON_SURFACE)
+                            : MemoryTimelineMarks.cueColor(flag, onHandle ? MemoryTimelineMarks.markerColor() : recColor));
         }
 
         // Added markers (draggable, bright warning color + top flag).
         int markerColor = MemoryTimelineMarks.markerColor();
         int accentOutline = ThemeManager.color(ThemeToken.ON_SURFACE);
-        for (int i = 0; i < s.edits.markers.size(); i++) {
+        int first = MemoryEdits.bound(s.edits.markers, minVis, false, m -> m.timeMs);
+        for (int i = first; i < s.edits.markers.size(); i++) {
+            if (s.edits.markers.get(i).timeMs > maxVis) break;
             boolean draggingThis = dragMode == DragMode.ITEM && dragKind == ItemKind.MARKER && dragIndex == i;
             long t = draggingThis ? dragCurrentMs : s.edits.markers.get(i).timeMs;
             float mx = view.msToX(t - startMs, trackX, trackW);
@@ -349,38 +387,9 @@ final class MemoryTimelineWidget {
                 RenderUtil.drawRoundedRectAA(g, mx - 2.5f, ty - 1f, 5f, TRACK_H + 2f, AuroraTheme.RADIUS, accentOutline);
             }
             RenderUtil.drawRoundedRectAA(g, mx - 1f, ty, 2f, TRACK_H, AuroraTheme.RADIUS, markerColor);
-            RenderUtil.drawRoundedRectAA(g, mx - 2f, ty, 4f, 2f, AuroraTheme.RADIUS, markerColor);
+            // Leave the colored ends visible under the playhead at exactly the same time.
+            RenderUtil.drawRoundedRectAA(g, mx - 3.5f, ty + 1f, 7f, 2f, AuroraTheme.RADIUS, markerColor);
         }
-
-        // In and Out bracket handles.
-        drawRangeHandle(g, view, effIn - startMs, true,
-                s.edits.inMs >= 0 || (dragMode == DragMode.ITEM && dragKind == ItemKind.IN_HANDLE && dragMoved),
-                (dragMode == DragMode.ITEM && dragKind == ItemKind.IN_HANDLE)
-                        || (dragMode == DragMode.NONE && hoverKind == ItemKind.IN_HANDLE));
-        drawRangeHandle(g, view, effOut - startMs, false,
-                s.edits.outMs >= 0 || (dragMode == DragMode.ITEM && dragKind == ItemKind.OUT_HANDLE && dragMoved),
-                (dragMode == DragMode.ITEM && dragKind == ItemKind.OUT_HANDLE)
-                        || (dragMode == DragMode.NONE && hoverKind == ItemKind.OUT_HANDLE));
-    }
-
-    private static int lowerBoundLong(java.util.List<Long> sorted, long target) {
-        int lo = 0, hi = sorted.size();
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (sorted.get(mid) < target) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
-    }
-
-    private static int lowerBoundRecMarker(java.util.List<MemoryTimeline.Marker> sorted, long target) {
-        int lo = 0, hi = sorted.size();
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (sorted.get(mid).timeMs() < target) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
     }
 
     private void drawRangeHandle(GuiGraphicsExtractor g, MemoryTimelineView view, long offsetMs,
@@ -417,37 +426,37 @@ final class MemoryTimelineWidget {
         RenderUtil.drawRoundedRectAA(g, x, y + TIME_Y + 0.5f, 2f, TIME_H - 1f, AuroraTheme.RADIUS, timColor);
         RenderUtil.drawRoundedRectAA(g, trackX, y + TIME_Y + TIME_H * 0.5f - 0.5f, trackW, 1f, AuroraTheme.RADIUS, rail);
 
-        // Camera keyframes.
-        float camCy = y + CAMERA_Y + CAMERA_H * 0.5f;
-        for (int i = 0; i < s.edits.camera.size(); i++) {
-            boolean draggingThis = dragMode == DragMode.ITEM && dragKind == ItemKind.CAMERA_KEY && dragIndex == i;
-            long t = draggingThis ? dragCurrentMs : s.edits.camera.get(i).timeMs;
-            float kx = view.msToX(t - startMs, trackX, trackW);
-            if (kx < trackX - 3f || kx > trackX + trackW + 3f) continue;
-            boolean hot = draggingThis || (dragMode == DragMode.NONE && hoverKind == ItemKind.CAMERA_KEY && hoverIndex == i);
-            drawKeyDot(g, kx, camCy, 5f, camColor, accent, hot);
-        }
+        drawKeys(g, view, startMs, s.edits.camera, k -> k.timeMs, ItemKind.CAMERA_KEY,
+                y + CAMERA_Y + CAMERA_H * 0.5f, 5f, camColor, accent);
+        drawKeys(g, view, startMs, s.edits.speedKeys, k -> k.timeMs, ItemKind.SPEED_KEY,
+                y + SPEED_Y + SPEED_H * 0.5f, 4f, spdColor, onSurface);
+        drawKeys(g, view, startMs, s.edits.timeKeys, k -> k.timeMs, ItemKind.TIME_KEY,
+                y + TIME_Y + TIME_H * 0.5f, 4f, timColor, onSurface);
+    }
 
-        // Speed keys.
-        float spdCy = y + SPEED_Y + SPEED_H * 0.5f;
-        for (int i = 0; i < s.edits.speedKeys.size(); i++) {
-            boolean draggingThis = dragMode == DragMode.ITEM && dragKind == ItemKind.SPEED_KEY && dragIndex == i;
-            long t = draggingThis ? dragCurrentMs : s.edits.speedKeys.get(i).timeMs;
-            float kx = view.msToX(t - startMs, trackX, trackW);
-            if (kx < trackX - 3f || kx > trackX + trackW + 3f) continue;
-            boolean hot = draggingThis || (dragMode == DragMode.NONE && hoverKind == ItemKind.SPEED_KEY && hoverIndex == i);
-            drawKeyDot(g, kx, spdCy, 4f, spdColor, onSurface, hot);
+    private <T> void drawKeys(GuiGraphicsExtractor g, MemoryTimelineView view, long startMs,
+                              List<T> keys, ToLongFunction<T> time, ItemKind kind,
+                              float cy, float size, int color, int outline) {
+        if (keys.isEmpty()) return;
+        boolean dragging = dragMode == DragMode.ITEM && dragKind == kind;
+        int active = dragging ? dragIndex : dragMode == DragMode.NONE && hoverKind == kind ? hoverIndex : -1;
+        float left = trackX - 3f, right = trackX + trackW + 3f;
+        int i = view.firstAtX(keys, time, startMs, trackX, trackW, left);
+        while (i < keys.size()) {
+            float x = view.msToX(time.applyAsLong(keys.get(i)) - startMs, trackX, trackW);
+            if (x > right) break;
+            if (i++ == active) continue;
+            drawKeyDot(g, x, cy, size, color, outline, false);
+            // At low zoom, skip keys sharing the same pixel column without walking the whole cluster.
+            float next = Math.round(x) + 0.5f;
+            if (i < keys.size() && view.msToX(time.applyAsLong(keys.get(i)) - startMs, trackX, trackW) < next)
+                i = view.firstAtX(keys, time, startMs, trackX, trackW, next);
         }
-
-        // Time keys.
-        float timCy = y + TIME_Y + TIME_H * 0.5f;
-        for (int i = 0; i < s.edits.timeKeys.size(); i++) {
-            boolean draggingThis = dragMode == DragMode.ITEM && dragKind == ItemKind.TIME_KEY && dragIndex == i;
-            long t = draggingThis ? dragCurrentMs : s.edits.timeKeys.get(i).timeMs;
-            float kx = view.msToX(t - startMs, trackX, trackW);
-            if (kx < trackX - 3f || kx > trackX + trackW + 3f) continue;
-            boolean hot = draggingThis || (dragMode == DragMode.NONE && hoverKind == ItemKind.TIME_KEY && hoverIndex == i);
-            drawKeyDot(g, kx, timCy, 4f, timColor, onSurface, hot);
+        // Keep the hover ring on top and keep a dragged key visible when its old position pans away.
+        if (active >= 0 && active < keys.size()) {
+            long at = dragging ? dragCurrentMs : time.applyAsLong(keys.get(active));
+            float x = view.msToX(at - startMs, trackX, trackW);
+            if (x >= left && x <= right) drawKeyDot(g, x, cy, size, color, outline, true);
         }
     }
 
@@ -480,13 +489,26 @@ final class MemoryTimelineWidget {
     }
 
     private void renderFloatingLabel(GuiGraphicsExtractor g, Font font, MemoryViewer.Session s,
-                                     MemoryTimelineView view, long startMs, int panelTop, int screenW) {
-        if (!pointerInside && dragMode == DragMode.NONE) return;
-        TooltipPresenter.suppressFrame();
+                                     MemoryTimelineView view, long startMs, int rowTop, int rowBottom, int left, int right) {
+        boolean selection = !pointerInside && dragMode == DragMode.NONE;
+        String paused = selection ? s.pausedMarker() : "";
+        String warning = selection ? switch (s.editStore.status()) {
+            case DAMAGED -> "Damaged edits · Backup on first change";
+            case UNREADABLE -> "Could not read saved edits";
+            case FAILED -> "Edits not saved · Ctrl+S to retry";
+            case CONFLICT -> "Edits changed on disk · Save paused";
+            default -> "";
+        } : "";
+        if (selection && warning.isEmpty() && paused.isEmpty() && s.edits.inMs < 0 && s.edits.outMs < 0) return;
+        if (!selection) TooltipPresenter.suppressFrame();
 
         String text;
         float anchorX;
-        if (dragMode == DragMode.ITEM) {
+        if (selection || (dragMode == DragMode.ITEM
+                && (dragKind == ItemKind.IN_HANDLE || dragKind == ItemKind.OUT_HANDLE))) {
+            text = !warning.isEmpty() ? warning : paused.isEmpty() ? rangeLabel(s) : paused;
+            anchorX = (left + right) * 0.5f;
+        } else if (dragMode == DragMode.ITEM) {
             text = formatItemLabel(s, dragKind, dragIndex, dragCurrentMs - startMs);
             anchorX = clampF(view.msToX(dragCurrentMs - startMs, trackX, trackW), trackX, trackX + trackW);
         } else if (dragMode == DragMode.SCRUB && scrubOffsetMs >= 0) {
@@ -502,25 +524,71 @@ final class MemoryTimelineWidget {
             anchorX = clampF(hoverX, trackX, trackX + trackW);
         } else {
             long cursorMs = view.xToMs(pointerX, trackX, trackW);
-            text = formatPlainTime(ItemKind.NONE, -1, cursorMs);
+            var gap = s.timeline.gapAt(startMs + cursorMs);
+            text = gap == null ? formatPlainTime(ItemKind.NONE, -1, cursorMs) : formatGap(gap, startMs);
             anchorX = pointerX;
         }
         if (text.isEmpty()) return;
 
-        int maxTextW = Math.max(24, Math.min(w, screenW - 8) - 2 * PILL_PAD_X);
-        String shown = font.width(text) > maxTextW ? AuroraFontRenderer.ellipsize(font, text, maxTextW, 1) : text;
-        int pillW = font.width(shown) + 2 * PILL_PAD_X;
+        // Use the gap between Options and Leave Clip. Wide labels get their own row.
         int pillH = font.lineHeight + 2 * PILL_PAD_Y;
-        int px = Math.round(anchorX - pillW * 0.5f);
-        px = Math.max(4, Math.min(screenW - pillW - 4, px));
-        int py = Math.max(2, panelTop - pillH - 3);
+        boolean roomAbove = rowTop >= pillH + 5;
+        int limit = (roomAbove ? w : right - left) - 2 * PILL_PAD_X;
+        if (limit <= 0) return;
+        int style = AuroraFontRenderer.styleKey();
+        if (text != measuredText || font != measuredFont || limit != measuredLimit || style != measuredStyle) {
+            measuredStyle = style;
+            measuredText = text;
+            measuredFont = font;
+            measuredLimit = limit;
+            fittedText = font.width(text) > limit ? AuroraFontRenderer.ellipsize(font, text, limit, 1) : text;
+            fittedWidth = font.width(fittedText);
+        }
+        if (fittedText.isEmpty()) return;
+        int pillW = fittedWidth + 2 * PILL_PAD_X;
+        int py = rowTop + (rowBottom - rowTop - pillH) / 2;
+        if (roomAbove && pillW > right - left) {
+            left = x;
+            right = x + w;
+            py = rowTop - pillH - 3;
+        }
+        int px = Math.max(left, Math.min(right - pillW, Math.round(anchorX - pillW * 0.5f)));
 
         g.nextStratum();
-        float radius = AuroraTheme.RADIUS;
-        MaterialSurface.overlayFace(g, px, py, pillW, pillH, radius,
-                MaterialSurface.windowCornerClearance(radius, PILL_PAD_X, PILL_PAD_Y), 1f);
+        // The timeline floats over the world. Keep this tooltip legible against sky and snow.
+        MaterialSurface.floating(g, px, py, pillW, pillH, AuroraTheme.RADIUS_SMALL, 1f);
         int textY = py + (pillH - font.lineHeight) / 2;
-        g.text(font, shown, px + PILL_PAD_X, textY, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+        g.text(font, fittedText, px + PILL_PAD_X, textY, MaterialSurface.color(ThemeToken.ON_SURFACE), false);
+    }
+
+    private String rangeLabel(MemoryViewer.Session s) {
+        long from = effectiveInMs(s), to = effectiveOutMs(s);
+        boolean preview = s.preview != null && dragMode == DragMode.NONE;
+        if (rangeLabel == null || from != lastRangeStart || to != lastRangeEnd || preview != lastPreview) {
+            lastPreview = preview;
+            lastRangeStart = from;
+            lastRangeEnd = to;
+            long start = s.timeline.startMs();
+            long footage = s.timeline.footageMs(from, to);
+            rangeLabel = MemoryTimelineView.formatPrecise(from - start) + "–"
+                    + MemoryTimelineView.formatPrecise(to - start) + MemoryText.SEPARATOR
+                    + (footage == 0 ? "No footage" : MemoryTimelineView.formatPrecise(footage)
+                    + (preview ? " preview" : " selected"));
+        }
+        return rangeLabel;
+    }
+
+    private String formatGap(MemoryTimeline.Gap gap, long startMs) {
+        long from = gap.beforeMs() - startMs, to = gap.afterMs() - startMs;
+        if (cachedPillIndex != -3 || cachedPillMs != from || cachedPillExtra != to) {
+            cachedPillKind = ItemKind.NONE;
+            cachedPillIndex = -3;
+            cachedPillMs = from;
+            cachedPillExtra = to;
+            cachedPillText = "Recording paused · " + MemoryTimelineView.formatPrecise(from)
+                    + "–" + MemoryTimelineView.formatPrecise(to);
+        }
+        return cachedPillText;
     }
 
     private String formatPlainTime(ItemKind kind, int tag, long offsetMs) {
@@ -553,10 +621,12 @@ final class MemoryTimelineWidget {
 
     private String formatItemLabel(MemoryViewer.Session s, ItemKind kind, int index, long offsetMs) {
         long extra = itemExtraSignature(s, kind, index);
-        if (cachedPillKind == kind && cachedPillIndex == index && cachedPillMs == offsetMs && cachedPillExtra == extra) {
+        if (cachedPillKind == kind && cachedPillIndex == index && cachedPillMs == offsetMs
+                && cachedPillExtra == extra && cachedPillEdits == s.editsJson) {
             return cachedPillText;
         }
         cachedPillKind = kind;
+        cachedPillEdits = s.editsJson;
         cachedPillIndex = index;
         cachedPillMs = offsetMs;
         cachedPillExtra = extra;
@@ -576,14 +646,18 @@ final class MemoryTimelineWidget {
                 yield "Time" + tod + MemoryText.SEPARATOR + time;
             }
             case MARKER -> {
-                String label = index >= 0 && index < s.edits.markers.size() ? s.edits.markers.get(index).label : null;
-                String prefix = (label != null && !label.isBlank() && !"Marker".equals(label)) ? "Marker: " + label : "Marker";
-                yield prefix + MemoryText.SEPARATOR + time;
+                String label = index >= 0 && index < s.edits.markers.size() ? s.edits.markers.get(index).displayName() : "";
+                yield time + MemoryText.SEPARATOR + (label.isEmpty() ? "Click to name marker" : label);
             }
             case RECORDED_MARKER -> {
-                String label = index >= 0 && index < s.timeline.markers().size() ? s.timeline.markers().get(index).label() : null;
-                String prefix = (label != null && !label.isBlank()) ? "Recorded: " + label : "Recorded marker";
-                yield prefix + MemoryText.SEPARATOR + time;
+                var flag = index >= 0 && index < s.timeline.markers().size() ? s.timeline.markers().get(index) : null;
+                if (flag != null && flag.cue() != MemoryTimeline.Cue.RECORDED)
+                    yield "Pulsar" + MemoryText.SEPARATOR + flag.label() + MemoryText.SEPARATOR + time;
+                String label = flag == null ? "" : s.edits.recordedName(flag);
+                if (label.isEmpty() && flag != null && flag.label() != null && !"Marker".equals(flag.label()))
+                    label = flag.label();
+                yield time + MemoryText.SEPARATOR + (label.isBlank() ? "Right-click to name recorded marker"
+                        : label + MemoryText.SEPARATOR + "Right-click to rename");
             }
             default -> time;
         };
@@ -621,26 +695,31 @@ final class MemoryTimelineWidget {
             return;
         }
         if (relY < CAMERA_Y - 1) {
-            pickScrubLane(s, view, startMs, mx);
+            pickScrubLane(s, view, startMs, mx, relY > TRACK_Y + TRACK_H / 2f);
             return;
         }
         if (relY < SPEED_Y - 1) {
-            pickCameraLane(s, view, startMs, mx);
+            pickKeyList(s.edits.camera, k -> k.timeMs, ItemKind.CAMERA_KEY, view, startMs, mx);
             return;
         }
         if (relY < TIME_Y - 1) {
-            pickKeyList(s.edits.speedKeys, ItemKind.SPEED_KEY, view, startMs, mx);
+            pickKeyList(s.edits.speedKeys, k -> k.timeMs, ItemKind.SPEED_KEY, view, startMs, mx);
             return;
         }
-        pickKeyList(s.edits.timeKeys, ItemKind.TIME_KEY, view, startMs, mx);
+        pickKeyList(s.edits.timeKeys, k -> k.timeMs, ItemKind.TIME_KEY, view, startMs, mx);
     }
 
-    private void pickScrubLane(MemoryViewer.Session s, MemoryTimelineView view, long startMs, double mx) {
+    private void pickScrubLane(MemoryViewer.Session s, MemoryTimelineView view, long startMs, double mx,
+                               boolean lowerHalf) {
         float bestDist = Float.MAX_VALUE;
         int bestPriority = -1;
 
-        // Added markers (highest priority on tie).
-        for (int i = 0; i < s.edits.markers.size(); i++) {
+        // A marker and a handle can share the exact same time. Grab the lower lip to move the handle.
+        long min = startMs + view.xToMs(mx - PICK_RADIUS_PX, trackX, trackW) - 1;
+        long max = startMs + view.xToMs(mx + PICK_RADIUS_PX, trackX, trackW) + 1;
+        int first = MemoryEdits.bound(s.edits.markers, min, false, m -> m.timeMs);
+        for (int i = first; i < s.edits.markers.size(); i++) {
+            if (s.edits.markers.get(i).timeMs > max) break;
             long off = s.edits.markers.get(i).timeMs - startMs;
             float ix = view.msToX(off, trackX, trackW);
             float d = Math.abs((float) mx - ix);
@@ -658,7 +737,7 @@ final class MemoryTimelineWidget {
         long inOff = effectiveInMs(s) - startMs;
         float inX = view.msToX(inOff, trackX, trackW);
         float inRadius = s.edits.inMs >= 0 ? PICK_RADIUS_PX : UNSET_HANDLE_RADIUS_PX;
-        int inPrio = s.edits.inMs >= 0 ? 2 : 0;
+        int inPrio = lowerHalf ? 4 : 0;
         float inDist = Math.abs((float) mx - inX);
         if (inDist <= inRadius && (inDist < bestDist - 0.01f || (Math.abs(inDist - bestDist) <= 0.01f && inPrio > bestPriority))) {
             bestDist = inDist;
@@ -673,7 +752,7 @@ final class MemoryTimelineWidget {
         long outOff = effectiveOutMs(s) - startMs;
         float outX = view.msToX(outOff, trackX, trackW);
         float outRadius = s.edits.outMs >= 0 ? PICK_RADIUS_PX : UNSET_HANDLE_RADIUS_PX;
-        int outPrio = s.edits.outMs >= 0 ? 2 : 0;
+        int outPrio = lowerHalf ? 4 : 0;
         float outDist = Math.abs((float) mx - outX);
         if (outDist <= outRadius && (outDist < bestDist - 0.01f || (Math.abs(outDist - bestDist) <= 0.01f && outPrio > bestPriority))) {
             bestDist = outDist;
@@ -685,8 +764,11 @@ final class MemoryTimelineWidget {
         }
 
         // Recorded markers (hoverable for inspection, fixed on drag/remove).
-        for (int i = 0; i < s.timeline.markers().size(); i++) {
-            long off = s.timeline.markers().get(i).timeMs() - startMs;
+        var recorded = s.timeline.markers();
+        for (int i = MemoryEdits.bound(recorded, min, false, MemoryTimeline.Marker::timeMs); i < recorded.size(); i++) {
+            long time = recorded.get(i).timeMs();
+            if (time > max) break;
+            long off = time - startMs;
             float ix = view.msToX(off, trackX, trackW);
             float d = Math.abs((float) mx - ix);
             if (d <= PICK_RADIUS_PX && (d < bestDist - 0.01f || (Math.abs(d - bestDist) <= 0.01f && 1 > bestPriority))) {
@@ -700,37 +782,14 @@ final class MemoryTimelineWidget {
         }
     }
 
-    private void pickCameraLane(MemoryViewer.Session s, MemoryTimelineView view, long startMs, double mx) {
-        float bestDist = Float.MAX_VALUE;
-        for (int i = 0; i < s.edits.camera.size(); i++) {
-            long off = s.edits.camera.get(i).timeMs - startMs;
-            float ix = view.msToX(off, trackX, trackW);
-            float d = Math.abs((float) mx - ix);
-            if (d <= PICK_RADIUS_PX && d < bestDist) {
-                bestDist = d;
-                hoverKind = ItemKind.CAMERA_KEY;
-                hoverIndex = i;
-                hoverOffsetMs = off;
-                hoverX = ix;
-            }
-        }
-    }
-
-    private void pickKeyList(java.util.List<MemoryKeyTrack.Key> keys, ItemKind kind,
-                             MemoryTimelineView view, long startMs, double mx) {
-        float bestDist = Float.MAX_VALUE;
-        for (int i = 0; i < keys.size(); i++) {
-            long off = keys.get(i).timeMs - startMs;
-            float ix = view.msToX(off, trackX, trackW);
-            float d = Math.abs((float) mx - ix);
-            if (d <= PICK_RADIUS_PX && d < bestDist) {
-                bestDist = d;
-                hoverKind = kind;
-                hoverIndex = i;
-                hoverOffsetMs = off;
-                hoverX = ix;
-            }
-        }
+    private <T> void pickKeyList(List<T> keys, ToLongFunction<T> time, ItemKind kind,
+                                 MemoryTimelineView view, long startMs, double mx) {
+        int i = view.keyAtX(keys, time, startMs, trackX, trackW, (float) mx, PICK_RADIUS_PX);
+        if (i < 0) return;
+        hoverKind = kind;
+        hoverIndex = i;
+        hoverOffsetMs = time.applyAsLong(keys.get(i)) - startMs;
+        hoverX = view.msToX(hoverOffsetMs, trackX, trackW);
     }
 
     // ---- Input events ----
@@ -760,7 +819,7 @@ final class MemoryTimelineWidget {
         updateHover(s, mx, my);
 
         // Middle button: pan anywhere on the timeline.
-        if (button == 2) {
+        if (button == InputConstants.MOUSE_BUTTON_MIDDLE) {
             if (view.isZoomed()) {
                 dragMode = DragMode.PAN;
                 panLastX = mx;
@@ -768,8 +827,8 @@ final class MemoryTimelineWidget {
             return true;
         }
 
-        // Right button: remove hovered key/added marker, or pan empty track.
-        if (button == 1) {
+        // Right button: name a recorded flag, remove a key or added flag, or pan empty track.
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             switch (hoverKind) {
                 case CAMERA_KEY -> {
                     MemoryCamera.removeKeyframeAt(hoverIndex);
@@ -792,7 +851,10 @@ final class MemoryTimelineWidget {
                     return true;
                 }
                 case RECORDED_MARKER -> {
-                    MemoryNotices.record("Recorded markers can't be removed");
+                    var flag = s.timeline.markers().get(hoverIndex);
+                    if (flag.cue() == MemoryTimeline.Cue.RECORDED)
+                        onMarkerClick.accept(MemoryInputScreen.MarkerName.recorded(s.edits, flag), hoverOffsetMs);
+                    else MemoryNotices.record("Pulsar markers only appear during review");
                     return true;
                 }
                 default -> {
@@ -805,7 +867,7 @@ final class MemoryTimelineWidget {
             }
         }
 
-        if (button != 0) return false;
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
 
         // Left button on overview strip -> pan viewport directly.
         if (hoverKind == ItemKind.OVERVIEW && view.isZoomed()) {
@@ -832,8 +894,14 @@ final class MemoryTimelineWidget {
 
         // Otherwise left button scrubs the playhead (seeks on release).
         dragMode = DragMode.SCRUB;
-        scrubOffsetMs = view.xToMs(mx, trackX, trackW);
+        scrubOffsetMs = hoverKind == ItemKind.RECORDED_MARKER ? hoverOffsetMs : scrubTime(s, mx);
         return true;
+    }
+
+    private long scrubTime(MemoryViewer.Session s, double mx) {
+        long start = s.timeline.startMs();
+        long cursor = start + s.timelineView.xToMs(mx, trackX, trackW);
+        return s.timeline.nearestPlayable(cursor, start, s.timeline.endMs()) - start;
     }
 
     boolean mouseDragged(MemoryViewer.Session s, double mx, double my, int button) {
@@ -854,7 +922,7 @@ final class MemoryTimelineWidget {
                 return true;
             }
             case SCRUB -> {
-                scrubOffsetMs = view.xToMs(mx, trackX, trackW);
+                scrubOffsetMs = scrubTime(s, mx);
                 return true;
             }
             case ITEM -> {
@@ -873,7 +941,7 @@ final class MemoryTimelineWidget {
                 long playOff = s.positionFromStart();
                 long snapped = view.snap(rawOffset, playOff, trackX, trackW, minOff, maxOff);
                 dragSnappedPlayhead = view.isSnappedToPlayhead(rawOffset, playOff, trackX, trackW, minOff, maxOff);
-                dragCurrentMs = startMs + snapped;
+                dragCurrentMs = s.timeline.nearestPlayable(startMs + snapped, startMs + minOff, startMs + maxOff);
                 return true;
             }
             default -> {
@@ -900,7 +968,10 @@ final class MemoryTimelineWidget {
         }
         if (mode == DragMode.ITEM) {
             if (!moved) {
-                if (unsetHandle) MemoryViewer.seek(mc, origMs);
+                if (kind == ItemKind.MARKER && index >= 0 && index < s.edits.markers.size()) {
+                    var marker = s.edits.markers.get(index);
+                    if (marker.timeMs == origMs) onMarkerClick.accept(MemoryInputScreen.MarkerName.added(marker), origMs - s.timeline.startMs());
+                } else if (unsetHandle) MemoryViewer.seek(mc, origMs);
                 return true;
             }
             if (currMs != origMs || unsetHandle) {

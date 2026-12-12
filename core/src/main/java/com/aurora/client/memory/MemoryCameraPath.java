@@ -38,6 +38,11 @@ public final class MemoryCameraPath {
         }
     }
 
+    /** One turn in twelve seconds of footage, independent of frame rate, pauses and seeks. */
+    public static float orbitYaw(long footageMs) {
+        return Math.floorMod(footageMs, 12_000L) * 0.03f;
+    }
+
     /** One camera position, view and lens. */
     public record Pose(double x, double y, double z, float yaw, float pitch, float fov, float roll) {}
 
@@ -51,19 +56,7 @@ public final class MemoryCameraPath {
         if (timeMs <= first.timeMs || keys.size() == 1) return pose(first);
         if (timeMs >= last.timeMs) return pose(last);
         int size = keys.size();
-        int i;
-        if (size <= 8) {
-            i = 0;
-            while (i < size - 2 && keys.get(i + 1).timeMs <= timeMs) i++;
-        } else {
-            int lo = 0, hi = size - 2;
-            while (lo < hi) {
-                int mid = (lo + hi + 1) >>> 1;
-                if (keys.get(mid).timeMs <= timeMs) lo = mid;
-                else hi = mid - 1;
-            }
-            i = lo;
-        }
+        int i = MemoryEdits.bound(keys, timeMs, true, k -> k.timeMs) - 1;
         MemoryEdits.CameraKeyframe a = keys.get(i);
         MemoryEdits.CameraKeyframe b = keys.get(i + 1);
         double u = (double) (timeMs - a.timeMs) / Math.max(1, b.timeMs - a.timeMs);
@@ -101,10 +94,10 @@ public final class MemoryCameraPath {
      * toMs}: the camera should jump there, not glide. {@code keys} are in time order.
      */
     public static boolean cuts(List<MemoryEdits.CameraKeyframe> keys, long fromMs, long toMs) {
-        for (int i = 0; i + 1 < keys.size(); i++) {
-            long at = keys.get(i + 1).timeMs;
-            if (at > toMs) break;
-            if (at > fromMs && HOLD.equals(keys.get(i).interpolation)) return true;
+        if (toMs <= fromMs || keys.size() < 2) return false;
+        int next = Math.max(1, MemoryEdits.bound(keys, fromMs, true, k -> k.timeMs));
+        for (int i = next; i < keys.size() && keys.get(i).timeMs <= toMs; i++) {
+            if (HOLD.equals(keys.get(i - 1).interpolation)) return true;
         }
         return false;
     }

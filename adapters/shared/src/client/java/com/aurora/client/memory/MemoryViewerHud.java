@@ -35,14 +35,14 @@ public final class MemoryViewerHud {
     private static final int MARKS_PAD_X = 3;
     private static final int MARKS_PAD_Y = 4;
     private static final int MARKS_H = 3 + 2 * MARKS_PAD_Y;
-    private static final String EXPORT_HINT = "Esc cancels" + MemoryText.SEPARATOR + "The game runs slower while exporting";
+    private static final String EXPORT_HINT = "Esc cancels";
     private static final String PAUSED_KEYS = "Esc controls · ←/→ 5 s · ↑/↓ speed · Enter play · C camera · P players · K keyframe · −/= zoom · Z/X roll · R level · ,/. frame · I/O range · M marker · [ ] markers";
 
     private static UiLayerCache backdropCache;
     private static UiLayerCache marksCache;
 
     // Text memoization (zero per-frame string allocations when unchanged).
-    private static long lastPosSec = Long.MIN_VALUE;
+    private static long lastPosition = Long.MIN_VALUE;
     private static long lastDurSec = Long.MIN_VALUE;
     private static String lastState = "";
     private static String lastSpeed = "";
@@ -53,9 +53,13 @@ public final class MemoryViewerHud {
     private static String cachedLeftFitted = "";
     private static String cachedRight = "";
     private static int cachedRightW;
-    private static String cachedExportHint = "";
+    private static MemoryExport.Display lastExport;
+    private static String exportStatus, exportOutput, exportDetail;
+    private static int exportInner, exportStyle, outputWidth, cancelWidth;
     private static String cachedPausedKeys = "";
     private static int cachedHintInner = -1;
+    private static String cachedMarker = "";
+    private static int cachedHintStyle;
 
     /** The bar's height now; it only spells out the keys while paused or exporting, to cover less of the clip. */
     static int height(MemoryViewer.Session s) {
@@ -72,10 +76,12 @@ public final class MemoryViewerHud {
             marksCache.retire();
             marksCache = null;
         }
-        lastPosSec = Long.MIN_VALUE;
+        lastPosition = Long.MIN_VALUE;
         lastDurSec = Long.MIN_VALUE;
         lastInner = -1;
         cachedHintInner = -1;
+        cachedMarker = "";
+        lastExport = null;
     }
 
     private MemoryViewerHud() {}
@@ -145,22 +151,26 @@ public final class MemoryViewerHud {
         int text = ThemeManager.color(ThemeToken.ON_SURFACE);
         int secondary = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
 
-        boolean exporting = MemoryExport.active();
-        String state = exporting ? MemoryExport.status()
-                : s.loading ? "Loading" : s.playback.paused() ? "Paused" : "Playing";
+        if (MemoryExport.active()) {
+            var display = MemoryExport.display(s);
+            if (display != null) renderExport(g, font, display, x + PAD, y + PAD, inner, text, secondary);
+            return;
+        }
+        String state = s.loading ? "Loading" : s.playback.paused() ? "Paused" : s.preview != null ? "Preview" : "Playing";
         long posMs = s.positionFromStart();
         long durMs = s.timeline.durationMs();
-        long posSec = Math.max(0L, (posMs + 500L) / 1000L);
+        boolean precise = s.playback.paused() || s.preview != null;
+        long positionKey = precise ? posMs / 10L : Math.max(0L, (posMs + 500L) / 1000L);
         long durSec = Math.max(0L, (durMs + 500L) / 1000L);
         String speed = s.playback.speedLabel();
         String camera = MemoryCamera.label(mc, s);
         float lensFov = s.lensFov;
         float lensRoll = s.lensRoll;
 
-        if (posSec != lastPosSec || durSec != lastDurSec || inner != lastInner
+        if (positionKey != lastPosition || durSec != lastDurSec || inner != lastInner
                 || !state.equals(lastState) || !speed.equals(lastSpeed) || !camera.equals(lastCamera)
                 || lensFov != lastLensFov || lensRoll != lastLensRoll) {
-            lastPosSec = posSec;
+            lastPosition = positionKey;
             lastDurSec = durSec;
             lastInner = inner;
             lastState = state;
@@ -172,8 +182,10 @@ public final class MemoryViewerHud {
             String lens = MemoryCamera.lensLabel(s);
             cachedRight = speed + "  " + camera + (lens.isEmpty() ? "" : "  " + lens);
             cachedRightW = font.width(cachedRight);
-            String left = state + MemoryText.SEPARATOR + MemoryNotices.duration(posMs) + " / " + MemoryNotices.duration(durMs);
-            cachedLeftFitted = MemoryText.fitParts(font, left, Math.max(0, inner - cachedRightW - 8));
+            int room = Math.max(0, inner - cachedRightW - 8);
+            String prefix = state + MemoryText.SEPARATOR;
+            String left = prefix + MemoryText.playbackTime(font, posMs, durMs, precise, room - font.width(prefix));
+            cachedLeftFitted = MemoryText.fitParts(font, left, room);
         }
 
         g.text(font, cachedLeftFitted, x + PAD, y + PAD, text, false);
@@ -205,19 +217,48 @@ public final class MemoryViewerHud {
             marksCache.blitAt(g, x + PAD - MARKS_PAD_X, trackY - MARKS_PAD_Y, marksLogicalW, MARKS_H);
         }
 
-        if (exporting || s.playback.paused()) {
-            if (cachedHintInner != inner) {
+        if (s.playback.paused()) {
+            String marker = s.pausedMarker();
+            int style = AuroraFontRenderer.styleKey();
+            if (cachedHintInner != inner || !marker.equals(cachedMarker) || cachedHintStyle != style) {
+                cachedMarker = marker;
                 cachedHintInner = inner;
-                cachedExportHint = MemoryText.fitParts(font, EXPORT_HINT, inner);
-                cachedPausedKeys = MemoryText.fitParts(font, PAUSED_KEYS, inner);
+                cachedHintStyle = style;
+                String hint = marker.isEmpty() ? PAUSED_KEYS
+                        : marker + MemoryText.SEPARATOR + "[ ] markers · Esc controls · Enter play";
+                cachedPausedKeys = MemoryText.fitParts(font, hint, inner);
             }
-            g.text(font, exporting ? cachedExportHint : cachedPausedKeys, x + PAD, trackY + 3 + 4, secondary, false);
+            g.text(font, cachedPausedKeys, x + PAD, trackY + 3 + 4, secondary, false);
         }
+    }
+
+    private static void renderExport(GuiGraphicsExtractor g, Font font, MemoryExport.Display display,
+                                     int x, int y, int inner, int text, int secondary) {
+        int style = AuroraFontRenderer.styleKey();
+        if (lastExport != display || exportInner != inner || exportStyle != style) {
+            lastExport = display;
+            exportInner = inner;
+            exportStyle = style;
+            exportStatus = MemoryText.fitParts(font, display.status(), inner);
+            int room = inner - font.width(exportStatus) - 8;
+            exportOutput = room > 0 ? MemoryText.fitParts(font, display.output(), room) : "";
+            outputWidth = font.width(exportOutput);
+            cancelWidth = display.cancellable() ? font.width(EXPORT_HINT) : 0;
+            exportDetail = MemoryText.fitParts(font, display.detail(), Math.max(0, inner - cancelWidth - 8));
+        }
+        g.text(font, exportStatus, x, y, text, false);
+        g.text(font, exportOutput, x + inner - outputWidth, y, secondary, false);
+        int track = y + 14;
+        if (display.progress() > 0)
+            RenderUtil.drawRoundedRectAA(g, x, track, inner * display.progress(), 3, AuroraTheme.RADIUS,
+                    ThemeManager.color(ThemeToken.ACCENT));
+        g.text(font, exportDetail, x, track + 7, secondary, false);
+        if (cancelWidth > 0) g.text(font, EXPORT_HINT, x + inner - cancelWidth, track + 7, text, false);
     }
 
     private static boolean hasAnyMarks(MemoryViewer.Session s) {
         return s.edits.inMs >= 0 || s.edits.outMs >= 0
-                || !s.timeline.cuts().isEmpty()
+                || !s.timeline.gaps().isEmpty()
                 || !s.timeline.markers().isEmpty()
                 || !s.edits.markers.isEmpty()
                 || !s.edits.camera.isEmpty()
@@ -231,7 +272,7 @@ public final class MemoryViewerHud {
         h = h * 31L + Float.floatToRawIntBits(scale);
         h = h * 31L + System.identityHashCode(s);
         h = h * 31L + System.identityHashCode(s.editsJson);
-        h = h * 31L + s.timeline.cuts().size();
+        h = h * 31L + s.timeline.gaps().size();
         h = h * 31L + s.timeline.markers().size();
         return h;
     }

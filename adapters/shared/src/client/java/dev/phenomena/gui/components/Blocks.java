@@ -1,6 +1,14 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.memory.MemoryTimelineView;
+import com.aurora.client.screen.IconCatalog;
+import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.ui.util.MaterialIconRenderer;
+import dev.phenomena.gui.ui.Layout;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.UiLayerCache;
+import dev.phenomena.gui.ui.PlotPoints;
+import dev.phenomena.gui.ui.TrendLine;
 import dev.phenomena.analytics.Format;
 import dev.phenomena.gui.pixel.Pixel;
 import dev.phenomena.gui.theme.Theme;
@@ -11,7 +19,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /**
- * Non-interactive content blocks and charts. Data is prepared once when a page is built; render
+ * Content blocks and charts. Data is prepared once when a page is built; render
  * methods only map prepared numbers to pixels and allocate nothing per frame beyond tooltips.
  */
 public final class Blocks {
@@ -148,7 +156,7 @@ public final class Blocks {
       if (right != null && !right.isEmpty()) {
         String r = fitCaption(f, right, Math.max(0, w - tw - 10));
         int rw = captionWidth(f, r);
-        g.text(f, caption(r), x + w - rw, AuroraFontRenderer.captionBaseline(f, y + 2, AuroraFontRenderer.Role.HEADING),
+        g.text(f, caption(r), x + w - rw - 3, AuroraFontRenderer.captionBaseline(f, y + 2, AuroraFontRenderer.Role.HEADING),
             Theme.DIM(), false);
       }
     }
@@ -189,34 +197,63 @@ public final class Blocks {
 
   // ---- stat cards ----------------------------------------------------------
 
-  public record Stat(String label, String value, String caption, String help) {}
+  public record Stat(String label, String value, String caption, String help, String destination, Runnable open) {
+    public Stat(String label, String value, String caption, String help) {
+      this(label, value, caption, help, null, null);
+    }
+  }
 
   /** Responsive grid of stat cards: label, prominent value, short qualifier. */
   public static final class StatGrid implements Block {
     public static final int GAP = 4;
-    private final List<Stat> stats;
+    private static final String ARROW = IconCatalog.glyph("chevron_right");
+    private record Card(Layout.Rect bounds, Stat stat, String label, Component value, Component note) {}
+    private final List<Card> cards;
+    private final List<String> descriptions;
     private final int columns, cardH;
 
-    public StatGrid(List<Stat> stats, int columns, boolean compact) {
-      this.stats = stats;
+    public StatGrid(List<Stat> stats, int columns, boolean compact, int width) {
       this.columns = Math.max(1, columns);
       this.cardH = cardHeight(compact);
+      this.descriptions = stats.stream().map(StatGrid::describe).toList();
+      this.cards = new ArrayList<>(stats.size());
+      var f = font();
+      var heading = AuroraFontRenderer.Role.HEADING;
+      for (var s : stats) {
+        var box = Layout.statCard(cards.size(), this.columns, width, cardH, GAP);
+        int textW = box.w() - 10;
+        cards.add(new Card(box, s, KButton.fit(f, s.label(), textW - (s.open() == null ? 0 : 11)),
+            AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(f, s.value(), textW, heading), heading),
+            s.caption() == null ? null : caption(fitCaption(f, s.caption(), textW))));
+      }
     }
+
     public int columns() { return columns; }
-    public int cardHeight() { return cardH; }
-    @Override public List<String> narration() {
-      return stats.stream().map(StatGrid::describe).toList();
+    Layout.Rect bounds(int index) { return cards.get(index).bounds(); }
+    int indexAt(double x, double y) {
+      for (int i = 0; i < cards.size(); i++) if (bounds(i).contains(x, y)) return i;
+      return -1;
     }
+
+    boolean open(int index) {
+      var action = cards.get(index).stat().open();
+      if (action == null) return false;
+      action.run();
+      return true;
+    }
+
+    @Override public List<String> narration() { return descriptions; }
 
     /** One sentence per card for hover, keyboard readout and narrator: label, value (caption). help */
     static String describe(Stat s) {
       return s.label() + ": " + s.value()
           + (s.caption() == null || s.caption().isEmpty() ? "" : " (" + s.caption() + ")")
-          + "." + (s.help() == null || s.help().isEmpty() ? "" : " " + s.help());
+          + "." + (s.open() == null ? "" : " Open " + s.destination() + " with Enter or click.")
+          + (s.help() == null || s.help().isEmpty() ? "" : " " + s.help());
     }
 
     public static int cardHeight(boolean compact) {
-      return compact ? 31 : 36;
+      return compact ? 35 : 39;
     }
 
     public static int height(int count, int columns, boolean compact) {
@@ -227,25 +264,26 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      int cw = (w - GAP * (columns - 1)) / columns;
-      for (int i = 0; i < stats.size(); i++) {
-        var s = stats.get(i);
-        int ch = cardH, step = cardH == 36 ? 11 : 9;
-        int cx = x + (i % columns) * (cw + GAP), cy = y + (i / columns) * (ch + GAP);
-        boolean hov = hover(mx, my, cx, cy, cw, ch);
-        com.aurora.client.ui.component.MaterialSurface.inset(g, cx, cy, cw, ch, Theme.radius(), false); // the launcher's bevelled well
-        g.text(f, KButton.fit(f, s.label(), cw - 10), cx + 5, cy + 4, Theme.MUTED(), false);
-        g.text(
-            f,
-            com.aurora.client.ui.util.AuroraFontRenderer.role(KButton.fit(f, s.value(), cw - 10), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING),
-            cx + 5,
-            cy + 4 + step,
-            Format.NONE.equals(s.value()) ? Theme.DIM() : Theme.TEXT(),
-            false);
-        if (s.caption() != null)
-          g.text(f, caption(fitCaption(f, s.caption(), cw - 10)), cx + 5, captionY(f, cy + 4 + 2 * step, -1),
-              Theme.DIM(), false);
-        if (hov) tooltip(this, i, describe(s), cx, cy, cw, ch);
+      int step = (cardH - 15) / 2;
+      for (int i = 0; i < cards.size(); i++) {
+        var card = cards.get(i);
+        var box = card.bounds();
+        int cx = x + box.x(), cy = y + box.y(), cw = box.w();
+        boolean hov = hover(mx, my, cx, cy, cw, cardH);
+        boolean link = card.stat().open() != null;
+        if (link) {
+          MaterialSurface.control(g, cx, cy, cw, cardH, Theme.radius(), false, false, false, 0, 0);
+          MaterialIconRenderer.drawIcon(g, f, ARROW, cx + cw - 9, cy + 8, 10,
+              hov ? Theme.TEXT() : Theme.MUTED());
+        } else {
+          MaterialSurface.inset(g, cx, cy, cw, cardH, Theme.radius(), false);
+        }
+        g.text(f, card.label(), cx + 5, cy + 4, link && hov ? Theme.TEXT() : Theme.MUTED(), false);
+        g.text(f, card.value(), cx + 5, cy + 4 + step,
+            Format.NONE.equals(card.stat().value()) ? Theme.DIM() : Theme.TEXT(), false);
+        if (card.note() != null)
+          g.text(f, card.note(), cx + 5, captionY(f, cy + 4 + 2 * step, -1), Theme.DIM(), false);
+        if (hov) tooltip(this, i, descriptions.get(i), cx, cy, cw, cardH);
       }
     }
   }
@@ -257,17 +295,20 @@ public final class Blocks {
     private final String[] names;
     private final int[] values, colors;
     private final int total;
+    private final String[] labels;
+    private final Component[] legend;
+    private int legendWidth = -1;
 
     public StackBar(String[] names, int[] values, int[] colors) {
       this.names = names;
       this.values = values;
       this.colors = colors;
       this.total = Arrays.stream(values).sum();
+      labels = new String[values.length];
+      legend = new Component[values.length];
+      for (int i = 0; i < values.length; i++) labels[i] = names[i] + " " + values[i];
     }
 
-    public static int height() {
-      return 30;
-    }
     @Override public List<String> narration() {
       var lines = new ArrayList<String>();
       for (int i = 0; i < names.length; i++) lines.add(names[i] + ": " + values[i]
@@ -278,28 +319,37 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      Pixel.rounded(g, x, y, w, 10, Theme.radiusSmall(), Theme.SURFACE_2());
-      int cx = x;
+      int barH = h < 24 && total > 0 ? 6 : 10;
+      int legendY = y + (h < 24 ? 8 : 14);
+      Pixel.rounded(g, x, y, w, barH, Theme.radiusSmall(), Theme.SURFACE_2());
+      if (total == 0) {
+        g.text(f, "No attempts recorded", x + 4, y + 1, Theme.DIM(), false);
+        return;
+      }
+      int cx = x, cumulative = 0;
       for (int i = 0; i < values.length; i++) {
-        if (total == 0 || values[i] == 0) continue;
-        int sw = (int) Math.round(w * values[i] / (double) total);
-        if (i == values.length - 1) sw = x + w - cx;
-        g.fill(cx, y, cx + Math.max(1, sw - 2), y + 10, colors[i]);
-        if (hover(mx, my, cx, y, sw, 10))
+        if (values[i] == 0) continue;
+        cumulative += values[i];
+        int end = x + (int) Math.round((double) w * cumulative / total);
+        int sw = end - cx;
+        if (sw <= 0) continue;
+        g.fill(cx, y, end == x + w ? end : Math.max(cx + 1, end - 2), y + barH, colors[i]);
+        if (hover(mx, my, cx, y, sw, barH))
           tooltip(
               this, i,
               names[i] + ": " + values[i] + " (" + Format.percent(100.0 * values[i] / total) + ")",
-              cx, y, sw, 10);
+              cx, y, sw, barH);
         cx += sw;
       }
       int lx = x;
       for (int i = 0; i < names.length; i++) {
-        String label = names[i] + " " + values[i];
-        Pixel.rounded(g, lx, y + 17, 6, 6, 2, colors[i]);
-        g.text(f, caption(label), lx + 9, captionY(f, y + 16, 0), Theme.MUTED(), false);
-        lx += captionWidth(f, label) + 20;
+        int column = (w - (lx - x)) / (names.length - i);
+        if (legendWidth != w) legend[i] = caption(fitCaption(f, labels[i], Math.max(0, column - 12)));
+        Pixel.rounded(g, lx, legendY + 1, 6, 6, Theme.radiusSmall(), colors[i]);
+        g.text(f, legend[i], lx + 9, captionY(f, legendY, 0), Theme.MUTED(), false);
+        lx += column;
       }
-      if (total == 0) g.text(f, "No attempts recorded", x + 4, y + 1, Theme.DIM(), false);
+      legendWidth = w;
     }
   }
 
@@ -322,8 +372,92 @@ public final class Blocks {
     private final List<Series> series;
     private final String unit, xUnit, empty;
     private final String[] xLabels;
+    private final String top, mid, bottom, middleX;
+    private final UiLayerCache plot = new UiLayerCache();
+    private java.util.function.IntConsumer openRecording;
+    private java.util.function.IntFunction<String> recordingLabel;
+    private int keySample = -1;
+    private boolean keyboard;
+    private int lastMouseX, lastMouseY;
+    private String selectedValue, selectedDetail;
+    public static final int TREND_HEADER = 15;
+    private PlotPoints samples;
+    private int insetX, plotWidth, plotHeight;
+    private Replays replays;
+    private double selectedTime = Double.NaN, selectedReach = Double.NaN;
+
+    public Chart selectedAttack(double time, double reach) {
+      selectedTime = time;
+      selectedReach = reach;
+      return this;
+    }
+    private Series tipSeries;
+    private int tipSample = -1;
+    private String tip;
+    private boolean playable;
+
+    /** An optional link from each scatter sample to the corresponding replay shortcut. */
+    public interface Replays {
+      int find(int group, int sample);
+      boolean playable(int index);
+      void open(int index);
+    }
+
+    public Chart replays(Replays links) {
+      replays = links;
+      return this;
+    }
+
+    public Chart recordings(java.util.function.IntFunction<String> label, java.util.function.IntConsumer open) {
+      recordingLabel = label;
+      openRecording = open;
+      return this;
+    }
+
+    void keyboard(boolean focused, int mx, int my) {
+      if (!focused || mx != lastMouseX || my != lastMouseY) keyboard = false;
+      lastMouseX = mx;
+      lastMouseY = my;
+    }
+
+    boolean moveRecording(int direction) {
+      if (openRecording == null || !hasData) return false;
+      keyboard = true;
+      keySample = TrendLine.step(series.getFirst().ys(), keySample, direction);
+      return true;
+    }
+
+    String focusedRecording() {
+      if (keySample < 0 || !keyboard) return null;
+      var metric = series.getFirst();
+      return metric.name() + " · " + recordingLabel.apply(keySample) + " · " + value(metric.ys()[keySample])
+          + ". Press Enter to open this recording.";
+    }
+
+    boolean activateRecording() {
+      if (openRecording == null || keySample < 0 || !keyboard) return false;
+      openRecording.accept(keySample);
+      return true;
+    }
+
+    void click(int x, int y) {
+      if (samples == null || replays == null && openRecording == null) return;
+      int px = x - insetX, py = y - 4 - (openRecording == null ? 0 : TREND_HEADER);
+      if (px < 0 || py < 0 || px >= plotWidth || py >= plotHeight) return;
+      if (openRecording != null) {
+        int point = samples.nearestColumn(px);
+        if (point >= 0) openRecording.accept(samples.sample(point));
+        return;
+      }
+      int point = samples.nearest(px, py);
+      if (point < 0) return;
+      int group = samples.series(point);
+      int index = replays.find(group, samples.sample(point));
+      if (index >= 0) replays.open(index);
+    }
+
     private final double yMin, yMax, xMin, xMax;
-    private final boolean grid, points, zeroLine;
+    private final boolean grid, points, zeroLine, timed;
     private final boolean hasData;
     @Override public List<String> narration() {
       var lines = new ArrayList<String>();
@@ -332,7 +466,8 @@ public final class Blocks {
         lines.add(finite.getCount() == 0 ? s.name() + ": " + empty
             : s.name() + ": " + finite.getCount() + " samples. Minimum "
                 + Format.number(finite.getMin(), 2) + " " + unit + ", maximum "
-                + Format.number(finite.getMax(), 2) + " " + unit + ". Missing values are gaps.");
+                + Format.number(finite.getMax(), 2) + " " + unit + ". Missing values are gaps."
+                + (openRecording == null ? "" : " Left and right select a recording. Enter opens it."));
       }
       return lines.isEmpty() ? List.of(empty) : lines;
     }
@@ -347,10 +482,15 @@ public final class Blocks {
         boolean grid,
         boolean points,
         String empty) {
+      this(series, yMin, yMax, unit, xUnit, xLabels, grid, points, empty, 0);
+    }
+
+    /** A timed plot extends to the end of the recording, including the quiet tail after its last hit. */
+    public Chart(List<Series> series, double yMin, double yMax, String unit, String xUnit, String[] xLabels,
+        boolean grid, boolean points, String empty, double duration) {
       this.series = series;
       this.unit = unit;
       this.xUnit = xUnit;
-      this.xLabels = xLabels;
       this.grid = grid;
       this.points = points;
       this.empty = empty;
@@ -360,7 +500,7 @@ public final class Blocks {
       for (var s : series)
         for (int i = 0; i < s.ys().length; i++) {
           double v = s.ys()[i];
-          if (!Double.isFinite(v)) continue;
+          if (!Double.isFinite(v) || s.xs() != null && !Double.isFinite(s.xs()[i])) continue;
           any = true;
           lo = Math.min(lo, v);
           hi = Math.max(hi, v);
@@ -377,7 +517,18 @@ public final class Blocks {
       for (var s : series) if (s.xs() == null) maxIndex = Math.max(maxIndex, s.ys().length - 1);
       this.xMin = any && Double.isFinite(xl) ? Math.min(xl, 0) : 0;
       double xr = any ? Math.max(xh, maxIndex) : 1;
+      if (Double.isFinite(duration)) xr = Math.max(xr, duration);
       this.xMax = xr <= xMin ? xMin + 1 : xr;
+      this.top = yLabel(this.yMax);
+      mid = yLabel((this.yMin + this.yMax) / 2);
+      bottom = yLabel(this.yMin);
+      timed = "s".equals(xUnit) && xLabels == null && hasData;
+      this.xLabels = timed ? new String[] {timestamp(xMin), timestamp(xMax)} : xLabels;
+      middleX = timed ? timestamp((xMin + xMax) / 2) : xUnit;
+    }
+
+    private static String timestamp(double seconds) {
+      return MemoryTimelineView.formatPrecise(Math.round(seconds * 1000));
     }
 
     static double niceCeil(double v) {
@@ -391,7 +542,7 @@ public final class Blocks {
     private String yLabel(double v) {
       return switch (unit) {
         case "%" -> Format.number(v, 0) + "%";
-        case "m" -> Format.number(v, 1) + " m";
+        case "m" -> Format.meters(v);
         case "s" -> Format.number(v, v < 10 ? 2 : 1) + " s";
         default -> Format.number(v, Math.abs(yMax - yMin) < 5 ? 1 : 0);
       };
@@ -404,7 +555,13 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      String top = yLabel(yMax), mid = yLabel((yMin + yMax) / 2), bottom = yLabel(yMin);
+      if (openRecording != null) {
+        var metric = series.getFirst();
+        Pixel.rounded(g, x + 4, y + 4, 6, 6, 2, metric.color());
+        g.text(f, caption(metric.name()), x + 14, captionY(f, y + 2, -1), Theme.TEXT(), false);
+        y += TREND_HEADER;
+        h -= TREND_HEADER;
+      }
       int gutter = Math.max(captionWidth(f, top), Math.max(captionWidth(f, mid), captionWidth(f, bottom))) + 6;
       int legendH = series.size() > 1 ? 12 : 0;
       int px = x + gutter,
@@ -413,27 +570,32 @@ public final class Blocks {
           ph = Math.max(10, h - 18 - legendH);
       com.aurora.client.ui.component.MaterialSurface.inset(g, px, py, pw, ph, Theme.radiusSmall(), false); // a sunken plot well
       for (int i = 0; i <= 2; i++) {
-        int gy = py + ph - i * ph / 2;
+        int gy = sy(yMin + i * (yMax - yMin) / 2, py, ph);
         if (grid || i == 0)
           Pixel.line(g, px + (i == 0 ? 0 : 2), gy - .5f, px + pw - (i == 0 ? 0 : 2), gy - .5f, 1,
               i == 0 ? Theme.BORDER() : Theme.GRID());
       }
-      g.text(f, caption(top), px - 4 - captionWidth(f, top), captionY(f, py - 3, 0), Theme.DIM(), false);
+      g.text(f, caption(top), px - 4 - captionWidth(f, top), captionY(f, sy(yMax, py, ph) - 4, 0), Theme.DIM(), false);
       g.text(f, caption(mid), px - 4 - captionWidth(f, mid), captionY(f, py + ph / 2 - 4, 0), Theme.DIM(), false);
-      g.text(f, caption(bottom), px - 4 - captionWidth(f, bottom), captionY(f, py + ph - 4, 0), Theme.DIM(), false);
+      g.text(f, caption(bottom), px - 4 - captionWidth(f, bottom), captionY(f, sy(yMin, py, ph) - 4, 0), Theme.DIM(), false);
       if (zeroLine) {
         int zy = sy(0, py, ph);
         Pixel.line(g, px, zy - .5f, px + pw, zy - .5f, 1, Theme.BORDER());
       }
+      int edge = 0;
       if (xLabels != null && xLabels.length > 0) {
-        String a = xLabels[0], b = xLabels[xLabels.length - 1];
+        int maxWidth = xLabels.length == 1 ? pw : Math.max(0, (pw - 6) / 2);
+        String a = fitCaption(f, xLabels[0], maxWidth);
+        String b = fitCaption(f, xLabels[xLabels.length - 1], maxWidth);
+        edge = Math.max(captionWidth(f, a), captionWidth(f, b)) + 4;
         g.text(f, caption(a), px, captionY(f, py + ph + 4, -1), Theme.DIM(), false);
         if (xLabels.length > 1)
           g.text(f, caption(b), px + pw - captionWidth(f, b), captionY(f, py + ph + 4, -1), Theme.DIM(), false);
       }
-      if (xUnit != null && !xUnit.isEmpty()) {
-        int uw = captionWidth(f, xUnit);
-        g.text(f, caption(xUnit), px + (pw - uw) / 2, captionY(f, py + ph + 4, -1), Theme.DIM(), false);
+      if (middleX != null && !middleX.isEmpty()) {
+        int uw = captionWidth(f, middleX);
+        if (pw >= 2 * edge + uw)
+          g.text(f, caption(middleX), px + (pw - uw) / 2, captionY(f, py + ph + 4, -1), Theme.DIM(), false);
       }
       if (!hasData) {
         String e = KButton.fit(f, empty, pw - 8);
@@ -443,35 +605,28 @@ public final class Blocks {
       // Hover: nearest sample by x within the plot.
       boolean inPlot = hover(mx, my, px, py, pw, ph);
       Series hs = null;
-      int hi = -1;
-      double best = 7;
-      for (var s : series) {
-        int prevX = 0, prevY = 0;
-        boolean prev = false;
-        for (int i = 0; i < s.ys().length; i++) {
-          double v = s.ys()[i];
-          if (!Double.isFinite(v)) {
-            prev = false;
-            continue;
-          }
-          int cx = sx(s.xs() == null ? i : s.xs()[i], px, pw), cy = sy(v, py, ph);
-          if (s.mark() == Mark.LINE) {
-            if (prev) line(g, prevX, prevY, cx, cy, s.color());
-            if (points && s.ys().length <= 120) Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
-          } else if (s.mark() == Mark.POINTS) Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
-          else Pixel.outline(g, cx - 2, cy - 2, 5, 5, 2, 1, s.color());
-          if (inPlot) {
-            double d = Math.abs(cx - mx) + (s.mark() == Mark.LINE ? 0 : Math.abs(cy - my) * .5);
-            if (d < best) {
-              best = d;
-              hs = s;
-              hi = i;
-            }
-          }
-          prevX = cx;
-          prevY = cy;
-          prev = true;
-        }
+      int hi = -1, group = -1;
+      insetX = gutter;
+      plotWidth = pw;
+      plotHeight = ph;
+      drawPlot(g, px, py, pw, ph);
+      if (Double.isFinite(selectedTime) && selectedTime >= xMin && selectedTime <= xMax) {
+        int cx = sx(selectedTime, px, pw);
+        Pixel.line(g, cx + .5f, py, cx + .5f, py + ph, 1, Theme.alpha(Theme.accent(), 0xb0));
+        // No fabricated distance for empty swings and blocks without a measurement.
+        if (Double.isFinite(selectedReach) && selectedReach >= 0)
+          Pixel.outline(g, cx - 4, sy(selectedReach, py, ph) - 4, 9, 9, 4, 1, Theme.TEXT());
+      }
+      int point = !inPlot ? -1 : openRecording != null ? samples.nearestColumn(mx - px)
+          : samples.nearest(mx - px, my - py);
+      if (keyboard && keySample >= 0) {
+        group = 0;
+        hs = series.getFirst();
+        hi = keySample;
+      } else if (point >= 0) {
+        group = samples.series(point);
+        hs = series.get(group);
+        hi = samples.sample(point);
       }
       if (series.size() > 1) {
         int lx = px;
@@ -486,23 +641,86 @@ public final class Blocks {
         double xv = hs.xs() == null ? hi : hs.xs()[hi];
         int cx = sx(xv, px, pw);
         Pixel.line(g, cx + .5f, py, cx + .5f, py + ph, 1, Theme.alpha(Theme.TEXT(), 0x50));
-        String where =
-            hs.xs() == null && xLabels != null && hi < xLabels.length
-                ? xLabels[hi]
-                : (xUnit == null || xUnit.isEmpty()
-                    ? "#" + (hi + 1)
-                    : Format.number(xv, 2) + " " + xUnit);
-        tooltip(hs, hi, hs.name() + " / " + where + ": " + value(hs.ys()[hi]), mx, my, 1, 1);
+        if (hs != tipSeries || hi != tipSample) {
+          tipSeries = hs;
+          tipSample = hi;
+          String where = recordingLabel != null ? recordingLabel.apply(hi) : hs.xs() == null && xLabels != null && hi < xLabels.length
+              ? xLabels[hi] : xUnit == null || xUnit.isEmpty() ? "#" + (hi + 1)
+              : timed ? timestamp(xv) : Format.number(xv, 2) + " " + xUnit;
+          int attack = replays == null ? -1 : replays.find(group, hi);
+          playable = openRecording != null || attack >= 0 && replays.playable(attack);
+          selectedValue = value(hs.ys()[hi]);
+          if (openRecording != null) selectedDetail = where + " · " + selectedValue;
+          tip = hs.name() + " · " + where + " · " + selectedValue
+              + (openRecording != null ? " · Open recording" : replays == null ? ""
+                  : playable ? " · Click to replay" : attack >= 0 ? " · Click to inspect" : "");
+        }
+        if (playable) {
+          int cy = sy(hs.ys()[hi], py, ph);
+          Pixel.outline(g, cx - 4, cy - 4, 9, 9, 4, 1, Theme.TEXT());
+        }
+        if (openRecording != null) {
+          int room = w - captionWidth(f, hs.name()) - 24;
+          String label = keyboard && captionWidth(f, selectedDetail) <= room ? selectedDetail : selectedValue;
+          int labelWidth = captionWidth(f, label);
+          if (labelWidth <= room)
+            g.text(f, caption(label), x + w - labelWidth - 4,
+                captionY(f, y - TREND_HEADER + 2, -1), Theme.TEXT(), false);
+        }
+        if (!keyboard && inPlot) tooltip(hs, hi, tip, mx, my, 1, 1);
       }
     }
 
+    @Override public void close() {
+      plot.retire();
+    }
+
+    private static void drawPoint(GuiGraphicsExtractor g, Series s, int cx, int cy) {
+      if (s.mark() == Mark.POINTS) Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
+      else Pixel.outline(g, cx - 2, cy - 2, 5, 5, 2, 1, s.color());
+    }
+
+    /** A page owns immutable samples. Scrolling moves one raster and keeps hover in plot coordinates. */
+    private void drawPlot(GuiGraphicsExtractor g, int px, int py, int pw, int ph) {
+      long version = ((long) pw << 48) ^ ((long) ph << 32) ^ Float.floatToRawIntBits(Pixel.scale());
+      if (plot.isCurrent(version)) {
+        plot.blitAt(g, px, py, pw, ph);
+        return;
+      }
+      UiLayerCache.drawSurface(g, plot, version, px, py, pw, ph, () -> {
+        int count = 0;
+        for (var s : series) count += s.ys().length;
+        samples = new PlotPoints(pw, count);
+        for (int group = 0; group < series.size(); group++) {
+          var s = series.get(group);
+          int previous = -2, priorX = 0, priorY = 0;
+          for (int i = 0; i < s.ys().length; i++) {
+            double v = s.ys()[i], time = s.xs() == null ? i : s.xs()[i];
+            if (!Double.isFinite(v) || !Double.isFinite(time)) continue;
+            int cx = sx(time, 0, pw), cy = sy(v, 0, ph);
+            if (s.mark() == Mark.LINE) {
+              if (previous == i - 1)
+                TrendLine.draw(plot, Pixel.scale(), priorX, priorY, cx, cy, s.color());
+              boolean isolated = previous != i - 1 && (i + 1 == s.ys().length || !Double.isFinite(s.ys()[i + 1]));
+              if (isolated || points && s.ys().length <= 120)
+                Pixel.circle(g, cx + .5f, cy + .5f, 1.6f, s.color());
+              previous = i;
+              priorX = cx;
+              priorY = cy;
+            } else drawPoint(g, s, cx, cy);
+            samples.add(cx, cy, group, i);
+          }
+        }
+      });
+    }
+
     private int sx(double v, int px, int pw) {
-      return px + 2 + (int) Math.round((pw - 5) * (v - xMin) / (xMax - xMin));
+      return px + 4 + (int) Math.round((pw - 9) * (v - xMin) / (xMax - xMin));
     }
 
     private int sy(double v, int py, int ph) {
       double t = (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin);
-      return py + ph - 1 - (int) Math.round((ph - 3) * t);
+      return py + ph - 5 - (int) Math.round((ph - 9) * t);
     }
   }
 

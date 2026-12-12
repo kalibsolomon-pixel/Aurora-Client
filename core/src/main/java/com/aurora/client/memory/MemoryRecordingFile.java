@@ -24,8 +24,8 @@ import java.util.stream.Stream;
  *
  * <p>Layout: the magic {@code AMREC1}, then chunks of {@code type (1 byte) |
  * length (4 bytes, big-endian) | bytes}. Type {@code M} is the clip's
- * {@code meta.json}, {@code H} the session header, and {@code S} a deflated
- * run of records.
+ * {@code meta.json}, optional {@code T} the request time in capture milliseconds,
+ * {@code H} the session header, and {@code S} a deflated run of records.
  */
 public final class MemoryRecordingFile implements AutoCloseable {
     public static final String EXTENSION = ".recording";
@@ -44,14 +44,28 @@ public final class MemoryRecordingFile implements AutoCloseable {
 
     /** Starts a recording file in {@code dir} with its meta and session header. */
     public static MemoryRecordingFile create(Path dir, MemoryClipFile.Meta meta, byte[] header) throws IOException {
+        return create(dir, meta, header, -1);
+    }
+
+    /** Remember the request time so a delayed first keyframe gets its actual wall-clock time. */
+    public static MemoryRecordingFile create(Path dir, MemoryClipFile.Meta meta, byte[] header, long requestedMs)
+            throws IOException {
         Files.createDirectories(dir);
         Path file = Files.createTempFile(dir, "recording-", EXTENSION);
         FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
         MemoryRecordingFile recording = new MemoryRecordingFile(file, channel);
-        channel.write(ByteBuffer.wrap(MAGIC));
-        recording.chunk((byte) 'M', MemoryClipFile.metaJson(meta).getBytes(StandardCharsets.UTF_8));
-        recording.chunk((byte) 'H', header);
-        return recording;
+        try {
+            ByteBuffer magic = ByteBuffer.wrap(MAGIC);
+            while (magic.hasRemaining()) channel.write(magic);
+            recording.chunk((byte) 'M', MemoryClipFile.metaJson(meta).getBytes(StandardCharsets.UTF_8));
+            if (requestedMs >= 0) recording.chunk((byte) 'T', ByteBuffer.allocate(8).putLong(requestedMs).array());
+            recording.chunk((byte) 'H', header);
+            return recording;
+        } catch (IOException | RuntimeException failure) {
+            try { channel.close(); } catch (IOException e) { failure.addSuppressed(e); }
+            try { Files.deleteIfExists(file); } catch (IOException e) { failure.addSuppressed(e); }
+            throw failure;
+        }
     }
 
     /** Appends a deflated run of records and forces it to disk. */
@@ -66,7 +80,8 @@ public final class MemoryRecordingFile implements AutoCloseable {
 
     private void chunk(byte type, byte[] bytes) throws IOException {
         ByteBuffer head = ByteBuffer.allocate(5).put(type).putInt(bytes.length).flip();
-        channel.write(new ByteBuffer[]{head, ByteBuffer.wrap(bytes)});
+        ByteBuffer[] buffers = {head, ByteBuffer.wrap(bytes)};
+        while (head.hasRemaining() || buffers[1].hasRemaining()) channel.write(buffers);
         channel.force(false);
     }
 
@@ -87,6 +102,7 @@ public final class MemoryRecordingFile implements AutoCloseable {
         byte[] header = null;
         List<long[]> spans = new ArrayList<>();
         boolean keyframeFound = false;
+        long requestedMs = -1, firstMs = -1;
         try (FileChannel ch = FileChannel.open(recording, StandardOpenOption.READ)) {
             long fileSize = ch.size();
             if (fileSize < MAGIC.length) throw new IOException("not a Memory recording: " + recording);
@@ -110,6 +126,9 @@ public final class MemoryRecordingFile implements AutoCloseable {
                         byte[] bytes = readBytes(ch, pos, length);
                         meta = MemoryClipFile.parseMetaJson(new String(bytes, StandardCharsets.UTF_8));
                     }
+                    case 'T' -> {
+                        if (length == 8) requestedMs = ByteBuffer.wrap(readBytes(ch, pos, length)).getLong();
+                    }
                     case 'H' -> header = readBytes(ch, pos, length);
                     case 'S' -> {
                         spans.add(new long[]{pos, length});
@@ -117,6 +136,7 @@ public final class MemoryRecordingFile implements AutoCloseable {
                             byte[] inflated = MemoryBuffer.inflate(readBytes(ch, pos, length));
                             MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(inflated);
                             while (cursor.next()) {
+                                if (firstMs < 0) firstMs = cursor.timeMs();
                                 if (cursor.kind() == MemoryRecordKind.KEYFRAME_END) {
                                     keyframeFound = true;
                                     break;
@@ -134,6 +154,8 @@ public final class MemoryRecordingFile implements AutoCloseable {
                 Files.deleteIfExists(MemoryLibrary.thumbnailPath(recording));
                 return null;
             }
+            if (requestedMs >= 0 && firstMs > requestedMs)
+                meta = meta.at(meta.recordedAt().plusMillis(firstMs - requestedMs));
             Path clip = MemoryClipFile.write(dir, MemoryClipFile.baseName(meta), header, new MemoryClipFile.Segments() {
                 @Override public int segmentCount() { return spans.size(); }
                 @Override public byte[] segment(int i) {

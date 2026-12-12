@@ -112,7 +112,9 @@ Settings) masks your username (with a custom alias across title screen, tab list
 nametag), replaces your own skin with the default Steve skin, masks server addresses on Direct
 Connection, Edit Server, ConnectScreen, raw-IP server list entries and chat, hides coordinates on
 Info HUD and Minimap, and optionally replaces other players' nametags, tab-list entries, and chat
-mentions with customizable numbered/colored opponent labels. Zero overhead when off.
+mentions with customizable numbered/colored opponent labels. Hide Opponent Names also covers
+Pulsar’s dashboard, new Memory offers and generated fight titles in Memories, including search.
+Custom titles, markers, files and exported reports retain their content.
 
 Chat Suite (`chat`, Modules grid, off by default, vanilla-equivalent) adds compact duplicate
 messages (`[xN]`), local timestamps (`HH:mm`, `HH:mm:ss`, 12-hour), inline online player chat heads

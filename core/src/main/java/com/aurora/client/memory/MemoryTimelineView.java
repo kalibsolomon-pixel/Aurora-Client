@@ -1,5 +1,8 @@
 package com.aurora.client.memory;
 
+import java.util.List;
+import java.util.function.ToLongFunction;
+
 /**
  * Pure zoom, pan, coordinate and snapping math for the Memory editor timeline
  * (ADR 0012). All times are clip-relative offsets in milliseconds, in
@@ -124,6 +127,32 @@ public final class MemoryTimelineView {
         return trackX + (float) ((offsetMs - viewStartMs) / Math.max(1.0, viewSpanMs) * trackW);
     }
 
+    /** Lower bound in rendered coordinates, including off-screen keys and sub-millisecond pixels. */
+    <T> int firstAtX(List<T> keys, ToLongFunction<T> time, long startMs, float trackX, float trackW, float x) {
+        int lo = 0, hi = keys.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (msToX(time.applyAsLong(keys.get(mid)) - startMs, trackX, trackW) < x) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    /** Pick the nearest visible dot, preferring the first key on ties as in track order. */
+    <T> int keyAtX(List<T> keys, ToLongFunction<T> time, long startMs,
+                   float trackX, float trackW, float x, float radius) {
+        int right = firstAtX(keys, time, startMs, trackX, trackW, x);
+        float after = right < keys.size()
+                ? msToX(time.applyAsLong(keys.get(right)) - startMs, trackX, trackW) - x
+                : Float.POSITIVE_INFINITY;
+        if (right > 0) {
+            float left = msToX(time.applyAsLong(keys.get(right - 1)) - startMs, trackX, trackW);
+            if (x - left <= radius && x - left <= after)
+                return firstAtX(keys, time, startMs, trackX, trackW, left);
+        }
+        return after <= radius ? right : -1;
+    }
+
     /** Clip-relative time in ms for screen coordinate {@code x}, clamped to the clip. */
     public long xToMs(double x, float trackX, float trackW) {
         if (trackW <= 0) return 0L;
@@ -183,6 +212,32 @@ public final class MemoryTimelineView {
             if (step / Math.max(1.0, viewSpanMs) * trackW >= 36.0) return step;
         }
         return RULER_STEPS[RULER_STEPS.length - 1];
+    }
+
+    private static final java.util.regex.Pattern TIME = java.util.regex.Pattern.compile(
+            "(?:(\\d{1,14}):([0-5]\\d)|(\\d{1,15}))(?:[.,](\\d{1,3}))?");
+
+    /** Whole seconds or minutes:seconds, optionally followed by up to three decimal places. */
+    public static long parseTime(String input) {
+        if (input == null) return -1;
+        var match = TIME.matcher(input.strip());
+        if (!match.matches()) return -1;
+        // The digit limits keep both multiplications inside long even for pasted text.
+        long seconds = match.group(1) == null ? Long.parseLong(match.group(3))
+                : Long.parseLong(match.group(1)) * 60 + Long.parseLong(match.group(2));
+        String fraction = match.group(4);
+        int ms = fraction == null ? 0 : Integer.parseInt((fraction + "00").substring(0, 3));
+        return seconds * 1000 + ms;
+    }
+
+    /** Preserve the exact position when accepting the prefilled field without editing. */
+    public static String inputTime(long offsetMs) {
+        return formatPrecise(offsetMs) + (offsetMs % 10 == 0 ? "" : Long.toString(offsetMs % 10));
+    }
+
+    /** Navigation should reveal a distant target without disturbing a visible one or changing zoom. */
+    public void reveal(long offsetMs) {
+        if (offsetMs < viewStartMs || offsetMs > viewEndMs()) setViewStartMs(offsetMs - viewSpanMs / 2);
     }
 
     /** Fixed-width time readout to centiseconds: {@code 12_450} -> {@code "0:12.45"}. */

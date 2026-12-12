@@ -27,12 +27,10 @@ public final class Aggregate {
 
   public final FightAnalytics latestTimeline;
   public final List<FightAnalytics> timelines;
-  public final List<FightAnalytics.Incoming> incomingSamples;
+  public final JumpTiming jumps = new JumpTiming();
   public final List<FightAnalytics.AimSample> aimSamples;
-  public final double[] reachValues;
-  public final String[] reachWeapons;
-  public final double reachTarget, reachTolerance;
-  public final boolean mixedReachPolicy;
+  public final ReachDistribution reach = new ReachDistribution();
+  public final Map<String, ReachDistribution> reachByWeapon;
 
   /**
    * @param newestFirst fights as kept in history (newest first)
@@ -85,40 +83,30 @@ public final class Aggregate {
 
     int tf = 0;
     FightAnalytics latest = null;
-    List<FightAnalytics.Incoming> inl = new ArrayList<>();
     List<FightAnalytics.AimSample> aml = new ArrayList<>();
-    List<Double> rv = new ArrayList<>();
-    List<String> rw = new ArrayList<>();
+    var byWeapon = new TreeMap<String, ReachDistribution>();
     List<FightAnalytics> tl = new ArrayList<>();
-    double target = Double.NaN, tolerance = Double.NaN;
-    boolean mixed = false;
     for (var f : chrono) {
       if (!f.hasTimeline()) continue;
       var a = analytics.apply(f);
       tf++;
       latest = a;
       tl.add(a);
-      inl.addAll(a.incoming);
+      jumps.add(a);
       aml.addAll(a.aim.samples());
-      for (int k = 0; k < a.reach.values().length; k++) {
-        rv.add(a.reach.values()[k]);
-        rw.add(a.reach.weapons()[k]);
+      var r = a.reach;
+      for (int k = 0; k < r.values().length; k++) {
+        double value = r.values()[k];
+        reach.add(value, r.target(), r.tolerance());
+        byWeapon.computeIfAbsent(r.weapons()[k], key -> new ReachDistribution())
+            .add(value, r.target(), r.tolerance());
       }
-      if (!Double.isNaN(target) && (target != a.reach.target() || tolerance != a.reach.tolerance()))
-        mixed = true;
-      target = a.reach.target();
-      tolerance = a.reach.tolerance();
     }
+    reachByWeapon = Collections.unmodifiableMap(byWeapon);
     timelineFights = tf;
     latestTimeline = latest;
     timelines = List.copyOf(tl);
-    incomingSamples = List.copyOf(inl);
     aimSamples = List.copyOf(aml);
-    reachValues = rv.stream().mapToDouble(Double::doubleValue).toArray();
-    reachWeapons = rw.toArray(String[]::new);
-    reachTarget = target;
-    reachTolerance = tolerance;
-    mixedReachPolicy = mixed;
   }
 
   public static double ratio(double numerator, double denominator) {
@@ -140,6 +128,13 @@ public final class Aggregate {
 
   public int accuracyDenominator() {
     return attempts - shieldBlocks;
+  }
+
+  /** A saved total can include older recordings without timelines or predate per-hit corrections. */
+  public boolean hasDistinctReachSummary() {
+    return reachCount > 0 && (reachCount != reach.count()
+        || Math.abs(averageReach() - reach.mean()) > 1e-6
+        || Math.abs(maxReach - reach.max()) > 1e-6);
   }
 
   public double averageReach() {

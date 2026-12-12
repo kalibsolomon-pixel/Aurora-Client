@@ -14,24 +14,9 @@ public final class MemoryKeys {
 
     private MemoryKeys() {}
 
-    /** Each tick before playback advances: speed from its keys, the sky from its keys. */
+    /** Sample speed before advancing. The sky is sampled after feeding packets at the new position. */
     static void tick(MemoryViewer.Session s) {
-        long position = s.playback.positionMs();
-        if (s.edits.speedKeys.isEmpty()) {
-            if (s.playback.keyed()) {
-                s.playback.setKeyedSpeed(0);
-                MemoryViewer.applyClock(s);
-            }
-        } else {
-            float rate = s.playback.tickRate();
-            boolean wasKeyed = s.playback.keyed();
-            s.playback.setKeyedSpeed(MemoryKeyTrack.sample(s.edits.speedKeys, position));
-            // Slow motion lowers the replay world's tick rate; tell it when that moves noticeably.
-            if (!wasKeyed || Math.abs(s.playback.tickRate() - rate) > 0.05f) MemoryViewer.applyClock(s);
-        }
-        if (!s.edits.timeKeys.isEmpty()) {
-            MemoryVisuals.showDayTime(s, MemoryKeyTrack.sampleDayTime(s.edits.timeKeys, position));
-        }
+        if (s.playback.sampleSpeed(s.edits.speedKeys)) MemoryViewer.applyClock(s);
     }
 
     // ---- Speed keys ----
@@ -40,7 +25,10 @@ public final class MemoryKeys {
     public static void addSpeedKey() {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
-        double speed = s.playback.steppedSpeed();
+        addSpeedKey(s, s.playback.selectedSpeed());
+    }
+
+    static void addSpeedKey(MemoryViewer.Session s, double speed) {
         MemoryKeyTrack.put(s.edits.speedKeys, new MemoryKeyTrack.Key(s.playback.positionMs(), speed), SNAP_MS);
         MemoryViewer.editsChanged(s, "Speed key: " + label(speed) + " at " + MemoryNotices.duration(s.positionFromStart()));
     }
@@ -68,7 +56,7 @@ public final class MemoryKeys {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         if (MemoryKeyTrack.move(s.edits.speedKeys, index, clamped) >= 0) {
-            MemoryViewer.editsChanged(s, "Speed key moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+            MemoryViewer.editsChanged(s, "Speed key moved to " + MemoryTimelineView.formatPrecise(clamped - s.timeline.startMs()));
         }
     }
 
@@ -87,7 +75,10 @@ public final class MemoryKeys {
     public static void addTimeKey() {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
-        long ticks = MemoryVisuals.shownDayTime(s);
+        addTimeKey(s, MemoryVisuals.shownDayTime(s));
+    }
+
+    static void addTimeKey(MemoryViewer.Session s, long ticks) {
         MemoryKeyTrack.put(s.edits.timeKeys, new MemoryKeyTrack.Key(s.playback.positionMs(), ticks), SNAP_MS);
         MemoryViewer.editsChanged(s, "Time key: " + MemoryVisuals.dayTimeLabel(ticks) + " at " + MemoryNotices.duration(s.positionFromStart()));
     }
@@ -131,7 +122,7 @@ public final class MemoryKeys {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         if (MemoryKeyTrack.move(s.edits.timeKeys, index, clamped) >= 0) {
-            MemoryViewer.editsChanged(s, "Time key moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+            MemoryViewer.editsChanged(s, "Time key moved to " + MemoryTimelineView.formatPrecise(clamped - s.timeline.startMs()));
         }
     }
 

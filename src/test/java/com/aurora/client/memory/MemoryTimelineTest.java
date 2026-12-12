@@ -30,6 +30,24 @@ class MemoryTimelineTest {
         return MemoryTimeline.index(b.toByteArray());
     }
 
+    @Test void temporaryReviewCuesSharePacketsAndLeaveTheSourceUntouched() {
+        var original = MemoryTimeline.index(sample().array(), 30_000);
+        var cues = java.util.List.of(
+                new MemoryTimeline.Marker(720, "Hit", MemoryTimeline.Cue.HIT),
+                new MemoryTimeline.Marker(540, "Empty swing", MemoryTimeline.Cue.EMPTY),
+                new MemoryTimeline.Marker(-1, "Before", MemoryTimeline.Cue.HIT),
+                new MemoryTimeline.Marker(original.durationMs() + 1, "After", MemoryTimeline.Cue.HIT));
+        var review = original.withReviewMarkers(cues);
+        assertSame(original.array(), review.array());
+        assertTrue(original.markers().isEmpty());
+        assertEquals(2, review.markers().size());
+        assertEquals(original.startMs() + 540, review.markers().getFirst().timeMs());
+        assertEquals(MemoryTimeline.Cue.EMPTY, review.markers().getFirst().cue());
+        var times = new MemoryEdits().allMarkerTimes(review.markers());
+        assertEquals(original.startMs() + 720, MemoryEdits.next(times, original.startMs() + 540, 0));
+        assertEquals(original.startMs() + 540, MemoryEdits.previous(times, original.startMs() + 720, 0));
+    }
+
     @Test void indexesRecordsAndCompleteKeyframesOnly() {
         MemoryTimeline t = sample();
         assertEquals(13, t.size());
@@ -69,7 +87,7 @@ class MemoryTimelineTest {
 
     @Test void aLargeClipKeepsEveryNthKeyframeAndEveryPacket(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
-        byte[] state = new byte[20_000];
+        byte[] state = new byte[150_000]; // Skip beyond the reader buffer and still cover every byte in the CRC.
         new java.util.Random(3).nextBytes(state);
         int packets = 0;
         for (long t = 0; t <= 120_000; t += 50) {
@@ -90,7 +108,8 @@ class MemoryTimelineTest {
         MemoryClipFile.Contents thin = MemoryClipFile.readForPlayback(file, 40_000);
         MemoryTimeline t = MemoryTimeline.index(thin.stream());
         assertTrue(t.keyframes().size() < 5 && t.keyframes().get(0).beginMs() == 0, "the first keyframe always stays");
-        assertEquals(meta, thin.meta());
+        assertEquals(MemoryClipFile.readMeta(file), thin.meta(), "thinning keeps the saved playback intervals");
+        assertEquals(meta.durationMs() - 10, thin.meta().timelineMs());
         int seen = 0;
         for (int i = 0; i < t.size(); i++) if (t.kind(i) == MemoryRecordKind.PACKET) seen++;
         assertEquals(packets, seen, "live packets are never dropped");

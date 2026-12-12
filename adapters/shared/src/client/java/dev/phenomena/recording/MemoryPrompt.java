@@ -6,10 +6,12 @@ import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryNotices;
 import com.aurora.client.pulsar.PulsarMemory;
 import dev.phenomena.PhenomenaClient;
+import dev.phenomena.PulsarLabels;
 import dev.phenomena.analytics.Format;
 import dev.phenomena.combat.fights.FightRecord;
 import dev.phenomena.combat.tracking.ClientCapture;
-import java.util.LinkedHashMap;
+import com.aurora.client.pulsar.ClipOffers;
+import dev.phenomena.gui.Notices;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.ClickEvent;
@@ -25,29 +27,13 @@ import net.minecraft.network.chat.HoverEvent;
  * sends nothing to the server.
  */
 public final class MemoryPrompt {
-  static final long OFFER_MILLIS = 5 * 60_000L;
-  static final int OFFERS = 2;
-
-  private record Offer(MemoryClips.Held clip, String name, long at) {}
+  private static final ClipOffers<MemoryClips.Held> OFFERS = new ClipOffers<>(MemoryClips::release);
 
   /** A fight whose clip ends in the future (a manual session just ended), cut at {@code endMillis}. */
   private record Due(FightRecord fight, long endMillis) {}
 
   /** Client-thread confined. */
   private static final java.util.ArrayDeque<Due> DUE = new java.util.ArrayDeque<>();
-
-  /** Client-thread confined, oldest first. */
-  private static final LinkedHashMap<String, Offer> OFFERED = new LinkedHashMap<>();
-
-  /** Recently saved offers, so a second click says so; client-thread confined. */
-  private static final java.util.Set<String> SAVED =
-      java.util.Collections.newSetFromMap(
-          new LinkedHashMap<>() {
-            @Override
-            protected boolean removeEldestEntry(java.util.Map.Entry<String, Boolean> eldest) {
-              return size() > 16;
-            }
-          });
 
   private MemoryPrompt() {}
 
@@ -78,11 +64,10 @@ public final class MemoryPrompt {
     var mc = Minecraft.getInstance();
     if (mc.player == null || mc.level == null) return;
     var held =
-        MemoryClips.hold(mc, PulsarMemory.fightClipMs(f.startEpochMillis(), now), now - endMillis);
+        MemoryClips.holdFight(mc, f.id(), PulsarMemory.fightClipMs(f.startEpochMillis(), now), now - endMillis);
     if (held == null) return;
     String name = f.manual() ? "manual session" : "vs " + Format.opponent(f.opponentLabel(), f.opponent());
-    OFFERED.put(f.id(), new Offer(held, name, now));
-    while (OFFERED.size() > OFFERS) release(OFFERED.keySet().iterator().next());
+    OFFERS.add(f.id(), held, name, now);
     NativeUi.chat(mc).addClientSystemMessage(message(f, held.durationMs()));
   }
 
@@ -91,7 +76,7 @@ public final class MemoryPrompt {
         f.manual()
             ? "Manual session ended."
             : "Fight vs "
-                + Format.opponent(f.opponentLabel(), f.opponent())
+                + PulsarLabels.opponent(f)
                 + switch (f.outcome()) {
                   case WIN -> " ended: Win.";
                   case LOSS -> " ended: Loss.";
@@ -116,57 +101,53 @@ public final class MemoryPrompt {
     return Component.literal("[Pulsar] " + what + " Save it as a Memory clip? ").append(save);
   }
 
-  /** The Save link: writes the held clip, named after the fight. */
+  /** Dashboard and chat share the same expiring offer, without pinning another copy. */
+  public static ClipOffers.State state(String id) {
+    if (!OFFERS.isEmpty()) OFFERS.expire(System.currentTimeMillis(), off());
+    return OFFERS.state(id);
+  }
+
+  public static ClipOffers.Offer<MemoryClips.Held> available(String id) {
+    return OFFERS.available(id);
+  }
+
   public static int save(String id) {
-    expire();
-    var offer = OFFERED.remove(id);
+    var state = state(id);
+    var offer = OFFERS.begin(id);
     if (offer == null) {
-      PhenomenaClient.notice(
-          SAVED.contains(id)
-              ? "That fight is already saved in Memory's library."
-              : "That fight can no longer be saved. Offers last 5 minutes and only the two newest"
-                  + " are kept.");
+      PhenomenaClient.notice(switch (state) {
+        case SAVING -> "That clip is already being saved.";
+        case SAVED -> "That fight is already saved in Memory's library.";
+        default -> "That fight can no longer be saved. Offers last 5 minutes and only the two newest are kept.";
+      });
       return 0;
     }
-    SAVED.add(id);
-    MemoryClips.save(offer.clip(), offer.name());
+    Notices.post("Saving clip to Memory…", Notices.Level.INFO);
+    MemoryClips.save(offer.clip(), offer.name(), success -> {
+      OFFERS.expire(System.currentTimeMillis(), off());
+      OFFERS.finish(id, success);
+      if (success) Notices.post("Clip saved to Memory", Notices.Level.OK);
+      else Notices.post(OFFERS.available(id) != null ? "Couldn't save. You can try Save clip again."
+          : "Couldn't save the clip. The offer has expired.", Notices.Level.ERROR);
+    });
     return 1;
   }
 
   /** Each client tick: cuts clips whose end has passed, then lets go of expired offers. */
   public static void tick() {
-    if (DUE.isEmpty() && OFFERED.isEmpty()) return;
+    if (DUE.isEmpty() && OFFERS.isEmpty()) return;
     boolean off = off();
     long now = System.currentTimeMillis();
     while (!DUE.isEmpty() && (off || now >= DUE.peekFirst().endMillis())) {
       var due = DUE.removeFirst();
       if (!off) offer(due.fight(), due.endMillis(), now);
     }
-    expire();
+    OFFERS.expire(now, off);
   }
 
   private static boolean off() {
     return !PhenomenaClient.config.memoryPrompt
         || !AuroraConfig.get().pulsarEnabled
         || !AuroraConfig.get().memoryEnabled;
-  }
-
-  /** Lets go of offers that expired, or all of them when the setting, Pulsar or Memory is off. */
-  private static void expire() {
-    if (OFFERED.isEmpty()) return;
-    boolean off = off();
-    long now = System.currentTimeMillis();
-    for (var it = OFFERED.entrySet().iterator(); it.hasNext(); ) {
-      var offer = it.next().getValue();
-      if (off || now - offer.at() > OFFER_MILLIS) {
-        it.remove();
-        MemoryClips.release(offer.clip());
-      }
-    }
-  }
-
-  private static void release(String id) {
-    var offer = OFFERED.remove(id);
-    if (offer != null) MemoryClips.release(offer.clip());
   }
 }

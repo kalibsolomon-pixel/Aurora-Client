@@ -14,6 +14,13 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryBufferTest {
+    @Test void elapsedOnlyCountsCompletedSeconds() {
+        assertEquals("0:00", MemoryNotices.elapsed(999));
+        assertEquals("0:59", MemoryNotices.elapsed(59_999));
+        assertEquals("1:00", MemoryNotices.elapsed(60_000));
+        assertEquals("1:00", MemoryNotices.duration(59_999));
+    }
+
     @TempDir Path directory;
 
     private static byte[] payload(int n) {
@@ -50,6 +57,230 @@ class MemoryBufferTest {
             while (reader.hasNext()) out.add(reader.next());
         }
         return out;
+    }
+
+    @Test void queuedSegmentsKeepTheirRecordingThroughPauseAndRapidRestart() {
+        List<Runnable> queue = new ArrayList<>();
+        MemoryBuffer buffer = new MemoryBuffer(queue::add);
+        List<Long> first = new ArrayList<>(), second = new ArrayList<>();
+        buffer.listen((time, key, bytes) -> first.add(time));
+        buffer.beginKeyframe(10);
+        buffer.endKeyframe(11);
+        buffer.listen(null);
+        buffer.append(MemoryRecordKind.PACKET, 12, payload(8));
+        buffer.listen((time, key, bytes) -> first.add(time));
+        buffer.beginKeyframe(13);
+        buffer.endKeyframe(14);
+        buffer.listen(null);
+        buffer.listen((time, key, bytes) -> second.add(time));
+        buffer.beginKeyframe(15);
+        buffer.endKeyframe(16);
+        buffer.listen(null);
+        buffer.clear();
+        queue.forEach(Runnable::run);
+        assertEquals(List.of(10L, 13L), first);
+        assertEquals(List.of(15L), second);
+    }
+
+    @Test void previewUsesTheSameCompleteKeyframeWithoutClosingTheOpenSegment() {
+        List<Runnable> queue = new ArrayList<>();
+        MemoryBuffer buffer = new MemoryBuffer(queue::add);
+        buffer.beginKeyframe(100);
+        assertFalse(buffer.preview(500).ready());
+        buffer.endKeyframe(120);
+        buffer.append(MemoryRecordKind.PACKET, 900, payload(8));
+        var preview = buffer.preview(500);
+        assertTrue(preview.ready());
+        assertEquals(buffer.memoryBytes(), preview.bytes());
+        assertTrue(queue.isEmpty());
+        assertEquals(780, preview.durationMs());
+        var clip = buffer.clip(500);
+        assertEquals(preview.durationMs(), clip.endMs() - clip.playableMs());
+        assertEquals(1, queue.size());
+    }
+
+    @Test void aKeyframeStillLoadingAtTheRequestedTimeCannotHideTheFightOpening() {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(0);
+        buffer.beginKeyframe(1000);
+        buffer.listen((t, key, bytes) -> {});
+        buffer.endKeyframe(3000);
+        assertFalse(buffer.listenerReady(), "a recording joined partway through this keyframe");
+        buffer.append(MemoryRecordKind.PACKET, 4000, payload(8));
+        buffer.trim(2000, Long.MAX_VALUE);
+        assertEquals(0, buffer.clip(2000).startMs());
+        assertEquals(1000, buffer.clip(1000).startMs());
+        buffer.beginKeyframe(5000);
+        buffer.endKeyframe(5500);
+        assertTrue(buffer.listenerReady());
+        buffer.listen(null);
+        assertFalse(buffer.listenerReady());
+    }
+
+    @Test void fromMarkerIsExactEvenWhenTheNextKeyframeHasTheSameTimestamp() throws Exception {
+        var buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(0);
+        buffer.append(MemoryRecordKind.MARKER, 10, payload(3));
+        buffer.endKeyframe(50);
+        assertEquals(0, buffer.sinceMarkerMs(100));
+        buffer.append(MemoryRecordKind.MARKER, 100, payload(3));
+        buffer.append(MemoryRecordKind.MARKER, 400, payload(3));
+        assertNull(buffer.selectWindow(100, true, Long.MAX_VALUE));
+        buffer.beginKeyframe(400);
+        buffer.endKeyframe(400);
+        buffer.append(MemoryRecordKind.PACKET, 2_000, payload(4));
+        buffer.append(MemoryRecordKind.PACKET, 4_000, payload(4));
+        assertEquals(1600, buffer.sinceMarkerMs(2_000));
+        var selection = buffer.selectWindow(100, true, 2_000);
+        assertEquals(new MemoryBuffer.Window(400, 2_000), selection.window());
+        var clip = selection.clip();
+        var meta = new MemoryClipFile.Meta("26.3", 777, Instant.EPOCH, 0, false, null).forWindow(400);
+        var file = MemoryClipFile.write(directory, "bookmark", clip.header(), clip, meta, selection.window().untilMs());
+        var saved = MemoryClipFile.read(file);
+        assertEquals(List.of(400L), saved.meta().markers());
+        assertEquals(1600, saved.meta().footageMs());
+        assertEquals(3600, buffer.sinceMarkerMs(Long.MAX_VALUE));
+        buffer.trim(1_000, Long.MAX_VALUE);
+        assertEquals(0, buffer.sinceMarkerMs(Long.MAX_VALUE));
+        assertNull(buffer.selectWindow(100, true, Long.MAX_VALUE));
+        buffer.append(MemoryRecordKind.MARKER, 4_100, payload(3));
+        buffer.append(MemoryRecordKind.PACKET, 4_800, payload(3));
+        assertEquals(700, buffer.sinceMarkerMs(Long.MAX_VALUE));
+        buffer.clear();
+        assertEquals(0, buffer.sinceMarkerMs(Long.MAX_VALUE));
+    }
+
+    @Test void fixedLengthClipsKeepSetupWithoutShowingEarlierMarkersOrExtendingTheReplay(@TempDir Path dir)
+            throws Exception {
+        var buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(5_000);
+        buffer.append(MemoryRecordKind.MARKER, 10_000, payload(3));
+        buffer.append(MemoryRecordKind.MARKER, 24_500, payload(3));
+        buffer.append(MemoryRecordKind.PACKET, 30_000, payload(4));
+        assertEquals(25_000, buffer.preview(15_000).durationMs());
+        // A later keyframe and housekeeping packets arrive while the player is in the pause menu.
+        buffer.beginKeyframe(35_000);
+        buffer.endKeyframe(40_000);
+        buffer.append(MemoryRecordKind.MARKER, 60_000, payload(3));
+        assertEquals(15_000, buffer.preview(15_000, true, 30_000).durationMs());
+        assertEquals(25_000, buffer.preview(60_000, true, 30_000).durationMs());
+        assertEquals(25_000, buffer.preview(15_000, false, 30_000).durationMs());
+        assertEquals(0, buffer.preview(15_000, true, 3_000).durationMs());
+        assertEquals(35_000, buffer.clip(15_000).startMs());
+        var clip = buffer.clip(15_000, 30_000);
+        var window = clip.window(30_000, 15_000, 0);
+        var meta = new MemoryClipFile.Meta("26.3", 777, Instant.EPOCH, 0, false, null).forWindow(window.fromMs());
+        var file = MemoryClipFile.write(dir, "short", clip.header(), clip, meta, window.untilMs());
+        var saved = MemoryClipFile.read(file);
+        var timeline = MemoryTimeline.index(saved.stream(), saved.meta().startMs());
+        assertEquals(15_000, timeline.durationMs());
+        assertEquals(15_000, saved.meta().footageMs());
+        assertEquals(List.of(24_500L), saved.meta().markers());
+        assertEquals(1, timeline.markers().size());
+        assertTrue(saved.meta().bufferWindow());
+        assertFalse(saved.meta().asTrim(20_000).bufferWindow());
+        assertNull(saved.meta().fightId());
+        var marked = MemoryClipFile.write(dir, "marked", clip.header(), clip, meta, window.untilMs(), true);
+        var contents = MemoryClipFile.read(marked);
+        assertEquals(List.of(24_500L, 30_000L), contents.meta().markers());
+        var replay = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
+        assertEquals(new MemoryTimeline.Marker(30_000, "Marker"), replay.markers().getLast());
+        assertEquals(15_000, replay.durationMs());
+    }
+
+    @Test void recordingStatusReplacesStaleFeedbackWithoutDroppingSaveResults() {
+        MemoryNotices.clear();
+        try {
+            MemoryNotices.recordingStatus("Paused");
+            MemoryNotices.record("Saved");
+            MemoryNotices.recordingStatus("Resuming");
+            assertEquals("Resuming", MemoryNotices.recordingStatus().text());
+            MemoryNotices.recordingStatus(null);
+            assertNull(MemoryNotices.recordingStatus());
+            MemoryNotices.editorStatus("In point set");
+            MemoryNotices.editorStatus("Out point set");
+            assertEquals("Out point set", MemoryNotices.status().text());
+            MemoryNotices.editorStatus(null);
+            assertNull(MemoryNotices.status());
+            assertEquals("Saved", MemoryNotices.poll());
+            assertNull(MemoryNotices.poll());
+        } finally {
+            MemoryNotices.clear();
+        }
+    }
+
+    @Test void recordingTimeStartsAtTheFirstCompleteFrameAndFreezesAtDetach() {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        MemoryBuffer.SegmentListener recorder = (time, key, bytes) -> {};
+        buffer.beginKeyframe(10);
+        buffer.endKeyframe(20);
+        buffer.beginKeyframe(100);
+        buffer.listen(recorder);
+        assertEquals(0, buffer.listenerDurationMs());
+        // A manual request replaces a periodic snapshot. The previous complete group still plays.
+        buffer.beginKeyframe(800);
+        buffer.append(MemoryRecordKind.STATE, 1_500, payload(6));
+        assertEquals(0, buffer.listenerDurationMs());
+        assertEquals(10, buffer.clip(20_000).startMs());
+        buffer.endKeyframe(2_000);
+        buffer.append(MemoryRecordKind.PACKET, 2_650, payload(6));
+        assertEquals(650, buffer.listenerDurationMs());
+        buffer.beginKeyframe(3_000);
+        buffer.endKeyframe(4_000);
+        assertEquals(2_000, buffer.listen(null), "later snapshots must not reset the clock");
+        buffer.append(MemoryRecordKind.PACKET, 8_900, payload(6));
+        buffer.listen(recorder);
+        buffer.beginKeyframe(9_000);
+        assertEquals(0, buffer.listen(null), "pausing during preparation adds no footage");
+        buffer.listen(recorder);
+        buffer.endKeyframe(10_000);
+        assertFalse(buffer.listenerReady());
+        buffer.beginKeyframe(10_500);
+        buffer.endKeyframe(12_000);
+        buffer.append(MemoryRecordKind.PACKET, 12_350, payload(6));
+        assertEquals(350, buffer.listen(null));
+        assertEquals(0, buffer.listenerDurationMs());
+    }
+
+    @Test void playbackRequiresCompleteNonemptyConfigurationPackets() {
+        var header = new MemoryRecords.Bytes(64);
+        assertThrows(IllegalStateException.class, () -> MemoryRecords.checkConfiguration(header.toByteArray()));
+        header.writeRecord(MemoryRecordKind.PACKET, 0, payload(5), 0, 5);
+        MemoryRecords.checkConfiguration(header.toByteArray());
+        header.writeRecord(MemoryRecordKind.STATE, 1, payload(5), 0, 5);
+        assertThrows(IllegalStateException.class, () -> MemoryRecords.checkConfiguration(header.toByteArray()));
+        assertThrows(IllegalStateException.class, () -> MemoryRecords.checkConfiguration(new byte[]{0, 0, 0}));
+        assertThrows(IllegalStateException.class, () -> MemoryRecords.checkConfiguration(new byte[]{0, 1, 2, 3}));
+    }
+
+    @Test void recordReadersRejectBrokenLengthsWithoutAllocatingTheDeclaredPayload() {
+        byte[][] broken = {{0, -128}, {0, 0, -128}, {0, 0, -1, -1, -1, -1, 7},
+                {0, 0, -128, -128, -128, -128, 16}, {0, 0, 4, 1, 2}};
+        for (byte[] data : broken) {
+            assertThrows(IllegalStateException.class, () -> new MemoryRecords.Cursor(data).next());
+            assertThrows(IllegalStateException.class, () -> new MemoryRecords.Reader(data).next());
+            assertThrows(java.io.IOException.class, () -> MemoryClipFile.thinKeyframes(
+                    new java.io.ByteArrayInputStream(data), 2, 16));
+        }
+        var sliced = new MemoryRecords.Reader(new byte[]{0, 0, -128, 0}, 0, 3);
+        assertThrows(IllegalStateException.class, sliced::next);
+    }
+
+    @Test void thinningStreamsLargePacketsAndChecksEvenDiscardedPayloads() throws Exception {
+        var records = new MemoryRecords.Bytes(64);
+        byte[] body = payload(150_000);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 0, body, 0, 0);
+        records.writeRecord(MemoryRecordKind.KEYFRAME_END, 10, body, 0, 0);
+        records.writeRecord(MemoryRecordKind.PACKET, 15, body, 0, body.length);
+        byte[] expected = records.toByteArray();
+        records.writeRecord(MemoryRecordKind.KEYFRAME_BEGIN, 20, body, 0, 0);
+        records.writeRecord(MemoryRecordKind.STATE, 21, body, 0, body.length);
+        var complete = new java.io.ByteArrayInputStream(records.toByteArray());
+        assertArrayEquals(expected, MemoryClipFile.thinKeyframes(complete, 3, 16));
+        var partial = new java.io.ByteArrayInputStream(records.toByteArray(), 0, records.size() - 1);
+        assertThrows(java.io.EOFException.class, () -> MemoryClipFile.thinKeyframes(partial, 3, 16));
     }
 
     @Test void recordsRoundTripThroughTheByteLayout() {
@@ -177,6 +408,34 @@ class MemoryBufferTest {
         ByteArrayOutputStream expected = new ByteArrayOutputStream();
         for (int i = 0; i < clip.segmentCount(); i++) expected.write(clip.segment(i));
         assertArrayEquals(expected.toByteArray(), contents.stream());
+    }
+
+    @Test void aHighlightOpensAtTheRequestedTimeAndHidesEarlierMarkers() throws Exception {
+        MemoryBuffer buffer = new MemoryBuffer(Runnable::run);
+        buffer.beginKeyframe(1_000);
+        buffer.endKeyframe(3_000);
+        buffer.append(MemoryRecordKind.MARKER, 5_000, "Warmup".getBytes());
+        buffer.append(MemoryRecordKind.MARKER, 28_000, "Combo".getBytes());
+        buffer.append(MemoryRecordKind.PACKET, 32_950, payload(20));
+        buffer.append(MemoryRecordKind.PACKET, 34_000, payload(20));
+        var clip = buffer.clip(10_000);
+        var window = clip.window(35_000, 10_000, 2_000);
+        assertEquals(new MemoryBuffer.Window(25_000, 33_000), window);
+        assertEquals(new MemoryBuffer.Window(3_000, 34_000), clip.window(35_000, 90_000, 0));
+        assertNull(clip.window(35_000, 10_000, 12_000));
+        Instant end = Instant.parse("2026-12-10T12:00:00Z");
+        var meta = new MemoryClipFile.Meta("26.3", 777, end, 0, false, null).forFight("fight", window.fromMs());
+        Path file = MemoryClipFile.write(directory, "highlight", clip.header(), clip, meta, window.untilMs());
+        var saved = MemoryClipFile.read(file);
+        assertEquals("fight", saved.meta().fightId());
+        assertEquals(end.minusMillis(50), saved.meta().recordedAt());
+        assertEquals(7_950, saved.meta().timelineMs());
+        assertEquals(List.of(28_000L), saved.meta().markers());
+        var timeline = MemoryTimeline.index(saved.stream(), saved.meta().startMs());
+        assertEquals(25_000, timeline.startMs());
+        assertEquals(7_950, timeline.durationMs());
+        assertEquals(1_000, timeline.keyframeFor(timeline.startMs()).beginMs());
+        assertEquals(List.of(new MemoryTimeline.Marker(28_000, "Combo")), timeline.markers());
     }
 
     @Test void aClipCanEndBeforeItsLastRecord() throws Exception {

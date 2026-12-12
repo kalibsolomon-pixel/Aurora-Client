@@ -123,6 +123,9 @@ class SimulatedFightsTest {
     var a = FightAnalytics.of(f);
     assertEquals(1, a.shieldBlocks, "a disabling block is a confirmed block");
     assertTrue(a.attemptOutcomes.containsValue("SHIELD_DISABLE"));
+    assertEquals(1, a.blocked.size());
+    assertEquals("SHIELD_DISABLE", a.attemptOutcomes.get(a.blocked.getFirst().sequence()));
+    assertEquals(a.blocked.getFirst().time() + 0.9, a.hits.getFirst().time(), 0.00001);
     assertEquals(100, f.statistics().accuracy(), 1e-9);
     consistent(f);
   }

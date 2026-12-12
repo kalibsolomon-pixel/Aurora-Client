@@ -12,6 +12,45 @@ import org.junit.jupiter.api.Test;
 /** Navigation state, responsive layout arithmetic and configuration compatibility. */
 class InterfaceTest {
   @Test
+  void metricLinksKeepScopeAndOpenTheRelevantSummary() {
+    var s = new UiState();
+    s.scope = UiState.Scope.LAST_10;
+    s.weapon = "sword";
+    for (var tab : List.of(Tab.AIM, Tab.JUMP, Tab.REACH)) {
+      s.select(tab);
+      s.setScroll(300);
+      s.select(Tab.OVERVIEW);
+      s.setScroll(15);
+      s.openMetric(tab);
+      assertEquals(tab, s.tab);
+      assertEquals(0, s.scroll());
+      assertEquals(UiState.Scope.LAST_10, s.scope);
+      assertEquals(tab == Tab.REACH ? null : "sword", s.weapon);
+      s.select(Tab.OVERVIEW);
+      assertEquals(15, s.scroll());
+    }
+  }
+
+  @Test
+  void gridTargetsExcludeGuttersAndTrailingPixels() {
+    for (int width : List.of(267, 421, 559, 727)) {
+      for (int columns = 1; columns <= 3; columns++) {
+        for (int i = 0; i < 6; i++) {
+          var box = Layout.statCard(i, columns, width, 31, 4);
+          assertTrue(box.contains(box.right() - .1, box.bottom() - .1));
+          assertTrue(box.right() <= width);
+          for (int j = 0; j < 6; j++) {
+            var other = Layout.statCard(j, columns, width, 31, 4);
+            assertEquals(i == j, other.contains(box.x(), box.y()));
+            assertFalse(other.contains(box.right(), box.y()));
+            assertFalse(other.contains(box.x(), box.bottom()));
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   void tabSwitchingPreservesScrollAndFilters() {
     var s = new UiState();
     s.select(Tab.REACH);
@@ -72,6 +111,42 @@ class InterfaceTest {
   }
 
   @Test
+  void returningFromReplayKeepsTheChosenAttackUntilTheWholePageIsReady() {
+    var s = new UiState();
+    s.openFight("a");
+    s.setScroll(120);
+    s.showAttack(5);
+    assertEquals(0, s.clampScroll(150, 200, true));
+    assertEquals(120, s.clampScroll(450, 200, false));
+    assertEquals(4, s.firstAttack(6, 4));
+    assertEquals(3, s.firstAttack(6, 3));
+    assertEquals(0, s.firstAttack(2, 3));
+    s.openFight("b");
+    assertEquals(0, s.firstAttack(6, 4));
+    assertEquals(0, s.scroll());
+  }
+
+  @Test
+  void trendDetailsReturnToTheirSourceWithoutChangingHistoryNavigation() {
+    var s = new UiState();
+    for (var tab : java.util.List.of(UiState.Tab.AIM, UiState.Tab.OVERVIEW)) {
+      s.select(tab);
+      s.setScroll(124);
+      s.openTrend("sample");
+      assertEquals("Back to " + tab.label, s.detailBackLabel());
+      assertEquals(UiState.Tab.HISTORY, s.tab);
+      s.backFromDetail();
+      assertFalse(s.detail);
+      assertEquals(tab, s.tab);
+      assertEquals(124, s.scroll());
+    }
+    s.openFight("direct");
+    assertEquals("Back to list", s.detailBackLabel());
+    s.backFromDetail();
+    assertEquals(UiState.Tab.HISTORY, s.tab);
+  }
+
+  @Test
   void scrollClampsAfterResize() {
     var s = new UiState();
     s.setScroll(900);
@@ -111,6 +186,17 @@ class InterfaceTest {
     assertTrue(Layout.rowsHeight(rects, 50) > 14, "wrapped onto more than one row");
     var wide = Layout.wrap(labels, s -> s.length() * 6, 10, 50, 1000, 14, 6, 3);
     assertEquals(14, Layout.rowsHeight(wide, 50));
+  }
+
+  @Test
+  void fixedTableNeedsRoomForThreeRowsAndMoreRowsThanFit() {
+    assertFalse(Layout.pinTable(169, 80, 30, 252));
+    assertTrue(Layout.pinTable(170, 80, 30, 252));
+    assertFalse(Layout.pinTable(170, 80, 30, 3));
+    assertFalse(Layout.pinTable(170, 80, 30, 0));
+    var rows = new Layout.Rect(0, 80, 3, 90);
+    assertEquals(249 * 30, Layout.scrollForThumb(rows, 252 * 30, rows.bottom()));
+    assertEquals(80, Layout.thumb(rows, 252 * 30, 0).y());
   }
 
   @Test

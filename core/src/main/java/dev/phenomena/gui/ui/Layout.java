@@ -31,6 +31,12 @@ public final class Layout {
     return new Rect((screenWidth - w) / 2, 0, w, screenHeight);
   }
 
+  /** Shared local bounds for a stat's face, focus ring and pointer target. */
+  public static Rect statCard(int index, int columns, int width, int height, int gap) {
+    int w = (width - gap * (columns - 1)) / columns;
+    return new Rect((index % columns) * (w + gap), (index / columns) * (height + gap), w, height);
+  }
+
   /** Equal-width segments with a gap, the last absorbing rounding; never exceeds total. */
   public static List<Rect> segments(int x, int y, int total, int h, int count, int gap) {
     List<Rect> out = new ArrayList<>();
@@ -98,6 +104,12 @@ public final class Layout {
   /** Columns for a card grid: as many as fit at the minimum card width, capped. */
   public static int columns(int width, int minCard, int gap, int max) {
     return Math.max(1, Math.min(max, (width + gap) / (minCard + gap)));
+  }
+
+  /** Short windows keep whole-page scrolling so controls never crowd out the table. */
+  public static boolean pinTable(int viewport, int header, int row, int count) {
+    int available = viewport - header;
+    return available >= 3 * row && (long) count * row > available;
   }
 
   /** Scroll step keeps the wheel responsive at every density. */

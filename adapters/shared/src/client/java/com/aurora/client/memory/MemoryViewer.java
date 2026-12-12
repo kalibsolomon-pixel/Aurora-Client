@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 /**
  * Plays a Memory clip back (ADR 0012). The clip's packets are handed to the
@@ -76,9 +77,6 @@ public final class MemoryViewer {
     /** A forward jump up to this far plays the packets in between; further, it restarts at a keyframe. */
     private static final long CATCH_UP_MS = 60_000;
     private static final float BASE_FLY_SPEED = 0.05f;
-    /** Where the free camera starts: this far behind the recorded player's eyes, this far above, looking slightly down. */
-    private static final double START_DISTANCE = 3.0, START_RISE = 1.0;
-    private static final float START_PITCH = 15f;
 
     /**
      * Packets the viewer never applies: they would move or reshape the camera
@@ -168,12 +166,48 @@ public final class MemoryViewer {
 
     /** From Memory's settings: watch the newest saved clip, asking first when a world is open. */
     public static void watchLatest(Minecraft mc, Screen parent) {
-        Path latest = MemoryClips.latest();
-        if (latest == null) {
-            MemoryNotices.record("No saved clips yet");
-            return;
+        MemoryClips.scanLater(mc, scan -> {
+            var entries = scan.entries();
+            if (NativeUi.screen(mc) != parent) return;
+            int protocol = SharedConstants.getCurrentVersion().protocolVersion();
+            var latest = entries.stream().filter(e -> e.meta().protocolVersion() == protocol)
+                    .max(java.util.Comparator.comparingLong(MemoryClips.Entry::modified));
+            if (latest.isPresent()) watchEntry(mc, parent, latest.get());
+            else if (scan.incomplete()) MemoryNotices.record(scan.problem() + ". Retry in Memories.");
+            else MemoryNotices.record(entries.isEmpty() ? "No saved clips yet" : "No clips for this Minecraft version");
+        });
+    }
+
+    /** Opening a fight from the library follows the player just like watching it from Pulsar. */
+    static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry) {
+        watchEntry(mc, parent, entry, 0, null);
+    }
+
+    public record Review(MemoryClipFile.Meta expected, Supplier<List<MemoryTimeline.Marker>> cues) {}
+
+    /** A marker seeks by recorded time. Its optional display offset is -1 until the clip clock is known. */
+    record Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker, Review review) {
+        Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker) {
+            this(offsetMs, camera, marker, null);
         }
-        watch(mc, parent, latest);
+    }
+
+    public static void watchReview(Minecraft mc, Screen parent, Path file, long offsetMs, Review review) {
+        watch(mc, parent, file, new Start(offsetMs, MemoryCamera.Mode.FOLLOW, null, review));
+    }
+
+    static void watchEntry(Minecraft mc, Screen parent, MemoryClips.Entry entry, long offsetMs, MemoryLibrary.NamedMarker marker) {
+        var camera = entry.meta().fightId() == null ? MemoryCamera.Mode.FREE : MemoryCamera.Mode.FOLLOW;
+        watch(mc, parent, entry.file(), new Start(offsetMs, camera, marker));
+    }
+
+    /** Only retain navigation data during playback. The previous screen may own a disconnected world. */
+    public interface ReviewSource {
+        Destination returnTo(Path file);
+    }
+
+    public record Destination(String name, Supplier<Screen> screen) {
+        private static final Destination TITLE = new Destination("the title screen", TitleScreen::new);
     }
 
     /** Plays {@code file}, asking first when a world (other than a clip) is open. */
@@ -188,9 +222,15 @@ public final class MemoryViewer {
 
     /** As {@link #watch(Minecraft, Screen, Path, long)}, starting with the {@code camera} mode. */
     public static void watch(Minecraft mc, Screen parent, Path file, long offsetMs, MemoryCamera.Mode camera) {
+        watch(mc, parent, file, new Start(offsetMs, camera, null));
+    }
+
+    private static void watch(Minecraft mc, Screen parent, Path file, Start start) {
+        Destination back = parent instanceof ReviewSource source ? source.returnTo(file) : Destination.TITLE;
         if (mc.level != null && session == null)
-            NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, () -> open(mc, file, offsetMs, camera)));
-        else open(mc, file, offsetMs, camera);
+            NativeUi.setScreen(mc, new MemoryConfirmScreen(parent, file, start,
+                    () -> open(mc, file, start, back, parent)));
+        else open(mc, file, start, back, null);
     }
 
     /** Leaves the current world, if any, and plays {@code file}. */
@@ -208,47 +248,79 @@ public final class MemoryViewer {
      * needs keyframes the clip may not have, so it starts as Free Camera.
      */
     public static void open(Minecraft mc, Path file, long offsetMs, MemoryCamera.Mode camera) {
+        open(mc, file, new Start(offsetMs, camera, null), Destination.TITLE, null);
+    }
+
+    private static void open(Minecraft mc, Path file, Start start,
+                             Destination back, Screen inWorldParent) {
         Screen opening = new MemoryLoadingScreen("Opening clip…");
         if (session != null) stop(mc, opening);
-        else if (mc.level != null) {
-            mc.level.disconnect(Component.literal("Watching a Memory clip"));
-            mc.disconnect(opening, false);
-        } else {
-            NativeUi.setScreen(mc, opening);
-        }
+        else NativeUi.setScreen(mc, opening);
+
+        // A missing, unreadable or incompatible file must not cost the player their current world.
+        // Do not switch worlds if another screen or a disconnect supersedes this request.
+        var world = mc.level;
         long gen = ++openGeneration;
-        CompletableFuture.supplyAsync(() -> load(file), MemoryRecorder.WORKER).thenAcceptAsync(loaded -> {
-            if (gen != openGeneration) return;
+        CompletableFuture.supplyAsync(() -> load(file, start.marker(), start.review()), MemoryRecorder.WORKER).thenAcceptAsync(result -> {
+            if (gen != openGeneration || NativeUi.screen(mc) != opening || mc.level != world) return;
+            Session loaded = result.session();
             if (loaded == null) {
-                NativeUi.setScreen(mc, new TitleScreen());
+                MemoryClips.changed();
+                Screen parent = world == null ? back.screen().get() : inWorldParent;
+                NativeUi.setScreen(mc, MemoryConfirmScreen.failed(parent, file, result.problem(), world != null,
+                        () -> {
+                            if (world == null) open(mc, file, start, back, null);
+                            else watch(mc, parent, file, start);
+                        }));
                 return;
             }
+            if (world != null) {
+                world.disconnect(Component.literal("Watching a Memory clip"));
+                mc.disconnect(opening, false);
+            }
+            loaded.back = back;
             session = loaded;
-            if (camera != MemoryCamera.Mode.PATH) loaded.mode = camera;
+            if (start.camera() != MemoryCamera.Mode.PATH) loaded.mode = start.camera();
             MemoryTimeline t = loaded.timeline;
-            start(mc, loaded, t.startMs() + Math.max(0, Math.min(t.durationMs(), offsetMs)));
+            if (start.marker() != null) {
+                loaded.playback.setPaused(true);
+                loaded.restoreControls = true;
+                loaded.openMarker = start.marker();
+                start(mc, loaded, start.marker().timeMs());
+            } else start(mc, loaded, t.startMs() + Math.clamp(start.offsetMs(), 0, t.durationMs()));
         }, mc);
     }
 
-    private static Session load(Path file) {
+    private record OpenResult(Session session, String problem) {}
+
+    private static OpenResult load(Path file, MemoryLibrary.NamedMarker marker, Review review) {
         try {
-            MemoryClipFile.Contents contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES);
             int protocol = SharedConstants.getCurrentVersion().protocolVersion();
-            if (contents.meta().protocolVersion() != protocol) {
-                MemoryNotices.record("This clip is from Minecraft " + contents.meta().minecraftVersion());
-                return null;
-            }
-            return new Session(file, contents, MemoryTimeline.index(contents.stream(), contents.meta().startMs()), MemoryEdits.load(file));
+            var contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES, protocol,
+                    review == null ? null : review.expected());
+            MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
+            var opened = MemoryEditStore.open(file);
+            if (marker != null && !marker.available(timeline, opened.edits()))
+                return new OpenResult(null, "This marker changed or was removed. Return to Memories and search again.");
+            if (review != null) timeline = timeline.withReviewMarkers(review.cues().get());
+            return new OpenResult(new Session(file, contents, timeline, opened), null);
+        } catch (MemoryClipFile.Unavailable unavailable) {
+            return new OpenResult(null, unavailable.getMessage());
+        } catch (java.nio.file.NoSuchFileException missing) {
+            return new OpenResult(null, "The file was moved or deleted. Restore it to the memories folder and try again.");
         } catch (IOException | RuntimeException e) {
             AuroraClient.LOGGER.warn("Memory could not open {}", file, e);
-            MemoryNotices.record("Couldn't open the clip");
-            return null;
+            return new OpenResult(null, "The file could not be read. Check that the clip is complete and try again.");
         }
     }
 
-    /** Leaves the clip for the title screen. */
+    /** Returns to a fresh instance of the screen that launched the review. */
     public static void leave(Minecraft mc) {
-        stop(mc, new TitleScreen());
+        Session s = session;
+        if (s != null && !s.loading && !MemoryExport.active())
+            MemoryClips.PROGRESS.remember(s.file, s.meta, s.positionFromStart(), s.timeline.durationMs());
+        Destination back = s == null ? Destination.TITLE : s.back;
+        stop(mc, back.screen().get());
     }
 
     private static void stop(Minecraft mc, Screen next) {
@@ -256,6 +328,7 @@ public final class MemoryViewer {
         MemoryExport.cancel();
         Session s = session;
         session = null;
+        MemoryNotices.editorStatus(null);
         MemoryViewerHud.clearCache();
         MemoryPathPreview.clearCache();
         if (s != null && mc.level != null) mc.disconnect(next, false);
@@ -269,6 +342,7 @@ public final class MemoryViewer {
             openGeneration++;
             MemoryExport.cancel();
             session = null;
+            MemoryNotices.editorStatus(null);
             MemoryViewerHud.clearCache();
             MemoryPathPreview.clearCache();
         }
@@ -277,6 +351,7 @@ public final class MemoryViewer {
     // ---- Starting and seeking ----
 
     private static void start(Minecraft mc, Session s, long targetMs) {
+        targetMs = s.timeline.playableTime(targetMs, true);
         s.keyframe = s.timeline.keyframeFor(targetMs);
         s.next = s.keyframe.beginIndex() + 1;
         s.targetMs = Math.max(targetMs, s.keyframe.endMs());
@@ -286,7 +361,9 @@ public final class MemoryViewer {
         s.listener = null;
         s.playCodec = null;
         s.recordedPlayerId = Integer.MIN_VALUE;
-        s.shownDayTime = -1;
+        s.clocks.clear();
+        s.recordedRaining = false;
+        s.recordedRain = s.recordedThunder = 0;
 
         Connection connection = new Connection(PacketFlow.CLIENTBOUND);
         s.connection = connection;
@@ -324,9 +401,25 @@ public final class MemoryViewer {
     public static int bottomReserve(Minecraft mc, int screenH) {
         // An export recording the interface hides the bar, so the clip's chat sits where it was recorded.
         if (session == null || MemoryExport.interfaceExport()) return 0;
-        if (NativeUi.screen(mc) instanceof MemoryViewerScreen controls) return controls.reservedHeight(screenH);
-        if (NativeUi.screen(mc) instanceof MemoryPlayersScreen players) return players.reservedHeight(screenH);
-        return NativeUi.screen(mc) == null ? MemoryViewerHud.height(session) + 2 * MemoryViewerHud.PAD : 0;
+        Screen screen = NativeUi.screen(mc);
+        if (screen == null) return MemoryViewerHud.height(session) + 2 * MemoryViewerHud.PAD;
+        int top;
+        if (screen instanceof MemoryViewerScreen controls) top = controls.overlayTop();
+        else if (screen instanceof MemoryPlayersScreen players) top = players.overlayTop();
+        else if (screen instanceof MemoryValueScreen value) top = value.overlayTop();
+        else if (screen instanceof MemoryInputScreen editor) top = editor.overlayTop();
+        else return 0;
+        // Chat and notices draw in GUI units. Round the occupied fraction up, including partial pixels.
+        return screenH - Math.clamp((long) top * screenH / Math.max(1, screen.height), 0, screenH);
+    }
+
+    /** Screen tips are extracted before toasts. Convert their top edge back to GUI units. */
+    public static int noticeReserve(Minecraft mc, int screenH) {
+        if (NativeUi.screen(mc) instanceof MemoryViewerScreen controls) {
+            int top = Math.clamp((long) controls.noticeTop() * screenH / Math.max(1, controls.height), 0, screenH);
+            if (top >= 32) return screenH - top;
+        }
+        return bottomReserve(mc, screenH);
     }
 
     /** One line about the clip being watched, for logs and the acceptance probe. */
@@ -337,6 +430,9 @@ public final class MemoryViewer {
         return "position=" + s.positionFromStart() + "ms duration=" + s.timeline.durationMs() + "ms keyframes="
                 + s.timeline.keyframes().size() + " loading=" + s.loading + " paused=" + s.playback.paused()
                 + " speed=" + s.playback.speedLabel() + " camera=" + s.mode
+                + " gameTime=" + (mc.level == null ? -1 : mc.level.getGameTime())
+                + " sky=" + (mc.level == null ? -1 : mc.level.getDefaultClockTime())
+                + " nextTimeKey=" + MemoryVisuals.shownDayTime(s)
                 + " entities=" + (mc.level == null ? 0 : mc.level.getEntityCount())
                 + " recordedPlayer=" + (recorded == null ? "absent" : recorded.blockPosition().toShortString())
                 + " view=" + (mc.getCameraEntity() == null ? "none" : mc.getCameraEntity().position().toString())
@@ -348,9 +444,15 @@ public final class MemoryViewer {
     static void seek(Minecraft mc, long targetMs) {
         Session s = session;
         if (s == null || s.loading) return;
-        long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), targetMs));
-        MemoryTimeline.Keyframe target = s.timeline.keyframeFor(clamped);
+        s.preview = null;
+        seek(mc, s, targetMs);
+    }
+
+    private static void seek(Minecraft mc, Session s, long targetMs) {
         long position = s.playback.positionMs();
+        long clamped = s.timeline.playableTime(targetMs, targetMs >= position);
+        s.timelineView.reveal(clamped - s.timeline.startMs());
+        MemoryTimeline.Keyframe target = s.timeline.keyframeFor(clamped);
         if (clamped >= position && (clamped - position <= CATCH_UP_MS || target.beginIndex() < s.next)) {
             // Forward: play the packets in between, a budget's worth per tick.
             s.targetMs = clamped;
@@ -363,9 +465,14 @@ public final class MemoryViewer {
 
     /** Leaves the replay world and starts it again at the keyframe in place by {@code targetMs}. */
     private static void restart(Minecraft mc, Session s, long targetMs) {
+        // Backward seeks and cuts rebuild the world. Restore only an already open control strip.
+        if (NativeUi.screen(mc) instanceof MemoryViewerScreen) s.restoreControls = true;
         s.restarting = true;
-        mc.disconnect(new MemoryLoadingScreen("Seeking…"), false);
-        s.restarting = false;
+        try {
+            mc.disconnect(new MemoryLoadingScreen("Seeking…"), false);
+        } finally {
+            s.restarting = false;
+        }
         start(mc, s, targetMs);
     }
 
@@ -375,11 +482,11 @@ public final class MemoryViewer {
      * target if a seek was already past it. Returns false at the clip's end.
      */
     private static boolean jumpPastCut(Minecraft mc, Session s, long targetMs) {
-        for (MemoryTimeline.Keyframe k : s.timeline.keyframes()) {
-            if (k.beginIndex() > s.next) {
-                restart(mc, s, Math.max(k.endMs(), targetMs));
-                return true;
-            }
+        var next = s.timeline.keyframeAfter(s.next);
+        if (next != null) {
+            MemoryExport.beforeCut();
+            restart(mc, s, Math.max(next.endMs(), targetMs));
+            return true;
         }
         s.next = s.timeline.size();
         return false;
@@ -404,7 +511,7 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         if (!s.playback.faster()) return;
-        if (s.playback.keyed()) MemoryNotices.record("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
+        if (s.playback.keyed()) MemoryNotices.editorStatus("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
         else applyClock(s);
     }
 
@@ -412,12 +519,12 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         if (!s.playback.slower()) return;
-        if (s.playback.keyed()) MemoryNotices.record("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
+        if (s.playback.keyed()) MemoryNotices.editorStatus("Next speed key: " + stepLabel(s) + " (speed keys play the rest)");
         else applyClock(s);
     }
 
     private static String stepLabel(Session s) {
-        double v = s.playback.steppedSpeed();
+        double v = s.playback.selectedSpeed();
         return (v == Math.rint(v) ? String.valueOf((int) v) : String.valueOf(v)) + "×";
     }
 
@@ -434,7 +541,7 @@ public final class MemoryViewer {
             // A recording that began as the player joined has an empty first keyframe: the world
             // arrives as ordinary packets just after it. Loading runs on until it has, or a paused
             // start at that keyframe would wait on a world that never comes.
-            while (s.next < s.timeline.size() && (s.timeline.time(s.next) <= s.targetMs || mc.level == null)
+            while (s.next < s.timeline.size() && (s.timeline.due(s.next, s.targetMs) || mc.level == null)
                     && System.nanoTime() < deadline) {
                 if (s.timeline.kind(s.next) == MemoryRecordKind.CUT && s.cameraPlaced) {
                     jumpPastCut(mc, s, s.targetMs);
@@ -446,29 +553,50 @@ public final class MemoryViewer {
                 }
                 feed(mc, s, s.next++);
             }
-            if (s.next >= s.timeline.size() || (s.timeline.time(s.next) > s.targetMs && mc.level != null)) {
+            if (s.next >= s.timeline.size() || (!s.timeline.due(s.next, s.targetMs) && mc.level != null)) {
                 s.loading = false;
+                // Establish the rate at the seek destination before the first frame after a cut.
+                s.playback.sampleSpeed(s.edits.speedKeys);
                 if (!s.cameraPlaced) ready(mc, s);
-                else applyClock(s);
+                else {
+                    applyClock(s);
+                    MemoryVisuals.applyTime(s);
+                }
+                MemoryCamera.place(mc, s, true);
             }
             return;
         }
 
+        if (s.restoreControls && NativeUi.overlay(mc) == null) {
+            Screen open = NativeUi.screen(mc);
+            if (open == null || open != s.loadingScreen || MemoryExport.active()) {
+                s.restoreControls = false;
+                s.loadingScreen = null;
+                if (open == null && !MemoryExport.active()) {
+                    boolean marker = s.openMarker != null;
+                    NativeUi.setScreen(mc, marker ? MemoryViewerScreen.edit() : new MemoryViewerScreen());
+                }
+                s.openMarker = null;
+            }
+        }
+
         // An export plays the clip through on its own; the keys would change what it records.
         if (!MemoryExport.active()) controls(mc);
+        if (s.loading || session != s) return;
         MemoryKeys.tick(s);
-        long position = Math.min(s.playback.tick(), s.timeline.endMs());
-        s.playback.setPositionMs(position);
-        while (s.next < s.timeline.size() && s.timeline.time(s.next) <= position) {
+        long limit = s.preview == null ? s.timeline.endMs() : s.preview.outMs();
+        long position = s.playback.tick(MemoryExport.playbackLimit(limit));
+        while (s.next < s.timeline.size() && s.timeline.due(s.next, position)) {
             if (s.timeline.kind(s.next) == MemoryRecordKind.CUT) {
                 if (jumpPastCut(mc, s, position)) return;
                 break;
             }
             feed(mc, s, s.next++);
         }
-        if (position >= s.timeline.endMs() && !s.playback.paused()) {
-            s.playback.setPaused(true);
-            applyClock(s);
+        MemoryVisuals.applyTime(s);
+        if (position >= limit && (s.preview != null || !s.playback.paused())) {
+            s.preview = null;
+            setPaused(true);
         }
         if (s.placeCamera && placeCamera(mc, s)) s.placeCamera = false;
         MemoryCamera.tick(mc, s);
@@ -522,14 +650,14 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         s.edits.setIn(s.playback.positionMs());
-        editsChanged(s, "In point set at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "In point set at " + MemoryTimelineView.formatPrecise(s.positionFromStart()));
     }
 
     public static void setOut() {
         Session s = session;
         if (s == null) return;
         s.edits.setOut(s.playback.positionMs());
-        editsChanged(s, "Out point set at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "Out point set at " + MemoryTimelineView.formatPrecise(s.positionFromStart()));
     }
 
     public static void clearRange() {
@@ -543,7 +671,7 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         s.edits.addMarker(s.playback.positionMs(), "Marker");
-        editsChanged(s, "Marker added at " + MemoryNotices.duration(s.positionFromStart()));
+        editsChanged(s, "Marker added at " + MemoryTimelineView.formatPrecise(s.positionFromStart()));
     }
 
     /** Moves the in handle on the timeline without clearing an existing out point. */
@@ -552,7 +680,7 @@ public final class MemoryViewer {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         s.edits.moveIn(clamped, STEP_MS);
-        editsChanged(s, "In point moved to " + MemoryNotices.duration(s.edits.inMs - s.timeline.startMs()));
+        editsChanged(s, "In point moved to " + MemoryTimelineView.formatPrecise(s.edits.inMs - s.timeline.startMs()));
     }
 
     /** Moves the out handle on the timeline without clearing an existing in point. */
@@ -561,7 +689,7 @@ public final class MemoryViewer {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         s.edits.moveOut(clamped, STEP_MS);
-        editsChanged(s, "Out point moved to " + MemoryNotices.duration(s.edits.outMs - s.timeline.startMs()));
+        editsChanged(s, "Out point moved to " + MemoryTimelineView.formatPrecise(s.edits.outMs - s.timeline.startMs()));
     }
 
     /** Moves viewer-added marker {@code index} to {@code recordedMs} and re-sorts. */
@@ -570,7 +698,7 @@ public final class MemoryViewer {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         if (s.edits.moveMarker(index, clamped) >= 0) {
-            editsChanged(s, "Marker moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+            editsChanged(s, "Marker moved to " + MemoryTimelineView.formatPrecise(clamped - s.timeline.startMs()));
         }
     }
 
@@ -587,9 +715,10 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null) return;
         long here = s.playback.positionMs();
-        long to = forward ? MemoryEdits.next(s.markerTimes, here, MARKER_SLACK_MS)
-                : MemoryEdits.previous(s.markerTimes, here, MARKER_SLACK_MS);
-        if (to < 0) MemoryNotices.record(forward ? "No marker after this" : "No marker before this");
+        long slack = s.playback.paused() ? 0 : MARKER_SLACK_MS;
+        long to = forward ? MemoryEdits.next(s.markerTimes, here, slack)
+                : MemoryEdits.previous(s.markerTimes, here, slack);
+        if (to < 0) MemoryNotices.editorStatus(forward ? "No marker after this" : "No marker before this");
         else seek(mc, to);
     }
 
@@ -597,14 +726,8 @@ public final class MemoryViewer {
     public static void jumpKey(Minecraft mc, boolean forward) {
         Session s = session;
         if (s == null) return;
-        List<Long> times = new java.util.ArrayList<>();
-        for (MemoryEdits.CameraKeyframe k : s.edits.camera) times.add(k.timeMs);
-        for (MemoryKeyTrack.Key k : s.edits.speedKeys) times.add(k.timeMs);
-        for (MemoryKeyTrack.Key k : s.edits.timeKeys) times.add(k.timeMs);
-        java.util.Collections.sort(times);
-        long here = s.playback.positionMs();
-        long to = forward ? MemoryEdits.next(times, here, MARKER_SLACK_MS) : MemoryEdits.previous(times, here, MARKER_SLACK_MS);
-        if (to < 0) MemoryNotices.record(forward ? "No keyframe after this" : "No keyframe before this");
+        long to = s.edits.jumpTarget(List.of(), s.playback.positionMs(), MARKER_SLACK_MS, forward);
+        if (to < 0) MemoryNotices.editorStatus(forward ? "No keyframe after this" : "No keyframe before this");
         else seek(mc, to);
     }
 
@@ -612,14 +735,8 @@ public final class MemoryViewer {
     public static void jumpMoment(Minecraft mc, boolean forward) {
         Session s = session;
         if (s == null) return;
-        List<Long> times = new java.util.ArrayList<>(s.markerTimes);
-        for (MemoryEdits.CameraKeyframe k : s.edits.camera) times.add(k.timeMs);
-        for (MemoryKeyTrack.Key k : s.edits.speedKeys) times.add(k.timeMs);
-        for (MemoryKeyTrack.Key k : s.edits.timeKeys) times.add(k.timeMs);
-        java.util.Collections.sort(times);
-        long here = s.playback.positionMs();
-        long to = forward ? MemoryEdits.next(times, here, MARKER_SLACK_MS) : MemoryEdits.previous(times, here, MARKER_SLACK_MS);
-        if (to < 0) MemoryNotices.record(forward ? "No marker or keyframe after this" : "No marker or keyframe before this");
+        long to = s.edits.jumpTarget(s.markerTimes, s.playback.positionMs(), s.playback.paused() ? 0 : MARKER_SLACK_MS, forward);
+        if (to < 0) MemoryNotices.editorStatus(forward ? "No marker or keyframe after this" : "No marker or keyframe before this");
         else seek(mc, to);
     }
 
@@ -629,41 +746,84 @@ public final class MemoryViewer {
         return s != null && (s.edits.inMs >= 0 || s.edits.outMs >= 0);
     }
 
+    /** Plays the selection once. World rebuilds at recording cuts keep the bound, manual seeks clear it. */
+    static void previewRange(Minecraft mc) {
+        Session s = session;
+        if (s == null || s.loading || MemoryExport.active()) return;
+        if (s.preview != null) {
+            s.preview = null;
+            setPaused(true);
+            return;
+        }
+        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        if (range == null) {
+            MemoryNotices.editorStatus("Select a range with recorded footage");
+            return;
+        }
+        MemoryNotices.editorStatus(null);
+        s.preview = range;
+        s.playback.setPaused(false);
+        seek(mc, s, range.inMs());
+    }
+
     /** Saves the in-to-out range (either end defaulting to the clip's) as a new clip, off the client thread. */
     public static void saveRange() {
         Session s = session;
         if (s == null || !hasRange()) {
-            MemoryNotices.record("Set an in or out point first (I and O)");
+            MemoryNotices.editorStatus("Set an in or out point first (I and O)");
             return;
         }
-        long in = s.edits.inMs >= 0 ? s.edits.inMs : s.timeline.startMs();
-        long out = s.edits.outMs >= 0 ? s.edits.outMs : s.timeline.endMs();
+        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        if (range == null) {
+            MemoryNotices.editorStatus("Select a range with recorded footage");
+            return;
+        }
+        var saving = s.savingRange;
+        if (!saving.compareAndSet(false, true)) return;
+        long in = range.inMs(), out = range.outMs();
         String name = s.file.getFileName().toString();
         String base = name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) + " trimmed";
+        MemoryNotices.editorStatus(null);
+        long footage = s.timeline.footageMs(in, out);
+        String snapshot = s.editsJson;
+        // Keep only the immutable playback inputs on the worker, never the replay world or listener.
+        var timeline = s.timeline;
+        var meta = s.meta;
+        byte[] header = s.header;
         MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(false);
         MemoryRecorder.WORKER.execute(() -> {
             Path trimmed = null;
             try {
-                trimmed = MemoryClipFile.trim(s.file, in, out, MemoryClips.directory(), base);
+                trimmed = MemoryClipFile.trim(meta, header, timeline, range, MemoryClips.directory(), base,
+                        MemoryEdits.fromJson(snapshot));
+                MemoryClips.changed();
                 AuroraClient.LOGGER.info("Memory saved a trimmed clip to {}", trimmed);
-                MemoryNotices.record("Saved " + MemoryNotices.duration(out - in) + " as a new clip");
+                MemoryNotices.record("Saved " + MemoryTimelineView.formatPrecise(footage) + " as a new clip");
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a trimmed clip", e);
                 MemoryNotices.record("Couldn't save the range");
+            } finally {
+                saving.set(false);
+                thumbnail.bindOrDiscard(trimmed);
             }
-            thumbnail.bindOrDiscard(trimmed);
         });
     }
 
     /** Something in the clip's edits changed: tell the player, refresh the markers, save beside the clip. */
     static void editsChanged(Session s, String notice) {
         String now = s.edits.toJson();
-        if (!now.equals(s.editsJson)) {
-            s.undo.push(s.editsJson);
-            while (s.undo.size() > UNDO_DEPTH) s.undo.removeLast();
-            s.redo.clear();
-            s.editsJson = now;
+        if (now.equals(s.editsJson)) {
+            MemoryNotices.editorStatus(notice);
+            return;
         }
+        s.undo.push(s.editsJson);
+        s.redo.clear();
+        s.editsJson = now;
+        // Keep the normal 50-step history without holding hundreds of MiB for a large imported path.
+        long chars = 0;
+        for (String state : s.undo) chars += state.length();
+        while (s.undo.size() > UNDO_DEPTH || (s.undo.size() > 1 && chars > 8 * 1024 * 1024))
+            chars -= s.undo.removeLast().length();
         saveEdits(s, notice);
     }
 
@@ -673,7 +833,7 @@ public final class MemoryViewer {
         if (s == null) return;
         java.util.ArrayDeque<String> from = back ? s.undo : s.redo;
         if (from.isEmpty()) {
-            MemoryNotices.record(back ? "Nothing to undo" : "Nothing to redo");
+            MemoryNotices.editorStatus(back ? "Nothing to undo" : "Nothing to redo");
             return;
         }
         (back ? s.redo : s.undo).push(s.editsJson);
@@ -686,17 +846,25 @@ public final class MemoryViewer {
 
     /** Refreshes what depends on the edits and writes them beside the clip. */
     private static void saveEdits(Session s, String notice) {
-        MemoryNotices.record(notice);
+        if (s.preview != null && !s.preview.equals(s.timeline.range(s.edits.inMs, s.edits.outMs))) {
+            s.preview = null;
+            setPaused(true);
+        }
+        MemoryNotices.editorStatus(notice);
         s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
         s.syncHiddenEntities();
-        MemoryEdits edits = s.edits;
-        MemoryRecorder.WORKER.execute(() -> {
-            try {
-                edits.save(s.file);
-            } catch (IOException e) {
-                AuroraClient.LOGGER.warn("Memory could not save edits for {}", s.file, e);
-            }
-        });
+        writeEdits(s, false);
+    }
+
+    static void writeEdits(Session s, boolean backup) {
+        Path file = s.file;
+        String snapshot = s.edits.isEmpty() ? null : s.editsJson;
+        java.util.function.Consumer<Exception> failed = e -> {
+            AuroraClient.LOGGER.warn("Memory could not save edits for {}", file, e);
+            MemoryNotices.record("Edits not saved. Retry in the clip controls.");
+        };
+        if (backup) s.editStore.saveWithBackup(snapshot, MemoryRecorder.WORKER, failed);
+        else s.editStore.save(snapshot, MemoryRecorder.WORKER, failed);
     }
 
     /** The world is in place: put the camera where the recorded player is and start the clock. */
@@ -705,6 +873,7 @@ public final class MemoryViewer {
         becomeSpectator(mc, s);
         s.placeCamera = !placeCamera(mc, s);
         s.cameraPlaced = true;
+        if (s.restoreControls) s.loadingScreen = NativeUi.screen(mc);
         applyClock(s);
         MemoryVisuals.apply(s);
     }
@@ -715,22 +884,8 @@ public final class MemoryViewer {
         Entity recorded = mc.level == null ? null : mc.level.getEntity(s.recordedPlayerId);
         if (camera == null || recorded == null) return false;
         // Behind and above them, looking their way: from their own eyes the camera would sit inside their head.
-        // Closer in when that spot is inside a block (a tree canopy, a ceiling), down to their eyes.
-        float yaw = recorded.getYRot();
-        net.minecraft.world.phys.Vec3 eye = recorded.getEyePosition();
-        net.minecraft.world.phys.Vec3 back = net.minecraft.world.phys.Vec3.directionFromRotation(0f, yaw).scale(-1);
-        net.minecraft.world.phys.Vec3 at = eye;
-        for (double d = START_DISTANCE; d > 0; d -= 0.5) {
-            net.minecraft.world.phys.Vec3 spot = eye.add(back.scale(d)).add(0, START_RISE * d / START_DISTANCE, 0);
-            // A clear line from their eyes, so no wall stands between the camera and them.
-            net.minecraft.world.phys.BlockHitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, spot,
-                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, recorded));
-            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
-                at = spot;
-                break;
-            }
-        }
-        camera.snapTo(at.x, at.y - camera.getEyeHeight(), at.z, yaw, at == eye ? recorded.getXRot() : START_PITCH);
+        var pose = MemoryCamera.opening(mc, recorded);
+        camera.snapTo(pose.x(), pose.y() - camera.getEyeHeight(), pose.z(), pose.yaw(), pose.pitch());
         return true;
     }
 
@@ -827,6 +982,7 @@ public final class MemoryViewer {
 
     /** One clip being watched. */
     static final class Session {
+        Destination back = Destination.TITLE;
         final Path file;
         final MemoryClipFile.Meta meta;
         final byte[] header;
@@ -845,24 +1001,28 @@ public final class MemoryViewer {
         boolean cameraPlaced;
         boolean placeCamera;
         boolean restarting;
+        boolean restoreControls;
+        MemoryTimeline.Range preview;
+        final java.util.concurrent.atomic.AtomicBoolean savingRange = new java.util.concurrent.atomic.AtomicBoolean();
+        MemoryLibrary.NamedMarker openMarker;
+        Screen loadingScreen;
         MemoryCamera.Mode mode = MemoryCamera.Mode.FREE;
         /** Recorded time the Camera Path last placed the camera at, or -1; a cut since then snaps it. */
         long pathMs = -1;
         /** The entity Follow, Orbit and Their View look at; MIN_VALUE for the recorded player. */
         int targetId = Integer.MIN_VALUE;
         MemoryCameraPath.Interpolation interpolation = MemoryCameraPath.Interpolation.SMOOTH;
-        float orbitDegrees;
         /** The lens set by hand for Free, Follow and Orbit: field of view (0 = the game's) and roll in degrees. */
         float lensFov;
         float lensRoll;
-        /** The time of day the viewer last froze the sky at (an override or time keys), or -1. */
-        long shownDayTime = -1;
-        /** The newest recorded time and weather, for turning an override off again. */
-        net.minecraft.network.protocol.game.ClientboundSetTimePacket recordedTime;
+        Long skyPreview;
+        final MemoryWorldClocks clocks = new MemoryWorldClocks();
+        /** The newest recorded weather, for turning an override off again. */
         boolean recordedRaining;
         float recordedRain;
         float recordedThunder;
         /** Replaced whole by Undo and Redo. */
+        final MemoryEditStore editStore;
         MemoryEdits edits;
         /** The edits as last saved, and the states before (undo) and after (redo) it, newest first. */
         String editsJson;
@@ -870,17 +1030,32 @@ public final class MemoryViewer {
         final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();
         /** Recorded and added marker times, in order; rebuilt when a marker is added. */
         List<Long> markerTimes;
+        private long labelTime = -1;
+        private String labelEdits, pausedLabel;
+
+        String pausedMarker() {
+            if (loading || !playback.paused()) return "";
+            long at = playback.positionMs();
+            if (labelTime != at || labelEdits != editsJson) {
+                pausedLabel = edits.markerLabelAt(timeline.markers(), at);
+                labelTime = at;
+                labelEdits = editsJson;
+            }
+            return pausedLabel;
+        }
+
         /** Unboxed O(1) lookup mirror of {@code edits.hiddenEntities} for per-frame entity rendering. */
         final it.unimi.dsi.fastutil.ints.IntOpenHashSet hiddenEntityIds = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
         /** Editor timeline zoom and pan state, preserved while this clip stays open. */
         final MemoryTimelineView timelineView;
 
-        Session(Path file, MemoryClipFile.Contents contents, MemoryTimeline timeline, MemoryEdits edits) {
+        Session(Path file, MemoryClipFile.Contents contents, MemoryTimeline timeline, MemoryEditStore.Opened opened) {
             this.file = file;
             this.meta = contents.meta();
             this.header = contents.header();
             this.timeline = timeline;
-            this.edits = edits;
+            this.editStore = opened.store();
+            this.edits = opened.edits();
             this.editsJson = edits.toJson();
             this.markerTimes = edits.allMarkerTimes(timeline.markers());
             this.timelineView = new MemoryTimelineView(timeline.durationMs());

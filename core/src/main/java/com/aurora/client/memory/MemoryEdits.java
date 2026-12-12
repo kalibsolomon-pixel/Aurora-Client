@@ -5,13 +5,15 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.ToLongFunction;
 
 /**
  * What a player changed about a clip in the viewer (ADR 0012): markers they
@@ -24,12 +26,18 @@ public final class MemoryEdits {
     public static final String SUFFIX = ".edits.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
+    public static final int MAX_MARKER_NAME = 64;
+
     /** A marker added in the viewer. */
     public static final class Marker {
         public long timeMs;
         public String label;
 
         public Marker() {}
+
+        public String displayName() {
+            return label == null || label.isBlank() || "Marker".equals(label) ? "" : label;
+        }
 
         public Marker(long timeMs, String label) {
             this.timeMs = timeMs;
@@ -61,6 +69,8 @@ public final class MemoryEdits {
     }
 
     public List<Marker> markers = new ArrayList<>();
+    /** Names for fixed recording flags, keyed by stream time. Never add an extra marker or edit a packet. */
+    private Map<Long, String> recordedNames = new HashMap<>();
     /** Trim range; -1 when unset. */
     public long inMs = -1;
     public long outMs = -1;
@@ -92,13 +102,7 @@ public final class MemoryEdits {
 
     /** The clip's edits, or empty ones when it has none or they cannot be read. */
     public static MemoryEdits load(Path clip) {
-        Path file = pathFor(clip);
-        if (!Files.isRegularFile(file)) return new MemoryEdits();
-        try {
-            return fromJson(Files.readString(file, StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            return new MemoryEdits();
-        }
+        return MemoryEditStore.open(clip).edits();
     }
 
     /** These edits as JSON: what the file holds, and the viewer's undo history keeps. */
@@ -109,71 +113,94 @@ public final class MemoryEdits {
     /** Edits read back from {@link #toJson}; missing or unreadable parts fall back to their defaults. */
     public static MemoryEdits fromJson(String json) {
         try {
-            MemoryEdits edits = GSON.fromJson(json, MemoryEdits.class);
-            if (edits == null) return new MemoryEdits();
-            if (edits.markers == null) edits.markers = new ArrayList<>();
-            if (edits.camera == null) edits.camera = new ArrayList<>();
-            if (edits.hiddenEntities == null) edits.hiddenEntities = new ArrayList<>();
-            if (edits.speedKeys == null) edits.speedKeys = new ArrayList<>();
-            if (edits.timeKeys == null) edits.timeKeys = new ArrayList<>();
-            if (edits.weather == null) edits.weather = "RECORDED";
-            return edits;
-        } catch (JsonParseException e) {
+            return parse(json);
+        } catch (JsonParseException | IllegalArgumentException e) {
             return new MemoryEdits();
         }
     }
 
+    static MemoryEdits parse(String json) {
+        MemoryEdits edits = GSON.fromJson(json, MemoryEdits.class);
+        if (edits == null) throw new JsonParseException("Empty edits");
+        if (edits.markers == null) edits.markers = new ArrayList<>();
+        if (edits.recordedNames == null) edits.recordedNames = new HashMap<>();
+        edits.recordedNames.entrySet().removeIf(e -> e.getKey() == null || !validName(e.getValue())
+                || e.getValue().isBlank());
+        if (edits.camera == null) edits.camera = new ArrayList<>();
+        if (edits.hiddenEntities == null) edits.hiddenEntities = new ArrayList<>();
+        if (edits.speedKeys == null) edits.speedKeys = new ArrayList<>();
+        if (edits.timeKeys == null) edits.timeKeys = new ArrayList<>();
+        if (edits.weather == null) edits.weather = "RECORDED";
+        order(edits.markers, m -> m.timeMs);
+        order(edits.camera, k -> k.timeMs);
+        order(edits.speedKeys, k -> k.timeMs);
+        order(edits.timeKeys, k -> k.timeMs);
+        edits.hiddenEntities.removeIf(java.util.Objects::isNull);
+        for (var key : edits.camera) {
+            if (!Double.isFinite(key.x) || !Double.isFinite(key.y) || !Double.isFinite(key.z)
+                    || !Float.isFinite(key.yaw) || !Float.isFinite(key.pitch)
+                    || !Float.isFinite(key.fov) || !Float.isFinite(key.roll))
+                throw new JsonParseException("Invalid camera key");
+        }
+        for (var key : edits.speedKeys) if (!Double.isFinite(key.value)) throw new JsonParseException("Invalid speed");
+        for (var key : edits.timeKeys) if (!Double.isFinite(key.value)) throw new JsonParseException("Invalid time");
+        return edits;
+    }
+
+    private static <T> void order(List<T> track, ToLongFunction<T> time) {
+        track.removeIf(java.util.Objects::isNull);
+        track.sort(Comparator.comparingLong(time));
+    }
+
     /** Writes beside the clip, whole or not at all; with nothing to keep, removes the file. */
     public void save(Path clip) throws IOException {
-        Path file = pathFor(clip);
-        if (isEmpty()) {
+        saveSnapshot(clip, isEmpty() ? null : toJson());
+    }
+
+    /** The same immutable snapshot as undo. A null snapshot clears the sidecar. */
+    public static void saveSnapshot(Path clip, String json) throws IOException {
+        write(pathFor(clip), MemoryEditStore.encode(json));
+    }
+
+    static void write(Path file, byte[] bytes) throws IOException {
+        if (bytes == null) {
             Files.deleteIfExists(file);
             return;
         }
         Path temp = Files.createTempFile(file.getParent(), "edits", ".tmp");
         try {
-            Files.writeString(temp, GSON.toJson(this), StandardCharsets.UTF_8);
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            Files.write(temp, bytes);
+            try {
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
         } finally {
             Files.deleteIfExists(temp);
         }
     }
 
     public boolean isEmpty() {
-        return markers.isEmpty() && inMs < 0 && outMs < 0 && camera.isEmpty() && timeOfDay < 0
+        return markers.isEmpty() && recordedNames.isEmpty() && inMs < 0 && outMs < 0 && camera.isEmpty() && timeOfDay < 0
                 && "RECORDED".equals(weather) && !hideNametags && !hideOtherPlayers && hiddenEntities.isEmpty()
                 && !nightVision && cameraShake == 0 && !showOverlays && speedKeys.isEmpty() && timeKeys.isEmpty();
     }
 
     /** Adds a camera keyframe, replacing one within {@code snapMs} of the same time. */
     public void putKeyframe(CameraKeyframe key, long snapMs) {
-        camera.removeIf(k -> Math.abs(k.timeMs - key.timeMs) <= snapMs);
-        camera.add(key);
-        camera.sort(Comparator.comparingLong(k -> k.timeMs));
+        putKey(camera, key, snapMs, k -> k.timeMs);
     }
 
     /** Removes the camera keyframe nearest {@code timeMs} within {@code withinMs}; false when there is none. */
     public boolean removeKeyframeNear(long timeMs, long withinMs) {
-        CameraKeyframe nearest = null;
-        for (CameraKeyframe k : camera) {
-            if (Math.abs(k.timeMs - timeMs) <= withinMs && (nearest == null || Math.abs(k.timeMs - timeMs) < Math.abs(nearest.timeMs - timeMs))) {
-                nearest = k;
-            }
-        }
-        return nearest != null && camera.remove(nearest);
+        return removeKeyframe(nearest(camera, timeMs, withinMs, k -> k.timeMs));
     }
 
-    /**
-     * Moves the camera keyframe at {@code index} to {@code newTimeMs} and
-     * re-sorts in time order. Returns the keyframe's new index, or -1 if out of range.
-     */
+    /** Moves the camera keyframe and returns its new index, or -1 if out of range. */
     public int moveKeyframe(int index, long newTimeMs) {
-        if (index < 0 || index >= camera.size()) return -1;
-        CameraKeyframe moved = camera.get(index);
-        moved.timeMs = newTimeMs;
-        camera.sort(Comparator.comparingLong(k -> k.timeMs));
-        for (int i = 0; i < camera.size(); i++) if (camera.get(i) == moved) return i;
-        return -1;
+        int to = relocate(camera, index, newTimeMs, k -> k.timeMs);
+        if (to >= 0) camera.get(to).timeMs = newTimeMs;
+        return to;
     }
 
     /** Removes the camera keyframe at {@code index}; false when out of range. */
@@ -184,8 +211,7 @@ public final class MemoryEdits {
     }
 
     public void addMarker(long timeMs, String label) {
-        markers.add(new Marker(timeMs, label));
-        markers.sort(Comparator.comparingLong(m -> m.timeMs));
+        markers.add(bound(markers, timeMs, true, m -> m.timeMs), new Marker(timeMs, label));
     }
 
     /**
@@ -194,11 +220,83 @@ public final class MemoryEdits {
      */
     public int moveMarker(int index, long newTimeMs) {
         if (index < 0 || index >= markers.size()) return -1;
-        Marker moved = markers.get(index);
+        if (markers.get(index).timeMs == newTimeMs) return index;
+        Marker moved = markers.remove(index);
         moved.timeMs = newTimeMs;
-        markers.sort(Comparator.comparingLong(m -> m.timeMs));
-        for (int i = 0; i < markers.size(); i++) if (markers.get(i) == moved) return i;
-        return -1;
+        int to = bound(markers, newTimeMs, true, m -> m.timeMs);
+        markers.add(to, moved);
+        return to;
+    }
+
+    /** An editor opened before undo or removal must not overwrite a different flag at the same index. */
+    public boolean renameMarker(Marker marker, String name) {
+        if (marker == null || !markers.contains(marker)) return false;
+        String value = name == null ? "" : name.strip();
+        if (!validName(value)) return false;
+        if (value.isEmpty()) value = "Marker";
+        if (value.equals(marker.label)) return false;
+        marker.label = value;
+        return true;
+    }
+
+    private static boolean validName(String value) {
+        return value != null && value.length() <= MAX_MARKER_NAME && value.codePoints().noneMatch(Character::isISOControl);
+    }
+
+    public String recordedName(MemoryTimeline.Marker flag) {
+        return flag.cue() == MemoryTimeline.Cue.RECORDED ? recordedNames.getOrDefault(flag.timeMs(), "") : "";
+    }
+
+    public boolean renameRecorded(MemoryTimeline.Marker flag, String name) {
+        if (flag == null || flag.cue() != MemoryTimeline.Cue.RECORDED) return false;
+        String value = name == null ? "" : name.strip();
+        if (!validName(value) || value.equals(recordedName(flag))) return false;
+        if (value.isEmpty()) recordedNames.remove(flag.timeMs());
+        else recordedNames.put(flag.timeMs(), value);
+        return true;
+    }
+
+    /** Copy only named flags and added markers in the selected footage, including both endpoints. */
+    MemoryEdits markersIn(MemoryTimeline timeline, long start, long end) {
+        var copy = new MemoryEdits();
+        int first = bound(markers, start, false, m -> m.timeMs);
+        for (int i = first; i < markers.size(); i++) {
+            var marker = markers.get(i);
+            if (marker.timeMs > end) break;
+            if (timeline.gapAt(marker.timeMs) == null) copy.markers.add(marker);
+        }
+        if (!recordedNames.isEmpty()) {
+            var flags = timeline.markers();
+            first = bound(flags, start, false, MemoryTimeline.Marker::timeMs);
+            for (int i = first; i < flags.size(); i++) {
+                var flag = flags.get(i);
+                if (flag.timeMs() > end) break;
+                String name = recordedName(flag);
+                if (!name.isEmpty() && timeline.gapAt(flag.timeMs()) == null) copy.renameRecorded(flag, name);
+            }
+        }
+        return copy;
+    }
+
+    /** Join the sidecar to real flags only. A copied or stale alias cannot invent a search result. */
+    public List<MemoryLibrary.NamedMarker> namedMarkers(List<Long> recorded) {
+        List<MemoryLibrary.NamedMarker> result = new ArrayList<>();
+        for (Marker flag : markers) {
+            String name = flag.displayName();
+            if (!name.isEmpty()) result.add(new MemoryLibrary.NamedMarker(name, flag.timeMs));
+        }
+        if (!recordedNames.isEmpty()) {
+            long last = Long.MIN_VALUE;
+            for (long time : recorded) {
+                String name = recordedNames.get(time);
+                if (name != null && time != last) {
+                    result.add(new MemoryLibrary.NamedMarker(name, time));
+                    last = time;
+                }
+            }
+            result.sort(Comparator.comparingLong(MemoryLibrary.NamedMarker::timeMs));
+        }
+        return List.copyOf(result);
     }
 
     /** Removes the viewer-added marker at {@code index}; false when out of range. */
@@ -249,19 +347,102 @@ public final class MemoryEdits {
         return times;
     }
 
-    /** The first marker after {@code timeMs} (by more than {@code slackMs}), or -1. */
-    public static long next(List<Long> markers, long timeMs, long slackMs) {
-        for (long t : markers) if (t > timeMs + slackMs) return t;
-        return -1;
+    /** Exact paused position. A name the player wrote takes priority over a review cue. */
+    public String markerLabelAt(List<MemoryTimeline.Marker> recorded, long at) {
+        int first = bound(markers, at, false, m -> m.timeMs);
+        for (int i = first; i < markers.size() && markers.get(i).timeMs == at; i++) {
+            String name = markers.get(i).displayName();
+            if (!name.isEmpty()) return name;
+        }
+        boolean captured = false;
+        String review = null;
+        for (int i = bound(recorded, at, false, MemoryTimeline.Marker::timeMs);
+             i < recorded.size() && recorded.get(i).timeMs() == at; i++) {
+            var marker = recorded.get(i);
+            if (marker.cue() != MemoryTimeline.Cue.RECORDED) {
+                if (review == null) review = marker.label();
+            } else {
+                String name = recordedName(marker);
+                if (!name.isEmpty()) return name;
+                captured = true;
+            }
+        }
+        if (review != null) return "Pulsar · " + review;
+        return captured ? "Recorded marker" : "";
     }
 
-    /** The last marker before {@code timeMs} (by more than {@code slackMs}), or -1. */
-    public static long previous(List<Long> markers, long timeMs, long slackMs) {
-        long found = -1;
-        for (long t : markers) {
-            if (t < timeMs - slackMs) found = t;
-            else break;
+    /** First item at or after target, or strictly after it when skipping the current timestamp. */
+    static <T> int bound(List<T> sorted, long target, boolean strict, ToLongFunction<T> time) {
+        int lo = 0, hi = sorted.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            long t = time.applyAsLong(sorted.get(mid));
+            if (t < target || (strict && t == target)) lo = mid + 1;
+            else hi = mid;
         }
-        return found;
+        return lo;
+    }
+
+    /** Replace the closed snap interval in a sorted track. */
+    static <T> void putKey(List<T> track, T key, long snapMs, ToLongFunction<T> time) {
+        long at = time.applyAsLong(key);
+        long lo = snapMs < 0 ? at : at - snapMs;
+        long hi = at + snapMs;
+        int first = bound(track, lo > at ? Long.MIN_VALUE : lo, snapMs < 0, time);
+        if (snapMs >= 0) {
+            int end = bound(track, hi < at ? Long.MAX_VALUE : hi, true, time);
+            if (first < end) track.subList(first, end).clear();
+        }
+        track.add(first, key);
+    }
+
+    /** Preserve the original order for tied timestamps, just as a stable sort would. */
+    static <T> int relocate(List<T> track, int index, long at, ToLongFunction<T> time) {
+        if (index < 0 || index >= track.size()) return -1;
+        long from = time.applyAsLong(track.get(index));
+        if (from == at) return index;
+        int to = bound(track, at, from > at, time) - (from < at ? 1 : 0);
+        if (to != index) track.add(to, track.remove(index));
+        return to;
+    }
+
+    /** The earliest of equally near keys, including coincident ones. */
+    static <T> int nearest(List<T> track, long at, long radius, ToLongFunction<T> time) {
+        int right = bound(track, at, false, time);
+        long after = right < track.size() ? time.applyAsLong(track.get(right)) - at : -1;
+        if (right > 0) {
+            long earlier = time.applyAsLong(track.get(right - 1));
+            long before = at - earlier;
+            if (before >= 0 && before <= radius && (after < 0 || before <= after))
+                return bound(track, earlier, false, time);
+        }
+        return after >= 0 && after <= radius ? right : -1;
+    }
+
+    private static <T> long adjacent(List<T> track, long edge, boolean forward, ToLongFunction<T> time) {
+        int index = bound(track, edge, forward, time) - (forward ? 0 : 1);
+        return index >= 0 && index < track.size() ? time.applyAsLong(track.get(index)) : -1;
+    }
+
+    public static long next(List<Long> markers, long timeMs, long slackMs) {
+        return adjacent(markers, timeMs + slackMs, true, Long::longValue);
+    }
+
+    public static long previous(List<Long> markers, long timeMs, long slackMs) {
+        return adjacent(markers, timeMs - slackMs, false, Long::longValue);
+    }
+
+    /** Pick the closest stop across the sorted tracks without building and sorting a list per click. */
+    public long jumpTarget(List<Long> markerTimes, long here, long slackMs, boolean forward) {
+        long edge = forward ? here + slackMs : here - slackMs;
+        long best = adjacent(markerTimes, edge, forward, Long::longValue);
+        best = closer(best, adjacent(camera, edge, forward, k -> k.timeMs), forward);
+        best = closer(best, adjacent(speedKeys, edge, forward, k -> k.timeMs), forward);
+        return closer(best, adjacent(timeKeys, edge, forward, k -> k.timeMs), forward);
+    }
+
+    private static long closer(long a, long b, boolean forward) {
+        if (a < 0 || b < 0) return Math.max(a, b);
+        return forward ? Math.min(a, b) : Math.max(a, b);
     }
 }

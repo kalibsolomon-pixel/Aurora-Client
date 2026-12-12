@@ -51,6 +51,7 @@ public abstract class Popup {
     private final OverlayMotion motion = new OverlayMotion();
     private float progress;
     private boolean closing;
+    private int lastX = Integer.MIN_VALUE, lastY;
 
     public Dropdown(Rect anchor, List<String> options, int current, IntConsumer pick, Rect frame) {
       this.options = options;
@@ -84,19 +85,23 @@ public abstract class Popup {
     public void render(GuiGraphicsExtractor g, int mx, int my, int sw, int sh) {
       progress = progress();
       if (progress < .015f) return;
+      // A stationary pointer must not undo keyboard navigation as rows scroll underneath it.
+      boolean moved = mx != lastX || my != lastY;
+      lastX = mx;
+      lastY = my;
       boolean posed = OverlayPose.push(g, rect.x(), pivot, progress);
       mx = (int) Math.floor(OverlayMotion.unscale(mx, rect.x(), progress));
       my = (int) Math.floor(OverlayMotion.unscale(my, pivot, progress));
       var font = Minecraft.getInstance().font;
       float radius = Theme.radiusSmall();
-      MaterialSurface.overlayFace(g, rect.x(), rect.y(), rect.w(), rect.h(), radius,
-          Math.min(1, MaterialSurface.windowCornerClearance(radius, 2, 2)), progress);
+      // A dropdown floats over text and graphs even at minimum window opacity.
+      MaterialSurface.floating(g, rect.x(), rect.y(), rect.w(), rect.h(), Math.round(radius), progress);
       for (int i = 0; i < visible; i++) {
         int idx = offset + i;
         int ry = rect.y() + 1 + i * ROW;
         boolean hover = !closing && mx >= rect.x() && mx < rect.right() && my >= ry && my < ry + ROW;
-        if (hover) highlighted = idx;
-        if (!posed && (hover || idx == highlighted) && idx != current)
+        if (hover && moved) highlighted = idx;
+        if (!posed && idx == highlighted && idx != current)
           Pixel.rounded(
               g, rect.x() + 2, ry + 1, rect.w() - 4, ROW - 2, Theme.radiusSmall(), Theme.SURFACE_HOVER());
         if (!posed && idx == current) {
@@ -133,7 +138,7 @@ public abstract class Popup {
       y = OverlayMotion.unscale(y, pivot, progress);
       if (!rect.contains(x, y)) return false;
       // Only the rows on screen: the list's last pixel row would otherwise pick the hidden next option.
-      int row = (int) ((y - rect.y() - 1) / ROW);
+      int row = (int) Math.floor((y - rect.y() - 1) / ROW);
       int i = offset + row;
       if (row >= 0 && row < visible && i < options.size()) {
         pick.accept(i);
@@ -145,6 +150,10 @@ public abstract class Popup {
     @Override
     public boolean key(int key) {
       switch (key) {
+        case InputConstants.KEY_HOME -> highlighted = 0;
+        case InputConstants.KEY_END -> highlighted = options.size() - 1;
+        case InputConstants.KEY_PAGEUP -> highlighted = Math.max(0, highlighted - visible);
+        case InputConstants.KEY_PAGEDOWN -> highlighted = Math.min(options.size() - 1, highlighted + visible);
         case InputConstants.KEY_DOWN -> highlighted = Math.min(options.size() - 1, highlighted + 1);
         case InputConstants.KEY_UP -> highlighted = Math.max(0, highlighted - 1);
         case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER, InputConstants.KEY_SPACE -> {
@@ -163,7 +172,10 @@ public abstract class Popup {
 
     @Override
     public void scroll(double amount) {
+      int previous = offset;
       offset = Math.max(0, Math.min(options.size() - visible, offset - (int) Math.signum(amount)));
+      highlighted = Math.clamp(highlighted + offset - previous, offset, offset + visible - 1);
+      lastX = Integer.MIN_VALUE;
     }
 
     @Override

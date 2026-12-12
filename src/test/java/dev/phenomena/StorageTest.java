@@ -32,6 +32,25 @@ class StorageTest {
   }
 
   @Test
+  void lookupTracksTheLoadedFileAndFallsBackWhenItsFolderChanges() throws Exception {
+    var fight = sample(7);
+    var nested = Files.createDirectories(dir.resolve("training"));
+    var file = nested.resolve(fight.id() + ".json");
+    AtomicJson.write(file, fight);
+    try (var store = new FightStore(dir, message -> fail(message))) {
+      assertEquals(1, store.readAll().size());
+      assertEquals(file, store.recordingFile(fight.id()));
+      var renamed = Files.move(nested, dir.resolve("renamed"));
+      assertEquals(renamed.resolve(file.getFileName()), store.recordingFile(fight.id()));
+      assertEquals(fight.id(), store.readOne(fight.id()).id());
+      var done = new java.util.concurrent.CountDownLatch(1);
+      store.delete(fight.id(), done::countDown);
+      assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS));
+      assertTrue(store.readAll().isEmpty());
+    }
+  }
+
+  @Test
   void roundtripAndRetention() throws Exception {
     List<String> errors = new ArrayList<>();
     try (var store = new FightStore(dir, errors::add)) {

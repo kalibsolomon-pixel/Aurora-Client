@@ -5,6 +5,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import com.aurora.client.adapter.MemoryNative;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -39,7 +41,8 @@ public final class MemoryCamera {
     private static final int RIG_ID = MemoryViewer.CAMERA_ID - 1;
     private static final double FOLLOW_DISTANCE = 4.0;
     private static final double ORBIT_RADIUS = 5.0;
-    private static final float ORBIT_DEGREES_PER_TICK = 1.5f;
+    private static final float[] VIEW_ANGLES = {0, 45, -45, 90, -90, 135, -135, 180};
+    private static final double CLEARANCE = 0.18;
     private static final double PICK_RANGE = 64.0;
     /** Keyframes this close in time replace each other. */
     static final long KEYFRAME_SNAP_MS = 100;
@@ -57,8 +60,8 @@ public final class MemoryCamera {
 
     static void set(Minecraft mc, MemoryViewer.Session s, Mode mode) {
         s.mode = mode;
-        if (mode == Mode.FREE && mc.player != null) mc.setCameraEntity(mc.player);
-        MemoryNotices.record(mode.label);
+        if (!s.loading) place(mc, s, true);
+        MemoryNotices.editorStatus(mode.label);
     }
 
     /** The entity under the crosshair becomes the target; with nothing there, the recorded player again. */
@@ -69,10 +72,10 @@ public final class MemoryCamera {
         Entity picked = eye == null ? null : pick(eye);
         if (picked == null || picked == eye || picked.getId() == RIG_ID) {
             s.targetId = Integer.MIN_VALUE;
-            MemoryNotices.record("Target: you");
+            MemoryNotices.editorStatus("Target: you");
         } else {
             s.targetId = picked.getId();
-            MemoryNotices.record("Target: " + picked.getName().getString());
+            MemoryNotices.editorStatus("Target: " + picked.getName().getString());
         }
     }
 
@@ -113,7 +116,7 @@ public final class MemoryCamera {
             if (s.mode == Mode.PATH && s.edits.camera.size() < 2) s.mode = Mode.FREE;
             MemoryViewer.editsChanged(s, "Camera keyframe removed");
         } else {
-            MemoryNotices.record("No camera keyframe within a second of here");
+            MemoryNotices.editorStatus("No camera keyframe within a second of here");
         }
     }
 
@@ -131,7 +134,7 @@ public final class MemoryCamera {
         if (s == null) return;
         long clamped = Math.max(s.timeline.startMs(), Math.min(s.timeline.endMs(), recordedMs));
         if (s.edits.moveKeyframe(index, clamped) >= 0) {
-            MemoryViewer.editsChanged(s, "Camera keyframe moved to " + MemoryNotices.duration(clamped - s.timeline.startMs()));
+            MemoryViewer.editsChanged(s, "Camera keyframe moved to " + MemoryTimelineView.formatPrecise(clamped - s.timeline.startMs()));
         }
     }
 
@@ -150,7 +153,7 @@ public final class MemoryCamera {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
         s.interpolation = s.interpolation.next();
-        MemoryNotices.record("New keyframes: " + s.interpolation.label);
+        MemoryNotices.editorStatus("New keyframes: " + s.interpolation.label);
     }
 
     /** Steps handheld shake (Follow, Orbit and Camera Path) through Off, Subtle and Strong. */
@@ -169,6 +172,11 @@ public final class MemoryCamera {
     static void tick(Minecraft mc, MemoryViewer.Session s) {
         if (mc.level == null || mc.player == null) return;
         MemoryVisuals.tick(mc, s);
+        place(mc, s, false);
+    }
+
+    static void place(Minecraft mc, MemoryViewer.Session s, boolean jumped) {
+        if (mc.level == null || mc.player == null) return;
         switch (s.mode) {
             case FREE -> {
                 if (mc.getCameraEntity() != mc.player) mc.setCameraEntity(mc.player);
@@ -184,7 +192,9 @@ public final class MemoryCamera {
                 if (pose == null) return;
                 // A Hold cut (or a jump back in time) must not glide across the frame: snap to the new shot.
                 long now = s.playback.positionMs();
-                boolean snap = s.mode == Mode.PATH
+                boolean snap = jumped || mc.getCameraEntity() != rig
+                        || s.mode != Mode.PATH && Math.abs(MemoryCameraPath.wrap(pose.yaw() - rig.getYRot())) > 40
+                        || s.mode == Mode.PATH
                         && (s.pathMs < 0 || now < s.pathMs || MemoryCameraPath.cuts(s.edits.camera, s.pathMs, now));
                 s.pathMs = s.mode == Mode.PATH ? now : -1;
                 float[] shake = MemoryCameraPath.shake(s.playback.positionMs(), s.edits.cameraShake);
@@ -204,22 +214,52 @@ public final class MemoryCamera {
         if (s.mode == Mode.PATH) return MemoryCameraPath.sample(s.edits.camera, s.playback.positionMs());
         Entity target = target(mc, s);
         if (target == null) return null;
+        if (s.mode == Mode.FOLLOW)
+            return frameTarget(mc, target, target.getYRot(), FOLLOW_DISTANCE, 1.6);
+        long footage = s.timeline.footageMs(s.timeline.startMs(), s.playback.positionMs());
+        return frameTarget(mc, target, MemoryCameraPath.orbitYaw(footage), ORBIT_RADIUS, 1.5);
+    }
+
+    static MemoryCameraPath.Pose opening(Minecraft mc, Entity target) {
+        return frameTarget(mc, target, target.getYRot(), 3, 1);
+    }
+
+    /** Prefer the requested angle. Try eye height under ceilings, then look over a shoulder in corners. */
+    private static MemoryCameraPath.Pose frameTarget(Minecraft mc, Entity target, float desiredYaw,
+                                                      double distance, double rise) {
         Vec3 eye = target.getEyePosition();
-        if (s.mode == Mode.FOLLOW) {
-            float yaw = target.getYRot();
-            Vec3 back = Vec3.directionFromRotation(15f, yaw).scale(-FOLLOW_DISTANCE);
-            Vec3 at = eye.add(back).add(0, 0.6, 0);
-            return new MemoryCameraPath.Pose(at.x, at.y, at.z, yaw, 15f, 0, 0);
+        // Keep the player's upper body visible above the editor, even under a low ceiling.
+        double aim = Math.min(0.85, target.getEyeHeight() * 0.5);
+        float pitch = (float) Math.toDegrees(Math.atan2(rise + aim, distance));
+        float lowPitch = (float) Math.toDegrees(Math.atan2(aim, distance));
+        MemoryCameraPath.Pose best = null;
+        double room = -1;
+        for (float turn : VIEW_ANGLES) {
+            float yaw = desiredYaw + turn;
+            Vec3 back = Vec3.directionFromRotation(0, yaw).scale(-distance);
+            for (int i = 0; i < 2; i++) {
+                var shot = framed(mc, target, eye, i == 0 ? back.add(0, rise, 0) : back, yaw, i == 0 ? pitch : lowPitch);
+                double space = eye.distanceToSqr(shot.x(), shot.y(), shot.z());
+                if (space >= 4) return shot;
+                if (space > room) {
+                    best = shot;
+                    room = space;
+                }
+            }
         }
-        s.orbitDegrees = (s.orbitDegrees + ORBIT_DEGREES_PER_TICK * (float) Math.min(1, s.playback.speed())) % 360f;
-        double rad = Math.toRadians(s.orbitDegrees);
-        double x = eye.x + Math.sin(rad) * ORBIT_RADIUS;
-        double z = eye.z - Math.cos(rad) * ORBIT_RADIUS;
-        double y = eye.y + 1.5;
-        double dx = eye.x - x, dy = eye.y - y, dz = eye.z - z;
-        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
-        return new MemoryCameraPath.Pose(x, y, z, yaw, pitch, 0, 0);
+        return best;
+    }
+
+    /** Pull a third-person camera forward along its sightline before it crosses a block. */
+    private static MemoryCameraPath.Pose framed(Minecraft mc, Entity target, Vec3 eye, Vec3 offset,
+                                                 float yaw, float pitch) {
+        Vec3 at = eye.add(offset);
+        var hit = mc.level.clip(new ClipContext(eye, at, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, target));
+        if (hit.getType() != HitResult.Type.MISS) {
+            double room = Math.max(0, eye.distanceTo(hit.getLocation()) - CLEARANCE);
+            at = eye.add(offset.scale(room / offset.length()));
+        }
+        return new MemoryCameraPath.Pose(at.x, at.y, at.z, yaw, pitch, 0, 0);
     }
 
     /** The invisible marker the camera renders from, made once per replay world. */
@@ -246,7 +286,7 @@ public final class MemoryCamera {
         if (s == null) return;
         float from = s.lensFov > 0 ? s.lensFov : mc.options.fov().get();
         s.lensFov = Math.max(MIN_FOV, Math.min(MAX_FOV, from + direction * LENS_STEP));
-        MemoryNotices.record("Field of view " + Math.round(s.lensFov));
+        MemoryNotices.editorStatus("Field of view " + Math.round(s.lensFov));
     }
 
     /** Tilts the view one step left ({@code -1}) or right ({@code +1}). */
@@ -254,7 +294,7 @@ public final class MemoryCamera {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
         s.lensRoll = Math.max(-MAX_ROLL, Math.min(MAX_ROLL, s.lensRoll + direction * LENS_STEP));
-        MemoryNotices.record("Roll " + Math.round(s.lensRoll) + "°");
+        MemoryNotices.editorStatus("Roll " + Math.round(s.lensRoll) + "°");
     }
 
     /** Back to the game's field of view and a level horizon. */
@@ -263,7 +303,7 @@ public final class MemoryCamera {
         if (s == null || (s.lensFov == 0 && s.lensRoll == 0)) return;
         s.lensFov = 0;
         s.lensRoll = 0;
-        MemoryNotices.record("Lens reset");
+        MemoryNotices.editorStatus("Lens reset");
     }
 
     /** {@code "FOV 50 · Roll 10°"} when the lens differs from the game's, else empty. */

@@ -13,6 +13,8 @@ import net.minecraft.client.gui.components.AbstractWidget;
 final class AnalysisSupport {
   private AnalysisSupport() {}
 
+  static final String REACH_REQUIREMENTS = "Reach needs a confirmed melee hit with a measured hitbox contact. Creative hits are excluded.";
+
   static List<AbstractWidget> scopeToolbar(PhenomenaScreen screen) {
     var scopes = Scope.values();
     return List.of(
@@ -151,11 +153,20 @@ final class AnalysisSupport {
     return PhenomenaClient.config.chartPoints;
   }
 
-  static String[] fightLabels(Aggregate a) {
-    String[] labels = new String[a.chronological.size()];
-    for (int i = 0; i < labels.length; i++)
-      labels[i] = Format.shortDate(a.chronological.get(i).startEpochMillis());
-    return labels;
+  /** The axis needs only its endpoints. Format a full timestamp lazily for the focused recording. */
+  static Blocks.Chart trend(PhenomenaScreen screen, Aggregate a, TrendMetric metric, int color) {
+    var fights = a.chronological;
+    String[] labels = fights.size() <= 1
+        ? fights.stream().map(f -> Format.shortDate(f.startEpochMillis())).toArray(String[]::new)
+        : new String[] {Format.shortDate(fights.getFirst().startEpochMillis()), Format.shortDate(fights.getLast().startEpochMillis())};
+    boolean accuracy = metric == TrendMetric.ACCURACY;
+    var series = new Blocks.Series(accuracy ? "Accuracy" : "Average reach", null, a.trend(metric), color, Blocks.Mark.LINE);
+    return new Blocks.Chart(List.of(series), 0, accuracy ? 100 : Double.NaN, accuracy ? "%" : "m", "", labels,
+        grid(), points(), accuracy ? "No attempts recorded" : "No eligible hits")
+        .recordings(i -> Format.historyTime(fights.get(i).startEpochMillis()), i -> {
+          screen.state.openTrend(fights.get(i).id());
+          screen.rebuild();
+        });
   }
 
   static String pct(int v, int total) {
@@ -164,12 +175,14 @@ final class AnalysisSupport {
 
   /** The result's source, confidence and scope as one plain sentence. */
   static String provenance(dev.phenomena.combat.fights.Resolution r) {
-    if (r.corrected())
-      return "You set this result. Pulsar's own result was "
-          + dev.phenomena.analytics.Format.result(r.original())
-          + ", from "
-          + r.original().source().label.toLowerCase(java.util.Locale.ROOT)
-          + ".";
+    if (r.corrected()) {
+      String original = r.original().classification() == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN
+          ? "Pulsar recorded no result." : "Pulsar recorded " + Format.result(r.original()) + ".";
+      return original + " Choose Pulsar's result to undo your change.";
+    }
+    if (r.source() == dev.phenomena.combat.fights.Resolution.Source.MANUAL
+        && r.classification() == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN)
+      return "You ended this session. Use Change result to record a win, loss or draw.";
     String confidence = switch (r.confidence()) {
       case CONFIRMED -> "confirmed by the server";
       case OBSERVED -> "observed by the client";
@@ -191,12 +204,8 @@ final class AnalysisSupport {
     if (summaries <= 0) return;
     // Aggregate reads timelines kept in history (oldest are trimmed first), not the detail cache,
     // so opening a recording elsewhere never changes these figures.
-    c.note(
-        "Per-hit charts and tables use the "
-            + a.timelineFights
-            + " recordings whose full timelines are kept; "
-            + (summaries == 1 ? "the other 1 counts" : "the other " + summaries + " count")
-            + " only in totals. Older timelines are dropped to save memory.");
+    c.note("Per-hit charts and tables use " + recordings(a.timelineFights) + " with timelines. "
+        + recordings(summaries) + (summaries == 1 ? " contributes" : " contribute") + " to totals only.");
   }
 
   /** "Latest fight" or "Latest manual session" for the newest analysed recording. */
@@ -209,17 +218,9 @@ final class AnalysisSupport {
     return n + (n == 1 ? " recording" : " recordings");
   }
 
-  /**
-   * The result headline: a manual session has no declared outcome, so it reads "No result" rather
-   * than "Unknown", which would look like a missing value.
-   */
+  /** Keep unknown outcomes consistent with History's filter and recording list. */
   static String resultLabel(dev.phenomena.combat.fights.FightRecord f) {
-    return noResult(f) ? "No result" : f.resolution().classification().label;
-  }
-
-  private static boolean noResult(dev.phenomena.combat.fights.FightRecord f) {
-    return f.manual()
-        && f.resolution().classification() == dev.phenomena.combat.fights.Resolution.Classification.UNKNOWN;
+    return Format.result(f);
   }
 
   /** "1 hit", "2 hits". */

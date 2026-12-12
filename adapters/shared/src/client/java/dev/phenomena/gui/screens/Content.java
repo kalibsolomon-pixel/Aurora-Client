@@ -31,9 +31,7 @@ public final class Content {
    * Integer.MAX_VALUE when no chart crosses it (DESIGN_LANGUAGE section 13.0).
    */
   int restBottom = Integer.MAX_VALUE;
-
-  /** The least plot height a chart keeps when it shrinks to end on the fold. */
-  private static final int MIN_CHART = 64;
+  int fixedHeight;
 
   Content(PhenomenaScreen screen, int width, int fold, boolean compact) {
     this.screen = screen;
@@ -53,7 +51,12 @@ public final class Content {
   }
 
   public void block(int h, Block block) {
-    place(0, width, h, block);
+    block(h, width, block);
+  }
+
+  /** Limit the readable widget's hit area when a button shares its row. */
+  void block(int h, int readWidth, Block block) {
+    place(0, readWidth, h, block);
     y += h + gap;
     headingTop = -1;
   }
@@ -114,6 +117,17 @@ public final class Content {
     headingTop = top;
   }
 
+  /** Keep the heading and its filter in one row, with separate narration and hit areas. */
+  public void filteredHeading(String text, AbstractWidget filter) {
+    if (y > 0) y += compact ? 2 : 4;
+    int field = Math.min(width / 2, filter.getWidth());
+    int top = y;
+    y += (rowH - 11) / 2;
+    place(TEXT_INSET, width - field - TEXT_INSET - 6, 11, new Blocks.Heading(text, null));
+    add(filter, width - field, top, field, rowH);
+    y = top + rowH + gap;
+  }
+
   public void text(String text) {
     var t = new Blocks.Text(text, width - TEXT_INSET, Theme.MUTED());
     textBlock(t.height(), t);
@@ -129,21 +143,31 @@ public final class Content {
   }
 
   public void stats(List<Blocks.Stat> stats) {
-    int max = Layout.columns(width, compact ? 96 : 104, Blocks.StatGrid.GAP, 5);
+    if (stats.isEmpty()) return;
+    int max = Layout.columns(width, compact ? 96 : 104, Blocks.StatGrid.GAP, Math.min(5, stats.size()));
     // Prefer the widest column count whose last row holds more than one card; if every multi-column
     // width leaves a remainder of 1 (e.g., 7 cards with max=3), keep max columns rather than
     // collapsing the entire grid into a single vertical stack.
-    int cols = Math.max(1, Math.min(max, stats.size()));
+    if (stats.size() == 6) max = Math.min(max, 3);
+    int cols = max;
     for (int c = max; c >= 2; c--) {
       int rem = stats.size() % c;
-      if (rem == 0 || rem >= 2 || stats.size() <= c) {
+      if (rem != 1) {
         cols = c;
         break;
       }
     }
     block(
         Blocks.StatGrid.height(stats.size(), Math.max(1, cols), compact),
-        new Blocks.StatGrid(stats, Math.max(1, cols), compact));
+        new Blocks.StatGrid(stats, Math.max(1, cols), compact, width));
+  }
+
+  /** Keep the bar and its labels together at the bottom of a short window. */
+  public void stackBar(Blocks.StackBar bar) {
+    int room = fold - y;
+    if (room < 17 && restBottom == Integer.MAX_VALUE)
+      restBottom = headingTop >= 0 ? headingTop : y;
+    block(room >= 17 && room < 24 ? 17 : 30, bar);
   }
 
   public int chartHeight() {
@@ -158,12 +182,32 @@ public final class Content {
    */
   public int chartHeight(int extra) {
     int full = compact ? 92 : 112;
-    if (restBottom != Integer.MAX_VALUE || y >= fold) return full;
+    if (restBottom != Integer.MAX_VALUE) return full;
+    if (y >= fold) {
+      if (headingTop >= 0 && headingTop < fold) restBottom = headingTop;
+      return full;
+    }
     int room = fold - y - extra;
     if (room >= full) return full;
-    if (room >= MIN_CHART) return room;
+    // Charts with a separate legend reserve its space in extra, outside the plot.
+    if (room >= Math.max(48, 64 - extra)) return room;
     restBottom = headingTop >= 0 ? headingTop : y;
     return full;
+  }
+
+  /** When at least three full rows fit, keep the controls and column titles above a scrolling table. */
+  void recordings(FightList list, int count, int rowHeight) {
+    int h = FightList.heightFor(count, rowHeight);
+    if (Layout.pinTable(fold, y + FightList.HEADER, rowHeight, count)) {
+      fixedHeight = y + FightList.HEADER;
+      add(list, 0, y, width, fold - y);
+      y += h + gap;
+    } else {
+      widget(list, h);
+      if (count > 0 && y + 12 <= fold)
+        text(count == 1 ? "Click the recording or press Enter in search for details."
+            : "Use Up and Down in search to select a recording. Press Enter for details.");
+    }
   }
 
   /** Places a widget at full width. */
@@ -175,8 +219,17 @@ public final class Content {
 
   /** Chips at their label widths, wrapping onto further rows as whole controls. */
   public void chips(List<? extends AbstractWidget> chips) {
+    wrap(chips, 6);
+  }
+
+  /** Raised actions reserve the full inset used by the shared button painter. */
+  void actions(AbstractWidget... buttons) {
+    wrap(List.of(buttons), 12);
+  }
+
+  private void wrap(List<? extends AbstractWidget> chips, int pad) {
     var font = net.minecraft.client.Minecraft.getInstance().font;
-    var rects = Layout.wrap(chips, w -> font.width(w.getMessage().getString()), 0, y, width, rowH, 6, 4);
+    var rects = Layout.wrap(chips, w -> font.width(w.getMessage().getString()), 0, y, width, rowH, pad, 4);
     for (int i = 0; i < chips.size(); i++) {
       var r = rects.get(i);
       add(chips.get(i), r.x(), r.y(), r.w(), r.h());

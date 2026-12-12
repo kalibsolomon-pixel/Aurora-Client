@@ -32,6 +32,7 @@ public final class RecordingController {
   private long start, epoch, startTick, endTick, nextCheckpoint, lastSeq = -1;
   private long manualStartEpoch, manualStartTick;
   private boolean finalizing;
+  private long completedHits;
   private Function<String, String> exportStatus = id -> "Report pending";
 
   public void exportStatus(Function<String, String> status) {
@@ -55,6 +56,15 @@ public final class RecordingController {
 
   public boolean manual() {
     return id != null;
+  }
+
+  /** Include the current exchange exactly once, even when an automatic fight was promoted. */
+  public long manualHits() {
+    return manual() ? completedHits + (engine.engaged() ? engine.stats().hits : 0) : 0;
+  }
+
+  public int manualExchanges() {
+    return manual() ? exchanges.size() + (engine.engaged() ? 1 : 0) : 0;
   }
 
   public String lastSaved() {
@@ -105,6 +115,7 @@ public final class RecordingController {
     startTick = endTick = tick;
     events.clear();
     exchanges.clear();
+    completedHits = 0;
     announcements.clear();
     participants.clear();
     lastSeq = -1;
@@ -135,8 +146,10 @@ public final class RecordingController {
   }
 
   public void automaticFinished(FightRecord fight) {
-    if (manual()) exchanges.add(fight);
-    else {
+    if (manual()) {
+      exchanges.add(fight);
+      completedHits += fight.statistics().hits;
+    } else {
       lastSaved = fight.id();
       completed.accept(fight);
     }
@@ -225,6 +238,7 @@ public final class RecordingController {
     events.clear();
     exchanges.clear();
     announcements.clear();
+    participants.clear();
     notice.accept("Manual session finalized; saving recording and offline HTML report.");
   }
 

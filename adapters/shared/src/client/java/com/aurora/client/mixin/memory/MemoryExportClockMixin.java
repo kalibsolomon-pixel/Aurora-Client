@@ -29,6 +29,7 @@ public abstract class MemoryExportClockMixin {
     private void aurora$memory$exportClock(long currentMs, CallbackInfoReturnable<Integer> cir) {
         float frameMs = MemoryExport.frameMs();
         if (frameMs < 0) return;
+        if (MemoryExport.takeClockReset()) deltaTickResidual = 0;
         deltaTicks = frameMs / targetMsptProvider.apply(msPerTick);
         lastMs = currentMs;
         deltaTickResidual += deltaTicks;

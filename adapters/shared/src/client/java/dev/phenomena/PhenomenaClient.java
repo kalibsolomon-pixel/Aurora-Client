@@ -3,6 +3,7 @@ package dev.phenomena;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.diagnostics.Timed;
+import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.pulsar.PulsarConfigBridge;
 import com.aurora.client.util.AuroraKey;
 import dev.phenomena.combat.fights.FightRecord;
@@ -75,7 +76,7 @@ public final class PhenomenaClient {
                 // Disabling capture must not strand already accepted durable writes or exports.
                 if (initialized && !stopping) {
                   autoReports.tick(ClientCapture.now());
-                  exportNotifications.tick(client.player != null, PhenomenaClient::notice);
+                  exportNotifications.tick(client.player != null && !MemoryViewer.watching(), PhenomenaClient::notice);
                 }
                 MemoryPrompt.tick();
               }));
@@ -92,6 +93,16 @@ public final class PhenomenaClient {
 
   public static boolean isInitialized() {
     return initialized && !stopping;
+  }
+
+  /** Replayed packets use vanilla listeners too. They must never become new combat evidence. */
+  public static boolean capturing() {
+    return AuroraConfig.get().pulsarEnabled && isInitialized() && !MemoryViewer.watching();
+  }
+
+  public static boolean liveWorld() {
+    var mc = Minecraft.getInstance();
+    return mc.level != null && mc.player != null && !MemoryViewer.watching();
   }
 
   /** Explicit dashboard access may load local history even while capture is disabled. */
@@ -117,7 +128,6 @@ public final class PhenomenaClient {
                           notice(message);
                       });
             },
-            ReportExporter::export,
             exportNotifications::offer);
     recovery = new SessionRecovery(store, dataDir, PhenomenaClient::notice);
     diagnostics = new Diagnostics(store, dataDir, PhenomenaClient::notice);
@@ -142,7 +152,6 @@ public final class PhenomenaClient {
     store.load(
         loaded -> {
           var fights = recoverBounded(loaded);
-          autoReports.recover(fights, options);
           Map<String, FightRecord.Outcome> results = Map.of();
           try {
             results = Corrections.read(correctionsFile());
@@ -150,6 +159,7 @@ public final class PhenomenaClient {
             notice(ex.getMessage());
           }
           var corrected = results;
+          autoReports.corrections(corrected);
           Minecraft.getInstance()
               .execute(
                   () -> {
@@ -162,35 +172,55 @@ public final class PhenomenaClient {
                     trimHistory();
                     historyChanged();
                   });
+          // Publish corrected History before the potentially long integrity check of offline files.
+          autoReports.recoverInBackground(fights, options);
         });
     LOG.info("Pulsar runtime ready; local storage {}", dataDir);
+  }
+
+  /** A Memory clip carries the recording ID, even if its filename has changed. */
+  public static void openFight(Screen parent, String id, java.nio.file.Path file, Runnable unavailable) {
+    if (stopping) return;
+    ensureReady();
+    Minecraft client = Minecraft.getInstance();
+    Runnable show = () -> {
+      if (stopping || NativeUi.screen(client) != parent) return;
+      if (dev.phenomena.gui.DataCache.summary(id) == null) {
+        unavailable.run();
+        return;
+      }
+      dev.phenomena.gui.ui.UiState.SESSION.openFight(id);
+      NativeUi.setScreen(client, new PhenomenaScreen(parent, id, file));
+    };
+    // On a cold start the initial history load is already ahead of us on the ordered worker.
+    if (dev.phenomena.gui.DataCache.summary(id) != null) show.run();
+    else if (!store.submit(() -> client.execute(show))) unavailable.run();
   }
 
   public static void openDashboard(Screen parent) {
     if (stopping) return;
     ensureReady();
-    if (!AuroraConfig.get().pulsarEnabled)
-      notice("Pulsar capture is off. Turn it on from the dashboard's Overview to record.");
     NativeUi.setScreen(Minecraft.getInstance(), new PhenomenaScreen(parent));
   }
 
   private static boolean synchronizeEnabled() {
     if (stopping) return false;
-    if (initialized) PulsarConfigBridge.reload(config);
     boolean enabled = AuroraConfig.get().pulsarEnabled;
     if (enabled) {
-      PulsarConfigBridge.reload(config);
       ensureReady();
       if (!enabledLastTick) ClientCapture.reset();
       if (diagnostics.enabled() != config.diagnosticCapture)
         diagnostics.enabled(config.diagnosticCapture);
-    } else if (enabledLastTick) {
-      interrupt("Pulsar disabled");
-      diagnostics.enabled(false); // flush once on the transition, never each disabled tick
-      ClientCapture.reset();
+    } else if (initialized) {
+      PulsarConfigBridge.reload(config);
+      if (enabledLastTick) {
+        interrupt("Pulsar disabled");
+        diagnostics.enabled(false); // flush once on the transition, never each disabled tick
+        ClientCapture.reset();
+      }
     }
     enabledLastTick = enabled;
-    return enabled && isInitialized();
+    return capturing();
   }
 
   private static void interrupt(String reason) {

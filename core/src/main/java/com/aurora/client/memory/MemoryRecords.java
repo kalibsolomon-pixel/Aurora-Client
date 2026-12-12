@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Arrays;
 
 /**
@@ -9,6 +11,16 @@ import java.util.Arrays;
  */
 public final class MemoryRecords {
     private MemoryRecords() {}
+
+    /** Verify the configuration framing before leaving a live world. Native decoders run later. */
+    public static void checkConfiguration(byte[] header) {
+        if (header.length == 0) throw new IllegalStateException("missing configuration");
+        Cursor cursor = new Cursor(header);
+        while (cursor.next()) {
+            if (cursor.kind() != MemoryRecordKind.PACKET || cursor.length() == 0)
+                throw new IllegalStateException("invalid configuration record");
+        }
+    }
 
     /** A growable byte array that records are appended to. Not thread-safe. */
     public static final class Bytes {
@@ -64,6 +76,22 @@ public final class MemoryRecords {
             int start = size;
             size += length;
             return start;
+        }
+
+        /** Stream kept records directly into the output, growing only as the payload arrives. */
+        void readRecord(InputStream in, byte kind, long timeMs, int length) throws IOException {
+            if (length < 0 || length > Integer.MAX_VALUE - 64 - size) throw new IOException("Memory stream too large");
+            ensure(16);
+            data[size++] = kind;
+            writeVarLong(timeMs);
+            writeVarInt(length);
+            while (length > 0) {
+                int chunk = Math.min(length, 1 << 16);
+                ensure(chunk);
+                if (in.readNBytes(data, size, chunk) != chunk) throw new IOException("truncated Memory stream");
+                size += chunk;
+                length -= chunk;
+            }
         }
 
         private static int varIntSize(int value) {
@@ -125,6 +153,7 @@ public final class MemoryRecords {
         public Cursor(byte[] data) { this(data, 0, data.length); }
 
         public Cursor(byte[] data, int offset, int length) {
+            java.util.Objects.checkFromIndexSize(offset, length, data.length);
             this.data = data;
             this.pos = offset;
             this.end = offset + length;
@@ -135,7 +164,7 @@ public final class MemoryRecords {
             kind = data[pos++];
             timeMs = readVarLong();
             int len = readVarInt();
-            if (len < 0 || pos + len > end) throw new IllegalStateException("truncated record");
+            if (len < 0 || len > end - pos) throw new IllegalStateException("truncated record");
             offset = pos;
             length = len;
             pos += len;
@@ -156,6 +185,7 @@ public final class MemoryRecords {
             for (int shift = 0; shift < 35; shift += 7) {
                 if (pos >= end) throw new IllegalStateException("truncated varint");
                 byte b = data[pos++];
+                if (shift == 28 && (b & 0xF8) != 0) throw new IllegalStateException("record length overflow");
                 value |= (b & 0x7F) << shift;
                 if ((b & 0x80) == 0) return value;
             }
@@ -167,6 +197,7 @@ public final class MemoryRecords {
             for (int shift = 0; shift < 70; shift += 7) {
                 if (pos >= end) throw new IllegalStateException("truncated varlong");
                 byte b = data[pos++];
+                if (shift == 63 && (b & 0xFE) != 0) throw new IllegalStateException("record time overflow");
                 value |= (long) (b & 0x7F) << shift;
                 if ((b & 0x80) == 0) return value;
             }
@@ -181,49 +212,19 @@ public final class MemoryRecords {
 
     /** Reads records back from a byte array written by {@link Bytes}. */
     public static final class Reader {
-        private final byte[] data;
-        private int pos;
-        private final int end;
+        private final Cursor cursor;
 
         public Reader(byte[] data) { this(data, 0, data.length); }
 
         public Reader(byte[] data, int offset, int length) {
-            this.data = data;
-            this.pos = offset;
-            this.end = offset + length;
+            cursor = new Cursor(data, offset, length);
         }
 
-        public boolean hasNext() { return pos < end; }
+        public boolean hasNext() { return cursor.position() < cursor.end; }
 
         public Record next() {
-            if (pos >= end) throw new IllegalStateException("no more records");
-            byte kind = data[pos++];
-            long time = readVarLong();
-            int length = readVarInt();
-            if (length < 0 || pos + length > end) throw new IllegalStateException("truncated record");
-            Record record = new Record(kind, time, data, pos, length);
-            pos += length;
-            return record;
-        }
-
-        private int readVarInt() {
-            int value = 0;
-            for (int shift = 0; shift < 35; shift += 7) {
-                byte b = data[pos++];
-                value |= (b & 0x7F) << shift;
-                if ((b & 0x80) == 0) return value;
-            }
-            throw new IllegalStateException("varint too long");
-        }
-
-        private long readVarLong() {
-            long value = 0;
-            for (int shift = 0; shift < 70; shift += 7) {
-                byte b = data[pos++];
-                value |= (long) (b & 0x7F) << shift;
-                if ((b & 0x80) == 0) return value;
-            }
-            throw new IllegalStateException("varlong too long");
+            if (!cursor.next()) throw new IllegalStateException("no more records");
+            return new Record(cursor.kind(), cursor.timeMs(), cursor.array(), cursor.offset(), cursor.length());
         }
     }
 }

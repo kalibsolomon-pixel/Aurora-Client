@@ -52,16 +52,29 @@ The chunks, entities and tab list at the start of a clip were set up by packets 
 buffer. Every 30 s, measured from the start of the last keyframe, Memory writes a keyframe of packets built
 from the client's state:
 
-- **First tick:** the latest login, respawn, time, world border, spawn, difficulty, abilities, health and
-  experience as the server last sent them, plus weather and game mode, the tab list (chat sessions left
+- **First tick:** the latest login, respawn, world border, spawn, difficulty, abilities, health and
+  experience as the server last sent them. Capture stores current game time and a full clock snapshot.
+  Minecraft also sends time updates with just one clock or no clocks. Each clock keeps its last rate
+  and fraction between updates, and the active clock uses the time visible in the level. Capture adds weather and game mode, the tab list (chat sessions left
   out) and every entity with its data, equipment and passengers.
-- **Following ticks:** every loaded chunk, as `ClientboundLevelChunkWithLightPacket`. At most 0.5 ms is
-  spent per tick, so at render distance 16 a keyframe takes about 5 s and no frame stalls.
+- **Following ticks:** every loaded chunk, as `ClientboundLevelChunkWithLightPacket`. The chunk pass
+  targets 0.12 ms per tick in the background and 0.75 ms while waiting for a requested recording
+  or resume to become playable. Both process at least their share of the queue over 400 ticks
+  (20 s at 20 TPS). A chunk already being serialized may run over the target.
 
 Keyframe records (`STATE`) apply only when playback starts at their keyframe; otherwise they would reload
 the world in the middle of a clip. The session start is a keyframe of its own, because everything from the
 login packet on is in the stream. Playback may only start at a completed keyframe. A clip therefore
-starts at the newest one at or before the time asked for, up to 30 s earlier.
+starts at the newest one fully in place by the requested time. The extra footage with the default Save Clip key depends on keyframe timing.
+From marker saves from the most recent buffered marker to the pause boundary or the latest packet during live play. The option requires playable footage after the marker. Trimming its segment or changing sessions clears the bookmark. Capture and range selection use the same buffer lock.
+
+The pause panel also offers one-time 15, 30 and 60 second windows. These play only the selected tail
+of the available buffer and keep earlier reconstruction packets hidden. If the world pauses, all panel saves
+end at the packet time when the pause menu opened. Markers added inside the paused panel appear
+on the last visible frame. Where a marker and a range handle overlap, use the upper half to inspect
+the marker and the lower lip to drag the handle. Servers that keep playing use the latest packet. The optional
+`bufferWindow` metadata flag identifies an original capture with a known end time for Pulsar matching.
+Save Range removes that flag. Saving or closing the panel returns the choice to Default without writing config.
 
 Known gaps, which the viewer will show as vanilla would after a fresh join:
 
@@ -87,6 +100,13 @@ Known gaps, which the viewer will show as vanilla would after a fresh join:
 
 - **`meta.json`:** the format, the Minecraft version and protocol, the time, the duration, and whether the
   clip is from singleplayer or multiplayer. The server address is included only when Streamer Mode is off.
+  Optional `playable` intervals (`fromMs`, `toMs` relative to the first stream record) describe when the world
+  was ready, excluding setup and recording gaps. `durationMs` keeps the stream duration. The library uses
+  `timelineMs()` to subtract the initial setup time. The viewer jumps across pauses at cuts. Files without
+  intervals still load and use their stored duration.
+  Clips saved from Pulsar also carry the local recording UUID in `fightId`. They retain setup packets
+  for reconstruction and use `startMs` to hide them and any earlier markers. Their duration starts
+  at the in point and their timestamp anchors the last packet kept. Save Range drops the association.
 - **`config.bin`:** the session header.
 - **`stream.bin`:** the records, from the starting keyframe on.
 
@@ -114,7 +134,11 @@ Memory buffer survives this, so a clip can still be saved afterwards.
   world, or change the replay's clock. Game mode changes, the credits and the demo screen are dropped too.
   Signed player chat cannot be checked offline, so it is shown as plain system chat in its chat type's
   format.
-- **Clock** (`core` `MemoryPlayback`): pause, and 0.25× to 4×. The client never ticks faster than 20 times
+- **Clock** (`core` `MemoryPlayback`): pause and 0.25× to 16×. Select the speed between − and + to use a
+  preset, drag, or enter a multiplier with up to two decimal places. The duration estimate for a
+  constant speed excludes recording pauses. The selection applies to this playback and its exports.
+  Set key stores a speed at the playhead, and Use for next key leaves existing animation intact.
+  Slower and Faster move to the adjacent preset. The client never ticks faster than 20 times
   a second, so faster speeds apply more recorded time per tick, while slower ones lower the replay world's
   own tick rate (and raise the camera's flying speed to match) so movement stays smooth. Pausing freezes
   the replay world; the camera still moves.
@@ -125,7 +149,16 @@ Memory buffer survives this, so a clip can still be saved afterwards.
   keyframe (the first always) and all of its live packets, so it can still be seeked, at coarser points.
 - **Controls:** a timeline bar along the bottom while the clip plays. Esc opens the controls screen instead
   of the pause menu: a timeline to scrub, five seconds back and forward, pause, speed, camera, Minecraft's
-  options (above the strip's left end) and Leave Clip, a red button standing apart above its right end. The arrow keys seek
+  options (above the strip's left end) and Leave Clip, a red button standing apart above its right end.
+  A review opened from Memories returns to a fresh library with its search, sort, filter and watched row
+  in place. Pulsar restores its dashboard. Both use a new title screen as their parent after playback.
+  The library checks the format, the presence of both packet entries and the metadata checksum.
+  The JSON index has a 16 MiB read and write limit independent of the footage size.
+  Before decompressing footage the worker checks the protocol, Pulsar selection and configuration
+  record boundaries. It verifies packet checksums and indexes the timeline before disconnecting. Large recordings stream retained records directly into the playback
+  buffer, skipping discarded snapshot payloads. The first complete snapshot after each cut stays available. A missing
+  or unreadable file keeps the world open and offers Back or Try again. A superseded load cannot replace
+  a new screen or disconnect a new world. Direct playback returns to the title screen. The arrow keys seek
   and change speed, and Enter pauses. Until the clip browser (part 3), Memory's settings have a Watch
   button for the latest clip.
 
@@ -133,28 +166,45 @@ Memory buffer survives this, so a clip can still be saved afterwards.
 
 Besides the always-on buffer, Memory records whole sessions, as Lunar's Rewind does (owner scope, 2026-12-10).
 
-- **Writing to disk:** a recording taps the buffer (`MemoryBuffer.SegmentListener`) and writes each segment as it is compressed, on the same thread, to an append-only `*.recording` file (`core` `MemoryRecordingFile`). Each chunk is written whole and forced to disk, so a recording's length is not bounded by RAM. Stopping turns the file into an ordinary clip (`kind: recording` in `meta.json`).
-- **Starting:** a recording starts at a fresh keyframe, which it asks the capture for. It writes nothing before that keyframe.
-- **Pausing:** pausing stops writing. Resuming asks for another keyframe and writes a `CUT` record before it. The world in between is unknown, so playback that reaches a cut restarts at the keyframe after it.
+- **Writing to disk:** the worker opens the file and a recording taps the buffer (`MemoryBuffer.SegmentListener`) and writes each segment as it is compressed, on the same thread, to an append-only `*.recording` file (`core` `MemoryRecordingFile`). Each chunk is written whole and forced to disk, so a recording's length is not bounded by RAM. Stopping turns the file into an ordinary clip (`kind: recording` in `meta.json`).
+- **Starting:** the HUD shows preparation progress before counting whole seconds of playable footage. With the indicator disabled, brief messages announce manual transitions instead. A recording starts at a fresh keyframe, which it asks the capture for. It writes nothing before that keyframe. An optional `T` chunk stores the request time on the capture clock so finalization and crash recovery can date the recording from its actual first record.
+- **Pausing:** each change of listener seals the open segment. Queued segments retain the listener they had when submitted, so pausing or stopping drains the right recording even when compression falls behind. Resuming asks for another keyframe and writes a `CUT` record before it. The world in between is unknown. Playback jumps immediately after the last pre-pause frame to the next completed keyframe, even for older recordings where the cut carries the later resume timestamp. Stopping during an incomplete resume leaves playback at the last usable frame.
 - **Markers:** a marker is a `MARKER` record carrying its label. Markers go into the stream, so clips saved afterwards carry them too. `meta.json` lists their times.
 - **Server switches:** a reconfiguration ends the current part. With Keep Recording on Server Switch on, the next part starts when the new server's world arrives, as `… recording part N`. Leaving the world ends the recording; Record When Joining starts one on every join.
 - **Crash recovery:** at launch, recordings a crash left behind are turned into clips, minus any half-written last chunk.
 - **Controls:**
   - Record, Pause and Marker keys, all unbound by default;
-  - a red recording dot with the time, top right, which can be hidden;
-  - a Memory icon in the pause menu's top-left corner that opens a panel: Start/Stop, Pause, Save Clip, Add Marker, Library.
-- **Library** (`MemoryLibraryScreen`, on the shared list screen; pure sorting/filtering/sidecar logic in `core` `MemoryLibrary`): every clip and recording with a thumbnail preview, kind (`Clip` / `Recording` / `Recording part N`), duration, marker count (recorded plus viewer-added), date and time, file size, and server or `Singleplayer` (omitted in Streamer Mode), plus the Minecraft version first when it differs. A toolbar row adds a glass name-search field (`Ctrl+F` focuses, `Esc` clears) and a `SegmentedControl` to sort by Newest, Oldest, Longest or Largest. It lists clips from `meta.json` (and `.edits.json` marker count when present), cached per file. Click a name to rename the file; Watch plays it; Delete asks again on the same button. It opens from Memory's settings, the pause-menu panel, and a title-screen icon shown while Memory is on.
-- **Thumbnails** (`MemoryThumbnails`): saving a clip, starting a recording, or trimming a range queues a world-only capture inside `GuiRendererGlassMixin` right after the world renders and before the GUI/HUD draws, using `Screenshot.takeScreenshot` (async readback, never stalling the client thread), downscaling to 256 px wide on `MemoryRecorder.WORKER`, and atomically writing a `<clip file>.png` sidecar beside `<clip file>.edits.json`. Renaming or deleting carries or removes the sidecar; finished or recovered recordings carry their `.recording.png` sidecar along. Library rows decode thumbnails lazily off-thread into a bounded LRU texture cache, show a themed placeholder icon when missing, and defer GPU texture release to `UiLayerCache.beginFrame()` (closing the screen retires all cached textures).
+  - a hideable top-right indicator for preparation percentage, playable time and pause state, with a steady dot under reduced motion. A manual start or resume can replace a periodic snapshot that has not finished yet. It never interrupts another manual snapshot. The per-tick chunk budget stays the same.
+  - recording status replaces stale pause and resume messages. A marker placed while paused or preparing is identified as a buffer-only marker. Save results and errors stay queued. Gameplay notices sit above the hotbar, and HUD exports suppress local notices.
+  - the timer counts packet time only after the first complete frame in each part of a recording. The save confirmation, library and Longest sort use the sum of the playable intervals. The editor retains the original timestamps across pauses.
+  - a Memory icon in the pause menu opens the recording controls, marker action and Library. The panel previews how much footage Save Clip can include, the buffer target and RAM usage. It reports preparation while waiting for a complete keyframe.
+- **Resume** and **Restart** appear on partially watched rows in Memories. The colored line below the
+  thumbnail tracks the editor clock, including jumps across pauses. Up to 32 positions stay in memory
+  for this game session. Leaving within a second of the start or end clears that position. Renaming moves
+  the position and deleting clears it. Watch Latest and Pulsar shortcuts keep their own starting points.
+- **Library** (`MemoryLibraryScreen`, on the shared list screen; pure sorting/filtering/sidecar logic in `core` `MemoryLibrary`): every clip and recording with a thumbnail preview, kind (`Clip` / `Recording` / `Recording part N`), duration, marker count (recorded plus viewer-added), date and time, file size, and server or `Singleplayer` (omitted in Streamer Mode), plus the Minecraft version first when it differs. Filter by All, Clips, Recordings, Pulsar or Marked and sort by Newest, Oldest, Longest or Largest. Pulsar clips also appear under Clips and start in Follow mode. Their Pulsar button looks up the linked recording by ID without starting playback, even if the clip needs another Minecraft version. Search matches the name, kind, Minecraft version, visible server label or a marker name. When a marker supplies a search term, the row shows its name. On compatible clips, Jump opens a single match paused on its recorded frame with Edit controls. If several flags match, Choose lists them in time order. Only the picker requests the start of the playback clock on the worker. It falls back to numbered matches if a clip lacks intervals and its first snapshot exceeds the scan budget. Clear the search to restore the usual playback actions. Memory checks that the named marker is still present and playable before leaving a world. Streamer Mode excludes server labels from search too. Ctrl+F focuses search and Esc clears search or resets the filter. The summary shows the matching count and size. Listing, creating the folder, renaming and deleting run on the worker. A missing folder is normal before a first save. Failed scans and unreadable files show a Retry action and keep other readable clips available. Pulsar also offers Retry when the scan is incomplete and no linked replay is available. Hover a shortened name to expand it to as many as three lines within the row. The rename field accepts up to 120 characters and flags longer input before saving. Renaming checks for sidecar conflicts and attempts to roll back a partial move. Watch is disabled for incompatible protocols and Watch Latest skips those files. Delete asks again on the same button. Open the library from Memory's settings, the pause panel or the title-screen icon while Memory is on.
+- **Automatic titles**. The library formats generated timestamps as a type and readable time, with the date on the details line. It labels split parts, copies and trims. Search in Memories and Pulsar accepts both the visible time and the original filename, subject to opponent privacy. Renaming edits the filename. Custom names stay literal.
+- **Pulsar review**. When Pulsar opens a clip, playback checks that its metadata still matches and overlays temporary attack markers on the indexed timeline. The clip’s byte arrays are shared. Only the review session sees the merged markers. The original stream and edit sidecar remain unchanged. While paused, marker navigation uses exact times to keep closely spaced swings reachable. The HUD and idle editor show the name at the playhead. A marker named by the player takes priority over a Pulsar result at the same instant.
+- **Keyboard search**. Ctrl+F selects the existing search. Up, Down, Page Up and Page Down move between matches while typing stays in the search field. Enter takes the highlighted row’s Watch, Resume or Jump action and keeps the same compatibility and world-exit checks as clicking. Scrolling the list keeps the target in view. Cancel or leave a keyboard-opened replay to continue from the same search result if the file still matches.
+- **Opponent privacy**. When Streamer Mode hides other players, the library, search, Pulsar links and watch confirmation replace generated `timestamp vs player` titles with `timestamp fight`. Opening and accepting the masked rename field leaves the file alone. User-written titles and markers can still include identifying text. This changes only the on-screen label, leaving filenames, packets and exports untouched.
+- **Thumbnails** (`MemoryThumbnails`): saving a clip, starting a recording, or trimming a range queues a world-only capture inside `GuiRendererGlassMixin` right after the world renders and before the GUI/HUD draws, using `Screenshot.takeScreenshot` (async readback, never stalling the client thread), downscaling to 256 px wide on `MemoryRecorder.WORKER`, and atomically writing a `<clip file>.png` sidecar beside `<clip file>.edits.json`. Renaming or deleting carries or removes the sidecar; finished or recovered recordings carry their `.recording.png` sidecar along. Library rows and Pulsar replay previews share a center crop. Streamer Mode replaces the image with a clip or video icon on both screens, including when enabled with a screen open. They decode thumbnails lazily off-thread into a bounded LRU texture cache, show a themed placeholder icon when missing, and defer GPU texture release to `UiLayerCache.beginFrame()` (closing the screen retires all cached textures). At most twelve requests can be decoding or awaiting upload at a time. Writes invalidate pending decodes, and late workers cannot replace images from a reopened screen.
 
 ### The editor timeline
 
 The viewer edits clips without rewriting them. What a player changes is kept beside the clip as `<clip>.edits.json` (`core` `MemoryEdits`); renaming or deleting in the library carries the file along.
 
-- **Markers:** recorded `MARKER` records and markers added in the viewer (M) both show as ticks on the bar and on the controls' timeline. `[` and `]`, or the controls, jump to the previous and next marker. A jump never lands on the marker it starts from.
-- **Range:** I and O set the in and out points, drawn as a band on the timeline with draggable in/out bracket handles on the editor track. Save Range writes that span as a new clip, `… trimmed` (`MemoryClipFile.trim`). It starts at the keyframe in place by the in point and keeps the span's later keyframes for seeking. `meta.json` gains `startMs`, so the new clip plays from the in point, and its length counts from there.
-- **Cuts:** a recording's cuts show as grey ticks.
+- **Autosave and recovery.** The icon beside Undo shows save progress. Opening a clip or browsing the library leaves the edits file alone. If the file contains broken JSON or UTF-8, the viewer opens without those edits and backs up the damaged bytes beside the clip before the first change. Files over 16 MiB, links and unreadable files are left alone. Memory checks the bytes on disk against the last loaded or saved copy before writing or clearing edits. If another copy appeared, changed or disappeared, saving pauses. Click the warning or press Ctrl+S in the controls to back up the disk copy and save your changes. A write failure offers a retry. Leave Clip waits for a pending save and asks before discarding unsaved edits. Backups end in `.bak` and stay in the folder independently of the clip. Undo and Redo are dimmed when empty. Large histories can keep fewer than 50 undo steps to limit memory use.
+
+- **Markers:** recorded `MARKER` records and markers added in the viewer (M) both show as ticks on the bar and on the controls' timeline. `[` and `]`, or the controls, jump to the previous and next marker. A jump never lands on the marker it starts from. Click a viewer-added flag to pause and name it, then press Enter to save or Esc to cancel. Playback returns to its previous state. A blank name restores the default. Names stay with the flag when moved and support undo and redo.
+- **Range:** I and O set the in and out points, drawn as a band on the timeline with draggable in/out bracket handles on the editor track. Preview plays the selection once and pauses at Out. Stop pauses where you are. Manual seeks leave preview, and changing the range stops it. Preview, Save Range and export resolve missing endpoints to the clip edges and skip recording pauses together. Save Range writes that span as a new clip, `… trimmed` (`MemoryClipFile.trim`). It starts at the keyframe in place by the in point and keeps the span's later keyframes for seeking. `meta.json` stores the in point and a `trimmed` flag, including for a range starting at zero. A timestamp-only `END` record holds the final frame when the out point falls between packets. The selected start, end and playable duration appear between Options and Leave Clip, including while dragging the handles. The library counts only playable time. Edit notices replace earlier ones and clear on exit. Save Range copies viewer-added markers within both endpoints into the new clip’s own edits file, leaving the original and unrelated edits alone. The worker uses the viewer’s already indexed packets and header. It does not reopen or decompress the source. Save Range stays busy during the write and skips names with existing edits or thumbnails. Like playback, a large clip may have fewer seek snapshots. Reconstruction starts at the preceding retained snapshot, so a trim can contain earlier packets needed for playback. Temporary Pulsar cues stay out of the new clip.
+- **Cuts:** the HUD and editor shade the full pause and world reconstruction interval. The editor caches marks at the menu scale so handles and the playhead stay aligned when HUD scale differs. Hovering shows the boundaries. Scrubbing and dragging snap to a playable edge. Forward and backward steps cross the gap in the requested direction. Save Range and export reject selections containing only a pause. Existing edits keep their original timestamps.
+- **Jump to time:** Click the playback clock or press Ctrl+G in the controls. Enter seconds or minutes and seconds (`1:23.45`) with up to three decimal places. Jump pauses playback at that time. In a recording pause the dialog previews the nearest recorded boundary. Cancel restores the previous playback state. Seeking outside a zoomed view brings the target into view without resetting the zoom. On clips longer than five seconds the transport offers Zoom in when space allows. Click again to fit the whole clip.
 - **Interactive timeline** (`MemoryTimelineWidget`, pure viewport/snap math in `core` `MemoryTimelineView`): replaces the plain slider in `MemoryViewerScreen` with a compact 30 px (+18 px over the old 12 px slider) multi-lane track — a 3 px overview/ruler strip (interactive viewport window while zoomed), an 8 px scrub/range/marker lane, and three dedicated key lanes (5 px camera, 4 px speed, 4 px time) so items at the same timestamp stay individually pickable.
   - **Zoom and pan:** mouse wheel zooms centred on the cursor from the whole clip down to ~5 s visible; right-drag or middle-drag on empty track, Shift+wheel, or dragging the overview strip pans; zoom and pan persist for the clip session.
+  - **Export files**. Every job renders to its own working directory under `memories/exports`. A finished video or frame folder is moved into place without replacing another export. A duplicate name gets a numeric suffix. Cancellation removes only the job's working files. If publication fails, Memory keeps the finished render in the working directory and reports where to find it.
+  - **Export controls**. The Export tab includes Game Audio, Interface and a one-shot preview. The existing audio and interface preferences are kept when switching to a silent GIF or a fixed resolution that omits the interface. The action shows the planned frame count at fixed speed, flags speed keys for variable playback and states the output limits for GIF. With no selection, Preview plays the whole clip once. Both folder buttons prepare their directories on the storage worker.
+  - **Export progress**. The bar, percentage and footage clock follow the selected footage, excluding pauses and keyframe setup. Playback speed affects the output length. The HUD shows the export format, dimensions, frame rate and number of captured frames. GIF shows the capped output width and frame rate. The cancel hint disappears while finishing. Before the first frame and after each pause, Memory waits for terrain to build and the vanilla chunk fade to finish so nearby entities can render. The wait keeps its ten-second limit.
+  - **Recorded marker names**. Right-click a recorded flag to name it. Click it to seek. Clear the name to restore its original label. These names live in the edits file under the original stream time. They appear in Memories search and on the paused playhead, support undo and redo and stay with a saved range. The flag stays fixed and counts once. Pulsar review markers remain read-only.
   - **Scrub, drag and delete:** left-dragging empty track scrubs and seeks on release; left-dragging a camera key, speed key, time key, viewer-added marker (recorded markers stay fixed), or in/out handle moves it, snapping to whole ticks (50 ms) and magnetically to the playhead when near it; Esc cancels an in-progress drag; right-clicking a key or viewer-added marker removes it. Every move or removal commits once through `editsChanged`, so Ctrl+Z / Ctrl+Y undoes and redoes it cleanly and saves to `<clip>.edits.json`.
   - **Live readout:** hovering or dragging shows a compact floating pill above the controls with the cursor time or the item's kind and time (`m:ss.cc`).
 
@@ -166,15 +216,17 @@ These follow the shape of Flashback's camera tools (its public feature list only
   - Free;
   - Their View, through the target's eyes;
   - Follow, behind and above the target;
-  - Orbit, circling the target;
+  - Orbit, circling the target every 12 seconds of playable footage. Pausing holds the view, and seeking or exporting uses the same angle at the same time. A prefix sum excludes recording pauses from the camera clock.
   - Camera Path.
 
+  The Camera tab offers all five modes directly. Camera Path becomes available with two keys. C still cycles through available modes during playback.
   The target is the recorded player, or any entity picked under the crosshair (T). Follow, Orbit and Path move an invisible marker entity, which the game renders from. It is placed every tick, so the game's own interpolation keeps motion smooth. The marker type comes from `MemoryNative`: `EntityType` on 26.1, `EntityTypes` from 26.2.
 - **Camera keyframes** (`core` `MemoryCameraPath`, stored in the edits file) hold position, yaw, pitch, field of view and roll. Each one moves on to the next by Smooth (eased), Linear, Spline (Catmull-Rom through its neighbours, never across a cut) or Hold (stays still, then cuts to the next keyframe at its time; the camera snaps there instead of gliding over the frame, and the drawn path breaks). Yaw turns the short way. The camera holds still before the first keyframe and after the last.
   - The path is drawn in the world while the camera is not flying it.
   - FOV and roll are applied per frame through `MemoryFovMixin` (the camera's FOV) and `MemoryRollMixin` (`GameRenderer.bobHurt`, `rotateAround`, ordered ahead of the hurt-camera hooks).
 - **Look:**
-  - **Time of day** (Recorded, Sunrise, Noon, Sunset, Midnight) rewrites the recorded world-clock state with a frozen rate. While it is on, recorded time packets are held back; turning it off restores the newest one.
+  - **Time of day** on Look previews the paused scene. Try Recorded, Sunrise, Noon, Sunset or Midnight, drag the slider, or enter a 24-hour time such as 18:07. The focused slider moves by a minute with the arrows or ten minutes with Shift. **Apply to clip** sets a fixed sky or restores Recorded. **Set key** saves a time at the playhead. If keys already control the sky, **Use for next key** chooses the value for Edit without changing the existing keys. Enter in the field or slider activates the highlighted action. Cancel restores the prior sky and playback state without saving a draft.
+  - A time override freezes only the current dimension’s clock. Recorded time packets still update game time and the other clocks. Turning the override off restores the recorded sky at the current game time, including paused and fractional rates. Older clips missing a clock sync use the sky visible in the replay as their starting point.
   - **Weather** (Recorded, Clear, Rain, Thunder) works the same way with the rain and thunder game events.
   - **Hiding:**
     - nametags, through `MemoryNametagMixin`;
@@ -185,18 +237,18 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **Clean footage:** Aurora's world overlays (hitboxes, waypoints) are hidden in a clip unless its Overlays option is on, and the block outline never draws there; otherwise they would land in every export. The camera's own spectator body and rig are never drawn.
 - **Players** (P, or the Camera tab): a list of the players in range, the recorder first, to watch through one's eyes, follow one, or hide one (Replay Mod's player overview, Flashback's player list).
 - **Guides:** rule-of-thirds lines for framing, drawn with the interface, so never exported.
-- **Start view:** a clip opens with the free camera behind and above the recorded player rather than at their eyes, which put it inside their head.
+- **Start view:** the free camera starts behind and above the recorded player when there is space. Free Camera at startup, Follow and Orbit check the line of sight. Under ceilings they try eye height, then other angles if a wall is too close. Saved paths keep the chosen shot.
 - **Keys:** vanilla keys that open screens with nothing to show in a clip (chat on T, which picks the target; social interactions; advancements; inventory; saved hotbars on C) are swallowed while watching.
-- **Keyframe jumps** (Shift+[ and Shift+]): to the previous or next keyframe of any kind (camera, speed, time). The controls' Previous and Next buttons also stop at markers.
+- **Keyframe jumps** (Shift+[ and Shift+]): to the previous or next keyframe of any kind (camera, speed, time). The controls' Previous and Next buttons also stop at markers. They search the sorted tracks directly. Seeking backwards or crossing a recording pause reopens the controls after the world loads if they were open. Paused and scrubbed timestamps show hundredths. Recorded chat and notices clear the controls even when menu and GUI scales differ.
 - **Undo** (Ctrl+Z, Ctrl+Y to redo, or the Undo and Redo buttons beside the tabs): every change to a clip's edits (keyframes, keys, markers, range, looks) is kept as a snapshot of the edits file, 50 deep for the session, after FlashbackNH's keyframe undo.
 - **The lens** (`-`/`=` zoom in 5° steps, `Z`/`X` roll, `R` level): field of view and roll for the cameras the player steers (Free, Follow, Orbit), through the same FOV and roll hooks Camera Path uses. A new camera keyframe keeps the lens, so a path can zoom and tilt from key to key. Their View keeps the recorded player's own view. While paused, `,` and `.` step one tick back or forward (a step back may reload from a keyframe).
 - **Speed and time keys** (Edit tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
-  - a speed key keeps the speed chosen with Slower and Faster at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
-  - a time key keeps the time of day chosen with Time (or the sky on screen), and the sky turns forwards from one to the next, through midnight when the next is earlier in the day;
+  - a speed key keeps the chosen multiplier at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
+  - a time key on Edit keeps the time chosen on Look, or the visible sky when set to Recorded. The sky turns forwards between keys, crossing midnight when the next time is earlier. The first frame after a seek or a cut uses the new playhead position.
   - both drive the same clock exports use, so a video follows them.
 - **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
 - **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):
-  - the Esc controls are a compact strip: a top line with the time (plus zoom factor while zoomed and the lens when set), the transport (previous and next marker or keyframe, five seconds back and forward, play/pause) and Slower, the speed and Faster; the 30 px multi-lane editor timeline (+18 px over the old 12 px slider); four tabs (Camera, Look, Edit, Export) with Undo and Redo beside them; and two rows of 16 px buttons, each as wide as its label needs (on a narrow window a row wraps between whole buttons and the strip grows, rather than cutting labels); Ctrl+Z / Ctrl+Y also undo and redo while the strip is open;
+  - the Esc controls are a compact strip: a top line with the time (plus zoom factor while zoomed and the lens when set), the transport (previous and next marker or keyframe, five seconds back and forward, play/pause) and Slower, the speed and Faster; the 30 px multi-lane editor timeline (+18 px over the old 12 px slider); four tabs (Camera, Look, Edit, Export) with Undo and Redo beside them; and two or three rows of 16 px buttons, each as wide as its label needs (on a narrow window a row wraps between whole buttons and the strip grows, rather than cutting labels); Ctrl+Z / Ctrl+Y also undo and redo while the strip is open;
   - cleaned up for clarity (owner, 2026-12-11): playback is always in view instead of on a tab, the Keys tab joined Edit, toggles read `Name: State`, buttons that add something start with Add, every button explains itself (with its key) on hover, and single keyframes, keys and markers are dragged and right-click removed on the timeline instead of having buttons of their own (Delete still removes the camera keyframe near the playhead);
   - they do not dim the rest of the screen;
   - the playback bar shrinks to one line and the track while playing, and lists the keys only while paused;
@@ -286,7 +338,11 @@ to the export clock.
   are lifted for the duration of the export and restored when it finishes, cancels or fails. When the bounded
   in-flight window is full, the clock holds still until the writers catch up.
 - **Start and end:** the clip pauses at the in point and waits for the world's chunks to be built (at most
-  10 s) before the first frame, plays through, and pauses at the out point. The bar shows the progress. Esc
+  10 s) before the first frame and after each recording pause. Each scene starts with a fresh fractional
+  tick. No video or audio is captured during the wait. At constant speed, the exporter omits
+  extra frames spent waiting for a game tick at each boundary. Speed keys still follow the replay clock.
+  The progress bar excludes gaps, and playback
+  stops at the out point before applying later packets, even if the next tick would cross a cut. Esc
   cancels and removes the partial output. Losing the window's focus, which also asks the game to pause, does
   not. The interface, the camera path preview and the viewer's keys stay out of the video.
 - **Game audio** (`MemoryExportAudio`, `core` `MemoryExportAudioPlan` / `MemoryWavWriter`,

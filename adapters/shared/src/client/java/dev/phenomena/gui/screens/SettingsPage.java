@@ -1,5 +1,6 @@
 package dev.phenomena.gui.screens;
 
+import com.aurora.client.util.StreamerMode;
 import dev.phenomena.PhenomenaClient;
 import dev.phenomena.analytics.Format;
 import dev.phenomena.combat.fights.FightRecord;
@@ -106,7 +107,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
             }));
     c.setting(
         "Record finished fights",
-        "Saves JSON and a self-contained HTML report automatically in the background.",
+        "Save automatic wins and losses to disk. Manual recordings always save with an HTML report.",
         toggle("Record finished fights", () -> cfg.recording, v -> cfg.recording = v));
     c.setting(
         "Offer to save fights in Memory",
@@ -348,12 +349,15 @@ final class SettingsPage implements PhenomenaScreen.Page {
     var r = PhenomenaClient.recording;
     var engine = PhenomenaClient.engine;
     var policy = engine.capturePolicy();
+    String server = "singleplayer".equals(r.server()) ? "Singleplayer"
+        : r.server() == null ? "No world" : StreamerMode.hideServerAddress() ? "Hidden" : r.server();
+    boolean masked = StreamerMode.hideOtherNames();
+    String opponent = r.opponent() == null ? "Unknown"
+        : masked ? StreamerMode.opponentDisplayName(null) : r.opponent();
     return List.of(
         "Recording: " + (r.manual() ? "Manual session active" : words(r.state())) + " / "
             + Format.duration(r.duration(ClientCapture.now())),
-        // An address stays as typed; only the "singleplayer" marker reads as a word.
-        "Server: " + ("singleplayer".equals(r.server()) ? "Singleplayer" : Objects.toString(r.server(), "No world"))
-            + " / Opponent: " + Objects.toString(r.opponent(), "Unknown"),
+        "Server: " + server + " / Opponent: " + opponent,
         // The Automatic capture switch above already shows on/off (DESIGN_LANGUAGE section 12.5).
         "Capture policy: " + words(policy.mode()),
         "Environment: " + (policy.environment() == null
@@ -366,11 +370,11 @@ final class SettingsPage implements PhenomenaScreen.Page {
         "Capture rule: " + engine.captureLimitation(),
         "Export: " + (r.lastSaved() == null
             ? "No recording saved this run"
-            : PhenomenaClient.autoReports.availability(r.lastSaved())),
+            : PhenomenaClient.autoReports.availability(r.lastSaved(), masked)),
         "Last saved: " + PhenomenaClient.history.stream()
             .filter(f -> f.id().equals(r.lastSaved()))
             .findFirst()
-            .map(f -> dev.phenomena.platform.SafePaths.exportName(f, false))
+            .map(f -> dev.phenomena.platform.SafePaths.exportName(f, masked))
             .orElse("None"));
   }
 }

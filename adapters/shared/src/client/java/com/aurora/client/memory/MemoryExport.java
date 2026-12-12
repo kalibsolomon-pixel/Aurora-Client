@@ -15,7 +15,6 @@ import net.minecraft.client.renderer.state.WindowRenderState;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -50,10 +49,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class MemoryExport {
     private enum State { IDLE, PREPARING, RUNNING, FINISHING }
 
-    /** Frames drawn at the start before recording, so the first frame is not half-built. */
-    private static final int WARM_UP_FRAMES = 20;
-    /** The longest the start waits for the world's chunks to be built. */
-    private static final long WARM_UP_MAX_MS = 10_000;
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
     private static final int PNG_THREADS = Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
     private static final AtomicInteger PNG_THREAD_ID = new AtomicInteger(1);
@@ -185,16 +180,36 @@ public final class MemoryExport {
                 && !MixinHealth.stoodDown("memory.MemoryExportPresentMixin");
     }
 
-    /** {@code "Exporting 42%"} and the like, for the viewer's bar. */
-    static String status() {
+    /** One reading for the bar, percentage and clock. Never show source timestamps or count cuts. */
+    record Display(String status, String output, String detail, float progress, boolean cancellable) {}
+
+    static Display display(MemoryViewer.Session s) {
         Job j = job;
-        MemoryViewer.Session s = MemoryViewer.session();
-        return switch (state) {
+        if (j == null) return null;
+        long now = System.nanoTime();
+        if (j.display != null && state == j.displayState && now - j.displayAt < 100_000_000L
+                && j.displayWidth == j.targetWidth) return j.display;
+        j.displayState = state;
+        j.displayAt = now;
+        if (j.outputLabel == null || j.displayWidth != j.targetWidth) {
+            j.displayWidth = j.targetWidth;
+            j.outputLabel = j.plan.outputLabel(j.format, j.targetWidth, j.targetHeight);
+        }
+        boolean done = state == State.FINISHING;
+        // Rebuilding the world at a cut can temporarily put the playhead on an earlier keyframe.
+        if (done) j.elapsedMs = j.plan.playableMs();
+        else if (j.captured > 0) j.elapsedMs = Math.max(j.elapsedMs, j.plan.elapsedMs(s.playback.positionMs()));
+        float progress = (float) j.elapsedMs / j.plan.playableMs();
+        String status = switch (state) {
             case IDLE -> "";
-            case PREPARING -> "Preparing export";
-            case RUNNING -> "Exporting " + (j == null || s == null ? 0 : Math.round(100 * j.plan.progress(s.playback.positionMs()))) + "%";
+            case PREPARING -> j.readback != null ? "Loading next scene" : "Preparing export";
+            case RUNNING -> "Exporting " + Math.min(99, (int) (100 * progress)) + "%";
             case FINISHING -> "Finishing export";
         };
+        String detail = "Footage " + MemoryTimelineView.formatPrecise(j.elapsedMs) + " / "
+                + MemoryTimelineView.formatPrecise(j.plan.playableMs()) + MemoryText.SEPARATOR
+                + j.captured + (j.captured == 1 ? " frame" : " frames");
+        return j.display = new Display(status, j.outputLabel, detail, progress, !done);
     }
 
     /** Folder exports are saved in: {@code memories/exports}. */
@@ -214,12 +229,12 @@ public final class MemoryExport {
             MemoryNotices.record("Wait for the clip to load");
             return;
         }
-        long in = s.edits.inMs >= 0 ? s.edits.inMs : s.timeline.startMs();
-        long out = s.edits.outMs >= 0 ? s.edits.outMs : s.timeline.endMs();
-        if (out <= in) {
-            MemoryNotices.record("The out point is before the in point");
+        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        if (range == null) {
+            MemoryNotices.record("Select a range with recorded footage");
             return;
         }
+        long in = range.inMs(), out = range.outMs();
         AuroraConfig cfg = AuroraConfig.get();
         MemoryExportPlan.Resolution resolution = cfg.memoryExportResolution == null
                 ? MemoryExportPlan.Resolution.WINDOW : cfg.memoryExportResolution;
@@ -263,9 +278,9 @@ public final class MemoryExport {
         String name = s.file.getFileName().toString();
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
-        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.speed()),
+        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.selectedSpeed(), s.timeline.gaps(), s.edits.speedKeys),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
-        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, output, cfg.memoryExportFrameRate.fps);
+        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
         state = State.PREPARING;
         armed = false;
@@ -327,6 +342,29 @@ public final class MemoryExport {
         return j.plan.frameMs();
     }
 
+    /** Drop the fractional tick accumulated on the wall clock before a segment starts. */
+    public static boolean takeClockReset() {
+        if (job == null || !job.resetClock) return false;
+        job.resetClock = false;
+        return true;
+    }
+
+    /** Never feed packets past the chosen out point, even if the next tick would cross a cut. */
+    static long playbackLimit(long clipEndMs) {
+        return state == State.RUNNING && job != null ? job.plan.endMs() : clipEndMs;
+    }
+
+    /** A resume keyframe rebuilds the world. Warm it up before writing another video or audio frame. */
+    static void beforeCut() {
+        if (state != State.RUNNING || job == null) return;
+        armed = false;
+        interfaceGrabPending = false;
+        job.warmup.reset();
+        job.warmStartedMs = System.currentTimeMillis();
+        state = State.PREPARING;
+        MemoryViewer.setPaused(true);
+    }
+
     /** Each frame, once the world is drawn and before the interface is. */
     public static void capture() {
         Job j = job;
@@ -362,6 +400,7 @@ public final class MemoryExport {
                     j.targetWidth = dims.width();
                     j.targetHeight = dims.height();
                     j.overrideLocked = true;
+                    j.warmStartedMs = System.currentTimeMillis();
                     if (!MixinHealth.failed("memory.MemoryExportCameraMixin")) {
                         overrideWidth = dims.width();
                         overrideHeight = dims.height();
@@ -375,35 +414,35 @@ public final class MemoryExport {
                 }
                 RenderTarget target = NativeUi.mainTarget(mc);
                 if (target == null || target.width != j.targetWidth || target.height != j.targetHeight) {
+                    if (System.currentTimeMillis() - j.warmStartedMs >= MemoryExportPlan.Warmup.MAX_WAIT_MS) {
+                        j.fail("The export size could not be applied");
+                    }
                     return;
                 }
-                if (++j.warmFrames == 1) j.warmStartedMs = System.currentTimeMillis();
-                boolean built = mc.levelRenderer.hasRenderedAllSections();
-                if (j.warmFrames < WARM_UP_FRAMES || (!built && System.currentTimeMillis() - j.warmStartedMs < WARM_UP_MAX_MS)) return;
-                j.width = target.width;
-                j.height = target.height;
-                j.frameBytes = j.width * j.height * 4;
-                j.maxInFlight = MemoryExportPlan.maxInFlight(j.frameBytes, j.format);
-                j.readback = new MemoryExportReadback(j.width, j.height);
+                long fadeMs = (long) Math.ceil(mc.options.chunkSectionFadeInTime().get() * 1000.0);
+                if (!j.warmup.ready(System.nanoTime() / 1_000_000L, mc.levelRenderer.hasRenderedAllSections(), fadeMs))
+                    return;
+                if (j.readback == null) {
+                    j.width = target.width;
+                    j.height = target.height;
+                    j.frameBytes = j.width * j.height * 4;
+                    j.maxInFlight = MemoryExportPlan.maxInFlight(j.frameBytes, j.format);
+                    j.readback = new MemoryExportReadback(j.width, j.height);
+                    writer().execute(() -> open(j));
+                }
                 MemoryExportAudio.prepareToRecord(j.audio, mc);
-                writer().execute(() -> open(j));
+                j.resetClock = true;
                 state = State.RUNNING;
                 MemoryViewer.setPaused(false);
                 if (j.includeHud) interfaceGrabPending = true;
-                else grab(j, mc);
+                else captureFrame(j, mc, s);
             }
             case RUNNING -> {
-                if (armed) {
-                    armed = false;
-                    if (j.includeHud) interfaceGrabPending = true;
-                    else grab(j, mc);
-                }
-                if (s.playback.positionMs() >= j.plan.endMs()) {
-                    state = State.FINISHING;
-                    restoreLimits(j, mc);
-                    MemoryExportAudio.restoreDevice(j.audio, mc);
-                    MemoryViewer.setPaused(true);
-                }
+                if (!armed) return;
+                armed = false;
+                if (s.loading || !s.cameraPlaced || mc.level == null) return;
+                if (j.includeHud) interfaceGrabPending = true;
+                else captureFrame(j, mc, s);
             }
             case FINISHING, IDLE -> { }
         }
@@ -419,12 +458,27 @@ public final class MemoryExport {
         if (j == null || !interfaceGrabPending) return;
         interfaceGrabPending = false;
         Minecraft mc = Minecraft.getInstance();
-        if (state != State.RUNNING) return;
-        grab(j, mc);
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (state != State.RUNNING || s == null) return;
+        captureFrame(j, mc, s);
         long now = System.currentTimeMillis();
-        if (now - titleUpdatedMs > 500) {
+        if (state == State.FINISHING || now - titleUpdatedMs > 500) {
             titleUpdatedMs = now;
-            mc.getWindow().setTitle("Minecraft · Memory: " + status() + " (Esc cancels)");
+            var display = display(s);
+            if (display != null) mc.getWindow().setTitle("Minecraft · Memory: " + display.status()
+                    + (display.cancellable() ? " (Esc cancels)" : ""));
+        }
+    }
+
+    /** Finalize only after the last frame has actually been submitted, including HUD exports. */
+    private static void captureFrame(Job j, Minecraft mc, MemoryViewer.Session s) {
+        if (!j.plan.shouldCapture(j.captured, s.playback.positionMs())) return;
+        grab(j, mc);
+        if (j.failure == null && s.playback.positionMs() >= j.plan.endMs()) {
+            state = State.FINISHING;
+            restoreLimits(j, mc);
+            MemoryExportAudio.restoreDevice(j.audio, mc);
+            MemoryViewer.setPaused(true);
         }
     }
 
@@ -521,13 +575,9 @@ public final class MemoryExport {
 
     private static void open(Job j) {
         try {
-            Files.createDirectories(directory());
-            if (j.format == MemoryExportPlan.Format.PNG) {
-                Files.createDirectories(j.output);
-                MemoryExportAudio.openWriter(j.audio);
-                return;
-            }
+            j.files.prepare();
             MemoryExportAudio.openWriter(j.audio);
+            if (j.format == MemoryExportPlan.Format.PNG) return;
             j.log = Files.createTempFile("aurora-ffmpeg", ".log");
             // A GIF's frames go to an intermediate video first; gif() turns it into the GIF once they are all in.
             Path encodeTo = j.format == MemoryExportPlan.Format.GIF ? MemoryExportPlan.gifIntermediate(j.output) : j.output;
@@ -604,8 +654,17 @@ public final class MemoryExport {
             discard(j);
         } else {
             deleteLog(j);
-            AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, j.output);
-            MemoryNotices.record("Exported " + MemoryNotices.duration(j.plan.videoMs()) + " to memories/exports");
+            try {
+                Path saved = j.files.publish();
+                AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, saved);
+                MemoryNotices.record("Exported " + MemoryNotices.duration(Math.round(j.captured * 1000.0 / j.plan.fps()))
+                        + " to memories/exports");
+                cleanup(j);
+            } catch (IOException | RuntimeException e) {
+                // The render is complete. Preserve it even when the final rename fails.
+                AuroraClient.LOGGER.warn("Memory kept a finished export at {}", j.output, e);
+                MemoryNotices.record("Couldn’t rename export. Kept in exports/" + j.output.getParent().getFileName());
+            }
         }
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
@@ -685,26 +744,21 @@ public final class MemoryExport {
             j.awaitInFlightDrain(5_000);
         }
         j.releasePools();
-        MemoryExportAudio.discard(j.audio);
-        try {
-            if (j.format == MemoryExportPlan.Format.PNG) {
-                if (Files.isDirectory(j.output)) {
-                    try (DirectoryStream<Path> frames = Files.newDirectoryStream(j.output, "frame_*.png")) {
-                        for (Path frame : frames) Files.deleteIfExists(frame);
-                    }
-                    try (DirectoryStream<Path> rest = Files.newDirectoryStream(j.output)) {
-                        if (!rest.iterator().hasNext()) Files.delete(j.output);
-                    }
-                }
-            } else {
-                Files.deleteIfExists(j.output);
-            }
-        } catch (IOException e) {
-            AuroraClient.LOGGER.warn("Memory could not remove the partial export {}", j.output, e);
+        if (j.files.ownsWork()) {
+            MemoryExportAudio.discard(j.audio);
+            deleteGifParts(j);
+            cleanup(j);
         }
-        deleteGifParts(j);
         deleteLog(j);
         MemoryNotices.record(j.failure == null ? "Export stopped" : j.failure);
+    }
+
+    private static void cleanup(Job j) {
+        try {
+            j.files.cleanup();
+        } catch (IOException | RuntimeException e) {
+            AuroraClient.LOGGER.warn("Memory could not remove export working files for {}", j.output, e);
+        }
     }
 
     private static String logTail(Job j) {
@@ -735,6 +789,7 @@ public final class MemoryExport {
         final MemoryExportPlan.Resolution resolution;
         final Path ffmpeg;
         final MemoryFfmpegPlan.VideoEncoder encoder;
+        final MemoryExportFiles files;
         final Path output;
         final AtomicInteger inFlight = new AtomicInteger();
         final Object drainMonitor = new Object();
@@ -751,7 +806,13 @@ public final class MemoryExport {
         int frameBytes;
         int maxInFlight = 8;
         int captured;
-        int warmFrames;
+        Display display;
+        State displayState;
+        long displayAt, elapsedMs;
+        int displayWidth;
+        String outputLabel;
+        final MemoryExportPlan.Warmup warmup = new MemoryExportPlan.Warmup();
+        boolean resetClock;
         long warmStartedMs;
         boolean closing;
         boolean limitsLifted;
@@ -772,7 +833,8 @@ public final class MemoryExport {
             this.resolution = resolution;
             this.ffmpeg = ffmpeg;
             this.encoder = encoder;
-            this.output = output;
+            this.files = new MemoryExportFiles(output, format);
+            this.output = files.output;
         }
 
         byte[] borrowFrame() {

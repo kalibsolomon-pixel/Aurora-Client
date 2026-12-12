@@ -16,6 +16,22 @@ class MemoryCameraPathTest {
         return new MemoryEdits.CameraKeyframe(t, x, 64, 0, yaw, 0, 70, 0, i);
     }
 
+    @Test void longPausedPathsOnlyInspectKeysNearThePlayhead() {
+        var keys = new java.util.AbstractList<MemoryEdits.CameraKeyframe>() {
+            int reads;
+            @Override public int size() { return 1_000_000; }
+            @Override public MemoryEdits.CameraKeyframe get(int i) {
+                reads++;
+                return key(i * 100L, i, 0, i == size() - 2 ? HOLD : LINEAR);
+            }
+        };
+        assertFalse(MemoryCameraPath.cuts(keys, 99_999_800, 99_999_800));
+        assertFalse(MemoryCameraPath.cuts(keys, 99_999_800, 99_999_899));
+        assertTrue(MemoryCameraPath.cuts(keys, 99_999_899, 99_999_900));
+        assertEquals(999_998, MemoryCameraPath.sample(keys, 99_999_899).x());
+        assertTrue(keys.reads < 100);
+    }
+
     @Test void holdsBeforeTheFirstAndAfterTheLastKeyframe() {
         List<MemoryEdits.CameraKeyframe> keys = List.of(key(1_000, 0, 0, LINEAR), key(2_000, 10, 0, LINEAR));
         assertNull(MemoryCameraPath.sample(List.of(), 0));

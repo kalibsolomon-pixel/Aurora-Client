@@ -174,10 +174,8 @@ public final class MemoryPlayersScreen extends Screen implements ThemedScreen {
         super.extractRenderState(g, mouseX, mouseY, delta);
     }
 
-    /** The panel's height plus its gap to the bottom edge, so toasts sit above it. */
-    int reservedHeight(int screenH) {
-        return Math.max(0, screenH - y);
-    }
+    /** Top of the player panel in menu coordinates. */
+    int overlayTop() { return y; }
 
     @Override
     public void onClose() {

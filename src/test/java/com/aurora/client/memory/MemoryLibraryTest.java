@@ -12,10 +12,81 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MemoryLibraryTest {
+    @Test void generatedTitlesKeepPartsCopiesAndPlayerNamesDistinct() {
+        String stamp = "2026-12-12_03.59.23";
+        assertEquals("Clip · 03:59:23", MemoryTitle.of(stamp).text());
+        assertEquals("Clip · 03:59:23 · Copy 2", MemoryTitle.of(stamp + "_2").text());
+        assertEquals("Manual session · Saved 03:59:23", MemoryTitle.of(stamp + " manual session").text());
+        assertEquals("Recording part 3 · 03:59:23", MemoryTitle.of(stamp + " recording part 3").text());
+        assertEquals("Trimmed recording · 03:59:23 · Copy 2", MemoryTitle.of(stamp + " recording trimmed_2").text());
+        var fight = MemoryTitle.labels(stamp + " vs Player_2");
+        assertEquals("Fight vs Player_2 · Saved 03:59:23", fight.original().text());
+        assertEquals("Fight · Saved 03:59:23", fight.maskedTitle().text());
+        for (String custom : List.of("replay", stamp + " training", "2026-02-29_02.15.00", stamp + " recording notes")) {
+            assertEquals(new MemoryTitle(custom, false), MemoryTitle.of(custom));
+        }
+    }
+
+    @Test void searchAcceptsBothAReadableTimeAndTheOriginalFilename() {
+        var clip = item("2026-12-12_03.59.23_2", Instant.EPOCH, 5_000, 1);
+        for (String query : List.of("clip 03:59 copy", "03.59.23_2", "2026-12-12")) {
+            assertEquals(List.of(clip), MemoryLibrary.filterAndSort(List.of(clip), query, MemoryLibrary.Sort.NEWEST,
+                    MemoryLibrary.Filter.ALL, false));
+        }
+    }
+
+    @Test void generatedFightNamesAreMaskedWithoutReplacingOrdinaryTitles() {
+        String name = "2026-12-12_03.59.23 vs PlayerB";
+        assertEquals(name, MemoryLibrary.displayName(name, false));
+        assertEquals("2026-12-12_03.59.23 fight", MemoryLibrary.displayName(name + " trimmed (2)", true));
+        assertEquals("Today's best fights vs friends", MemoryLibrary.displayName("Today's best fights vs friends", true));
+        var item = new MemoryLibrary.Item() {
+            public String name() { return name; }
+            public String displayName() { return MemoryLibrary.displayName(name, true); }
+            public MemoryClipFile.Meta meta() { return item(name, Instant.EPOCH, 5_000, 1).meta(); }
+            public long bytes() { return 1; }
+        };
+        assertTrue(MemoryLibrary.filterAndSort(List.of(item), "playerb", MemoryLibrary.Sort.NEWEST,
+                MemoryLibrary.Filter.ALL, true).isEmpty());
+    }
+
     private record StubItem(String name, MemoryClipFile.Meta meta, long bytes) implements MemoryLibrary.Item {}
 
     private static StubItem item(String name, Instant recordedAt, long durationMs, long bytes) {
         return new StubItem(name, new MemoryClipFile.Meta("26.3", 775, recordedAt, durationMs, false, null), bytes);
+    }
+
+    @Test void theEditorAndFileWriterAcceptTheSameLongNames() {
+        assertNull(MemoryLibrary.nameProblem("a".repeat(120)));
+        assertEquals("Use at most 120 characters", MemoryLibrary.nameProblem("a".repeat(121)));
+        assertNotNull(MemoryLibrary.nameProblem(" "));
+        assertNotNull(MemoryLibrary.nameProblem(".hidden"));
+        assertNotNull(MemoryLibrary.nameProblem("folder/clip"));
+        assertNotNull(MemoryLibrary.nameProblem("bad:name"));
+        assertEquals("vs Other", MemoryLibrary.cleanSuffix("vs Other?"));
+    }
+
+    @Test void longestIgnoresSetupAndRecordingPauses() {
+        var meta = new MemoryClipFile.Meta("26.3", 775, Instant.EPOCH, 70_000, false, null,
+                MemoryClipFile.KIND_RECORDING, 1, List.of(), 0,
+                List.of(new MemoryClipFile.Span(17_000, 28_000), new MemoryClipFile.Span(63_000, 70_000)));
+        var recorded = new StubItem("paused", meta, 1000);
+        var continuous = item("clip", Instant.EPOCH, 20_000, 100);
+        assertEquals(53_000, meta.timelineMs());
+        assertEquals(18_000, meta.footageMs());
+        assertEquals(List.of(continuous, recorded),
+                MemoryLibrary.filterAndSort(List.of(recorded, continuous), "", MemoryLibrary.Sort.LONGEST));
+    }
+
+    @Test
+    void renamedHighlightsAppearInBothPulsarAndClips() {
+        var regular = item("ordinary", Instant.EPOCH, 12_000, 100);
+        var highlight = new StubItem("round", regular.meta().forFight("abc", 2_000), 100);
+        var all = List.of(regular, highlight);
+        assertEquals(List.of(highlight), MemoryLibrary.filterAndSort(all, "", null, MemoryLibrary.Filter.PULSAR, true));
+        assertEquals(all, MemoryLibrary.filterAndSort(all, "", null, MemoryLibrary.Filter.CLIPS, false));
+        assertEquals(List.of(highlight), MemoryLibrary.filterAndSort(all, "pulsar", null));
+        assertNull(highlight.meta().asTrim(5_000).fightId());
     }
 
     @Test
@@ -25,6 +96,23 @@ class MemoryLibraryTest {
                 MemoryLibrary.thumbnailPath(clip));
         assertEquals(MemoryEdits.pathFor(clip).getParent(), MemoryLibrary.thumbnailPath(clip).getParent());
         assertNotEquals(MemoryEdits.pathFor(clip), MemoryLibrary.thumbnailPath(clip));
+    }
+
+    @Test
+    void renameKeepsTheWholeClipTogetherAndRejectsOrphanedSidecars(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("original.aurora-memory"), target = dir.resolve("final.aurora-memory");
+        Files.writeString(file, "clip");
+        Files.writeString(MemoryEdits.pathFor(file), "edits");
+        Files.writeString(MemoryLibrary.thumbnailPath(file), "preview");
+        Files.writeString(MemoryEdits.pathFor(target), "other");
+        assertThrows(java.nio.file.FileAlreadyExistsException.class, () -> MemoryLibrary.moveClip(file, target));
+        assertFalse(Files.exists(target));
+        assertEquals("other", Files.readString(MemoryEdits.pathFor(target)));
+        Files.delete(MemoryEdits.pathFor(target));
+        assertEquals(target, MemoryLibrary.moveClip(file, target));
+        assertEquals("clip", Files.readString(target));
+        assertEquals("edits", Files.readString(MemoryEdits.pathFor(target)));
+        assertEquals("preview", Files.readString(MemoryLibrary.thumbnailPath(target)));
     }
 
     @Test
@@ -61,6 +149,36 @@ class MemoryLibraryTest {
         assertEquals(List.of(c, a), MemoryLibrary.filterAndSort(items, "BEDWARS", MemoryLibrary.Sort.OLDEST));
         assertEquals(List.of(a), MemoryLibrary.filterAndSort(items, "finals clutch", MemoryLibrary.Sort.NEWEST));
         assertTrue(MemoryLibrary.filterAndSort(items, "nonexistent", MemoryLibrary.Sort.NEWEST).isEmpty());
+    }
+
+    @Test
+    void filtersUseBothMarkerSourcesAndRespectStreamerMode() {
+        var clip = item("Finals", Instant.EPOCH, 800, 100);
+        var rec = new StubItem("Finals", new MemoryClipFile.Meta("26.3", 775, Instant.EPOCH, 800, true,
+                "play.example.net").asRecording(2).withContent(800, List.of(400L)), 100);
+        MemoryLibrary.Item edited = new MemoryLibrary.Item() {
+            public String name() { return "Edited"; }
+            public MemoryClipFile.Meta meta() { return clip.meta(); }
+            public long bytes() { return 120; }
+            public int markerCount() { return 2; }
+            public List<MemoryLibrary.NamedMarker> namedMarkers() {
+                return List.of(new MemoryLibrary.NamedMarker("Ice bridge north", 200),
+                        new MemoryLibrary.NamedMarker("Canyon finish north", 500));
+            }
+        };
+        var rows = List.of(clip, rec, edited);
+        var sort = MemoryLibrary.Sort.NEWEST;
+        assertEquals(List.of(edited), MemoryLibrary.filterAndSort(rows, "EDITED ice BRIDGE", sort, MemoryLibrary.Filter.MARKED, true));
+        assertEquals(List.of(edited.namedMarkers().getFirst()), MemoryLibrary.matchingMarkers(edited, "edited BRIDGE", true));
+        assertEquals(500, MemoryLibrary.matchingMarkers(edited, "finish", true).getFirst().timeMs());
+        assertTrue(MemoryLibrary.matchingMarkers(edited, "edited", true).isEmpty());
+        assertEquals(edited.namedMarkers(), MemoryLibrary.matchingMarkers(edited, "edited north", true));
+        assertTrue(MemoryLibrary.matchingMarkers(edited, "ice finish", true).isEmpty());
+        assertTrue(MemoryLibrary.filterAndSort(rows, "ice finish", sort).isEmpty());
+        assertEquals(List.of(edited, rec), MemoryLibrary.filterAndSort(rows, "", sort, MemoryLibrary.Filter.MARKED, false));
+        assertEquals(List.of(rec), MemoryLibrary.filterAndSort(rows, "example FINALS", sort, MemoryLibrary.Filter.RECORDINGS, false));
+        assertTrue(MemoryLibrary.filterAndSort(rows, "example", sort, MemoryLibrary.Filter.ALL, true).isEmpty());
+        assertEquals(List.of(clip), MemoryLibrary.filterAndSort(rows, "26.3 finals", sort, MemoryLibrary.Filter.CLIPS, true));
     }
 
     @Test

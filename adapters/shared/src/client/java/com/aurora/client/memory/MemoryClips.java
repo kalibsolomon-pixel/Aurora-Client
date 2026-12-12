@@ -1,6 +1,7 @@
 package com.aurora.client.memory;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -14,6 +15,7 @@ import net.minecraft.network.protocol.Packet;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -21,20 +23,60 @@ import java.util.TreeMap;
 public final class MemoryClips {
     /** One file in the library. */
     public record Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified,
-                        long editsModified, int markerCount) implements MemoryLibrary.Item {
-        public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {
-            this(file, name, meta, bytes, modified, 0L, meta.markers().size());
+                        long editsModified, int markerCount, List<MemoryLibrary.NamedMarker> namedMarkers,
+                        MemoryTitle.Labels labels) implements MemoryLibrary.Item {
+        // Parse once on the library worker. A privacy change just selects another label.
+        public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified,
+                     long editsModified, int markerCount, List<MemoryLibrary.NamedMarker> namedMarkers) {
+            this(file, name, meta, bytes, modified, editsModified, markerCount, namedMarkers,
+                    MemoryTitle.labels(name));
         }
+
+        public Entry(Path file, String name, MemoryClipFile.Meta meta, long bytes, long modified) {
+            this(file, name, meta, bytes, modified, 0L, meta.markers().size(), List.of());
+        }
+
+        @Override public String displayName() {
+            return com.aurora.client.util.StreamerMode.hideOtherNames() ? labels.maskedName() : name;
+        }
+
+        @Override public MemoryTitle title() {
+            return com.aurora.client.util.StreamerMode.hideOtherNames() ? labels.maskedTitle() : labels.original();
+        }
+
+        // One row per file. Frame-time widget and glass lookups mustn't walk the entire marker list.
+        @Override public int hashCode() { return file.hashCode(); }
     }
 
     /** {@code meta.json} per file, kept while the file is unchanged. */
     private static final Map<Path, Entry> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]|^\\.|\\.$");
+
+    // Published after each completed library change. No polling the filesystem from a dashboard tick.
+    private static final java.util.concurrent.atomic.AtomicLong REVISION = new java.util.concurrent.atomic.AtomicLong();
+    static final MemoryProgress PROGRESS = new MemoryProgress();
+
+    public static long revision() { return REVISION.get(); }
+
+    /** Both worker writes and failed playback reads invalidate the dashboard's file list. */
+    static void changed() { REVISION.incrementAndGet(); }
 
     private MemoryClips() {}
 
     public static Path directory() {
         return FabricLoader.getInstance().getGameDir().resolve("memories");
+    }
+
+    /** Create the requested folder on the storage worker. Ignore late replies after leaving the screen. */
+    static void openFolder(net.minecraft.client.gui.screens.Screen owner, Path folder, Runnable failed) {
+        Minecraft mc = Minecraft.getInstance();
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try { return java.nio.file.Files.createDirectories(folder); }
+            catch (IOException e) { throw new java.util.concurrent.CompletionException(e); }
+        }, MemoryRecorder.WORKER).whenCompleteAsync((path, error) -> {
+            if (NativeUi.screen(mc) != owner) return;
+            if (error != null) failed.run();
+            else NativeUi.openPath(path);
+        }, mc);
     }
 
     /** The most recently saved clip, or null. */
@@ -47,49 +89,77 @@ public final class MemoryClips {
         }
     }
 
-    /**
-     * Every clip and recording, newest first. Reads each new or changed file's
-     * {@code meta.json} only, so call it off the client thread.
-     */
-    public static java.util.List<Entry> list() {
-        java.util.List<Entry> entries = new java.util.ArrayList<>();
+    /** Keep playable entries available even when a sibling file is unreadable. */
+    public record Scan(List<Entry> entries, int skipped, boolean failed) {
+        public Scan { entries = List.copyOf(entries); }
+        public boolean incomplete() { return failed || skipped > 0; }
+        public String problem() {
+            if (failed) return "Couldn’t read the Memories folder";
+            if (skipped == 0) return "";
+            return skipped == 1 ? "1 file couldn’t be read" : skipped + " files couldn’t be read";
+        }
+    }
+
+    /** Reads only metadata and marker sidecars for new or changed files, on the Memory worker. */
+    static Scan scan(Path folder) {
+        List<Entry> entries = new java.util.ArrayList<>();
         java.util.Set<Path> seen = new java.util.HashSet<>();
-        try (var files = java.nio.file.Files.list(directory())) {
+        int skipped = 0;
+        try (var files = java.nio.file.Files.list(folder)) {
             for (Path file : (Iterable<Path>) files::iterator) {
                 String fileName = file.getFileName().toString();
                 if (!fileName.endsWith(MemoryClipFile.EXTENSION)) continue;
                 seen.add(file);
-                long modified = file.toFile().lastModified();
-                Path editsPath = MemoryEdits.pathFor(file);
-                long editsModified = java.nio.file.Files.isRegularFile(editsPath) ? editsPath.toFile().lastModified() : 0L;
-                Entry cached = CACHE.get(file);
-                if (cached != null && cached.modified() == modified && cached.editsModified() == editsModified) {
-                    entries.add(cached);
-                    continue;
-                }
                 try {
+                    var attrs = java.nio.file.Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+                    long modified = attrs.lastModifiedTime().toMillis();
+                    Path editsPath = MemoryEdits.pathFor(file);
+                    long editsModified = java.nio.file.Files.isRegularFile(editsPath)
+                            ? java.nio.file.Files.getLastModifiedTime(editsPath).toMillis() : 0L;
+                    if (!attrs.isRegularFile()) throw new IOException("Expected a Memory file");
+                    Entry cached = CACHE.get(file);
+                    if (cached != null && cached.modified() == modified && cached.bytes() == attrs.size()
+                            && cached.editsModified() == editsModified) {
+                        entries.add(cached);
+                        continue;
+                    }
                     MemoryClipFile.Meta meta = MemoryClipFile.readMeta(file);
-                    int markers = meta.markers().size() + (editsModified != 0L ? MemoryEdits.load(file).markers.size() : 0);
+                    MemoryEdits edits = editsModified == 0L ? null : MemoryEdits.load(file);
+                    int added = edits == null ? 0 : edits.markers.size();
+                    List<MemoryLibrary.NamedMarker> names = edits == null ? List.of() : edits.namedMarkers(meta.markers());
                     Entry entry = new Entry(file, fileName.substring(0, fileName.length() - MemoryClipFile.EXTENSION.length()),
-                            meta, java.nio.file.Files.size(file), modified, editsModified, markers);
+                            meta, attrs.size(), modified, editsModified, meta.markers().size() + added, names);
                     CACHE.put(file, entry);
                     entries.add(entry);
                 } catch (IOException | RuntimeException e) {
+                    CACHE.remove(file);
+                    skipped++;
                     AuroraClient.LOGGER.debug("Memory skipped {} in the library", file, e);
                 }
             }
-        } catch (IOException e) {
-            return java.util.List.of();
+        } catch (java.nio.file.NoSuchFileException empty) {
+            // The directory is created by the first save.
+        } catch (IOException | java.io.UncheckedIOException | SecurityException e) {
+            AuroraClient.LOGGER.warn("Memory could not list the library", e);
+            return new Scan(entries, skipped, true);
         }
         CACHE.keySet().retainAll(seen);
         entries.sort(java.util.Comparator.comparing((Entry e) -> e.meta().recordedAt()).reversed());
-        return entries;
+        return new Scan(entries, skipped, false);
     }
 
-    /** Lists the library on Memory's worker and hands the entries to {@code done} on the client thread. */
-    public static void listLater(Minecraft mc, java.util.function.Consumer<java.util.List<Entry>> done) {
-        java.util.concurrent.CompletableFuture.supplyAsync(MemoryClips::list, MemoryRecorder.WORKER)
-                .exceptionally(e -> java.util.List.of())
+    public static void scanLater(Minecraft mc, java.util.function.Consumer<Scan> done) {
+        scanLater(mc, java.util.function.Function.identity(), done);
+    }
+
+    /** Build an immutable lookup on the same worker as the scan, before handing it to the UI. */
+    public static <T> void scanLater(Minecraft mc, java.util.function.Function<Scan, T> prepare,
+                                    java.util.function.Consumer<T> done) {
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> prepare.apply(scan(directory())), MemoryRecorder.WORKER)
+                .exceptionally(e -> {
+                    AuroraClient.LOGGER.warn("Memory could not prepare the library", e);
+                    return prepare.apply(new Scan(List.of(), 0, true));
+                })
                 .thenAcceptAsync(done, mc);
     }
 
@@ -99,22 +169,18 @@ public final class MemoryClips {
      */
     public static Path rename(Path file, String name) {
         String trimmed = name == null ? "" : name.strip();
-        if (trimmed.isEmpty() || trimmed.length() > 120 || BAD_NAME.matcher(trimmed).find()) {
-            MemoryNotices.record("That name can't be used for a file");
+        String problem = MemoryLibrary.nameProblem(trimmed);
+        if (problem != null) {
+            MemoryNotices.record(problem);
             return null;
         }
         Path target = file.resolveSibling(trimmed + MemoryClipFile.EXTENSION);
         if (target.equals(file)) return file;
         try {
-            Path moved = java.nio.file.Files.move(file, target);
-            Path edits = MemoryEdits.pathFor(file);
-            if (java.nio.file.Files.exists(edits)) java.nio.file.Files.move(edits, MemoryEdits.pathFor(moved));
-            Path thumb = MemoryLibrary.thumbnailPath(file);
-            if (java.nio.file.Files.exists(thumb)) {
-                java.nio.file.Files.move(thumb, MemoryLibrary.thumbnailPath(moved),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
+            Path moved = MemoryLibrary.moveClip(file, target);
+            PROGRESS.renamed(file, moved);
             CACHE.remove(file);
+            changed();
             MemoryThumbnails.invalidate(file);
             MemoryThumbnails.notifyWritten(moved);
             return moved;
@@ -130,9 +196,11 @@ public final class MemoryClips {
     public static boolean delete(Path file) {
         try {
             java.nio.file.Files.deleteIfExists(file);
+            PROGRESS.forget(file);
             java.nio.file.Files.deleteIfExists(MemoryEdits.pathFor(file));
             java.nio.file.Files.deleteIfExists(MemoryLibrary.thumbnailPath(file));
             CACHE.remove(file);
+            changed();
             MemoryThumbnails.invalidate(file);
             return true;
         } catch (IOException e) {
@@ -174,28 +242,20 @@ public final class MemoryClips {
             this.untilMs = untilMs;
         }
 
-        public long durationMs() { return Math.max(0, Math.min(clip.endMs(), untilMs) - clip.startMs()); }
+        public long durationMs() { return Math.max(0, Math.min(clip.endMs(), untilMs) - Math.max(meta.startMs(), clip.playableMs())); }
     }
 
-    /** Cuts the last {@code lengthMs} now and holds it, or returns null when there is no complete keyframe yet. */
-    public static Held hold(Minecraft client, long lengthMs) {
-        return hold(client, lengthMs, 0);
-    }
-
-    /**
-     * As {@link #hold(Minecraft, long)}, ending the clip {@code endEarlyMs} before now: the records
-     * after that are left out and its time moves back to match, so it still ends when it says.
-     */
-    public static Held hold(Minecraft client, long lengthMs, long endEarlyMs) {
+    /** Hold a fight with its own playback in point, keeping the earlier keyframe for reconstruction. */
+    public static Held holdFight(Minecraft client, String fightId, long lengthMs, long endEarlyMs) {
+        long now = MemoryRecorder.now();
         MemoryBuffer.Clip clip = MemoryRecorder.clip(lengthMs);
         if (clip == null) return null;
-        long early = Math.max(0, Math.min(endEarlyMs, clip.durationMs()));
-        MemoryClipFile.Meta m = meta(client);
-        MemoryClipFile.Meta meta = new MemoryClipFile.Meta(m.minecraftVersion(), m.protocolVersion(),
-                m.recordedAt().minusMillis(early), m.durationMs(), m.multiplayer(), m.server(), m.kind(), m.part(),
-                m.markers(), m.startMs());
+        var window = clip.window(now, lengthMs, endEarlyMs);
+        if (window == null) return null;
+        var base = meta(client);
+        var meta = base.at(base.recordedAt().minusMillis(now - window.untilMs())).forFight(fightId, window.fromMs());
         return new Held(clip, meta, MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
-                MemoryThumbnails.requestCapture(false), early == 0 ? Long.MAX_VALUE : clip.endMs() - early);
+                MemoryThumbnails.requestCapture(false), window.untilMs());
     }
 
     /** Lets go of a held clip that will not be saved. */
@@ -203,17 +263,41 @@ public final class MemoryClips {
         if (held != null) MemoryRecorder.WORKER.execute(held.thumbnail::discard);
     }
 
+    /** Save through the pause boundary. Default retains the full keyframe lead-in, presets hide it. */
+    static void saveWindow(Minecraft client, long lengthMs, boolean fixedLength, boolean fromMarker,
+                           long throughMs, boolean markedAtPause, java.util.function.Consumer<Boolean> done) {
+        var selection = MemoryRecorder.BUFFER.selectWindow(lengthMs, fromMarker, throughMs);
+        if (selection == null) {
+            MemoryNotices.record(fromMarker ? "No footage after a buffered marker" : "Nothing to clip yet");
+            done.accept(false);
+            return;
+        }
+        var window = selection.window();
+        var clip = selection.clip();
+        var base = meta(client);
+        var end = base.recordedAt().minusMillis(Math.max(0, MemoryRecorder.now() - window.untilMs()));
+        var timed = base.at(end);
+        var meta = fixedLength ? timed.forWindow(window.fromMs()) : timed;
+        save(new Held(clip, meta, MemoryRecorder.configurationProtocol(),
+                MemoryRecorder.playProtocol(), MemoryThumbnails.requestCapture(false), window.untilMs()), null, done,
+                markedAtPause && throughMs != Long.MAX_VALUE);
+    }
+
     /** Writes {@code clip} off the client thread and reports the result in a toast. */
     public static void save(Minecraft client, MemoryBuffer.Clip clip) {
         save(new Held(clip, meta(client), MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
-                MemoryThumbnails.requestCapture(false), Long.MAX_VALUE), null);
+                MemoryThumbnails.requestCapture(false), Long.MAX_VALUE), null, null);
     }
 
     /**
      * Writes a held clip off the client thread, named by its time and then {@code suffix} when given
      * (characters a file name cannot hold are dropped), and reports the result in a toast.
      */
-    public static void save(Held held, String suffix) {
+    public static void save(Held held, String suffix, java.util.function.Consumer<Boolean> done) {
+        save(held, suffix, done, false);
+    }
+
+    private static void save(Held held, String suffix, java.util.function.Consumer<Boolean> done, boolean markEnd) {
         MemoryBuffer.Clip clip = held.clip;
         MemoryClipFile.Meta meta = held.meta;
         ProtocolInfo<?> configuration = held.configuration;
@@ -221,20 +305,31 @@ public final class MemoryClips {
         MemoryThumbnails.CaptureHandle thumbnail = held.thumbnail;
         long untilMs = held.untilMs;
         long durationMs = held.durationMs();
-        String extra = suffix == null ? "" : BAD_NAME.matcher(suffix.strip()).replaceAll("");
+        String extra = MemoryLibrary.cleanSuffix(suffix);
         String base = MemoryClipFile.baseName(meta) + (extra.isBlank() ? "" : " " + extra);
         MemoryRecorder.WORKER.execute(() -> {
-            Path file = null;
+            Path file;
             try {
-                file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs);
-                AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(durationMs), file);
-                MemoryNotices.record("Clip saved (" + MemoryNotices.duration(durationMs) + ")");
-                if (MemoryRecorder.VERIFY) verify(file, configuration, play);
+                file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs, markEnd);
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a clip", e);
                 MemoryNotices.record("Couldn't save the clip");
+                // An expiring offer can retry with the original thumbnail. Its owner releases it on expiry.
+                if (meta.fightId() == null) thumbnail.discard();
+                if (done != null) Minecraft.getInstance().execute(() -> done.accept(false));
+                return;
             }
+            changed();
+            if (done != null) Minecraft.getInstance().execute(() -> done.accept(true));
+            AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(durationMs), file);
+            MemoryNotices.record("Clip saved (" + MemoryNotices.duration(durationMs) + ")");
             thumbnail.bindOrDiscard(file);
+            if (MemoryRecorder.VERIFY) {
+                try { verify(file, configuration, play); }
+                catch (IOException | RuntimeException e) {
+                    AuroraClient.LOGGER.warn("Memory could not verify the saved clip {}", file, e);
+                }
+            }
         });
     }
 

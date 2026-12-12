@@ -183,19 +183,77 @@ public final class MemoryExportPlan {
         return new PreviewRect((windowWidth - w) / 2, (windowHeight - h) / 2, w, h);
     }
 
+    /** Vanilla can finish building the terrain while its section fade still hides entities. */
+    public static final class Warmup {
+        public static final long MAX_WAIT_MS = 10_000;
+        private static final int MIN_FRAMES = 20;
+        private int frames;
+        private long started, visibleSince;
+        private boolean wasBuilt;
+
+        public void reset() {
+            frames = 0;
+            wasBuilt = false;
+        }
+
+        /** Hold the export clock at the first frame of each scene while the world settles. */
+        public boolean ready(long nowMs, boolean built, long fadeMs) {
+            if (frames++ == 0) started = nowMs;
+            if (built && !wasBuilt) visibleSince = nowMs;
+            wasBuilt = built;
+            return frames >= MIN_FRAMES && (nowMs - started >= MAX_WAIT_MS
+                    || (built && nowMs - visibleSince >= fadeMs));
+        }
+    }
+
     private final long startMs;
     private final long endMs;
     private final int fps;
     private final double speed;
+    private final List<MemoryTimeline.Gap> gaps;
+    private final long[] skippedMs;
+    private final long playableMs;
+    /** Cumulative output time at each pause and at the end, only for variable-speed exports. */
+    private final double[] keyedMs;
 
     /** Recorded times {@code startMs} to {@code endMs}, played at {@code speed}, at {@code fps} frames a second. */
     public MemoryExportPlan(long startMs, long endMs, int fps, double speed) {
+        this(startMs, endMs, fps, speed, List.of());
+    }
+
+    /** Gaps are ordered, disjoint and measured on the same clock as the range. */
+    public MemoryExportPlan(long startMs, long endMs, int fps, double speed, List<MemoryTimeline.Gap> gaps) {
+        this(startMs, endMs, fps, speed, gaps, List.of());
+    }
+
+    public MemoryExportPlan(long startMs, long endMs, int fps, double speed, List<MemoryTimeline.Gap> gaps,
+                            List<MemoryKeyTrack.Key> keys) {
         if (endMs <= startMs) throw new IllegalArgumentException("nothing to export");
         if (fps <= 0 || speed <= 0) throw new IllegalArgumentException("frame rate and speed must be positive");
         this.startMs = startMs;
         this.endMs = endMs;
         this.fps = fps;
         this.speed = speed;
+        this.gaps = List.copyOf(gaps);
+        skippedMs = new long[gaps.size() + 1];
+        for (int i = 0; i < gaps.size(); i++) {
+            var gap = gaps.get(i);
+            skippedMs[i + 1] = skippedMs[i] + Math.max(0, Math.min(endMs, gap.afterMs()) - Math.max(startMs, gap.beforeMs()));
+        }
+        playableMs = endMs - startMs - skippedMs[gaps.size()];
+        if (playableMs <= 0) throw new IllegalArgumentException("nothing to export");
+        keyedMs = keys.isEmpty() ? null : new double[gaps.size() + 1];
+        if (keyedMs != null) {
+            long from = startMs;
+            double elapsed = 0;
+            for (int i = 0; i < gaps.size(); i++) {
+                var gap = gaps.get(i);
+                elapsed += MemoryKeyTrack.videoMs(keys, from, Math.min(endMs, gap.beforeMs()));
+                keyedMs[i] = elapsed;
+                from = Math.max(from, gap.afterMs());
+            }
+            keyedMs[gaps.size()] = elapsed + MemoryKeyTrack.videoMs(keys, from, endMs);
+        }
     }
 
     public long startMs() { return startMs; }
@@ -204,12 +262,28 @@ public final class MemoryExportPlan {
 
     /** How long the video runs: the recorded stretch at the playback speed. */
     public long videoMs() {
-        return Math.round((endMs - startMs) / speed);
+        return Math.round(keyedMs == null ? playableMs / speed : keyedMs[gaps.size()]);
     }
 
     /** About how many frames the video has, one at the start and one every 1/fps second after. */
     public int frameCount() {
-        return (int) Math.ceil(videoMs() * fps / 1000.0) + 1;
+        double frames = keyedMs == null ? playableMs * (double) fps / (1000 * speed)
+                : keyedMs[gaps.size()] * fps / 1000;
+        return (int) Math.min(Integer.MAX_VALUE, Math.ceil(frames) + 1);
+    }
+
+    /**
+     * The game advances in whole ticks. At a cut or the out point it can spend several renders
+     * waiting for the last tick. Keep those renders out of the export and reserve
+     * the boundary frame for the next scene (or the actual out point).
+     */
+    public boolean shouldCapture(int frame, long positionMs) {
+        if (positionMs >= endMs) return true;
+        int next = MemoryTimeline.firstGapAfter(gaps, positionMs);
+        if (keyedMs != null) return frame * 1000.0 < keyedMs[next] * fps;
+        long boundary = next < gaps.size() ? Math.min(endMs, gaps.get(next).beforeMs()) : endMs;
+        long elapsed = boundary - startMs - skippedMs[next];
+        return frame * 1000.0 * speed < elapsed * (double) fps;
     }
 
     /** How far the game clock moves per rendered frame, in milliseconds. */
@@ -219,7 +293,28 @@ public final class MemoryExportPlan {
 
     /** Share of the stretch rendered once playback reaches {@code positionMs}, 0 to 1. */
     public float progress(long positionMs) {
-        return Math.max(0f, Math.min(1f, (float) (positionMs - startMs) / (endMs - startMs)));
+        return (float) elapsedMs(positionMs) / playableMs;
+    }
+
+    /** Source footage selected for this export, independent of playback speed and speed keys. */
+    public long playableMs() { return playableMs; }
+
+    public long elapsedMs(long positionMs) {
+        if (positionMs <= startMs) return 0;
+        if (positionMs >= endMs) return playableMs;
+        int next = MemoryTimeline.firstGapAfter(gaps, positionMs);
+        long elapsed = positionMs - startMs - skippedMs[next];
+        if (next < gaps.size()) elapsed -= Math.max(0, positionMs - Math.max(startMs, gaps.get(next).beforeMs()));
+        return elapsed;
+    }
+
+    /** The GIF passes scale down the intermediate video and cap its frame rate. */
+    public String outputLabel(Format format, int width, int height) {
+        boolean gif = format == Format.GIF;
+        String label = format == Format.PNG ? "PNG" : format.label;
+        if (width > 0 && height > 0)
+            label += " · " + (gif ? Math.min(width, GIF_MAX_WIDTH) + " px wide" : width + "×" + height);
+        return label + " · " + (gif ? Math.min(fps, GIF_MAX_FPS) : fps) + " fps";
     }
 
     /**

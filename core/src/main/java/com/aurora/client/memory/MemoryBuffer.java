@@ -54,6 +54,8 @@ public final class MemoryBuffer {
     private Segment open;
     private Segment pendingKeyframe;
     private long lastTimeMs;
+    private Segment markerSegment;
+    private long lastMarkerMs;
     private long generation;
 
     /** Reusable compressor state; guarded by itself and released on {@link #clear()}. */
@@ -72,18 +74,34 @@ public final class MemoryBuffer {
         void segment(long startMs, boolean keyframeStart, byte[] deflated);
     }
 
-    private volatile SegmentListener listener;
+    private SegmentListener listener;
+    private boolean listenerSawBegin;
+    private volatile long listenerStartMs = -1;
+
+    /** The current recording has a whole starting keyframe, even if compression is still queued. */
+    public boolean listenerReady() { return listenerStartMs >= 0; }
+
+    /** Packet time since the listener's first complete frame. Waiting for a keyframe and recording pauses add nothing. */
+    public synchronized long listenerDurationMs() {
+        return listenerStartMs < 0 ? 0 : Math.max(0, lastTimeMs - listenerStartMs);
+    }
 
     public MemoryBuffer(Executor compressor) {
         this.compressor = compressor;
     }
 
-    /** A recording taps the stream here; null stops it. */
-    public void listen(SegmentListener listener) {
+    /** Swap the recording tap and return the previous tap's playable time at this exact boundary. */
+    public synchronized long listen(SegmentListener listener) {
+        if (this.listener == listener) return 0;
+        long duration = listenerDurationMs();
+        // Close under the old owner. A queued segment must never follow a later pause,
+        // resume or server switch merely because the compressor was busy.
+        closeOpen();
         this.listener = listener;
+        listenerSawBegin = false;
+        listenerStartMs = -1;
+        return duration;
     }
-
-    public SegmentListener listener() { return listener; }
 
     /** A copy of the session header. */
     public synchronized byte[] header() {
@@ -109,6 +127,8 @@ public final class MemoryBuffer {
     public void clear() {
         synchronized (this) {
             generation++;
+            listenerSawBegin = false;
+            listenerStartMs = -1;
             for (Segment s : segments) {
                 s.dropped = true;
                 if (!s.clipped) s.raw = null;
@@ -121,6 +141,7 @@ public final class MemoryBuffer {
             open = null;
             pendingKeyframe = null;
             lastTimeMs = 0;
+            markerSegment = null;
         }
         synchronized (deflateLock) {
             if (reusableDeflater != null) {
@@ -141,6 +162,10 @@ public final class MemoryBuffer {
     public synchronized void append(byte kind, long timeMs, byte[] payload, int offset, int length) {
         Segment segment = openFor(timeMs);
         segment.bytes.writeRecord(kind, timeMs, payload, offset, length);
+        if (kind == MemoryRecordKind.MARKER) {
+            markerSegment = segment;
+            lastMarkerMs = timeMs;
+        }
         if (kind == MemoryRecordKind.STATE && length >= DEDUP_MIN_BYTES) {
             segment.hasDedupCandidates = true;
         }
@@ -158,6 +183,7 @@ public final class MemoryBuffer {
         open = new Segment(timeMs, true, borrowSegmentBuffer());
         segments.addLast(open);
         pendingKeyframe = open;
+        listenerSawBegin = listener != null;
         append(MemoryRecordKind.KEYFRAME_BEGIN, timeMs, EMPTY, 0, 0);
     }
 
@@ -166,6 +192,8 @@ public final class MemoryBuffer {
         if (pendingKeyframe == null) return;
         append(MemoryRecordKind.KEYFRAME_END, timeMs, EMPTY, 0, 0);
         pendingKeyframe.keyframeComplete = true;
+        pendingKeyframe.playableMs = timeMs;
+        if (listenerSawBegin && listenerStartMs < 0) listenerStartMs = timeMs;
         pendingKeyframe = null;
     }
 
@@ -188,15 +216,17 @@ public final class MemoryBuffer {
         Segment keep = null;
         for (Segment s : segments) {
             if (s.startMs > windowStart) break;
-            if (s.isStart()) keep = s;
+            if (s.isStart() && s.playableMs <= windowStart) keep = s;
         }
         if (keep != null) dropBefore(keep);
 
         int dropped = 0;
-        while (memoryBytesLocked() > maxBytes) {
+        // Account for each evicted group once, including shared state freed by its last owner.
+        long remaining = memoryBytesLocked();
+        while (remaining > maxBytes) {
             Segment next = secondStart();
             if (next == null) break;
-            dropBefore(next);
+            remaining -= dropBefore(next);
             dropped++;
         }
         return dropped;
@@ -208,13 +238,14 @@ public final class MemoryBuffer {
      * when the session is younger than the window). Null when no keyframe is
      * complete yet.
      */
-    public synchronized Clip clip(long lengthMs) {
-        Segment start = null;
-        long from = lastTimeMs - lengthMs;
-        for (Segment s : segments) {
-            if (!s.isStart()) continue;
-            if (start == null || s.startMs <= from) start = s;
-        }
+    public synchronized Clip clip(long lengthMs) { return clip(lengthMs, Long.MAX_VALUE); }
+
+    /** Choose the reconstruction frame relative to the pause boundary, even if later packets arrived. */
+    public synchronized Clip clip(long lengthMs, long throughMs) {
+        return freeze(clipStart(Math.min(lastTimeMs, throughMs) - lengthMs));
+    }
+
+    private Clip freeze(Segment start) {
         if (start == null) return null;
         closeOpen();
         List<Segment> picked = new ArrayList<>();
@@ -227,6 +258,63 @@ public final class MemoryBuffer {
             }
         }
         return new Clip(header.toByteArray(), List.copyOf(picked), start.startMs, lastTimeMs);
+    }
+
+    public record Selection(Clip clip, Window window) {}
+
+    /** Resolve the start and freeze its reconstruction packets under the same lock. */
+    public synchronized Selection selectWindow(long lengthMs, boolean fromMarker, long throughMs) {
+        long end = Math.min(lastTimeMs, throughMs);
+        if (fromMarker) {
+            Segment start = markerStart(end);
+            return start == null ? null : new Selection(freeze(start), new Window(lastMarkerMs, end));
+        }
+        Clip clip = clip(lengthMs, throughMs);
+        Window window = clip == null ? null : clip.window(end, lengthMs, 0);
+        return window == null ? null : new Selection(clip, window);
+    }
+
+    /** Do not shorten an expired bookmark to whatever is still buffered. */
+    public synchronized long sinceMarkerMs(long throughMs) {
+        long end = Math.min(lastTimeMs, throughMs);
+        return markerStart(end) == null ? 0 : end - lastMarkerMs;
+    }
+
+    private Segment markerStart(long end) {
+        if (markerSegment == null || lastMarkerMs >= end) return null;
+        Segment start = null;
+        for (Segment segment : segments) {
+            if (segment.isStart() && segment.playableMs <= lastMarkerMs) start = segment;
+            // A keyframe recorded later at exactly the same time must not hide the marker.
+            if (segment == markerSegment) return start;
+        }
+        return null;
+    }
+
+    /** A read-only preview of Save Clip. Never flushes, pins segments or copies packet data. */
+    public record Preview(boolean ready, long durationMs, long bytes) {}
+
+    /** Playback bounds in stream time. A clip retains the setup packets before this range. */
+    public record Window(long fromMs, long untilMs) {}
+
+    public synchronized Preview preview(long lengthMs) { return preview(lengthMs, false, Long.MAX_VALUE); }
+
+    /** Exact-length saves keep the reconstruction packets but only play the selected tail. */
+    public synchronized Preview preview(long lengthMs, boolean fixedLength, long throughMs) {
+        long end = Math.min(lastTimeMs, throughMs);
+        Segment start = clipStart(end - lengthMs);
+        long available = start == null ? 0 : Math.max(0, end - start.playableMs);
+        long duration = fixedLength ? Math.min(available, Math.max(0, lengthMs)) : available;
+        return new Preview(start != null && (!fixedLength || duration > 0), duration, memoryBytes());
+    }
+
+    private Segment clipStart(long from) {
+        Segment start = null;
+        for (Segment s : segments) {
+            if (!s.isStart()) continue;
+            if (start == null || s.playableMs <= from) start = s;
+        }
+        return start;
     }
 
     public synchronized long memoryBytes() {
@@ -261,13 +349,17 @@ public final class MemoryBuffer {
         return null;
     }
 
-    private void dropBefore(Segment keep) {
+    private long dropBefore(Segment keep) {
+        long poolBefore = statePoolBytes, released = 0;
         while (!segments.isEmpty() && segments.peekFirst() != keep) {
             Segment dropped = segments.removeFirst();
+            released += dropped.memoryBytes();
             dropped.dropped = true;
             if (dropped == pendingKeyframe) pendingKeyframe = null;
+            if (dropped == markerSegment) markerSegment = null;
             releaseStateRefsLocked(dropped);
         }
+        return released + (poolBefore - statePoolBytes);
     }
 
     private void releaseStateRefsLocked(Segment segment) {
@@ -315,11 +407,11 @@ public final class MemoryBuffer {
         segment.raw = raw;
         segment.rawLength = rawLength;
         long taskGen = generation;
-        compressor.execute(() -> compressSegment(segment, raw, rawLength, taskGen));
+        SegmentListener tap = listener;
+        compressor.execute(() -> compressSegment(segment, raw, rawLength, taskGen, tap));
     }
 
-    private void compressSegment(Segment segment, byte[] raw, int rawLength, long taskGen) {
-        SegmentListener tap = listener;
+    private void compressSegment(Segment segment, byte[] raw, int rawLength, long taskGen, SegmentListener tap) {
         synchronized (this) {
             if ((generation != taskGen || segment.dropped) && !segment.clipped && tap == null) {
                 segment.raw = null;
@@ -586,6 +678,7 @@ public final class MemoryBuffer {
         final boolean keyframeStart;
         long endMs;
         boolean keyframeComplete;
+        long playableMs;
         boolean hasDedupCandidates;
         boolean dropped;
         boolean clipped;
@@ -633,6 +726,15 @@ public final class MemoryBuffer {
         public byte[] header() { return header; }
         public long startMs() { return startMs; }
         public long endMs() { return endMs; }
+        public long playableMs() { return segments.getFirst().playableMs; }
+
+        /** Anchor both bounds to the capture clock, even if the last packet arrived a few ticks ago. */
+        public Window window(long nowMs, long lengthMs, long endEarlyMs) {
+            long from = Math.max(playableMs(), nowMs - Math.max(0, lengthMs));
+            long until = Math.min(endMs, nowMs - Math.max(0, endEarlyMs));
+            return until > from ? new Window(from, until) : null;
+        }
+
         public long durationMs() { return endMs - startMs; }
         @Override public int segmentCount() { return segments.size(); }
 
