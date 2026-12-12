@@ -4,27 +4,24 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.AuroraConfig.Waypoint;
 import com.aurora.client.feature.Feature;
 import com.aurora.client.util.AuroraKeybinds;
-import com.aurora.client.util.WorldScope;
 import com.aurora.client.worldmap.MapIdentity;
 import com.aurora.client.worldmap.MapTransform;
 import com.aurora.client.worldmap.WaypointQuery;
+import com.aurora.client.worldmap.WaypointStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 /**
  * Owns the user-managed waypoint list and the death-waypoint auto-drop.
  *
- * <p>Lists are scoped per-world via {@link WorldScope}. The renderer
- * ({@code WaypointRenderer}) consumes {@link #currentWorldWaypoints()} on
- * every frame; this feature handles mutation, persistence, and the
- * death-edge detection.
+ * <p>{@link MapIdentity} supplies the current scope. {@link WaypointStore} keeps
+ * each world's waypoints and destination consistent. This feature detects
+ * deaths, queues saves and supplies nearby markers to the renderer.
  *
  * <p>Death detection uses a simple falling-edge on
  * {@link LocalPlayer#isDeadOrDying()}. The player's last known living
@@ -89,11 +86,6 @@ public class WaypointFeature implements Feature {
         }
         if (p == null || scope == null) { wasAlive = true; lastLivingPos = null; nearby = List.of(); return; }
 
-        nearby = WaypointQuery.select(currentWorldWaypoints(),
-                client.level.dimension().identifier().toString(), cfg.waypointHiddenGroups,
-                navigationId(), p.getX(), p.getZ(),
-                MapTransform.bounded(cfg.waypointMaxDistance, 16, 30_000_000), cfg.waypointMaxVisible);
-
         boolean aliveNow = !p.isDeadOrDying();
 
         if (aliveNow) {
@@ -114,6 +106,11 @@ public class WaypointFeature implements Feature {
         }
 
         wasAlive = aliveNow;
+
+        nearby = WaypointQuery.select(currentWorldWaypoints(),
+                client.level.dimension().identifier().toString(), cfg.waypointHiddenGroups,
+                navigationId(), p.getX(), p.getZ(),
+                MapTransform.bounded(cfg.waypointMaxDistance, 16, 30_000_000), cfg.waypointMaxVisible);
     }
 
     // ===== Public API used by the manager screen / keybind =====
@@ -135,22 +132,23 @@ public class WaypointFeature implements Feature {
         return w;
     }
 
-    /** Appends a waypoint to the current world's list and persists. */
     public void addWaypoint(Waypoint w) {
-        if (w == null || scopeKey() == null) return;
+        addWaypoint(w, false);
+    }
+
+    /** A map-created marker and its destination are one edit and one save. */
+    public void addWaypoint(Waypoint w, boolean navigate) {
+        String scope = scopeKey();
+        if (w == null || scope == null) return;
+        var cfg = AuroraConfig.get();
         w.id = java.util.UUID.randomUUID().toString();
-        listForCurrentWorld(true).add(w);
+        WaypointStore.list(cfg, scope, true).add(w);
+        if (navigate) WaypointStore.navigate(cfg, scope, w);
         touch();
     }
 
-    /** Removes the given waypoint instance (identity match) from the current world. */
     public void remove(Waypoint w) {
-        List<Waypoint> list = listForCurrentWorld(false);
-        if (list == null) return;
-        if (list.removeIf(x -> x == w || (x != null && x.id != null && x.id.equals(w.id)))) {
-            if (w.id.equals(navigationId())) navigateTo(null);
-            touch();
-        }
+        if (WaypointStore.remove(AuroraConfig.get(), scopeKey(), w)) touch();
     }
 
     /** Persist after an in-place edit (rename / recolor / move). */
@@ -167,13 +165,7 @@ public class WaypointFeature implements Feature {
     }
 
     public void navigateTo(Waypoint waypoint) {
-        String scope = scopeKey();
-        if (scope == null) return;
-        var cfg = AuroraConfig.get();
-        if (cfg.waypointNavigationByWorld == null) cfg.waypointNavigationByWorld = new java.util.HashMap<>();
-        if (waypoint == null) cfg.waypointNavigationByWorld.remove(scope);
-        else cfg.waypointNavigationByWorld.put(scope, waypoint.id);
-        touch();
+        if (WaypointStore.navigate(AuroraConfig.get(), scopeKey(), waypoint)) touch();
     }
 
     /** User-requested copy from an ambiguous old display-name bucket. Original retained. */
@@ -182,7 +174,7 @@ public class WaypointFeature implements Feature {
         if (identity == null) return 0;
         var old = AuroraConfig.get().waypointsByWorld.get(identity.legacyScope());
         if (old == null) return 0;
-        List<Waypoint> target = listForCurrentWorld(true);
+        List<Waypoint> target = WaypointStore.list(AuroraConfig.get(), identity.key(), true);
         java.util.Set<String> ids = new java.util.HashSet<>();
         for (Waypoint w : target) if (w != null) ids.add(w.id);
         int count = 0;
@@ -198,7 +190,7 @@ public class WaypointFeature implements Feature {
             Waypoint copy = gson.fromJson(gson.toJson(original), Waypoint.class);
             copy.id = id; target.add(copy); count++;
         }
-        touch();
+        if (count > 0) { normalizedList = null; touch(); }
         return count;
     }
 
@@ -208,25 +200,19 @@ public class WaypointFeature implements Feature {
      * Never null. Empty list when there is no world loaded.
      */
     public List<Waypoint> currentWorldWaypoints() {
-        List<Waypoint> list = listForCurrentWorld(false);
-        if (list == null) return List.of();
+        var cfg = AuroraConfig.get();
+        String scope = scopeKey();
+        List<Waypoint> list = WaypointStore.list(cfg, scope, false);
+        if (list == null) {
+            if (normalizedList != null) { normalizedList = null; revision++; }
+            if (scope != null && cfg.waypointNavigationByWorld != null
+                    && cfg.waypointNavigationByWorld.containsKey(scope) && WaypointStore.navigate(cfg, scope, null)) touch();
+            return List.of();
+        }
         if (normalizedList != list) {
             normalizedList = list;
-            revision++;
-            java.util.Set<String> ids = new java.util.HashSet<>();
-            boolean changed = false;
-            for (Waypoint w : list) {
-                if (w == null) continue;
-                if (w.id == null || w.id.isBlank() || !ids.add(w.id)) {
-                    w.id = java.util.UUID.randomUUID().toString(); ids.add(w.id); changed = true;
-                }
-                if (w.dimension == null) { w.dimension = "minecraft:overworld"; changed = true; }
-                if (w.name == null) { w.name = "Waypoint"; changed = true; }
-                if (w.group == null) { w.group = ""; changed = true; }
-                if (w.description == null) { w.description = ""; changed = true; }
-                if (w.marker == null) { w.marker = AuroraConfig.WaypointMarker.DIAMOND; changed = true; }
-            }
-            if (changed) touch();
+            if (WaypointStore.repair(cfg, scope, list)) touch();
+            else revision++;
         }
         return list;
     }
@@ -234,63 +220,12 @@ public class WaypointFeature implements Feature {
     // ===== Internals =====
 
     private void dropDeathWaypoint(AuroraConfig cfg) {
-        if (lastLivingPos == null) return;
-        if (cfg.deathWaypointReplacesPrevious) {
-            List<Waypoint> list = listForCurrentWorld(false);
-            if (list != null) {
-                for (Iterator<Waypoint> it = list.iterator(); it.hasNext(); ) {
-                    Waypoint marker = it.next();
-                    if (marker != null && marker.death) it.remove();
-                }
-            }
-        }
-
-        // Cap the number of retained death markers (oldest auto-pruned by
-        // creation time) so a long-running world can't accumulate them
-        // unbounded. Pruning mutates this same live list — the single
-        // source of truth — and persists with the same save call below.
-        if (!cfg.deathWaypointReplacesPrevious) {
-            List<Waypoint> list = listForCurrentWorld(false);
-            if (list != null) {
-                int cap = Math.max(1, cfg.deathWaypointMaxCount);
-                int deaths = 0;
-                for (Waypoint x : list) if (x != null && x.death) deaths++;
-                int excess = deaths - (cap - 1);
-                if (excess > 0) {
-                    List<Waypoint> deathWps = new ArrayList<>();
-                    for (Waypoint x : list) if (x != null && x.death) deathWps.add(x);
-                    deathWps.sort(java.util.Comparator.comparingLong(x -> x.createdAtMs));
-                    for (int i = 0; i < excess && i < deathWps.size(); i++) {
-                        list.remove(deathWps.get(i));
-                    }
-                }
-            }
-        }
-
-        // Prefer the cached pre-death pos when present; on the very first
-        // tick after world join we might not have one yet.
-        if (lastLivingPos == null) return;
-        BlockPos pos = lastLivingPos;
+        String scope = scopeKey();
+        if (lastLivingPos == null || scope == null) return;
         String dim = lastLivingDim != null ? lastLivingDim : "minecraft:overworld";
         String label = "Death @ " + LocalTime.now().format(HHMM);
-        Waypoint w = new Waypoint(label, pos.getX(), pos.getY(), pos.getZ(), dim, cfg.deathWaypointColor);
-        w.death = true;
-        listForCurrentWorld(true).add(w);
+        WaypointStore.recordDeath(cfg, scope, new Waypoint(label, lastLivingPos.getX(), lastLivingPos.getY(),
+                lastLivingPos.getZ(), dim, cfg.deathWaypointColor));
         touch();
-    }
-
-    private List<Waypoint> listForCurrentWorld(boolean createIfMissing) {
-        AuroraConfig cfg = AuroraConfig.get();
-        if (cfg.waypointsByWorld == null) {
-            cfg.waypointsByWorld = new java.util.HashMap<>();
-        }
-        String key = scopeKey();
-        if (key == null) return null;
-        List<Waypoint> list = cfg.waypointsByWorld.get(key);
-        if (list == null && createIfMissing) {
-            list = new ArrayList<>();
-            cfg.waypointsByWorld.put(key, list);
-        }
-        return list;
     }
 }
