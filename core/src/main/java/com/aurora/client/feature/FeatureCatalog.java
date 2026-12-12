@@ -247,7 +247,7 @@ public final class FeatureCatalog {
         module("cps", "CPS", "Shows your current clicks-per-second as a HUD counter.");
         module("armor_hud", "Armor HUD", "Displays your equipped armor pieces — and optionally your main and off hands — with their remaining durability on the HUD.");
         module("inventory_hud", "Inventory HUD", "Displays your main inventory grid on the HUD — and optionally your hotbar — so you can check supplies at a glance.");
-        module("reach_display", "Reach Display", "Shows the exact distance to the last entity you attacked.");
+        module("reach_display", "Reach Display", "Shows your last attack distance for five seconds.");
         module("potion_hud", "Potion HUD", "A cleaner replacement for the default status-effect icons, listing your active potion effects with a readable countdown timer.");
         module("ping", "Ping", "Surfaces connection latency as real numbers — as a HUD readout, as a value in the tab list, and optionally under player nametags.");
         module("totem_pop", "Totem Pop Counter", "Counts how many Totems of Undying you've popped, and optionally tracks nearby players' pops too.");

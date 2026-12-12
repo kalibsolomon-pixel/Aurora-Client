@@ -920,7 +920,7 @@ public final class FeatureRegistry {
                 List.of("inventoryHud"));
 
         addWithSettings("reach_display",
-                "Shows the exact distance to the last entity you attacked. A practical tool for understanding your effective reach in PvP and for spotting suspiciously long reaches from others. Updates each time you land a hit.",
+                "Shows the distance from your eyes to the point you targeted on the last entity you attacked. The reading fades after five seconds. It measures your own attack and does not confirm server damage.",
                 () -> cfg.reachEnabled, v -> cfg.reachEnabled = v,
                 List.of(
                         new ColorSetting("Text Color", () -> cfg.reachDisplayTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.reachDisplayTextColor, v -> cfg.reachDisplayTextColor = v).resetDefault(() -> cfg.reachDisplayTextColor, () -> defaults.reachDisplayTextColor, () -> defaults.reachDisplayTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.reachDisplayTextColor)
