@@ -467,34 +467,25 @@ public final class MemoryClipFile {
      * later keyframes for seeking. Returns the new file.
      */
     public static Path trim(Path source, long inMs, long outMs, Path dir, String base) throws IOException {
-        return trim(source, inMs, outMs, dir, base, MemoryEdits.load(source));
-    }
-
-    /** Called on the worker with the immutable editor snapshot captured at the click. */
-    static Path trim(Path source, long inMs, long outMs, Path dir, String base, MemoryEdits edits) throws IOException {
         Contents contents = readForPlayback(source, Long.MAX_VALUE);
         MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
-        long start = timeline.playableTime(inMs, true);
-        long end = timeline.playableTime(outMs, false);
-        if (!timeline.hasFootage(start, end)) throw new IOException("No playable footage in the selected range");
+        return trim(contents.meta(), contents.header(), timeline, timeline.range(inMs, outMs), dir, base, MemoryEdits.load(source));
+    }
+
+    /** Save from the exact stream being watched. No second decompression, index or source file access. */
+    static Path trim(Meta meta, byte[] header, MemoryTimeline timeline, MemoryTimeline.Range range,
+                     Path dir, String base, MemoryEdits edits) throws IOException {
+        if (range == null || !range.equals(timeline.range(range.inMs(), range.outMs())))
+            throw new IOException("No playable footage in the selected range");
+        long start = range.inMs(), end = range.outMs();
         int offset = timeline.recordStart(timeline.keyframeFor(start).beginIndex());
-        var copy = new MemoryEdits();
-        for (var marker : edits.markers) {
-            if (marker.timeMs >= start && marker.timeMs <= end && timeline.gapAt(marker.timeMs) == null)
-                copy.markers.add(marker);
-        }
-        for (var flag : timeline.markers()) {
-            if (flag.timeMs() >= start && flag.timeMs() <= end && timeline.gapAt(flag.timeMs()) == null) {
-                String name = edits.recordedName(flag);
-                if (!name.isEmpty()) copy.renameRecorded(flag, name);
-            }
-        }
-        // The writer can consume a slice of the original stream. Avoid re-encoding and copying the range.
-        return write(dir, base, contents.header(), new Segments() {
+        var copy = edits.markersIn(timeline, start, end);
+        // Review cues are overlays. Only the original packets and recorded flags are in the array.
+        return write(dir, base, header, new Segments() {
             @Override public int segmentCount() { return 1; }
-            @Override public byte[] segment(int i) { return contents.stream(); }
+            @Override public byte[] segment(int i) { return timeline.array(); }
             @Override public int offset(int i) { return offset; }
-        }, contents.meta().asTrim(start), end, false, copy.isEmpty() ? null : copy.toJson());
+        }, meta.asTrim(start), end, false, copy.isEmpty() ? null : copy.toJson());
     }
 
     static Meta parseMetaJson(String metaJson) {

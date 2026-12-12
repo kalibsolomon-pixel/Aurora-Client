@@ -776,26 +776,34 @@ public final class MemoryViewer {
             MemoryNotices.editorStatus("Select a range with recorded footage");
             return;
         }
+        var saving = s.savingRange;
+        if (!saving.compareAndSet(false, true)) return;
         long in = range.inMs(), out = range.outMs();
         String name = s.file.getFileName().toString();
         String base = name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) + " trimmed";
         MemoryNotices.editorStatus(null);
         long footage = s.timeline.footageMs(in, out);
         String snapshot = s.editsJson;
-        Path source = s.file;
+        // Keep only the immutable playback inputs on the worker, never the replay world or listener.
+        var timeline = s.timeline;
+        var meta = s.meta;
+        byte[] header = s.header;
         MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(false);
         MemoryRecorder.WORKER.execute(() -> {
             Path trimmed = null;
             try {
-                trimmed = MemoryClipFile.trim(source, in, out, MemoryClips.directory(), base, MemoryEdits.fromJson(snapshot));
+                trimmed = MemoryClipFile.trim(meta, header, timeline, range, MemoryClips.directory(), base,
+                        MemoryEdits.fromJson(snapshot));
                 MemoryClips.changed();
                 AuroraClient.LOGGER.info("Memory saved a trimmed clip to {}", trimmed);
                 MemoryNotices.record("Saved " + MemoryTimelineView.formatPrecise(footage) + " as a new clip");
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a trimmed clip", e);
                 MemoryNotices.record("Couldn't save the range");
+            } finally {
+                saving.set(false);
+                thumbnail.bindOrDiscard(trimmed);
             }
-            thumbnail.bindOrDiscard(trimmed);
         });
     }
 
@@ -985,6 +993,7 @@ public final class MemoryViewer {
         boolean restarting;
         boolean restoreControls;
         MemoryTimeline.Range preview;
+        final java.util.concurrent.atomic.AtomicBoolean savingRange = new java.util.concurrent.atomic.AtomicBoolean();
         MemoryLibrary.NamedMarker openMarker;
         Screen loadingScreen;
         MemoryCamera.Mode mode = MemoryCamera.Mode.FREE;

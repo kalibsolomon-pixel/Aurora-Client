@@ -92,6 +92,32 @@ class MemoryEditsTest {
         assertFalse(Files.exists(MemoryEdits.pathFor(saved)));
     }
 
+    @Test void loadedRangeNeedsNoSourceFileAndNeverWritesPulsarOverlays() throws Exception {
+        var source = clip();
+        var contents = MemoryClipFile.readForPlayback(source, 1);
+        var raw = MemoryTimeline.index(contents.stream());
+        var edits = new MemoryEdits();
+        edits.renameRecorded(raw.markers().getFirst(), "Bridge");
+        edits.addMarker(11_999, "Outside");
+        edits.addMarker(35_000, "Finish");
+        edits.addMarker(35_001, "After");
+        var timeline = raw.withReviewMarkers(List.of(
+                new MemoryTimeline.Marker(12_000, "Blocked", MemoryTimeline.Cue.BLOCKED),
+                new MemoryTimeline.Marker(19_000, "Hit", MemoryTimeline.Cue.HIT)));
+        Files.delete(source);
+        var range = timeline.range(12_000, 35_000);
+        var saved = MemoryClipFile.trim(contents.meta(), contents.header(), timeline, range, dir, "cut", edits);
+        var result = MemoryClipFile.read(saved);
+        var playback = MemoryTimeline.index(result.stream(), result.meta().startMs());
+        assertArrayEquals(contents.header(), result.header());
+        assertEquals(23_000, playback.durationMs());
+        assertEquals(raw.markers(), playback.markers());
+        assertEquals(List.of(12_000L), result.meta().markers());
+        assertEquals(List.of(new MemoryLibrary.NamedMarker("Bridge", 12_000),
+                        new MemoryLibrary.NamedMarker("Finish", 35_000)),
+                MemoryEdits.load(saved).namedMarkers(result.meta().markers()));
+    }
+
     @Test void temporaryReviewCuesCannotAcquireOrMaskRecordedNames() {
         var edits = new MemoryEdits();
         var review = new MemoryTimeline.Marker(100, "Hit", MemoryTimeline.Cue.HIT);

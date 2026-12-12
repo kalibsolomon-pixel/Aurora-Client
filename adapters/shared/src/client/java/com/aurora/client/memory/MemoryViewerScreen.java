@@ -76,7 +76,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     // Top-line text memoization (zero per-frame string allocations on steady frames).
     private long lastShownTime = Long.MIN_VALUE;
     private boolean lastPrecise;
-    private boolean showingPreview;
+    private boolean showingPreview, showingSave;
     private MemoryCamera.Mode shownMode;
     private int shownKeys, shownTarget;
     private final Runnable speedKeyAction = act(MemoryKeys::addSpeedKey);
@@ -84,6 +84,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private ButtonWidget speedKeyButton, timeKeyButton;
     private double nextSpeed;
     private long nextMinute;
+    private final Runnable saveRangeAction = act(MemoryViewer::saveRange);
     private final Runnable previewAction = act(() -> MemoryViewer.previewRange(minecraft));
     private long lastDurSec = Long.MIN_VALUE;
     private double lastZoomSpan = Double.NaN;
@@ -147,6 +148,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             return;
         }
         showingPreview = s.preview != null;
+        showingSave = s.savingRange.get();
         shownMode = s.mode;
         shownKeys = s.edits.camera.size();
         shownTarget = s.targetId;
@@ -238,8 +240,10 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
                         new Control("Set In", "Starts the range to save or export here (I). Drag its handle on the timeline to move it.", act(MemoryViewer::setIn)),
                         new Control("Set Out", "Ends the range to save or export here (O). Drag its handle on the timeline to move it.", act(MemoryViewer::setOut)),
                         previewButton(),
-                        new Control("Save Range", "Saves a new clip with the markers inside the range. Unset ends use the beginning or end of the clip.",
-                                act(MemoryViewer::saveRange)),
+                        new Control(showingSave ? "Saving…" : "Save Range", showingSave
+                                ? "Writing the selected footage to a new clip."
+                                : "Save a new clip with the selected markers. Set In or Out first. A missing end uses the clip boundary.",
+                                saveRangeAction, false, !showingSave),
                         new Control("Clear Range", "Forgets the in and out points.", act(MemoryViewer::clearRange)),
                 },
                 new Control[]{
@@ -489,6 +493,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
     private int need(Control c) {
         // Keep the range handles and buttons in place as Preview becomes Stop and back.
         int text = c.action() == previewAction ? Math.max(font.width("Preview"), font.width("Stop")) : font.width(c.label());
+        if (c.action() == saveRangeAction) text = Math.max(font.width("Save Range"), font.width("Saving…"));
         if (c.action() == speedKeyAction) text = Math.max(text, font.width("+ Speed Key 0.25×"));
         if (c.action() == timeKeyAction) text = Math.max(text, font.width("+ Time Key 00:00"));
         return text + 2 * LABEL_PAD;
@@ -556,6 +561,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         if (s == null) return;
         if (tab == Tab.CAMERA && (shownMode != s.mode || shownKeys != s.edits.camera.size()
                 || shownTarget != s.targetId)) rebuildWidgets();
+        if (tab == Tab.EDIT && showingSave != s.savingRange.get()) rebuildWidgets();
         if ((tab == Tab.EDIT || tab == Tab.EXPORT) && showingPreview != (s.preview != null)) rebuildWidgets();
         if (speedKeyButton != null && nextSpeed != s.playback.steppedSpeed()) {
             nextSpeed = s.playback.steppedSpeed();

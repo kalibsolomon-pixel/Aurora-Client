@@ -243,6 +243,28 @@ public final class MemoryEdits {
         return true;
     }
 
+    /** Copy only named flags and added markers in the selected footage, including both endpoints. */
+    MemoryEdits markersIn(MemoryTimeline timeline, long start, long end) {
+        var copy = new MemoryEdits();
+        int first = bound(markers, start, false, m -> m.timeMs);
+        for (int i = first; i < markers.size(); i++) {
+            var marker = markers.get(i);
+            if (marker.timeMs > end) break;
+            if (timeline.gapAt(marker.timeMs) == null) copy.markers.add(marker);
+        }
+        if (!recordedNames.isEmpty()) {
+            var flags = timeline.markers();
+            first = bound(flags, start, false, MemoryTimeline.Marker::timeMs);
+            for (int i = first; i < flags.size(); i++) {
+                var flag = flags.get(i);
+                if (flag.timeMs() > end) break;
+                String name = recordedName(flag);
+                if (!name.isEmpty() && timeline.gapAt(flag.timeMs()) == null) copy.renameRecorded(flag, name);
+            }
+        }
+        return copy;
+    }
+
     /** Join the sidecar to real flags only. A copied or stale alias cannot invent a search result. */
     public List<MemoryLibrary.NamedMarker> namedMarkers(List<Long> recorded) {
         List<MemoryLibrary.NamedMarker> result = new ArrayList<>();
