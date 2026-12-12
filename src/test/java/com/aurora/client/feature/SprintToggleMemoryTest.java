@@ -87,8 +87,12 @@ class SprintToggleMemoryTest {
         String source = SourceTree.read("feature/impl/ToggleSprintFeature.java");
         assertTrue(source.contains("vanillaSprint.tick(player, player != null && !player.isDeadOrDying(),\n"
                 + "                NativeUi.screen(client) != null, client.options.toggleSprint().get(),"), source);
-        // In Toggle mode every setDown(true) is a press, so Aurora's toggle presses only when up.
-        assertTrue(source.contains("if (sprintToggled && !sprint.isDown()) {\n            sprint.setDown(true);"));
+        // MovementKeyHoldTest exercises the actual transitions. Both keys must use that logic.
+        assertTrue(source.contains("update(sprintHold, client.options.keySprint, sprintToggled, client.options.toggleSprint().get(), screenOpen)"));
+        assertTrue(source.contains("update(sneakHold, client.options.keyShift, sneakToggled, client.options.toggleCrouch().get(), screenOpen)"));
+        assertTrue(source.contains("hold.tick(requested, key.isDown(), toggleMode, screenOpen)"));
+        assertTrue(source.contains("case PRESS -> key.setDown(true)"));
+        assertTrue(source.contains("if (!AuroraKey.isKeyDown(VanillaKeyCombos.storedKey(key))) key.setDown(false)"));
         assertTrue(source.contains("cfg.sprintToggledAurora = sprintToggled;\n            AuroraConfig.save();"));
         assertTrue(source.contains("sprintToggled = cfg.sprintToggledAurora;"));
     }
