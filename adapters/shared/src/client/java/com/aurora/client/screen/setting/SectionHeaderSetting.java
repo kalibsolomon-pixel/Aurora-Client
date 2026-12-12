@@ -139,6 +139,12 @@ public class SectionHeaderSetting extends FeatureSetting {
         return any;
     }
 
+    /** Search scrolls once on the first frame, so its target needs the final row heights now. */
+    public void expandForReveal() {
+        if (collapsed) toggle();
+        expandAnim.snap(1, System.nanoTime());
+    }
+
     public void toggle() {
         collapsed = !collapsed;
         defaulted = false;

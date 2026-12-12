@@ -2,6 +2,7 @@ package com.aurora.client.screen;
 
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.PackTweaksSettings;
 import com.aurora.client.feature.FeatureCatalog;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.screen.setting.*;
@@ -164,50 +165,10 @@ public final class FeatureRegistry {
                 List.of("noFog", "fogDistanceMultiplier"));
 
         // ---- Pack Tweaks ----
-        // Single feature consolidating the old totem_tweaks, shield_tweaks,
-        // and water_lava modules. Each former feature gets
-        // its own SectionHeaderSetting divider so the settings list stays
-        // legible. Master toggle is ON if ANY sub-feature flag is on; the
-        // setter flips all sub-flags together.
         addWithSettings("pack_tweaks",
                 "Quality-of-life visual tweaks — totem particle size, shield rendering, fluid clarity, motion blur, colour saturation, local time and weather, custom skies, fire overlay, and hurt camera.",
-                () -> cfg.totemTweaksEnabled
-                        || cfg.shieldTweaksEnabled
-                        || cfg.shieldStatusEnabled
-                        || cfg.underwaterClarityEnabled || cfg.lavaClarityEnabled
-                        || cfg.motionBlurStrength > 0.001
-                        || Math.abs(cfg.colorSaturation - 1.0) > 0.001
-                        || cfg.localTimeEnabled || cfg.localWeatherEnabled
-                        || cfg.customSkyMode != AuroraConfig.CustomSkyMode.VANILLA
-                        || !cfg.customSkyShowSun || !cfg.customSkyShowMoon || !cfg.customSkyShowStars
-                        || cfg.customSkyHideVoid
-                        || cfg.fireOverlayHide || Math.abs(cfg.fireOverlayHeight) > 1e-4
-                        || Math.abs(cfg.fireOverlayOpacity - 0.9) > 1e-4
-                        || !cfg.hurtCamEnabled || Math.abs(cfg.hurtCamStrength - 1.0) > 1e-4,
-                v -> {
-                    cfg.totemTweaksEnabled       = v;
-                    cfg.shieldTweaksEnabled      = v;
-                    cfg.shieldStatusEnabled      = v;
-                    cfg.underwaterClarityEnabled = v;
-                    cfg.lavaClarityEnabled       = v;
-                    if (!v) {
-                        cfg.motionBlurStrength = 0.0;
-                        cfg.colorSaturation = 1.0;
-                        cfg.localTimeEnabled = false;
-                        cfg.localWeatherEnabled = false;
-                        cfg.customSkyMode = AuroraConfig.CustomSkyMode.VANILLA;
-                        cfg.customSkyShowSun = true;
-                        cfg.customSkyShowMoon = true;
-                        cfg.customSkyShowStars = true;
-                        cfg.customSkyStarBrightness = 1.0;
-                        cfg.customSkyHideVoid = false;
-                        cfg.fireOverlayHide = false;
-                        cfg.fireOverlayHeight = 0.0;
-                        cfg.fireOverlayOpacity = 0.9;
-                        cfg.hurtCamEnabled = true;
-                        cfg.hurtCamStrength = 1.0;
-                    }
-                },
+                () -> PackTweaksSettings.isEnabled(cfg),
+                v -> PackTweaksSettings.setEnabled(cfg, v),
                 java.util.Arrays.asList(
                         new SectionHeaderSetting("Post-Processing"),
                         SliderSetting.of("Motion Blur",
@@ -320,9 +281,14 @@ public final class FeatureRegistry {
                                 .description("Scales the intensity of the damage camera shake (100% is vanilla)."),
 
                         new SectionHeaderSetting("Totem Particles"),
+                        new BooleanSetting("Resize Totem Particles",
+                                () -> cfg.totemTweaksEnabled,
+                                v -> cfg.totemTweaksEnabled = v).resetDefault("totemTweaksEnabled", () -> defaults.totemTweaksEnabled)
+                                .description("Use a custom particle size when a totem activates."),
                         SliderSetting.ofInt("Totem Particle Size %",
                                 () -> cfg.totemParticleScale,
                                 v -> cfg.totemParticleScale = v, 25, 100, 5).resetDefault(() -> defaults.totemParticleScale)
+                                .disabled(() -> !cfg.totemTweaksEnabled)
                                 .description("Shrinks the burst of totem particles that erupts when you pop a Totem of Undying. Lower values clear the screen faster so you can see the fight again sooner after a pop — a common competitive preference. 100% is vanilla size."),
 
                         new SectionHeaderSetting("Shield"),
@@ -356,14 +322,24 @@ public final class FeatureRegistry {
                                 .description("A solid color overlay applied to your shield only during the cooldown that follows an axe disabling it (the 'rendered unusable' window). The picker's alpha is the overlay's opacity: maximum covers the shield entirely, minimum turns the overlay off."),
 
                         new SectionHeaderSetting("Environment / Clarity"),
+                        new BooleanSetting("Underwater Clarity",
+                                () -> cfg.underwaterClarityEnabled,
+                                v -> cfg.underwaterClarityEnabled = v).resetDefault("underwaterClarityEnabled", () -> defaults.underwaterClarityEnabled)
+                                .description("See farther underwater. Check your server's rules before using this."),
                         SliderSetting.of("Underwater Fog Multiplier",
                                 () -> cfg.underwaterFogMultiplier,
                                 v -> cfg.underwaterFogMultiplier = v, 1.0, 20.0, 1.0).resetDefault(() -> defaults.underwaterFogMultiplier)
-                                .description("Free in lakes/rivers. May cost FPS in deep ocean — tune down to 4-8x there."),
+                                .disabled(() -> !cfg.underwaterClarityEnabled)
+                                .description("Set how far you can see underwater. Higher values can reduce frame rate in deep oceans."),
+                        new BooleanSetting("Lava Clarity",
+                                () -> cfg.lavaClarityEnabled,
+                                v -> cfg.lavaClarityEnabled = v).resetDefault("lavaClarityEnabled", () -> defaults.lavaClarityEnabled)
+                                .description("See farther while submerged in lava. Check your server's rules before using this."),
                         SliderSetting.of("Lava Fog Multiplier",
                                 () -> cfg.lavaFogMultiplier,
                                 v -> cfg.lavaFogMultiplier = v, 1.0, 50.0, 1.0).resetDefault(() -> defaults.lavaFogMultiplier)
-                                .description("Pushes back the thick orange fog when your head is submerged in lava, letting you see further through it. Invaluable for spotting ancient debris or an exit while swimming lava in the Nether. Higher = clearer.")
+                                .disabled(() -> !cfg.lavaClarityEnabled)
+                                .description("Set how far you can see through lava. 1× keeps the normal fog distance.")
                 ),
                 // Prefixes match camelCase config field names via
                 // AuroraConfig.resetByPrefix (String.startsWith). The broad
