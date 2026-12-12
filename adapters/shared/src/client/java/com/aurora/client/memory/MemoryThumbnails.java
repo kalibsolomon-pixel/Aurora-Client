@@ -17,13 +17,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -71,7 +69,7 @@ public final class MemoryThumbnails {
 
     public record LoadedTexture(Identifier id, DynamicTexture texture, int width, int height) {}
 
-    private record Decoded(Path clipFile, NativeImage image) {}
+    private record Decoded(MemoryThumbnailLoads.Request request, NativeImage image) {}
 
     private record Retired(Identifier id, DynamicTexture texture) {}
 
@@ -185,10 +183,8 @@ public final class MemoryThumbnails {
     private static final Queue<Retired> RETIRED = new ConcurrentLinkedQueue<>();
     private static final Queue<Path> PENDING_INVALIDATIONS = new ConcurrentLinkedQueue<>();
     private static final Object DECODE_LOCK = new Object();
-    private static long generation;
     private static final Queue<Decoded> READY_UPLOADS = new ArrayDeque<>();
-    private static final Set<Path> IN_FLIGHT = new HashSet<>();
-    private static final Set<Path> MISSING = new HashSet<>();
+    private static final MemoryThumbnailLoads LOADS = new MemoryThumbnailLoads(4 * UPLOADS_PER_FRAME);
     // Render-thread-only bounded access-ordered LRU cache.
     private static final LinkedHashMap<Path, LoadedTexture> CACHE = new LinkedHashMap<>(32, 0.75f, true);
     private static volatile boolean hasCachedTextures;
@@ -320,18 +316,14 @@ public final class MemoryThumbnails {
 
     /** Marks {@code clipFile} as freshly having a thumbnail so an open library screen picks it up. */
     public static void notifyWritten(Path clipFile) {
-        if (clipFile == null) return;
-        synchronized (DECODE_LOCK) {
-            MISSING.remove(clipFile);
-        }
-        if (hasCachedTextures) PENDING_INVALIDATIONS.add(clipFile);
+        invalidate(clipFile);
     }
 
     /** Invalidates any cached thumbnail for {@code clipFile} safely (GPU release deferred to next frame). */
     public static void invalidate(Path clipFile) {
         if (clipFile == null) return;
         synchronized (DECODE_LOCK) {
-            MISSING.remove(clipFile);
+            LOADS.invalidate(clipFile);
         }
         if (hasCachedTextures) PENDING_INVALIDATIONS.add(clipFile);
     }
@@ -346,25 +338,22 @@ public final class MemoryThumbnails {
         LoadedTexture cached = CACHE.get(clipFile);
         if (cached != null) return cached;
 
-        long reqGen;
+        MemoryThumbnailLoads.Request request;
         synchronized (DECODE_LOCK) {
-            if (MISSING.contains(clipFile) || !IN_FLIGHT.add(clipFile)) return null;
-            reqGen = generation;
+            request = LOADS.begin(clipFile);
+            if (request == null) return null;
         }
 
         Path thumbPath = MemoryLibrary.thumbnailPath(clipFile);
         DecodePool.EXECUTOR.execute(() -> {
             synchronized (DECODE_LOCK) {
-                if (reqGen != generation) return;
+                if (!LOADS.current(request)) return;
             }
             NativeImage image = null;
             try {
                 if (!Files.isRegularFile(thumbPath)) {
                     synchronized (DECODE_LOCK) {
-                        if (reqGen == generation) {
-                            IN_FLIGHT.remove(clipFile);
-                            MISSING.add(clipFile);
-                        }
+                        LOADS.finish(request, false);
                     }
                     return;
                 }
@@ -378,20 +367,17 @@ public final class MemoryThumbnails {
                     }
                 } else {
                     // Already at thumbnail size: force opaque alpha in place without a second NativeImage allocation.
-                    makeOpaqueInPlace(raw);
                     image = raw;
+                    makeOpaqueInPlace(image);
                 }
                 synchronized (DECODE_LOCK) {
-                    if (reqGen != generation) return;
-                    READY_UPLOADS.add(new Decoded(clipFile, image));
+                    if (!LOADS.current(request)) return;
+                    READY_UPLOADS.add(new Decoded(request, image));
                     image = null; // ownership transferred to upload queue
                 }
             } catch (Throwable t) {
                 synchronized (DECODE_LOCK) {
-                    if (reqGen == generation) {
-                        IN_FLIGHT.remove(clipFile);
-                        MISSING.add(clipFile);
-                    }
+                    LOADS.finish(request, false);
                 }
                 AuroraClient.LOGGER.debug("Memory could not decode thumbnail {}", thumbPath, t);
             } finally {
@@ -412,16 +398,20 @@ public final class MemoryThumbnails {
             synchronized (DECODE_LOCK) {
                 ready = READY_UPLOADS.poll();
                 if (ready == null) break;
-                IN_FLIGHT.remove(ready.clipFile());
+                if (!LOADS.finish(ready.request(), true)) {
+                    ready.image().close();
+                    continue;
+                }
+                // Publish before releasing the lock so a concurrent write invalidates this upload.
+                hasCachedTextures = true;
             }
             NativeImage img = ready.image();
             long seq = SEQ.incrementAndGet();
             Identifier texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "memory_thumb/" + seq);
             DynamicTexture tex = new DynamicTexture(() -> "aurora_memory_thumb_" + seq, img);
             mc.getTextureManager().register(texId, tex);
-            LoadedTexture prev = CACHE.put(ready.clipFile(),
+            LoadedTexture prev = CACHE.put(ready.request().file,
                     new LoadedTexture(texId, tex, img.getWidth(), img.getHeight()));
-            hasCachedTextures = true;
             if (prev != null) RETIRED.add(new Retired(prev.id(), prev.texture()));
             evictIfOverCap();
         }
@@ -436,9 +426,7 @@ public final class MemoryThumbnails {
         CACHE.clear();
         hasCachedTextures = false;
         synchronized (DECODE_LOCK) {
-            generation++;
-            IN_FLIGHT.clear();
-            MISSING.clear();
+            LOADS.clear();
             Decoded pending;
             while ((pending = READY_UPLOADS.poll()) != null) {
                 pending.image().close();

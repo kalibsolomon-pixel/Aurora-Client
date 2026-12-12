@@ -2,6 +2,7 @@ package dev.phenomena.gui.screens;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.memory.MemoryThumbnails;
 import com.aurora.client.memory.MemoryViewer;
 import com.aurora.client.ui.util.OverlayLayout;
 import com.aurora.client.util.SmoothScroll;
@@ -578,6 +579,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   public void removed() {
+    MemoryThumbnails.retireAll();
     PhenomenaClient.saveConfig();
     for (var item : items) if (item.block() != null) item.block().close();
     items.clear();
@@ -598,6 +600,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    MemoryThumbnails.pumpUploads();
     if (focusScroll.current() != focusScroll.target()) {
       if (Theme.reducedMotion() || AuroraConfig.get().reducedMotion) setScroll((int) focusScroll.target());
       else {

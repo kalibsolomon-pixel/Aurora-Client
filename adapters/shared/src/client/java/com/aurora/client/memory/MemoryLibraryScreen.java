@@ -3,7 +3,6 @@ package com.aurora.client.memory;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.FeatureIcons;
-import com.aurora.client.screen.IconCatalog;
 import com.aurora.client.screen.ManagerListScreen;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -19,7 +18,6 @@ import com.aurora.client.ui.interaction.SemanticAction;
 import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.ui.render.blur.BlurPanelRenderer;
 import com.aurora.client.ui.util.AuroraFontRenderer;
-import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.TextAlignment;
 import com.aurora.client.ui.util.UiDensity;
@@ -34,7 +32,6 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 
 import java.nio.file.Path;
@@ -77,7 +74,6 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     private static final Component DELETE = Component.literal("Delete");
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.ENGLISH);
     private static final String CLIP_GLYPH = FeatureIcons.get("memory");
-    private static final String VIDEO_GLYPH = IconCatalog.glyph("videocam");
     private static final MemoryLibrary.Sort[] SORTS = MemoryLibrary.Sort.values();
 
     private enum Command {
@@ -417,7 +413,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     protected void paintRow(GuiGraphicsExtractor ctx, int x, int y, int w, MemoryClips.Entry row, int index, int mouseX, int mouseY) {
         if (MaterialSurface.unified() || !rowGlassDrawn.getOrDefault(row, false)) paintFlatRow(ctx, x, y, w);
 
-        paintThumbnail(ctx, x + ROW_INSET, y + (ROW_H - THUMB_H) / 2, row);
+        MemoryPreview.draw(ctx, font, row, x + ROW_INSET, y + (ROW_H - THUMB_H) / 2, THUMB_W, THUMB_H);
 
         int tx = x + textDx();
         int tw = nameWidth();
@@ -489,39 +485,6 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             sync(action.control(), left, width, top, mouseX, mouseY);
             button.focused(action.control().isFocused());
             button.render(ctx, left, top, width, bh, mouseX, mouseY);
-        }
-    }
-
-    private void paintThumbnail(GuiGraphicsExtractor ctx, int tx, int ty, MemoryClips.Entry row) {
-        MemoryThumbnails.LoadedTexture thumb = MemoryThumbnails.request(row.file());
-        if (thumb != null) {
-            double srcAspect = (double) thumb.width() / thumb.height();
-            double dstAspect = (double) THUMB_W / THUMB_H;
-            int regionW;
-            int regionH;
-            float u;
-            float v;
-            if (srcAspect > dstAspect) {
-                regionH = thumb.height();
-                regionW = Math.max(1, Math.min(thumb.width(), (int) Math.round(thumb.height() * dstAspect)));
-                u = (thumb.width() - regionW) / 2f;
-                v = 0f;
-            } else {
-                regionW = thumb.width();
-                regionH = Math.max(1, Math.min(thumb.height(), (int) Math.round(thumb.width() / dstAspect)));
-                u = 0f;
-                v = (thumb.height() - regionH) / 2f;
-            }
-            ctx.blit(RenderPipelines.GUI_TEXTURED, thumb.id(),
-                    tx, ty, u, v, THUMB_W, THUMB_H, regionW, regionH, thumb.width(), thumb.height(), -1);
-            RenderUtil.drawRoundedOutlineAA(ctx, tx, ty, THUMB_W, THUMB_H, AuroraTheme.RADIUS_SMALL, 1.0f,
-                    ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x26));
-        } else {
-            MaterialSurface.inset(ctx, tx, ty, THUMB_W, THUMB_H, AuroraTheme.RADIUS_SMALL, false);
-            String glyph = MemoryClipFile.KIND_RECORDING.equals(row.meta().kind()) ? VIDEO_GLYPH : CLIP_GLYPH;
-            MaterialIconRenderer.drawIcon(ctx, font, glyph,
-                    tx + THUMB_W / 2f, ty + THUMB_H / 2f, 16f,
-                    ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED));
         }
     }
 

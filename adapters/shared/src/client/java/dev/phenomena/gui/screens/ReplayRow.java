@@ -3,6 +3,7 @@ package dev.phenomena.gui.screens;
 import static com.aurora.client.memory.MemoryNotices.duration;
 import static com.aurora.client.ui.util.AuroraFontRenderer.*;
 
+import com.aurora.client.memory.MemoryPreview;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.TooltipPresenter;
 import dev.phenomena.analytics.Format;
@@ -27,14 +28,19 @@ final class ReplayRow {
     var other = link.otherVersion();
     var font = screen.getFont();
     String name = fight.manual() ? "Manual session" : Format.opponent(fight.opponentLabel(), fight.opponent());
-    String title = latest ? "Latest · " + name + " · " + Format.result(fight) : "Memory";
+    var clip = match == null ? other : match.item();
+    boolean preview = clip != null;
+    String title = latest ? "Latest · " + name + (fight.manual() ? "" : " · " + Format.result(fight))
+        : clip != null && !link.saving() && !link.offered() ? clip.name() : "Memory";
     var offer = MemoryPrompt.available(fight.id());
     long expiresAt = offer == null ? 0 : offer.expiresAt();
     String detail = link.saving() ? "Saving clip to Memory…"
         : offer != null ? duration(offer.clip().durationMs()) + " clip · Save within "
         : match != null ? (match.covers(fight.durationNanos() / 1_000_000) ? "Replay" : "Partial replay")
-            + (match.offsetMs() == 0 ? "" : " from " + duration(match.offsetMs())) + " · " + match.item().name()
-        : other != null ? "Needs Minecraft " + other.meta().minecraftVersion() + " · " + other.name()
+            + (match.offsetMs() == 0 ? "" : " from " + duration(match.offsetMs()))
+            + " · " + (latest ? clip.name() : duration(clip.meta().footageMs()) + " in Memory")
+        : other != null ? "Needs Minecraft " + other.meta().minecraftVersion() + " · "
+            + (latest ? other.name() : duration(other.meta().footageMs()) + " in Memory")
         : link.looking() ? "Looking for a replay…"
         : latest ? Format.dateTime(fight.startEpochMillis()) + " · " + Format.duration(fight.durationNanos())
         : "No compatible clip overlaps this recording";
@@ -58,8 +64,10 @@ final class ReplayRow {
     }
     boolean stack = c.width - needed < 154;
     int rowWidth = stack ? c.width : c.width - needed - 7;
-    int textW = rowWidth - 16;
-    int top = c.y(), h = c.compact ? 29 : 34;
+    int top = c.y(), h = preview ? (c.compact ? 36 : 42) : (c.compact ? 29 : 34);
+    int imageW = preview && rowWidth >= 196 ? Math.round((h - 8) * 16f / 9) : 0;
+    int textX = imageW == 0 ? 8 : imageW + 12;
+    int textW = rowWidth - textX - 8;
     var heading = role(ellipsizeRole(font, title, textW, Role.HEADING), Role.HEADING);
     c.block(h, rowWidth, new Block() {
       private long shownSeconds = -1;
@@ -80,11 +88,12 @@ final class ReplayRow {
 
       @Override public void render(GuiGraphicsExtractor g, int x, int y, int w, int height, int mx, int my) {
         MaterialSurface.inset(g, x, y, c.width, height, Theme.radiusSmall(), false);
+        if (imageW > 0) MemoryPreview.draw(g, font, clip, x + 4, y + 4, imageW, height - 8);
         int mid = y + height / 2;
-        g.text(font, heading, x + 8, mid - 10, Theme.TEXT(), false);
+        g.text(font, heading, x + textX, mid - 10, Theme.TEXT(), false);
         update();
-        g.text(font, fitted, x + 8, captionY(font, mid + 2, -1), Theme.MUTED(), false);
-        if (Viewport.contains(mx, my) && TooltipPresenter.hit(x, y, textW + 8, height, mx, my))
+        g.text(font, fitted, x + textX, captionY(font, mid + 2, -1), Theme.MUTED(), false);
+        if (Viewport.contains(mx, my) && TooltipPresenter.hit(x, y, rowWidth, height, mx, my))
           TooltipPresenter.offer(this, description, x, y, w, height);
       }
     });
