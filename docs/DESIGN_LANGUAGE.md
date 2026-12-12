@@ -553,8 +553,10 @@ The following are both design and renderer-safety rules:
   edges together to the device-pixel grid; painting, hit testing, and drag offsets share the
   same resolved bounds.
 
-Toggle and slider mechanics remain opaque by convention. Tooltips should use a stable,
-readable token surface rather than becoming another live-backdrop showcase. Text fields are
+Toggle and slider mechanics remain opaque by convention. Window-style tooltips use the
+opaque `MATERIAL_PANEL` token for their face and bevel, including World Map waypoint hints.
+Background Opacity still controls
+the window beneath them. The tooltip fades as a single cached surface. Text fields are
 the explicit v3 change: their normal input chrome is glass, while represented editing/data
 surfaces remain outside that rule.
 

@@ -124,7 +124,7 @@ public final class TooltipPresenter {
         draw(graphics, left, top, width, height, reduced, Backing.WINDOW);
     }
 
-    /** An opaque floating face keeps chart data and gameplay from showing through the label. */
+    /** Both styles are opaque at rest. WINDOW keeps the shared window bevel. */
     public enum Backing { WINDOW, FLOATING }
 
     public static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
@@ -232,7 +232,7 @@ public final class TooltipPresenter {
         float radius = Math.min(AuroraTheme.RADIUS, Math.min(boxWidth, boxHeight) * .5f);
         if (backing == Backing.FLOATING)
             MaterialSurface.floating(graphics, x, y, boxWidth, boxHeight, Math.round(radius), alpha);
-        else MaterialSurface.overlayFace(graphics, x, y, boxWidth, boxHeight, radius,
+        else MaterialSurface.tooltipFace(graphics, x, y, boxWidth, boxHeight, radius,
                 MaterialSurface.windowCornerClearance(radius, PAD_X, PAD_Y), alpha);
         int color = AuroraAnim.scaleAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), alpha);
         int textY = AuroraFontRenderer.blockY(font, y, boxHeight, layout.lines().size());
