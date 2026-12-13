@@ -1,5 +1,6 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.setting.FeatureSetting;
@@ -863,7 +864,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         int effMouseY = genieActive ? -10000 : mouseY;
         if (drawBody) {
         // Only the body scrolls; the frame and search header have fixed geometry.
-        ctx.enableScissor(listX + ROW_LEFT, bodyTop(), listX + LIST_W - ROW_RIGHT, bodyBottom());
+        MenuScaleContext.enableScissor(ctx, listX + ROW_LEFT, bodyTop(), listX + LIST_W - ROW_RIGHT, bodyBottom());
         float overscroll = scroll.overscrollOffset();
         if (overscroll != 0f) {
             ctx.pose().pushMatrix();

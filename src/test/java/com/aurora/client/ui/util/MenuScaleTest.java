@@ -9,6 +9,20 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Core unit tests for ADR 0011 Menu size resolution and coordinate conversions. */
 class MenuScaleTest {
 
+    @Test void scaledClipKeepsTheEntireTrailingControlAndLastLine() {
+        // Appearance at 1280x960, GUI 4, Menu 2.5. Truncating origin and size loses 6 pixels.
+        var pose = new org.joml.Matrix3x2f().scale(2.5f / 4);
+        var clip = MenuScaleContext.scissorBounds(pose, 70, 82, 466, 299);
+        assertEquals(43, clip.left());
+        assertEquals(292, clip.right());
+        assertEquals(187, clip.bottom());
+        pose.identity().translate(10.5f, 2.25f).scale(0.5f);
+        var animated = MenuScaleContext.scissorBounds(pose, 2, 4, 12, 16);
+        assertEquals(11, animated.left());
+        assertEquals(17, animated.right());
+        assertEquals(11, animated.bottom());
+    }
+
     @Test void autoMatchesDisplayHeightFormula() {
         // 1080p -> 1080 / 540 = 2.0
         var fhd = MenuScale.resolve(1920, 1080, 4, MenuScale.AUTO, false);
@@ -59,6 +73,13 @@ class MenuScaleTest {
         assertEquals(1.5f, tiny.menuScale(), 1e-4f);
         var shrunk = UiDensity.window(tiny.auroraWidth(), tiny.auroraHeight());
         assertTrue(shrunk.width() < UiDensity.WINDOW_WIDTH || shrunk.height() < UiDensity.WINDOW_HEIGHT);
+    }
+
+    @Test void smallSdfTextKeepsSubunitMetricsAndBitmapFallbackStaysNative() {
+        for (int gui = 1; gui <= 6; gui++) {
+            assertEquals(Math.max(3, gui), AuroraFontQuality.rasterScale(gui, true));
+            assertEquals(gui, AuroraFontQuality.rasterScale(gui, false));
+        }
     }
 
     @Test void bitmapTextRoundsDownToWholeNumbers() {

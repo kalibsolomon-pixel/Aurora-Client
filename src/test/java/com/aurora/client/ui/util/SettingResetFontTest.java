@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SettingResetFontTest {
     @Test void factoryFontKeepsLongLabelsAndResetTargetsInsideBothHostColumns() throws Exception {
         byte[] bytes = Files.readAllBytes(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/resources/assets/aurora/font/fira-sans-medium.ttf"));
-        for (int size : new int[]{8, 9}) for (int scale : new int[]{2, 3}) {
+        for (int size : new int[]{8, 9, 10}) for (int scale : new int[]{2, 3, 4}) {
             var memory = MemoryUtil.memAlloc(bytes.length).put(bytes).flip();
             try (var stack = MemoryStack.stackPush()) {
                 var pointer = stack.mallocPointer(1);

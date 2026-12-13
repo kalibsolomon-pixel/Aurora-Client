@@ -76,6 +76,7 @@ public class SliderSetting extends FeatureSetting {
     private long cachedKey = Long.MIN_VALUE;
     private String cachedStr = "";
     private int cachedStrW = 0;
+    private int cachedStyle;
 
     /**
      * Integer-range slider row. A factory (not an overloaded constructor —
@@ -268,7 +269,9 @@ public class SliderSetting extends FeatureSetting {
         }
 
         long key = valueKey(value);
-        if (key != cachedKey) {
+        int style = AuroraFontRenderer.styleKey();
+        if (key != cachedKey || style != cachedStyle) {
+            cachedStyle = style;
             cachedStr = valueText(value);
             cachedStrW = tr.width(cachedStr);
             cachedKey = key;

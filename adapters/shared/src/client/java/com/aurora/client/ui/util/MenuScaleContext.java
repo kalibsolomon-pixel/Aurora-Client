@@ -7,7 +7,10 @@ import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.text.SdfTextSupport;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
+import org.joml.Matrix3x2fc;
 
 /**
  * Runtime coordinator for Aurora's separate Menu size coordinate space (ADR 0011).
@@ -93,6 +96,36 @@ public final class MenuScaleContext {
     public static void beginFrame() {
         for (int i = 0; i < Math.min(depth, MAX_DEPTH); i++) STACK[i] = null;
         depth = 0;
+    }
+
+    /**
+     * Minecraft floors the transformed origin and size separately. At a fractional menu scale
+     * that can trim almost two GUI units off a trailing control. Round the two edges outwards
+     * instead, including the opening animation, and submit the result in GUI space once.
+     */
+    public static void enableScissor(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1) {
+        var pose = graphics.pose();
+        if (currentSpace() == null || pose.m01() != 0 || pose.m10() != 0 || pose.m00() <= 0 || pose.m11() <= 0) {
+            graphics.enableScissor(x0, y0, x1, y1);
+            return;
+        }
+        var clip = scissorBounds(pose, x0, y0, x1, y1);
+        pose.pushMatrix();
+        try {
+            pose.identity();
+            graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+        } finally {
+            pose.popMatrix();
+        }
+    }
+
+    static ScreenRectangle scissorBounds(Matrix3x2fc pose, int x0, int y0, int x1, int y1) {
+        int left = (int) Math.floor(pose.m00() * x0 + pose.m20());
+        int top = (int) Math.floor(pose.m11() * y0 + pose.m21());
+        int right = (int) Math.ceil(pose.m00() * x1 + pose.m20());
+        int bottom = (int) Math.ceil(pose.m11() * y1 + pose.m21());
+        return new ScreenRectangle(left, top, x1 > x0 ? Math.max(0, right - left) : 0,
+                y1 > y0 ? Math.max(0, bottom - top) : 0);
     }
 
     /** Active {@link MenuScale.Space} if inside a menu-scaled window pass, or {@code null}. */

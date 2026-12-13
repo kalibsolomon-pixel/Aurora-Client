@@ -1,5 +1,6 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.config.AuroraConfig;
 
@@ -147,6 +148,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return selectedCategory == 0 ? scrolls[0].current() : (float) scrolls[1].current();
     }
     private ClipBand measuredContent;
+    private ClipBand settingsContent;
     private float BOX_W = com.aurora.client.ui.util.UiDensity.MAIN_WIDTH;
     private float BOX_H = com.aurora.client.ui.util.UiDensity.MAIN_HEIGHT;
     /** The frame from the last init; decides between the labelled sidebar and the icon rail. */
@@ -215,7 +217,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
      * The Settings tab's page, chosen from the sub-tabs across its top
      * ({@link FeatureRegistry#settingsPages()}, 2026-11-12). The sub-tabs sit
      * in the toolbar row the Modules tab fills with its layout pair and
-     * search field, so the content viewport is identical on both tabs.
+     * search field unless the names need a separate row.
      */
     private int selectedPage = 0;
     private final List<SettingsPages.Page> pages = FeatureRegistry.settingsPages();
@@ -223,7 +225,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
     private final List<FeatureMetadata> allPageEntries = pages.stream()
             .flatMap(page -> page.entries().stream()).toList();
     /** Sub-tab height and the gap between sub-tabs (the toolbar row's metrics). */
-    private static final float PAGE_TAB_H = com.aurora.client.ui.util.UiDensity.TOOL, PAGE_TAB_GAP = 10;
+    private static final int PAGE_TAB_H = UiDensity.TOOL, PAGE_TAB_GAP = 10;
     /** Thickness of the selected sub-tab's underline; its ends are always round, it is a mark, not chrome. */
     private static final float TAB_RULE = 1.5f;
     /** Horizontal label padding inside a sub-tab, per side (4 px aligns "Appearance" with group headings at mx + 4). */
@@ -1014,13 +1016,6 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return pages.get(selectedPage).entries();
     }
 
-    /**
-     * Lays the sub-tabs out left to right in the toolbar row, each as wide
-     * as its label plus padding. When they cannot all fit, the padding
-     * halves; when they still cannot, they share the row equally and a
-     * label that does not fit ends in an ellipsis. Labels stay centred
-     * throughout. The toolbar retains the arranged boxes and fitted labels.
-     */
     private void arrangeChrome() {
         long version = FeatureSetting.compactMeasurementKey();
         if (chromeFrame == measuredContent && chromeCategory == selectedCategory && version == pageTabVersion
@@ -1068,24 +1063,37 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     private void arrangePageTabs(float left, float top, int row) {
         int n = pages.size();
-        float gaps = PAGE_TAB_GAP * (n - 1);
-        float labels = 0;
-        for (int i = 0; i < n; i++) labels += this.font.width(pages.get(i).label());
-        // Full padding, then half padding, before any label is shortened.
-        int pad = labels + gaps + n * 2 * PAGE_TAB_PAD <= row ? PAGE_TAB_PAD
-                : labels + gaps + n * PAGE_TAB_PAD <= row ? PAGE_TAB_PAD / 2 : -1;
-        boolean fits = pad >= 0;
-        float equal = Math.max(1, (row - gaps) / n);
-        float x = 0;
+        int[] widths = new int[n];
+        int total = 0;
         for (int i = 0; i < n; i++) {
-            String label = pages.get(i).label();
-            float w = fits ? this.font.width(label) + 2 * pad : equal;
+            widths[i] = this.font.width(pages.get(i).label()) + 2 * PAGE_TAB_PAD;
+            total += widths[i];
+        }
+        // When even compact tabs would truncate, give them their own row below the header.
+        // Keep the scroll viewport, search reveal and pointer geometry on the same new origin.
+        settingsContent = measuredContent;
+        int extra = PAGE_TAB_H + UiDensity.HEADER_BODY_GAP;
+        int minimum = total - n * PAGE_TAB_PAD + 3 * (n - 1);
+        if (minimum > row && measuredContent.height >= extra + UiDensity.STACKED_ROW) {
+            left = measuredContent.x;
+            top = measuredContent.y;
+            // The tab strip sits above the scrollbar and can use its gutter.
+            row = measuredContent.width + UiDensity.SCROLLBAR_GAP + UiDensity.SCROLLBAR_W;
+            settingsContent = new ClipBand(measuredContent.x, measuredContent.y + extra,
+                    measuredContent.width, measuredContent.height - extra);
+        }
+        int gap = PAGE_TAB_GAP;
+        if (total + gap * (n - 1) > row) {
+            for (int i = 0; i < n; i++) widths[i] -= PAGE_TAB_PAD;
+            gap = Math.clamp((row - total + n * PAGE_TAB_PAD) / Math.max(1, n - 1), 3, PAGE_TAB_GAP);
+            widths = UiDensity.fitRowWidths(row, gap, widths);
+        }
+        for (int i = 0; i < n; i++) {
             String id = "toolbar/page/" + i;
-            chromeLayout.place(id, id, left + x, top, w, PAGE_TAB_H, true);
-            // Squeezed tabs keep half the padding on each side for the label.
-            pageTabLabel[i] = fits ? label
-                    : com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(this.font, label, Math.max(1, (int) w - PAGE_TAB_PAD), 1);
-            x += w + PAGE_TAB_GAP;
+            chromeLayout.place(id, id, left, top, widths[i], PAGE_TAB_H, true);
+            pageTabLabel[i] = AuroraFontRenderer.ellipsize(this.font, pages.get(i).label(),
+                    Math.max(1, widths[i] - PAGE_TAB_PAD), 0);
+            left += widths[i] + gap;
         }
     }
 
@@ -1094,7 +1102,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     private float mainX() { return boxX() + UiDensity.contentLeft(frameRect); }
     private ClipBand contentViewport() {
-        return selectedCategory == 1 && laidOutSettingsBand == measuredContent
+        return selectedCategory == 1 && laidOutSettingsBand != null && laidOutSettingsBand == settingsContent
                 && laidOutPage == pageEntries() ? settingsLayout.viewport() : measuredContent;
     }
 
@@ -1239,9 +1247,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         List<FeatureMetadata> entries = pageEntries();
         double scale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
         long fontKey = FeatureSetting.compactMeasurementKey();
-        boolean changed = laidOutPage != entries || laidOutSettingsBand != measuredContent
+        boolean changed = laidOutPage != entries || laidOutSettingsBand != settingsContent
                 || settingsFontKey != fontKey || settingsScale != scale;
-        int width = settingW(measuredContent.width);
+        int width = settingW(settingsContent.width);
         int count = 0, track = 0;
         for (int index = 0; index < entries.size(); index++) {
             FeatureMetadata entry = entries.get(index);
@@ -1287,10 +1295,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         }
         if (!changed && !sectionAnimating) return;
         laidOutPage = entries;
-        laidOutSettingsBand = measuredContent;
+        laidOutSettingsBand = settingsContent;
         settingsFontKey = fontKey;
         settingsScale = scale;
-        settingsLayout.begin(measuredContent);
+        settingsLayout.begin(settingsContent);
         hiddenSettingOffsets.clear();
         int offset = 0, fit = 0;
         boolean overflow = false;
@@ -1298,16 +1306,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         for (int index = 0; index < entries.size(); index++) {
             FeatureMetadata entry = entries.get(index);
             int header = headerBlockH(entry);
-            settingsLayout.place(entry, entry.id, mainX(), measuredContent.y + offset,
-                    measuredContent.width, header + (entry.settingsDetailOnly ? SETTINGS_HINT_H : 0), true);
+            settingsLayout.place(entry, entry.id, mainX(), settingsContent.y + offset,
+                    settingsContent.width, header + (entry.settingsDetailOnly ? SETTINGS_HINT_H : 0), true);
             offset += header;
             // A heading with its summary is a whole row too, so a page can rest
             // with the next entry's heading at the fold instead of a blank band.
-            overflow |= offset > measuredContent.height;
+            overflow |= offset > settingsContent.height;
             if (!overflow) fit = offset;
             if (entry.settingsDetailOnly) {
                 offset += SETTINGS_HINT_H;
-                overflow |= offset > measuredContent.height;
+                overflow |= offset > settingsContent.height;
                 if (!overflow) fit = offset;
             } else for (int settingIndex = 0; settingIndex < entry.settings.size(); settingIndex++) {
                 FeatureSetting setting = entry.settings.get(settingIndex);
@@ -1326,15 +1334,15 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     hdr.recordExpandedHeight(secSum);
                 }
                 int nextTop = settingsLayout.stack(setting, entry.id + "/" + settingIndex, mainX(),
-                        measuredContent.y + offset, measuredContent.width, height, SETTINGS_ROW_GAP, true);
-                overflow |= offset + height > measuredContent.height;
+                        settingsContent.y + offset, settingsContent.width, height, SETTINGS_ROW_GAP, true);
+                overflow |= offset + height > settingsContent.height;
                 if (!overflow) fit = offset + height;
-                offset = nextTop - measuredContent.y;
+                offset = nextTop - settingsContent.y;
             }
             if (index + 1 < entries.size()) offset += SETTINGS_ENTRY_GAP;
         }
-        ClipBand viewport = overflow && fit > 0 ? new ClipBand(measuredContent.x, measuredContent.y, measuredContent.width, fit)
-                : measuredContent;
+        ClipBand viewport = overflow && fit > 0 ? new ClipBand(settingsContent.x, settingsContent.y, settingsContent.width, fit)
+                : settingsContent;
         settingsLayout.finish(viewport, offset);
     }
 
@@ -1797,7 +1805,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         if (arranging) renderArrangeToolbar(g, tr, mouseX, mouseY);
         else searchField.extractRenderState(g, mouseX, mouseY, delta);
 
-        g.enableScissor(vp.x, vp.y, vp.xEnd(), vp.yEnd());
+        MenuScaleContext.enableScissor(g, vp.x, vp.y, vp.xEnd(), vp.yEnd());
         long now = System.nanoTime();
         boolean reduced = AuroraConfig.get().reducedMotion;
         float pageDx = pageTransition.offsetX(now, reduced);
@@ -2108,7 +2116,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             }
         }
 
-        g.enableScissor(vp.x, vp.y, vp.xEnd(), vp.yEnd());
+        MenuScaleContext.enableScissor(g, vp.x, vp.y, vp.xEnd(), vp.yEnd());
         long settingsNow = System.nanoTime();
         boolean settingsReduced = AuroraConfig.get().reducedMotion;
         float settingsPageDx = pageTransition.offsetX(settingsNow, settingsReduced);
@@ -2600,9 +2608,9 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         FeatureSetting target = settingNamed(fm, resultVia.get(m.id));
         selectCategory(1);
         selectSettingsPage(page);
-        arrangeSettings();
+        refreshContentLayout();
         var box = settingsLayout.bounds(target == null ? fm : target);
-        float offset = box == null ? hiddenSettingOffsets.getOrDefault(target, 0) : box.top() - measuredContent.y;
+        float offset = box == null ? hiddenSettingOffsets.getOrDefault(target, 0) : box.top() - settingsContent.y;
         double max = computeMaxScroll();
         scrolls[1].set(Math.max(0, Math.min(max, offset - contentViewport().height / 3.0)));
         settingsReveal = target != null ? target : fm;

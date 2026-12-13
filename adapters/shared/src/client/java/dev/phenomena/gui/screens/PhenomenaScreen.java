@@ -1,5 +1,6 @@
 package dev.phenomena.gui.screens;
 
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.memory.MemoryThumbnails;
@@ -91,7 +92,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   private final Map<Tab, Page> pages = new EnumMap<>(Tab.class);
   private final List<Content.Item> items = new ArrayList<>();
   private final List<KButton> tabButtons = new ArrayList<>();
-  /** Body holds the widgets, viewport is the scroll track, restClip only hides a cut-off first chart. */
+  /** Body holds the widgets, viewport is the scroll track, restClip hides partial rows and charts before scrolling. */
   private Rect frame, body, viewport, restClip;
   private int contentHeight, scroll, headerH, tabsY, titleY, toolY, footerRule;
   private final SmoothScroll focusScroll = new SmoothScroll(60).boundedMotion();
@@ -175,7 +176,8 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     // Tabs share the row by label width (a selected tab keeps the body weight), so six tabs fit
     // a shrunk window before any label ellipsizes.
     int[] labels = new int[Tab.values().length];
-    for (var t : Tab.values()) labels[t.ordinal()] = font.width(t.label) + 12;
+    // Reserve the same padding the painter uses before sharing the spare width.
+    for (var t : Tab.values()) labels[t.ordinal()] = font.width(t.label) + KButton.TAB_PADDING;
     var tabRects = Layout.fitted(frame.x() + com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabsY, frame.w() - 2 * com.aurora.client.ui.util.UiDensity.FRAME_EDGE, tabH, labels, 2);
     for (var t : Tab.values()) {
       var r = tabRects.get(t.ordinal());
@@ -248,8 +250,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
     page.build(content);
     builtReplay = replay.version();
     contentHeight = content.height();
-    // A chart that cannot fit above the fold starts whole below it: the resting viewport ends
-    // before its heading instead of through its axes (DESIGN_LANGUAGE section 13.0).
+    // Keep the full scroll range even when the resting viewport stops at a row boundary.
     body = viewport;
     restClip = content.restBottom > 0 && content.restBottom < body.h() && contentHeight > body.h()
         ? new Rect(body.x(), body.y(), body.w(), content.restBottom) : body;
@@ -355,7 +356,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
   /** Reveal a band in the scrolling page after its controls have been rebuilt. */
   void revealContent(int top, int bottom) {
     int y = body.y() - pageScroll();
-    if (y + top >= viewport.y() && y + bottom <= viewport.bottom()) return;
+    if (y + top >= viewport.y() && y + bottom <= visibleBody().bottom()) return;
     reveal(y + top, y + bottom);
   }
 
@@ -687,7 +688,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
           Theme.DIM(), false);
     super.extractRenderState(g, mx, my, delta);
 
-    g.enableScissor(body.x(), body.y(), body.right(), visible.bottom());
+    MenuScaleContext.enableScissor(g, body.x(), body.y(), body.right(), visible.bottom());
     int top = body.y() - pageScroll();
     for (var item : items) {
       int iy = top + item.y();
