@@ -1,9 +1,15 @@
 # Aurora Client status
 
-Updated 2026-12-12. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-13. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
 ## Structure and integration
+
+**World Map and Minimap terrain caches** (2026-12-13)
+
+- Unexplored regions keep only their cache entries until capture. A missing region no longer needs a 512 by 512 native image, a timestamp array or a texture upload. An unreadable region stays protected from writes. Explored regions load in one bulk ABGR copy.
+- Zoomed-out views read resident terrain directly. Live capture updates only resolved overview tiles, and the first capture in an empty tile leaves untouched pixels transparent. The region file format and cache limits are unchanged.
+- In a Java 25 microbenchmark on the 26.3 classpath, 64 missing regions held 0 MiB of native pixels, down from 64 MiB. Repainting a resident overview allocated 0 bytes on the measured thread, down from 1,048,648 bytes. Median time to install an already decoded region fell from 198 to 67 microseconds. Overview generation from saved terrain pixels fell from 296 to 217 microseconds. These are isolated cache operations, excluding disk access, GPU submission and frame timing. Each result uses three JVMs per revision and seven timed batches after warm-up, with the same pixel checksums on both revisions.
 
 **Waypoint navigation** (2026-12-12)
 

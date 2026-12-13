@@ -130,7 +130,7 @@ public final class WorldMapClient {
             }
             if (!tile.writable) continue; // malformed files are preserved for recovery
             ChunkCapturer.capture(mc.level, cx, cz, tile);
-            wm.live.overviews.paintChunk(tile.key, cx & 31, cz & 31, tile.image);
+            wm.live.overviews.paintChunk(tile.key, cx & 31, cz & 31, tile.image());
             wm.revision++;
             budget--;
         }
@@ -224,7 +224,7 @@ public final class WorldMapClient {
         Context context = viewed();
         if (context == null) return null;
         RegionTile tile = context.acquire(key);
-        if (tile == null || !tile.isLoaded()) return null;
+        if (tile == null || !tile.isLoaded() || tile.image() == null) return null;
         if (!upload(tile)) return null;
         return tile;
     }
@@ -246,9 +246,11 @@ public final class WorldMapClient {
         if (!tile.isLoaded() && !tile.loadRequested) {
             RegionTile resident = context.regions.peek(key);
             if (resident != null && resident.isLoaded()) {
-                if (uploadsRemaining <= 0) return null;
-                uploadsRemaining--;
-                tile.paintAbgr(resident.snapshotPixels(), "resident");
+                if (resident.image() != null) {
+                    if (uploadsRemaining <= 0) return null;
+                    uploadsRemaining--;
+                }
+                tile.paintResident(resident);
             } else if (requestsRemaining > 0 && context.loads < 8) {
                 requestsRemaining--;
                 context.loads++;
@@ -259,7 +261,7 @@ public final class WorldMapClient {
                             if (context.overviews.peek(key) != tile) return;
                             RegionTile current = context.regions.peek(key);
                             if (current != null && current.isLoaded())
-                                tile.paintAbgr(current.snapshotPixels(), "resident");
+                                tile.paintResident(current);
                             else if (payload.empty()) tile.resolveEmpty();
                             else tile.paintAbgr(payload.pixels(), "disk");
                         }));
@@ -280,8 +282,8 @@ public final class WorldMapClient {
     public int sampleSurfaceAbgr(int x, int z) {
         if (live == null) return 0;
         RegionTile tile = live.regions.peek(RegionCache.key(x >> 9, z >> 9));
-        if (tile == null || !tile.isLoaded()) return 0;
-        int argb = tile.image.getPixel(x & 511, z & 511);
+        if (tile == null || !tile.isLoaded() || tile.image() == null) return 0;
+        int argb = tile.image().getPixel(x & 511, z & 511);
         return (argb & 0xFF00FF00) | ((argb >>> 16) & 255) | ((argb & 255) << 16);
     }
 
@@ -405,12 +407,7 @@ public final class WorldMapClient {
                         complete(() -> {
                             loads--;
                             if (regions.peek(key) != requested) return;
-                            for (int i = 0; i < payload.pixels().length; i++)
-                                requested.image.setPixelABGR(i & 511, i >>> 9, payload.pixels()[i]);
-                            System.arraycopy(payload.stamps(), 0, requested.stamps, 0, 1024);
-                            requested.writable = payload.valid();
-                            requested.loaded = true;
-                            requested.uploadPending = true;
+                            requested.restore(payload);
                             revision++;
                         }));
                 if (!queued) { tile.loadRequested = false; loads--; }
@@ -424,7 +421,7 @@ public final class WorldMapClient {
                 long savedRevision = tile.revision;
                 tile.saving = true;
                 boolean queued = storage.submitSave(tile.key, RegionCache.regionX(tile.key), RegionCache.regionZ(tile.key),
-                        tile.stamps.clone(), tile.snapshotPixels(), success -> complete(() -> {
+                        tile.snapshotStamps(), tile.snapshotPixels(), success -> complete(() -> {
                             tile.saving = false;
                             if (success && tile.revision == savedRevision) tile.dirty = false;
                             if (!success) nextSaveAttempt = System.nanoTime() + 5_000_000_000L;
