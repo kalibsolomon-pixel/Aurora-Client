@@ -42,7 +42,7 @@ class AuroraScreenViewportCouplingTest {
         // boxY()+36/BOX_H-10 that disagreed with the cull band).
         assertTrue(src.contains("GlassSurface.enableScissor(g, vp.x, vp.y, vp.xEnd(), vp.yEnd())"),
                 "the glass pass must scissor to the viewport band");
-        assertTrue(src.contains("g.enableScissor(vp.x, vp.y, vp.xEnd(), vp.yEnd())"),
+        assertTrue(src.contains("MenuScaleContext.enableScissor(g, vp.x, vp.y, vp.xEnd(), vp.yEnd())"),
                 "the content passes must scissor to the viewport band");
     }
 

@@ -81,6 +81,13 @@ public final class Blocks {
 
   // ---- text ----------------------------------------------------------------
 
+  // A fractional scissor can include the first pixels beyond its logical bottom.
+  // Never submit the first hidden line. A line already crossing the edge still scrolls normally.
+  private static boolean belowViewport(int y) {
+    var view = Viewport.get();
+    return view != null && y >= view.bottom();
+  }
+
   /** Wrapped caption paragraph; height is fixed at build time from the content width. */
   public static final class Text implements Block {
     private final String text;
@@ -101,7 +108,7 @@ public final class Blocks {
 
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
-      for (int i = 0; i < lines.size(); i++)
+      for (int i = 0; i < lines.size() && !belowViewport(y + i * pitch); i++)
         g.text(font(), caption(lines.get(i)), x, y + i * pitch, color, false);
     }
   }
@@ -130,7 +137,7 @@ public final class Blocks {
       // (DESIGN_LANGUAGE sections 12.4 and 7.3; polish sweep 2026-12-11). A non-neutral rule
       // colour still tints the text, so a warning note keeps its meaning.
       int ink = rule == Theme.BORDER() ? Theme.MUTED() : rule;
-      for (int i = 0; i < lines.size(); i++)
+      for (int i = 0; i < lines.size() && !belowViewport(y + i * pitch); i++)
         g.text(font(), caption(lines.get(i)), x, y + i * pitch, ink, false);
     }
   }
@@ -150,7 +157,8 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      var title = com.aurora.client.ui.util.AuroraFontRenderer.role(KButton.fit(f, text, w), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING);
+      var role = AuroraFontRenderer.Role.HEADING;
+      var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(f, text, w, role), role);
       g.text(f, title, x, y + 2, Theme.TEXT(), false);
       int tw = f.width(title) + 6;
       if (right != null && !right.isEmpty()) {
@@ -169,16 +177,14 @@ public final class Blocks {
    * text is on hover, in the keyboard readout and in narration, which are re-read every use.
    */
   public static final class Lines implements Block {
-    public static final int ROW = 11;
+    private final int pitch = AuroraFontRenderer.linePitch(font());
     private final java.util.function.Supplier<List<String>> lines;
 
     public Lines(java.util.function.Supplier<List<String>> lines) {
       this.lines = lines;
     }
 
-    public static int height(int rows) {
-      return rows * ROW;
-    }
+    public int pitch() { return pitch; }
 
     @Override public List<String> narration() { return lines.get(); }
     @Override public boolean liveNarration() { return true; }
@@ -187,10 +193,10 @@ public final class Blocks {
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
       var current = lines.get();
-      for (int i = 0; i < current.size(); i++) {
+      for (int i = 0; i < current.size() && !belowViewport(y + i * pitch); i++) {
         String line = current.get(i), shown = KButton.fit(f, line, w);
-        g.text(f, shown, x, y + i * ROW, Theme.MUTED(), false);
-        if (!shown.equals(line) && hover(mx, my, x, y + i * ROW, w, ROW)) tooltip(line, line, x, y + i * ROW, w, ROW);
+        g.text(f, shown, x, y + i * pitch, Theme.MUTED(), false);
+        if (!shown.equals(line) && hover(mx, my, x, y + i * pitch, w, pitch)) tooltip(line, line, x, y + i * pitch, w, pitch);
       }
     }
   }

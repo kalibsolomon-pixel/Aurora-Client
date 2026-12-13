@@ -12,6 +12,15 @@ import org.junit.jupiter.api.Test;
 /** Navigation state, responsive layout arithmetic and configuration compatibility. */
 class InterfaceTest {
   @Test
+  void restingCapturePageShowsOnlyCompleteStatusLines() {
+    assertEquals(171, Layout.restBottom(178, 120, 138, 99, 11));
+    assertEquals(164, Layout.restBottom(176, 120, 138, 117, 13));
+    assertEquals(120, Layout.restBottom(147, 120, 138, 99, 11));
+    assertEquals(138, Layout.restBottom(140, -1, 138, 20, 20));
+    assertEquals(Integer.MAX_VALUE, Layout.restBottom(158, -1, 138, 20, 20));
+  }
+
+  @Test
   void metricLinksKeepScopeAndOpenTheRelevantSummary() {
     var s = new UiState();
     s.scope = UiState.Scope.LAST_10;

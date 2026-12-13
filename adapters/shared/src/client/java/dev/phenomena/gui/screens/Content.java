@@ -1,5 +1,6 @@
 package dev.phenomena.gui.screens;
 
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import dev.phenomena.gui.components.*;
 import dev.phenomena.gui.components.Blocks.Block;
 import dev.phenomena.gui.theme.Theme;
@@ -26,10 +27,7 @@ public final class Content {
   private final int fold;
   /** The y just before the latest heading, or -1 when the latest block was not a heading. */
   private int headingTop = -1;
-  /**
-   * Where a resting page should end instead of through a chart that cannot fit above the fold, or
-   * Integer.MAX_VALUE when no chart crosses it (DESIGN_LANGUAGE section 13.0).
-   */
+  /** Resting clip before a partial chart, text line or setting (DESIGN_LANGUAGE section 13.0). */
   int restBottom = Integer.MAX_VALUE;
   int fixedHeight;
 
@@ -113,7 +111,9 @@ public final class Content {
   public void heading(String text, String right) {
     int top = y;
     if (y > 0) y += compact ? 2 : 4;
-    textBlock(11, new Blocks.Heading(text, right));
+    int height = AuroraFontRenderer.linePitch(net.minecraft.client.Minecraft.getInstance().font);
+    restBeforePartialRow(height, height);
+    textBlock(height, new Blocks.Heading(text, right));
     headingTop = top;
   }
 
@@ -128,8 +128,20 @@ public final class Content {
     y = top + rowH + gap;
   }
 
+  private void restBeforePartialRow(int height, int pitch) {
+    restBottom = Math.min(restBottom, Layout.restBottom(fold, headingTop, y, height, pitch));
+    headingTop = -1;
+  }
+
+  public void lines(int rows, Blocks.Lines lines) {
+    int height = rows * lines.pitch();
+    restBeforePartialRow(height, lines.pitch());
+    textBlock(height, lines);
+  }
+
   public void text(String text) {
     var t = new Blocks.Text(text, width - TEXT_INSET, Theme.MUTED());
+    restBeforePartialRow(t.height(), Blocks.captionPitch());
     textBlock(t.height(), t);
   }
 
@@ -139,6 +151,7 @@ public final class Content {
 
   public void note(String text, int rule) {
     var n = new Blocks.Note(text, width - TEXT_INSET, rule);
+    restBeforePartialRow(n.height(), Blocks.captionPitch());
     textBlock(n.height(), n);
   }
 
@@ -259,12 +272,15 @@ public final class Content {
     int controlW = Math.min(desired, width / 2);
     int labelW = Math.max(20, width - controlW - 10);
     var lines = TextLayout.wrap(font, label, labelW - TEXT_INSET);
-    int height = Math.max(control instanceof KSlider ? 20 : 18, lines.size() * 10 + 4);
+    int pitch = AuroraFontRenderer.linePitch(font);
+    int height = Math.max(control instanceof KSlider ? 20 : 18, lines.size() * pitch + 6);
+    restBeforePartialRow(height, height);
     int top = y;
     String tip = help == null ? null : label + ". " + help;
     blockAt(TEXT_INSET, labelW - TEXT_INSET, height, (g, x, yy, w, h, mx, my) -> {
+      int first = AuroraFontRenderer.blockY(font, yy, h, lines.size());
       for (int i = 0; i < lines.size(); i++)
-        g.text(font, lines.get(i), x, yy + (height - (lines.size() - 1) * 10 - 8) / 2 + i * 10, control.active ? Theme.TEXT() : Theme.DIM(), false);
+        g.text(font, lines.get(i), x, first + i * pitch, control.active ? Theme.TEXT() : Theme.DIM(), false);
       if (tip != null && Viewport.contains(mx, my) && (com.aurora.client.ui.component.TooltipPresenter.hit(x, yy, w, h, mx, my)
           || com.aurora.client.ui.component.TooltipPresenter.hit(control.getX(), control.getY(), control.getWidth(), control.getHeight(), mx, my))) {
         com.aurora.client.ui.component.TooltipPresenter.offer(control, tip, x, yy, width, h);

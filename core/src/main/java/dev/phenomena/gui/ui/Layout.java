@@ -106,6 +106,14 @@ public final class Layout {
     return Math.max(1, Math.min(max, (width + gap) / (minCard + gap)));
   }
 
+  /** End a resting viewport between complete lines, keeping a heading with its first line. */
+  public static int restBottom(int fold, int headingTop, int top, int height, int pitch) {
+    if (top + height <= fold) return Integer.MAX_VALUE;
+    int lines = Math.max(0, fold - top) / pitch;
+    if (lines == 0 && headingTop >= 0) return headingTop;
+    return top + lines * pitch;
+  }
+
   /** Short windows keep whole-page scrolling so controls never crowd out the table. */
   public static boolean pinTable(int viewport, int header, int row, int count) {
     int available = viewport - header;

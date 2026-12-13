@@ -5,6 +5,7 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.OverlayLayout;
 import com.aurora.client.ui.util.WordWrap;
 import com.aurora.client.util.AuroraAnim;
@@ -200,8 +201,9 @@ public final class TooltipPresenter {
 
         Font font = minecraft.font;
         int pitch = AuroraFontRenderer.linePitch(font);
-        int right = Math.min(left + width, graphics.guiWidth());
-        int bottom = Math.min(top + height, graphics.guiHeight());
+        var space = MenuScaleContext.currentSpace();
+        int right = Math.min(left + width, space == null ? graphics.guiWidth() : space.auroraWidth());
+        int bottom = Math.min(top + height, space == null ? graphics.guiHeight() : space.auroraHeight());
         left = Math.max(0, left);
         top = Math.max(0, top);
         int maxWidth = Math.min(MAX_TEXT_WIDTH, right - left - 2 * (OverlayLayout.MARGIN + PAD_X));

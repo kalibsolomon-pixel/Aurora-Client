@@ -216,6 +216,9 @@ native pose scale before judging stroke weight; the main gain is at larger pose 
 In All Text mode, scaled HUD labels use the same distance-field glyphs in the world and
 in HUD editor previews. Keystrokes legends keep their fitted size and follow the key face
 at fractional positions with SDF. Bitmap legends still snap to device pixels.
+At small scales the SDF renderer measures glyph bounds with at least three raster samples per
+unit. This keeps rounded bearings from stretching letters into each other. Bitmap fallback
+continues to use the native scale.
 World-space text and non-bundled fallback glyphs retain the bitmap path.
 
 | Role | Normative treatment |
@@ -491,7 +494,9 @@ scroll clips and scrollbars) `UiDensity.FRAME_EDGE` = 12 GUI px inside its outer
 band may take up to `FRAME_BAND` = 6 px of that, and the remaining 6 px is the gap to
 content. Callers pass `MaterialSurface.frameInset(radius)` as the band cap. Header buttons and
 toolbars sit on one row from 16 to 36 px (`UiDensity.HEADER_TOP` to `UiDensity.HEADER`,
-20 px tall), and the body starts `UiDensity.HEADER_BODY_GAP` = 8 px below it. The uniform
+20 px tall), and the body starts `UiDensity.HEADER_BODY_GAP` = 8 px below it.
+If the Settings tabs cannot fit beside the title even with reduced gaps, they take a row
+above the scrolling body when there is room. Tab widths follow the measured names. The uniform
 window is 460×308 px so the main content well holds a 4×3 card grid and an exact 8-row list
 with zero resting clip (beside the icon rail, the sidebar since 2026-12-09, the well is 396×252
 px and the four columns widen to 94×80 cards; beside the old labelled sidebar it was 338×252 with
@@ -1222,7 +1227,12 @@ A scrolling body ends on a row boundary at rest (2026-11-14), so no row is cut t
 text before the user scrolls. A detail window's body band ends on the last whole row that
 fits inside the fixed frame (`FeatureDetailScreen.fitFrame`); the main window's Settings viewport trims its band
 to the last whole row or entry heading (`AuroraScreen.contentViewport`), and the scissor, hit tests, scroll
-extent and scrollbar all read that one band. Partial rows still appear while scrolling.
+extent and scrollbar all read that one band. Pulsar also keeps setting rows and individual lines of
+notes and live status text intact at rest. Partial rows still appear while scrolling.
+
+At fractional Menu sizes, transform both clip edges with the window pose and round outwards
+once in GUI units. Rounding the origin and width separately trims the ends of switches,
+swatches and buttons. Tooltip placement uses the same viewport units as its anchor.
 
 ### 13.1 Top-edge fade
 

@@ -23,6 +23,7 @@ public class KButton extends ButtonWidget {
   public static final int CHEVRON_SLOT = 12;
   private static final String EXPAND = com.aurora.client.screen.IconCatalog.glyph("expand_more");
   /** Thickness of a selected tab's underline, Aurora's sub-tab rule. */
+  public static final int TAB_PADDING = 4;
   private static final float TAB_RULE = 1.5f;
 
   public KButton(String id, Style style, Supplier<String> label, Runnable action) {
@@ -71,10 +72,10 @@ public class KButton extends ButtonWidget {
       Pixel.rounded(g, getX(), getY(), width, height, Theme.radiusSmall(), Theme.SURFACE_2());
     if (focus) focusRing(g, getX(), getY(), width, height);
     var font = Minecraft.getInstance().font;
-    Component fitted = Component.literal(fit(font, text, width - 8));
+    Component fitted = Component.literal(fit(font, text, width - (style == Style.TAB ? TAB_PADDING : 8)));
     int ink = active ? selected ? Theme.TEXT() : Theme.MUTED() : Theme.DIM();
     int textX = getX() + (width - font.width(fitted)) / 2;
-    g.text(font, fitted, textX, getY() + (height - 8) / 2, ink, false);
+    g.text(font, fitted, textX, AuroraFontRenderer.textY(font, getY(), height), ink, false);
     // A selected tab or section keeps the body weight (a heavier label shifted every label as the
     // selection moved) and takes primary text plus a neutral underline, as Aurora's Settings
     // sub-tabs do (DESIGN_LANGUAGE section 11.11). Done owns the window's accent.

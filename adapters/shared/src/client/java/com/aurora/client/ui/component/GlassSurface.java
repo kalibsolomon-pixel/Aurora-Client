@@ -1,5 +1,6 @@
 package com.aurora.client.ui.component;
 
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.AuroraClient;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -263,7 +264,7 @@ public final class GlassSurface {
      * this (not the raw call) around any glass surface inside the pass.
      */
     public static void enableScissor(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1) {
-        g.enableScissor(x0, y0, x1, y1);
+        MenuScaleContext.enableScissor(g, x0, y0, x1, y1);
         trackedClip = new int[] {x0, y0, x1, y1};
     }
 
@@ -311,7 +312,7 @@ public final class GlassSurface {
         for (PendingRim rim : pendingRims) {
             if (!sameClip(active, rim.clip)) {
                 if (active != null) g.disableScissor();
-                if (rim.clip != null) g.enableScissor(rim.clip[0], rim.clip[1], rim.clip[2], rim.clip[3]);
+                if (rim.clip != null) MenuScaleContext.enableScissor(g, rim.clip[0], rim.clip[1], rim.clip[2], rim.clip[3]);
                 active = rim.clip;
             }
             BlurPanelRenderer.drawRimFinish(g, rim.x, rim.y, rim.w, rim.h, rim.radius);

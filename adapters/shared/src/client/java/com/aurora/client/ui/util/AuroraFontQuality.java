@@ -1,5 +1,6 @@
 package com.aurora.client.ui.util;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.health.MixinHealth;
 import com.aurora.client.mixin.FontManagerAccessor;
 import com.aurora.client.mixin.FontSetAccessor;
@@ -28,7 +29,8 @@ import java.util.WeakHashMap;
  * by skipping texels: broken stems, uneven weight, jagged curves. Rasterizing
  * at the screen's pixel size instead (oversample = GUI scale) draws each
  * texel on exactly one pixel, so FreeType's anti-aliasing reaches the screen
- * untouched, and advances land on whole pixels.
+ * untouched, and advances land on whole pixels. SDF uses the same providers
+ * for layout but samples its own strike, so its metrics can use a finer grid.
  *
  * <p>The GUI scale is read when the providers load
  * ({@code TrueTypeProviderDefinitionMixin}); when it later changes (a
@@ -53,16 +55,22 @@ public final class AuroraFontQuality {
     private static final java.util.concurrent.atomic.AtomicInteger REGISTRATIONS = new java.util.concurrent.atomic.AtomicInteger();
     private static int checkedRegistrations = -1, checkedScale;
 
+    // SDF fits the strike to the raster's ink bounds. At 1x a rounded bearing can stretch a
+    // 7-unit caption into its neighbour. Keep at least three samples per unit for those metrics.
+    static int rasterScale(int scale, boolean sdf) {
+        return sdf ? Math.max(3, scale) : scale;
+    }
+
     private static int guiScale() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return 2;
-        if (com.aurora.client.config.AuroraConfig.get().textRendererMode == com.aurora.client.config.AuroraConfig.TextRendererMode.AURORA_ONLY) {
-            return Math.max(1, Math.min(8, Math.round(MenuScaleContext.resolveCurrent().menuScale())));
-        }
-        return Math.max(1, Math.min(8, (int) mc.getWindow().getGuiScale()));
+        var mode = AuroraConfig.get().textRendererMode;
+        int scale = mode == AuroraConfig.TextRendererMode.AURORA_ONLY
+                ? Math.round(MenuScaleContext.resolveCurrent().menuScale()) : mc.getWindow().getGuiScale();
+        return rasterScale(Math.clamp(scale, 1, 8), !MenuScaleContext.isBitmapText());
     }
 
-    /** The oversample for an Aurora provider being loaded now: the GUI scale, one texel per screen pixel. */
+    /** Metric precision for SDF, or one texel per screen pixel for the bitmap fallback. */
     public static float oversample() {
         int scale = guiScale();
         rasterScale = scale;

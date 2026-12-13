@@ -91,9 +91,9 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
     } else if (block instanceof Blocks.Table) {
       top += Blocks.Table.ROW + 2 + cursor * Blocks.Table.ROW;
       bottom = top + Blocks.Table.ROW;
-    } else if (block instanceof Blocks.Lines) {
-      top += cursor * Blocks.Lines.ROW;
-      bottom = top + Blocks.Lines.ROW;
+    } else if (block instanceof Blocks.Lines status) {
+      top += cursor * status.pitch();
+      bottom = top + status.pitch();
     }
     reveal.accept(top, bottom);
   }
@@ -116,9 +116,9 @@ public final class ReadableBlock extends AbstractWidget implements Blocks.Block 
     } else if (block instanceof Blocks.Table) {
       fy += Blocks.Table.ROW + 2 + cursor * Blocks.Table.ROW;
       fh = Blocks.Table.ROW;
-    } else if (block instanceof Blocks.Lines) {
-      fy += cursor * Blocks.Lines.ROW;
-      fh = Blocks.Lines.ROW;
+    } else if (block instanceof Blocks.Lines status) {
+      fy += cursor * status.pitch();
+      fh = status.pitch();
     }
     KButton.focusRing(g, fx + 2, fy + 2, fw - 4, fh - 4);
   }
