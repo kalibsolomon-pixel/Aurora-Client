@@ -270,7 +270,6 @@ public final class MaterialIconRenderer {
             Identifier id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "icon_glyph/" + seq);
             DynamicTexture tex = new DynamicTexture(() -> "aurora_icon_glyph_" + seq, img);
             Minecraft.getInstance().getTextureManager().register(id, tex);
-            tex.upload();
             return new Raster(id, canvasW, canvasH);
         } catch (Throwable t) {
             LOG.warn("[Aurora] Material icon rasterization failed for U+{}; falling back to glyph atlas",

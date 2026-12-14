@@ -3,7 +3,7 @@ package com.aurora.client.ui.util;
 import com.aurora.client.util.AuroraAnim;
 
 /** The title backdrop's vertical ramp and radial accent glow, sampled in texture pixels. */
-final class TitleGradient implements UiLayerCache.ArgbRowWriter {
+final class TitleGradient implements UiLayerCache.ArgbRow {
     private final int top, bottom, accent;
     private final float cx, cy, radius, lastRow;
 
@@ -17,7 +17,9 @@ final class TitleGradient implements UiLayerCache.ArgbRowWriter {
         lastRow = Math.max(1, height - 1);
     }
 
-    @Override public void writeRow(int[] row, int y) {
+    @Override public void fill(int[] row, int y, int height) { writeRow(row, y); }
+
+    void writeRow(int[] row, int y) {
         float t = y / lastRow;
         int base = AuroraAnim.lerpArgb(top, bottom, t * t * (3 - 2 * t));
         float dy = (y - cy) / radius;

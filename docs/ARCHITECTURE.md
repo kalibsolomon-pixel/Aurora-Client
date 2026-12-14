@@ -66,8 +66,11 @@ low 16 bits and the modifiers in bits 16–18 of the same int, so plain keys sav
 before combos need no migration. One resolver decides every press — Aurora's
 polled keys (`AuroraKey`), Minecraft's dispatch (`KeyMappingComboMixin` filters
 `KeyMapping.click`/`set` to the winners) and profile hotkeys: the most specific
-binding on a key whose modifiers are all held wins, against a registry of every
-live binding rebuilt each tick. Minecraft's mappings keep their plain key in
+binding on a key whose modifiers are all held wins. Each tick the registry
+counts every live binding and stores only those with modifiers, since plain
+keys can never outrank another binding. A single pass combines the modifiers
+of all matching combos. Every losing match contributes only bits that a more
+specific winner already uses. Minecraft's mappings keep their plain key in
 options.txt; their modifiers ride on the mapping (`KeyComboHolder`) and persist in
 `AuroraConfig.vanillaKeyModifiers`; profiles' controls strings append `|<mods>`.
 With no combos anywhere the mixins return before changing anything.
@@ -182,11 +185,19 @@ whose evictions are freed at the next frame start.
 
 Every search field matches through the core `search/SearchMatcher` (normalized
 words, prefix and substring hits, bounded Damerau-Levenshtein typos within the
-owner's tolerance). `search/SearchIndex` ranks a feature's name, each setting
-paired with that name, and the description. Each setting hit links to one
-row. The Features tab reuses results until the query, tolerance or card order
-changes, and clears both links and captions when the query clears. Text
-options resolve in `AuroraFontRenderer`: family, weight and italic pick the
+owner's tolerance). Words allowing one edit compare the remaining suffix
+directly after a mismatch, including a possible adjacent swap. Longer words
+allowing more edits use the bounded distance table. `search/SearchIndex`
+ranks a feature's name, each setting paired with that name, and the
+description. Each setting hit links to one row. The Features tab reuses
+results until the query, tolerance or card order changes, and clears both
+links and captions when the query clears. Feature
+and icon searches check the last input before splitting it into words. A
+different spelling with the same normalized text and tolerance also reuses
+the results. The icon index stores one field per name and stays unloaded
+until the first nonempty normalized search.
+
+Text options resolve in `AuroraFontRenderer`: family, weight and italic pick the
 provider (`<family>_<weight>[_italic][_ui]`, built by `tools/build_fonts.py`),
 underline and italic flags ride on the style, and the letter case is mapped per
 codepoint in the same helpers the font mixin uses for drawing and measuring, so

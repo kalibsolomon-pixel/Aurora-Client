@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Device-pixel coverage, shared by the HUD and preview. Runs never overlap. */
 public final class CrosshairRaster {
-    public record Run(int x, int y, int width, int alpha) {}
+    public record Run(int x, int y, int width, int height, int alpha) {}
 
     private CrosshairRaster() {}
 
@@ -57,12 +57,27 @@ public final class CrosshairRaster {
 
     private static List<Run> encode(int extent, java.util.function.IntBinaryOperator coverage) {
         List<Run> runs = new ArrayList<>();
+        // Last run starting at each x, stored as index + 1 so zero means absent.
+        int[] above = new int[2 * extent];
         for (int y = -extent; y < extent; y++) {
             int start = -extent, previous = 0;
             for (int x = -extent; x <= extent; x++) {
                 int alpha = x < extent ? coverage.applyAsInt(x, y) : 0;
                 if (alpha != previous) {
-                    if (previous > 0) runs.add(new Run(start, y, x - start, previous));
+                    if (previous > 0) {
+                        int slot = start + extent;
+                        int index = above[slot] - 1;
+                        Run prior = index < 0 ? null : runs.get(index);
+                        // Merge only touching spans of identical width and alpha.
+                        // A gap, even a fully transparent row, ends a rectangle.
+                        if (prior != null && prior.y + prior.height == y
+                                && prior.width == x - start && prior.alpha == previous) {
+                            runs.set(index, new Run(start, prior.y, prior.width, prior.height + 1, previous));
+                        } else {
+                            runs.add(new Run(start, y, x - start, 1, previous));
+                            above[slot] = runs.size();
+                        }
+                    }
                     start = x;
                     previous = alpha;
                 }

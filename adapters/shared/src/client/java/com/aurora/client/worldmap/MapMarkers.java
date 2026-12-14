@@ -15,8 +15,8 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
  * The current pose is resolved before painting: fractional HUD scales retain native edges. */
 public final class MapMarkers {
     private static final int MAX_TEMPLATES = 128, MAX_PIXELS = 4 * 1024 * 1024;
-    private static final Long2ObjectLinkedOpenHashMap<Template> templates = new Long2ObjectLinkedOpenHashMap<>(32);
-    private static long frame = -1;
+    private static final Long2ObjectLinkedOpenHashMap<Template> templates = new Long2ObjectLinkedOpenHashMap<>(2);
+    private static final int KEEP_FRAMES = 120;
     private static int pixels;
     private static final long[] lastArrowPose = {Long.MIN_VALUE, Long.MIN_VALUE};
     private static final class Template {
@@ -51,20 +51,27 @@ public final class MapMarkers {
         g.text(font, text, 0, 0, color, shadow);
         g.pose().popMatrix();
     }
-    private static void prune() {
-        long current = GlassSurface.frame();
-        if (frame == current) return;
-        frame = current;
-        var it = templates.values().iterator();
-        while (it.hasNext()) {
-            Template t = it.next();
-            if (current - t.used <= 120 && templates.size() <= MAX_TEMPLATES && pixels <= MAX_PIXELS) continue;
-            pixels -= t.width * t.height; t.cache.dispose(); it.remove();
+    /** Run even when the last map closes and no more marker draws arrive. */
+    public static void beginFrame(long frame) {
+        // Every hit moves to the back, so a live oldest entry means all later entries are live too.
+        while (!templates.isEmpty() && frame - oldest().used > KEEP_FRAMES) {
+            removeOldest().cache.dispose();
         }
     }
+
+    private static Template oldest() {
+        return templates.get(templates.firstLongKey());
+    }
+
+    private static Template removeOldest() {
+        Template old = templates.removeFirst();
+        pixels -= old.width * old.height;
+        return old;
+    }
+
     public static void dispose() {
         for (Template t : templates.values()) t.cache.dispose();
-        templates.clear(); pixels = 0; frame = -1; java.util.Arrays.fill(lastArrowPose, Long.MIN_VALUE);
+        templates.clear(); pixels = 0; java.util.Arrays.fill(lastArrowPose, Long.MIN_VALUE);
     }
     private static void layer(GuiGraphicsExtractor g, float cx, float cy, float width, float height,
                                float radius, int kind, int color) {
@@ -72,7 +79,7 @@ public final class MapMarkers {
     }
     private static void layer(GuiGraphicsExtractor g, float cx, float cy, float width, float height,
                                float radius, int kind, int color, int direction) {
-        prune();
+        long frame = GlassSurface.frame();
         float d = density(g), gui = Minecraft.getInstance().getWindow().getGuiScale();
         int pw = Math.max(2, Math.round(width * d)), ph = Math.max(2, Math.round(height * d));
         int canvasW = NativeIconGeometry.canvasSize(pw, 1) + 2;
@@ -83,11 +90,9 @@ public final class MapMarkers {
         Template t = templates.getAndMoveToLast(key);
         if (t == null) {
             // Release only entries from completed frames; never a texture referenced this frame.
-            var it = templates.values().iterator();
-            while ((templates.size() >= MAX_TEMPLATES || pixels + canvasW * canvasH > MAX_PIXELS) && it.hasNext()) {
-                Template old = it.next();
-                if (old.used == frame) continue;
-                pixels -= old.width * old.height; old.cache.dispose(); it.remove();
+            while ((templates.size() >= MAX_TEMPLATES || pixels + canvasW * canvasH > MAX_PIXELS)
+                    && !templates.isEmpty() && oldest().used != frame) {
+                removeOldest().cache.retire();
             }
             if (pixels + canvasW * canvasH > MAX_PIXELS || templates.size() >= MAX_TEMPLATES) {
                 // Same engine/quality when an unusually large HUD exhausts the bounded cache.

@@ -8,6 +8,7 @@ import com.aurora.client.ui.component.Button;
 import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.util.ColorEntryHelper;
+import com.aurora.client.ui.util.ColorPickerRaster;
 import com.aurora.client.util.HexText;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.AuroraFontRenderer;
@@ -90,7 +91,7 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     //   preview base ← nothing (checker + frame; the color fill stays live,
     //                   one plain fill)
     // Since 2026-10-30 the gradient surfaces are PER-DEVICE-PIXEL rasters
-    // (UiLayerCache.writeArgb): every physical pixel carries its exactly
+    // (UiLayerCache.writeArgbRows): every physical pixel carries its exactly
     // sampled HSL/alpha color — the former 40×40 GUI-cell grid and 1-GUI-px
     // strip rows banded visibly at every GUI scale. A hue drag re-rasterizes
     // the pad each frame (~device pad area in plain float math — measured in
@@ -364,14 +365,13 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
      * gradient (2026-10-30): every physical pixel samples the exact HSL
      * value at its own center (was a 40×40 grid of GUI-pixel cells, which
      * read as blocky bands at every GUI scale). The gradient is the data
-     * being edited, so it is written with {@link UiLayerCache#writeArgb};
+     * being edited, so it is written with {@link UiLayerCache#writeArgbRows};
      * only the structural white frame goes through the capture sink.
      */
     private void drawPadInto(GuiGraphicsExtractor ctx, int ox, int oy) {
         float scale = activeScale();
         int dev = Math.max(1, Math.round(padSize * scale));
-        padCache.writeArgb((px, py) -> ColorEntryHelper.hslaToArgb(hue,
-                (px + 0.5f) / dev, 1f - (py + 0.5f) / dev, 1f));
+        ColorPickerRaster.pad(padCache, hue);
         // Rounded data-surface corners at the theme's small radius
         // (ColorSwatch's clipRounded discipline — same silhouette as the
         // outline drawn on top below).
@@ -386,7 +386,7 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     private void drawHueInto(GuiGraphicsExtractor ctx, int ox, int oy) {
         float scale = activeScale();
         int devW = Math.max(1, Math.round(hueW * scale)), devH = Math.max(1, Math.round(hueH * scale));
-        hueCache.writeArgb((px, py) -> ColorEntryHelper.hslaToArgb((py + 0.5f) / devH, 1f, 0.5f, 1f));
+        ColorPickerRaster.hue(hueCache);
         int radius = stripRadius();
         hueCache.clipRounded(0, 0, devW, devH, Math.round(radius * scale));
         // Content-frame white around the hue strip — structural neutral.
@@ -399,10 +399,7 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
         float scale = activeScale();
         int devW = Math.max(1, Math.round(alphaW * scale)), devH = Math.max(1, Math.round(alphaH * scale));
         int cell = Math.max(1, Math.round(4 * scale));
-        alphaCache.writeArgb((px, py) -> {
-            int bg = ((px / cell) + (py / cell)) % 2 == 0 ? 0xFF555555 : 0xFFAAAAAA;
-            return compositeOver(ColorEntryHelper.hslaToArgb(hue, sat, lit, 1f - (py + 0.5f) / devH), bg);
-        });
+        ColorPickerRaster.alpha(alphaCache, hue, sat, lit, cell);
         int radius = stripRadius();
         alphaCache.clipRounded(0, 0, devW, devH, Math.round(radius * scale));
         // Content-frame white around the alpha strip — structural neutral.
@@ -412,18 +409,6 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     /** Shared corner radius for the pad and strips. */
     private static int stripRadius() {
         return AuroraTheme.RADIUS_SMALL;
-    }
-
-    /** Source-over composite of {@code src} (ARGB) over opaque {@code bg} —
-     *  the same blend the GUI applies to translucent fills. */
-    private static int compositeOver(int src, int bg) {
-        int sa = (src >>> 24) & 0xFF;
-        if (sa == 255) return src;
-        int inv = 255 - sa;
-        int r = ((src >>> 16) & 0xFF) * sa + ((bg >>> 16) & 0xFF) * inv;
-        int g = ((src >>> 8) & 0xFF) * sa + ((bg >>> 8) & 0xFF) * inv;
-        int b = (src & 0xFF) * sa + (bg & 0xFF) * inv;
-        return 0xFF000000 | ((r / 255) << 16) | ((g / 255) << 8) | (b / 255);
     }
 
     private void drawCheckerboard(GuiGraphicsExtractor ctx, int x, int y, int w, int h) {

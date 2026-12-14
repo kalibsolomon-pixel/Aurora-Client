@@ -31,6 +31,34 @@ class MaterialTemplatesTest {
         } finally { pool.clear();UiLayerCache.beginFrame(); }
     }
 
+    @Test void swatchesTrimOnlyBetweenFramesAndReleaseWhenGameplayResumes() throws Exception {
+        var swatches = new ColorSwatch.Templates();
+        try {
+            var first = swatches.get(0);
+            var second = swatches.get(1);
+            first.ensureSize(10, 10);
+            second.ensureSize(10, 10);
+            for (int key = 2; key < 64; key++) swatches.get(key);
+            assertSame(first, swatches.get(0));
+            var extra = swatches.get(64);
+            extra.ensureSize(10, 10);
+            assertNotNull(image(second), "a pending blit can still reference the oldest texture");
+
+            swatches.beginFrame(true);
+            assertNull(image(second));
+            assertSame(first, swatches.get(0));
+            assertNotNull(image(first));
+            assertNotNull(image(extra));
+
+            swatches.beginFrame(false);
+            assertNull(image(first));
+            assertNull(image(extra));
+            assertNotSame(first, swatches.get(0));
+        } finally {
+            swatches.beginFrame(false);
+        }
+    }
+
     @Test void invalidationAndOversizeEntriesNeverRetainUnboundedMemory() throws Exception {
         var pool=new MaterialTemplates(399,4);
         try {

@@ -82,6 +82,8 @@ public final class KeyCombo {
         int need = required(binding);
         int have = effectiveHeld(binding, held);
         if ((have & need) != need) return false;
+        // With no extra held modifier, a more specific match is impossible.
+        if (have == need) return true;
         int key = key(binding);
         for (int i = 0; i < count; i++) {
             int other = live[i];
@@ -94,7 +96,7 @@ public final class KeyCombo {
 
     /** {@link #resolves} against the global {@link Registry}. */
     public static boolean resolves(int binding, int held) {
-        return resolves(binding, held, Registry.live, Registry.count);
+        return resolves(binding, held, Registry.live, Registry.comboCount);
     }
 
     /**
@@ -103,44 +105,52 @@ public final class KeyCombo {
      * completes those combos, so their modifiers did not start a binding of their own.
      */
     public static int comboBits(int key, int held, int[] live, int count) {
+        int have = held & MODIFIER_MASK & ~modifierOf(key);
+        if (have == 0) return 0;
         int bits = 0;
         for (int i = 0; i < count; i++) {
             int b = live[i];
             if (b < 0 || key(b) != key) continue;
             int need = required(b);
-            if (need != 0 && resolves(b, held, live, count)) bits |= need;
+            // A matching combo loses only to a strict superset. Its bits are
+            // already in that winner, so the union needs no second scan.
+            if ((need & have) == need) {
+                bits |= need;
+                if (bits == have) break;
+            }
         }
         return bits;
     }
 
     /** {@link #comboBits} against the global {@link Registry}. */
     public static int comboBits(int key, int held) {
-        return comboBits(key, held, Registry.live, Registry.count);
+        return comboBits(key, held, Registry.live, Registry.comboCount);
     }
 
     /**
-     * Every live binding (Aurora's and Minecraft's, plus profile hotkeys), so
+     * Counts all live bindings and retains just the modified ones, so
      * a plain key can tell when a combo on the same key outranks it. Rebuilt
      * once per client tick by the adapter into a reused array.
      */
     public static final class Registry {
-        private static int[] live = new int[128];
-        private static int count;
-        private static int[] next = new int[128];
-        private static int nextCount;
-        private static boolean combos, nextCombos;
+        private static int[] live = new int[16];
+        private static int count, comboCount;
+        private static int[] next = new int[16];
+        private static int nextCount, nextComboCount;
         private static int prefixes, nextPrefixes;
 
         private Registry() {}
 
-        public static void begin() { nextCount = 0; nextCombos = false; nextPrefixes = 0; }
+        public static void begin() { nextCount = 0; nextComboCount = 0; nextPrefixes = 0; }
 
         public static void add(int binding) {
             if (binding < 0) return;
-            if (modifiers(binding) != 0) nextCombos = true;
+            nextCount++;
+            // A plain binding cannot outrank another or consume any modifiers.
+            if (modifiers(binding) == 0) return;
             nextPrefixes |= required(binding);
-            if (nextCount == next.length) next = java.util.Arrays.copyOf(next, next.length * 2);
-            next[nextCount++] = binding;
+            if (nextComboCount == next.length) next = java.util.Arrays.copyOf(next, next.length * 2);
+            next[nextComboCount++] = binding;
         }
 
         /** Publishes the bindings added since {@link #begin}. */
@@ -148,7 +158,7 @@ public final class KeyCombo {
             int[] swap = live;
             live = next;
             count = nextCount;
-            combos = nextCombos;
+            comboCount = nextComboCount;
             prefixes = nextPrefixes;
             next = swap.length >= live.length ? swap : new int[live.length];
         }
@@ -156,7 +166,7 @@ public final class KeyCombo {
         public static int count() { return count; }
 
         /** Whether any live binding has modifiers; with none, every key behaves exactly as vanilla's. */
-        public static boolean hasCombos() { return combos; }
+        public static boolean hasCombos() { return comboCount != 0; }
 
         /** The modifiers some live combo needs: pressing one may be the start of a combo. */
         public static int prefixes() { return prefixes; }
