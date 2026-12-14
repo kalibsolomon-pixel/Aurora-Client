@@ -6,6 +6,8 @@ import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.network.chat.Style;
 import org.joml.Matrix4fc;
 
+import static org.joml.Math.fma;
+
 abstract class SdfInstance implements TextRenderable.Styled {
     final SdfAtlas.Cell cell;
     private final float penX, penY, advance, boldOffset, shadowOffset;
@@ -84,6 +86,11 @@ abstract class SdfInstance implements TextRenderable.Styled {
     }
 
     private static void vertex(Matrix4fc pose, VertexConsumer out, int light, int argb, float x, float y, float u, float v) {
-        out.addVertex(pose, x, y, 0).setColor(argb).setUv(u, v).setLight(light);
+        // Glyphs always start at z = 0. Keep JOML's transformPosition order
+        // without creating a temporary Vector3f for every corner.
+        float px = fma(pose.m00(), x, fma(pose.m10(), y, pose.m30()));
+        float py = fma(pose.m01(), x, fma(pose.m11(), y, pose.m31()));
+        float pz = fma(pose.m02(), x, fma(pose.m12(), y, pose.m32()));
+        out.addVertex(px, py, pz).setColor(argb).setUv(u, v).setLight(light);
     }
 }

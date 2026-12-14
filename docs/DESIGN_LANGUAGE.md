@@ -219,6 +219,10 @@ at fractional positions with SDF. Bitmap legends still snap to device pixels.
 At small scales the SDF renderer measures glyph bounds with at least three raster samples per
 unit. This keeps rounded bearings from stretching letters into each other. Bitmap fallback
 continues to use the native scale.
+The standard GUI path transforms each glyph corner directly from its local
+coordinates at zero depth. It retains the pose's transformed depth and JOML
+operation order without allocating a vector per vertex. Ephemera's direct
+glyph writer still takes precedence when available.
 World-space text and non-bundled fallback glyphs retain the bitmap path.
 
 | Role | Normative treatment |
