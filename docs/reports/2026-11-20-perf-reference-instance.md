@@ -165,6 +165,31 @@ On a full panel the union box cannot prune anything, so the search stays linear.
 - **Item Physics smoothing.** `AuroraItemPhysicsSnapshots` now tracks landing ease (`120 ms`, frame-rate-independent via `ItemPhysicsSmoothing`) and the sticky `settled` latch per `ItemEntity` instead of per freshly allocated `ItemEntityRenderState`, and clears tracks on world join/respawn.
 - **RRLS title-screen resize guard.** `AuroraTitleScreen` now waits for `EntityModelSet` to finish loading (`models != EntityModelSet.EMPTY`) and catches missing-layer `IllegalArgumentException` so mid-reload window resizes under RRLS cannot crash `PlayerSkinWidget`.
 
+## Crosshair raster follow-up (2026-12-13)
+
+The built-in shapes and reduced-size canvas combine vertically adjacent spans
+when their left edge, width and alpha match. The cached rectangles use the
+existing blend and inversion paths. Only a raster rebuild needs the index
+of previous spans. A Java 25 comparison with the prior row encoder checked
+20,020 shapes and reductions for identical pixel coverage and no overlap.
+
+A temporary Minecraft 26.3 Vulkan probe switched between the original and
+updated renderers over a fixed background. All ten 140×140 center crops
+matched exactly at 854×480 (GUI scale 2) and 1121×841 (scale 3), including
+translucent and inverted shapes. Median render-thread allocations for the
+shape draw alone were as follows.
+
+| Shape | GUI scale | Fills before / after | Bytes before / after |
+| --- | ---: | ---: | ---: |
+| Default dot | 2 | 12 / 9 | 2,480 / 1,848 |
+| Square, size 14 and thickness 2 | 2 | 108 / 4 | 21,488 / 776 |
+| Same square | 3 | 486 / 12 | 97,200 / 2,480 |
+| Circle, size 15 and thickness 2 | 3 | 710 / 660 | 151,152 / 141,000 |
+
+Curved edges offer fewer matching spans. Timings for the small dot varied
+across boots. These results describe draw submissions and allocations,
+without an estimate of the effect on FPS.
+
 ## Still deferred; for the owner
 
 - **GPU-side items.** The deferred list in the [world-render report](2026-11-12-perf-world-render.md) still needs GPU-bound evidence. This machine runs the owner's instance at about 2,000 fps.
