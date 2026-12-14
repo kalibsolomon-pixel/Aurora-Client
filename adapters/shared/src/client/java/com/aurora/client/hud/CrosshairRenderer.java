@@ -192,7 +192,7 @@ public final class CrosshairRenderer {
             for (int i = 0, n = runs.size(); i < n; i++) {
                 var run = runs.get(i);
                 int alpha = ((color >>> 24) * run.alpha() + 127) / 255;
-                if (alpha > 0) fill(ctx, invert, run.x(), run.y(), run.x() + run.width(), run.y() + 1,
+                if (alpha > 0) fill(ctx, invert, run.x(), run.y(), run.x() + run.width(), run.y() + run.height(),
                         (alpha << 24) | (color & 0x00ffffff));
             }
         }
