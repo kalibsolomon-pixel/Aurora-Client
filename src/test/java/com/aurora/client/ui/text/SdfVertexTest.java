@@ -15,9 +15,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class SdfVertexTest {
     @Test void glyphCornersMatchTheNativeTransformIncludingDepth() {
         var cell = new SdfAtlas.Cell(null, 2, 3, 42, 48, 1024, 1024);
+        var bounds = new SdfGlyphProvider.Bounds(0, 0, 6, 8);
+        var quad = new SdfGlyphProvider.Bounds(-1, -1, 7, 9);
         for (boolean styled : new boolean[]{false, true}) {
             var glyph = NativeSdfText.glyph(cell, 5.25f, -2.75f, 0xffabcdef, styled ? 0xdd445566 : 0,
-                    Style.EMPTY.withBold(styled).withItalic(styled), 5, .5f, 1, 0, 0, 6, 8, -1, -1, 7, 9);
+                    Style.EMPTY.withBold(styled).withItalic(styled), 5, .5f, 1, bounds, quad);
+            assertEquals(10.25f, glyph.activeRight());
+            assertEquals(styled ? 4.15f : 5.25f, glyph.left(), .00001f);
+            assertEquals(styled ? -2.85f : -2.75f, glyph.top(), .00001f);
+            assertEquals(styled ? 13.35f : 11.25f, glyph.right(), .00001f);
+            assertEquals(styled ? 6.35f : 5.25f, glyph.bottom(), .00001f);
             var positions = new ArrayList<Vector3f>();
             var vertices = positionsOnly(positions);
             glyph.render(new Matrix4f(), vertices, 1234, false);

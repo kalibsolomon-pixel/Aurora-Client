@@ -11,14 +11,17 @@ import static org.joml.Math.fma;
 abstract class SdfInstance implements TextRenderable.Styled {
     final SdfAtlas.Cell cell;
     private final float penX, penY, advance, boldOffset, shadowOffset;
-    private final float left, top, right, bottom, quadLeft, quadTop, quadRight, quadBottom;
+    // Already owned by the baked glyph and safe to share across deferred draws.
+    private final SdfGlyphProvider.Bounds bounds;
+    // Keep frequently read corners inline for the shadow and bold passes.
+    private final float quadLeft, quadTop, quadRight, quadBottom;
     private final Style style;
     private final boolean bold, italic;
     private final int color, shadowColor;
 
     SdfInstance(SdfAtlas.Cell cell, float penX, float penY, int color, int shadowColor, Style style,
-                float advance, float boldOffset, float shadowOffset, float left, float top, float right, float bottom,
-                float quadLeft, float quadTop, float quadRight, float quadBottom) {
+                float advance, float boldOffset, float shadowOffset,
+                SdfGlyphProvider.Bounds bounds, SdfGlyphProvider.Bounds quad) {
         this.cell = cell;
         this.penX = penX;
         this.penY = penY;
@@ -30,28 +33,25 @@ abstract class SdfInstance implements TextRenderable.Styled {
         this.advance = advance;
         this.boldOffset = boldOffset;
         this.shadowOffset = shadowOffset;
-        this.left = left;
-        this.top = top;
-        this.right = right;
-        this.bottom = bottom;
-        this.quadLeft = quadLeft;
-        this.quadTop = quadTop;
-        this.quadRight = quadRight;
-        this.quadBottom = quadBottom;
+        this.bounds = bounds;
+        this.quadLeft = quad.left();
+        this.quadTop = quad.top();
+        this.quadRight = quad.right();
+        this.quadBottom = quad.bottom();
     }
 
     @Override public Style style() { return style; }
     @Override public float activeRight() { return penX + advance; }
     @Override public float left() {
-        return penX + left + (italic ? Math.min(shear(top), shear(bottom)) : 0) - thickness();
+        return penX + bounds.left() + (italic ? Math.min(shear(bounds.top()), shear(bounds.bottom())) : 0) - thickness();
     }
-    @Override public float top() { return penY + top - thickness(); }
+    @Override public float top() { return penY + bounds.top() - thickness(); }
     @Override public float right() {
-        return penX + right + (shadowColor != 0 ? shadowOffset : 0)
-                + (italic ? Math.max(shear(top), shear(bottom)) : 0) + thickness();
+        return penX + bounds.right() + (shadowColor != 0 ? shadowOffset : 0)
+                + (italic ? Math.max(shear(bounds.top()), shear(bounds.bottom())) : 0) + thickness();
     }
     @Override public float bottom() {
-        return penY + bottom + (shadowColor != 0 ? shadowOffset : 0) + thickness();
+        return penY + bounds.bottom() + (shadowColor != 0 ? shadowOffset : 0) + thickness();
     }
 
     private static float shear(float height) { return 1f - 0.25f * height; }

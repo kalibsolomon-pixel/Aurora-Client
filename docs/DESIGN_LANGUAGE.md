@@ -222,7 +222,9 @@ continues to use the native scale.
 The standard GUI path transforms each glyph corner directly from its local
 coordinates at zero depth. It retains the pose's transformed depth and JOML
 operation order without allocating a vector per vertex. Ephemera's direct
-glyph writer still takes precedence when available.
+glyph writer still takes precedence when available. Deferred SDF text draws
+share immutable layout bounds with the baked glyph. The padded drawing
+coordinates stay inline for repeated use in bold and shadow passes.
 World-space text and non-bundled fallback glyphs retain the bitmap path.
 
 | Role | Normative treatment |
