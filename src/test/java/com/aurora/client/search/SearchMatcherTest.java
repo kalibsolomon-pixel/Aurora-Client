@@ -36,6 +36,25 @@ class SearchMatcherTest {
         assertEquals(-1, score("hit sound", 0, "Hitbox Color"));
     }
 
+    @Test void pairedLabelsKeepTheBetterScoreEvenWhenNamesDiffer() {
+        String[][] labels = {
+                {"diamond_sword", "Diamond Sword"},
+                {"iron_axe", "Hache en fer"},
+                {"stone", "Caf\u00e9"},
+                {"stone", ""},
+                {"test_item", "\u30c6\u30b9\u30c8"}
+        };
+        for (var pair : labels) {
+            for (String input : List.of("", "sword", "diamond sword", "diamnod swrod", "axe", "fer", "cafe", "\u30c6\u30b9\u30c8")) {
+                for (int tolerance = 0; tolerance <= SearchMatcher.MAX_TOLERANCE; tolerance++) {
+                    var query = SearchMatcher.query(input, tolerance);
+                    int expected = Math.max(score(input, tolerance, pair[0]), score(input, tolerance, pair[1]));
+                    assertEquals(expected, SearchMatcher.scoreEither(query, pair[0], pair[1]));
+                }
+            }
+        }
+    }
+
     @Test void typosFollowTheSettingAndTheWordLength() {
         assertEquals(-1, score("frelook", 0, "FreeLook"), "0 finds exact matches only");
         assertTrue(score("frelook", 1, "FreeLook") > 0, "a missing letter is one typo");
