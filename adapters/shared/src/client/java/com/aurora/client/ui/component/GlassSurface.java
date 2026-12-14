@@ -174,7 +174,8 @@ public final class GlassSurface {
     public static void beginFrame() {
         MaterialSurface.beginFrame();
         com.aurora.client.ui.util.UiLayerCache.beginFrame();
-        TooltipPresenter.beginFrame(com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance()));
+        var screen = com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance());
+        TooltipPresenter.beginFrame(screen);
         com.aurora.client.ui.util.MaterialIconRenderer.beginFrame();
         com.aurora.client.ui.util.AuroraFontQuality.beginFrame();
         // Closes a window text scope or menu-scale scope an exception left open last frame.
@@ -192,7 +193,7 @@ public final class GlassSurface {
         }
         trackedClip = null;
 
-        ColorSwatch.beginFrame();
+        ColorSwatch.beginFrame(screen != null);
         frame++;
     }
 
