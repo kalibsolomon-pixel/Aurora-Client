@@ -28,6 +28,7 @@ public final class WorldMapClient {
     private static volatile WorldMapClient instance;
     private static volatile boolean captureEnabled;
     private final CaptureQueue pending = new CaptureQueue();
+    private static final int LOADS_PER_TICK = 4;
     private static final int CAPTURE_ATTEMPTS = 32;
     private final long[] loadingRetries = new long[CAPTURE_ATTEMPTS];
     private final List<Context> retiring = new ArrayList<>();
@@ -69,7 +70,7 @@ public final class WorldMapClient {
     public static void tick(Minecraft mc) {
         WorldMapClient wm = instance;
         if (wm == null) return;
-        wm.requestsRemaining = 4;
+        wm.requestsRemaining = LOADS_PER_TICK;
         wm.uploadsRemaining = 2;
         Runnable global;
         while ((global = wm.globalResults.poll()) != null) global.run();
@@ -141,8 +142,10 @@ public final class WorldMapClient {
             // Continue incremental sweeps until all dirty regions have been submitted.
             if (!wm.live.hasUnsubmittedDirty()) wm.lastSave = now;
         }
-        // When the LRU is full of dirty tiles, start durable saves before accepting more.
-        if (wm.live.regions.size() >= wm.live.capacity) wm.live.saveDirty(2);
+        // Keep one tick's worth of eviction candidates. Panning can fill the LRU
+        // with clean tiles, which needs no extra saves of nearby changing terrain.
+        int neededSaves = wm.live.regions.savesNeededForEviction(LOADS_PER_TICK);
+        if (neededSaves > 0) wm.live.saveDirty(Math.min(2, neededSaves));
     }
 
     @FunctionalInterface
@@ -366,9 +369,8 @@ public final class WorldMapClient {
     private final class Context {
         final MapIdentity identity;
         final String dimension;
-        final int capacity = MapTransform.bounded(AuroraConfig.get().worldMapCacheRegions, 8, 256);
-        final RegionCache regions = new RegionCache(capacity, RegionTile::release,
-                tile -> !tile.dirty && !tile.saving);
+        final RegionCache regions = new RegionCache(AuroraConfig.get().worldMapCacheRegions,
+                RegionTile::release, tile -> !tile.dirty && !tile.saving);
         final OverviewCache overviews = new OverviewCache();
         final WorldMapStorage storage;
         final ConcurrentLinkedQueue<Runnable> results = new ConcurrentLinkedQueue<>();
@@ -416,8 +418,9 @@ public final class WorldMapClient {
         }
         void saveDirty(int budget) {
             if (System.nanoTime() < nextSaveAttempt) return;
-            for (RegionTile tile : regions.all()) {
-                if (!tile.dirty || tile.saving || budget <= 0) continue;
+            for (RegionTile tile : regions.residents()) {
+                if (budget <= 0) break;
+                if (!tile.dirty || tile.saving) continue;
                 long savedRevision = tile.revision;
                 tile.saving = true;
                 boolean queued = storage.submitSave(tile.key, RegionCache.regionX(tile.key), RegionCache.regionZ(tile.key),
@@ -431,11 +434,11 @@ public final class WorldMapClient {
             }
         }
         boolean hasUnsubmittedDirty() {
-            for (RegionTile tile : regions.all()) if (tile.dirty && !tile.saving) return true;
+            for (RegionTile tile : regions.residents()) if (tile.dirty && !tile.saving) return true;
             return false;
         }
         boolean hasDirty() {
-            for (RegionTile tile : regions.all()) if (tile.dirty || tile.saving) return true;
+            for (RegionTile tile : regions.residents()) if (tile.dirty || tile.saving) return true;
             return false;
         }
     }
