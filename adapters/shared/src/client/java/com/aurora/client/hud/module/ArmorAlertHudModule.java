@@ -53,7 +53,7 @@ public class ArmorAlertHudModule extends HudModule {
     @Override
     public boolean isConfigEnabled() {
         AuroraConfig cfg = AuroraConfig.get();
-        return cfg.armorAlertHudEnabled && cfg.armorAlertEnabled;
+        return cfg.armorAlertHudEnabled && (cfg.armorAlertEnabled || cfg.toolDurabilityAlertEnabled);
     }
 
     @Override protected AuroraConfig.HudBackground backgroundMode() { return AuroraConfig.get().armorAlertBgMode; }

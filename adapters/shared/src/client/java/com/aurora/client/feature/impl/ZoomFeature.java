@@ -34,6 +34,15 @@ public class ZoomFeature implements Feature {
 
     @Override
     public void onTick(Minecraft client) {
+        syncHoldState(client);
+    }
+
+    /**
+     * Synchronizes zoom hold state. Called both per-tick and at frame rate so
+     * zoom-in and release animations begin on the very next frame rather than
+     * waiting up to 50 ms for the next client tick.
+     */
+    public static void syncHoldState(Minecraft client) {
         AuroraConfig cfg = AuroraConfig.get();
         boolean down = cfg.zoomEnabled && client != null && client.player != null && AuroraKey.isDown(cfg.zoomKey);
         if (!down && !zooming) return;
@@ -59,9 +68,18 @@ public class ZoomFeature implements Feature {
         return zooming && AuroraConfig.get().zoomEnabled;
     }
 
-    /** Both mouse paths scale the live value at the point of use. Options always owns the original. */
+    /**
+     * Both mouse paths scale the live value at the point of use. Options always owns the original.
+     * Solves vanilla's cubic turn-rate curve {@code (s * 0.6 + 0.2)^3} against the live FOV divisor
+     * so angular screen speed stays 1:1 with the animated zoom level instead of snapping.
+     */
     public static double mouseSensitivity(double sensitivity) {
-        return isActive() ? sensitivity / animToDivisor : sensitivity;
+        if (!AuroraConfig.get().zoomEnabled) return sensitivity;
+        double divisor = getCurrentFovDivisor();
+        if (divisor <= 1.001) return sensitivity;
+        double base = sensitivity * 0.6 + 0.2;
+        double scaled = base / Math.cbrt(divisor);
+        return (scaled - 0.2) / 0.6;
     }
 
     private static double effectiveTargetDivisor(AuroraConfig cfg) {

@@ -12,8 +12,11 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import net.minecraft.world.item.Item;
 
 /**
  * Watches the player's armor pieces (and optionally held tools) for low
@@ -39,11 +42,15 @@ public class ArmorAlertFeature implements Feature {
     public static final String ID = "armor_alert";
 
     private static final DurabilityLatch LATCH = new DurabilityLatch();
+    private static final Map<Item, String> ITEM_IDS = new IdentityHashMap<>();
+    private static final List<DurabilityLatch.Observation> SCRATCH_LOW = new ArrayList<>(8);
+    private static final Set<DurabilityLatch.Kind> SCRATCH_HEALTHY = new HashSet<>(16);
 
     /** Row rendering data captured at fire time: the slot label and a live stack for the icon. */
     private record RowData(String label, ItemStack stack) {}
 
     private static long tick = 0;
+    private static boolean hadRows = false;
 
     @Override public String id() { return ID; }
     @Override public void onRegister() {}
@@ -62,28 +69,41 @@ public class ArmorAlertFeature implements Feature {
         int thresholdPct = Math.max(1, Math.min(100, cfg.armorAlertThresholdPct));
         tick++;
 
-        List<DurabilityLatch.Observation> low = new ArrayList<>();
-        Set<DurabilityLatch.Kind> healthy = new HashSet<>();
+        SCRATCH_LOW.clear();
+        SCRATCH_HEALTHY.clear();
+        boolean hasActiveLatches = !LATCH.entries().isEmpty();
 
         // Equipment: tracked slots may latch, the rest only keep a latch alive.
-        scan(client.player.getItemBySlot(EquipmentSlot.HEAD), trackArmor, "Helmet", thresholdPct, low, healthy);
-        scan(client.player.getItemBySlot(EquipmentSlot.CHEST), trackArmor, "Chestplate", thresholdPct, low, healthy);
-        scan(client.player.getItemBySlot(EquipmentSlot.LEGS), trackArmor, "Leggings", thresholdPct, low, healthy);
-        scan(client.player.getItemBySlot(EquipmentSlot.FEET), trackArmor, "Boots", thresholdPct, low, healthy);
-        scan(client.player.getItemBySlot(EquipmentSlot.MAINHAND), trackTools, "Main Hand", thresholdPct, low, healthy);
-        scan(client.player.getItemBySlot(EquipmentSlot.OFFHAND), trackTools, "Off Hand", thresholdPct, low, healthy);
-        // Main inventory, minus the selected hotbar stack already scanned as the main hand.
-        int selected = client.player.getInventory().getSelectedSlot();
-        for (int i = 0; i < 36; i++) {
-            if (i == selected) continue;
-            scan(client.player.getInventory().getItem(i), false, null, thresholdPct, low, healthy);
+        scan(client.player.getItemBySlot(EquipmentSlot.HEAD), trackArmor, "Helmet", thresholdPct, SCRATCH_LOW, SCRATCH_HEALTHY, hasActiveLatches);
+        scan(client.player.getItemBySlot(EquipmentSlot.CHEST), trackArmor, "Chestplate", thresholdPct, SCRATCH_LOW, SCRATCH_HEALTHY, hasActiveLatches);
+        scan(client.player.getItemBySlot(EquipmentSlot.LEGS), trackArmor, "Leggings", thresholdPct, SCRATCH_LOW, SCRATCH_HEALTHY, hasActiveLatches);
+        scan(client.player.getItemBySlot(EquipmentSlot.FEET), trackArmor, "Boots", thresholdPct, SCRATCH_LOW, SCRATCH_HEALTHY, hasActiveLatches);
+        scan(client.player.getItemBySlot(EquipmentSlot.MAINHAND), trackTools, "Main Hand", thresholdPct, SCRATCH_LOW, SCRATCH_HEALTHY, hasActiveLatches);
+        scan(client.player.getItemBySlot(EquipmentSlot.OFFHAND), trackTools, "Off Hand", thresholdPct, SCRATCH_LOW, SCRATCH_HEALTHY, hasActiveLatches);
+        // Main inventory only keeps existing latches alive or re-arms them; skip all 36 slots when no latch exists.
+        if (hasActiveLatches) {
+            int selected = client.player.getInventory().getSelectedSlot();
+            for (int i = 0; i < 36; i++) {
+                if (i == selected) continue;
+                scan(client.player.getInventory().getItem(i), false, null, thresholdPct, SCRATCH_LOW, SCRATCH_HEALTHY, true);
+            }
         }
 
-        if (!LATCH.update(low, healthy, tick).isEmpty()) AlertManager.playAlertSound();
+        if (hasActiveLatches || !SCRATCH_LOW.isEmpty()) {
+            if (!LATCH.update(SCRATCH_LOW, SCRATCH_HEALTHY, tick).isEmpty()) AlertManager.playAlertSound();
+        }
 
         // Rows: one per latched item the player still holds.
-        List<AlertHudState.ArmorRow> rows = new ArrayList<>();
-        for (DurabilityLatch.Entry entry : LATCH.entries()) {
+        var entries = LATCH.entries();
+        if (entries.isEmpty()) {
+            if (hadRows) {
+                AlertHudState.setArmorRows(List.of());
+                hadRows = false;
+            }
+            return;
+        }
+        List<AlertHudState.ArmorRow> rows = new ArrayList<>(entries.size());
+        for (DurabilityLatch.Entry entry : entries) {
             if (!entry.present() || !(entry.payload() instanceof RowData data)) continue;
             DurabilityLatch.Fingerprint fp = entry.fingerprint();
             rows.add(new AlertHudState.ArmorRow(
@@ -91,15 +111,26 @@ public class ArmorAlertFeature implements Feature {
                     data.label(), data.stack(), fp.remainingPct(), 1));
         }
         AlertHudState.setArmorRows(rows);
+        hadRows = !rows.isEmpty();
     }
 
     /** Sorts a damageable stack into this tick's low observations or healthy kinds. */
     private static void scan(ItemStack stack, boolean tracked, String label, int thresholdPct,
-                             List<DurabilityLatch.Observation> low, Set<DurabilityLatch.Kind> healthy) {
-        if (stack == null || stack.isEmpty() || stack.getMaxDamage() <= 0) return;
-        DurabilityLatch.Fingerprint fp = new DurabilityLatch.Fingerprint(
-                BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
-                stack.getMaxDamage(), stack.getDamageValue());
+                             List<DurabilityLatch.Observation> low, Set<DurabilityLatch.Kind> healthy,
+                             boolean needHealthy) {
+        if (stack == null || stack.isEmpty()) return;
+        int maxDamage = stack.getMaxDamage();
+        if (maxDamage <= 0) return;
+        int damage = stack.getDamageValue();
+        int remainingPct = Math.max(0, Math.min(100, Math.round(100f * (maxDamage - damage) / maxDamage)));
+        if (remainingPct > thresholdPct && !needHealthy) return;
+        Item item = stack.getItem();
+        String itemId = ITEM_IDS.get(item);
+        if (itemId == null) {
+            itemId = BuiltInRegistries.ITEM.getKey(item).toString();
+            ITEM_IDS.put(item, itemId);
+        }
+        DurabilityLatch.Fingerprint fp = new DurabilityLatch.Fingerprint(itemId, maxDamage, damage);
         if (fp.remainingPct() > thresholdPct) {
             healthy.add(fp.kind());
         } else {
@@ -114,7 +145,10 @@ public class ArmorAlertFeature implements Feature {
      */
     public static void resetSession() {
         LATCH.reset();
-        AlertHudState.setArmorRows(List.of());
+        if (hadRows) {
+            AlertHudState.setArmorRows(List.of());
+            hadRows = false;
+        }
     }
 
     /** Plays the currently-configured alert sound for the user (preview button). */

@@ -54,7 +54,12 @@ public final class SprintToggleMemory {
             checkedPlayer = null;
             return Step.IDLE;
         }
-        if (!alive || screenOpen) return Step.IDLE;
+        if (!alive || screenOpen) {
+            // Closing a screen only restores keyboard toggle keys in vanilla; a mouse-bound
+            // sprint toggle stays released unless we re-arm the restore check on return.
+            checkedPlayer = null;
+            return Step.IDLE;
+        }
         boolean fresh = player != checkedPlayer;
         checkedPlayer = player;
         if (!toggleMode || overridden) return Step.IDLE;

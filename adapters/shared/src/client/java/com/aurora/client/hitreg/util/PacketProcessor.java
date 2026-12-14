@@ -26,8 +26,8 @@ import static com.aurora.client.hitreg.util.MultiVersion.*;
  * tracking. {@link #clearDelayedSounds()} is Aurora's (2026-12-10).
  */
 public class PacketProcessor {
-    public static long dealtDamageTimestamp;
-    public static long tookDamageTimestamp;
+    public static volatile long dealtDamageTimestamp;
+    public static volatile long tookDamageTimestamp;
 
     public static boolean processDamage(ClientboundDamageEventPacket packet) {
         //on network thread?

@@ -44,6 +44,8 @@ public final class GradientDitherPipelines {
     private static final Set<String> PATCHED = ConcurrentHashMap.newKeySet();
     private static boolean reloading;
     private static boolean stoodDown;
+    private static RenderPipeline lastIn;
+    private static RenderPipeline lastOut;
 
     /** The fragment source with the dither added behind its define, for the shader files that get it. */
     public static Object patchSource(Identifier location, Object source) {
@@ -59,6 +61,7 @@ public final class GradientDitherPipelines {
      */
     public static RenderPipeline select(RenderPipeline pipeline) {
         if (!AuroraConfig.get().gradientDither || pipeline instanceof Dithered || !RenderSystem.isOnRenderThread()) return pipeline;
+        if (pipeline == lastIn && !standingDown()) return lastOut;
         Twin twin = TWINS.get(pipeline);
         if (twin == null) {
             GradientDither.Mode mode = modeOf(pipeline);
@@ -67,6 +70,9 @@ public final class GradientDitherPipelines {
         }
         if (twin == KEEP || standingDown()) return pipeline;
         if (!twin.checked) compile(twin);
+        RenderPipeline chosen = twin.ready ? twin.pipeline : pipeline;
+        lastIn = pipeline;
+        lastOut = chosen;
         return twin.ready ? twin.pipeline : pipeline;
     }
 
@@ -86,6 +92,8 @@ public final class GradientDitherPipelines {
      * compile vanilla's now so the first world frame does not wait for them.
      */
     public static void onShadersReloaded() {
+        lastIn = null;
+        lastOut = null;
         for (Twin twin : TWINS.values()) twin.checked = false;
         int patched = PATCHED.size();
         PATCHED.clear();

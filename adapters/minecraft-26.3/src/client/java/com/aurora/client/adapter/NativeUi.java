@@ -73,9 +73,9 @@ public final class NativeUi {
     }
 
     public static void submitNameTag(SubmitNodeCollector collector, PoseStack matrices, Vec3 offset,
-                                     Component label, boolean seeThrough, int color,
+                                     Component label, boolean seeThrough, int lightCoords,
                                      double distanceToCameraSq, CameraRenderState camera) {
-        collector.submitNameTag(matrices, offset, 0, label, seeThrough, color, camera);
+        collector.submitNameTag(matrices, offset, 0, label, seeThrough, lightCoords, camera);
     }
 
     public static void registerWorldOverlay(Consumer<LevelRenderContext> body) {

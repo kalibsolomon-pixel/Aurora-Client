@@ -61,5 +61,7 @@ public final class BetterHitreg {
             if (Settings.masterEnabled()) tick();
             else release();
         }));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
+                mc -> com.aurora.client.hitreg.util.Scheduler.shutdown());
     }
 }

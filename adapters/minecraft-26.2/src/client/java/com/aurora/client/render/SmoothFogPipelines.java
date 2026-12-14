@@ -35,6 +35,8 @@ public final class SmoothFogPipelines {
     private static final Set<String> PATCHED = ConcurrentHashMap.newKeySet();
     private static boolean reloading;
     private static boolean stoodDown;
+    private static RenderPipeline lastIn;
+    private static RenderPipeline lastOut;
 
     public static Object patchSource(Identifier location, Object source) {
         if (!(source instanceof String text) || !SmoothFog.patchesShader(location.getNamespace(), location.getPath())) return source;
@@ -45,6 +47,7 @@ public final class SmoothFogPipelines {
 
     public static RenderPipeline select(RenderPipeline pipeline) {
         if (!AuroraConfig.get().smoothFog || pipeline instanceof Smoothed || !RenderSystem.isOnRenderThread()) return pipeline;
+        if (pipeline == lastIn && !standingDown()) return lastOut;
         Twin twin = TWINS.get(pipeline);
         if (twin == null) {
             twin = eligible(pipeline) ? new Twin(new Smoothed(pipeline)) : KEEP;
@@ -52,7 +55,10 @@ public final class SmoothFogPipelines {
         }
         if (twin == KEEP || standingDown()) return pipeline;
         if (!twin.checked) compile(twin);
-        return twin.ready ? twin.pipeline : pipeline;
+        RenderPipeline chosen = twin.ready ? twin.pipeline : pipeline;
+        lastIn = pipeline;
+        lastOut = chosen;
+        return chosen;
     }
 
     private static boolean standingDown() {
@@ -66,15 +72,22 @@ public final class SmoothFogPipelines {
     }
 
     public static void onShadersReloaded() {
+        lastIn = null;
+        lastOut = null;
         for (Twin twin : TWINS.values()) twin.checked = false;
         int patched = PATCHED.size();
         PATCHED.clear();
         if (!AuroraConfig.get().smoothFog || standingDown()) return;
+        boolean dither = AuroraConfig.get().gradientDither;
         int smoothed = 0;
         reloading = true;
         try {
             for (RenderPipeline pipeline : RenderPipelines.getStaticPipelines()) {
                 if (select(pipeline) != pipeline) smoothed++;
+                if (dither) {
+                    RenderPipeline dithered = GradientDitherPipelines.select(pipeline);
+                    if (dithered != pipeline && select(dithered) != dithered) smoothed++;
+                }
             }
         } finally {
             reloading = false;

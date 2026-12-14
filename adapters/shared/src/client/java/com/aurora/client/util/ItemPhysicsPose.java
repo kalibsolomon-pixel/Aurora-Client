@@ -39,6 +39,8 @@ public final class ItemPhysicsPose {
 
     /** Gap (in blocks) left under a flat item so it does not z-fight the ground. */
     private static final float FLAT_CLEARANCE = 1.0f / 64.0f;
+    /** Immutable +90° X rotation reused across every settled/flat item without per-frame allocation. */
+    private static final Quaternionfc FLAT_ROTATION = Axis.XP.rotationDegrees(90f);
 
     public static float translateY(float origY, ItemEntityRenderState state) {
         AuroraConfig cfg = AuroraConfig.get();
@@ -72,7 +74,7 @@ public final class ItemPhysicsPose {
         // inventory drops (which have never been grounded) are allowed to
         // tumble through the airborne path below.
         if (snap.settled) {
-            return cfg.itemPhysicsFlatOnGround ? Axis.XP.rotationDegrees(90f) : origSpin;
+            return cfg.itemPhysicsFlatOnGround ? FLAT_ROTATION : origSpin;
         }
 
         // Build the airborne pose first (vanilla Y spin + optional
@@ -97,11 +99,10 @@ public final class ItemPhysicsPose {
         }
 
         if (!cfg.itemPhysicsFlatOnGround || snap.groundT <= 0f) return air;
-        if (snap.groundT >= 1f) return Axis.XP.rotationDegrees(90f);
+        if (snap.groundT >= 1f) return FLAT_ROTATION;
 
         // Slerp from the (possibly tumbling) airborne quaternion to
         // the flat-face-up pose by the smoothed groundT.
-        Quaternionf flat = Axis.XP.rotationDegrees(90f);
-        return air.slerp(flat, snap.groundT);
+        return air.slerp(FLAT_ROTATION, snap.groundT);
     }
 }

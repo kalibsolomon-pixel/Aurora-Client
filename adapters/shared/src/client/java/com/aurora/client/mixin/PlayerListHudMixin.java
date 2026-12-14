@@ -5,12 +5,16 @@ import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.util.TabListStyle;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -30,6 +34,59 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(PlayerTabOverlay.class)
 public abstract class PlayerListHudMixin {
+
+    @Unique private GuiGraphicsExtractor aurora$rowGraphics;
+    @Unique private int aurora$rowX;
+    @Unique private int aurora$rowY;
+    @Unique private int aurora$rowRight;
+
+    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void aurora$resetRowState(CallbackInfo ci) {
+        aurora$rowGraphics = null;
+    }
+
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void aurora$clearRowState(CallbackInfo ci) {
+        aurora$rowGraphics = null;
+    }
+
+    @WrapOperation(
+            method = "extractRenderState",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V")
+    )
+    private void aurora$captureRowRect(GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int color,
+                                       Operation<Void> original) {
+        original.call(graphics, x1, y1, x2, y2, color);
+        if (y2 - y1 == 8) {
+            aurora$rowGraphics = graphics;
+            aurora$rowX = x1;
+            aurora$rowY = y1;
+            aurora$rowRight = x2;
+        }
+    }
+
+    @WrapOperation(
+            method = "extractRenderState",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/multiplayer/PlayerInfo;getProfile()Lcom/mojang/authlib/GameProfile;")
+    )
+    private GameProfile aurora$highlightSelfBehindRow(PlayerInfo info, Operation<GameProfile> original) {
+        GameProfile profile = original.call(info);
+        GuiGraphicsExtractor g = aurora$rowGraphics;
+        if (g == null) return profile;
+        aurora$rowGraphics = null;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (cfg.tabListHighlightSelf && profile != null) {
+            Minecraft client = Minecraft.getInstance();
+            if (client != null && client.player != null && client.player.getUUID().equals(profile.id())) {
+                int accent = ThemeManager.color(ThemeToken.ACCENT);
+                g.fill(aurora$rowX, aurora$rowY, aurora$rowRight, aurora$rowY + 8, TabListStyle.selfRowWashColor(accent));
+                g.fill(aurora$rowX - 1, aurora$rowY, aurora$rowX, aurora$rowY + 8, TabListStyle.selfRowEdgeColor(accent));
+            }
+        }
+        return profile;
+    }
 
     @ModifyConstant(
             method = "extractRenderState",
@@ -90,17 +147,8 @@ public abstract class PlayerListHudMixin {
             CallbackInfo ci
     ) {
         AuroraConfig cfg = AuroraConfig.get();
-        Minecraft client = Minecraft.getInstance();
-
-        if (cfg.tabListHighlightSelf && client != null && client.player != null && entry != null) {
-            if (client.player.getUUID().equals(entry.getProfile().id())) {
-                int accent = ThemeManager.color(ThemeToken.ACCENT);
-                ctx.fill(x, y, x + width, y + 8, TabListStyle.selfRowWashColor(accent));
-                ctx.fill(x - 1, y, x, y + 8, TabListStyle.selfRowEdgeColor(accent));
-            }
-        }
-
         if (!cfg.tabPingEnabled) return;
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return;
 
         int latency = entry.getLatency();

@@ -68,6 +68,7 @@ public abstract class VertexArrayCacheSeparateMixin {
                                   com.mojang.blaze3d.buffers.GpuBufferSlice[] vertexBuffers,
                                   VertexArrayCache.VertexArray lastBoundVertexArray,
                                   CallbackInfoReturnable<VertexArrayCache.VertexArray> cir) {
+        if (!AuroraConfig.get().perfGlDispatch) return;
         VertexArrayCache.VertexArray vao = cir.getReturnValue();
         if (vao != null && vertexBindings != null) {
             if (vertexBindings != this.aurora$lastBindings) {

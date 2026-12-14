@@ -12,7 +12,11 @@ import static com.aurora.client.hitreg.Hitreg.client;
  * see {@link com.aurora.client.hitreg.BetterHitreg} for the integration notes.
  */
 public class Scheduler {
-    private static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor();
+    private static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "Aurora-Hitreg-Scheduler");
+        t.setDaemon(true);
+        return t;
+    });
 
     public static void schedule(Runnable task) {
         if (client == null) return;
@@ -23,5 +27,9 @@ public class Scheduler {
         if (client == null) return;
         if (delay == 0) client.execute(task);
         else SCHEDULER.schedule(() -> client.execute(task), delay, TimeUnit.MILLISECONDS);
+    }
+
+    public static void shutdown() {
+        SCHEDULER.shutdownNow();
     }
 }

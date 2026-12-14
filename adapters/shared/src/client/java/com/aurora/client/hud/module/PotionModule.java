@@ -90,6 +90,9 @@ public class PotionModule extends HudModule {
     private int lastNonEmptyW = 0;
     private int lastNonEmptyH = 0;
     private int lastNonEmptyColW = 0;
+    private int lastDimsCount = -1;
+    private int lastDimsLayoutKey = Integer.MIN_VALUE;
+    private final java.util.ArrayList<MobEffectInstance> visibleEffectsScratch = new java.util.ArrayList<>(8);
 
     public PotionModule() {
         super(ID);
@@ -101,7 +104,23 @@ public class PotionModule extends HudModule {
     private Collection<MobEffectInstance> effects() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return java.util.List.of();
-        return mc.player.getActiveEffects();
+        Collection<MobEffectInstance> raw = mc.player.getActiveEffects();
+        if (raw.isEmpty()) return raw;
+        visibleEffectsScratch.clear();
+        for (MobEffectInstance e : raw) {
+            if (e.showIcon()) visibleEffectsScratch.add(e);
+        }
+        return visibleEffectsScratch;
+    }
+
+    private int dimsLayoutKey() {
+        AuroraConfig cfg = AuroraConfig.get();
+        int k = cfg.potionMaxPerLine;
+        k = k * 31 + (vanillaSlots() ? 1 : 0);
+        k = k * 31 + (condensed() ? 1 : 0);
+        k = k * 31 + lastScreenW;
+        k = k * 31 + lastScreenH;
+        return k;
     }
 
     private static boolean vanillaSlots() { return AuroraConfig.get().potionBgMode == AuroraConfig.HudBackground.VANILLA; }
@@ -205,7 +224,14 @@ public class PotionModule extends HudModule {
 
     private float computeEffectsFadeT(long now) {
         Collection<MobEffectInstance> active = effects();
-        if (!active.isEmpty()) {
+        int count = active.size();
+        int layoutKey = dimsLayoutKey();
+        if (count != lastDimsCount || layoutKey != lastDimsLayoutKey) {
+            lastDimsCount = count;
+            lastDimsLayoutKey = layoutKey;
+            dimsCache.invalidate();
+        }
+        if (count > 0) {
             lastEffectsPresentMs = now;
             int[] d = dimsCache.get();
             lastNonEmptyW = d[0];

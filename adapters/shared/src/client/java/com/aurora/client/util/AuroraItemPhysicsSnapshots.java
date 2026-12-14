@@ -4,7 +4,6 @@ import net.minecraft.client.renderer.entity.state.ItemEntityRenderState;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.Level;
 
-import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -55,40 +54,43 @@ public final class AuroraItemPhysicsSnapshots {
         float groundT;
         boolean settled;
         long lastNanos;
+        Snapshot lastSnapshot;
     }
 
-    private static final Map<ItemEntity, Track> TRACKS =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    /** Render/client thread only (join/respawn resets are main-thread guarded). */
+    private static final Map<ItemEntity, Track> TRACKS = new WeakHashMap<>();
 
     private AuroraItemPhysicsSnapshots() {}
 
     public static void updateAndPut(ItemEntity entity, ItemEntityRenderState state,
                                     boolean grounded, double motionLenSq, long nowNanos) {
         if (entity == null || !(state instanceof ItemPhysicsStateAccess access)) return;
-        float groundT;
-        boolean settled;
         Level level = entity.level();
-        synchronized (TRACKS) {
-            Track track = TRACKS.get(entity);
-            boolean hasPrev = track != null && track.level == level;
-            ItemPhysicsSmoothing.Step step = ItemPhysicsSmoothing.advance(
-                    hasPrev,
-                    hasPrev ? track.groundT : 0f,
-                    hasPrev && track.settled,
-                    grounded,
-                    hasPrev ? nowNanos - track.lastNanos : 0L);
-            if (track == null) {
-                track = new Track();
-                TRACKS.put(entity, track);
-            }
-            track.level = level;
-            track.groundT = step.groundT();
-            track.settled = step.settled();
-            track.lastNanos = nowNanos;
-            groundT = step.groundT();
-            settled = step.settled();
+        Track track = TRACKS.get(entity);
+        boolean hasPrev = track != null && track.level == level;
+        ItemPhysicsSmoothing.Step step = ItemPhysicsSmoothing.advance(
+                hasPrev,
+                hasPrev ? track.groundT : 0f,
+                hasPrev && track.settled,
+                grounded,
+                hasPrev ? nowNanos - track.lastNanos : 0L);
+        if (track == null) {
+            track = new Track();
+            TRACKS.put(entity, track);
         }
-        access.aurora$setPhysics(new Snapshot(grounded, motionLenSq, groundT, settled));
+        float groundT = step.groundT();
+        boolean settled = step.settled();
+        track.level = level;
+        track.groundT = groundT;
+        track.settled = settled;
+        track.lastNanos = nowNanos;
+        Snapshot snap = track.lastSnapshot;
+        if (snap == null || snap.onGround != grounded || snap.settled != settled
+                || snap.groundT != groundT || snap.motionLenSq != motionLenSq) {
+            snap = new Snapshot(grounded, motionLenSq, groundT, settled);
+            track.lastSnapshot = snap;
+        }
+        access.aurora$setPhysics(snap);
     }
 
     public static Snapshot get(ItemEntityRenderState state) {

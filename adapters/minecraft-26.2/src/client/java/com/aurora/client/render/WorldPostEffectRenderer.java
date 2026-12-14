@@ -51,11 +51,11 @@ public final class WorldPostEffectRenderer {
             .withCull(false)
             .build();
 
+    private static final int RING_FRAMES = 3;
     private static final List<AutoCloseable> retired = new ArrayList<>();
     private static final ByteBuffer paramScratch = ByteBuffer.allocateDirect(PARAM_BYTES).order(ByteOrder.nativeOrder());
-    private static final GpuBuffer[] passUniforms = new GpuBuffer[2];
-    private static final float[] lastBlend = {Float.NaN, Float.NaN};
-    private static final float[] lastSat = {Float.NaN, Float.NaN};
+    private static final GpuBuffer[][] uniformRing = new GpuBuffer[RING_FRAMES][2];
+    private static int ringIndex;
     private static GpuBuffer triangle;
     private static GpuTexture texA, texB;
     private static GpuTextureView viewA, viewB;
@@ -101,7 +101,8 @@ public final class WorldPostEffectRenderer {
             float sat = (float) PackTweaksMath.clampSaturation(cfg.colorSaturation);
 
             if (!needHistory) {
-                runPass(0, main.getColorTextureView(), viewA, viewA, 0.0f, 1.0f);
+                // Pass 0 writes into viewA; bind main as dummy HistoryTexture (blend=0) to avoid Vulkan read/write hazard on viewA.
+                runPass(0, main.getColorTextureView(), main.getColorTextureView(), viewA, 0.0f, 1.0f);
                 runPass(1, viewA, viewA, main.getColorTextureView(), 0.0f, sat);
                 historyValid = false;
                 return;
@@ -155,34 +156,31 @@ public final class WorldPostEffectRenderer {
     }
 
     /**
-     * Immutable uniforms per submitted pass (matching {@code PortableBlurRenderer}):
-     * steady-state frames reuse the exact same {@link GpuBuffer} with zero allocations and
-     * zero Vulkan descriptor/VMA churn, while changed values allocate a new buffer and retire
-     * the previous one safely at {@link #beginFrame()}.
+     * Persistent 3-frame uniform ring updated in place via {@code writeToBuffer}:
+     * eliminates per-frame Vulkan VMA buffer create/retire churn even when motion-blur
+     * frame delta varies every frame.
      */
-    private static GpuBuffer uniformFor(int slot, float blend, float saturation) {
-        GpuBuffer current = passUniforms[slot];
-        if (current != null && !current.isClosed()
-                && Math.abs(blend - lastBlend[slot]) < 0.002f
-                && Math.abs(saturation - lastSat[slot]) < 1e-4f) {
-            return current;
-        }
-        if (current != null) retired.add(current);
+    private static GpuBuffer uniformFor(com.mojang.blaze3d.systems.CommandEncoder encoder,
+                                        int slot, float blend, float saturation) {
+        GpuBuffer buf = uniformRing[ringIndex][slot];
         paramScratch.clear();
         paramScratch.putFloat(blend).putFloat(saturation).putFloat(0f).putFloat(0f).flip();
-        GpuBuffer next = RenderSystem.getDevice().createBuffer(() -> "Aurora world post params",
-                GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, paramScratch);
-        passUniforms[slot] = next;
-        lastBlend[slot] = blend;
-        lastSat[slot] = saturation;
-        return next;
+        if (buf == null || buf.isClosed()) {
+            buf = RenderSystem.getDevice().createBuffer(() -> "Aurora world post params",
+                    GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, paramScratch);
+            uniformRing[ringIndex][slot] = buf;
+            return buf;
+        }
+        encoder.writeToBuffer(buf.slice(), paramScratch);
+        return buf;
     }
 
     private static void runPass(int slot, GpuTextureView input, GpuTextureView history, GpuTextureView output,
                                 float blend, float saturation) {
-        GpuBuffer uniform = uniformFor(slot, blend, saturation);
+        var encoder = RenderSystem.getDevice().createCommandEncoder();
+        GpuBuffer uniform = uniformFor(encoder, slot, blend, saturation);
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-        try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+        try (var pass = encoder.createRenderPass(
                 () -> "Aurora world post", output, Optional.empty())) {
             pass.setPipeline(PIPELINE);
             pass.setVertexBuffer(0, triangle.slice());
@@ -207,6 +205,7 @@ public final class WorldPostEffectRenderer {
     }
 
     public static void beginFrame() {
+        ringIndex = (ringIndex + 1) % RING_FRAMES;
         if (retired.isEmpty()) return;
         for (AutoCloseable r : retired) closeQuietly(r);
         retired.clear();
@@ -214,11 +213,11 @@ public final class WorldPostEffectRenderer {
 
     public static void shutdown() {
         retireTextures();
-        for (int i = 0; i < passUniforms.length; i++) {
-            if (passUniforms[i] != null) retired.add(passUniforms[i]);
-            passUniforms[i] = null;
-            lastBlend[i] = Float.NaN;
-            lastSat[i] = Float.NaN;
+        for (int f = 0; f < RING_FRAMES; f++) {
+            for (int s = 0; s < 2; s++) {
+                if (uniformRing[f][s] != null) retired.add(uniformRing[f][s]);
+                uniformRing[f][s] = null;
+            }
         }
         if (triangle != null) retired.add(triangle);
         triangle = null;

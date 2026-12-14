@@ -67,6 +67,10 @@ public class ArmorModule extends HudModule {
     private final HudTextCache textCache = new HudTextCache(6);
     /** Reused per-frame scratch (render thread only) to avoid ArrayList allocations in HUD ticks. */
     private final ItemStack[] scratchSlots = new ItemStack[6];
+    private final int[] cachedMaxDamage = new int[6];
+    private final int[] cachedDamage = new int[6];
+    private final AuroraConfig.ArmorDurabilityFormat[] cachedFmt = new AuroraConfig.ArmorDurabilityFormat[6];
+    private final String[] cachedText = new String[6];
 
     public ArmorModule() {
         super(ID);
@@ -112,6 +116,23 @@ public class ArmorModule extends HudModule {
         ItemStack s = client.player.getItemBySlot(slot);
         if (s != null && !s.isEmpty()) out[n++] = s;
         return n;
+    }
+
+    private String formatDurabilitySlot(int slot, ItemStack s, AuroraConfig.ArmorDurabilityFormat fmt) {
+        if (fmt == AuroraConfig.ArmorDurabilityFormat.NONE) return "";
+        int max = s.getMaxDamage();
+        if (max <= 0) return "";
+        int dmg = s.getDamageValue();
+        if (cachedText[slot] != null && cachedMaxDamage[slot] == max
+                && cachedDamage[slot] == dmg && cachedFmt[slot] == fmt) {
+            return cachedText[slot];
+        }
+        String text = formatDurability(s, fmt);
+        cachedMaxDamage[slot] = max;
+        cachedDamage[slot] = dmg;
+        cachedFmt[slot] = fmt;
+        cachedText[slot] = text;
+        return text;
     }
 
     private static String formatDurability(ItemStack s, AuroraConfig.ArmorDurabilityFormat fmt) {
@@ -272,7 +293,7 @@ public class ArmorModule extends HudModule {
                 int iconY = y + textSpace;
                 ctx.item(s, iconX, iconY);
 
-                String text = formatDurability(s, fmt);
+                String text = formatDurabilitySlot(i, s, fmt);
                 if (!text.isEmpty()) {
                     drawFitted(ctx, tr, i, text, iconX + ICON / 2f, y, PLAIN_PITCH - 2, color, false);
                 }
@@ -290,7 +311,7 @@ public class ArmorModule extends HudModule {
             int iconY = rowY + (ROW_H - ICON) / 2;
             ctx.item(s, x, iconY);
 
-            String Component = formatDurability(s, fmt);
+            String Component = formatDurabilitySlot(i, s, fmt);
             if (!Component.isEmpty()) {
                 int ty = rowY + (ROW_H - tr.lineHeight) / 2;
                 com.aurora.client.hud.HudTextPainter.draw(ctx,tr, textCache.text(i, Component), x + ICON + TEXT_GAP, ty, color);
@@ -346,7 +367,7 @@ public class ArmorModule extends HudModule {
                     drawDurabilityBar(ctx, stack, iconX + 2, stripY + 3 + 13);
                 }
 
-                String text = formatDurability(stack, fmt);
+                String text = formatDurabilitySlot(i, stack, fmt);
                 if (hasText && !text.isEmpty()) {
                     drawFitted(ctx, tr, i, text, iconX + ICON / 2f, y, HudBackgrounds.CELL_PITCH - 3, textColor, true);
                 }
@@ -367,7 +388,7 @@ public class ArmorModule extends HudModule {
                 drawDurabilityBar(ctx, stack, iconX + 2, rowY + 3 + 13);
             }
 
-            String text = formatDurability(stack, fmt);
+            String text = formatDurabilitySlot(i, stack, fmt);
             if (hasText && !text.isEmpty()) {
                 int tx = x + HudBackgrounds.CELL_PITCH + 2 + TEXT_GAP;
                 int ty = rowY + (HudBackgrounds.CELL_PITCH + 2 - tr.lineHeight) / 2;
@@ -418,10 +439,9 @@ public class ArmorModule extends HudModule {
         // percent still shows a 1 px sliver (12 * frac rounded to 0 at 4%; 2026-11-15).
         int filled = Math.max(0, Math.min(BAR_W, Math.round(BAR_W - dmg * (float) BAR_W / max)));
 
-        // Vanilla algorithm: hue lerps from 0 (red) to 1/3 (green) with
-        // remaining fraction. HSBtoRGB then drops alpha/composes into ARGB.
+        // Vanilla algorithm: hue lerps from 0 (red) to 1/3 (green) via Mth.hsvToRgb (avoids AWT).
         float hue = frac / 3.0f;
-        int rgb = java.awt.Color.HSBtoRGB(hue, 1.0f, 1.0f);
+        int rgb = net.minecraft.util.Mth.hsvToRgb(hue, 1.0f, 1.0f);
         int barColor = 0xFF000000 | (rgb & 0x00FFFFFF);
 
         // 13x2 dark frame, then the colored fill is one row tall on top —

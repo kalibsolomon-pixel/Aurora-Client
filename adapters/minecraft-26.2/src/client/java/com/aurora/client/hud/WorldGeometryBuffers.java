@@ -1,11 +1,16 @@
 package com.aurora.client.hud;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import java.util.Arrays;
+import java.util.Optional;
+import java.util.OptionalDouble;
 
 /** Immediate world overlays through 26.2's staged vertex and prepared render APIs. */
 public final class WorldGeometryBuffers implements AutoCloseable {
@@ -34,6 +39,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     private PreparedRenderType[] prepared = new PreparedRenderType[4];
     private StagedVertexBuffer.Draw[] draws = new StagedVertexBuffer.Draw[4];
     private int used;
+    private int depth;
 
     private WorldGeometryBuffers() {
         for (int i = 0; i < FRAMES; i++) ring[i] = new StagedVertexBuffer(() -> "Aurora world overlays", 65536);
@@ -42,6 +48,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
 
     public static WorldGeometryBuffers begin(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext ctx) {
         if (instance == null) instance = new WorldGeometryBuffers();
+        instance.depth++;
         return instance;
     }
 
@@ -64,13 +71,61 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     }
 
     @Override public void close() {
+        if (depth > 0 && --depth > 0) return;
         if (used == 0) return;
         drew = true;
         try {
             vertices.upload();
-            for (int i = 0; i < used; i++) {
+            var encoder = RenderSystem.getDevice().createCommandEncoder();
+            int i = 0;
+            while (i < used) {
                 var info = vertices.getExecuteInfo(draws[i]);
-                if (info != null) prepared[i].drawFromBuffer(info);
+                if (info == null) { i++; continue; }
+                PreparedRenderType first = prepared[i];
+                RenderTarget rt = first.outputTarget().getRenderTarget();
+                GpuTextureView color = RenderSystem.outputColorTextureOverride != null
+                        ? RenderSystem.outputColorTextureOverride : rt.getColorTextureView();
+                GpuTextureView depthTex = rt.useDepth
+                        ? (RenderSystem.outputDepthTextureOverride != null
+                                ? RenderSystem.outputDepthTextureOverride : rt.getDepthTextureView())
+                        : null;
+                boolean hasScissor = first.scissorState().enabled();
+                try (RenderPass pass = encoder.createRenderPass(
+                        () -> "Aurora world overlays", color, Optional.empty(), depthTex, OptionalDouble.empty())) {
+                    RenderSystem.bindDefaultUniforms(pass);
+                    if (hasScissor) {
+                        var sc = first.scissorState();
+                        pass.enableScissor(sc.x(), sc.y(), sc.width(), sc.height());
+                    }
+                    int j = i;
+                    while (j < used) {
+                        PreparedRenderType p = prepared[j];
+                        if (j > i) {
+                            if (hasScissor || p.scissorState().enabled()) break;
+                            RenderTarget nextRt = p.outputTarget().getRenderTarget();
+                            GpuTextureView nextColor = RenderSystem.outputColorTextureOverride != null
+                                    ? RenderSystem.outputColorTextureOverride : nextRt.getColorTextureView();
+                            GpuTextureView nextDepth = nextRt.useDepth
+                                    ? (RenderSystem.outputDepthTextureOverride != null
+                                            ? RenderSystem.outputDepthTextureOverride : nextRt.getDepthTextureView())
+                                    : null;
+                            if (nextColor != color || nextDepth != depthTex) break;
+                        }
+                        var drawInfo = (j == i) ? info : vertices.getExecuteInfo(draws[j]);
+                        if (drawInfo != null) {
+                            pass.setPipeline(p.pipeline());
+                            pass.setUniform("DynamicTransforms", p.dynamicTransforms());
+                            pass.setVertexBuffer(0, drawInfo.vertexBuffer().slice());
+                            for (PreparedRenderType.Texture tex : p.textures()) {
+                                pass.bindTexture(tex.name(), tex.textureView(), tex.sampler());
+                            }
+                            pass.setIndexBuffer(drawInfo.indexBuffer(), drawInfo.indexType());
+                            pass.drawIndexed(drawInfo.indexCount(), 1, drawInfo.firstIndex(), drawInfo.baseVertex(), 0);
+                        }
+                        j++;
+                    }
+                    i = j;
+                }
             }
         } finally {
             vertices.endDraw();

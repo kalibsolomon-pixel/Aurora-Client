@@ -77,8 +77,15 @@ public final class VanillaKeyCombos {
     public static void rebuildRegistry(Map<String, Integer> profileHotkeys) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.options == null) return;
+        AuroraConfig cfg = AuroraConfig.get();
         KeyCombo.Registry.begin();
-        for (KeyMapping mapping : mc.options.keyMappings) KeyCombo.Registry.add(binding(mapping));
+        for (KeyMapping mapping : mc.options.keyMappings) {
+            if (mapping.getCategory() == AuroraKeybinds.CATEGORY
+                    && !com.aurora.client.config.KeybindCatalog.isActive(mapping.getName(), cfg)) {
+                continue;
+            }
+            KeyCombo.Registry.add(binding(mapping));
+        }
         for (int hotkey : profileHotkeys.values()) KeyCombo.Registry.add(hotkey);
         KeyCombo.Registry.commit();
         // Deferral needs every key event from the combo mixin; partly applied, modifiers act as before.

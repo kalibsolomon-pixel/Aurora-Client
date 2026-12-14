@@ -55,12 +55,16 @@ public final class BlockOverlayRenderer {
     private double[] cachedFaces;
 
     public boolean onBeforeBlockOutline(LevelRenderContext ctx, BlockOutlineRenderState bors) {
-        if (com.aurora.client.adapter.NativeUi.deferredBlockOverlay()) {
-            pendingOutline = bors;
+        if (!AuroraConfig.get().blockOverlayEnabled) {
+            pendingOutline = null;
             return true;
         }
+        if (com.aurora.client.adapter.NativeUi.deferredBlockOverlay()) {
+            pendingOutline = bors;
+            return false;
+        }
         renderOutline(ctx, bors);
-        return true;
+        return false;
     }
 
     public void render(LevelRenderContext ctx) {

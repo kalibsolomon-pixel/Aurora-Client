@@ -6,14 +6,21 @@ import com.aurora.client.util.GridDims;
 import java.util.Arrays;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /** Draws the normal or in-reach crosshair and the optional vanilla attack cooldown. */
 public final class CrosshairRenderer {
@@ -27,8 +34,13 @@ public final class CrosshairRenderer {
 
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.options == null) return;
+        if (com.aurora.client.adapter.NativeUi.isHudHidden(client)) return;
         if (client.options.getCameraType() != CameraType.FIRST_PERSON) return;
         if (com.aurora.client.adapter.NativeUi.screen(client) != null) return;
+        if (client.debugEntries != null
+                && client.debugEntries.isCurrentlyEnabled(DebugScreenEntries.THREE_DIMENSIONAL_CROSSHAIR)) return;
+        if (client.gameMode != null && client.gameMode.getPlayerMode() == GameType.SPECTATOR
+                && !canRenderCrosshairForSpectator(client)) return;
 
         // The GUI projection uses fractional dimensions. guiWidth/Height round up.
         var window = client.getWindow();
@@ -141,6 +153,20 @@ public final class CrosshairRenderer {
 
     private static AuroraConfig.CrosshairStyle safe(AuroraConfig.CrosshairStyle s) {
         return s != null ? s : AuroraConfig.CrosshairStyle.CROSS;
+    }
+
+    private static boolean canRenderCrosshairForSpectator(Minecraft client) {
+        HitResult hit = client.hitResult;
+        if (hit == null) return false;
+        if (hit.getType() == HitResult.Type.ENTITY) {
+            return ((EntityHitResult) hit).getEntity() instanceof MenuProvider;
+        }
+        if (hit.getType() == HitResult.Type.BLOCK && client.level != null) {
+            BlockPos pos = ((BlockHitResult) hit).getBlockPos();
+            Level level = client.level;
+            return level.getBlockState(pos).getMenuProvider(level, pos) != null;
+        }
+        return false;
     }
 
     private static boolean isAimingAtEntity(Minecraft client) {

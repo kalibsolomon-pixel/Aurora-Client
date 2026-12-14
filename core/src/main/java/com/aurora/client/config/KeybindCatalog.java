@@ -35,4 +35,31 @@ public final class KeybindCatalog {
             new Binding("key.aurora.memory_record", "memoryRecordKey", c -> c.memoryRecordKey, (c, v) -> c.memoryRecordKey = v),
             new Binding("key.aurora.memory_pause", "memoryPauseKey", c -> c.memoryPauseKey, (c, v) -> c.memoryPauseKey = v),
             new Binding("key.aurora.memory_marker", "memoryMarkerKey", c -> c.memoryMarkerKey, (c, v) -> c.memoryMarkerKey = v));
+
+    /**
+     * Whether the feature owning {@code translationKey} is currently enabled.
+     * Disabled features' keybinds stay visible in Controls but are omitted from
+     * live combo resolution so their modifiers (e.g. Media Controls' Ctrl combos)
+     * do not defer Sprint or Sneak while the feature is off.
+     */
+    public static boolean isActive(String translationKey, AuroraConfig cfg) {
+        if (translationKey == null || cfg == null) return true;
+        return switch (translationKey) {
+            case "key.aurora.pulsar" -> cfg.pulsarEnabled;
+            case "key.aurora.zoom" -> cfg.zoomEnabled;
+            case "key.aurora.free_look" -> cfg.freeLookEnabled;
+            case "key.aurora.toggle_sprint", "key.aurora.toggle_sneak" -> cfg.toggleSprintSneakEnabled;
+            case "key.aurora.hitbox_toggle" -> true; // toggles hitboxEnabled on/off
+            case "key.aurora.totem_reset" -> cfg.totemPopEnabled || cfg.nametagTotemPopsEnabled;
+            case "key.aurora.waypoint_drop", "key.aurora.waypoint_manager" -> cfg.waypointsEnabled;
+            case "key.aurora.world_map" -> cfg.worldMapEnabled;
+            case "key.aurora.minimap_toggle" -> true; // toggles minimapEnabled on/off
+            case "key.aurora.chat_peek" -> cfg.chatEnabled && cfg.chatPeekEnabled;
+            case "key.aurora.media_play_pause", "key.aurora.media_next", "key.aurora.media_prev",
+                 "key.aurora.media_vol_up", "key.aurora.media_vol_down" -> cfg.mediaControlsEnabled;
+            case "key.aurora.memory_clip", "key.aurora.memory_record",
+                 "key.aurora.memory_pause", "key.aurora.memory_marker" -> cfg.memoryEnabled;
+            default -> true;
+        };
+    }
 }

@@ -34,6 +34,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     private PreparedRenderType[] prepared = new PreparedRenderType[4];
     private StagedVertexBuffer.Draw[] draws = new StagedVertexBuffer.Draw[4];
     private int used;
+    private int depth;
 
     private WorldGeometryBuffers() {
         for (int i = 0; i < FRAMES; i++) ring[i] = new StagedVertexBuffer(() -> "Aurora world overlays", 65536);
@@ -42,6 +43,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
 
     public static WorldGeometryBuffers begin(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext ctx) {
         if (instance == null) instance = new WorldGeometryBuffers();
+        instance.depth++;
         return instance;
     }
 
@@ -64,6 +66,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     }
 
     @Override public void close() {
+        if (depth > 0 && --depth > 0) return;
         if (used == 0) return;
         drew = true;
         try {

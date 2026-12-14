@@ -43,6 +43,8 @@ public final class EntityHeartBar {
         for (int i = 0; i < SPRITE_IDS.length; i++) SPRITE_IDS[i] = Identifier.withDefaultNamespace(HeartBar.spritePath(i));
     }
     private static GlyphRenderTypes renderTypes;
+    private static TextureAtlas cachedAtlas;
+    private static TextureAtlasSprite[] cachedIcons;
 
     public static void submit(PoseStack poses, SubmitNodeCollector collector, CameraRenderState camera,
                               Vec3 attachment, boolean seeThrough, AuroraHealthSnapshots.Snapshot snap) {
@@ -61,10 +63,7 @@ public final class EntityHeartBar {
                 hardcore, (int) tick);
         if (bar.length == 0) return;
         float left = -HeartBar.width(bar) / 2.0f;
-        TextureAtlasSprite[] icons = new TextureAtlasSprite[HeartBar.SPRITE_COUNT];
-        for (int i = 2; i < bar.length; i += HeartBar.STRIDE) {
-            if (icons[bar[i]] == null) icons[bar[i]] = atlas.getSprite(SPRITE_IDS[bar[i]]);
-        }
+        TextureAtlasSprite[] icons = cachedIcons;
 
         poses.pushPose();
         poses.translate(attachment.x, attachment.y + 0.5, attachment.z);
@@ -101,7 +100,15 @@ public final class EntityHeartBar {
         } catch (RuntimeException e) {
             return null;
         }
-        if (renderTypes == null) renderTypes = GlyphRenderTypes.createForColorTexture(atlas.location());
+        TextureAtlasSprite probe = atlas.getSprite(SPRITE_IDS[0]);
+        if (renderTypes == null || cachedAtlas != atlas || cachedIcons == null || cachedIcons[0] != probe) {
+            cachedAtlas = atlas;
+            renderTypes = GlyphRenderTypes.createForColorTexture(atlas.location());
+            TextureAtlasSprite[] sprites = new TextureAtlasSprite[HeartBar.SPRITE_COUNT];
+            sprites[0] = probe;
+            for (int i = 1; i < SPRITE_IDS.length; i++) sprites[i] = atlas.getSprite(SPRITE_IDS[i]);
+            cachedIcons = sprites;
+        }
         return atlas;
     }
 }

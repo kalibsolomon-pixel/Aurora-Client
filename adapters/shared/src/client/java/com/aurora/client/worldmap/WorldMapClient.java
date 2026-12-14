@@ -57,7 +57,14 @@ public final class WorldMapClient {
             if (captureEnabled && wm.level == level)
                 wm.pending.add(chunk.getPos().pack());
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> { instance.leave(); MapIdentity.clear(); });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(() -> {
+            instance.leave();
+            MapIdentity.clear();
+            com.aurora.client.hud.HitboxVisibleEntities.clear();
+            var totems = com.aurora.client.feature.impl.TotemPopFeature.get();
+            if (totems != null) totems.resetAll();
+            com.aurora.client.feature.impl.HotbarBounceTracker.resetSession();
+        }));
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> instance.shutdown());
     }
 

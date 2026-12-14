@@ -1,15 +1,21 @@
 package com.aurora.client.mixin;
 
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.ParticleControlFeature;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /**
  * Per-particle visibility and scale gate for Aurora's "particles" feature.
@@ -36,15 +42,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(ParticleEngine.class)
 public abstract class ParticleEngineMixin {
+    @Unique private static final String AURORA$MISSING = "";
+    @Unique private static final Map<ParticleType<?>, String> AURORA$TYPE_IDS = new IdentityHashMap<>();
+
+    @Unique
+    private static String aurora$typeId(ParticleOptions options) {
+        ParticleType<?> type = options.getType();
+        String cached = AURORA$TYPE_IDS.get(type);
+        if (cached != null) return cached.isEmpty() ? null : cached;
+        Identifier key = BuiltInRegistries.PARTICLE_TYPE.getKey(type);
+        String id = key != null ? key.toString() : AURORA$MISSING;
+        AURORA$TYPE_IDS.put(type, id);
+        return id.isEmpty() ? null : id;
+    }
 
     @Inject(method = "createParticle", at = @At("HEAD"), cancellable = true)
     private void aurora$gate(ParticleOptions options,
                              double x, double y, double z,
                              double dx, double dy, double dz,
                              CallbackInfoReturnable<Particle> cir) {
-        Identifier key = BuiltInRegistries.PARTICLE_TYPE.getKey(options.getType());
-        if (key == null) return;
-        if (!ParticleControlFeature.isVisible(key.toString())) {
+        if (!AuroraConfig.get().particleControlsEnabled) return;
+        String id = aurora$typeId(options);
+        if (id == null) return;
+        if (!ParticleControlFeature.isVisible(id)) {
             cir.setReturnValue(null);
         }
     }
@@ -54,11 +74,11 @@ public abstract class ParticleEngineMixin {
                               double x, double y, double z,
                               double dx, double dy, double dz,
                               CallbackInfoReturnable<Particle> cir) {
+        if (!AuroraConfig.get().particleControlsEnabled) return;
         Particle p = cir.getReturnValue();
         if (p == null) return;
-        Identifier key = BuiltInRegistries.PARTICLE_TYPE.getKey(options.getType());
-        if (key == null) return;
-        String id = key.toString();
+        String id = aurora$typeId(options);
+        if (id == null) return;
         float scale = ParticleControlFeature.getScale(id);
         int color = ParticleControlFeature.getColor(id);
         if (scale == 1.0f && color == 0) return;

@@ -15,6 +15,13 @@ public final class ShaderPackState {
 
     /** {@code IrisApi.getInstance().isShaderPackInUse()}, bound once; null without Iris. */
     private static final MethodHandle PACK_IN_USE = bind();
+    private static boolean frameCached;
+    private static boolean framePackInUse;
+
+    /** Resets the per-frame Iris pack-state cache at the head of each frame. */
+    public static void beginFrame() {
+        frameCached = false;
+    }
 
     private static MethodHandle bind() {
         if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris")) return null;
@@ -30,13 +37,18 @@ public final class ShaderPackState {
         }
     }
 
-    /** True while an Iris shader pack renders the world. */
+    /** True while an Iris shader pack renders the world (memoized once per frame). */
     public static boolean irisPackInUse() {
         if (PACK_IN_USE == null) return false;
+        if (frameCached) return framePackInUse;
+        boolean value;
         try {
-            return (boolean) PACK_IN_USE.invokeExact();
+            value = (boolean) PACK_IN_USE.invokeExact();
         } catch (Throwable t) {
-            return true;
+            value = true;
         }
+        framePackInUse = value;
+        frameCached = true;
+        return value;
     }
 }
