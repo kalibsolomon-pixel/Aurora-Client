@@ -48,6 +48,39 @@ runs per side, p95 in brackets:
 Reads are about 40% faster and writes about 12% faster. The 26.1.2 run was
 noisy (base 11.6–17.9 ms read) but ordered the same way.
 
+## GUI layer follow-up (2026-12-13)
+
+Each layer now holds four immutable bounds directly. The fifth starts an
+array of eight full-width rectangles. One count value marks an invalidated
+index, so the extra references fit in the same list object on the tested
+Java 25 VM with compressed references. The element list starts at four
+slots to avoid growing on the fourth append.
+
+A 26.3 Vulkan replay captured every append and intersection answer in one
+frame per scene. Both implementations used prebuilt elements and kept the
+lists alive until the next frame. The executing thread allocated the
+following bytes per replay, measured with `ThreadMXBean` after warm-up.
+Every intersection matched the original result.
+
+| Scene | Before | After |
+|---|---:|---:|
+| HUD | 4,752 | 3,600 |
+| Inventory | 12,928 | 10,640 |
+| Pause | 6,720 | 5,232 |
+| Grid, 854×480 | 8,544 | 6,480 |
+| Grid, 1120×840 | 8,344 | 6,088 |
+| List, 854×480 | 7,832 | 5,992 |
+| List, 1120×840 | 7,544 | 5,752 |
+| Particles, 854×480 | 7,056 | 5,536 |
+| Particles, 1120×840 | 6,656 | 5,296 |
+
+Retaining references for every rectangle saved more memory in these
+scenes but slowed a stress case with 512 elements and 128 queries in the
+gaps between them. The original and selected implementations both took
+about 21 microseconds per batch, versus 32 for references throughout.
+The gain is lower allocation across the captured frames. A layer with
+exactly five or six bounds can use more space in its first packed array.
+
 ## Minecraft GUI
 
 On the 26.2 reference stack, 132 of 238 layer intersection queries in a sampled
