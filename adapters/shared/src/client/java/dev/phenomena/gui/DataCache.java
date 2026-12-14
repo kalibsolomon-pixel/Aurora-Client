@@ -110,7 +110,7 @@ public final class DataCache {
                     if (result != null) {
                       FULL.put(id, PhenomenaClient.corrections.apply(result));
                       ANALYTICS.remove(id);
-                      PhenomenaClient.historyChanged();
+                      // Only this fight's timeline arrived; keep AGGREGATES and BY_ID intact.
                     }
                     else {
                       FAILED.add(id);

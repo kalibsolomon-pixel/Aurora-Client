@@ -339,8 +339,14 @@ final class SettingsPage implements PhenomenaScreen.Page {
     return Character.toUpperCase(s.charAt(0)) + s.substring(1);
   }
 
-  /** Live capture state, one row per fact; read again on every frame and narration. */
+  private static long lastStatusNanos = Long.MIN_VALUE;
+  private static List<String> cachedStatus = List.of();
+
+  /** Live capture state, one row per fact; throttled to 4 Hz so render frames do not stream history. */
   private static List<String> liveStatus() {
+    long now = System.nanoTime();
+    if (!cachedStatus.isEmpty() && now - lastStatusNanos < 250_000_000L) return cachedStatus;
+    lastStatusNanos = now;
     var r = PhenomenaClient.recording;
     var engine = PhenomenaClient.engine;
     var policy = engine.capturePolicy();
@@ -349,7 +355,8 @@ final class SettingsPage implements PhenomenaScreen.Page {
     boolean masked = StreamerMode.hideOtherNames();
     String opponent = r.opponent() == null ? "Unknown"
         : masked ? StreamerMode.opponentDisplayName(null) : r.opponent();
-    return List.of(
+    FightRecord lastSavedRecord = dev.phenomena.gui.DataCache.summary(r.lastSaved());
+    cachedStatus = List.of(
         "Recording: " + (r.manual() ? "Manual session active" : words(r.state())) + " / "
             + Format.duration(r.duration(ClientCapture.now())),
         "Server: " + server + " / Opponent: " + opponent,
@@ -366,10 +373,9 @@ final class SettingsPage implements PhenomenaScreen.Page {
         "Export: " + (r.lastSaved() == null
             ? "No recording saved this run"
             : PhenomenaClient.autoReports.availability(r.lastSaved(), masked)),
-        "Last saved: " + PhenomenaClient.history.stream()
-            .filter(f -> f.id().equals(r.lastSaved()))
-            .findFirst()
-            .map(f -> dev.phenomena.platform.SafePaths.exportName(f, masked))
-            .orElse("None"));
+        "Last saved: " + (lastSavedRecord != null
+            ? dev.phenomena.platform.SafePaths.exportName(lastSavedRecord, masked)
+            : "None"));
+    return cachedStatus;
   }
 }

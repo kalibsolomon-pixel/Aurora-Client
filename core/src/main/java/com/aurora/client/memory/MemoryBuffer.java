@@ -125,8 +125,10 @@ public final class MemoryBuffer {
 
     /** Drops everything, including the session header, recycled buffers, dedup table and native compressor. */
     public void clear() {
+        long clearedGen;
         synchronized (this) {
             generation++;
+            clearedGen = generation;
             listenerSawBegin = false;
             listenerStartMs = -1;
             for (Segment s : segments) {
@@ -143,15 +145,22 @@ public final class MemoryBuffer {
             lastTimeMs = 0;
             markerSegment = null;
         }
-        synchronized (deflateLock) {
-            if (reusableDeflater != null) {
-                reusableDeflater.end();
-                reusableDeflater = null;
+        // Release the reusable native Deflater on the compressor executor instead of blocking
+        // Netty/client threads on deflateLock while a segment is mid-deflation.
+        compressor.execute(() -> {
+            synchronized (this) {
+                if (generation != clearedGen) return;
             }
-            deflateChunk = null;
-            deflateOut = null;
-            sha256 = null;
-        }
+            synchronized (deflateLock) {
+                if (reusableDeflater != null) {
+                    reusableDeflater.end();
+                    reusableDeflater = null;
+                }
+                deflateChunk = null;
+                deflateOut = null;
+                sha256 = null;
+            }
+        });
     }
 
     /** Appends a record to the session header (configuration phase). */
@@ -355,6 +364,7 @@ public final class MemoryBuffer {
             Segment dropped = segments.removeFirst();
             released += dropped.memoryBytes();
             dropped.dropped = true;
+            if (!dropped.clipped) dropped.raw = null;
             if (dropped == pendingKeyframe) pendingKeyframe = null;
             if (dropped == markerSegment) markerSegment = null;
             releaseStateRefsLocked(dropped);
@@ -412,19 +422,24 @@ public final class MemoryBuffer {
     }
 
     private void compressSegment(Segment segment, byte[] raw, int rawLength, long taskGen, SegmentListener tap) {
+        boolean skipRamDedup;
         synchronized (this) {
-            if ((generation != taskGen || segment.dropped) && !segment.clipped && tap == null) {
+            boolean obsolete = (generation != taskGen || segment.dropped) && !segment.clipped;
+            if (obsolete && tap == null) {
                 segment.raw = null;
                 if (generation == taskGen) recycleSegmentBufferLocked(raw);
                 return;
             }
+            skipRamDedup = obsolete;
         }
 
-        if (!segment.hasDedupCandidates) {
+        if (!segment.hasDedupCandidates || skipRamDedup) {
             byte[] deflated = deflateReusable(raw, 0, rawLength);
             synchronized (this) {
-                segment.deflated = deflated;
-                segment.stubLength = rawLength;
+                if (!skipRamDedup) {
+                    segment.deflated = deflated;
+                    segment.stubLength = rawLength;
+                }
                 boolean canRecycle = !segment.clipped && generation == taskGen;
                 segment.raw = null;
                 if (canRecycle) recycleSegmentBufferLocked(raw);
@@ -436,24 +451,46 @@ public final class MemoryBuffer {
         // Keyframe segment with large STATE payloads: deduplicate across keyframes in RAM.
         // Never nest `this` and `deflateLock` so clear() and compressSegment() cannot deadlock.
         byte[] listenerDeflated = tap != null ? deflateReusable(raw, 0, rawLength) : null;
-        List<DedupEntry> refs = new ArrayList<>();
-        Map<StateKey, DedupEntry> localSeen = null;
 
+        // Pass 1: hash all STATE dedup candidates outside `this` lock, then probe statePool in ONE lock.
+        List<StateKey> candidateKeys = new ArrayList<>();
+        List<Integer> candidateOffsets = new ArrayList<>();
+        List<Integer> candidateLengths = new ArrayList<>();
+        MemoryRecords.Cursor scan = new MemoryRecords.Cursor(raw, 0, rawLength);
+        while (scan.next()) {
+            if (scan.kind() == MemoryRecordKind.STATE && scan.length() >= DEDUP_MIN_BYTES) {
+                candidateKeys.add(hashState(raw, scan.offset(), scan.length()));
+                candidateOffsets.add(scan.offset());
+                candidateLengths.add(scan.length());
+            }
+        }
+        DedupEntry[] existingHits = new DedupEntry[candidateKeys.size()];
+        synchronized (this) {
+            if (generation == taskGen && !segment.dropped) {
+                for (int i = 0; i < candidateKeys.size(); i++) {
+                    existingHits[i] = statePool.get(candidateKeys.get(i));
+                }
+            }
+        }
+
+        List<DedupEntry> refs = new ArrayList<>(candidateKeys.size());
+        Map<StateKey, DedupEntry> localSeen = null;
         MemoryRecords.Bytes stub = new MemoryRecords.Bytes(Math.max(256, rawLength / 4));
         MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(raw, 0, rawLength);
+        int candIdx = 0;
         while (cursor.next()) {
             if (cursor.kind() == MemoryRecordKind.STATE && cursor.length() >= DEDUP_MIN_BYTES) {
-                StateKey key = hashState(raw, cursor.offset(), cursor.length());
-                DedupEntry entry;
-                synchronized (this) {
-                    entry = (generation == taskGen && !segment.dropped) ? statePool.get(key) : null;
-                }
+                StateKey key = candidateKeys.get(candIdx);
+                DedupEntry entry = existingHits[candIdx];
+                int off = candidateOffsets.get(candIdx);
+                int len = candidateLengths.get(candIdx);
+                candIdx++;
                 if (entry == null && localSeen != null) {
                     entry = localSeen.get(key);
                 }
                 if (entry == null) {
-                    byte[] deflatedPayload = deflateReusable(raw, cursor.offset(), cursor.length());
-                    entry = new DedupEntry(key, deflatedPayload, cursor.length());
+                    byte[] deflatedPayload = deflateReusable(raw, off, len);
+                    entry = new DedupEntry(key, deflatedPayload, len);
                     if (localSeen == null) localSeen = new HashMap<>();
                     localSeen.put(key, entry);
                 }

@@ -30,7 +30,7 @@ public final class MemoryPrompt {
   private static final ClipOffers<MemoryClips.Held> OFFERS = new ClipOffers<>(MemoryClips::release);
 
   /** A fight whose clip ends in the future (a manual session just ended), cut at {@code endMillis}. */
-  private record Due(FightRecord fight, long endMillis) {}
+  private record Due(FightRecord fight, long endMillis, long sessionGen) {}
 
   /** Client-thread confined. */
   private static final java.util.ArrayDeque<Due> DUE = new java.util.ArrayDeque<>();
@@ -55,7 +55,7 @@ public final class MemoryPrompt {
     // Events are on capture's clock; the gap since the last action places it on the wall clock.
     long ended = last < 0 ? now : now - Math.max(0, ClientCapture.now() - last) / 1_000_000;
     long end = ended + PulsarMemory.TAIL_MS;
-    if (end > now) DUE.add(new Due(f, end));
+    if (end > now) DUE.add(new Due(f, end, com.aurora.client.memory.MemoryRecorder.sessionGeneration()));
     else offer(f, end, now);
   }
 
@@ -138,9 +138,10 @@ public final class MemoryPrompt {
     if (DUE.isEmpty() && OFFERS.isEmpty()) return;
     boolean off = off();
     long now = System.currentTimeMillis();
-    while (!DUE.isEmpty() && (off || now >= DUE.peekFirst().endMillis())) {
+    long currentSession = com.aurora.client.memory.MemoryRecorder.sessionGeneration();
+    while (!DUE.isEmpty() && (off || DUE.peekFirst().sessionGen() != currentSession || now >= DUE.peekFirst().endMillis())) {
       var due = DUE.removeFirst();
-      if (!off) offer(due.fight(), due.endMillis(), now);
+      if (!off && due.sessionGen() == currentSession) offer(due.fight(), due.endMillis(), now);
     }
     OFFERS.expire(now, off);
   }
