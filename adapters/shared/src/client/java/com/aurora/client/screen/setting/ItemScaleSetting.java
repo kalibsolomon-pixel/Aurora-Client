@@ -224,9 +224,14 @@ public class ItemScaleSetting extends FeatureSetting {
 
     /** Re-syncs the host-visible control list to the sorted visual row order (mutation-time only). */
     private void rebuildRowControlList() {
-        List<com.aurora.client.ui.interaction.SemanticActionControl> fresh = new ArrayList<>();
-        List<String> sortedIds = new ArrayList<>(AuroraConfig.get().itemScales.keySet());
+        var ids = AuroraConfig.get().itemScales.keySet();
+        rowRemoveActions.keySet().retainAll(ids);
+        rowDiscloseActions.keySet().retainAll(ids);
+        itemSliders.keySet().retainAll(ids);
+        expandedStates.keySet().retainAll(ids);
+        sortedIds = new ArrayList<>(ids);
         Collections.sort(sortedIds);
+        List<com.aurora.client.ui.interaction.SemanticActionControl> fresh = new ArrayList<>(1 + 2 * ids.size());
         // The search-then-add pill hosts first (it sits above the row list);
         // then reading order per row: the disclosure (chevron side), then
         // the remove action (trailing edge).
@@ -238,15 +243,24 @@ public class ItemScaleSetting extends FeatureSetting {
         rowControlList = fresh; // fresh instance — the host diff sees the swap
     }
 
+    private List<String> sortedIds = List.of();
+
+    /** A profile can replace one item with another without changing the row count. */
+    static boolean rowsCurrent(Set<String> ids, List<String> order, int controlCount) {
+        return controlCount == ids.size() * 2 + 1 && order.size() == ids.size() && ids.containsAll(order);
+    }
+
+    private List<String> orderedIds() {
+        if (!rowsCurrent(AuroraConfig.get().itemScales.keySet(), sortedIds, rowControlList.size())) {
+            rebuildRowControlList();
+        }
+        return sortedIds;
+    }
+
     /** C-4: the add control + two controls per row (disclosure + remove), in visual order. */
     @Override
     public List<com.aurora.client.ui.interaction.SemanticActionControl> interactionControls() {
-        // Mutation paths rebuild the list themselves; this count check is the
-        // safety net for externally-changed configs (a stale control must
-        // never outlive its row).
-        if (rowControlList.size() != AuroraConfig.get().itemScales.size() * 2 + 1) {
-            rebuildRowControlList();
-        }
+        orderedIds();
         return rowControlList;
     }
 
@@ -366,9 +380,10 @@ public class ItemScaleSetting extends FeatureSetting {
         // Search bar (32px) + lists of items
         int h = 38 + (foundItem != null ? 12 : 0);
         AuroraConfig cfg = AuroraConfig.get();
-        for (String id : cfg.itemScales.keySet()) {
-            h += ITEM_ROW_STRIDE; // Row header height
-            if (expandedStates.getOrDefault(id, false)) {
+        h += cfg.itemScales.size() * ITEM_ROW_STRIDE;
+        for (var entry : expandedStates.entrySet()) {
+            String id = entry.getKey();
+            if (entry.getValue() && cfg.itemScales.containsKey(id)) {
                 for (var slider : getOrCreateSliders(id)) h += slider.height();
             }
         }
@@ -433,100 +448,110 @@ public class ItemScaleSetting extends FeatureSetting {
         }
 
         // 2. Draw Customized Items List
-        List<String> sortedIds = new ArrayList<>(cfg.itemScales.keySet());
-        Collections.sort(sortedIds);
-
-        for (String idStr : sortedIds) {
+        var viewport = hostBand();
+        int rightX = x + width - 24;
+        for (String idStr : orderedIds()) {
             boolean expanded = expandedStates.getOrDefault(idStr, false);
-            int rowY = currentY;
-
-            // Header Background Panel — the hover band matches so there is
-            // no hover-without-click strip at the row's bottom edge.
-            // Unified (owner report 2026-11-17): a raised OPAQUE card (the
-            // raised control recipe, hover through the cached-state blend);
-            // the bevel defines the edge, so the old resting/hover outline
-            // is gone. Legacy screens keep the translucent band + hover
-            // outline exactly as before.
-            boolean rowHover = Widget.inBounds(mouseX, mouseY, x + 10, rowY, width - 20, ITEM_ROW_H);
-            if (com.aurora.client.ui.component.MaterialSurface.unified()) {
-                com.aurora.client.ui.component.MaterialSurface.control(ctx, x + 10, rowY, width - 20, ITEM_ROW_H,
-                        AuroraTheme.RADIUS_SMALL, false, false, false, rowHover ? 1f : 0f, 0);
+            if (viewport.intersects(x, currentY, width, ITEM_ROW_H)) {
+                drawItemHeader(ctx, tr, cfg, idStr, expanded, x, currentY, width, rightX, mouseX, mouseY);
             } else {
-                AuroraShapes.panel(ctx, x + 10, rowY, width - 20, ITEM_ROW_H,
-                        ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x1A),
-                        AuroraTheme.RADIUS_SMALL);
-                if (rowHover) {
-                    AuroraShapes.outline(ctx, x + 10, rowY, width - 20, ITEM_ROW_H, AuroraTheme.BORDER_OFF, AuroraTheme.RADIUS_SMALL);
-                }
+                // Tab navigation needs current bounds even before it scrolls a row into view.
+                rowRemoveActions.get(idStr).syncChannels(rightX - 16, currentY + (ITEM_ROW_H - 16) / 2,
+                        16, 16, mouseX, mouseY);
+                rowDiscloseActions.get(idStr).syncChannels(x + 10, currentY, width - 50, ITEM_ROW_H, mouseX, mouseY);
             }
-
-            // Real item icon (crisp flat-sprite path, 3D fallback) when the
-            // item's registry components are bound, then the humanized label
-            // beside it. Falls back to text-only on the title screen / reload.
-            Identifier itemId = Identifier.tryParse(idStr);
-            Item item = itemId != null ? BuiltInRegistries.ITEM.getValue(itemId) : null;
-            ItemStack stack = defaultStackOrEmpty(item);
-            int textPadX = x + 20;
-            if (!stack.isEmpty()) {
-                ItemSpriteRenderer.renderIcon(ctx, stack, x + 14, rowY + (ITEM_ROW_H - ICON_SIZE) / 2);
-                textPadX = x + 20 + ICON_SIZE + 4;
-            }
-            String labelStr = humanizeItemId(idStr);
-            // §4.1 label-over-caption pair: collapsed rows centre the name and
-            // live-value caption together; expanded rows centre the name alone.
-            int textTop = expanded
-                    ? AuroraFontRenderer.textY(tr, rowY, ITEM_ROW_H)
-                    : AuroraFontRenderer.labelOverCaptionY(tr, rowY, ITEM_ROW_H);
-            ctx.text(tr, labelStr, textPadX, textTop, AuroraTheme.IOS_LABEL, false);
-
-            // §4.1 live-value caption: collapsed rows hide all seven
-            // configured values behind the expand chevron, so the headline
-            // figure — the scale this feature is named for — surfaces under
-            // the label (same idiom/color as FeatureSetting.drawValueLine,
-            // drawn in-widget because these rows aren't FeatureSettings).
-            // Only on COLLAPSED rows: expanded, the scale slider's own
-            // readout shows it at a glance and the exclusion clause governs.
-            // One map lookup + string build per row per frame — the same
-            // cost class as the hitreg alert suppliers.
-            if (!expanded) {
-                AuroraConfig.ItemScaleData d = cfg.itemScales.get(idStr);
-                if (d != null) {
-                    ctx.text(tr, AuroraFontRenderer.caption(String.format(java.util.Locale.ROOT, "Scale %.2f\u00d7", d.scale)),
-                            textPadX, AuroraFontRenderer.captionUnder(tr, textTop), AuroraTheme.TEXT_SECONDARY, false);
-                }
-            }
-
-            // chevron and trash icon
-            int rightX = x + width - 24;
-            // Remove action (C-4 pilot A): the Material close glyph through
-            // the icon-action primitive — canonical 140 ms hover (tertiary →
-            // error red, animated — was immediate), focus hairline, and the
-            // control sync, in the same 16×16 zone the click walk tests.
-            rowRemoveAction(idStr).paint(ctx, tr, rightX - 16, rowY + (ITEM_ROW_H - 16) / 2, 16, 16,
-                    mouseX, mouseY);
-
-            // Disclosure action (C-4 rollout): the expand/collapse chevron as
-            // a stateful disclosure icon action. Same Material glyph pair the
-            // static path drew (the EnumSetting convention); the pointer
-            // target is the row header body (the legacy toggle zone), the
-            // hover animates the glyph secondary→label, and the focus
-            // hairline paints on the chevron box — where keyboard focus for
-            // this row visually lives.
-            com.aurora.client.ui.component.IconAction disclose = rowDiscloseAction(idStr);
-            disclose.syncChannels(x + 10, rowY, width - 50, ITEM_ROW_H, mouseX, mouseY);
-            disclose.paintGlyph(ctx, tr, rightX - 38, rowY + (ITEM_ROW_H - 16) / 2, 16, 16);
 
             currentY += ITEM_ROW_STRIDE;
 
             if (expanded) {
-                // Get or create sliders for this item
-                List<SliderSetting> sliders = getOrCreateSliders(idStr);
-                for (SliderSetting s : sliders) {
-                    s.render(ctx, x + 8, currentY, width - 16, mouseX, mouseY);
-                    currentY += s.height();
+                // The card may be clipped while its sliders are still visible.
+                for (SliderSetting slider : getOrCreateSliders(idStr)) {
+                    int height = slider.height();
+                    if (slider == getFocused() || viewport.intersects(x + 8, currentY, width - 16, height)) {
+                        slider.render(ctx, x + 8, currentY, width - 16, mouseX, mouseY);
+                    }
+                    currentY += height;
                 }
             }
         }
+    }
+
+    private void drawItemHeader(GuiGraphicsExtractor ctx, Font tr, AuroraConfig cfg, String idStr, boolean expanded,
+                                int x, int rowY, int width, int rightX, int mouseX, int mouseY) {
+        // Header Background Panel — the hover band matches so there is
+        // no hover-without-click strip at the row's bottom edge.
+        // Unified (owner report 2026-11-17): a raised OPAQUE card (the
+        // raised control recipe, hover through the cached-state blend);
+        // the bevel defines the edge, so the old resting/hover outline
+        // is gone. Legacy screens keep the translucent band + hover
+        // outline exactly as before.
+        boolean rowHover = Widget.inBounds(mouseX, mouseY, x + 10, rowY, width - 20, ITEM_ROW_H);
+        if (com.aurora.client.ui.component.MaterialSurface.unified()) {
+            com.aurora.client.ui.component.MaterialSurface.control(ctx, x + 10, rowY, width - 20, ITEM_ROW_H,
+                    AuroraTheme.RADIUS_SMALL, false, false, false, rowHover ? 1f : 0f, 0);
+        } else {
+            AuroraShapes.panel(ctx, x + 10, rowY, width - 20, ITEM_ROW_H,
+                    ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x1A),
+                    AuroraTheme.RADIUS_SMALL);
+            if (rowHover) {
+                AuroraShapes.outline(ctx, x + 10, rowY, width - 20, ITEM_ROW_H, AuroraTheme.BORDER_OFF, AuroraTheme.RADIUS_SMALL);
+            }
+        }
+
+        // Real item icon (crisp flat-sprite path, 3D fallback) when the
+        // item's registry components are bound, then the humanized label
+        // beside it. Falls back to text-only on the title screen / reload.
+        Identifier itemId = Identifier.tryParse(idStr);
+        Item item = itemId != null ? BuiltInRegistries.ITEM.getValue(itemId) : null;
+        ItemStack stack = defaultStackOrEmpty(item);
+        int textPadX = x + 20;
+        if (!stack.isEmpty()) {
+            ItemSpriteRenderer.renderIcon(ctx, stack, x + 14, rowY + (ITEM_ROW_H - ICON_SIZE) / 2);
+            textPadX = x + 20 + ICON_SIZE + 4;
+        }
+        String labelStr = humanizeItemId(idStr);
+        // §4.1 label-over-caption pair: collapsed rows centre the name and
+        // live-value caption together; expanded rows centre the name alone.
+        int textTop = expanded
+                ? AuroraFontRenderer.textY(tr, rowY, ITEM_ROW_H)
+                : AuroraFontRenderer.labelOverCaptionY(tr, rowY, ITEM_ROW_H);
+        ctx.text(tr, labelStr, textPadX, textTop, AuroraTheme.IOS_LABEL, false);
+
+        // §4.1 live-value caption: collapsed rows hide all seven
+        // configured values behind the expand chevron, so the headline
+        // figure — the scale this feature is named for — surfaces under
+        // the label (same idiom/color as FeatureSetting.drawValueLine,
+        // drawn in-widget because these rows aren't FeatureSettings).
+        // Only on COLLAPSED rows: expanded, the scale slider's own
+        // readout shows it at a glance and the exclusion clause governs.
+        // One map lookup + string build per row per frame — the same
+        // cost class as the hitreg alert suppliers.
+        if (!expanded) {
+            AuroraConfig.ItemScaleData d = cfg.itemScales.get(idStr);
+            if (d != null) {
+                ctx.text(tr, AuroraFontRenderer.caption(String.format(java.util.Locale.ROOT, "Scale %.2f\u00d7", d.scale)),
+                        textPadX, AuroraFontRenderer.captionUnder(tr, textTop), AuroraTheme.TEXT_SECONDARY, false);
+            }
+        }
+
+        // chevron and trash icon
+        // Remove action (C-4 pilot A): the Material close glyph through
+        // the icon-action primitive — canonical 140 ms hover (tertiary →
+        // error red, animated — was immediate), focus hairline, and the
+        // control sync, in the same 16×16 zone the click walk tests.
+        rowRemoveAction(idStr).paint(ctx, tr, rightX - 16, rowY + (ITEM_ROW_H - 16) / 2, 16, 16,
+                mouseX, mouseY);
+
+        // Disclosure action (C-4 rollout): the expand/collapse chevron as
+        // a stateful disclosure icon action. Same Material glyph pair the
+        // static path drew (the EnumSetting convention); the pointer
+        // target is the row header body (the legacy toggle zone), the
+        // hover animates the glyph secondary→label, and the focus
+        // hairline paints on the chevron box — where keyboard focus for
+        // this row visually lives.
+        com.aurora.client.ui.component.IconAction disclose = rowDiscloseAction(idStr);
+        disclose.syncChannels(x + 10, rowY, width - 50, ITEM_ROW_H, mouseX, mouseY);
+        disclose.paintGlyph(ctx, tr, rightX - 38, rowY + (ITEM_ROW_H - 16) / 2, 16, 16);
     }
 
     private String humanizeItemId(String idStr) {
@@ -551,7 +576,7 @@ public class ItemScaleSetting extends FeatureSetting {
     }
 
     private List<SliderSetting> getOrCreateSliders(String idStr) {
-        var sliders = itemSliders.computeIfAbsent(idStr, id -> {
+        return itemSliders.computeIfAbsent(idStr, id -> {
             List<SliderSetting> list = new ArrayList<>();
             // Getter and setters referencing config directly
             list.add(SliderSetting.of("Scale",
@@ -624,10 +649,10 @@ public class ItemScaleSetting extends FeatureSetting {
                         if (d != null) d.roll = (float) v;
                     }, -180.0, 180.0, 15.0).valueFormatter(v -> Math.round(v) + "\u00b0"));
 
+            // Subsequent layout changes are handled by measureCompactChildren.
+            if (compactChildrenWidth > 0) for (var slider : list) slider.measureCompact(compactChildrenWidth);
             return list;
         });
-        if (compactChildrenWidth > 0) for (var slider : sliders) slider.measureCompact(compactChildrenWidth);
-        return sliders;
     }
 
     @Override public void renderFixedHeader(GuiGraphicsExtractor ctx, int x, int y, int width, int mouseX, int mouseY) {
@@ -721,11 +746,7 @@ public class ItemScaleSetting extends FeatureSetting {
             currentY += 12;
         }
 
-        AuroraConfig cfg = AuroraConfig.get();
-        List<String> sortedIds = new ArrayList<>(cfg.itemScales.keySet());
-        Collections.sort(sortedIds);
-
-        for (String idStr : sortedIds) {
+        for (String idStr : orderedIds()) {
             boolean expanded = expandedStates.getOrDefault(idStr, false);
             int rowHeaderY = currentY;
 
@@ -784,11 +805,7 @@ public class ItemScaleSetting extends FeatureSetting {
             currentY += 12;
         }
 
-        AuroraConfig cfg = AuroraConfig.get();
-        List<String> sortedIds = new ArrayList<>(cfg.itemScales.keySet());
-        Collections.sort(sortedIds);
-
-        for (String idStr : sortedIds) {
+        for (String idStr : orderedIds()) {
             boolean expanded = expandedStates.getOrDefault(idStr, false);
             currentY += ITEM_ROW_STRIDE;
 
