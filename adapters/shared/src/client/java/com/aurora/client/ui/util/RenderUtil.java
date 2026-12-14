@@ -1,5 +1,7 @@
 package com.aurora.client.ui.util;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -114,13 +116,20 @@ public class RenderUtil {
 
     public static void drawTriangleAA(GuiGraphicsExtractor g, float ax, float ay, float bx, float by, float cx, float cy, int color) {
         float scale = MenuScaleContext.activeScale();
-        g.pose().pushMatrix();
-        g.pose().scale(1 / scale, 1 / scale);
-        try {
-            ShapeRasterizer.drawTriangleAA(guiSink(g), scale, ax, ay, bx, by, cx, cy, color);
-        } finally {
-            g.pose().popMatrix();
+        RectSink capture = CAPTURE_SINK.get();
+        if (capture != null) {
+            ShapeRasterizer.drawTriangleAA(capture, scale, ax, ay, bx, by, cx, cy, color);
+        } else if (TriangleBatch.submit(g, scale, ax, ay, bx, by, cx, cy, color)) {
+            FILLS_SUBMITTED.incrementAndGet();
         }
+    }
+
+    /** Same corner order as GuiGraphicsExtractor.fill, for deferred batches of disjoint spans. */
+    public static void emitQuad(VertexConsumer out, Matrix3x2f pose, int x0, int y0, int x1, int y1, int ink) {
+        out.addVertexWith2DPose(pose, x1, y1).setColor(ink);
+        out.addVertexWith2DPose(pose, x1, y0).setColor(ink);
+        out.addVertexWith2DPose(pose, x0, y0).setColor(ink);
+        out.addVertexWith2DPose(pose, x0, y1).setColor(ink);
     }
 
     public static void drawRoundedRectAA(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float radius, int color) {
