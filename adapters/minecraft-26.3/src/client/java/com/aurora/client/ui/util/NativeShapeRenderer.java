@@ -101,6 +101,13 @@ public final class NativeShapeRenderer {
         return true;
     }
 
+    /** The RenderPipeline type moved packages in 26.3. Keep that signature in the adapter. */
+    public interface ColoredQuads extends GuiElementRenderState {
+        boolean invert();
+        @Override default RenderPipeline pipeline() { return invert() ? RenderPipelines.GUI_INVERT : RenderPipelines.GUI; }
+        @Override default TextureSetup textureSetup() { return TextureSetup.noTexture(); }
+    }
+
     private record Shape(Matrix3x2f pose, float x, float y, float w, float h, float pad,
                          float pw, float ph, int iw, int ih, int ir, int it, int color, int color2,
                          boolean horizontal, ScreenRectangle scissorArea, ScreenRectangle bounds)
