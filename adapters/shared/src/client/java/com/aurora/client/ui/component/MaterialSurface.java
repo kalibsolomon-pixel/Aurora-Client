@@ -402,7 +402,8 @@ public final class MaterialSurface {
             cache.ensureSize(devW,devH); cache.clear();
             var previous=RenderUtil.beginCapture(cache.sink());
             try {
-                if(shadow) AuroraShapes.dropShadow(g,pad,pad+3,width,height,round,.25f);
+                if(shadow) cache.softShadow(pad*scale,pad*scale,w*scale,h*scale,radius*scale,
+                        3f*scale,6f*scale,.25f);
                 if(fill!=0) {
                     RenderUtil.drawRoundedRectAA(g,pad,pad,w,h,radius,fill);
                     // Preserve pre-pass owner-themed cards and tooltips; window bodies stay flat.

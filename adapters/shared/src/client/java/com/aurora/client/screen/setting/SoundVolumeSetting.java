@@ -225,7 +225,7 @@ public final class SoundVolumeSetting extends FeatureSetting {
         searchField.setX(x + 12);
         searchField.setY(y + 6);
         searchField.setWidth(width - 24);
-        ((GlassEditBox) searchField).aurora$renderGlassPass(ctx);
+        if (searchField instanceof GlassEditBox glass) glass.aurora$renderGlassPass(ctx);
     }
 
     private long searchFrame = Long.MIN_VALUE;

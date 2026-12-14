@@ -541,13 +541,22 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         // is scrolled out can neither be keyed nor activated while invisible.
         semanticHost.beginAvailabilitySweep();
 
+        long now = System.nanoTime();
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        float winP = windowMotion.progress(now, reduced);
+
         // ---- 1. Glass pass (before the dim) ----
         // Opened explicitly so each surface's rim finish is deferred past the
         // dim (painted by overlayDim); the tracked scissor lets the deferred
         // row rims keep the list clip.
         GlassSurface.beginGlassPass();
         float frameRadius = AuroraTheme.RADIUS;
-        GlassSurface.container(ctx, windowX(), windowTop(), windowWidth(), windowHeight(), frameRadius);
+        boolean glassPosed = WindowPose.push(ctx, windowX() + windowWidth() / 2f, windowTop() + windowHeight() / 2f, winP);
+        try {
+            GlassSurface.container(ctx, windowX(), windowTop(), windowWidth(), windowHeight(), frameRadius);
+        } finally {
+            if (glassPosed) ctx.pose().popMatrix();
+        }
 
         rowGlassDrawn.clear();
         onBeginRowGlassPass();
@@ -581,9 +590,6 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         // ---- 2. Dim — end of the glass pass (token-driven; dark in both modes by design) ----
         GlassSurface.overlayDim(ctx, this.width, this.height);
 
-        long now = System.nanoTime();
-        boolean reduced = AuroraConfig.get().reducedMotion;
-        float winP = windowMotion.progress(now, reduced);
         boolean winPosed = WindowPose.push(ctx, windowX() + windowWidth() / 2f, windowTop() + windowHeight() / 2f, winP);
         try {
         MaterialSurface.parent(ctx, windowX(), windowTop(), windowWidth(), windowHeight(), frameRadius, MaterialSurface.frameInset(frameRadius), winP);
@@ -745,8 +751,9 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
 
     /** The soft glow rings — the row's drop shadow (structural black), part of the surface pass. */
     protected void paintRowShadow(GuiGraphicsExtractor ctx, int x, int y, int w) {
+        if (MaterialSurface.unified()) return;
         float radius = AuroraTheme.RADIUS_SMALL;
-        for (int i = 1; i <= 6; i++) {
+        for (int i = 1; i <= 5; i++) {
             int shadowAlpha = Math.max(0, 30 - i * 5);
             RenderUtil.drawRoundedOutlineAA(ctx, x - i, y - i, w + i * 2, rowHeight() + i * 2, radius + i, 1.0f, (shadowAlpha << 24));
         }

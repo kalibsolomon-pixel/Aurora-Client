@@ -762,7 +762,7 @@ public class AuroraFontRenderer {
         return styledLiteral(text, roleStyle(role));
     }
 
-    private static final TextFit.Memo ROLE_FIT = new TextFit.Memo(128);
+    private static final TextFit.Memo ROLE_FIT = new TextFit.Memo(1024);
 
     private static final int ROLE_COUNT = Role.values().length;
 

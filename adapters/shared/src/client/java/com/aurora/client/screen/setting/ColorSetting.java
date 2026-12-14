@@ -464,6 +464,14 @@ public class ColorSetting extends FeatureSetting {
         commit();
     }
 
+    private static void drawSquareBorder(GuiGraphicsExtractor ctx, int w, int h, int color) {
+        if (w <= 0 || h <= 0) return;
+        com.aurora.client.ui.util.RenderUtil.fillLogical(ctx, 0, 0, w, 1, color);
+        com.aurora.client.ui.util.RenderUtil.fillLogical(ctx, 0, h - 1, w, h, color);
+        com.aurora.client.ui.util.RenderUtil.fillLogical(ctx, 0, 1, 1, h - 1, color);
+        com.aurora.client.ui.util.RenderUtil.fillLogical(ctx, w - 1, 1, w, h - 1, color);
+    }
+
     private void drawSatLitPadCached(GuiGraphicsExtractor ctx) {
         long version = (MenuScaleContext.activeScaleKey() * 31L + padSize) << 32 ^ bits(h);
         if (padSurface.isCurrent(version)) {
@@ -473,7 +481,7 @@ public class ColorSetting extends FeatureSetting {
         com.aurora.client.ui.util.UiLayerCache.drawSurface(ctx, padSurface,
                 version, padX, padY, padSize, padSize, fade(-1), () -> {
                     ColorPickerRaster.pad(padSurface, h);
-                    AuroraShapes.outline(ctx, 0, 0, padSize, padSize, AuroraTheme.ACCENT_BLUE, 0);
+                    drawSquareBorder(ctx, padSize, padSize, AuroraTheme.ACCENT_BLUE);
                 });
     }
 
@@ -486,7 +494,7 @@ public class ColorSetting extends FeatureSetting {
         com.aurora.client.ui.util.UiLayerCache.drawSurface(ctx, hueSurface,
                 version, hueX, hueY, STRIP_W, padSize, fade(-1), () -> {
                     ColorPickerRaster.hue(hueSurface);
-                    AuroraShapes.outline(ctx, 0, 0, STRIP_W, padSize, AuroraTheme.ACCENT_BLUE, 0);
+                    drawSquareBorder(ctx, STRIP_W, padSize, AuroraTheme.ACCENT_BLUE);
                 });
     }
 
@@ -499,7 +507,7 @@ public class ColorSetting extends FeatureSetting {
         com.aurora.client.ui.util.UiLayerCache.drawSurface(ctx, alphaSurface,
                 version, alphaX, alphaY, STRIP_W, padSize, fade(-1), () -> {
                     ColorPickerRaster.alpha(alphaSurface, h, s, l, checkerSize());
-                    AuroraShapes.outline(ctx, 0, 0, STRIP_W, padSize, AuroraTheme.ACCENT_BLUE, 0);
+                    drawSquareBorder(ctx, STRIP_W, padSize, AuroraTheme.ACCENT_BLUE);
                 });
     }
 
