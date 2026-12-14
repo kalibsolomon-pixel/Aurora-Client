@@ -23,10 +23,18 @@ final class SdfLineRenderTypes {
     private static boolean outlineUnavailable;
     private static boolean outlineReady;
 
+    /** Clears cached readiness after a shader/resource reload so pipelines re-verify cleanly. */
+    public static void invalidate() {
+        shaderReady = false;
+        shaderUnavailable = false;
+        outlineReady = false;
+        outlineUnavailable = false;
+    }
+
     /** The SDF line type, or null when its shader cannot be used this session. */
     static RenderType linesOrNull() {
         if (shaderReady) return Holder.TYPE;
-        if (shaderUnavailable) return null;
+        if (shaderUnavailable || !com.aurora.client.ui.util.ShaderLoad.settled()) return null;
         if (!compiles(Holder.PIPELINE, "SDF line shader", "vanilla lines")) {
             shaderUnavailable = true;
             return null;

@@ -12,27 +12,38 @@ import net.minecraft.world.item.ItemStack;
 public final class HotbarBounceTracker {
 
     private static final int SLOTS = 9;
-    private static final long PULSE_MS = 250L;
+    private static final long PULSE_NANOS = 250_000_000L;
 
     private static final int[] lastCount = new int[SLOTS];
     private static final long[] pulseStart = new long[SLOTS];
-    private static boolean initialized = false;
+    private static Object lastPlayer;
 
     private HotbarBounceTracker() {}
 
-    public static void tickAndRender(GuiGraphicsExtractor ctx, Minecraft mc) {
-        if (mc.player == null) return;
+    /** Resets cached counts and active pulses on world join/disconnect. */
+    public static void resetSession() {
+        lastPlayer = null;
+        java.util.Arrays.fill(lastCount, 0);
+        java.util.Arrays.fill(pulseStart, 0L);
+    }
 
-        if (!initialized) {
-            for (int i = 0; i < SLOTS; i++) {
-                ItemStack s = mc.player.getInventory().getItem(i);
-                lastCount[i] = s == null ? 0 : s.getCount();
-            }
-            initialized = true;
+    public static void tickAndRender(GuiGraphicsExtractor ctx, Minecraft mc) {
+        if (mc.player == null) {
+            lastPlayer = null;
             return;
         }
 
-        long now = System.currentTimeMillis();
+        if (mc.player != lastPlayer) {
+            lastPlayer = mc.player;
+            for (int i = 0; i < SLOTS; i++) {
+                ItemStack s = mc.player.getInventory().getItem(i);
+                lastCount[i] = s == null ? 0 : s.getCount();
+                pulseStart[i] = 0L;
+            }
+            return;
+        }
+
+        long now = System.nanoTime();
 
         for (int i = 0; i < SLOTS; i++) {
             ItemStack stack = mc.player.getInventory().getItem(i);
@@ -41,18 +52,23 @@ public final class HotbarBounceTracker {
             lastCount[i] = count;
         }
 
-        // Render pulses. Hotbar centered horizontally, slot is 20px wide,
-        // 22px tall, with 1px gap between hotbar slots.
+        // Render pulses. Hotbar is 182x22 centered horizontally: 1px outer border
+        // plus nine 20x20 slots (16x16 item icons centered at +2,+2 inside each slot).
         int screenW = ctx.guiWidth();
         int screenH = ctx.guiHeight();
-        int hotbarW = 182; // standard
+        int hotbarW = 182;
         int hotbarX = (screenW - hotbarW) / 2;
         int hotbarY = screenH - 22;
 
         for (int i = 0; i < SLOTS; i++) {
-            long age = now - pulseStart[i];
-            if (pulseStart[i] == 0 || age > PULSE_MS) continue;
-            float t = age / (float) PULSE_MS; // 0..1
+            long start = pulseStart[i];
+            if (start == 0L) continue;
+            long age = now - start;
+            if (age < 0L || age > PULSE_NANOS) {
+                pulseStart[i] = 0L;
+                continue;
+            }
+            float t = age / (float) PULSE_NANOS; // 0..1
             float alpha = 1f - t;
             alpha = alpha * alpha; // ease-out
             int alphaByte = Math.round(alpha * 200f);
@@ -60,11 +76,11 @@ public final class HotbarBounceTracker {
             int color = (alphaByte << 24) | 0x00FFFFFF;
             int slotX = hotbarX + 1 + i * 20;
             int slotY = hotbarY + 1;
-            // Pulse outline expands outward by 1px scaled with t
+            // Pulse outline expands symmetrically around the 20x20 slot frame.
             int expand = Math.round(t * 2f);
             RoundedRect.outline(ctx,
                     slotX - expand, slotY - expand,
-                    slotX + 18 + expand, slotY + 18 + expand,
+                    slotX + 20 + expand, slotY + 20 + expand,
                     2, color);
         }
     }

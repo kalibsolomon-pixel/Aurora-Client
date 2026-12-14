@@ -176,10 +176,13 @@ public final class AuroraKeybinds {
     private static void rebuildComboRegistryIfChanged(boolean force) {
         var mc = net.minecraft.client.Minecraft.getInstance();
         if (mc == null || mc.options == null || mc.options.keyMappings == null) return;
+        AuroraConfig cfg = AuroraConfig.get();
         var hotkeys = com.aurora.client.config.profile.ProfileManager.getInstance().hotkeys();
         long fp = 0x9E3779B97F4A7C15L;
         for (KeyMapping mapping : mc.options.keyMappings) {
-            fp = fp * 31L + VanillaKeyCombos.binding(mapping);
+            boolean active = mapping.getCategory() != CATEGORY
+                    || KeybindCatalog.isActive(mapping.getName(), cfg);
+            fp = fp * 31L + (active ? VanillaKeyCombos.binding(mapping) : KeyCombo.UNBOUND);
         }
         fp = fp * 31L + hotkeys.size();
         for (int hotkey : hotkeys.values()) {

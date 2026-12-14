@@ -9,11 +9,13 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 public final class WorldGeometryBuffers implements AutoCloseable {
     private static final WorldGeometryBuffers REUSED = new WorldGeometryBuffers();
     private MultiBufferSource source;
+    private int depth;
 
     public static WorldGeometryBuffers begin(LevelRenderContext ctx) {
         MultiBufferSource src = ctx == null ? null : ctx.bufferSource();
         if (src == null) return null;
         REUSED.source = src;
+        REUSED.depth++;
         return REUSED;
     }
 
@@ -22,7 +24,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     }
 
     @Override public void close() {
-        source = null;
+        if (depth > 0 && --depth == 0) source = null;
     }
 
     public static void frameEnd() {}

@@ -53,7 +53,9 @@ void main() {
     vec3 ndc1 = linePosStart.xyz / linePosStart.w;
     vec3 ndc2 = linePosEnd.xyz / linePosEnd.w;
 
-    vec2 direction = normalize((ndc2.xy - ndc1.xy) * ScreenSize);
+    vec2 screenDelta = (ndc2.xy - ndc1.xy) * ScreenSize;
+    float deltaLen = length(screenDelta);
+    vec2 direction = deltaLen > 1e-4 ? (screenDelta / deltaLen) : vec2(1.0, 0.0);
     vec2 across = vec2(-direction.y, direction.x);
     if (across.x < 0.0) {
         across *= -1.0;

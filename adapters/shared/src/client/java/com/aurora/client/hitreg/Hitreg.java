@@ -18,7 +18,7 @@ import com.aurora.client.hitreg.util.*;
  */
 public class Hitreg {
     public static Minecraft client;
-    public static int lastTarget;
+    public static volatile int lastTarget;
     public static LivingEntity target;
     public static int tick;
     public static long lastAttack;
@@ -43,7 +43,7 @@ public class Hitreg {
     public static boolean bothAlive;
     public static boolean withinFight;
     public static double distance;
-    public static int playerId;
+    public static volatile int playerId;
 
     public static void tick() {
         if (client.player == null || client.level == null) {

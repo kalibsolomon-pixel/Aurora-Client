@@ -12,6 +12,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -36,6 +37,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(AvatarRenderer.class)
 public abstract class PlayerEntityRendererMixin {
+    @Unique private static final Component AURORA$SPACE_SEP = Component.literal("  ");
+    @Unique private static final Component AURORA$TOTEM_SEP = Component.literal("  \u2620");
+    @Unique private static final Component AURORA$PING_UNKNOWN =
+            Component.literal("?").withColor(com.aurora.client.theme.HudStatus.OFF);
+    @Unique private static final Component[] AURORA$PING_CACHE = new Component[512];
+
+    @Unique
+    private static Component aurora$pingComponent(int ms) {
+        if (ms < 0) return AURORA$PING_UNKNOWN;
+        if (ms < AURORA$PING_CACHE.length) {
+            Component cached = AURORA$PING_CACHE[ms];
+            if (cached == null) {
+                cached = Component.literal(ms + "ms").withColor(PingModule.pingColor(ms));
+                AURORA$PING_CACHE[ms] = cached;
+            }
+            return cached;
+        }
+        return Component.literal(ms + "ms").withColor(PingModule.pingColor(ms));
+    }
 
     @Inject(
             method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
@@ -76,11 +96,8 @@ public abstract class PlayerEntityRendererMixin {
         if (wantPing && mc.getConnection() != null) {
             PlayerInfo entry = mc.getConnection().getPlayerInfo(player.getUUID());
             if (entry != null) {
-                int ms = entry.getLatency();
-                String pingText = ms < 0 ? "?" : ms + "ms";
-                int color = ms < 0 ? com.aurora.client.theme.HudStatus.OFF : PingModule.pingColor(ms);
-                decorated.append(Component.literal("  "))
-                         .append(Component.literal(pingText).withColor(color));
+                decorated.append(AURORA$SPACE_SEP)
+                         .append(aurora$pingComponent(entry.getLatency()));
                 changed = true;
             }
         }
@@ -92,7 +109,7 @@ public abstract class PlayerEntityRendererMixin {
                 if (pops != null && pops > 0) {
                     // Gold accent so the count visually pops without
                     // looking like a mob-health bar.
-                    decorated.append(Component.literal("  \u2620"))
+                    decorated.append(AURORA$TOTEM_SEP)
                              .append(Component.literal(String.valueOf(pops)).withColor(0xFFFFAA00));
                     changed = true;
                 }

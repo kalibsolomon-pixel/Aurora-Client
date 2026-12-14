@@ -9,10 +9,12 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -28,6 +30,8 @@ import java.util.Map;
  */
 @Mixin(SoundEngine.class)
 public abstract class SoundVolumeMixin {
+    @Unique private static final int AURORA$ID_CACHE_CAP = 512;
+    @Unique private static final Map<Identifier, String> AURORA$ID_CACHE = new HashMap<>(64);
 
     @ModifyExpressionValue(
             method = "play(Lnet/minecraft/client/resources/sounds/SoundInstance;)Lnet/minecraft/client/sounds/SoundEngine$PlayResult;",
@@ -51,6 +55,8 @@ public abstract class SoundVolumeMixin {
     private void aurora$attenuateTickingSound(SoundInstance sound, CallbackInfoReturnable<Float> cir) {
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.soundVolumesEnabled || sound == null) return;
+        Map<String, Float> overrides = cfg.soundVolumes;
+        if (overrides == null || overrides.isEmpty()) return;
         String key = aurora$key(sound);
         if (key == null) return;
         float volume = cir.getReturnValueF();
@@ -58,9 +64,16 @@ public abstract class SoundVolumeMixin {
         if (attenuated != volume) cir.setReturnValue(attenuated);
     }
 
+    @Unique
     private static String aurora$key(SoundInstance sound) {
         Identifier id = sound.getIdentifier();
-        return id == null ? null : id.toString();
+        if (id == null) return null;
+        String cached = AURORA$ID_CACHE.get(id);
+        if (cached != null) return cached;
+        String text = id.toString();
+        if (AURORA$ID_CACHE.size() >= AURORA$ID_CACHE_CAP) AURORA$ID_CACHE.clear();
+        AURORA$ID_CACHE.put(id, text);
+        return text;
     }
 
     private static float aurora$attenuate(AuroraConfig cfg, String key, float volume) {

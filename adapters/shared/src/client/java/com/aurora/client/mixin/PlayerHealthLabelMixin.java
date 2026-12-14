@@ -52,6 +52,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(LivingEntityRenderer.class)
 public abstract class PlayerHealthLabelMixin {
+    private static final int FULL_BRIGHT = 0xF000F0;
 
     @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
             at = @At("TAIL"),
@@ -91,9 +92,6 @@ public abstract class PlayerHealthLabelMixin {
         }
 
         float hp = snap.health + snap.absorption;
-        float max = Math.max(1.0f, snap.maxHealth);
-        float ratio = Mth.clamp(hp / max, 0.0f, 2.0f);
-        int color = healthColor(ratio);
 
         // Position above the head. Use the entity's nameTagAttachment when
         // available (already includes vanilla's headroom); fall back to a
@@ -119,14 +117,14 @@ public abstract class PlayerHealthLabelMixin {
                         .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xFFFFFF))));
 
         // submitNameTag handles billboarding + distance fading like vanilla
-        // nametag rendering. Calling shape mirrors EntityRenderer.submitNameTag.
+        // nametag rendering. Pass FULL_BRIGHT light coords (not an ARGB color).
         com.aurora.client.adapter.NativeUi.submitNameTag(
                 collector,
                 matrices,
                 offset,
                 label,
                 !state.isDiscrete,
-                color,
+                FULL_BRIGHT,
                 state.distanceToCameraSq,
                 camera);
     }

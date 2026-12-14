@@ -19,6 +19,7 @@ public final class AlertRenderer {
 
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return;
+        if (com.aurora.client.adapter.NativeUi.isHudHidden(client)) return;
 
         long age = alert.ageMs();
         long total = alert.durationMs;
@@ -37,7 +38,7 @@ public final class AlertRenderer {
         int padding = 6;
         int gap = hasIcon ? padding : 0;
 
-        int boxW = contentW + gap + (hasIcon ? iconSize : 0) + padding * 3;
+        int boxW = contentW + gap + (hasIcon ? iconSize : 0) + padding * 2;
         int titleH = tr.lineHeight;
         int subH = subW > 0 ? tr.lineHeight + 2 : 0;
         int boxH = Math.max(iconSize, titleH + subH) + padding * 2;
@@ -57,9 +58,10 @@ public final class AlertRenderer {
         if (hasIcon) {
             int iconY = y + (boxH - iconSize) / 2;
             if (alert.iconSprite != null) {
+                int spriteTint = (textAlpha << 24) | 0x00FFFFFF;
                 ctx.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
                         alert.iconSprite, contentX + (iconSize - 18) / 2,
-                        iconY + (iconSize - 18) / 2, 18, 18);
+                        iconY + (iconSize - 18) / 2, 18, 18, spriteTint);
             } else ctx.item(alert.iconStack,
                     contentX + (iconSize - 16) / 2,
                     iconY + (iconSize - 16) / 2);

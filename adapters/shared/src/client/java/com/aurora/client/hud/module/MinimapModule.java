@@ -62,6 +62,8 @@ public final class MinimapModule extends HudModule {
     private long cardinalStyleKey = Long.MIN_VALUE;
     private int lastCoordX = Integer.MIN_VALUE, lastCoordY, lastCoordZ;
     private String lastCoordText;
+    private Object lastBiomeLevel;
+    private int lastBiomeX = Integer.MIN_VALUE, lastBiomeY, lastBiomeZ;
     private Object lastBiomeKey;
     private String lastBiomeText;
 
@@ -276,10 +278,17 @@ public final class MinimapModule extends HudModule {
             textY += lineH + 2;
         }
         if (cfg.minimapShowBiome) {
-            var key = mc.level.getBiome(mc.player.blockPosition()).unwrapKey().orElse(null);
-            if (lastBiomeText == null || key != lastBiomeKey) {
-                lastBiomeKey = key;
-                lastBiomeText = key != null ? key.identifier().getPath().replace('_', ' ') : "Unknown biome";
+            var pos = mc.player.blockPosition();
+            int bx = pos.getX(), by = pos.getY(), bz = pos.getZ();
+            if (lastBiomeText == null || lastBiomeLevel != mc.level
+                    || bx != lastBiomeX || by != lastBiomeY || bz != lastBiomeZ) {
+                lastBiomeLevel = mc.level;
+                lastBiomeX = bx; lastBiomeY = by; lastBiomeZ = bz;
+                var key = mc.level.getBiome(pos).unwrapKey().orElse(null);
+                if (lastBiomeText == null || key != lastBiomeKey) {
+                    lastBiomeKey = key;
+                    lastBiomeText = key != null ? key.identifier().getPath().replace('_', ' ') : "Unknown biome";
+                }
             }
             drawCaption(g, mc, lastBiomeText, x, textY, cfg.minimapCoordColor);
         }

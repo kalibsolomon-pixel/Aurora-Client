@@ -35,18 +35,31 @@ public class FreeLookFeature implements Feature {
 
     @Override
     public void onTick(Minecraft client) {
-        if (client == null || client.player == null) return;
-        if (!AuroraConfig.get().freeLookEnabled) {
+        syncHoldState(client);
+    }
+
+    /**
+     * Synchronizes FreeLook hold state. Called both per-tick and at frame rate
+     * (before decoupled mouse deltas are applied) so pressing or releasing the
+     * FreeLook key responds on the very next frame instead of waiting up to 50 ms.
+     */
+    public static void syncHoldState(Minecraft client) {
+        if (client == null || client.player == null) {
+            if (active) deactivate(client);
+            return;
+        }
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.freeLookEnabled) {
             if (active) deactivate(client);
             return;
         }
 
-        boolean held = AuroraKey.isDown(AuroraConfig.get().freeLookKey);
+        boolean held = AuroraKey.isDown(cfg.freeLookKey);
         if (held && !active) activate(client);
         else if (!held && active) deactivate(client);
     }
 
-    private void activate(Minecraft client) {
+    private static void activate(Minecraft client) {
         active = true;
         firstTime = true;
         savedPerspective = client.options.getCameraType();
@@ -55,13 +68,13 @@ public class FreeLookFeature implements Feature {
         }
     }
 
-    private void deactivate(Minecraft client) {
+    private static void deactivate(Minecraft client) {
         active = false;
         firstTime = true;
-        if (savedPerspective != null) {
+        if (savedPerspective != null && client != null && client.options != null) {
             client.options.setCameraType(savedPerspective);
-            savedPerspective = null;
         }
+        savedPerspective = null;
     }
 
     // ===== MouseHandler routing (called by EntityMixin) =====
@@ -83,14 +96,12 @@ public class FreeLookFeature implements Feature {
             firstTime = false;
         }
 
-        float vanillaSens = mc.options.sensitivity().get().floatValue() * 0.6f + 0.2f;
-        float vanillaScale = vanillaSens * vanillaSens * vanillaSens * 8.0f * 0.15f;
-
-        // Aurora's freelook-specific multiplier on top of vanilla scaling.
-        // 1.0 = native vanilla feel, 0.1 = very slow, 3.0 = very fast.
+        // Entity#turn already receives sensitivity-scaled deltas from MouseHandler
+        // (or MinecraftClientRenderMixin) and only applies vanilla's 0.15 factor.
+        // Applying vanilla sensitivity a second time skewed non-default PvP sensitivities.
         float auroraMult = (float) AuroraConfig.get().freeLookSensitivity;
         if (auroraMult <= 0f) auroraMult = 0.01f;  // guard against zero
-        float scale = vanillaScale * auroraMult;
+        float scale = 0.15f * auroraMult;
 
         cameraYaw += (float) (deltaX * scale);
         cameraPitch += (float) (deltaY * scale);

@@ -156,14 +156,19 @@ public final class WorldLineRenderer {
                                           double minZ, double maxZ,
                                           int argb, float width, boolean sdf) {
         if (EphemeraBridge.isLoaded()) {
+            boolean cap = sdf;
+            if (cap) {
+                double mx = (minX + maxX) * 0.5 - camPos.x, my = y - camPos.y, mz = (minZ + maxZ) * 0.5 - camPos.z;
+                cap = mx * mx + my * my + mz * mz <= CAP_DISTANCE * CAP_DISTANCE;
+            }
             float a = ((argb >>> 24) & 0xFF) / 255f;
             float r = ((argb >> 16) & 0xFF) / 255f;
             float g = ((argb >> 8) & 0xFF) / 255f;
             float b = (argb & 0xFF) / 255f;
-            drawLine(buf, m, camPos, minX, y, minZ, maxX, y, minZ, r, g, b, a, width, sdf);
-            drawLine(buf, m, camPos, maxX, y, minZ, maxX, y, maxZ, r, g, b, a, width, sdf);
-            drawLine(buf, m, camPos, maxX, y, maxZ, minX, y, maxZ, r, g, b, a, width, sdf);
-            drawLine(buf, m, camPos, minX, y, maxZ, minX, y, minZ, r, g, b, a, width, sdf);
+            drawLine(buf, m, camPos, minX, y, minZ, maxX, y, minZ, r, g, b, a, width, cap);
+            drawLine(buf, m, camPos, maxX, y, minZ, maxX, y, maxZ, r, g, b, a, width, cap);
+            drawLine(buf, m, camPos, maxX, y, maxZ, minX, y, maxZ, r, g, b, a, width, cap);
+            drawLine(buf, m, camPos, minX, y, maxZ, minX, y, minZ, r, g, b, a, width, cap);
             return;
         }
         if (sdf) width = Math.min(width, SDF_ROLE - 1f);
@@ -347,6 +352,11 @@ public final class WorldLineRenderer {
             return;
         }
         drawBoxPacked(buf, m, camPos, x1, y1, z1, x2, y2, z2, argb, width, sdf);
+    }
+
+    /** Resets cached SDF line pipeline readiness after a resource/shader reload. */
+    public static void invalidateShaders() {
+        SdfLineRenderTypes.invalidate();
     }
 
     /**

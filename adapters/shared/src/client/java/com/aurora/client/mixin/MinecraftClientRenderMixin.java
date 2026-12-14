@@ -1,6 +1,7 @@
 package com.aurora.client.mixin;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.feature.impl.FreeLookFeature;
 import com.aurora.client.feature.impl.ZoomFeature;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,6 +29,7 @@ public abstract class MinecraftClientRenderMixin {
     private void aurora$beginGlassFrame(boolean advanceGameTime, CallbackInfo ci) {
         // The staged overlay pools recycle at the frame boundary, not per overlay draw.
         com.aurora.client.diagnostics.Timed.glass(com.aurora.client.hud.WorldGeometryBuffers::frameEnd);
+        com.aurora.client.render.ShaderPackState.beginFrame();
         com.aurora.client.ui.render.blur.BlurPanelRenderer.beginFrame();
         com.aurora.client.ui.component.GlassSurface.beginFrame();
     }
@@ -39,10 +41,18 @@ public abstract class MinecraftClientRenderMixin {
         // Diagnostics benchmark: one volatile read unless a run is in progress.
         com.aurora.client.diagnostics.FrameBenchmark.onFrame();
 
+        // Keep hold-to-FreeLook and hold-to-Zoom responsive at frame rate rather than 20 Hz tick cadence.
+        if (self.player != null) {
+            if (cfg.freeLookEnabled || FreeLookFeature.isActive()) FreeLookFeature.syncHoldState(self);
+            if (cfg.zoomEnabled || ZoomFeature.isActive()) ZoomFeature.syncHoldState(self);
+        }
+
         if (!cfg.inputSamplingDecoupled) return;
 
         if (self.mouseHandler == null || self.player == null) return;
-        if (!self.mouseHandler.isMouseGrabbed()) return;
+        if (!self.isWindowActive() || !self.mouseHandler.isMouseGrabbed()) return;
+        // Let vanilla handle cinematic camera smoothing when toggled on.
+        if (self.options.smoothCamera) return;
 
         // MouseAccessor is a separate mixin; if it could not be applied the
         // handler does not carry the interface (ADR 0004).
@@ -51,14 +61,23 @@ public abstract class MinecraftClientRenderMixin {
         double dy = mouseAccess.aurora$getCursorDeltaY();
         if (dx == 0.0 && dy == 0.0) return;
 
-        // Apply the same sensitivity scaling vanilla does in updateMouse.
+        // Notify vanilla's inactivity framerate limiter just like MouseHandler.handleAccumulatedMovement.
+        self.getFramerateLimitTracker().onInputReceived();
+
+        // Apply the same sensitivity scaling vanilla does in turnPlayer (including spyglass scoping).
         double sens = ZoomFeature.mouseSensitivity(self.options.sensitivity().get()) * 0.6 + 0.2;
-        double scale = sens * sens * sens * 8.0;
-        boolean invert = self.options.invertMouseY().get();
+        double sensCubed = sens * sens * sens;
+        boolean scoping = self.options.getCameraType().isFirstPerson() && self.player.isScoping();
+        double scale = scoping ? sensCubed : (sensCubed * 8.0);
+        double xo = dx * scale;
+        double yo = dy * scale;
+        boolean invertX = self.options.invertMouseX().get();
+        boolean invertY = self.options.invertMouseY().get();
 
-        self.player.turn(dx * scale, dy * scale * (invert ? -1 : 1));
+        self.getTutorial().onMouse(xo, yo);
+        self.player.turn(invertX ? -xo : xo, invertY ? -yo : yo);
 
-        // Drain consumed delta so vanilla's updateMouse won't double-apply it.
+        // Drain consumed delta so vanilla's turnPlayer won't double-apply it.
         mouseAccess.aurora$setCursorDeltaX(0.0);
         mouseAccess.aurora$setCursorDeltaY(0.0);
     }

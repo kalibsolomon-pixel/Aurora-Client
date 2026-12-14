@@ -29,10 +29,12 @@ public abstract class FrameBufferCacheMixin {
     @Unique private final int[] aurora$dMip = new int[4];
     @Unique private final int[] aurora$fbo = new int[] { -1, -1, -1, -1 };
     @Unique private int aurora$nextSlot;
+    @Unique private boolean aurora$hit;
 
     @Inject(method = "getFbo", at = @At("HEAD"), cancellable = true)
     private void aurora$fastLookup(DirectStateAccess dsa, List<FrameBufferAttachment> colors,
                                    FrameBufferAttachment depth, CallbackInfoReturnable<Integer> cir) {
+        this.aurora$hit = false;
         if (!AuroraConfig.get().perfGlDispatch || colors.size() != 1) return;
         FrameBufferAttachment c = colors.get(0);
         int cId = c != null ? c.glId() : 0;
@@ -43,6 +45,7 @@ public abstract class FrameBufferCacheMixin {
             int fbo = this.aurora$fbo[i];
             if (fbo != -1 && this.aurora$cId[i] == cId && this.aurora$cMip[i] == cMip
                     && this.aurora$dId[i] == dId && this.aurora$dMip[i] == dMip) {
+                this.aurora$hit = true;
                 cir.setReturnValue(fbo);
                 return;
             }
@@ -52,6 +55,10 @@ public abstract class FrameBufferCacheMixin {
     @Inject(method = "getFbo", at = @At("RETURN"))
     private void aurora$recordLookup(DirectStateAccess dsa, List<FrameBufferAttachment> colors,
                                      FrameBufferAttachment depth, CallbackInfoReturnable<Integer> cir) {
+        if (this.aurora$hit) {
+            this.aurora$hit = false;
+            return;
+        }
         if (!AuroraConfig.get().perfGlDispatch || colors.size() != 1) return;
         FrameBufferAttachment c = colors.get(0);
         int slot = this.aurora$nextSlot++ & 3;

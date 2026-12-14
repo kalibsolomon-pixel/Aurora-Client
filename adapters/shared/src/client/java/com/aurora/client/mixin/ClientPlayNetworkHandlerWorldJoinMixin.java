@@ -45,13 +45,18 @@ public abstract class ClientPlayNetworkHandlerWorldJoinMixin {
 
     @Inject(method = "handleLogin", at = @At("HEAD"))
     private void aurora$clearOnJoin(ClientboundLoginPacket packet, CallbackInfo ci) {
+        if (!net.minecraft.client.Minecraft.getInstance().isSameThread()) return;
         aurora$resetRenderCaches();
         AttackedPlayerTracker.clear();
         com.aurora.client.util.StreamerPrivacy.resetSession();
+        var totems = com.aurora.client.feature.impl.TotemPopFeature.get();
+        if (totems != null) totems.resetAll();
+        com.aurora.client.feature.impl.HotbarBounceTracker.resetSession();
     }
 
     @Inject(method = "handleRespawn", at = @At("HEAD"))
     private void aurora$clearOnRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
+        if (!net.minecraft.client.Minecraft.getInstance().isSameThread()) return;
         aurora$resetRenderCaches();
         AttackedPlayerTracker.clear();
     }
