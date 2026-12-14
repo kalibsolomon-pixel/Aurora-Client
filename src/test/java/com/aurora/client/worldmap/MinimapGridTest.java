@@ -58,6 +58,38 @@ class MinimapGridTest {
         } finally { cache.dispose(); }
     }
 
+    @Test void rotatedRowsMatchSteppedCoordinatesEvenAtRoundedEndpoints() throws Exception {
+        var cache = new UiLayerCache();
+        var random = new java.util.Random(411);
+        int w = 101, h = 47, n = 89;
+        int[] grid = random.ints(n * n).toArray();
+        int outside = 0x69123456;
+        try {
+            cache.ensureSize(w, h);
+            var field = UiLayerCache.class.getDeclaredField("image");
+            field.setAccessible(true);
+            for (int i = 0; i < 120; i++) {
+                double u0 = random.nextDouble(-2, n + 2), v0 = random.nextDouble(-2, n + 2);
+                double du = random.nextDouble(-1, 1), dv = random.nextDouble(-1, 1);
+                // Put an endpoint exactly on or one rounding step from a boundary.
+                if (i % 3 == 0) du = (n - u0) / (w - 1);
+                if (i % 4 == 0) dv = -v0 / (w - 1);
+                if (i % 5 == 0) du = Math.nextUp(du);
+                if (i % 7 == 0) dv = Math.nextDown(dv);
+                cache.writeAffineAbgr(grid, n, u0, v0, du, dv, -dv, du, 0x69, outside);
+                int[] result = ((NativeImage) field.get(cache)).getPixelsABGR();
+                for (int y = 0; y < h; y++) {
+                    double u = u0 - y * dv, v = v0 + y * du;
+                    for (int x = 0; x < w; x++, u += du, v += dv) {
+                        int expected = u < 0 || v < 0 || u >= n || v >= n
+                                ? outside : 0x69000000 | (grid[(int) v * n + (int) u] & 0xffffff);
+                        assertEquals(expected, result[y * w + x]);
+                    }
+                }
+            }
+        } finally { cache.dispose(); }
+    }
+
     @Test void northUpRepaintMatchesAffineSteppingAtCellAndGridEdges() throws Exception {
         int[] grid = {1, 2, 3, 4, 5, 6, 7, 8, 9};
         UiLayerCache cache = new UiLayerCache();
