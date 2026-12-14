@@ -12,7 +12,7 @@ import com.aurora.client.worldmap.MinimapMarkers;
 import com.aurora.client.worldmap.WorldMapClient;
 import com.aurora.client.worldmap.MapMarkers;
 import com.aurora.client.ui.util.UiLayerCache;
-import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.MenuScaleContext;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
@@ -163,11 +163,8 @@ public final class MinimapModule extends HudModule {
                     step * cos, step * sin, -step * sin, step * cos, alpha, EMPTY_ABGR);
             float gui = mc.getWindow().getGuiScale();
             terrain.clipShape(g, cfg.minimapCircular, shapeRadius * density);
-            RenderUtil.RectSink previous = RenderUtil.beginCapture(terrain.sink());
-            try {
-                RenderUtil.drawRoundedOutlineAA(g, 0, 0, physicalSize / gui, physicalSize / gui,
-                        shapeRadius * density / gui, density / gui, border);
-            } finally { RenderUtil.endCapture(previous); }
+            terrain.drawOutline(MenuScaleContext.activeScale(), physicalSize / gui,
+                    shapeRadius * density / gui, density / gui, border);
             terrain.commit(now);
             previousX = px; previousZ = pz; previousYaw = yaw;
             previousLevel = mc.level; previousZoom = zoom;

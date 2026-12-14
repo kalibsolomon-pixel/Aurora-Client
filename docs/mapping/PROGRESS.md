@@ -44,8 +44,10 @@ Shared engine, hashed save/server identity, separate archive contexts, unique
 texture lifetimes, bounded disk/load/upload work, pending-save context reuse,
 failure backoff, dirty eviction protection and modded-dimension index implemented.
 Minimap is now a shared-data presentation with one cached masked terrain/border
-blit, bounded motion updates and tick-cached entity/waypoint overlays. Added
-waypoint IDs, description/group/style/visibility, bounded shared selection and
+blit, bounded motion updates and tick-cached entity/waypoint overlays. Circular
+borders reuse their antialiased spans over fresh terrain until geometry or border
+opacity changes. Switching to a square or releasing the image drops the spans.
+Added waypoint IDs, description/group/style/visibility, bounded shared selection and
 navigation; transactional two-page editor; searchable/sortable/dimension/group
 filtered manager with viewport-bounded control caches. World map has eased
 cursor-anchored zoom, coordinate navigation, LOD, marker picking, settings links.

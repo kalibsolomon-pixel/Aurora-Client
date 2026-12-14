@@ -115,6 +115,41 @@ class UiLayerRegionTest {
         }
     }
 
+    @Test void cachedBorderMatchesDirectDrawingOverChangingTerrain() throws Exception {
+        var before = new UiLayerCache();
+        var after = new UiLayerCache();
+        try {
+            for (int size : new int[] {64, 129, 256, 41}) {
+                before.ensureSize(size, size);
+                after.ensureSize(size, size);
+                NativeImage expected = image(before), actual = image(after);
+                for (float scale : new float[] {1, 1.5f, 3}) {
+                    float side = size / scale;
+                    float radius = side / 2;
+                    float thickness = side / 71;
+                    int[] colors = {-1, 0xff5c6bc0, 0x905c6bc0, 0x905c6bc0, 0x905c6bc0, 0, 0xff00aaff};
+                    for (int i = 0; i < colors.length; i++) {
+                        int color = colors[i];
+                        if (i == 4) thickness *= 1.5f;
+                        if (i == 6) radius = 0;
+                        int seed = color ^ Float.floatToIntBits(scale) ^ i * 785321;
+                        java.util.function.IntBinaryOperator terrain = (x, y) -> seed + x * 514733 + y * 796001;
+                        before.writeArgb(terrain);
+                        after.writeArgb(terrain);
+                        ShapeRasterizer.drawRoundedOutlineAA(before, scale, 0, 0, side, side, radius, thickness, color);
+                        after.drawOutline(scale, side, radius, thickness, color);
+                        for (int y = 0; y < size; y++)
+                            for (int x = 0; x < size; x++)
+                                assertEquals(expected.getPixel(x, y), actual.getPixel(x, y));
+                    }
+                }
+            }
+        } finally {
+            before.dispose();
+            after.dispose();
+        }
+    }
+
     private static NativeImage image(UiLayerCache cache) throws Exception {
         var field = UiLayerCache.class.getDeclaredField("image");
         field.setAccessible(true);
