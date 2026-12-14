@@ -39,6 +39,42 @@ class RegionCacheTest {
         } finally { cache.closeAll(); }
     }
 
+    @Test void repeatedReadsMatchAccessOrderAcrossMissesEvictionsAndClose() {
+        var cache = new RegionCache(8, RegionCache.RegionTile::release);
+        var expected = new java.util.LinkedHashMap<Long, RegionCache.RegionTile>(8, .75f, true);
+        var random = new Random(213);
+        try {
+            assertNull(cache.peek(0));
+            var zero = cache.acquire(0);
+            assertSame(zero, cache.peek(0));
+            cache.closeAll();
+            assertNull(cache.peek(0));
+            for (int i = 0; i < 5_000; i++) {
+                long key = RegionCache.key(random.nextInt(-2, 3), random.nextInt(-2, 3));
+                var tile = expected.get(key);
+                assertSame(tile, cache.peek(key));
+                if (random.nextBoolean()) {
+                    var acquired = cache.acquire(key);
+                    if (tile == null) {
+                        if (expected.size() == 8) expected.pollFirstEntry();
+                        tile = acquired;
+                        expected.put(key, tile);
+                        assertNotNull(tile);
+                        assertEquals(key, tile.key);
+                    }
+                    assertSame(tile, acquired);
+                }
+                assertSame(tile, cache.peek(key));
+                assertEquals(List.copyOf(expected.values()), List.copyOf(cache.residents()));
+                if (i % 177 == 0) {
+                    cache.closeAll();
+                    expected.clear();
+                    assertNull(cache.peek(key));
+                }
+            }
+        } finally { cache.closeAll(); }
+    }
+
     @Test void cleanRegionsSatisfyTheReserveThroughoutRepeatedCaptures() {
         var cache = new RegionCache(64, RegionCache.RegionTile::release, tile -> !tile.dirty && !tile.saving);
         try {

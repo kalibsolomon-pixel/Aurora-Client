@@ -54,6 +54,11 @@ public final class RegionCache {
 
     private final Collection<RegionTile> residents = Collections.unmodifiableCollection(tiles.values());
 
+    // Adjacent minimap cells usually share a region. A repeated hit is already
+    // newest in LRU order. An empty cache starts with a known miss for key zero.
+    private long lastKey;
+    private RegionTile lastTile;
+
     public RegionCache(int capacity, EvictionListener listener) {
         this(capacity, listener, tile -> true);
     }
@@ -79,18 +84,25 @@ public final class RegionCache {
      * disk load and flipping the flag when it completes.
      */
     public RegionTile acquire(long key) {
-        RegionTile tile = tiles.getAndMoveToLast(key);
+        RegionTile tile = peek(key);
         if (tile == null) {
             if (tiles.size() >= capacity && !evictOne()) return null;
             tile = new RegionTile(key);
             tiles.put(key, tile);
+            remember(key, tile);
         }
         return tile;
     }
 
     /** Like {@link #acquire} but never creates; resident reads still bump LRU order. */
     public RegionTile peek(long key) {
-        return tiles.getAndMoveToLast(key);
+        if (lastKey != key) remember(key, tiles.getAndMoveToLast(key));
+        return lastTile;
+    }
+
+    private void remember(long key, RegionTile tile) {
+        lastKey = key;
+        lastTile = tile;
     }
 
     /** Live LRU order for client-thread sweeps. Do not acquire or peek while iterating. */
@@ -120,6 +132,7 @@ public final class RegionCache {
         while (it.hasNext()) {
             RegionTile tile = it.next();
             it.remove();
+            remember(tile.key, null);
             listener.onEvict(tile);
         }
     }
@@ -131,6 +144,7 @@ public final class RegionCache {
             RegionTile tile = it.next();
             if (!evictable.test(tile)) continue;
             it.remove();
+            remember(tile.key, null);
             listener.onEvict(tile);
             return true;
         }
