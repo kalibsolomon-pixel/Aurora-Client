@@ -36,37 +36,49 @@ public final class FrameBenchmark {
          */
         public static Stats of(long[] intervalsNanos, long[] auroraNanos, int count, long fills, long glass) {
             if (intervalsNanos == null || count <= 0) return null;
-            long[] sorted = Arrays.copyOf(intervalsNanos, count);
-            Arrays.sort(sorted);
+            return summarizeInPlace(Arrays.copyOf(intervalsNanos, count),
+                    auroraNanos == null ? null : Arrays.copyOf(auroraNanos, count), count, fills, glass);
+        }
+
+        /** The benchmark owns both buffers. Only the recorded prefix belongs to this run. */
+        private static Stats summarizeInPlace(long[] sorted, long[] aurora, int count, long fills, long glass) {
+            if (count == 0) return null;
+            Arrays.sort(sorted, 0, count);
             long total = 0;
-            for (long v : sorted) total += v;
+            for (int i = 0; i < count; i++) total += sorted[i];
             if (total <= 0) return null;
             // 1% low: the average frame rate over the slowest 1% of frames (at least one).
             int slowCount = Math.max(1, count / 100);
             long slowTotal = 0;
             for (int i = count - slowCount; i < count; i++) slowTotal += sorted[i];
-            long[] aurora = auroraNanos == null ? new long[count] : Arrays.copyOf(auroraNanos, count);
-            Arrays.sort(aurora);
             long auroraTotal = 0;
-            for (long v : aurora) auroraTotal += v;
+            if (aurora != null) {
+                Arrays.sort(aurora, 0, count);
+                for (int i = 0; i < count; i++) auroraTotal += aurora[i];
+            }
             double seconds = total / 1e9;
             return new Stats(count, seconds, count / seconds, slowCount / (slowTotal / 1e9),
-                    percentile(sorted, 0.50) / 1e6, percentile(sorted, 0.95) / 1e6,
-                    percentile(sorted, 0.99) / 1e6, sorted[count - 1] / 1e6, (double) fills / count,
-                    auroraTotal / 1e6 / count, percentile(aurora, 0.50) / 1e6, percentile(aurora, 0.95) / 1e6,
+                    percentile(sorted, count, 0.50) / 1e6, percentile(sorted, count, 0.95) / 1e6,
+                    percentile(sorted, count, 0.99) / 1e6, sorted[count - 1] / 1e6, (double) fills / count,
+                    auroraTotal / 1e6 / count, percentile(aurora, count, 0.50) / 1e6, percentile(aurora, count, 0.95) / 1e6,
                     (double) glass / count);
         }
 
-        private static double percentile(long[] sorted, double p) {
-            int index = (int) Math.ceil(p * sorted.length) - 1;
-            return sorted[Math.max(0, Math.min(sorted.length - 1, index))];
+        private static double percentile(long[] sorted, int count, double p) {
+            if (sorted == null) return 0;
+            return sorted[(int) Math.ceil(p * count) - 1];
         }
     }
 
     private static volatile boolean active;
-    private static final long[] INTERVALS = new long[CAPACITY];
-    private static final long[] AURORA = new long[CAPACITY];
-    private static int count;
+
+    /** Loaded by start(), so idle frames never reserve the sample buffers. */
+    private static final class Samples {
+        static final long[] INTERVALS = new long[CAPACITY];
+        static final long[] AURORA = new long[CAPACITY];
+        static int count;
+    }
+
     private static long warmupUntil, endAt, lastFrame, lastAurora, fillsAtStart, glassAtStart;
     private static LongSupplier fillCounter, glassCounter;
     private static Consumer<Stats> callback;
@@ -87,8 +99,8 @@ public final class FrameBenchmark {
     public static boolean start(double warmupSeconds, double measureSeconds,
                                 LongSupplier fills, LongSupplier glass, Consumer<Stats> onDone) {
         if (active) return false;
+        Samples.count = 0;
         long now = System.nanoTime();
-        count = 0;
         lastFrame = 0;
         warmupUntil = now + (long) (warmupSeconds * 1e9);
         endAt = warmupUntil + (long) (measureSeconds * 1e9);
@@ -112,11 +124,11 @@ public final class FrameBenchmark {
             glassAtStart = read(glassCounter);
             return;
         }
-        INTERVALS[count] = now - lastFrame;
-        AURORA[count++] = aurora - lastAurora;
+        Samples.INTERVALS[Samples.count] = now - lastFrame;
+        Samples.AURORA[Samples.count++] = aurora - lastAurora;
         lastFrame = now;
         lastAurora = aurora;
-        if (now >= endAt || count == CAPACITY) finish();
+        if (now >= endAt || Samples.count == CAPACITY) finish();
     }
 
     /**
@@ -133,8 +145,8 @@ public final class FrameBenchmark {
 
     private static void finish() {
         active = false;
-        Stats stats = Stats.of(INTERVALS, AURORA, count, read(fillCounter) - fillsAtStart,
-                read(glassCounter) - glassAtStart);
+        Stats stats = Stats.summarizeInPlace(Samples.INTERVALS, Samples.AURORA, Samples.count,
+                read(fillCounter) - fillsAtStart, read(glassCounter) - glassAtStart);
         Consumer<Stats> done = callback;
         callback = null;
         fillCounter = null;
