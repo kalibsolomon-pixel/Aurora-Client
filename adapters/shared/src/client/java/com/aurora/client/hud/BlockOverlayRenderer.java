@@ -26,8 +26,8 @@ import java.util.Arrays;
  * creases of the whole shape as vanilla draws them, not the 12 edges of every
  * box the shape is built from (a stair is two boxes, a lectern several). The
  * fill covers only the shape's exterior faces ({@link ShapeSurface}), so it has
- * no seams inside the shape and blends once where boxes overlap. Both are
- * computed when the targeted shape changes and reused while it stays.
+ * no seams inside the shape and blends once where boxes overlap. Each part
+ * is built on its first visible frame and reused until the target shape changes.
  *
  * <p><b>Order and depth.</b> The fill is drawn first: lines write depth, so a
  * fill drawn after them stopped at the outline's inner edge. The outline uses
@@ -51,8 +51,8 @@ public final class BlockOverlayRenderer {
 
     /** The last targeted shape and its geometry in block-local coordinates; vanilla shares shapes per block state. */
     private VoxelShape cachedShape;
-    private double[] cachedEdges = new double[0];
-    private double[] cachedFaces = new double[0];
+    private double[] cachedEdges;
+    private double[] cachedFaces;
 
     public boolean onBeforeBlockOutline(LevelRenderContext ctx, BlockOutlineRenderState bors) {
         if (com.aurora.client.adapter.NativeUi.deferredBlockOverlay()) {
@@ -96,7 +96,7 @@ public final class BlockOverlayRenderer {
         Matrix4f model = matrices.last().pose();
         Vec3 camPos = cam.position();
         double blockX = pos.getX(), blockY = pos.getY(), blockZ = pos.getZ();
-        cacheGeometry(shape);
+        cacheGeometry(shape, hasOutline, hasFill);
 
         try (WorldGeometryBuffers consumers = WorldGeometryBuffers.begin(ctx)) {
             if (consumers == null) return;
@@ -130,21 +130,32 @@ public final class BlockOverlayRenderer {
         }
     }
 
-    private void cacheGeometry(VoxelShape shape) {
-        if (shape == cachedShape) return;
-        Coords edges = new Coords();
-        shape.forAllEdges(edges::add);
-        Coords boxes = new Coords();
-        shape.forAllBoxes(boxes::add);
-        cachedEdges = Arrays.copyOf(edges.values, edges.size);
-        cachedFaces = ShapeSurface.exteriorFaces(boxes.values, boxes.size / ShapeSurface.BOX_STRIDE, FILL_INFLATE);
-        cachedShape = shape;
+    void cacheGeometry(VoxelShape shape, boolean outline, boolean fill) {
+        if (shape != cachedShape) {
+            cachedShape = shape;
+            cachedEdges = cachedFaces = null;
+        }
+        // The player can turn either part on without moving the crosshair.
+        if (outline && cachedEdges == null) {
+            Coords edges = new Coords(12);
+            shape.forAllEdges(edges::add);
+            cachedEdges = edges.size == edges.values.length ? edges.values : Arrays.copyOf(edges.values, edges.size);
+        }
+        if (fill && cachedFaces == null) {
+            Coords boxes = new Coords(2);
+            shape.forAllBoxes(boxes::add);
+            cachedFaces = ShapeSurface.exteriorFaces(boxes.values, boxes.size / ShapeSurface.BOX_STRIDE, FILL_INFLATE);
+        }
     }
 
     /** Six coordinates per edge or box, as the shape reports them. */
     private static final class Coords {
-        double[] values = new double[6 * 12];
+        double[] values;
         int size;
+
+        Coords(int capacity) {
+            values = new double[6 * capacity];
+        }
 
         void add(double x1, double y1, double z1, double x2, double y2, double z2) {
             if (size + 6 > values.length) values = Arrays.copyOf(values, values.length * 2);
