@@ -107,10 +107,8 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     /**
      * Direct per-device-pixel writer: fills the WHOLE buffer with ARGB colors
      * from {@code argbAt(x, y)} (device-pixel coordinates, top-left origin,
-     * one invocation per pixel). The color picker's gradient surfaces use this
-     * instead of integer GUI-cell fills — every physical pixel gets its exact
-     * sampled color, so the pad/strips render with true per-pixel gradients
-     * (no visible banding at any GUI scale). Bulk row writes; no allocation.
+     * one invocation per pixel). Use {@link #writeArgbRows} when adjacent
+     * pixels can share calculations.
      */
     public void writeArgb(java.util.function.IntBinaryOperator argbAt) {
         if (image == null) return;
@@ -121,6 +119,23 @@ public final class UiLayerCache implements RenderUtil.RectSink {
                 scaledRow[x] = argbToAbgr(argbAt.applyAsInt(x, y));
             }
             pixels.position(y * w);
+            pixels.put(scaledRow);
+        }
+    }
+
+    /** Fill one borrowed ARGB row at a time. The row length is the device width. */
+    @FunctionalInterface
+    public interface ArgbRow {
+        void fill(int[] row, int y, int height);
+    }
+
+    public void writeArgbRows(ArgbRow writer) {
+        if (image == null) return;
+        if (scaledRow == null || scaledRow.length != w) scaledRow = new int[w];
+        IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
+        for (int y = 0; y < h; y++) {
+            writer.fill(scaledRow, y, h);
+            for (int x = 0; x < w; x++) scaledRow[x] = argbToAbgr(scaledRow[x]);
             pixels.put(scaledRow);
         }
     }

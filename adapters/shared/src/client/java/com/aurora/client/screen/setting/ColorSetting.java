@@ -9,6 +9,8 @@ import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.util.AuroraShapes;
 import com.aurora.client.util.AuroraTheme;
 import com.aurora.client.util.ColorEntryHelper;
+import com.aurora.client.ui.util.ColorPickerRaster;
+import com.aurora.client.ui.util.MenuScaleContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -69,7 +71,7 @@ public class ColorSetting extends FeatureSetting {
     private DragTarget dragging = DragTarget.NONE;
 
     // ---- Per-pixel editing surfaces (2026-10-30) ----
-    // The pad/strips rasterize per DEVICE pixel (UiLayerCache.writeArgb) into
+    // The pad/strips rasterize per DEVICE pixel (UiLayerCache.writeArgbRows) into
     // small buffers and blit per frame — the former 32×32 GUI-cell pad and
     // 1-GUI-px strip rows banded visibly at every GUI scale. Version keys:
     // pad ← scale+hue, hue ← scale, alpha ← scale+h/s/l. Buffers are dropped
@@ -81,8 +83,8 @@ public class ColorSetting extends FeatureSetting {
     private final com.aurora.client.ui.util.UiLayerCache previewSurface = new com.aurora.client.ui.util.UiLayerCache();
     /** Stable version contribution for a float. */
     private static long bits(float f) { return Float.floatToIntBits(f) & 0xFFFFFFFFL; }
-    private static int guiScale() {
-        return com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
+    private static int checkerSize() {
+        return Math.max(1, Math.round(4 * MenuScaleContext.activeScale()));
     }
 
     /** Shared themed swatch — owns the checkerboard + fill + ring/halo rendering. */
@@ -452,75 +454,53 @@ public class ColorSetting extends FeatureSetting {
         commit();
     }
 
-    /** Source-over composite of {@code src} (ARGB) over opaque {@code bg}. */
-    private static int compositeOver(int src, int bg) {
-        int sa = (src >>> 24) & 0xFF;
-        if (sa == 255) return src;
-        int inv = 255 - sa;
-        int r = ((src >>> 16) & 0xFF) * sa + ((bg >>> 16) & 0xFF) * inv;
-        int g = ((src >>> 8) & 0xFF) * sa + ((bg >>> 8) & 0xFF) * inv;
-        int b = (src & 0xFF) * sa + (bg & 0xFF) * inv;
-        return 0xFF000000 | ((r / 255) << 16) | ((g / 255) << 8) | (b / 255);
-    }
-
     private void drawSatLitPadCached(GuiGraphicsExtractor ctx) {
-        int scale = guiScale();
-        long version = (scale * 31L + padSize) << 32 ^ bits(h);
+        long version = (MenuScaleContext.activeScaleKey() * 31L + padSize) << 32 ^ bits(h);
         if (padSurface.isCurrent(version)) {
             padSurface.blitAt(ctx, padX, padY, padSize, padSize, fade(-1));
             return;
         }
         com.aurora.client.ui.util.UiLayerCache.drawSurface(ctx, padSurface,
                 version, padX, padY, padSize, padSize, fade(-1), () -> {
-                    int dev = padSize * scale;
-                    padSurface.writeArgb((px, py) -> ColorEntryHelper.hslaToArgb(h,
-                            (px + 0.5f) / dev, 1f - (py + 0.5f) / dev, 1f));
+                    ColorPickerRaster.pad(padSurface, h);
                     AuroraShapes.outline(ctx, 0, 0, padSize, padSize, AuroraTheme.ACCENT_BLUE, 0);
                 });
     }
 
     private void drawHueStrip(GuiGraphicsExtractor ctx) {
-        int scale = guiScale();
-        long version = scale * 31L + padSize;
+        long version = MenuScaleContext.activeScaleKey() * 31L + padSize;
         if (hueSurface.isCurrent(version)) {
             hueSurface.blitAt(ctx, hueX, hueY, STRIP_W, padSize, fade(-1));
             return;
         }
         com.aurora.client.ui.util.UiLayerCache.drawSurface(ctx, hueSurface,
                 version, hueX, hueY, STRIP_W, padSize, fade(-1), () -> {
-                    int devH = padSize * scale;
-                    hueSurface.writeArgb((px, py) -> ColorEntryHelper.hslaToArgb((py + 0.5f) / devH, 1f, 0.5f, 1f));
+                    ColorPickerRaster.hue(hueSurface);
                     AuroraShapes.outline(ctx, 0, 0, STRIP_W, padSize, AuroraTheme.ACCENT_BLUE, 0);
                 });
     }
 
     private void drawAlphaStrip(GuiGraphicsExtractor ctx) {
-        int scale = guiScale();
-        long version = (scale * 31L + padSize) << 32 ^ bits(h) * 31L ^ bits(s) * 17L ^ bits(l);
+        long version = (MenuScaleContext.activeScaleKey() * 31L + padSize) << 32 ^ bits(h) * 31L ^ bits(s) * 17L ^ bits(l);
         if (alphaSurface.isCurrent(version)) {
             alphaSurface.blitAt(ctx, alphaX, alphaY, STRIP_W, padSize, fade(-1));
             return;
         }
         com.aurora.client.ui.util.UiLayerCache.drawSurface(ctx, alphaSurface,
                 version, alphaX, alphaY, STRIP_W, padSize, fade(-1), () -> {
-                    int devW = STRIP_W * scale, devH = padSize * scale, cell = 4 * scale;
-                    alphaSurface.writeArgb((px, py) -> {
-                        int bg = ((px / cell) + (py / cell)) % 2 == 0 ? 0xFF555555 : 0xFFAAAAAA;
-                        return compositeOver(ColorEntryHelper.hslaToArgb(h, s, l, 1f - (py + 0.5f) / devH), bg);
-                    });
+                    ColorPickerRaster.alpha(alphaSurface, h, s, l, checkerSize());
                     AuroraShapes.outline(ctx, 0, 0, STRIP_W, padSize, AuroraTheme.ACCENT_BLUE, 0);
                 });
     }
 
     private void drawPreview(GuiGraphicsExtractor ctx) {
-        int scale = guiScale();
-        long version = scale * 31L;
+        long version = MenuScaleContext.activeScaleKey() * 31L;
         if (previewSurface.isCurrent(version)) {
             previewSurface.blitAt(ctx, previewX, previewY, PREVIEW_S, PREVIEW_S, fade(-1));
         } else {
             com.aurora.client.ui.util.UiLayerCache.drawSurface(ctx, previewSurface, version,
                     previewX, previewY, PREVIEW_S, PREVIEW_S, fade(-1), () -> {
-                        int cell = 4 * scale;
+                        int cell = checkerSize();
                         previewSurface.writeArgb((px, py) -> ((px / cell) + (py / cell)) % 2 == 0 ? 0xFF555555 : 0xFFAAAAAA);
                     });
         }
