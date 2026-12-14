@@ -61,6 +61,35 @@ class UiLayerRegionTest {
         }
     }
 
+    @Test void onlyAFullSquareClipLeavesEveryPixelUntouched() throws Exception {
+        UiLayerCache cache = new UiLayerCache();
+        try {
+            cache.ensureSize(7, 5);
+            cache.writeArgb((x, y) -> ((x * 37 + y * 5) << 24) | 0x123456);
+            NativeImage pixels = image(cache);
+            int[] original = pixels.getPixelsABGR();
+            cache.clipRounded(0, 0, 7, 5, 0);
+            assertArrayEquals(original, pixels.getPixelsABGR());
+
+            cache.writeArgb((x, y) -> 0xff123456);
+            cache.clipRounded(1, 1, 5, 3, 0);
+            assertEquals(0x00123456, pixels.getPixel(0, 1));
+            assertEquals(0xff123456, pixels.getPixel(1, 1));
+            assertEquals(0x00123456, pixels.getPixel(6, 3));
+
+            cache.writeArgb((x, y) -> 0xff123456);
+            cache.clipRounded(0, 0, 6.75f, 5, 0);
+            assertEquals(0xbf123456, pixels.getPixel(6, 2));
+
+            cache.writeArgb((x, y) -> 0xff123456);
+            cache.clipRounded(0, 0, 7, 5, 2);
+            assertTrue((pixels.getPixel(0, 0) >>> 24) < 255);
+            assertEquals(0xff123456, pixels.getPixel(3, 2));
+        } finally {
+            cache.dispose();
+        }
+    }
+
     private static NativeImage image(UiLayerCache cache) throws Exception {
         var field = UiLayerCache.class.getDeclaredField("image");
         field.setAccessible(true);
