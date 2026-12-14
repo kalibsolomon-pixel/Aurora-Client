@@ -48,12 +48,12 @@ Every intersection matched the original result.
 | HUD | 4,752 | 3,600 |
 | Inventory | 12,928 | 10,640 |
 | Pause | 6,720 | 5,232 |
-| Grid, 854?480 | 8,544 | 6,480 |
-| Grid, 1120?840 | 8,344 | 6,088 |
-| List, 854?480 | 7,832 | 5,992 |
-| List, 1120?840 | 7,544 | 5,752 |
-| Particles, 854?480 | 7,056 | 5,536 |
-| Particles, 1120?840 | 6,656 | 5,296 |
+| Grid, 854×480 | 8,544 | 6,480 |
+| Grid, 1120×840 | 8,344 | 6,088 |
+| List, 854×480 | 7,832 | 5,992 |
+| List, 1120×840 | 7,544 | 5,752 |
+| Particles, 854×480 | 7,056 | 5,536 |
+| Particles, 1120×840 | 6,656 | 5,296 |
 
 Retaining references for every rectangle saved more memory in these
 scenes but slowed a stress case with 512 elements and 128 queries in the
