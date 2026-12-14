@@ -32,6 +32,17 @@ class IconCatalogTest {
         assertTrue(IconCatalog.search("zzzz_nothing").isEmpty());
     }
 
+    @Test void repeatedIconSearchRespectsToleranceAndClearingTheField() {
+        var strict = IconCatalog.search("sports esprots", 0);
+        assertTrue(strict.isEmpty());
+        var fuzzy = IconCatalog.search("sports esprots", 1);
+        assertSame(fuzzy, IconCatalog.search(new String("sports esprots"), 1));
+        assertEquals("sports_esports", fuzzy.getFirst().name());
+        assertSame(IconCatalog.all(), IconCatalog.search(null, -1));
+        assertSame(IconCatalog.all(), IconCatalog.search(" _.-/", 0));
+        assertTrue(IconCatalog.search("sports esprots", 0).isEmpty());
+    }
+
     @Test void theRendererEvictsLeastRecentlyUsedBetweenFrames() {
         String src = SourceTree.read("ui/util/MaterialIconRenderer.java");
         assertTrue(src.contains("new java.util.LinkedHashMap<>(64, 0.75f, true)"), "access-ordered LRU");

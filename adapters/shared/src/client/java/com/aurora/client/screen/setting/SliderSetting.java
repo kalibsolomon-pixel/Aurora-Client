@@ -73,9 +73,9 @@ public class SliderSetting extends FeatureSetting {
     private Runnable commitAction = null;
     private int lastReadoutRight, lastReadoutW;
 
-    private long cachedKey = Long.MIN_VALUE;
-    private String cachedStr = "";
-    private int cachedStrW = 0;
+    private double cachedValue;
+    private String cachedStr;
+    private int cachedStrW;
     private int cachedStyle;
 
     /**
@@ -166,7 +166,7 @@ public class SliderSetting extends FeatureSetting {
      * Render the value as a percentage (value * 100, rounded, with "%")
      * instead of the raw two-decimal form. Double ranges only; ignored for ints.
      */
-    public SliderSetting percent() { this.percent = true; this.cachedKey = Long.MIN_VALUE; return this; }
+    public SliderSetting percent() { this.percent = true; this.cachedStr = null; return this; }
 
     /**
      * Opt this row into the editable value readout: clicking the readout
@@ -182,7 +182,7 @@ public class SliderSetting extends FeatureSetting {
      */
     public SliderSetting valueFormatter(Function<Double, String> format) {
         this.valueFormat = format;
-        this.cachedKey = Long.MIN_VALUE;
+        this.cachedStr = null;
         return this;
     }
 
@@ -247,10 +247,15 @@ public class SliderSetting extends FeatureSetting {
         lastWidth = width;
         Font tr = Minecraft.getInstance().font;
         boolean disabled = isDisabled();
-        double value = slider.value();
+        String text = readout(slider.value());
+        int style = AuroraFontRenderer.styleKey();
+        if (cachedStrW < 0 || style != cachedStyle) {
+            cachedStrW = tr.width(text);
+            cachedStyle = style;
+        }
 
         if (compactRow != null) renderCompactLabel(ctx, x, y, mouseX, mouseY, MaterialSurface.color(ThemeToken.ON_BACKGROUND));
-        else renderWrappedLabel(ctx, label, x + 12, AuroraFontRenderer.textY(tr, y, 20), Math.max(0,width-38-tr.width(valueText(value))), MaterialSurface.color(ThemeToken.ON_BACKGROUND), mouseX, mouseY, disabled);
+        else renderWrappedLabel(ctx, label, x + 12, AuroraFontRenderer.textY(tr, y, 20), Math.max(0,width-38-cachedStrW), MaterialSurface.color(ThemeToken.ON_BACKGROUND), mouseX, mouseY, disabled);
 
         // A click elsewhere on the screen clears row focus before the clicked
         // row re-claims it — focus loss without a click on THIS row is the
@@ -268,14 +273,6 @@ public class SliderSetting extends FeatureSetting {
             return;
         }
 
-        long key = valueKey(value);
-        int style = AuroraFontRenderer.styleKey();
-        if (key != cachedKey || style != cachedStyle) {
-            cachedStyle = style;
-            cachedStr = valueText(value);
-            cachedStrW = tr.width(cachedStr);
-            cachedKey = key;
-        }
         lastReadoutRight = compactRow == null ? x + width - 14 : x + compactRow.value().x() + compactRow.value().width();
         lastReadoutW = cachedStrW;
 
@@ -284,7 +281,7 @@ public class SliderSetting extends FeatureSetting {
         boolean focused = (!disabled && FeatureSetting.getFocused() == this);
         int valueColor = disabled ? com.aurora.client.util.AuroraAnim.lerpArgb(MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED),
                 MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), .5f) : (focused ? MaterialSurface.color(ThemeToken.ACCENT) : MaterialSurface.color(ThemeToken.ON_BACKGROUND)); // a value is data: primary text (council 2026-11-18)
-        ctx.text(tr, cachedStr, compactRow == null ? x + width - cachedStrW - 14 : x + compactRow.value().x() + compactRow.value().width() - cachedStrW, AuroraFontRenderer.textY(tr, y, compactRow == null ? 20 : compactRow.value().height()), valueColor, false);
+        ctx.text(tr, text, lastReadoutRight - cachedStrW, AuroraFontRenderer.textY(tr, y, compactRow == null ? 20 : compactRow.value().height()), valueColor, false);
     }
 
     /** Cacheable static track layer. */
@@ -304,8 +301,14 @@ public class SliderSetting extends FeatureSetting {
         slider.renderOverlay(ctx, lastTrackX, trackWidgetY(y), lastTrackW, CONTROL_H, mouseX, mouseY);
     }
 
-    private long valueKey(double v) {
-        return intMode ? Math.round(v) : Math.round(v * 100.0);
+    String readout(double value) {
+        // Custom formatters can distinguish values that round to the same hundredth.
+        if (cachedStr == null || Double.compare(value, cachedValue) != 0) {
+            cachedStr = valueText(value);
+            cachedValue = value;
+            cachedStrW = -1;
+        }
+        return cachedStr;
     }
 
     /**

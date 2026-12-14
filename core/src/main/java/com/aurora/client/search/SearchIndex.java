@@ -27,6 +27,7 @@ public final class SearchIndex<T> {
     public record Hit<T>(T value, int score, String via) {}
 
     private final List<Entry<T>> entries;
+    private String lastRaw;
     private String lastQuery;
     private int lastTolerance = -1;
     private List<Hit<T>> lastHits = List.of();
@@ -39,8 +40,13 @@ public final class SearchIndex<T> {
 
     /** Every entry, ranked best first; an empty query returns every entry in order. */
     public synchronized List<Hit<T>> search(String raw, int tolerance) {
+        if (raw == null) raw = "";
+        if (raw.equals(lastRaw) && tolerance == lastTolerance) return lastHits;
         SearchMatcher.Query query = SearchMatcher.query(raw, tolerance);
-        if (query.text().equals(lastQuery) && query.tolerance() == lastTolerance) return lastHits;
+        if (query.text().equals(lastQuery) && query.tolerance() == lastTolerance) {
+            lastRaw = raw;
+            return lastHits;
+        }
         List<Hit<T>> hits = new ArrayList<>();
         for (Entry<T> entry : entries) {
             int best = -1;
@@ -57,6 +63,7 @@ public final class SearchIndex<T> {
             if (best >= 0) hits.add(new Hit<>(entry.value(), best, via));
         }
         if (!query.isEmpty()) hits.sort((a, b) -> Integer.compare(b.score(), a.score())); // stable: ties keep order
+        lastRaw = raw;
         lastQuery = query.text();
         lastTolerance = query.tolerance();
         lastHits = Collections.unmodifiableList(hits);

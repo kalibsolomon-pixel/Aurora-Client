@@ -64,6 +64,7 @@ public final class ChunkCapturer {
         // Chunk-local origin inside the 512×512 region image.
         int px0 = (cx & (WorldMapSize.CHUNKS - 1)) << 4;
         int pz0 = (cz & (WorldMapSize.CHUNKS - 1)) << 4;
+        var image = tile.imageForCapture();
         int baseX = cx << 4;
         int baseZ = cz << 4;
 
@@ -73,17 +74,14 @@ public final class ChunkCapturer {
                 int height = surfaceHeight(chunk, x, z, minY);
                 int north = PREV_HEIGHTS[x];
                 PREV_HEIGHTS[x] = height;
-                tile.image.setPixelABGR(px0 + x, pz0 + z,
+                image.setPixelABGR(px0 + x, pz0 + z,
                         sampleColumn(level, chunk, baseX + x, worldZ, height, north, minY, colors));
             }
         }
 
         int stampIdx = ((cz & (WorldMapSize.CHUNKS - 1)) << WorldMapSize.CHUNK_SHIFT)
                 | (cx & (WorldMapSize.CHUNKS - 1));
-        tile.stamps[stampIdx] = now;
-        tile.dirty = true;
-        tile.revision++;
-        tile.uploadPending = true;
+        tile.markCaptured(stampIdx, now);
     }
 
     /** Surface height via the chunk's WORLD_SURFACE heightmap; MIN_VALUE when unloaded. */

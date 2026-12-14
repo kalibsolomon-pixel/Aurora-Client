@@ -107,10 +107,8 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     /**
      * Direct per-device-pixel writer: fills the WHOLE buffer with ARGB colors
      * from {@code argbAt(x, y)} (device-pixel coordinates, top-left origin,
-     * one invocation per pixel). The color picker's gradient surfaces use this
-     * instead of integer GUI-cell fills — every physical pixel gets its exact
-     * sampled color, so the pad/strips render with true per-pixel gradients
-     * (no visible banding at any GUI scale). Bulk row writes; no allocation.
+     * one invocation per pixel). Use {@link #writeArgbRows} when adjacent
+     * pixels can share calculations.
      */
     public void writeArgb(java.util.function.IntBinaryOperator argbAt) {
         if (image == null) return;
@@ -121,6 +119,23 @@ public final class UiLayerCache implements RenderUtil.RectSink {
                 scaledRow[x] = argbToAbgr(argbAt.applyAsInt(x, y));
             }
             pixels.position(y * w);
+            pixels.put(scaledRow);
+        }
+    }
+
+    /** Fill one borrowed ARGB row at a time. The row length is the device width. */
+    @FunctionalInterface
+    public interface ArgbRow {
+        void fill(int[] row, int y, int height);
+    }
+
+    public void writeArgbRows(ArgbRow writer) {
+        if (image == null) return;
+        if (scaledRow == null || scaledRow.length != w) scaledRow = new int[w];
+        IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
+        for (int y = 0; y < h; y++) {
+            writer.fill(scaledRow, y, h);
+            for (int x = 0; x < w; x++) scaledRow[x] = argbToAbgr(scaledRow[x]);
             pixels.put(scaledRow);
         }
     }
@@ -398,14 +413,26 @@ public final class UiLayerCache implements RenderUtil.RectSink {
             }
             return;
         }
+        // The minimap grid includes a margin for rotation. On rows wholly inside
+        // it, check just the endpoints. Leave room for rounding in the repeated
+        // additions so a row close to an edge always uses the checked path.
+        double spanU = (w - 1) * duX, spanV = (w - 1) * dvX;
+        double margin = Math.ulp((double) n) * (w + 4.0);
+        double minU = margin - Math.min(0, spanU), maxU = n - margin - Math.max(0, spanU);
+        double minV = margin - Math.min(0, spanV), maxV = n - margin - Math.max(0, spanV);
         for (int y = 0; y < h; y++) {
             double u = u0 + y * duY, v = v0 + y * dvY;
-            for (int x = 0; x < w; x++, u += duX, v += dvX) {
-                // Cells in view sit well inside the grid; negative values are outside anyway.
-                int i = (int) u, j = (int) v;
-                scaledRow[x] = u < 0 || v < 0 || i >= n || j >= n ? outside : a | (grid[j * n + i] & 0xFFFFFF);
+            if (u >= minU && u < maxU && v >= minV && v < maxV) {
+                for (int x = 0; x < w; x++, u += duX, v += dvX) {
+                    scaledRow[x] = a | (grid[(int) v * n + (int) u] & 0xFFFFFF);
+                }
+            } else {
+                for (int x = 0; x < w; x++, u += duX, v += dvX) {
+                    int i = (int) u, j = (int) v;
+                    scaledRow[x] = u < 0 || v < 0 || i >= n || j >= n ? outside : a | (grid[j * n + i] & 0xFFFFFF);
+                }
             }
-            pixels.position(y * w); pixels.put(scaledRow);
+            pixels.put(scaledRow);
         }
     }
 
@@ -447,9 +474,12 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         }
     }
 
-    /** Upload the captured pixels and stamp the version they represent. */
+    /** Limit pixel alpha to the coverage of the supplied rectangle in device pixels. */
     public void clipRounded(float x, float y, float width, float height, float radius) {
         if (image == null) return;
+        // The square color picker pad and strips already cover the entire image.
+        // Swatches can have a transparent inset even with square corners.
+        if (radius == 0 && x == 0 && y == 0 && width == w && height == h) return;
         float r = Math.min(radius, Math.min(width,height)/2);
         for (int py=0;py<h;py++) for(int px=0;px<w;px++) {
             double qx=Math.abs(px+.5-x-width/2)-(width/2-r);
@@ -461,15 +491,19 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         }
     }
 
+    /** Upload the captured pixels and stamp the version they represent. */
     public void commit(long v) {
         if (image == null) return;
-        ensureGpu();
-        tex.upload();
+        if (tex == null) {
+            createTexture(); // The image constructor uploads the initial pixels.
+            if (tex == null) return;
+        } else {
+            tex.upload();
+        }
         version = v;
     }
 
-    private void ensureGpu() {
-        if (tex != null) return;
+    private void createTexture() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return;
         long id = SEQ.incrementAndGet();

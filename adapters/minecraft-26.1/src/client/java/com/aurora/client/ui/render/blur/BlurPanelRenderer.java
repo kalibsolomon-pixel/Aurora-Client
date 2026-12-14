@@ -845,7 +845,6 @@ public final class BlurPanelRenderer {
         mask.id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "rim_mask/" + seq);
         mask.texture = new DynamicTexture(() -> "aurora_rim_mask_" + seq, image);
         mc.getTextureManager().register(mask.id, mask.texture);
-        mask.texture.upload();
         return mask;
     }
 
