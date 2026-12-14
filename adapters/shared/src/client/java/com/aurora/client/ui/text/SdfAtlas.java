@@ -48,14 +48,25 @@ final class SdfAtlas implements AutoCloseable {
     }
 
     private final List<FontTexture> pages = new ArrayList<>();
+    private int activePage = 0;
 
     Cell add(SdfStrike.Bitmap bitmap) {
-        for (FontTexture page : pages) {
-            Cell cell = NativeSdfText.insert(page, bitmap);
-            if (cell != null) return cell;
+        int count = pages.size();
+        if (count > 0) {
+            int start = Math.min(activePage, count - 1);
+            // Probe the currently active open page first (O(1) steady state), then wrap around
+            // to reclaim any leftover holes in older pages before allocating a new texture.
+            for (int offset = 0; offset < count; offset++) {
+                int idx = (start + offset) % count;
+                Cell cell = NativeSdfText.insert(pages.get(idx), bitmap);
+                if (cell != null) {
+                    activePage = idx;
+                    return cell;
+                }
+            }
         }
-        if (pages.size() >= MAX_PAGES) return null;
-        FontTexture page = NativeSdfText.createPage(pages.size());
+        if (count >= MAX_PAGES) return null;
+        FontTexture page = NativeSdfText.createPage(count);
         try {
             Cell cell = NativeSdfText.insert(page, bitmap);
             if (cell == null) {
@@ -64,6 +75,7 @@ final class SdfAtlas implements AutoCloseable {
                 return null;
             }
             pages.add(page);
+            activePage = count;
             return cell;
         } catch (RuntimeException | LinkageError failure) {
             SdfFontSets.closeOne(page);
@@ -74,5 +86,6 @@ final class SdfAtlas implements AutoCloseable {
     @Override public void close() {
         for (FontTexture page : pages) SdfFontSets.closeOne(page);
         pages.clear();
+        activePage = 0;
     }
 }

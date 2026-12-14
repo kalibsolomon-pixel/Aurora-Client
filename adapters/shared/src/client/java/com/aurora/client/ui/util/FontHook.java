@@ -1,12 +1,15 @@
 package com.aurora.client.ui.util;
 
 import net.minecraft.client.gui.Font;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.FormattedCharSink;
 import net.minecraft.util.Mth;
+
+import java.util.List;
 
 /**
  * Shared, low-allocation font interception hooks behind {@code MixinFont} across
@@ -43,11 +46,28 @@ public final class FontHook {
         return check.found;
     }
 
-    /** True if {@code s} contains no legacy {@code §} codes and no RTL/surrogate chars needing BiDi reorder. */
-    private static boolean isFastLtrPlain(String s) {
+    /**
+     * True if {@code s} contains no legacy {@code §} codes, no RTL/BiDi characters, and no
+     * UTF-16 surrogates — allowing direct forward iteration without {@link Component} wrapping
+     * or BiDi reordering. Accepts ASCII, Latin Extended ({@code < 0x0590}), and common LTR
+     * UI punctuation/symbols ({@code 0x2000..0x2BFF}, e.g. {@code —}, {@code …}, {@code ×},
+     * {@code •}, {@code →}, {@code ∞}) while rejecting BiDi controls ({@code 0x200E..0x200F},
+     * {@code 0x202A..0x202E}, {@code 0x2066..0x2069}).
+     */
+    static boolean isFastLtrPlain(String s) {
         for (int i = 0, n = s.length(); i < n; i++) {
             char c = s.charAt(i);
-            if (c == '\u00A7' || c >= 0x0590) return false;
+            if (c == '\u00A7') return false;
+            if (c < 0x0590) continue;
+            if (c >= 0x2000 && c <= 0x2BFF) {
+                if ((c >= 0x200E && c <= 0x200F)
+                        || (c >= 0x202A && c <= 0x202E)
+                        || (c >= 0x2066 && c <= 0x2069)) {
+                    return false;
+                }
+                continue;
+            }
+            return false;
         }
         return true;
     }
@@ -74,9 +94,10 @@ public final class FontHook {
         if (sequence == null) return null;
         State st = STATE.get();
         if (st.skipNextSequenceSwap) return sequence;
+        if (AuroraFontRenderer.isCustomFontSequence(sequence)) return sequence;
         Style style = AuroraFontRenderer.getActiveStyle();
         if (style == null) return sequence;
-        if (sequenceHasCustomFont(sequence)) return sequence;
+        // Single-pass wrap: CustomFontSequence leaves any char whose style already names a custom font untouched.
         return AuroraFontRenderer.withCustomFont(sequence, style);
     }
 
@@ -102,26 +123,46 @@ public final class FontHook {
         if (text == null) return -1;
         State st = STATE.get();
         if (st.measuring > 0) return -1;
+        if (AuroraFontRenderer.isCustomFontSequence(text)) return -1;
         Style style = AuroraFontRenderer.getActiveStyle();
         if (style == null) return -1;
-        if (sequenceHasCustomFont(text)) return -1;
+        // Single-pass measurement without pre-scanning the sequence.
         return Mth.ceil(self.getSplitter().stringWidth(AuroraFontRenderer.withCustomFont(text, style)));
     }
 
     public static int widthFormatted(Font self, FormattedText text) {
-        if (!(text instanceof Component c)) return -1;
+        if (text == null || text == FormattedText.EMPTY) return -1;
         State st = STATE.get();
         if (st.measuring > 0) return -1;
+        if (AuroraFontRenderer.isCustomFontText(text)) return -1;
+        if (text instanceof Component c && c.getStyle().getFont() != AuroraFontRenderer.DEFAULT_FONT) return -1;
         Style style = AuroraFontRenderer.getActiveStyle();
         if (style == null) return -1;
-        if (c.getStyle().getFont() != AuroraFontRenderer.DEFAULT_FONT) return -1;
-        if (c.getString().isEmpty()) return -1;
-        st.measuring++;
-        try {
-            return self.width(AuroraFontRenderer.styledCopy(c, style));
-        } finally {
-            st.measuring--;
-        }
+        return Mth.ceil(self.getSplitter().stringWidth(AuroraFontRenderer.withCustomFont(text, style)));
+    }
+
+    public static List<FormattedCharSequence> split(Font self, FormattedText text, int maxWidth) {
+        if (text == null) return null;
+        State st = STATE.get();
+        if (st.measuring > 0) return null;
+        if (AuroraFontRenderer.isCustomFontText(text)) return null;
+        if (text instanceof Component c && c.getStyle().getFont() != AuroraFontRenderer.DEFAULT_FONT) return null;
+        Style style = AuroraFontRenderer.getActiveStyle();
+        if (style == null) return null;
+        return Language.getInstance().getVisualOrder(
+                self.getSplitter().splitLines(AuroraFontRenderer.withCustomFont(text, style), maxWidth, Style.EMPTY));
+    }
+
+    public static int wordWrapHeight(Font self, FormattedText text, int maxWidth) {
+        if (text == null) return -1;
+        State st = STATE.get();
+        if (st.measuring > 0) return -1;
+        if (AuroraFontRenderer.isCustomFontText(text)) return -1;
+        if (text instanceof Component c && c.getStyle().getFont() != AuroraFontRenderer.DEFAULT_FONT) return -1;
+        Style style = AuroraFontRenderer.getActiveStyle();
+        if (style == null) return -1;
+        return self.lineHeight * self.getSplitter()
+                .splitLines(AuroraFontRenderer.withCustomFont(text, style), maxWidth, Style.EMPTY).size();
     }
 
     public static String plainSubstrByWidth(Font self, String text, int maxWidth, boolean tail) {

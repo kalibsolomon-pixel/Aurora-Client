@@ -58,6 +58,7 @@ public final class Toast {
         RenderUtil.drawRoundedRectAA(g, tx, ty, tw, 18, radius, bgColor);
         RenderUtil.drawRoundedOutlineAA(g, tx, ty, tw, 18, radius, 1f,
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.MATERIAL_BORDER_STRONG), alpha));
-        AuroraFontRenderer.drawCentered(g, font, Component.literal(display), screenW / 2, ty + 5, textColor);
+        AuroraFontRenderer.drawCentered(g, font, Component.literal(display), screenW / 2,
+                AuroraFontRenderer.textY(font, ty, 18), textColor);
     }
 }

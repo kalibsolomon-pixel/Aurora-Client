@@ -12,6 +12,9 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.invoke.MutableCallSite;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,12 +39,52 @@ public final class EphemeraBridge {
 
     private static final boolean MOD_LOADED = detectLoaded();
 
+    private static final MethodType SDF_GLYPH_TYPE = MethodType.methodType(
+            boolean.class,
+            VertexConsumer.class, Matrix4fc.class, int.class,
+            float.class, float.class,
+            float.class, float.class, float.class, float.class,
+            float.class, float.class,
+            int.class, int.class,
+            boolean.class, boolean.class,
+            float.class, float.class, float.class, float.class);
+    private static final MethodType SDF_BOX_TYPE = MethodType.methodType(
+            boolean.class,
+            VertexConsumer.class, Matrix4f.class, Vec3.class,
+            double.class, double.class, double.class,
+            double.class, double.class, double.class,
+            float.class, float.class, float.class, float.class, float.class);
+    private static final MethodType LINE_TYPE = MethodType.methodType(
+            boolean.class,
+            VertexConsumer.class, Matrix4f.class, Vec3.class,
+            double.class, double.class, double.class,
+            double.class, double.class, double.class,
+            float.class, float.class, float.class, float.class,
+            float.class, boolean.class);
+
+    private static final MethodHandle FALSE_SDF_GLYPH = constantFalse(SDF_GLYPH_TYPE);
+    private static final MethodHandle FALSE_SDF_BOX = constantFalse(SDF_BOX_TYPE);
+    private static final MethodHandle FALSE_LINE = constantFalse(LINE_TYPE);
+
+    // Static final MutableCallSite invokers let HotSpot C2 speculate and inline the target
+    // MethodHandle directly at every glyph and line write instead of dispatching through a volatile field.
+    private static final MutableCallSite SDF_GLYPH_SITE = new MutableCallSite(FALSE_SDF_GLYPH);
+    private static final MutableCallSite SDF_BOX_SITE = new MutableCallSite(FALSE_SDF_BOX);
+    private static final MutableCallSite LINE_SITE = new MutableCallSite(FALSE_LINE);
+    private static final MethodHandle SDF_GLYPH_INVOKER = SDF_GLYPH_SITE.dynamicInvoker();
+    private static final MethodHandle SDF_BOX_INVOKER = SDF_BOX_SITE.dynamicInvoker();
+    private static final MethodHandle LINE_INVOKER = LINE_SITE.dynamicInvoker();
+
     private static volatile boolean fastWriteDisabled;
-    private static volatile MethodHandle sdfGlyphHandle;
-    private static volatile MethodHandle sdfBoxHandle;
-    private static volatile MethodHandle lineHandle;
+    private static volatile boolean sdfGlyphConnected;
+    private static volatile boolean sdfBoxConnected;
+    private static volatile boolean lineConnected;
 
     private static volatile Map<String, Object> settingsMap;
+
+    private static MethodHandle constantFalse(MethodType type) {
+        return MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, type.parameterArray());
+    }
 
     static {
         if (MOD_LOADED) {
@@ -77,15 +120,43 @@ public final class EphemeraBridge {
 
     @SuppressWarnings("unchecked")
     private static void onFastWriteAvailable(Object value) {
-        if (!(value instanceof Map<?, ?> raw)) return;
+        if (!(value instanceof Map<?, ?> raw) || fastWriteDisabled) return;
         Object glyph = raw.get("sdfGlyph");
         Object box = raw.get("sdfBox");
         Object line = raw.get("line");
-        if (glyph instanceof MethodHandle mh) sdfGlyphHandle = mh;
-        if (box instanceof MethodHandle mh) sdfBoxHandle = mh;
-        if (line instanceof MethodHandle mh) lineHandle = mh;
+        boolean changed = false;
+        if (glyph instanceof MethodHandle mh) {
+            if (mh.type().equals(SDF_GLYPH_TYPE)) {
+                SDF_GLYPH_SITE.setTarget(mh);
+                sdfGlyphConnected = true;
+                changed = true;
+            } else {
+                AuroraClient.LOGGER.warn("[Ephemera] Ignoring sdfGlyph bridge with unexpected signature {}", mh.type());
+            }
+        }
+        if (box instanceof MethodHandle mh) {
+            if (mh.type().equals(SDF_BOX_TYPE)) {
+                SDF_BOX_SITE.setTarget(mh);
+                sdfBoxConnected = true;
+                changed = true;
+            } else {
+                AuroraClient.LOGGER.warn("[Ephemera] Ignoring sdfBox bridge with unexpected signature {}", mh.type());
+            }
+        }
+        if (line instanceof MethodHandle mh) {
+            if (mh.type().equals(LINE_TYPE)) {
+                LINE_SITE.setTarget(mh);
+                lineConnected = true;
+                changed = true;
+            } else {
+                AuroraClient.LOGGER.warn("[Ephemera] Ignoring line bridge with unexpected signature {}", mh.type());
+            }
+        }
+        if (changed) {
+            MutableCallSite.syncAll(new MutableCallSite[]{SDF_GLYPH_SITE, SDF_BOX_SITE, LINE_SITE});
+        }
         AuroraClient.LOGGER.info("[Ephemera] Connected direct fast-write bridge (sdfGlyph={}, sdfBox={}, line={})",
-                sdfGlyphHandle != null, sdfBoxHandle != null, lineHandle != null);
+                sdfGlyphConnected, sdfBoxConnected, lineConnected);
     }
 
     @SuppressWarnings("unchecked")
@@ -118,11 +189,9 @@ public final class EphemeraBridge {
                                         int color, int shadowColor,
                                         boolean bold, boolean italic,
                                         float u0, float u1, float v0, float v1) {
-        if (!MOD_LOADED || fastWriteDisabled) return false;
-        MethodHandle handle = sdfGlyphHandle;
-        if (handle == null) return false;
+        if (!MOD_LOADED) return false;
         try {
-            return (boolean) handle.invokeExact(
+            return (boolean) SDF_GLYPH_INVOKER.invokeExact(
                     out, pose, light, penX, penY,
                     quadLeft, quadTop, quadRight, quadBottom,
                     boldOffset, shadowOffset, color, shadowColor,
@@ -140,11 +209,9 @@ public final class EphemeraBridge {
                                       double x1, double y1, double z1,
                                       double x2, double y2, double z2,
                                       float r, float g, float b, float a, float width) {
-        if (!MOD_LOADED || fastWriteDisabled) return false;
-        MethodHandle handle = sdfBoxHandle;
-        if (handle == null) return false;
+        if (!MOD_LOADED) return false;
         try {
-            return (boolean) handle.invokeExact(
+            return (boolean) SDF_BOX_INVOKER.invokeExact(
                     buf, m, camPos, x1, y1, z1, x2, y2, z2, r, g, b, a, width);
         } catch (Throwable t) {
             disableFastWrite("sdfBox", t);
@@ -160,11 +227,9 @@ public final class EphemeraBridge {
                                     double x2, double y2, double z2,
                                     float r, float g, float b, float a,
                                     float width, boolean sdf) {
-        if (!MOD_LOADED || fastWriteDisabled) return false;
-        MethodHandle handle = lineHandle;
-        if (handle == null) return false;
+        if (!MOD_LOADED) return false;
         try {
-            return (boolean) handle.invokeExact(
+            return (boolean) LINE_INVOKER.invokeExact(
                     buf, m, camPos, x1, y1, z1, x2, y2, z2, r, g, b, a, width, sdf);
         } catch (Throwable t) {
             disableFastWrite("line", t);
@@ -175,6 +240,13 @@ public final class EphemeraBridge {
     private static void disableFastWrite(String op, Throwable t) {
         if (!fastWriteDisabled) {
             fastWriteDisabled = true;
+            sdfGlyphConnected = false;
+            sdfBoxConnected = false;
+            lineConnected = false;
+            SDF_GLYPH_SITE.setTarget(FALSE_SDF_GLYPH);
+            SDF_BOX_SITE.setTarget(FALSE_SDF_BOX);
+            LINE_SITE.setTarget(FALSE_LINE);
+            MutableCallSite.syncAll(new MutableCallSite[]{SDF_GLYPH_SITE, SDF_BOX_SITE, LINE_SITE});
             AuroraClient.LOGGER.warn("[Ephemera] Disabling direct fast-write bridge after {} failure: {}", op, t.toString());
         }
     }
@@ -194,11 +266,11 @@ public final class EphemeraBridge {
         String fastWrite;
         if (fastWriteDisabled) {
             fastWrite = "off after a failure";
-        } else if (sdfGlyphHandle == null && sdfBoxHandle == null && lineHandle == null) {
+        } else if (!sdfGlyphConnected && !sdfBoxConnected && !lineConnected) {
             fastWrite = "not connected";
         } else {
-            fastWrite = "on (sdfGlyph=" + (sdfGlyphHandle != null) + ", sdfBox=" + (sdfBoxHandle != null)
-                    + ", line=" + (lineHandle != null) + ")";
+            fastWrite = "on (sdfGlyph=" + sdfGlyphConnected + ", sdfBox=" + sdfBoxConnected
+                    + ", line=" + lineConnected + ")";
         }
         return (hasSettings() ? statusSummary() : "settings bridge not connected")
                 + " | direct fast-write " + fastWrite;

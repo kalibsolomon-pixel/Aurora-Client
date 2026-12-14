@@ -442,7 +442,8 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
                 mouseY = (int) Math.floor(com.aurora.client.ui.util.OverlayMotion.unscale(mouseY, pivot, progress));
             }
             float popR = Math.min(dropdownH / 2f, AuroraTheme.RADIUS_SMALL);
-            MaterialSurface.overlayFace(ctx, btnX, dropdownY, BTN_W, dropdownH, popR,
+            // Opaque floating face (same hue/bevel as window, always legible over scrolled rows at any window opacity).
+            MaterialSurface.tooltipFace(ctx, btnX, dropdownY, BTN_W, dropdownH, popR,
                     MaterialSurface.windowCornerClearance(popR, 2, 2), progress);
             for (int vIdx = 0; vIdx < visibleCount; vIdx++) {
                 int actualIdx = scrollOffset + vIdx;

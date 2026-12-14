@@ -603,7 +603,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
                     MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
         }
 
-        ctx.enableScissor(band.x - 4, band.y, band.xEnd() + 4, band.yEnd());
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, band.x - 4, band.y, band.xEnd() + 4, band.yEnd());
         float overscroll = scroll.overscrollOffset();
         if (overscroll != 0f) {
             ctx.pose().pushMatrix();
@@ -1194,7 +1194,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
     protected void renderEditorClipped(GuiGraphicsExtractor ctx, EditBox field, int listX,
                                        int mouseX, int mouseY, float delta) {
         if (field == null) return;
-        ctx.enableScissor(listX - CLIP_PAD, listClipTop(), listX + listWidth() + CLIP_PAD, listClipBottom());
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, listX - CLIP_PAD, listClipTop(), listX + listWidth() + CLIP_PAD, listClipBottom());
         field.extractRenderState(ctx, mouseX, mouseY, delta);
         ctx.disableScissor();
     }
@@ -1207,7 +1207,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
      */
     protected void renderFieldMessage(GuiGraphicsExtractor ctx, EditBox field, String message, int listX) {
         if (field == null || message == null) return;
-        ctx.enableScissor(listX - CLIP_PAD, listClipTop(), listX + listWidth() + CLIP_PAD, listClipBottom());
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, listX - CLIP_PAD, listClipTop(), listX + listWidth() + CLIP_PAD, listClipBottom());
         com.aurora.client.ui.util.FieldMessage.draw(ctx, this.font, message,
                 field.getX(), field.getY() + field.getHeight(), nameColumnWidth());
         ctx.disableScissor();

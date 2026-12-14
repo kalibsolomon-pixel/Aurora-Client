@@ -231,7 +231,8 @@ public class ColorSetting extends FeatureSetting {
         editorPivot = upward ? editorY + editorHeight : editorY;
         boolean posed = com.aurora.client.ui.component.OverlayPose.push(ctx, swatchX + swatchW, editorPivot, editorProgress);
         float radius = AuroraTheme.RADIUS_SMALL;
-        com.aurora.client.ui.component.MaterialSurface.overlayFace(ctx, editorX, editorY, editorWidth, editorHeight,
+        // Opaque floating face (glass rule 4: color-picker surfaces are always opaque so rows behind never bleed through).
+        com.aurora.client.ui.component.MaterialSurface.tooltipFace(ctx, editorX, editorY, editorWidth, editorHeight,
                 radius, com.aurora.client.ui.component.MaterialSurface.windowCornerClearance(radius, PANEL_PAD, PANEL_PAD), editorProgress);
         padX = editorX + PANEL_PAD;
         padY = editorY + PANEL_PAD;

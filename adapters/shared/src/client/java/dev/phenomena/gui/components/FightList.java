@@ -252,7 +252,7 @@ public final class FightList extends AbstractWidget {
       first = Math.max(0, (top - rowOrigin()) / rowHeight);
       last = Math.min(rows.size() - 1, (view.bottom() - 1 - rowOrigin()) / rowHeight);
     }
-    g.enableScissor(x, y + HEADER, x + width, y + height);
+    com.aurora.client.ui.util.MenuScaleContext.enableScissor(g, x, y + HEADER, x + width, y + height);
     String sel = selected.get();
     int hovered = isHovered() ? rowAt(my) : -1;
     for (int i = first; i <= last; i++) {

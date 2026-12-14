@@ -134,13 +134,19 @@ public final class AuroraFontQuality {
         if (!(mc instanceof MinecraftFontManagerAccessor minecraft)) return;
         FontManager manager = minecraft.aurora$fontManager();
         if (!(manager instanceof FontManagerAccessor fonts)) return;
+        int targetScale = guiScale();
         Set<FontOption> options = FontManagerAccessor.aurora$fontOptions(mc.options);
         Map<GlyphProvider, GlyphProvider> replaced = new IdentityHashMap<>();
         Map<GlyphProvider, TrueTypeGlyphProviderDefinition> snapshot;
         synchronized (PROVIDERS) {
             snapshot = new IdentityHashMap<>(PROVIDERS);
         }
+        List<FontSet> deferredSets = new ArrayList<>();
         for (FontSet set : fonts.aurora$fontSets().values()) {
+            if (set instanceof DeferredFontSet deferred && deferred.aurora$pending()) {
+                deferredSets.add(set);
+                continue;
+            }
             if (!(set instanceof FontSetAccessor providers)) continue;
             List<GlyphProvider.Conditional> current = providers.aurora$allProviders();
             List<GlyphProvider.Conditional> next = new ArrayList<>(current.size());
@@ -149,7 +155,7 @@ public final class AuroraFontQuality {
                 TrueTypeGlyphProviderDefinition definition = snapshot.get(entry.provider());
                 GlyphProvider fresh = null;
                 Integer at = SCALES.get(entry.provider());
-                if (definition != null && (at == null || at != guiScale())) {
+                if (definition != null && (at == null || at != targetScale)) {
                     fresh = replaced.computeIfAbsent(entry.provider(), old -> load(definition, mc));
                 }
                 if (fresh == null) {
@@ -161,6 +167,24 @@ public final class AuroraFontQuality {
             }
             if (changed) set.reload(next, options);
         }
+        // Keep deferred sets pointing at any already-reloaded shared provider without eagerly
+        // loading unused TTF faces; untouched deferred sets rescale lazily in ensureCurrent().
+        if (!replaced.isEmpty()) {
+            for (FontSet set : deferredSets) {
+                if (!(set instanceof FontSetAccessor providers)) continue;
+                List<GlyphProvider.Conditional> current = providers.aurora$allProviders();
+                List<GlyphProvider.Conditional> next = null;
+                for (int i = 0; i < current.size(); i++) {
+                    GlyphProvider.Conditional entry = current.get(i);
+                    GlyphProvider fresh = replaced.get(entry.provider());
+                    if (fresh != null) {
+                        if (next == null) next = new ArrayList<>(current);
+                        next.set(i, new GlyphProvider.Conditional(fresh, entry.filter()));
+                    }
+                }
+                if (next != null) set.reload(next, options);
+            }
+        }
         List<GlyphProvider> owned = fonts.aurora$providersToClose();
         for (Map.Entry<GlyphProvider, GlyphProvider> swap : replaced.entrySet()) {
             if (swap.getValue() == null) continue;
@@ -170,12 +194,26 @@ public final class AuroraFontQuality {
             SCALES.remove(swap.getKey());
             swap.getKey().close();
         }
-        // Whatever could not be swapped (a failed load, or a provider no longer in any font set)
-        // counts as current, so a stale entry never makes every frame retry.
         int now = guiScale();
         rasterScale = now;
-        synchronized (SCALES) {
-            SCALES.replaceAll((provider, at) -> now);
+        // Mark materialized (non-deferred) providers current so a failed load never retries every frame,
+        // while leaving untouched deferred providers at their original scale so ensureCurrent() catches them.
+        if (deferredSets.isEmpty()) {
+            synchronized (SCALES) {
+                SCALES.replaceAll((provider, at) -> now);
+            }
+        } else {
+            Map<GlyphProvider, Boolean> deferredOnly = new IdentityHashMap<>();
+            for (FontSet set : deferredSets) {
+                if (set instanceof FontSetAccessor providers) {
+                    for (GlyphProvider.Conditional entry : providers.aurora$allProviders()) {
+                        deferredOnly.put(entry.provider(), Boolean.TRUE);
+                    }
+                }
+            }
+            synchronized (SCALES) {
+                SCALES.replaceAll((provider, at) -> deferredOnly.containsKey(provider) ? at : now);
+            }
         }
         checkedRegistrations = REGISTRATIONS.get();
         checkedScale = now;
@@ -186,6 +224,69 @@ public final class AuroraFontQuality {
             com.aurora.client.AuroraClient.LOGGER.info("[Fonts] Re-rasterized {} Aurora font provider(s) for GUI scale {}",
                     replaced.size(), rasterScale);
         }
+    }
+
+    /**
+     * Lazy rescale for a deferred {@link FontSet} right as it materializes for the first time.
+     * Replaces only stale Aurora TTF providers referenced by {@code set}, keeping scale changes
+     * O(active sets) instead of eagerly loading ~390 unused font sets on window resize.
+     */
+    public static boolean ensureCurrent(FontSet set, Set<FontOption> options) {
+        if (set == null || !(set instanceof FontSetAccessor providers)) return false;
+        if (MixinHealth.failed("TrueTypeProviderDefinitionMixin") || MixinHealth.failed("FontManagerAccessor")
+                || MixinHealth.failed("FontSetAccessor") || MixinHealth.failed("MinecraftFontManagerAccessor")) {
+            return false;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (!(mc instanceof MinecraftFontManagerAccessor minecraft)) return false;
+        FontManager manager = minecraft.aurora$fontManager();
+        if (!(manager instanceof FontManagerAccessor fonts)) return false;
+        int targetScale = guiScale();
+        List<GlyphProvider.Conditional> current = providers.aurora$allProviders();
+        Map<GlyphProvider, GlyphProvider> replaced = null;
+        List<GlyphProvider.Conditional> next = null;
+        for (int i = 0; i < current.size(); i++) {
+            GlyphProvider.Conditional entry = current.get(i);
+            TrueTypeGlyphProviderDefinition definition = PROVIDERS.get(entry.provider());
+            Integer at = SCALES.get(entry.provider());
+            if (definition != null && (at == null || at != targetScale)) {
+                if (replaced == null) replaced = new IdentityHashMap<>();
+                GlyphProvider fresh = replaced.computeIfAbsent(entry.provider(), old -> load(definition, mc));
+                if (fresh != null) {
+                    if (next == null) next = new ArrayList<>(current);
+                    next.set(i, new GlyphProvider.Conditional(fresh, entry.filter()));
+                }
+            }
+        }
+        if (next == null || replaced == null || replaced.isEmpty()) return false;
+        // Propagate to any other font set sharing the same replaced provider before closing the old one.
+        for (FontSet other : fonts.aurora$fontSets().values()) {
+            if (other == set || !(other instanceof FontSetAccessor otherProviders)) continue;
+            List<GlyphProvider.Conditional> otherCurrent = otherProviders.aurora$allProviders();
+            List<GlyphProvider.Conditional> otherNext = null;
+            for (int i = 0; i < otherCurrent.size(); i++) {
+                GlyphProvider.Conditional entry = otherCurrent.get(i);
+                GlyphProvider fresh = replaced.get(entry.provider());
+                if (fresh != null) {
+                    if (otherNext == null) otherNext = new ArrayList<>(otherCurrent);
+                    otherNext.set(i, new GlyphProvider.Conditional(fresh, entry.filter()));
+                }
+            }
+            if (otherNext != null) other.reload(otherNext, options);
+        }
+        List<GlyphProvider> owned = fonts.aurora$providersToClose();
+        for (Map.Entry<GlyphProvider, GlyphProvider> swap : replaced.entrySet()) {
+            if (swap.getValue() == null) continue;
+            owned.remove(swap.getKey());
+            owned.add(swap.getValue());
+            PROVIDERS.remove(swap.getKey());
+            SCALES.remove(swap.getKey());
+            swap.getKey().close();
+        }
+        set.reload(next, options);
+        checkedRegistrations = REGISTRATIONS.get();
+        checkedScale = targetScale;
+        return true;
     }
 
     private static GlyphProvider load(TrueTypeGlyphProviderDefinition definition, Minecraft mc) {

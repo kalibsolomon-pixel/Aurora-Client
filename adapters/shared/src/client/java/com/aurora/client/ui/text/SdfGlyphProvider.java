@@ -43,8 +43,12 @@ final class SdfGlyphProvider implements GlyphProvider {
 
         Bounds padded(SdfAtlas.Cell cell) {
             int pad = SdfTextMath.SPREAD + SdfTextMath.PADDING;
-            float dx = pad * ((right - left) / (cell.width() - 2 * pad));
-            float dy = pad * ((bottom - top) / (cell.height() - 2 * pad));
+            // Cell UVs are inset by 0.5 texels on every side (SdfTextMath.insetUv), so the UV span
+            // covers (cell.width() - 1) texels rather than cell.width(). Offsetting the quad by
+            // (pad - 0.5) matches that half-texel inset so the ink edge lands exactly at left/top/right/bottom.
+            float edgePad = pad - 0.5f;
+            float dx = edgePad * ((right - left) / (cell.width() - 2 * pad));
+            float dy = edgePad * ((bottom - top) / (cell.height() - 2 * pad));
             return new Bounds(left - dx, top - dy, right + dx, bottom + dy);
         }
     }
@@ -63,7 +67,9 @@ final class SdfGlyphProvider implements GlyphProvider {
         @Override public BakedGlyph bake(Stitcher stitcher) {
             return original.bake(new Stitcher() {
                 @Override public BakedGlyph stitch(GlyphInfo info, GlyphBitmap bitmap) {
-                    return new Pair(stitcher.stitch(info, bitmap), Bounds.of(bitmap), codePoint);
+                    // Defer stitching into the raster atlas until the fallback path is actually needed:
+                    // SDF draws never read the raster texture, avoiding 2x FreeType work and unused atlas pages.
+                    return new Pair(info, stitcher, bitmap, Bounds.of(bitmap), codePoint);
                 }
 
                 @Override public BakedGlyph getMissing() { return stitcher.getMissing(); }
@@ -72,31 +78,45 @@ final class SdfGlyphProvider implements GlyphProvider {
     }
 
     private final class Pair implements BakedGlyph {
-        private final BakedGlyph raster;
+        private final GlyphInfo info;
+        private final UnbakedGlyph.Stitcher stitcher;
+        private GlyphBitmap pendingBitmap;
+        private BakedGlyph raster;
         private final Bounds bounds;
         private final int codePoint;
         private boolean attempted;
         private SdfAtlas.Cell cell;
         private Bounds quad;
 
-        private Pair(BakedGlyph raster, Bounds bounds, int codePoint) {
-            this.raster = raster;
+        private Pair(GlyphInfo info, UnbakedGlyph.Stitcher stitcher, GlyphBitmap bitmap, Bounds bounds, int codePoint) {
+            this.info = info;
+            this.stitcher = stitcher;
+            this.pendingBitmap = bitmap;
             this.bounds = bounds;
             this.codePoint = codePoint;
         }
 
-        @Override public GlyphInfo info() { return raster.info(); }
+        @Override public GlyphInfo info() { return info; }
 
         @Override public TextRenderable.Styled createGlyph(float penX, float penY, int color, int shadowColor,
                                                            Style style, float boldOffset, float shadowOffset) {
             if (SdfTextSupport.drawing() && NativeSdfText.pipelineAvailable()) {
                 if (!attempted) prepareCell();
                 if (quad != null) {
-                    return NativeSdfText.glyph(cell, penX, penY, color, shadowColor, style, info().getAdvance(style.isBold()),
+                    return NativeSdfText.glyph(cell, penX, penY, color, shadowColor, style, info.getAdvance(style.isBold()),
                             boldOffset, shadowOffset, bounds, quad);
                 }
             }
-            return raster.createGlyph(penX, penY, color, shadowColor, style, boldOffset, shadowOffset);
+            return rasterGlyph().createGlyph(penX, penY, color, shadowColor, style, boldOffset, shadowOffset);
+        }
+
+        private BakedGlyph rasterGlyph() {
+            if (raster == null) {
+                GlyphBitmap bitmap = pendingBitmap;
+                pendingBitmap = null;
+                raster = bitmap != null ? stitcher.stitch(info, bitmap) : stitcher.getMissing();
+            }
+            return raster;
         }
 
         private void prepareCell() {

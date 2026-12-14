@@ -184,7 +184,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
         int lastRow = (int) Math.floor((offset + gridH) / STEP);
         String hovered = null;
         int hoverX = 0, hoverY = 0;
-        ctx.enableScissor(gridX - 2, gridY, gridX + gridW + 2, gridY + gridH);
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, gridX - 2, gridY, gridX + gridW + 2, gridY + gridH);
         float overscroll = scroll.overscrollOffset();
         if (overscroll != 0f) {
             ctx.pose().pushMatrix();

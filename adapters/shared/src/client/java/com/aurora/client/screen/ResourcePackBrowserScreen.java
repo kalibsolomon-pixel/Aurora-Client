@@ -816,7 +816,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // ---- Grid region ----
         int cols = columns();
 
-        g.enableScissor(gridLeft - 4, LIST_TOP - 2,
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(g, gridLeft - 4, LIST_TOP - 2,
                 gridLeft + cols * (cardW() + CARD_GAP) - CARD_GAP + 4, listBottom);
         float gridOverscroll = gridScroll.overscrollOffset();
         if (gridOverscroll != 0f) {
@@ -1061,7 +1061,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // Clip tabs to the sidebar body so they can scroll cleanly.
         int clipTop = sidebarClipTop();
         int clipBot = sidebarClipBot();
-        g.enableScissor(panelX, clipTop, panelX + panelW, clipBot);
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(g, panelX, clipTop, panelX + panelW, clipBot);
 
         // Tabs
         int tabY = clipTop - (int) sidebarScroll.current();
@@ -1404,7 +1404,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // Slight upward translate during open for a sheet-like feel.
         int modalY = detailModalY();
 
-        g.enableScissor(0, 0, frameW, frameH);
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(g, 0, 0, frameW, frameH);
         // Modal body — ABOVE the dim by design (§9's other named case: the
         // modal must float over the dimmed screen, its own translucent
         // backdrop already darkening what is behind it), so it paints here

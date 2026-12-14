@@ -318,9 +318,9 @@ public abstract class EditBoxMixin implements GlassEditBox {
             com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, font, com.aurora.client.screen.IconCatalog.glyph("search"),
                     x + w - 10, y + h / 2f, 10, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY));
         }
-        int textY = (int) (y + (h - font.lineHeight) / 2) + 1; // +1 nudges past baseline offset
+        int textY = com.aurora.client.ui.util.AuroraFontRenderer.textY(font, y, h);
 
-        ctx.enableScissor(innerX, (int) y, innerRight, (int) (y + h));
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, innerX, (int) y, innerRight, (int) (y + h));
         if (value.isEmpty()) {
             // Placeholder hint text
             if (hint != null) {
