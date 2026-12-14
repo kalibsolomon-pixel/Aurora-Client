@@ -76,6 +76,20 @@ class SearchMatcherTest {
         assertEquals(3, index.search("", 2).size());
     }
 
+    @Test void repeatedSearchTracksSpellingAndTolerance() {
+        var index = SearchIndex.<String>builder().entry("ping").field("Ping", 1, null).build();
+        var all = index.search(null, -1);
+        assertEquals(1, all.size());
+        assertSame(all, index.search("", 0));
+        assertTrue(index.search("pign", 0).isEmpty());
+        var fuzzy = index.search("pign", 1);
+        assertEquals(1, fuzzy.size());
+        assertSame(fuzzy, index.search(" PIGN ", 1));
+        assertSame(fuzzy, index.search(new String(" PIGN "), 1));
+        assertTrue(index.search(" PIGN ", 0).isEmpty());
+        assertSame(index.search("pign", 99), index.search("pign", 3));
+    }
+
     @Test void featureNameAndOneSettingCanShareAQueryInEitherOrder() {
         var builder = SearchIndex.<String>builder();
         builder.feature("crosshair", "Crosshair", "Replaces the vanilla crosshair",
