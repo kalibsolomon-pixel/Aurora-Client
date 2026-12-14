@@ -287,8 +287,11 @@ class IconActionRolloutTest {
                 "the ONE removal path — action and legacy fallback converge");
         assertTrue(s.contains("rowRemoveActions.remove(effectId);"),
                 "the stale action is pruned with its row");
-        assertTrue(s.contains("!= AuroraConfig.get().effectExpiryIncludedEffects.size() + 1"),
+        assertTrue(s.contains("rowControlList.size() != included.size() + 1"),
                 "add + one control per row");
+        assertTrue(s.contains("!configuredIds.equals(included)"), "detect same-size profile changes");
+        assertTrue(s.contains("rowLanguage != Language.getInstance()"), "refresh localized rows on reload");
+        assertTrue(s.contains("remove.syncChannels("), "offscreen controls keep their navigation bounds");
         assertTrue(s.contains("rebuildRowControlList();\n        AuroraConfig.save();"),
                 "exactly one save, on the single removal path");
     }

@@ -970,6 +970,10 @@ the accent-filled call to action under its hint.
   are unchanged. This supersedes the 2026-11-14 icon-only state cue and tile hairlines.
 - **List rows:** icon, then the name left-aligned on the icon's axis, then trailing state. A
   name is never centred in a row whose icon is pinned left.
+- **Per-Effect Alerts.** The list reuses its alphabetical display order for painting,
+  clicks and keyboard traversal. It checks the configured effect IDs and refreshes
+  localized labels when language resources reload. Only visible rows draw cards,
+  sprites and labels. Offscreen remove buttons keep their navigation bounds.
 - **Editor/list cards (owner report, 2026-11-17):** per-item editor cards (Item Scale's rows,
   the per-effect alert rows) and browser result cards are raised opaque cards — the raised
   control recipe, hover through the cached-state blend — with no resting outline: the bevel
