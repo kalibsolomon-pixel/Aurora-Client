@@ -2,6 +2,7 @@ package com.aurora.client.render;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -24,6 +25,16 @@ class ShapeSurfaceTest {
             total += Math.sqrt(cx * cx + cy * cy + cz * cz);
         }
         return total;
+    }
+
+    @Test
+    void singleBoxKeepsTheGridPathsCornerOrderAndInflation() {
+        double[] box = {-0.25, 0.5, 0.25, 0.75, 0.875, 1.125};
+        double[] twice = new double[2 * box.length];
+        System.arraycopy(box, 0, twice, 0, box.length);
+        System.arraycopy(box, 0, twice, box.length, box.length);
+        assertArrayEquals(ShapeSurface.exteriorFaces(twice, 2, 0.001),
+                ShapeSurface.exteriorFaces(box, 1, 0.001));
     }
 
     @Test

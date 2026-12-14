@@ -65,10 +65,12 @@ class CrosshairRectsTest {
     @Test void thinArmsAndSingleCellsSurviveReductionAcrossPixelSeams() {
         int[] arms = CrosshairRenderer.crossRects(20, 1, 10);
         var runs = CrosshairRaster.downsample(arms, 0.5, 0.5, 0.5);
-        assertEquals(80 * 0.25, runs.stream().mapToInt(r -> r.width() * r.alpha()).sum() / 255.0, 0.2);
+        assertEquals(80 * 0.25, runs.stream().mapToInt(r -> r.width() * r.height() * r.alpha()).sum() / 255.0, 0.2);
         var single = CrosshairRaster.downsample(new int[]{5, 5, 6, 6}, 5.5, 5.5, 0.5);
-        assertEquals(2, single.size());
+        assertEquals(1, single.size());
         for (var run : single) {
+            assertEquals(-1, run.y());
+            assertEquals(2, run.height());
             assertEquals(-1, run.x());
             assertEquals(2, run.width());
             assertEquals(16, run.alpha());

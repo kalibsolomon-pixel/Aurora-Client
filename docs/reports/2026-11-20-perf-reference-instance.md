@@ -165,6 +165,59 @@ On a full panel the union box cannot prune anything, so the search stays linear.
 - **Item Physics smoothing.** `AuroraItemPhysicsSnapshots` now tracks landing ease (`120 ms`, frame-rate-independent via `ItemPhysicsSmoothing`) and the sticky `settled` latch per `ItemEntity` instead of per freshly allocated `ItemEntityRenderState`, and clears tracks on world join/respawn.
 - **RRLS title-screen resize guard.** `AuroraTitleScreen` now waits for `EntityModelSet` to finish loading (`models != EntityModelSet.EMPTY`) and catches missing-layer `IllegalArgumentException` so mid-reload window resizes under RRLS cannot crash `PlayerSkinWidget`.
 
+## Crosshair raster follow-up (2026-12-13)
+
+The built-in shapes and reduced-size canvas combine vertically adjacent spans
+when their left edge, width and alpha match. The cached rectangles use the
+existing blend and inversion paths. Only a raster rebuild needs the index
+of previous spans. A Java 25 comparison with the prior row encoder checked
+20,020 shapes and reductions for identical pixel coverage and no overlap.
+
+A temporary Minecraft 26.3 Vulkan probe switched between the original and
+updated renderers over a fixed background. All ten 140×140 center crops
+matched exactly at 854×480 (GUI scale 2) and 1121×841 (scale 3), including
+translucent and inverted shapes. Median render-thread allocations for the
+shape draw alone were as follows.
+
+| Shape | GUI scale | Fills before / after | Bytes before / after |
+| --- | ---: | ---: | ---: |
+| Default dot | 2 | 12 / 9 | 2,480 / 1,848 |
+| Square, size 14 and thickness 2 | 2 | 108 / 4 | 21,488 / 776 |
+| Same square | 3 | 486 / 12 | 97,200 / 2,480 |
+| Circle, size 15 and thickness 2 | 3 | 710 / 660 | 151,152 / 141,000 |
+
+Curved edges offer fewer matching spans. Timings for the small dot varied
+across boots. These results describe draw submissions and allocations,
+without an estimate of the effect on FPS.
+
+### Submitting each raster as one GUI element
+
+A second comparison used the merged rectangles above as the baseline.
+Aurora now packs the coverage and coordinates once per raster change.
+Each frame it submits one pose, clip and tint for the entire shape.
+Minecraft emits the same quads later through its normal GUI pipelines.
+The direct full-size custom canvas and cross arms still use ordinary fills.
+
+The 26.3 probe alternated implementations in one session per backend.
+All ten fixed-background comparisons on each of Vulkan and OpenGL matched
+pixel for pixel. Median submission allocations on both backends fell from
+1,848 to 128 bytes for the default dot at GUI scale 2 and from 141,000 to
+128 bytes for the size 15 circle at scale 3.
+
+The OpenGL probe also timed the later preparation of the **entire GUI**,
+including vertex emission. Each cell shows median elapsed microseconds
+before and after over 112–118 frames per case.
+
+| Shape | Scale | Crosshair submission | Whole GUI preparation |
+| --- | ---: | ---: | ---: |
+| Default dot | 2 | 9.7 / 1.4 | 72.6 / 76.4 |
+| Size 15 circle | 2 | 103.0 / 1.6 | 93.4 / 81.0 |
+| Size 15 circle | 3 | 168.8 / 1.5 | 105.9 / 79.9 |
+
+The circle improved in both phases. For the dot the later phase was
+slightly slower in this sample and includes unrelated work. Treat the
+dot result as an allocation saving. These timings exclude GPU execution.
+
 ## Still deferred; for the owner
 
 - **GPU-side items.** The deferred list in the [world-render report](2026-11-12-perf-world-render.md) still needs GPU-bound evidence. This machine runs the owner's instance at about 2,000 fps.

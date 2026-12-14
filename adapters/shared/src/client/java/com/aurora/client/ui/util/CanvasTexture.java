@@ -113,8 +113,12 @@ public final class CanvasTexture {
             }
         }
         rasterInto(image, pixels, gridW, gridH, cellPx, disabled);
-        ensureGpu();
-        tex.upload();
+        if (tex == null) {
+            createTexture(); // The image constructor uploads the initial pixels.
+            if (tex == null) return;
+        } else {
+            tex.upload();
+        }
         version = v;
     }
 
@@ -137,8 +141,7 @@ public final class CanvasTexture {
         version = Long.MIN_VALUE;
     }
 
-    private void ensureGpu() {
-        if (tex != null) return;
+    private void createTexture() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return;
         long id = SEQ.incrementAndGet();

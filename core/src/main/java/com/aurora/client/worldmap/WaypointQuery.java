@@ -1,7 +1,7 @@
 package com.aurora.client.worldmap;
 
 import com.aurora.client.config.AuroraConfig.Waypoint;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
@@ -55,18 +55,39 @@ public final class WaypointQuery {
             Set<String> hidden, String selectedId, double x, double z, int cap, Predicate<Waypoint> inside) {
         if (source.isEmpty()) return List.of();
         int limit = MapTransform.bounded(cap, 1, MAX_MARKERS);
-        Comparator<Waypoint> nearest = Comparator
-                .comparingInt((Waypoint w) -> w.id != null && w.id.equals(selectedId) ? 0 : 1)
-                .thenComparingDouble(w -> distanceSquared(w, x, z))
-                .thenComparing(w -> w.id == null ? "" : w.id);
-        PriorityQueue<Waypoint> queue = new PriorityQueue<>(limit, nearest.reversed());
+        Comparator<Waypoint> nearest = nearest(selectedId, x, z);
+        // If every match can fit, collect directly into the array we sort.
+        PriorityQueue<Waypoint> queue = source.size() > limit
+                ? new PriorityQueue<>(limit, nearest.reversed()) : null;
+        Waypoint[] matches = null;
+        int count = 0;
         for (Waypoint w : source) {
-            if (!visible(w, dimension, hidden) || !inside.test(w)) continue;
-            if (queue.size() < limit) queue.add(w);
+            if (w == null || !inside.test(w) || !visible(w, dimension, hidden)) continue;
+            if (queue == null) {
+                if (matches == null) matches = new Waypoint[source.size()];
+                matches[count++] = w;
+            } else if (queue.size() < limit) queue.add(w);
             else if (nearest.compare(w, queue.peek()) < 0) { queue.poll(); queue.add(w); }
         }
-        List<Waypoint> result = new ArrayList<>(queue);
-        result.sort(nearest);
-        return List.copyOf(result);
+        if (queue != null) {
+            matches = queue.toArray(Waypoint[]::new);
+            count = matches.length;
+        }
+        if (count == 0) return List.of();
+        if (count == 1) return List.of(matches[0]);
+        Arrays.sort(matches, 0, count, nearest);
+        return List.of(count == matches.length ? matches : Arrays.copyOf(matches, count));
+    }
+
+    private static Comparator<Waypoint> nearest(String selectedId, double x, double z) {
+        return (a, b) -> {
+            if (selectedId != null) {
+                boolean pinned = selectedId.equals(a.id);
+                if (pinned != selectedId.equals(b.id)) return pinned ? -1 : 1;
+            }
+            int order = Double.compare(distanceSquared(a, x, z), distanceSquared(b, x, z));
+            if (order != 0) return order;
+            return (a.id == null ? "" : a.id).compareTo(b.id == null ? "" : b.id);
+        };
     }
 }

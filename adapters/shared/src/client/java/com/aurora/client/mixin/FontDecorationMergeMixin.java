@@ -27,15 +27,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class FontDecorationMergeMixin {
     @Shadow private void addEffect(TextRenderable effect) { throw new AssertionError(); }
 
-    /** Index 0 is the strikethrough run, 1 the underline run (their order in {@code accept}). */
-    @Unique private final DecorationRun[] aurora$runs = {new DecorationRun(), new DecorationRun()};
+    // Ordinary HUD labels never request either effect. Create each run only
+    // when its first decorated glyph is accepted, then reuse it for this builder.
+    @Unique private @Nullable DecorationRun aurora$strikeRun;
+    @Unique private @Nullable DecorationRun aurora$underlineRun;
 
     @WrapOperation(method = "accept(ILnet/minecraft/network/chat/Style;Lnet/minecraft/client/gui/font/glyphs/BakedGlyph;)Z",
             at = @At(value = "INVOKE", ordinal = 0,
                     target = "Lnet/minecraft/client/gui/font/glyphs/EffectGlyph;createEffect(FFFFFIIF)Lnet/minecraft/client/gui/font/TextRenderable;"))
     private @Nullable TextRenderable aurora$strikethrough(EffectGlyph glyph, float x0, float y0, float x1, float y1, float depth,
                                                           int color, int shadowColor, float shadowOffset, Operation<TextRenderable> original) {
-        return aurora$extend(0, glyph, x0, y0, x1, y1, depth, color, shadowColor, shadowOffset, original);
+        return aurora$extend(false, glyph, x0, y0, x1, y1, depth, color, shadowColor, shadowOffset, original);
     }
 
     @WrapOperation(method = "accept(ILnet/minecraft/network/chat/Style;Lnet/minecraft/client/gui/font/glyphs/BakedGlyph;)Z",
@@ -43,7 +45,7 @@ public abstract class FontDecorationMergeMixin {
                     target = "Lnet/minecraft/client/gui/font/glyphs/EffectGlyph;createEffect(FFFFFIIF)Lnet/minecraft/client/gui/font/TextRenderable;"))
     private @Nullable TextRenderable aurora$underline(EffectGlyph glyph, float x0, float y0, float x1, float y1, float depth,
                                                       int color, int shadowColor, float shadowOffset, Operation<TextRenderable> original) {
-        return aurora$extend(1, glyph, x0, y0, x1, y1, depth, color, shadowColor, shadowOffset, original);
+        return aurora$extend(true, glyph, x0, y0, x1, y1, depth, color, shadowColor, shadowOffset, original);
     }
 
     /** A null effect means "merged into the pending run". */
@@ -53,12 +55,17 @@ public abstract class FontDecorationMergeMixin {
     }
 
     @Unique
-    private @Nullable TextRenderable aurora$extend(int kind, EffectGlyph glyph, float x0, float y0, float x1, float y1, float depth,
+    private @Nullable TextRenderable aurora$extend(boolean underline, EffectGlyph glyph, float x0, float y0, float x1, float y1, float depth,
                                                    int color, int shadowColor, float shadowOffset, Operation<TextRenderable> original) {
-        DecorationRun run = aurora$runs[kind];
         if (!AuroraConfig.get().perfMergeTextDecorations) {
             aurora$flush();
             return original.call(glyph, x0, y0, x1, y1, depth, color, shadowColor, shadowOffset);
+        }
+        DecorationRun run = underline ? aurora$underlineRun : aurora$strikeRun;
+        if (run == null) {
+            run = new DecorationRun();
+            if (underline) aurora$underlineRun = run;
+            else aurora$strikeRun = run;
         }
         if (run.continuesWith(glyph, x0, y0, y1, depth, color, shadowColor, shadowOffset)) {
             run.x1 = x1;
@@ -71,9 +78,9 @@ public abstract class FontDecorationMergeMixin {
 
     @Unique
     private void aurora$flush() {
-        for (DecorationRun run : aurora$runs) {
-            if (run.active) addEffect(run.create());
-        }
+        // Keep the same order as accept when both decorations are present.
+        if (aurora$strikeRun != null && aurora$strikeRun.active) addEffect(aurora$strikeRun.create());
+        if (aurora$underlineRun != null && aurora$underlineRun.active) addEffect(aurora$underlineRun.create());
     }
 
     @Inject(method = "visit", at = @At("HEAD"))
@@ -89,6 +96,7 @@ public abstract class FontDecorationMergeMixin {
     /** 26.2 and later drop the effects of outline text; 26.1 has no such method, hence optional. */
     @Inject(method = "discardEffects", at = @At("HEAD"), require = 0)
     private void aurora$discardRuns(CallbackInfo ci) {
-        for (DecorationRun run : aurora$runs) run.active = false;
+        if (aurora$strikeRun != null) aurora$strikeRun.active = false;
+        if (aurora$underlineRun != null) aurora$underlineRun.active = false;
     }
 }

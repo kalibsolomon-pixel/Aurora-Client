@@ -133,8 +133,14 @@ public final class MinimapModule extends HudModule {
         boolean gridUpdated = false;
         if (changed || !grid.valid() || (previousRevision != revision && now - lastGridSample >= 50_000_000L)) {
             if (engine != null && cfg.minimapShowTerrain) engine.requestMinimap(px, pz, zoom);
-            grid.reset(cells, originX, originZ, sampler);
-            previousRevision = revision; lastGridSample = now; gridUpdated = true;
+            if (changed || !grid.valid() || grid.originX() != originX || grid.originZ() != originZ) {
+                grid.reset(cells, originX, originZ, sampler);
+                gridUpdated = true;
+            } else {
+                gridUpdated = grid.refresh(sampler);
+            }
+            previousRevision = revision;
+            lastGridSample = now;
         } else if (grid.moveTo(originX, originZ, sampler)) {
             if (engine != null && cfg.minimapShowTerrain) engine.requestMinimap(px, pz, zoom);
             gridUpdated = true;

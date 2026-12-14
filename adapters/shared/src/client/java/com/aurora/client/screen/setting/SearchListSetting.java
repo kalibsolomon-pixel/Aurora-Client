@@ -1,5 +1,7 @@
 package com.aurora.client.screen.setting;
 
+import com.aurora.client.search.SearchMatcher;
+import com.aurora.client.search.SearchQueryCache;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -11,9 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Smart search + filterable list container — the shared mechanism behind
- * the Particles per-particle list ({@link ParticleConfigSetting}) and the
- * Alerts per-effect list ({@code EffectExpiryListSetting}).
+ * Filterable list container used by the Particles settings ({@link ParticleConfigSetting}).
  *
  * <p>A search {@link EditBox} at the top filters the rows below in real
  * time. The rows are a fixed, registry-backed set built once at
@@ -21,10 +21,9 @@ import java.util.List;
  * bar <b>filters</b> the existing list rather than adding entries (the
  * add-on-typing variant is {@link ItemScaleSetting}'s own thing).
  *
- * <p>Subclasses define only {@link #matches(Object, String)} — how one row
- * matches the cleaned query (both shipped lists match the humanized label
- * OR the raw registry id, so {@code "dripping_water"} finds "Dripping
- * Water"). An empty query shows all rows.
+ * <p>Subclasses define how one row matches the prepared query. Particles
+ * matches the humanized label or the raw registry id, so {@code "dripping_water"} finds "Dripping
+ * Water". An empty query shows all rows.
  *
  * <p>Everything else is type-agnostic and lives here: the themed borderless
  * search field (rendered by {@code EditBoxMixin} on detail screens, glass
@@ -39,7 +38,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
 
     protected final EditBox searchField;
     protected final List<T> allRows;
-    protected String lastQuery = null;
+    private final SearchQueryCache search = new SearchQueryCache();
     protected List<T> filtered = new ArrayList<>();
 
     /**
@@ -82,10 +81,10 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         searchField.moveCursorToEnd(false);
         requestFocus();
         // Force the filtered list to rebuild against the now-empty query,
-        // otherwise recomputeFiltered() would short-circuit on lastQuery
+        // otherwise recomputeFiltered() would short-circuit on the last query
         // (still holding the pre-close value) and the list wouldn't match
         // the cleared text field on the first open frame.
-        lastQuery = null;
+        search.clear();
         recomputeFiltered();
     }
 
@@ -93,7 +92,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
      * Wipe the query and drop focus when the detail screen closes. Without
      * this, the long-lived {@link EditBox} instance keeps its text across
      * open/close cycles — so the next open would show the player's previous
-     * search instead of an empty field. We also clear {@link #lastQuery}
+     * search instead of an empty field. We also clear the cached query
      * so the next {@link #recomputeFiltered()} actually rebuilds the list.
      */
     @Override
@@ -102,20 +101,17 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         searchField.setFocused(false);
         searchField.moveCursorToEnd(false);
         releaseFocus();
-        lastQuery = null;
+        search.clear();
         filtered.clear();
         rowControlsDirty = true;
     }
 
     /** True if this row matches the query (the shared {@link com.aurora.client.search.SearchMatcher}; empty matches all). */
-    protected abstract boolean matches(T row, com.aurora.client.search.SearchMatcher.Query query);
+    protected abstract boolean matches(T row, SearchMatcher.Query query);
 
     private void recomputeFiltered() {
-        var query = com.aurora.client.search.SearchMatcher.query(searchField.getValue(),
-                com.aurora.client.search.SearchMatcher.configuredTolerance());
-        String key = query.tolerance() + "|" + query.text();
-        if (key.equals(lastQuery)) return;
-        lastQuery = key;
+        if (!search.update(searchField.getValue(), SearchMatcher.configuredTolerance())) return;
+        var query = search.query();
         filtered.clear();
         for (T row : allRows) {
             if (matches(row, query)) filtered.add(row);

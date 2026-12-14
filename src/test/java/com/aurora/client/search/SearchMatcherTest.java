@@ -36,6 +36,25 @@ class SearchMatcherTest {
         assertEquals(-1, score("hit sound", 0, "Hitbox Color"));
     }
 
+    @Test void pairedLabelsKeepTheBetterScoreEvenWhenNamesDiffer() {
+        String[][] labels = {
+                {"diamond_sword", "Diamond Sword"},
+                {"iron_axe", "Hache en fer"},
+                {"stone", "Caf\u00e9"},
+                {"stone", ""},
+                {"test_item", "\u30c6\u30b9\u30c8"}
+        };
+        for (var pair : labels) {
+            for (String input : List.of("", "sword", "diamond sword", "diamnod swrod", "axe", "fer", "cafe", "\u30c6\u30b9\u30c8")) {
+                for (int tolerance = 0; tolerance <= SearchMatcher.MAX_TOLERANCE; tolerance++) {
+                    var query = SearchMatcher.query(input, tolerance);
+                    int expected = Math.max(score(input, tolerance, pair[0]), score(input, tolerance, pair[1]));
+                    assertEquals(expected, SearchMatcher.scoreEither(query, pair[0], pair[1]));
+                }
+            }
+        }
+    }
+
     @Test void typosFollowTheSettingAndTheWordLength() {
         assertEquals(-1, score("frelook", 0, "FreeLook"), "0 finds exact matches only");
         assertTrue(score("frelook", 1, "FreeLook") > 0, "a missing letter is one typo");
@@ -58,6 +77,20 @@ class SearchMatcherTest {
         assertEquals(3, SearchMatcher.distance("abc", "xyzw", 2), "past the bound reports bound + 1");
     }
 
+    @Test void oneTypoMatchesTheGeneralDistanceClampedToTwo() {
+        // Compare the one-edit fast path to the full algorithm, including
+        // repeated letters, adjacent swaps and edits at either end.
+        var words = new java.util.ArrayList<String>();
+        for (int i = 1; i < 128; i++) words.add(Integer.toBinaryString(i).substring(1));
+        for (String a : words) for (String b : words) {
+            int expected = Math.min(2, SearchMatcher.distance(a, b, 2));
+            assertEquals(expected, SearchMatcher.distance(a, b, 1), () -> a + " vs " + b);
+        }
+        assertEquals(30, score("pign", 1, "pinging"));
+        assertEquals(30, score("pint", 1, "pinging"));
+        assertEquals(-1, score("pint", 1, "piquant"));
+    }
+
     @Test void indexRanksNamesFirstAndReportsTheMatchingSetting() {
         SearchIndex<String> index = SearchIndex.<String>builder()
                 .entry("hitbox").field("Hitbox", 3, null).field("Shows entity hitboxes", 1, null)
@@ -74,6 +107,20 @@ class SearchMatcherTest {
         assertNull(zoom.get(0).via(), "a name match reports no setting");
         assertSame(zoom, index.search(" ZOOM ", 2), "a repeated query is answered from the memo");
         assertEquals(3, index.search("", 2).size());
+    }
+
+    @Test void repeatedSearchTracksSpellingAndTolerance() {
+        var index = SearchIndex.<String>builder().entry("ping").field("Ping", 1, null).build();
+        var all = index.search(null, -1);
+        assertEquals(1, all.size());
+        assertSame(all, index.search("", 0));
+        assertTrue(index.search("pign", 0).isEmpty());
+        var fuzzy = index.search("pign", 1);
+        assertEquals(1, fuzzy.size());
+        assertSame(fuzzy, index.search(" PIGN ", 1));
+        assertSame(fuzzy, index.search(new String(" PIGN "), 1));
+        assertTrue(index.search(" PIGN ", 0).isEmpty());
+        assertSame(index.search("pign", 99), index.search("pign", 3));
     }
 
     @Test void featureNameAndOneSettingCanShareAQueryInEitherOrder() {

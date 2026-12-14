@@ -1,5 +1,8 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.search.SearchIndex;
+import com.aurora.client.search.SearchMatcher;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,6 +13,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Every Material Symbols Rounded icon Aurora bundles, by name — the
@@ -35,9 +39,10 @@ public final class IconCatalog {
 
     private static volatile List<Icon> icons;
     private static volatile Map<String, Icon> byName;
-    private static String lastQuery;
+    private static String lastRaw;
     private static int lastTolerance = -1;
-    private static com.aurora.client.search.SearchIndex<Icon> index;
+    private static String lastQuery;
+    private static SearchIndex<Icon> index;
     private static List<Icon> lastResult = List.of();
 
     /** Every icon, in the list's (alphabetical) order. Empty if the list is missing. */
@@ -74,26 +79,32 @@ public final class IconCatalog {
      * last query's result is reused.
      */
     public static synchronized List<Icon> search(String query) {
-        return search(query, com.aurora.client.search.SearchMatcher.configuredTolerance());
+        return search(query, SearchMatcher.configuredTolerance());
     }
 
     /** {@link #search(String)} with an explicit typo tolerance. */
     public static synchronized List<Icon> search(String query, int tolerance) {
-        var q = com.aurora.client.search.SearchMatcher.query(query, tolerance);
-        if (q.text().equals(lastQuery) && q.tolerance() == lastTolerance) return lastResult;
-        List<Icon> out = q.isEmpty() ? all() : index().search(query, tolerance).stream()
-                .map(com.aurora.client.search.SearchIndex.Hit::value).toList();
-        lastQuery = q.text();
-        lastTolerance = q.tolerance();
-        lastResult = out;
-        return out;
+        if (query == null) query = "";
+        if (query.equals(lastRaw) && tolerance == lastTolerance) return lastResult;
+        var q = SearchMatcher.query(query, tolerance);
+        if (!q.text().equals(lastQuery) || q.tolerance() != lastTolerance) {
+            lastResult = q.isEmpty() ? all() : index().search(query, tolerance).stream()
+                    .map(SearchIndex.Hit::value).toList();
+            lastQuery = q.text();
+            lastTolerance = q.tolerance();
+        }
+        lastRaw = query;
+        return lastResult;
     }
 
-    private static com.aurora.client.search.SearchIndex<Icon> index() {
+    private static SearchIndex<Icon> index() {
         if (index == null) {
-            var builder = com.aurora.client.search.SearchIndex.<Icon>builder();
-            for (Icon icon : all()) builder.entry(icon).field(icon.name(), 1, null);
-            index = builder.build();
+            List<SearchIndex.Entry<Icon>> entries = new ArrayList<>(all().size());
+            for (Icon icon : all()) {
+                var field = new SearchIndex.Field(SearchMatcher.target(icon.name()), 1, null);
+                entries.add(new SearchIndex.Entry<>(icon, List.of(field)));
+            }
+            index = new SearchIndex<>(entries);
         }
         return index;
     }
@@ -104,17 +115,18 @@ public final class IconCatalog {
         try (InputStream in = IconCatalog.class.getResourceAsStream(RESOURCE)) {
             if (in != null) {
                 BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+                var pair = Pattern.compile("(\\S+)\\s+(\\S+)").matcher("");
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    String[] parts = line.trim().split("\\s+");
-                    if (parts.length != 2) continue;
+                    line = line.trim();
+                    if (!pair.reset(line).matches()) continue;
                     int codepoint;
                     try {
-                        codepoint = Integer.parseInt(parts[1], 16);
+                        codepoint = Integer.parseInt(line, pair.start(2), pair.end(2), 16);
                     } catch (NumberFormatException e) {
                         continue;
                     }
-                    Icon icon = new Icon(parts[0], new String(Character.toChars(codepoint)));
+                    Icon icon = new Icon(pair.group(1), Character.toString(codepoint));
                     list.add(icon);
                     map.put(icon.name(), icon);
                 }

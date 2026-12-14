@@ -36,7 +36,7 @@ final class SdfGlyphProvider implements GlyphProvider {
         return glyph;
     }
 
-    private record Bounds(float left, float top, float right, float bottom) {
+    record Bounds(float left, float top, float right, float bottom) {
         static Bounds of(GlyphBitmap bitmap) {
             return new Bounds(bitmap.getLeft(), bitmap.getTop(), bitmap.getRight(), bitmap.getBottom());
         }
@@ -93,8 +93,7 @@ final class SdfGlyphProvider implements GlyphProvider {
                 if (!attempted) prepareCell();
                 if (quad != null) {
                     return NativeSdfText.glyph(cell, penX, penY, color, shadowColor, style, info().getAdvance(style.isBold()),
-                            boldOffset, shadowOffset, bounds.left, bounds.top, bounds.right, bounds.bottom,
-                            quad.left, quad.top, quad.right, quad.bottom);
+                            boldOffset, shadowOffset, bounds, quad);
                 }
             }
             return raster.createGlyph(penX, penY, color, shadowColor, style, boldOffset, shadowOffset);

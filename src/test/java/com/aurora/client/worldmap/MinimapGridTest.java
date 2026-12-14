@@ -32,6 +32,69 @@ class MinimapGridTest {
         }
     }
 
+    @Test void allOverlappingMovesReuseOneArrayAndSampleInRowOrder() {
+        var grid = new MinimapGrid();
+        int n = 11;
+        for (int dz = 1 - n; dz < n; dz++) {
+            for (int dx = 1 - n; dx < n; dx++) {
+                grid.reset(n, 0, 0, MinimapGridTest::color);
+                int[] storage = grid.cells();
+                var visited = new java.util.ArrayList<Integer>();
+                grid.moveTo(dx, dz, (x, z) -> {
+                    visited.add(color(x, z));
+                    return color(x, z);
+                });
+                assertSame(storage, grid.cells());
+                var expected = new java.util.ArrayList<Integer>();
+                for (int j = 0; j < n; j++) {
+                    for (int i = 0; i < n; i++) {
+                        int x = i + dx, z = j + dz;
+                        assertEquals(color(x, z), storage[j * n + i]);
+                        if (x < 0 || x >= n || z < 0 || z >= n) expected.add(color(x, z));
+                    }
+                }
+                assertEquals(expected, visited);
+            }
+        }
+    }
+
+    @Test void interruptedMoveInvalidatesTheGridAndReleaseDropsItsStorage() {
+        var grid = new MinimapGrid();
+        grid.reset(9, 0, 0, MinimapGridTest::color);
+        assertThrows(IllegalArgumentException.class, () -> grid.moveTo(1, -1, (x, z) -> {
+            throw new IllegalArgumentException("failed sample");
+        }));
+        assertFalse(grid.valid());
+        grid.reset(9, 0, 0, MinimapGridTest::color);
+        assertTrue(grid.valid());
+        grid.invalidate();
+        assertFalse(grid.valid());
+        assertEquals(0, grid.size());
+        assertEquals(0, grid.cells().length);
+    }
+
+    @Test void stationaryRefreshOnlyReportsRealChangesAndKeepsTheGridAligned() {
+        var grid = new MinimapGrid();
+        assertThrows(IllegalStateException.class, () -> grid.refresh(MinimapGridTest::color));
+        grid.reset(7, -9, 12, MinimapGridTest::color);
+        var storage = grid.cells();
+        assertFalse(grid.refresh(MinimapGridTest::color));
+        // Identical changes in opposite corners must not cancel each other.
+        MinimapGrid.Sampler corners = (x, z) -> color(x, z)
+                ^ ((x == -9 && z == 12 || x == -3 && z == 18) ? 0x01000000 : 0);
+        assertTrue(grid.refresh(corners));
+        var reference = new MinimapGrid();
+        reference.reset(7, -9, 12, corners);
+        assertArrayEquals(reference.cells(), grid.cells());
+        assertSame(storage, grid.cells());
+        assertFalse(grid.refresh(corners));
+        assertTrue(grid.refresh(MinimapGridTest::color));
+        assertThrows(IllegalArgumentException.class, () -> grid.refresh((x, z) -> {
+            throw new IllegalArgumentException("failed sample");
+        }));
+        assertFalse(grid.valid());
+    }
+
     @Test void movingRequiresAnInitialSample() {
         assertThrows(IllegalStateException.class, () -> new MinimapGrid().moveTo(0, 0, MinimapGridTest::color));
     }
@@ -54,6 +117,38 @@ class MinimapGridTest {
                 int expected = u < 0 || v < 0 || u >= n || v >= n ? 0x00ABCDEF
                         : grid[(int) Math.floor(v) * n + (int) Math.floor(u)] & 0xFFFFFF;
                 assertEquals(0x80000000 | expected, out[y * 8 + x], "pixel " + x + "," + y);
+            }
+        } finally { cache.dispose(); }
+    }
+
+    @Test void rotatedRowsMatchSteppedCoordinatesEvenAtRoundedEndpoints() throws Exception {
+        var cache = new UiLayerCache();
+        var random = new java.util.Random(411);
+        int w = 101, h = 47, n = 89;
+        int[] grid = random.ints(n * n).toArray();
+        int outside = 0x69123456;
+        try {
+            cache.ensureSize(w, h);
+            var field = UiLayerCache.class.getDeclaredField("image");
+            field.setAccessible(true);
+            for (int i = 0; i < 120; i++) {
+                double u0 = random.nextDouble(-2, n + 2), v0 = random.nextDouble(-2, n + 2);
+                double du = random.nextDouble(-1, 1), dv = random.nextDouble(-1, 1);
+                // Put an endpoint exactly on or one rounding step from a boundary.
+                if (i % 3 == 0) du = (n - u0) / (w - 1);
+                if (i % 4 == 0) dv = -v0 / (w - 1);
+                if (i % 5 == 0) du = Math.nextUp(du);
+                if (i % 7 == 0) dv = Math.nextDown(dv);
+                cache.writeAffineAbgr(grid, n, u0, v0, du, dv, -dv, du, 0x69, outside);
+                int[] result = ((NativeImage) field.get(cache)).getPixelsABGR();
+                for (int y = 0; y < h; y++) {
+                    double u = u0 - y * dv, v = v0 + y * du;
+                    for (int x = 0; x < w; x++, u += du, v += dv) {
+                        int expected = u < 0 || v < 0 || u >= n || v >= n
+                                ? outside : 0x69000000 | (grid[(int) v * n + (int) u] & 0xffffff);
+                        assertEquals(expected, result[y * w + x]);
+                    }
+                }
             }
         } finally { cache.dispose(); }
     }

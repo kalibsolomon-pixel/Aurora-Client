@@ -13,6 +13,11 @@ Retain ChunkCapturer, versioned WMR regions, primitive RegionCache LRU,
 OverviewCache LOD, HUD placement and shared Aurora widgets. Client thread owns
 terrain access/images/textures; a serial worker owns disk operations.
 
+Map marker textures expire after 120 unused frames, even if both maps stay
+closed. At frame start the cache releases expired entries in order of last
+use. If it fills during drawing, entries used that frame remain protected
+and removed textures are freed at the next frame boundary.
+
 Confirmed defects/limitations:
 
 - Minimap duplicates live column analysis on render, and its cache is optional.
