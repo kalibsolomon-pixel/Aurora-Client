@@ -53,6 +53,22 @@ index preserves visited modded dimension IDs across sessions.
 viewport motion and bounded marker selection. Presentations consume this shared
 state; they do not maintain competing waypoint lists.
 
+### Marker selection cost (2026-12-13)
+
+When the source fits the configured marker budget, the query sorts the matches
+directly. Larger sources still use a bounded priority queue. Both paths apply
+the same destination, squared distance and stable ID ordering, return immutable
+snapshots, and cap results at 256. The radius or viewport check now runs before
+the hidden-group lookup.
+
+On Java 25, a moving radius query over eight visible markers at a limit of 64
+took 180 ns and allocated 184 bytes per call, down from 363 ns and 704 bytes.
+With 10,000 markers and the same limit, the median went from 146 to 124
+microseconds with all markers in range and from 49 to 33 microseconds with
+a 20-block radius. These are isolated query measurements across eleven
+samples, excluding rendering. A randomized comparison matched the previous
+ordered results for 10,000 radius and 10,000 viewport queries.
+
 ## C. Minimap
 
 Circular/square shape, size, zoom, HUD placement/scale, heading-up/north-up,
