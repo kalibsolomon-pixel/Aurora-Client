@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import org.lwjgl.system.MemoryUtil;
 
 /**
  * Far-zoom overview layer: a 64×64 box-downsampled copy of every 512×512
@@ -22,9 +23,9 @@ public final class OverviewCache {
     /** One-shot full-paint logging when {@code -Daurora.worldmap.debugTiles=true}. */
     static final boolean DEBUG_TILES = Boolean.getBoolean("aurora.worldmap.debugTiles");
     /** Overview texels per region side. */
-    public static final int SIZE = 64;
+    public static final int SIZE = OverviewPixels.SIZE;
     /** Blocks per overview texel (512 / 64). */
-    public static final int DOWN = WorldMapSize.BLOCKS / SIZE;
+    public static final int DOWN = OverviewPixels.DOWN;
     /** Tile budget: 2048 × 16 KB ≈ 32 MB. */
     private static final int CAPACITY = 2048;
 
@@ -175,30 +176,12 @@ public final class OverviewCache {
             finishPartialPaint();
         }
 
-        /** Full repaint from an ABGR disk payload (the .wmr pixel layout). */
-        public void paintAbgr(int[] abgr, String source) {
+        /** The worker has already reduced the region to a 64 by 64 ABGR tile. */
+        public void paintOverview(int[] pixels) {
+            if (pixels.length != SIZE * SIZE) throw new IllegalArgumentException("Invalid overview dimensions");
             ensureImage(false);
-            for (int ty = 0; ty < SIZE; ty++) {
-                for (int tx = 0; tx < SIZE; tx++) {
-                    int a = 0, g = 0;
-                    long redBlue = 0;
-                    for (int y = 0; y < 8; y++) {
-                        int row = ((ty << 3) + y) << 9; // BLOCKS == 512 wide
-                        for (int x = 0; x < 8; x++) {
-                            int p = abgr[row + (tx << 3) + x];
-                            if (p == 0) continue;
-                            int pa = p >>> 24;
-                            a += pa;
-                            // Weight both channels together. Each sum fits in 22 bits,
-                            // so red (low word) cannot carry into blue (high word).
-                            redBlue += (((long) (p & 0xFF0000) << 16) | (p & 255)) * pa;
-                            g += ((p >>> 8) & 0xFF) * pa;
-                        }
-                    }
-                    image.setPixel(tx, ty, pack(a, (int) redBlue, g, (int) (redBlue >>> 32)));
-                }
-            }
-            finishFullPaint(source);
+            MemoryUtil.memIntBuffer(image.getPointer(), pixels.length).put(pixels);
+            finishFullPaint("disk");
         }
 
         /** Full-image paint: the tile is now complete and renderable. */
@@ -262,17 +245,7 @@ public final class OverviewCache {
                     b += (p & 0xFF) * pa;
                 }
             }
-            return pack(a, r, g, b);
-        }
-
-        /** Packs weighted sums into an opaque ARGB texel (transparent under 15% cover). */
-        private static int pack(int a, int r, int g, int b) {
-            // Each weighted channel is bounded by 64 * 255 * 255.
-            if (a < 64 * 255 * 15 / 100) return 0;
-            int rr = (r + a / 2) / a;
-            int gg = (g + a / 2) / a;
-            int bb = (b + a / 2) / a;
-            return 0xFF000000 | (rr << 16) | (gg << 8) | bb;
+            return OverviewPixels.pack(a, r, g, b);
         }
     }
 }

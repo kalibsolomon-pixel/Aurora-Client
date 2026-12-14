@@ -1,6 +1,8 @@
 package com.aurora.client.worldmap.storage;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.worldmap.cache.OverviewPixels;
+import com.aurora.client.worldmap.cache.WorldMapSize;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.DataInputStream;
@@ -66,8 +68,8 @@ public final class WorldMapStorage {
     public static final byte VERSION = 1;
 
     /** Region tile dimensions — must match {@code WorldMapSize}. */
-    public static final int CHUNKS = 32;
-    public static final int BLOCKS = CHUNKS * 16;              // 512
+    public static final int CHUNKS = WorldMapSize.CHUNKS;
+    public static final int BLOCKS = WorldMapSize.BLOCKS;      // 512
     public static final int PIXELS = BLOCKS * BLOCKS;          // 262144
     public static final int STAMP_COUNT = CHUNKS * CHUNKS;     // 1024
     private static final int IO_BUFFER_BYTES = 64 * 1024;
@@ -235,6 +237,21 @@ public final class WorldMapStorage {
         });
     }
 
+    /** Read-only far zoom. Only the reduced ABGR image crosses the worker boundary.
+     * Missing or unreadable files produce a transparent tile, never a writable region. */
+    public boolean submitOverview(int rx, int rz, Consumer<int[]> sink) {
+        Path target = fileFor(rx, rz);
+        return execute(() -> {
+            int[] pixels = null;
+            try {
+                pixels = readSurface(target, WorldMapStorage::readOverview);
+            } catch (Throwable t) {
+                AuroraClient.LOGGER.warn("[WorldMap] Unreadable overview preserved without overwrite: {}", target.getFileName(), t);
+            }
+            sink.accept(pixels);
+        });
+    }
+
     // ================================================================
     //  Raw format
     // ================================================================
@@ -267,12 +284,7 @@ public final class WorldMapStorage {
     }
 
     private static LoadedRegion readRegion(long key, Path target) throws IOException {
-        if (!Files.exists(target)) return null;
-        try (var file = Files.newInputStream(target);
-             var in = new DataInputStream(new GZIPInputStream(file, IO_BUFFER_BYTES))) {
-            if (in.readInt() != MAGIC) throw new IOException("Wrong region magic");
-            byte version = in.readByte();
-            if (version != 1 && version != 2) throw new IOException("Unsupported region version " + version);
+        return readSurface(target, in -> {
             long[] stamps = new long[STAMP_COUNT];
             var block = ByteBuffer.allocate(IO_BUFFER_BYTES);
             in.readFully(block.array(), 0, stamps.length * Long.BYTES);
@@ -284,16 +296,48 @@ public final class WorldMapStorage {
                 in.readFully(block.array(), 0, count * Integer.BYTES);
                 ints.get(0, pixels, offset, count);
             }
+            return new LoadedRegion(key, stamps, pixels, true);
+        });
+    }
+
+    private static int[] readOverview(DataInputStream in) throws IOException {
+        int size = OverviewPixels.SIZE;
+        int[] overview = new int[size * size];
+        int[] strip = new int[BLOCKS * OverviewPixels.DOWN];
+        var block = ByteBuffer.allocate(strip.length * Integer.BYTES);
+        var ints = block.asIntBuffer();
+        in.skipNBytes(STAMP_COUNT * Long.BYTES);
+        for (int row = 0; row < size; row++) {
+            in.readFully(block.array());
+            ints.get(0, strip);
+            OverviewPixels.sampleRow(strip, overview, row * size);
+        }
+        return overview;
+    }
+
+    @FunctionalInterface
+    private interface SurfaceReader<T> {
+        T read(DataInputStream in) throws IOException;
+    }
+
+    /** Validate the same header, legacy cave payload and gzip trailer for both readers. */
+    private static <T> T readSurface(Path target, SurfaceReader<T> reader) throws IOException {
+        if (!Files.exists(target)) return null;
+        try (var file = Files.newInputStream(target);
+             var in = new DataInputStream(new GZIPInputStream(file, IO_BUFFER_BYTES))) {
+            if (in.readInt() != MAGIC) throw new IOException("Wrong region magic");
+            byte version = in.readByte();
+            if (version != 1 && version != 2) throw new IOException("Unsupported region version " + version);
+            T result = reader.read(in);
             if (version == 2) {
-                // Legacy experimental cave-layer build: a trailing optional
-                // second layer follows. Skip it (nothing is read after this
-                // point, so a short skip is harmless) and keep the surface.
+                // The optional legacy cave layer must be complete even though
+                // only the surface is published.
                 if (in.readByte() == 1) {
                     in.skipNBytes(STAMP_COUNT * 8L + PIXELS * 4L);
                 }
             }
             if (in.read() != -1) throw new IOException("Unexpected trailing region payload");
-            return new LoadedRegion(key, stamps, pixels, true);
+            return result;
         }
     }
 
