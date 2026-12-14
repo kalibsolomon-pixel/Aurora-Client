@@ -93,12 +93,21 @@ public class ColorSetting extends FeatureSetting {
     private SemanticActionControl interactionControl;
 
     private static final int HEX_GAP = 8;
+    private static final java.util.HexFormat HEX = java.util.HexFormat.of().withUpperCase();
+    private int cachedArgb;
+    private String cachedHex;
 
     /** {@code #RRGGBB}, or {@code #RRGGBBAA} when the colour is translucent. */
     static String hexOf(int argb) {
-        String hex = String.format("#%06X", argb & 0xFFFFFF);
-        int alpha = argb >>> 24;
-        return alpha == 0xFF ? hex : hex + String.format("%02X", alpha);
+        return "#" + (argb >>> 24 == 255 ? HEX.toHexDigits(argb, 6) : HEX.toHexDigits(Integer.rotateLeft(argb, 8)));
+    }
+
+    String readout(int argb) {
+        if (cachedHex == null || argb != cachedArgb) {
+            cachedHex = hexOf(argb);
+            cachedArgb = argb;
+        }
+        return cachedHex;
     }
 
     public ColorSetting(String label, IntSupplier getter, Consumer<Integer> setter) {
@@ -153,7 +162,7 @@ public class ColorSetting extends FeatureSetting {
         boolean disabled = isDisabled();
         // The value as text beside the swatch (2026-11-14): a swatch close to the window tone (the
         // factory graphite background) read as an empty box. Same slot as a slider's value.
-        String hex = com.aurora.client.ui.component.MaterialSurface.unified() ? hexOf(getter.getAsInt()) : null;
+        String hex = com.aurora.client.ui.component.MaterialSurface.unified() ? readout(getter.getAsInt()) : null;
         int hexW = hex == null ? 0 : tr.width(hex) + HEX_GAP; // the compact layout reserves HEX_W itself
         if (compactRow != null) renderCompactLabel(ctx, x, y, mouseX, mouseY, AuroraTheme.TEXT_PRIMARY);
         else renderWrappedLabel(ctx, label, x + 12, AuroraFontRenderer.textY(tr, y, ROW_H_COLLAPSED), Math.max(0,width-(swatchW+38+hexW)), AuroraTheme.TEXT_PRIMARY, mouseX, mouseY, disabled);
@@ -164,7 +173,7 @@ public class ColorSetting extends FeatureSetting {
             // A value is data: primary text, like slider values (council 2026-11-18).
             int secondary = com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND);
             int textY = compactRow != null ? AuroraFontRenderer.textY(tr, swatchY, swatchH) : AuroraFontRenderer.textY(tr, y, ROW_H_COLLAPSED);
-            ctx.text(tr, hex, swatchX - HEX_GAP - tr.width(hex), textY,
+            ctx.text(tr, hex, swatchX - hexW, textY,
                     disabled ? AuroraTheme.TEXT_DIM : secondary, false);
         }
         swatch.disabled(disabled);

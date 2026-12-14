@@ -865,7 +865,9 @@ the accent-filled call to action under its hint.
 - **Material (2026-11-17):** opaque dished `MATERIAL_SUNKEN` track (+3 → +7 HSL points), flat
   accent fill, and a domed knob with a down-right shadow (1 GUI px elevation, 2 GUI px softness,
   18% black). The track and knob have square corners. Value text stays at its natural size.
-  Numeric entry uses the inset field recipe.
+  Numeric entry uses the inset field recipe. Each row formats the current value once and
+  reuses the same measured width for label space and right alignment. Changing the font
+  style refreshes the measurement.
 - **Layout (owner direction, 2026-11-14):** one inline row everywhere: the label on the left,
   then the value right-aligned against a bounded track in the control column. The track is a
   dropdown's width (`SettingRowLayout.TRACK_W`, 84 px), or half that (`SHORT_TRACK_W`) for a
@@ -939,7 +941,8 @@ the accent-filled call to action under its hint.
 - **Value (2026-11-14):** a colour setting row shows `#RRGGBB` (`#RRGGBBAA` when translucent)
   just before the swatch (`SettingRowLayout.HEX_W` reserved); a swatch near the window tone (the
   factory graphite background) read as an empty box. The value is data, in primary text like a
-  slider's value (council 2026-11-18), and muted when the row is disabled.
+  slider's value (council 2026-11-18), and muted when the row is disabled. The row keeps
+  only its current hex string, including alpha, and measures it once per draw.
 - **Material:** represented color is data; surrounding selection/action chrome follows theme.
 - **Geometry:** swatch clipping uses square corners; checkerboard is an
   implementation/data pattern.
