@@ -169,9 +169,28 @@ public final class SearchMatcher {
         return distance(a, b, b.length(), max);
     }
 
+    // With one edit available, the suffix after the first mismatch must
+    // match exactly. Only the first m characters of b participate.
+    private static int singleEditDistance(String a, String b, int m) {
+        int n = a.length();
+        int common = 0;
+        while (common < n && common < m && a.charAt(common) == b.charAt(common)) common++;
+        if (common == n || common == m) return n == m ? 0 : 1;
+        int i = common, j = common;
+        if (n > m) i++; // deletion
+        else if (n < m) j++; // insertion
+        else {
+            boolean swapped = i + 1 < n && a.charAt(i) == b.charAt(i + 1) && a.charAt(i + 1) == b.charAt(i);
+            i += swapped ? 2 : 1;
+            j = i;
+        }
+        return a.regionMatches(i, b, j, n - i) ? 1 : 2;
+    }
+
     private static int distance(String a, String b, int m, int max) {
         int n = a.length();
         if (Math.abs(n - m) > max) return max + 1;
+        if (max == 1) return singleEditDistance(a, b, m);
         int[][] scratch = DP_SCRATCH.get();
         if (scratch[0].length <= m) {
             int cap = Math.max(m + 1, scratch[0].length * 2);

@@ -185,11 +185,19 @@ whose evictions are freed at the next frame start.
 
 Every search field matches through the core `search/SearchMatcher` (normalized
 words, prefix and substring hits, bounded Damerau-Levenshtein typos within the
-owner's tolerance). `search/SearchIndex` ranks a feature's name, each setting
-paired with that name, and the description. Each setting hit links to one
-row. The Features tab reuses results until the query, tolerance or card order
-changes, and clears both links and captions when the query clears. Text
-options resolve in `AuroraFontRenderer`: family, weight and italic pick the
+owner's tolerance). Words allowing one edit compare the remaining suffix
+directly after a mismatch, including a possible adjacent swap. Longer words
+allowing more edits use the bounded distance table. `search/SearchIndex`
+ranks a feature's name, each setting paired with that name, and the
+description. Each setting hit links to one row. The Features tab reuses
+results until the query, tolerance or card order changes, and clears both
+links and captions when the query clears. Feature
+and icon searches check the last input before splitting it into words. A
+different spelling with the same normalized text and tolerance also reuses
+the results. The icon index stores one field per name and stays unloaded
+until the first nonempty normalized search.
+
+Text options resolve in `AuroraFontRenderer`: family, weight and italic pick the
 provider (`<family>_<weight>[_italic][_ui]`, built by `tools/build_fonts.py`),
 underline and italic flags ride on the style, and the letter case is mapped per
 codepoint in the same helpers the font mixin uses for drawing and measuring, so
