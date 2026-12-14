@@ -66,8 +66,11 @@ low 16 bits and the modifiers in bits 16–18 of the same int, so plain keys sav
 before combos need no migration. One resolver decides every press — Aurora's
 polled keys (`AuroraKey`), Minecraft's dispatch (`KeyMappingComboMixin` filters
 `KeyMapping.click`/`set` to the winners) and profile hotkeys: the most specific
-binding on a key whose modifiers are all held wins, against a registry of every
-live binding rebuilt each tick. Minecraft's mappings keep their plain key in
+binding on a key whose modifiers are all held wins. Each tick the registry
+counts every live binding and stores only those with modifiers, since plain
+keys can never outrank another binding. A single pass combines the modifiers
+of all matching combos. Every losing match contributes only bits that a more
+specific winner already uses. Minecraft's mappings keep their plain key in
 options.txt; their modifiers ride on the mapping (`KeyComboHolder`) and persist in
 `AuroraConfig.vanillaKeyModifiers`; profiles' controls strings append `|<mods>`.
 With no combos anywhere the mixins return before changing anything.
