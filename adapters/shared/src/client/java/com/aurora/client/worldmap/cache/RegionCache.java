@@ -274,13 +274,13 @@ public final class RegionCache {
         /** Frees GPU and CPU memory after the last required save. */
         public void release() {
             if (tex != null) {
-                try {
-                    // TextureManager.release also closes the texture.
-                    Minecraft.getInstance().getTextureManager().release(texId);
-                } catch (Throwable ignored) {
-                }
+                // Defer GPU texture + backing image release until next frame start so pending GUI blits stay valid.
+                com.aurora.client.ui.util.UiLayerCache.retireTexture(texId, tex, image);
                 tex = null;
                 texId = null;
+                image = null;
+                stamps = null;
+                return;
             }
             if (image != null) {
                 image.close();

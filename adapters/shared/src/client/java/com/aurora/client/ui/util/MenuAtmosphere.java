@@ -69,10 +69,10 @@ public final class MenuAtmosphere {
         }
     }
 
-    /** Releases both textures (screen close). */
+    /** Defers release of both textures until the next frame start (screen close). */
     public void dispose() {
-        gradient.dispose();
-        glow.dispose();
+        gradient.retireCurrent();
+        glow.retireCurrent();
         width = height = -1;
         lastNs = 0;
     }

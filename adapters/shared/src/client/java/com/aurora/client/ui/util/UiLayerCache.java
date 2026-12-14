@@ -35,13 +35,75 @@ public final class UiLayerCache implements RenderUtil.RectSink {
 
     private static final AtomicLong SEQ = new AtomicLong();
     private static final java.util.List<UiLayerCache> RETIRED = new java.util.ArrayList<>();
+    private static final java.util.List<RetiredTexture> RETIRED_TEXTURES = new java.util.ArrayList<>();
+    private static final java.util.List<AutoCloseable> RETIRED_RESOURCES = new java.util.ArrayList<>();
+
+    private record RetiredTexture(Identifier id, DynamicTexture tex, NativeImage image) {
+        void release() {
+            if (tex != null) {
+                try {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null && mc.getTextureManager() != null && id != null) {
+                        mc.getTextureManager().release(id);
+                    }
+                } catch (Throwable ignored) {
+                }
+                try { tex.close(); } catch (Throwable ignored) {}
+            }
+            if (image != null) {
+                try { image.close(); } catch (Throwable ignored) {}
+            }
+        }
+    }
 
     /** Keep deferred GUI blits alive until the next extraction frame starts. */
     public void retire() { RETIRED.add(this); }
 
+    /**
+     * Detaches this cache's current GPU/CPU backing for frame-boundary disposal and resets this
+     * instance immediately so reusable singleton owners (e.g. ColorSetting) can safely allocate
+     * a new surface without racing against {@link #beginFrame()}.
+     */
+    public void retireCurrent() {
+        if (tex != null) {
+            RETIRED_TEXTURES.add(new RetiredTexture(texId, tex, image));
+            tex = null;
+            texId = null;
+            image = null;
+            rectPixels = null;
+            outline = null;
+        } else if (image != null) {
+            image.close();
+            image = null;
+            rectPixels = null;
+            outline = null;
+        }
+        w = -1;
+        h = -1;
+        captureX = captureY = 0;
+        version = Long.MIN_VALUE;
+        scaledRow = null; gridColumns = null; maskRuns = null;
+    }
+
+    /** Defers release of a standalone {@link DynamicTexture}/{@link NativeImage} until next frame start. */
+    public static void retireTexture(Identifier id, DynamicTexture tex, NativeImage image) {
+        if (tex != null || image != null) RETIRED_TEXTURES.add(new RetiredTexture(id, tex, image));
+    }
+
+    /** Defers release of an arbitrary GPU resource until next frame start. */
+    public static void retireResource(AutoCloseable resource) {
+        if (resource != null) RETIRED_RESOURCES.add(resource);
+    }
+
     public static void beginFrame() {
         for (var cache : RETIRED) cache.dispose();
         RETIRED.clear();
+        for (var rt : RETIRED_TEXTURES) rt.release();
+        RETIRED_TEXTURES.clear();
+        for (var res : RETIRED_RESOURCES) {
+            try { res.close(); } catch (Throwable ignored) {}
+        }
+        RETIRED_RESOURCES.clear();
         com.aurora.client.screenshot.ScreenshotIO.drainRetired();
         com.aurora.client.resourcepack.PackIconLoader.drainRetired();
         com.aurora.client.memory.MemoryThumbnails.drainRetired();
@@ -91,8 +153,18 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         captureX = x;
         captureY = y;
         if (this.w != w || this.h != h || image == null) {
-            releaseTexture();
-            if (image != null) image.close();
+            if (tex != null) {
+                // Keep any deferred GuiRenderState blit valid until the next frame boundary (glass rule 10).
+                RETIRED_TEXTURES.add(new RetiredTexture(texId, tex, image));
+                tex = null;
+                texId = null;
+                image = null;
+                rectPixels = null;
+                outline = null;
+            } else {
+                releaseTexture();
+                if (image != null) image.close();
+            }
             image = new NativeImage(NativeImage.Format.RGBA, w, h, false);
             this.w = w;
             this.h = h;
@@ -483,14 +555,43 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         // The square color picker pad and strips already cover the entire image.
         // Swatches can have a transparent inset even with square corners.
         if (radius == 0 && x == 0 && y == 0 && width == w && height == h) return;
-        float r = Math.min(radius, Math.min(width,height)/2);
-        for (int py=0;py<h;py++) for(int px=0;px<w;px++) {
-            double qx=Math.abs(px+.5-x-width/2)-(width/2-r);
-            double qy=Math.abs(py+.5-y-height/2)-(height/2-r);
-            double distance=Math.hypot(Math.max(qx,0),Math.max(qy,0))+Math.min(Math.max(qx,qy),0)-r;
-            int coverage=(int)Math.round(Math.max(0,Math.min(1,.5-distance))*255);
-            int color=image.getPixel(px,py);
-            image.setPixel(px,py,(Math.min(color>>>24,coverage)<<24)|(color&0xffffff));
+        float r = Math.min(radius, Math.min(width, height) / 2f);
+        double halfW = width * 0.5, halfH = height * 0.5;
+        double cx = x + halfW, cy = y + halfH;
+        double innerX = halfW - r, innerY = halfH - r;
+        // Interior pixels where distance <= -0.5 have coverage == 255 and need no work.
+        int skipLeft = Math.max(0, (int) Math.ceil(x + Math.max(r, 0.5)));
+        int skipRight = Math.min(w, (int) Math.floor(x + width - Math.max(r, 0.5)));
+        int skipTop = Math.max(0, (int) Math.ceil(y + Math.max(r, 0.5)));
+        int skipBottom = Math.min(h, (int) Math.floor(y + height - Math.max(r, 0.5)));
+        boolean hasInterior = skipRight > skipLeft && skipBottom > skipTop;
+        IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
+        for (int py = 0; py < h; py++) {
+            double qy = Math.abs(py + 0.5 - cy) - innerY;
+            double qyPos = Math.max(qy, 0.0);
+            int rowStart = py * w;
+            boolean middleRow = hasInterior && py >= skipTop && py < skipBottom;
+            if (middleRow) {
+                for (int px = 0; px < skipLeft; px++) clipRoundedPixel(pixels, rowStart + px, px, cx, innerX, qy, qyPos, r);
+                for (int px = skipRight; px < w; px++) clipRoundedPixel(pixels, rowStart + px, px, cx, innerX, qy, qyPos, r);
+            } else {
+                for (int px = 0; px < w; px++) clipRoundedPixel(pixels, rowStart + px, px, cx, innerX, qy, qyPos, r);
+            }
+        }
+    }
+
+    private static void clipRoundedPixel(IntBuffer pixels, int index, int px, double cx, double innerX,
+                                         double qy, double qyPos, float r) {
+        double qx = Math.abs(px + 0.5 - cx) - innerX;
+        double qxPos = Math.max(qx, 0.0);
+        double distance = (qxPos == 0.0 ? qyPos : qyPos == 0.0 ? qxPos : Math.hypot(qxPos, qyPos))
+                + Math.min(Math.max(qx, qy), 0.0) - r;
+        int coverage = (int) Math.round(Math.max(0.0, Math.min(1.0, 0.5 - distance)) * 255.0);
+        if (coverage >= 255) return;
+        int color = pixels.get(index);
+        int curAlpha = color >>> 24;
+        if (coverage < curAlpha) {
+            pixels.put(index, (coverage << 24) | (color & 0x00FFFFFF));
         }
     }
 

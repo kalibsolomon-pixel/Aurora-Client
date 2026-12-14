@@ -106,11 +106,15 @@ public final class CanvasTexture {
         int texW = gridW * cellPx;
         int texH = gridH * cellPx;
         if (image == null || image.getWidth() != texW || image.getHeight() != texH) {
-            if (image != null) image.close();
-            image = new NativeImage(NativeImage.Format.RGBA, texW, texH, false);
-            if (tex != null) { // size changed: force re-register below
-                releaseTexture();
+            if (tex != null) {
+                UiLayerCache.retireTexture(texId, tex, image);
+                tex = null;
+                texId = null;
+                image = null;
+            } else if (image != null) {
+                image.close();
             }
+            image = new NativeImage(NativeImage.Format.RGBA, texW, texH, false);
         }
         rasterInto(image, pixels, gridW, gridH, cellPx, disabled);
         if (tex == null) {
@@ -129,6 +133,20 @@ public final class CanvasTexture {
         int h = gridH * cellPx;
         g.blit(RenderPipelines.GUI_TEXTURED, texId,
                 x, y, 0f, 0f, w, h, w, h, w, h, -1);
+    }
+
+    /** Defers GPU/CPU teardown until the next frame boundary so pending blits stay valid. */
+    public void retire() {
+        if (tex != null) {
+            UiLayerCache.retireTexture(texId, tex, image);
+            tex = null;
+            texId = null;
+            image = null;
+        } else if (image != null) {
+            image.close();
+            image = null;
+        }
+        version = Long.MIN_VALUE;
     }
 
     /** Release GPU + CPU resources. Idempotent. Render thread. */

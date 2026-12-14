@@ -40,8 +40,6 @@ public final class MinimapModule extends HudModule {
     /** Shortest interval between repaints caused only by camera motion (60 Hz). */
     private static final long MOTION_REPAINT_NANOS = 1_000_000_000L / 60;
     private UiLayerCache terrain = new UiLayerCache();
-    private final java.util.ArrayList<UiLayerCache> retiredTerrains = new java.util.ArrayList<>();
-    private long terrainFrame = -1;
     private final MinimapGrid grid = new MinimapGrid();
     private final MinimapGrid.Sampler sampler = this::sampleCell;
     private WorldMapClient samplerEngine;
@@ -95,11 +93,6 @@ public final class MinimapModule extends HudModule {
 
     @Override protected void renderContent(GuiGraphicsExtractor g, Minecraft mc, int x, int y) {
         if (mc.level == null || mc.player == null) return;
-        long frame = com.aurora.client.ui.component.GlassSurface.frame();
-        if (terrainFrame != frame) {
-            for (UiLayerCache retired : retiredTerrains) retired.dispose();
-            retiredTerrains.clear(); terrainFrame = frame;
-        }
         var cfg = AuroraConfig.get();
         int size = size(), zoom = zoom();
         int border = HudText.color(cfg.minimapBorderColor);
@@ -300,8 +293,9 @@ public final class MinimapModule extends HudModule {
     private void ensureTexture(int size, int physicalSize) {
         if (textureSize != size || outputSize != physicalSize) {
             // HUD editor can resize after the ordinary HUD has already queued a blit.
-            // Keep that texture alive until the next frame's submission boundary.
-            retiredTerrains.add(terrain); terrain = new UiLayerCache();
+            // Keep that texture alive until the next frame boundary (UiLayerCache.beginFrame).
+            terrain.retire();
+            terrain = new UiLayerCache();
             terrain.ensureSize(physicalSize, physicalSize);
         }
         textureSize = size; outputSize = physicalSize;
@@ -319,9 +313,7 @@ public final class MinimapModule extends HudModule {
     }
 
     private void release() {
-        terrain.dispose(); grid.invalidate(); samplerEngine = null; textureSize = -1; outputSize = 0;
-        for (UiLayerCache retired : retiredTerrains) retired.dispose();
-        retiredTerrains.clear(); terrainFrame = -1;
+        terrain.retireCurrent(); grid.invalidate(); samplerEngine = null; textureSize = -1; outputSize = 0;
         previousX = Double.NaN; previousRevision = -1; previousLevel = null;
         entities = List.of(); lastEntities = 0; entityLevel = null;
     }

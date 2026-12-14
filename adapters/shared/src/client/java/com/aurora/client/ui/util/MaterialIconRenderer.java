@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.freetype.FT_Bitmap;
 import org.lwjgl.util.freetype.FT_Face;
 import org.lwjgl.util.freetype.FreeType;
@@ -107,8 +108,6 @@ public final class MaterialIconRenderer {
     private static final java.util.ArrayList<Raster> PENDING_RELEASE = new java.util.ArrayList<>();
     private static int rasterizedThisFrame;
     private static long lastFrameNs;
-    private static int cachedGuiScale = -1;
-    private static int cachedScaleKey = -1;
 
     /** One rasterized icon: a registered {@link DynamicTexture} of the glyph's ink at device-pixel density. */
     private record Raster(Identifier id, int width, int height) {}
@@ -166,7 +165,7 @@ public final class MaterialIconRenderer {
         if (mc == null || mc.getWindow() == null) return false;
         float scale = MenuScaleContext.activeScale();
         if (scale <= 0f) return false;
-        int scaleKey = MenuScaleContext.activeScaleKey();
+        int cachedGuiScale = Math.max(1, Math.round(scale));
         int emPx = Math.max(1, Math.min(MAX_EM_PX, Math.round(emGui * scale)));
 
         Raster r;
@@ -179,13 +178,7 @@ public final class MaterialIconRenderer {
                 lastFrameNs = System.nanoTime();
                 if (PENDING_RELEASE.size() > MAX_RASTERS) releasePendingLocked();
             }
-            if (cachedScaleKey != scaleKey) {
-                PENDING_RELEASE.addAll(RASTERS.values());
-                RASTERS.clear();
-                cachedScaleKey = scaleKey;
-                cachedGuiScale = Math.max(1, Math.round(scale));
-            }
-            long key = key(icon.codePointAt(0), emPx);
+            long key = key(icon.codePointAt(0), emPx, cachedGuiScale);
             r = RASTERS.get(key);
             if (r == null) {
                 if (budgeted && rasterizedThisFrame >= FRAME_BUDGET) return false;
@@ -197,7 +190,7 @@ public final class MaterialIconRenderer {
                     drawVanillaScaled(g, font, icon, cx, cy, emGui, argb);
                     return true;
                 }
-                r = rasterizeLocked(icon.codePointAt(0), emPx);
+                r = rasterizeLocked(icon.codePointAt(0), emPx, cachedGuiScale);
                 rasterizedThisFrame++;
                 if (r == null) {
                     drawVanillaScaled(g, font, icon, cx, cy, emGui, argb);
@@ -227,42 +220,49 @@ public final class MaterialIconRenderer {
     //  Rasterization
     // ========================================================================
 
-    private static long key(int codepoint, int emPx) {
-        return ((long) codepoint << 21) | emPx;
+    private static long key(int codepoint, int emPx, int cachedGuiScale) {
+        return ((long) codepoint << 18) | ((long) emPx << 8) | Math.min(255, Math.max(1, cachedGuiScale));
     }
 
-    private static Raster rasterizeLocked(int codepoint, int emPx) {
+    private static Raster rasterizeLocked(int codepoint, int emPx, int cachedGuiScale) {
         try {
-            long glyphIndex = FreeType.FT_Get_Char_Index(face, codepoint);
-            if (glyphIndex == 0L) return null; // codepoint not in the subset — fall back
-            // FreeTypeUtil.checkError returns TRUE when the code is an ERROR
-            // (vanilla's name means "did an error occur"), so the branches
-            // below deliberately throw/return on `checkError(...)` being true.
-            if (FreeTypeUtil.checkError(FreeType.FT_Set_Pixel_Sizes(face, 0, emPx),
-                    "setting material-symbols pixel size " + emPx)) return null;
-            if (FreeTypeUtil.checkError(FreeType.FT_Load_Glyph(face, (int) glyphIndex,
-                    FreeType.FT_LOAD_RENDER | FreeType.FT_LOAD_NO_HINTING),
-                    "loading material-symbols glyph U+" + Integer.toHexString(codepoint))) return null;
+            int canvasW, canvasH;
+            NativeImage img;
+            synchronized (FreeTypeUtil.LIBRARY_LOCK) {
+                long glyphIndex = FreeType.FT_Get_Char_Index(face, codepoint);
+                if (glyphIndex == 0L) return null; // codepoint not in the subset — fall back
+                // FreeTypeUtil.checkError returns TRUE when the code is an ERROR
+                // (vanilla's name means "did an error occur"), so the branches
+                // below deliberately throw/return on `checkError(...)` being true.
+                if (FreeTypeUtil.checkError(FreeType.FT_Set_Pixel_Sizes(face, 0, emPx),
+                        "setting material-symbols pixel size " + emPx)) return null;
+                if (FreeTypeUtil.checkError(FreeType.FT_Load_Glyph(face, (int) glyphIndex,
+                        FreeType.FT_LOAD_RENDER | FreeType.FT_LOAD_NO_HINTING),
+                        "loading material-symbols glyph U+" + Integer.toHexString(codepoint))) return null;
 
-            FT_Bitmap bitmap = face.glyph().bitmap();
-            int w = bitmap.width();
-            int h = bitmap.rows();
-            if (w <= 0 || h <= 0) return null;
-            int pitch = bitmap.pitch();
-            if (pitch <= 0) return null; // negative pitch would need bottom-up reads; FreeType never emits it here
-            ByteBuffer src = bitmap.buffer(pitch * h);
+                FT_Bitmap bitmap = face.glyph().bitmap();
+                int w = bitmap.width();
+                int h = bitmap.rows();
+                if (w <= 0 || h <= 0) return null;
+                int pitch = bitmap.pitch();
+                if (pitch <= 0) return null; // negative pitch would need bottom-up reads; FreeType never emits it here
+                ByteBuffer src = bitmap.buffer(pitch * h);
 
-            // Alpha-only gray raster → white RGBA (ARGB ints; NativeImage converts to ABGR).
-            // Pad, never scale, the native ink to an even GUI-unit canvas.
-            // Integer GUI blits then preserve every raster pixel at all scales.
-            int canvasW = NativeIconGeometry.canvasSize(w, cachedGuiScale);
-            int canvasH = NativeIconGeometry.canvasSize(h, cachedGuiScale);
-            int offsetX = (canvasW - w) / 2, offsetY = (canvasH - h) / 2;
-            NativeImage img = new NativeImage(NativeImage.Format.RGBA, canvasW, canvasH, true);
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    int a = src.get(y * pitch + x) & 0xFF;
-                    img.setPixel(x + offsetX, y + offsetY, (a << 24) | 0x00FFFFFF);
+                // Alpha-only gray raster → white RGBA (ABGR in NativeImage memory).
+                // Pad, never scale, the native ink to an even GUI-unit canvas while keying by
+                // (codepoint, emPx, cachedGuiScale) so HUD and menu scales coexist without wipes.
+                canvasW = NativeIconGeometry.canvasSize(w, cachedGuiScale);
+                canvasH = NativeIconGeometry.canvasSize(h, cachedGuiScale);
+                int offsetX = (canvasW - w) / 2, offsetY = (canvasH - h) / 2;
+                img = new NativeImage(NativeImage.Format.RGBA, canvasW, canvasH, true);
+                var dst = MemoryUtil.memIntBuffer(img.getPointer(), canvasW * canvasH);
+                for (int y = 0; y < h; y++) {
+                    int srcRow = y * pitch;
+                    int dstRow = (y + offsetY) * canvasW + offsetX;
+                    for (int x = 0; x < w; x++) {
+                        int a = src.get(srcRow + x) & 0xFF;
+                        if (a != 0) dst.put(dstRow + x, (a << 24) | 0x00FFFFFF);
+                    }
                 }
             }
 

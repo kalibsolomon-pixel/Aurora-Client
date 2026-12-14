@@ -189,7 +189,9 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         searchField.setX(x + 12);
         searchField.setY(y + 6);
         searchField.setWidth(width - 24);
-        ((com.aurora.client.ui.component.GlassEditBox) searchField).aurora$renderGlassPass(ctx);
+        if (searchField instanceof com.aurora.client.ui.component.GlassEditBox glass) {
+            glass.aurora$renderGlassPass(ctx);
+        }
     }
 
     @Override
