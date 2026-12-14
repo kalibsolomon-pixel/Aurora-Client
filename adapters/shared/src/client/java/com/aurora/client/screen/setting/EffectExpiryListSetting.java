@@ -14,6 +14,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffect;
@@ -21,7 +22,9 @@ import net.minecraft.world.effect.MobEffect;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -150,34 +153,50 @@ public class EffectExpiryListSetting extends FeatureSetting {
         AuroraConfig.save();
     }
 
-    /** Re-syncs the host-visible control list to the sorted visual order (mutation-time only). */
-    private void rebuildRowControlList() {
-        List<com.aurora.client.ui.interaction.SemanticActionControl> fresh = new ArrayList<>();
-        List<String> included = sortedIncluded();
-        fresh.add(addAction.interactionControl());
-        for (String id : included) {
-            fresh.add(rowRemoveAction(id).interactionControl());
-        }
-        rowControlList = fresh; // fresh instance — the host diff sees the swap
-    }
+    private List<String> configuredIds = List.of();
+    private List<String> sortedIds = List.of();
+    private Language rowLanguage;
+    private Locale sortLocale;
 
-    /** The included ids, alphabetically by display label (the visual row order). */
+    /** A profile can change the IDs in place, and a resource reload can change their labels. */
     private List<String> sortedIncluded() {
-        List<String> included = new ArrayList<>(AuroraConfig.get().effectExpiryIncludedEffects);
-        included.sort(Comparator.comparing(id -> rowFor(id).label.toLowerCase()));
-        return included;
-    }
-
-    /** C-4: the add action plus each row's remove, in visual order (Tab order). */
-    @Override
-    public java.util.List<com.aurora.client.ui.interaction.SemanticActionControl> interactionControls() {
-        // Mutation paths rebuild the list themselves; the count check is the
-        // safety net for externally-changed configs (a stale control must
-        // never outlive its row).
-        if (rowControlList.size()
-                != AuroraConfig.get().effectExpiryIncludedEffects.size() + 1) {
+        var included = AuroraConfig.get().effectExpiryIncludedEffects;
+        if (rowControlList.size() != included.size() + 1 || !configuredIds.equals(included)
+                || rowLanguage != Language.getInstance() || !Locale.getDefault().equals(sortLocale)) {
             rebuildRowControlList();
         }
+        return sortedIds;
+    }
+
+    /** Keep painting, clicks and keyboard traversal in the same display order. */
+    private void rebuildRowControlList() {
+        Language language = Language.getInstance();
+        List<String> included = AuroraConfig.get().effectExpiryIncludedEffects;
+        if (language != rowLanguage) {
+            rowCache.clear();
+            rowRemoveActions.clear();
+        } else {
+            var retained = new HashSet<>(included);
+            rowCache.keySet().retainAll(retained);
+            rowRemoveActions.keySet().retainAll(retained);
+        }
+
+        Locale locale = Locale.getDefault();
+        List<String> sorted = new ArrayList<>(included);
+        sorted.sort(Comparator.comparing(id -> rowFor(id).label.toLowerCase(locale)));
+        List<com.aurora.client.ui.interaction.SemanticActionControl> fresh = new ArrayList<>(1 + sorted.size());
+        fresh.add(addAction.interactionControl());
+        for (String id : sorted) fresh.add(rowRemoveAction(id).interactionControl());
+        configuredIds = new ArrayList<>(included);
+        sortedIds = sorted;
+        rowLanguage = language;
+        sortLocale = locale;
+        rowControlList = fresh;
+    }
+
+    @Override
+    public List<com.aurora.client.ui.interaction.SemanticActionControl> interactionControls() {
+        sortedIncluded();
         return rowControlList;
     }
 
@@ -355,17 +374,18 @@ public class EffectExpiryListSetting extends FeatureSetting {
                     ThemeManager.color(ThemeToken.ON_BACKGROUND_MUTED), false);
         }
 
-        // 2. Added-effects list — alphabetical (ItemScale sorts its ids the
-        //    same way). Only added effects render: the perf point of the
-        //    search-then-add model. Each row's trailing remove control is
-        //    the row's icon action (C-4), painted by the container in the
-        //    row's trailing 16×16 zone.
+        var viewport = hostBand();
+        int removeX = x + width - 40;
         for (String effectId : sortedIncluded()) {
-            EffectRowSetting row = rowFor(effectId);
-            row.render(ctx, x, currentY, width, mouseX, mouseY);
-            int rightX = x + width - 24;
-            rowRemoveAction(effectId).paint(ctx, tr, rightX - 16,
-                    currentY + (EffectRowSetting.ROW_H - 16) / 2, 16, 16, mouseX, mouseY);
+            int removeY = currentY + (EffectRowSetting.ROW_H - 16) / 2;
+            var remove = rowRemoveActions.get(effectId);
+            if (viewport.intersects(x, currentY, width, EffectRowSetting.ROW_H)) {
+                rowFor(effectId).render(ctx, x, currentY, width, mouseX, mouseY);
+                remove.paint(ctx, tr, removeX, removeY, 16, 16, mouseX, mouseY);
+            } else {
+                // Keep the Tab target positioned for scroll-to-focus.
+                remove.syncChannels(removeX, removeY, 16, 16, mouseX, mouseY);
+            }
             currentY += EffectRowSetting.STRIDE;
         }
     }
