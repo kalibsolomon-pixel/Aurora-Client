@@ -76,18 +76,15 @@ public final class NativeSdfText {
     public static boolean isSdf(TextRenderable renderable) { return renderable instanceof Instance; }
 
     static TextRenderable.Styled glyph(SdfAtlas.Cell cell, float penX, float penY, int color, int shadowColor,
-            Style style, float advance, float boldOffset, float shadowOffset, float left, float top, float right,
-            float bottom, float quadLeft, float quadTop, float quadRight, float quadBottom) {
-        return new Instance(cell, penX, penY, color, shadowColor, style, advance, boldOffset, shadowOffset,
-                left, top, right, bottom, quadLeft, quadTop, quadRight, quadBottom);
+            Style style, float advance, float boldOffset, float shadowOffset,
+            SdfGlyphProvider.Bounds bounds, SdfGlyphProvider.Bounds quad) {
+        return new Instance(cell, penX, penY, color, shadowColor, style, advance, boldOffset, shadowOffset, bounds, quad);
     }
 
     private static final class Instance extends SdfInstance {
         Instance(SdfAtlas.Cell cell, float penX, float penY, int color, int shadowColor, Style style, float advance,
-                 float boldOffset, float shadowOffset, float left, float top, float right, float bottom,
-                 float quadLeft, float quadTop, float quadRight, float quadBottom) {
-            super(cell, penX, penY, color, shadowColor, style, advance, boldOffset, shadowOffset,
-                    left, top, right, bottom, quadLeft, quadTop, quadRight, quadBottom);
+                 float boldOffset, float shadowOffset, SdfGlyphProvider.Bounds bounds, SdfGlyphProvider.Bounds quad) {
+            super(cell, penX, penY, color, shadowColor, style, advance, boldOffset, shadowOffset, bounds, quad);
         }
 
         @Override public RenderPipeline guiPipeline() { return Pipeline.INSTANCE; }
