@@ -58,6 +58,20 @@ class SearchMatcherTest {
         assertEquals(3, SearchMatcher.distance("abc", "xyzw", 2), "past the bound reports bound + 1");
     }
 
+    @Test void oneTypoMatchesTheGeneralDistanceClampedToTwo() {
+        // Compare the one-edit fast path to the full algorithm, including
+        // repeated letters, adjacent swaps and edits at either end.
+        var words = new java.util.ArrayList<String>();
+        for (int i = 1; i < 128; i++) words.add(Integer.toBinaryString(i).substring(1));
+        for (String a : words) for (String b : words) {
+            int expected = Math.min(2, SearchMatcher.distance(a, b, 2));
+            assertEquals(expected, SearchMatcher.distance(a, b, 1), () -> a + " vs " + b);
+        }
+        assertEquals(30, score("pign", 1, "pinging"));
+        assertEquals(30, score("pint", 1, "pinging"));
+        assertEquals(-1, score("pint", 1, "piquant"));
+    }
+
     @Test void indexRanksNamesFirstAndReportsTheMatchingSetting() {
         SearchIndex<String> index = SearchIndex.<String>builder()
                 .entry("hitbox").field("Hitbox", 3, null).field("Shows entity hitboxes", 1, null)
