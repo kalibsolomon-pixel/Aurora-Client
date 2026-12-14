@@ -425,7 +425,7 @@ public final class MaterialSurface {
             } finally { RenderUtil.endCapture(previous); }
             cache.commit(version);
         }
-        cache.blitAt(g,Math.round(x)-pad,Math.round(y)-pad,width+pad*2,height+pad*2,
+        cache.blitAt(g,x-pad,y-pad,width+pad*2,height+pad*2,
                 (Math.round(opacity*255)<<24)|0xffffff);
     }
 

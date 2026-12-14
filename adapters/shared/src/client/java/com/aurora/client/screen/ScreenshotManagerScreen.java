@@ -793,7 +793,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int end = Math.min(filteredEntries.size(), (lastRow + 1) * cols);
         boolean gridFocused = this.getFocused() == null;
         float small = AuroraTheme.RADIUS_SMALL;
-        ctx.enableScissor(bodyX, bodyY, bodyX + bodyW, bodyY + bodyH);
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, bodyX, bodyY, bodyX + bodyW, bodyY + bodyH);
         for (int i = firstRow * cols; i < end; i++) {
             int r = i / cols, c = i % cols;
             int cx = bodyX + c * (cw + CARD_GAP);

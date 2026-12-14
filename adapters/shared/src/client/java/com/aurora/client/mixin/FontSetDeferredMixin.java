@@ -36,12 +36,22 @@ public abstract class FontSetDeferredMixin implements DeferredFontSet {
         ci.cancel();
     }
 
+    @Inject(method = "reload(Ljava/util/List;Ljava/util/Set;)V", at = @At("HEAD"), cancellable = true)
+    private void aurora$rememberProvidersAndOptions(List<GlyphProvider.Conditional> providers, Set<FontOption> options, CallbackInfo ci) {
+        if (aurora$pendingOptions == null) return;
+        allProviders = providers;
+        aurora$pendingOptions = Set.copyOf(options);
+        ci.cancel();
+    }
+
     @Inject(method = {"source", "getRandomGlyph", "whiteGlyph"}, at = @At("HEAD"))
     private void aurora$initialize(CallbackInfoReturnable<?> cir) {
         Set<FontOption> options = aurora$pendingOptions;
         if (options == null) return;
         aurora$pendingOptions = null;
-        reload(options);
+        if (!com.aurora.client.ui.util.AuroraFontQuality.ensureCurrent((FontSet) (Object) this, options)) {
+            reload(options);
+        }
     }
 
     @Inject(method = "close", at = @At("HEAD"))

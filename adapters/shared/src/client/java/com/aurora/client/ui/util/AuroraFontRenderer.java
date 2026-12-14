@@ -544,10 +544,35 @@ public class AuroraFontRenderer {
      * sequences carrying any custom font ({@code MixinFont}'s icon guard)
      * never hit that branch; it is defense-in-depth for direct callers.
      */
-    public static FormattedCharSequence withCustomFont(FormattedCharSequence sequence, net.minecraft.network.chat.Style style) {
-        AuroraConfig.TextCase textCase = activeCase();
-        if (textCase == AuroraConfig.TextCase.NORMAL) {
-            return visitor -> sequence.accept(new net.minecraft.util.FormattedCharSink() {
+    private static final class CustomFontSequence implements FormattedCharSequence {
+        private final FormattedCharSequence delegate;
+        private final net.minecraft.network.chat.Style style;
+        private final AuroraConfig.TextCase textCase;
+
+        CustomFontSequence(FormattedCharSequence delegate, net.minecraft.network.chat.Style style, AuroraConfig.TextCase textCase) {
+            this.delegate = delegate;
+            this.style = style;
+            this.textCase = textCase;
+        }
+
+        @Override
+        public boolean accept(net.minecraft.util.FormattedCharSink visitor) {
+            if (textCase == AuroraConfig.TextCase.NORMAL) {
+                return delegate.accept(new net.minecraft.util.FormattedCharSink() {
+                    private net.minecraft.network.chat.Style lastSource = null;
+                    private net.minecraft.network.chat.Style lastSwapped = null;
+
+                    @Override
+                    public boolean accept(int index, net.minecraft.network.chat.Style charStyle, int codePoint) {
+                        if (charStyle != lastSource) {
+                            lastSource = charStyle;
+                            lastSwapped = charStyle.getFont() == DEFAULT_FONT ? style.applyTo(charStyle) : charStyle;
+                        }
+                        return visitor.accept(index, lastSwapped, codePoint);
+                    }
+                });
+            }
+            return delegate.accept(new net.minecraft.util.FormattedCharSink() {
                 private net.minecraft.network.chat.Style lastSource = null;
                 private net.minecraft.network.chat.Style lastSwapped = null;
 
@@ -557,24 +582,60 @@ public class AuroraFontRenderer {
                         lastSource = charStyle;
                         lastSwapped = charStyle.getFont() == DEFAULT_FONT ? style.applyTo(charStyle) : charStyle;
                     }
-                    return visitor.accept(index, lastSwapped, codePoint);
+                    return visitor.accept(index, lastSwapped,
+                            lastSwapped == charStyle ? codePoint : mapCase(codePoint, textCase));
                 }
             });
         }
-        return visitor -> sequence.accept(new net.minecraft.util.FormattedCharSink() {
-            private net.minecraft.network.chat.Style lastSource = null;
-            private net.minecraft.network.chat.Style lastSwapped = null;
+    }
 
-            @Override
-            public boolean accept(int index, net.minecraft.network.chat.Style charStyle, int codePoint) {
-                if (charStyle != lastSource) {
-                    lastSource = charStyle;
-                    lastSwapped = charStyle.getFont() == DEFAULT_FONT ? style.applyTo(charStyle) : charStyle;
+    private static final class CustomFontText implements net.minecraft.network.chat.FormattedText {
+        private final net.minecraft.network.chat.FormattedText delegate;
+        private final net.minecraft.network.chat.Style style;
+        private final AuroraConfig.TextCase textCase;
+
+        CustomFontText(net.minecraft.network.chat.FormattedText delegate, net.minecraft.network.chat.Style style, AuroraConfig.TextCase textCase) {
+            this.delegate = delegate;
+            this.style = style;
+            this.textCase = textCase;
+        }
+
+        @Override
+        public <T> java.util.Optional<T> visit(ContentConsumer<T> acceptor) {
+            if (textCase == AuroraConfig.TextCase.NORMAL) return delegate.visit(acceptor);
+            return delegate.visit(str -> acceptor.accept(applyCase(str)));
+        }
+
+        @Override
+        public <T> java.util.Optional<T> visit(StyledContentConsumer<T> acceptor, net.minecraft.network.chat.Style baseStyle) {
+            return delegate.visit((charStyle, str) -> {
+                if (charStyle.getFont() != DEFAULT_FONT) {
+                    return acceptor.accept(charStyle, str);
                 }
-                return visitor.accept(index, lastSwapped,
-                        lastSwapped == charStyle ? codePoint : mapCase(codePoint, textCase));
-            }
-        });
+                return acceptor.accept(style.applyTo(charStyle),
+                        textCase == AuroraConfig.TextCase.NORMAL ? str : applyCase(str));
+            }, baseStyle);
+        }
+    }
+
+    public static boolean isCustomFontSequence(FormattedCharSequence sequence) {
+        return sequence instanceof CustomFontSequence;
+    }
+
+    public static boolean isCustomFontText(net.minecraft.network.chat.FormattedText text) {
+        return text instanceof CustomFontText;
+    }
+
+    public static FormattedCharSequence withCustomFont(FormattedCharSequence sequence, net.minecraft.network.chat.Style style) {
+        if (sequence instanceof CustomFontSequence) return sequence;
+        return new CustomFontSequence(sequence, style, activeCase());
+    }
+
+    /** Zero-copy Styled FormattedText view applying {@code style} and active case to DEFAULT_FONT runs. */
+    public static net.minecraft.network.chat.FormattedText withCustomFont(net.minecraft.network.chat.FormattedText text,
+                                                                          net.minecraft.network.chat.Style style) {
+        if (text instanceof CustomFontText) return text;
+        return new CustomFontText(text, style, activeCase());
     }
 
     // ============================================================

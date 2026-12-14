@@ -21,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -29,26 +30,40 @@ public abstract class SdfFontManagerMixin implements SdfFontSets.Lifecycle {
     @Shadow @Final private Map<Identifier, FontSet> fontSets;
     @Shadow @Final private TextureManager textureManager;
     @Unique private SdfFontSets aurora$sdfSets;
+    @Unique private final Map<Identifier, FontSet> aurora$resolvedSdf = new HashMap<>();
+    @Unique private boolean aurora$lastSdfEnabled;
 
     @Inject(method = "getFontSetRaw", at = @At("HEAD"), cancellable = true, require = 1)
     private void aurora$resolveSdf(Identifier id, CallbackInfoReturnable<FontSet> cir) {
+        boolean sdfEnabled = SdfTextSupport.enabled();
+        if (sdfEnabled != aurora$lastSdfEnabled) {
+            aurora$resolvedSdf.clear();
+            aurora$lastSdfEnabled = sdfEnabled;
+        }
+        FontSet cached = aurora$resolvedSdf.get(id);
+        if (cached != null) {
+            cir.setReturnValue(cached);
+            return;
+        }
         Identifier rasterId = SdfTextSupport.rasterId(id);
         if (rasterId == null) return;
         FontSet raster = fontSets.get(rasterId);
         if (raster == null) return;
         try {
             Minecraft minecraft = Minecraft.getInstance();
-            if (SdfTextSupport.enabled() && minecraft != null && RenderSystem.isOnRenderThread()
+            if (sdfEnabled && minecraft != null && RenderSystem.isOnRenderThread()
                     && !MixinHealth.failed("FontManagerAccessor") && !MixinHealth.failed("FontSetAccessor")) {
                 if (aurora$sdfSets == null) aurora$sdfSets = new SdfFontSets(minecraft.getResourceManager());
                 FontSet sdf = aurora$sdfSets.resolve(id, raster, textureManager, minecraft.options);
                 if (sdf != null) {
+                    aurora$resolvedSdf.put(id, sdf);
                     cir.setReturnValue(sdf);
                     return;
                 }
             }
         } catch (RuntimeException | LinkageError failure) {
             SdfTextSupport.fail("font alias initialization", failure);
+            aurora$resolvedSdf.clear();
         }
         cir.setReturnValue(raster);
     }
@@ -61,6 +76,7 @@ public abstract class SdfFontManagerMixin implements SdfFontSets.Lifecycle {
     }
 
     @Override public void aurora$refreshSdf(Set<FontOption> options) {
+        aurora$resolvedSdf.clear();
         if (aurora$sdfSets != null) aurora$sdfSets.refresh(options);
     }
 
@@ -71,6 +87,7 @@ public abstract class SdfFontManagerMixin implements SdfFontSets.Lifecycle {
     private void aurora$closeSdf(CallbackInfo ci) { aurora$disposeSdf(); }
 
     @Unique private void aurora$disposeSdf() {
+        aurora$resolvedSdf.clear();
         if (aurora$sdfSets == null) return;
         aurora$sdfSets.close();
         aurora$sdfSets = null;

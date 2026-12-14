@@ -89,4 +89,16 @@ public abstract class MixinFont {
         String s = FontHook.plainSubstrByWidth((Font) (Object) this, text, maxWidth, tail);
         if (s != null) cir.setReturnValue(s);
     }
+
+    @Inject(method = "split(Lnet/minecraft/network/chat/FormattedText;I)Ljava/util/List;", at = @At("HEAD"), cancellable = true)
+    private void aurora$split(FormattedText text, int maxWidth, CallbackInfoReturnable<java.util.List<FormattedCharSequence>> cir) {
+        java.util.List<FormattedCharSequence> lines = FontHook.split((Font) (Object) this, text, maxWidth);
+        if (lines != null) cir.setReturnValue(lines);
+    }
+
+    @Inject(method = "wordWrapHeight(Lnet/minecraft/network/chat/FormattedText;I)I", at = @At("HEAD"), cancellable = true)
+    private void aurora$wordWrapHeight(FormattedText text, int maxWidth, CallbackInfoReturnable<Integer> cir) {
+        int h = FontHook.wordWrapHeight((Font) (Object) this, text, maxWidth);
+        if (h >= 0) cir.setReturnValue(h);
+    }
 }

@@ -634,24 +634,47 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     }
 
     /** Alpha-modulated reuse of a stable template (floating material fades). */
-    public void blitAt(GuiGraphicsExtractor g,int x,int y,int logicalW,int logicalH,int tint) {
+    public void blitAt(GuiGraphicsExtractor g, int x, int y, int logicalW, int logicalH, int tint) {
+        blitAt(g, (float) x, (float) y, logicalW, logicalH, tint);
+    }
+
+    /**
+     * Float-positioned template blit snapped to whole device pixels so animated controls
+     * (switches, slider knobs, sliding pills, morphing cards) glide at 1 physical pixel
+     * rather than stepping by a full GUI unit (3-4 physical px at high GUI scales).
+     */
+    public void blitAt(GuiGraphicsExtractor g, float x, float y, int logicalW, int logicalH, int tint) {
         if (tex == null || w <= 0 || h <= 0) return;
         float s = MenuScaleContext.activeScale();
-        // At a fractional Menu size (1.5, 2.75) an integer unit can fall on half a device pixel,
-        // where point sampling picks either neighbouring texel row along the quad: a selected
-        // segment's one-pixel accent edge came and went along its length (polish sweep
-        // 2026-12-11). A template rasterized at one texel per device pixel is drawn on whole
-        // device pixels at exactly its texel size instead.
-        if (s != Math.round(s) && Math.abs(w - logicalW * s) <= 1.01f && Math.abs(h - logicalH * s) <= 1.01f) {
+        boolean fractionalPos = x != (int) x || y != (int) y;
+        boolean exactDevice = Math.abs(w - logicalW * s) <= 1.01f && Math.abs(h - logicalH * s) <= 1.01f;
+        // At a fractional Menu size (1.5, 2.75) or fractional animated position, snap to whole
+        // device pixels and draw 1:1 at the template's texel dimensions so point sampling never
+        // drops 1-pixel borders or steps animated motion by whole GUI units.
+        if (exactDevice && (fractionalPos || s != Math.round(s))) {
             g.pose().pushMatrix();
             g.pose().translate(Math.round(x * s) / s, Math.round(y * s) / s);
-            g.pose().scale(1 / s, 1 / s);
+            g.pose().scale(1f / s, 1f / s);
             g.blit(RenderPipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f, w, h, w, h, w, h, tint);
             g.pose().popMatrix();
             return;
         }
+        if (fractionalPos) {
+            int ix = Math.round(x), iy = Math.round(y);
+            float fx = Math.round((x - ix) * s) / s;
+            float fy = Math.round((y - iy) * s) / s;
+            if (fx != 0f || fy != 0f) {
+                g.pose().pushMatrix();
+                g.pose().translate(fx, fy);
+                g.blit(RenderPipelines.GUI_TEXTURED, texId, ix, iy, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
+                g.pose().popMatrix();
+                return;
+            }
+            g.blit(RenderPipelines.GUI_TEXTURED, texId, ix, iy, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
+            return;
+        }
         g.blit(RenderPipelines.GUI_TEXTURED, texId,
-                x, y, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
+                (int) x, (int) y, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
     }
 
     /**

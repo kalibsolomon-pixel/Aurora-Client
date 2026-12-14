@@ -2,20 +2,25 @@ package com.aurora.client.ui.text;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 
 final class SdfFace implements AutoCloseable {
-    private final ResourceManager resources;
+    @FunctionalInterface
+    interface FontBytesLoader {
+        ByteBuffer load(Identifier resolvedFile) throws IOException;
+    }
+
+    private final FontBytesLoader bytesLoader;
     private final Identifier file;
     private final int weight;
     private final SdfAtlas atlas;
     private final Int2ObjectOpenHashMap<SdfAtlas.Cell> cells = new Int2ObjectOpenHashMap<>();
     private SdfStrike strike;
 
-    SdfFace(ResourceManager resources, Identifier file, SdfAtlas atlas) {
-        this.resources = resources;
+    SdfFace(FontBytesLoader bytesLoader, Identifier file, SdfAtlas atlas) {
+        this.bytesLoader = bytesLoader;
         this.weight = com.aurora.client.ui.util.VariableFontAxis.weightFor(file);
         this.file = com.aurora.client.ui.util.VariableFontAxis.resolveResource(file.withPrefix("font/"));
         this.atlas = atlas;
@@ -26,9 +31,7 @@ final class SdfFace implements AutoCloseable {
     SdfAtlas.Cell cell(int codePoint) throws IOException {
         if (cells.containsKey(codePoint)) return cells.get(codePoint);
         if (strike == null) {
-            try (var input = resources.open(file)) {
-                strike = SdfStrike.open(input, weight);
-            }
+            strike = SdfStrike.openShared(bytesLoader.load(file), weight);
         }
         SdfStrike.Bitmap bitmap = strike.render(codePoint);
         SdfAtlas.Cell cell = bitmap == null ? null : atlas.add(bitmap);
