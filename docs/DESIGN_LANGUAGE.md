@@ -291,6 +291,10 @@ dropdowns, popups, and preview frames. It also covers toggle and slider tracks a
 scrollbars, colour swatches and picker strips, solid HUD backgrounds, Keystrokes key faces,
 and the square minimap frame.
 
+Colour swatches reuse up to 64 recent rasters across menu screens. The
+next frame boundary trims excess rasters, or releases them all when
+gameplay resumes. This keeps them alive for any pending draws.
+
 Represented shapes retain their own geometry, including the circular minimap mode, map
 markers, game shapes, and vanilla HUD textures. Aurora discards the retired Corner Radius,
 Corner Style, and per-HUD Theme Corner Radius fields when loading a config or applying a

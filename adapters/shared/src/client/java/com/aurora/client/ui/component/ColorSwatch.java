@@ -7,11 +7,9 @@ import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.UiLayerCache;
 import com.aurora.client.util.HoverAnim;
 import com.aurora.client.util.AuroraTheme;
-import net.minecraft.client.Minecraft;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.function.IntSupplier;
 
 /**
@@ -234,18 +232,30 @@ public class ColorSwatch extends Widget {
     }
 
     // ---- Per-color resting template (see renderOverlay's rest branch) ----
-    // Session-static, LRU-capped: distinct colors are bounded by what the
-    // user actually sees. Eviction only ever removes the least-recently-USED
-    // entry, which by definition was not blitted this frame — so disposing
-    // it mid-frame cannot destroy a texture with pending GuiRenderState
-    // blits (AGENTS.md §6 convention 10).
-    private static final int SWATCH_TPL_CAP = 64;
-    private static final Map<Long, UiLayerCache> SWATCH_TEMPLATES = new LinkedHashMap<>(64, .75f, true);
-    public static void beginFrame() {
-        var entries = SWATCH_TEMPLATES.entrySet().iterator();
-        while (SWATCH_TEMPLATES.size() > SWATCH_TPL_CAP && entries.hasNext()) {
-            var entry = entries.next(); entry.getValue().dispose(); entries.remove();
+    private static final Templates SWATCH_TEMPLATES = new Templates();
+
+    static final class Templates {
+        private static final int CAP = 64;
+        private final Long2ObjectLinkedOpenHashMap<UiLayerCache> entries = new Long2ObjectLinkedOpenHashMap<>(CAP);
+
+        UiLayerCache get(long key) {
+            UiLayerCache cache = entries.getAndMoveToLast(key);
+            if (cache == null) {
+                cache = new UiLayerCache();
+                entries.putAndMoveToLast(key, cache);
+            }
+            return cache;
         }
+
+        // Trim only between frames. Even the oldest swatch could have a pending blit.
+        void beginFrame(boolean screenOpen) {
+            int limit = screenOpen ? CAP : 0;
+            while (entries.size() > limit) entries.removeFirst().dispose();
+        }
+    }
+
+    static void beginFrame(boolean screenOpen) {
+        SWATCH_TEMPLATES.beginFrame(screenOpen);
     }
 
     /**
@@ -283,10 +293,6 @@ public class ColorSwatch extends Widget {
                 ^ (color & 0xFFFFFFFFL) * 31L
                 ^ (checkerboard ? 1L : 0L);
         UiLayerCache cache = SWATCH_TEMPLATES.get(key);
-        if (cache == null) {
-            cache = new UiLayerCache();
-            SWATCH_TEMPLATES.put(key, cache);
-        }
         if (!cache.isCurrent(key)) {
             int iw = Math.round(w) + 2, ih = Math.round(h) + 2;
             cache.ensureSize(Math.max(1, Math.round(iw * scale)), Math.max(1, Math.round(ih * scale)));
