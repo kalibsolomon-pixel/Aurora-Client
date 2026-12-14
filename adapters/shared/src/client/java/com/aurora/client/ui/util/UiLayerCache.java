@@ -125,6 +125,23 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         }
     }
 
+    @FunctionalInterface
+    interface ArgbRowWriter {
+        /** Fill the entire reusable row, from left to right in device pixels. */
+        void writeRow(int[] row, int y);
+    }
+
+    void writeArgbRows(ArgbRowWriter writer) {
+        if (image == null) return;
+        if (scaledRow == null || scaledRow.length != w) scaledRow = new int[w];
+        IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
+        for (int y = 0; y < h; y++) {
+            writer.writeRow(scaledRow, y);
+            for (int x = 0; x < w; x++) scaledRow[x] = argbToAbgr(scaledRow[x]);
+            pixels.put(scaledRow);
+        }
+    }
+
     /** ARGB to the buffer's raw ABGR int layout. */
     private static int argbToAbgr(int c) {
         return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >>> 16) & 0xFF) | (c & 0xFF000000);

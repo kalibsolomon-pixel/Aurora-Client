@@ -132,29 +132,10 @@ public final class MenuAtmosphere {
         if (!gradient.isCurrent(version)) {
             int tw = width * texel, th = height * texel;
             gradient.ensureSize(tw, th);
-            int top = AuroraAnim.lerpArgb(base, 0xFFFFFFFF, 0.04f);
-            int bottom = AuroraAnim.lerpArgb(base, 0xFF000000, 0.55f);
-            float cx = tw / 2f, cy = -th * 0.25f, radius = Math.max(tw, th) * 0.85f;
-            gradient.writeArgb((px, py) -> {
-                float t = py / (float) Math.max(1, th - 1);
-                int c = AuroraAnim.lerpArgb(top, bottom, t * t * (3 - 2 * t));
-                float dx = (px - cx) / radius, dy = (py - cy) / radius;
-                float glowT = Math.max(0f, 1f - (dx * dx + dy * dy));
-                c = AuroraAnim.lerpArgb(c, accent | 0xFF000000, 0.10f * glowT * glowT);
-                // ±1 level of ordered noise hides 8-bit banding on a dark ramp.
-                int n = ((px * 7 + py * 13 + (px * py & 7)) & 3) - 1;
-                return dither(c, n);
-            });
+            gradient.writeArgbRows(new TitleGradient(tw, th, base, accent));
             gradient.commit(version);
         }
         gradient.blitAt(g, 0, 0, width, height);
-    }
-
-    private static int dither(int c, int n) {
-        int r = Math.max(0, Math.min(255, (c >> 16 & 0xFF) + n));
-        int gr = Math.max(0, Math.min(255, (c >> 8 & 0xFF) + n));
-        int b = Math.max(0, Math.min(255, (c & 0xFF) + n));
-        return 0xFF000000 | r << 16 | gr << 8 | b;
     }
 
     private void rasterGlow() {

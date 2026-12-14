@@ -1633,7 +1633,9 @@ recipe, 18px section band between groups). These rules are now normative:
   `MenuComposition`. The backdrop is `MenuAtmosphere`: a cached theme gradient plus
   slow, faint light motes and haze bands — an owner-approved exception to the
   no-ambient-effects default; it freezes when Screen Effects is 0. No panorama and no
-  glass on this screen.
+  glass on this screen. When the texture changes, each row shares its vertical colour
+  and mirrors the accent glow around the centre. Dither stays anchored to individual
+  texture coordinates so the noise pattern remains continuous.
 - **Repeated rows rest quietly.** Manager rows separate by spacing and tone (no per-row
   border inside a bordered window). Destructive actions rest like their neutral siblings
   with a red label and commit to solid red on hover/press. A grid has no repeated primary
