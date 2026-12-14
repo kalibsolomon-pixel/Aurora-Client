@@ -69,6 +69,36 @@ class GuiLayeringTest {
         }
     }
 
+    @Test void inlineAndPackedBoundsSurviveGapsGrowthAndCopyReuse() {
+        var list = new GuiAreaList<GuiElementRenderState>();
+        for (int i = 0; i < 40; i++) {
+            // A missing bound takes a list slot but no rectangle slot.
+            list.add(element(RenderPipelines.GUI, null, null, null, -i));
+            int x = -100_000 + i * 6_000;
+            list.add(element(RenderPipelines.GUI, null, null, new ScreenRectangle(x, 2, 5, 5), i));
+            for (int j = 0; j <= i; j++) {
+                int left = -100_000 + j * 6_000;
+                assertTrue(list.intersects(new ScreenRectangle(left, 2, 1, 1)));
+                assertFalse(list.intersects(new ScreenRectangle(left + 5, 2, 1, 1)));
+            }
+        }
+        @SuppressWarnings("unchecked") var copy = (GuiAreaList<GuiElementRenderState>) list.clone();
+        copy.clear();
+        for (int i = 0; i < 40; i++) {
+            copy.add(element(RenderPipelines.GUI, null, null, new ScreenRectangle(i, 10, 1, 1), i));
+        }
+        for (int i = 0; i < 40; i++) {
+            assertTrue(list.intersects(new ScreenRectangle(-100_000 + i * 6_000, 2, 1, 1)));
+            assertTrue(copy.intersects(new ScreenRectangle(i, 10, 1, 1)));
+        }
+        copy.removeFirst();
+        copy.add(list.get(1));
+        assertFalse(copy.indexed(), "appending cannot repair a stale index");
+        copy.clear();
+        assertTrue(copy.indexed());
+        assertFalse(copy.intersects(new ScreenRectangle(0, 10, 40, 1)));
+    }
+
     @Test void onlyAppendingKeepsTheIndex() {
         var e = element(RenderPipelines.GUI, null, null, new ScreenRectangle(0, 0, 10, 10), 0);
         var list = new GuiAreaList<GuiElementRenderState>();
