@@ -221,6 +221,18 @@ class IconActionRolloutTest {
     // ---- Source pins: ItemScale add + disclosures ----
 
     @Test
+    void itemRowsRequireTheAddControlAndTheSameSetOfItems() {
+        var order = java.util.List.of("apple", "stone");
+        assertTrue(ItemScaleSetting.rowsCurrent(java.util.Set.of(), java.util.List.of(), 1));
+        assertFalse(ItemScaleSetting.rowsCurrent(java.util.Set.of(), java.util.List.of(), 0));
+        assertTrue(ItemScaleSetting.rowsCurrent(java.util.Set.of("stone", "apple"), order, 5));
+        assertFalse(ItemScaleSetting.rowsCurrent(java.util.Set.of("stone", "apple"), order, 4));
+        assertFalse(ItemScaleSetting.rowsCurrent(java.util.Set.of("apple", "sand"), order, 5));
+        assertFalse(ItemScaleSetting.rowsCurrent(java.util.Set.of("apple"), order, 3));
+        assertFalse(ItemScaleSetting.rowsCurrent(java.util.Set.of("stone", "apple", "sand"), order, 7));
+    }
+
+    @Test
     void itemScaleAddAndDisclosuresUseThePrimitive() {
         String s = src(ITEM_SCALE);
         // Add: the EffectExpiry pilot B shape — one animator drives pill + glyph.
@@ -245,7 +257,7 @@ class IconActionRolloutTest {
         assertFalse(s.contains("MaterialIconRenderer.drawIcon"), "no direct icon draws remain");
         // Host-visible controls: the add control + two per row (disclosure
         // and remove) — the add MUST host or it has no Tab/keyboard route.
-        assertTrue(s.contains("!= AuroraConfig.get().itemScales.size() * 2 + 1"));
+        assertTrue(s.contains("rowsCurrent(AuroraConfig.get().itemScales.keySet(), sortedIds, rowControlList.size())"));
         assertTrue(s.contains("fresh.add(addAction.interactionControl());"),
                 "the add action hosts first (it sits above the row list)");
         assertTrue(s.contains("fresh.add(rowDiscloseAction(id).interactionControl());"),

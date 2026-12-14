@@ -975,7 +975,11 @@ the accent-filled call to action under its hint.
   control recipe, hover through the cached-state blend — with no resting outline: the bevel
   defines the edge. Their trailing glyph actions centre on the card face through the shared
   helper and the text block stays left-aligned. Non-unified screens keep the translucent band
-  and hover outline.
+  and hover outline. Item Scale shares the same sorted item order across painting,
+  pointer input and keyboard controls. Refreshing the list checks item IDs as
+  well as the count, including when a profile replaces an item. Cards and
+  nested sliders outside the scroll area skip painting. Control bounds and
+  row heights stay current, and a focused slider keeps updating during a drag.
 - **States:** actionable cards use the button-like contract. Hover, press, selection, focus,
   and disabled are distinct from child-action states.
 - **Input/accessibility:** the card's principal action and each child action must have
