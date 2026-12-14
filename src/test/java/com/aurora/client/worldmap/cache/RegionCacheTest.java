@@ -14,6 +14,51 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RegionCacheTest {
+    @Test void fullCacheOnlySavesToReplenishEvictionCandidates() {
+        var cache = new RegionCache(8, RegionCache.RegionTile::release, tile -> !tile.dirty && !tile.saving);
+        try {
+            for (int i = 0; i < 7; i++) cache.acquire(i).dirty = true;
+            assertEquals(0, cache.savesNeededForEviction(4), "below capacity");
+            cache.acquire(7).dirty = true;
+            assertEquals(4, cache.savesNeededForEviction(4));
+            cache.peek(0).saving = true;
+            cache.peek(1).saving = true;
+            assertEquals(2, cache.savesNeededForEviction(4));
+            assertNull(cache.acquire(8), "pending saves stay pinned");
+            cache.peek(0).saving = false; // stale revision or failed write, still dirty
+            assertEquals(3, cache.savesNeededForEviction(4));
+            cache.peek(1).saving = false;
+            for (int i = 1; i <= 3; i++) cache.peek(i).dirty = false;
+            assertEquals(1, cache.savesNeededForEviction(4));
+            cache.peek(4).dirty = false;
+            assertEquals(0, cache.savesNeededForEviction(4));
+            assertNotNull(cache.acquire(8));
+            assertNull(cache.peek(1), "pressure checks leave the oldest clean victim first");
+            assertTrue(cache.peek(0).dirty);
+            assertEquals(0, cache.savesNeededForEviction(4));
+        } finally { cache.closeAll(); }
+    }
+
+    @Test void cleanRegionsSatisfyTheReserveThroughoutRepeatedCaptures() {
+        var cache = new RegionCache(64, RegionCache.RegionTile::release, tile -> !tile.dirty && !tile.saving);
+        try {
+            var residents = cache.residents();
+            for (int i = 0; i < 64; i++) cache.acquire(i);
+            assertEquals(64, residents.size());
+            assertThrows(UnsupportedOperationException.class, residents::clear);
+            var hot = cache.peek(0);
+            hot.imageForCapture();
+            for (int i = 0; i < 100; i++) {
+                hot.markCaptured(i, i + 1);
+                assertEquals(0, cache.savesNeededForEviction(4));
+                cache.acquire(64 + i);
+            }
+            assertSame(hot, cache.peek(0));
+            assertTrue(hot.dirty);
+            assertEquals(100, hot.revision);
+        } finally { cache.closeAll(); }
+    }
+
     @Test void missingAndUnreadableRegionsHaveNoBackingUntilCapture(@TempDir Path dir) throws Exception {
         var storage = WorldMapStorage.at(dir);
         var regions = new RegionCache(8, RegionCache.RegionTile::release);

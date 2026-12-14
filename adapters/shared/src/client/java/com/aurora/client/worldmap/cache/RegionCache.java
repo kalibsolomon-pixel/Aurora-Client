@@ -9,8 +9,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryUtil;
 
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.function.Predicate;
 
@@ -34,8 +34,8 @@ import java.util.function.Predicate;
  * <h2>Eviction</h2>
  * Reads move their primitive key to the end, so the eldest entry is the least
  * recently <em>used</em> (rendered or captured), not the least recently
- * created. Evicted dirty tiles are flushed by the {@link EvictionListener}
- * (registered by {@code WorldMapClient}) before their memory is freed.
+ * created. WorldMapClient pins dirty and saving tiles until a durable save
+ * covers their latest revision. Its eviction listener releases clean tiles.
  */
 public final class RegionCache {
     private static final java.util.concurrent.atomic.AtomicLong RESOURCE_SEQUENCE = new java.util.concurrent.atomic.AtomicLong();
@@ -51,6 +51,8 @@ public final class RegionCache {
     // The minimap samples this map per texel. Primitive keys avoid boxing every
     // lookup outside Long's tiny cache while retaining the original access LRU.
     private final Long2ObjectLinkedOpenHashMap<RegionTile> tiles = new Long2ObjectLinkedOpenHashMap<>(64);
+
+    private final Collection<RegionTile> residents = Collections.unmodifiableCollection(tiles.values());
 
     public RegionCache(int capacity, EvictionListener listener) {
         this(capacity, listener, tile -> true);
@@ -91,9 +93,21 @@ public final class RegionCache {
         return tiles.getAndMoveToLast(key);
     }
 
-    /** Snapshot of all live tiles (for autosave sweeps). */
-    public Collection<RegionTile> all() {
-        return new ArrayList<>(tiles.values());
+    /** Live LRU order for client-thread sweeps. Do not acquire or peek while iterating. */
+    public Collection<RegionTile> residents() {
+        return residents;
+    }
+
+    /** At capacity, save only enough dirty tiles to restore the requested eviction
+     * reserve. Count pending saves optimistically, then check again next tick.
+     * Only evictOne decides whether a tile may actually be released. */
+    public int savesNeededForEviction(int reserve) {
+        if (tiles.size() < capacity || reserve <= 0) return 0;
+        for (RegionTile tile : tiles.values()) {
+            if (tile.saving || evictable.test(tile)) reserve--;
+            if (reserve == 0) break;
+        }
+        return reserve;
     }
 
     public int size() {
@@ -137,8 +151,7 @@ public final class RegionCache {
      *       void background).</li>
      *   <li>GPU texture created lazily on first draw — tiles that are never
      *       rendered never touch the TextureManager.</li>
-     *   <li>Released on LRU eviction / cache close; the listener flushes
-     *       dirty tiles to disk first.</li>
+     *   <li>Released on LRU eviction or cache close once clean.</li>
      * </ol>
      */
     public static final class RegionTile {
@@ -245,7 +258,7 @@ public final class RegionCache {
             return image.getPixelsABGR();
         }
 
-        /** Frees GPU + CPU memory. The eviction listener flushes first. */
+        /** Frees GPU and CPU memory after the last required save. */
         public void release() {
             if (tex != null) {
                 try {
