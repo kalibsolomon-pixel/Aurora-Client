@@ -7,7 +7,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,6 +50,43 @@ class DiagnosticsTextTest {
         assertEquals(0.2, stats.auroraMedianMs(), 1e-9);
         assertEquals(1.0, stats.auroraP95Ms(), 1e-9);
         assertEquals(1.5, stats.glassPerFrame(), 1e-9);
+    }
+
+    @Test void publicSummariesPreserveCallerArraysAndIgnoreUnusedSlots() {
+        long[] intervals = {5_000_000L, 1_000_000L, 3_000_000L, Long.MAX_VALUE};
+        long[] aurora = {400_000L, 25_000L, 100_000L, Long.MAX_VALUE};
+        long[] originalIntervals = intervals.clone(), originalAurora = aurora.clone();
+        var stats = FrameBenchmark.Stats.of(intervals, aurora, 3, 0, 0);
+        assertEquals(3, stats.frames());
+        assertEquals(3.0, stats.medianMs());
+        assertEquals(5.0, stats.maxMs());
+        assertEquals(0.1, stats.auroraMedianMs());
+        assertEquals(0.4, stats.auroraP95Ms());
+        assertArrayEquals(originalIntervals, intervals);
+        assertArrayEquals(originalAurora, aurora);
+        var noCosts = FrameBenchmark.Stats.of(intervals, null, 3, 0, 0);
+        assertEquals(0.0, noCosts.auroraMeanMs());
+        assertEquals(0.0, noCosts.auroraP95Ms());
+    }
+
+    @Test void aShortRunIgnoresThePreviousRunsSamples() {
+        FrameBenchmark.Stats[] results = new FrameBenchmark.Stats[2];
+        assertTrue(FrameBenchmark.start(0, 60, null, null, stats -> results[0] = stats));
+        for (int i = 0; i <= 16_384; i++) FrameBenchmark.onFrame();
+        assertNotNull(results[0]);
+        assertEquals(16_384, results[0].frames());
+        assertTrue(FrameBenchmark.start(0, 0, null, null, stats -> results[1] = stats));
+        FrameBenchmark.onFrame();
+        long start = AuroraCost.begin();
+        while (System.nanoTime() - start < 50_000L) Thread.onSpinWait();
+        AuroraCost.end(start);
+        FrameBenchmark.onFrame();
+        assertNotNull(results[1]);
+        assertEquals(1, results[1].frames());
+        assertEquals(results[1].maxMs(), results[1].medianMs());
+        assertEquals(results[1].maxMs(), results[1].p95Ms());
+        assertEquals(results[1].auroraMeanMs(), results[1].auroraP95Ms());
+        assertTrue(results[1].auroraMedianMs() >= 0.05);
     }
 
     @Test void nestedAuroraBracketsCountOnce() throws Exception {
