@@ -1,7 +1,6 @@
 package com.aurora.client.util;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
@@ -38,10 +37,17 @@ public final class RecentSoundLog {
         }
     }
 
+    /** Check for a change in row count without copying any ids. */
+    public static int size() {
+        synchronized (RECENT) {
+            return RECENT.size();
+        }
+    }
+
     /** Returns an immutable snapshot of recent sound ids, newest first. */
     public static List<String> snapshot() {
         synchronized (RECENT) {
-            return List.copyOf(new ArrayList<>(RECENT));
+            return List.copyOf(RECENT);
         }
     }
 

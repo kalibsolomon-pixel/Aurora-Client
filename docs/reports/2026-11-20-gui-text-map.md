@@ -6,6 +6,25 @@ GUI optimizations and Aurora's asynchronous world map storage.
 
 ## World map regions
 
+### Far zoom update (2026-12-13)
+
+For a region outside the full-resolution cache, the map worker reads eight
+rows at a time and reduces them to one row of the 64×64 overview. The
+client receives 16 KiB of ABGR pixels. The worker checks the full region,
+including any legacy cave layer and the gzip trailer, before publishing a
+result. The client checks tile identity and prefers newer resident terrain
+if live capture caught up during the read.
+
+A Java 25 replay on the 26.3 classpath loaded a saved 34,268-byte region
+through the asynchronous storage API. Two trials per path ran in reverse
+order on the second pass, each with eight warm-ups and 42 measurements.
+Median worker allocation fell from 1,190,000 to 117,264 bytes per load.
+Median client time to install the result in an existing image fell from
+300–304 to 6–7 microseconds. The latter excludes disk access, queuing and
+GPU upload. Every decoded overview matched the previous pixels.
+
+### Full-resolution storage (2026-11-20)
+
 A 512 × 512 region has 1,024 capture timestamps and 262,144 pixels. The worker
 now transfers them through gzip in 64 KiB blocks using big-endian buffer views.
 The reader still accepts the older optional cave layer and checks for truncated
@@ -28,6 +47,39 @@ runs per side, p95 in brackets:
 
 Reads are about 40% faster and writes about 12% faster. The 26.1.2 run was
 noisy (base 11.6–17.9 ms read) but ordered the same way.
+
+## GUI layer follow-up (2026-12-13)
+
+Each layer now holds four immutable bounds directly. The fifth starts an
+array of eight full-width rectangles. One count value marks an invalidated
+index, so the extra references fit in the same list object on the tested
+Java 25 VM with compressed references. The element list starts at four
+slots to avoid growing on the fourth append.
+
+A 26.3 Vulkan replay captured every append and intersection answer in one
+frame per scene. Both implementations used prebuilt elements and kept the
+lists alive until the next frame. The executing thread allocated the
+following bytes per replay, measured with `ThreadMXBean` after warm-up.
+Every intersection matched the original result.
+
+| Scene | Before | After |
+|---|---:|---:|
+| HUD | 4,752 | 3,600 |
+| Inventory | 12,928 | 10,640 |
+| Pause | 6,720 | 5,232 |
+| Grid, 854×480 | 8,544 | 6,480 |
+| Grid, 1120×840 | 8,344 | 6,088 |
+| List, 854×480 | 7,832 | 5,992 |
+| List, 1120×840 | 7,544 | 5,752 |
+| Particles, 854×480 | 7,056 | 5,536 |
+| Particles, 1120×840 | 6,656 | 5,296 |
+
+Retaining references for every rectangle saved more memory in these
+scenes but slowed a stress case with 512 elements and 128 queries in the
+gaps between them. The original and selected implementations both took
+about 21 microseconds per batch, versus 32 for references throughout.
+The gain is lower allocation across the captured frames. A layer with
+exactly five or six bounds can use more space in its first packed array.
 
 ## Minecraft GUI
 

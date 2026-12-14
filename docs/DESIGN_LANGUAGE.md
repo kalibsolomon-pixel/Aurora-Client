@@ -219,6 +219,12 @@ at fractional positions with SDF. Bitmap legends still snap to device pixels.
 At small scales the SDF renderer measures glyph bounds with at least three raster samples per
 unit. This keeps rounded bearings from stretching letters into each other. Bitmap fallback
 continues to use the native scale.
+The standard GUI path transforms each glyph corner directly from its local
+coordinates at zero depth. It retains the pose's transformed depth and JOML
+operation order without allocating a vector per vertex. Ephemera's direct
+glyph writer still takes precedence when available. Deferred SDF text draws
+share immutable layout bounds with the baked glyph. The padded drawing
+coordinates stay inline for repeated use in bold and shadow passes.
 World-space text and non-bundled fallback glyphs retain the bitmap path.
 
 | Role | Normative treatment |
@@ -284,6 +290,10 @@ containers, cards and rows, buttons and icon actions, tabs and sidebar items, te
 dropdowns, popups, and preview frames. It also covers toggle and slider tracks and thumbs,
 scrollbars, colour swatches and picker strips, solid HUD backgrounds, Keystrokes key faces,
 and the square minimap frame.
+
+Colour swatches reuse up to 64 recent rasters across menu screens. The
+next frame boundary trims excess rasters, or releases them all when
+gameplay resumes. This keeps them alive for any pending draws.
 
 Represented shapes retain their own geometry, including the circular minimap mode, map
 markers, game shapes, and vanilla HUD textures. Aurora discards the retired Corner Radius,
@@ -855,7 +865,9 @@ the accent-filled call to action under its hint.
 - **Material (2026-11-17):** opaque dished `MATERIAL_SUNKEN` track (+3 → +7 HSL points), flat
   accent fill, and a domed knob with a down-right shadow (1 GUI px elevation, 2 GUI px softness,
   18% black). The track and knob have square corners. Value text stays at its natural size.
-  Numeric entry uses the inset field recipe.
+  Numeric entry uses the inset field recipe. Each row formats the current value once and
+  reuses the same measured width for label space and right alignment. Changing the font
+  style refreshes the measurement.
 - **Layout (owner direction, 2026-11-14):** one inline row everywhere: the label on the left,
   then the value right-aligned against a bounded track in the control column. The track is a
   dropdown's width (`SettingRowLayout.TRACK_W`, 84 px), or half that (`SHORT_TRACK_W`) for a
@@ -929,7 +941,8 @@ the accent-filled call to action under its hint.
 - **Value (2026-11-14):** a colour setting row shows `#RRGGBB` (`#RRGGBBAA` when translucent)
   just before the swatch (`SettingRowLayout.HEX_W` reserved); a swatch near the window tone (the
   factory graphite background) read as an empty box. The value is data, in primary text like a
-  slider's value (council 2026-11-18), and muted when the row is disabled.
+  slider's value (council 2026-11-18), and muted when the row is disabled. The row keeps
+  only its current hex string, including alpha, and measures it once per draw.
 - **Material:** represented color is data; surrounding selection/action chrome follows theme.
 - **Geometry:** swatch clipping uses square corners; checkerboard is an
   implementation/data pattern.
@@ -960,12 +973,20 @@ the accent-filled call to action under its hint.
   are unchanged. This supersedes the 2026-11-14 icon-only state cue and tile hairlines.
 - **List rows:** icon, then the name left-aligned on the icon's axis, then trailing state. A
   name is never centred in a row whose icon is pinned left.
+- **Per-Effect Alerts.** The list reuses its alphabetical display order for painting,
+  clicks and keyboard traversal. It checks the configured effect IDs and refreshes
+  localized labels when language resources reload. Only visible rows draw cards,
+  sprites and labels. Offscreen remove buttons keep their navigation bounds.
 - **Editor/list cards (owner report, 2026-11-17):** per-item editor cards (Item Scale's rows,
   the per-effect alert rows) and browser result cards are raised opaque cards — the raised
   control recipe, hover through the cached-state blend — with no resting outline: the bevel
   defines the edge. Their trailing glyph actions centre on the card face through the shared
   helper and the text block stays left-aligned. Non-unified screens keep the translucent band
-  and hover outline.
+  and hover outline. Item Scale shares the same sorted item order across painting,
+  pointer input and keyboard controls. Refreshing the list checks item IDs as
+  well as the count, including when a profile replaces an item. Cards and
+  nested sliders outside the scroll area skip painting. Control bounds and
+  row heights stay current, and a focused slider keeps updating during a drag.
 - **States:** actionable cards use the button-like contract. Hover, press, selection, focus,
   and disabled are distinct from child-action states.
 - **Input/accessibility:** the card's principal action and each child action must have
@@ -1633,7 +1654,9 @@ recipe, 18px section band between groups). These rules are now normative:
   `MenuComposition`. The backdrop is `MenuAtmosphere`: a cached theme gradient plus
   slow, faint light motes and haze bands — an owner-approved exception to the
   no-ambient-effects default; it freezes when Screen Effects is 0. No panorama and no
-  glass on this screen.
+  glass on this screen. When the texture changes, each row shares its vertical colour
+  and mirrors the accent glow around the centre. Dither stays anchored to individual
+  texture coordinates so the noise pattern remains continuous.
 - **Repeated rows rest quietly.** Manager rows separate by spacing and tone (no per-row
   border inside a bordered window). Destructive actions rest like their neutral siblings
   with a red label and commit to solid red on hover/press. A grid has no repeated primary
@@ -1694,9 +1717,15 @@ cards keep their original 80×80 size; the window must not be oversized for the 
 - **Per-pixel color gradients.** Both color pickers (`ColorPickerScreen` and
   `ColorSetting`'s floating editor) rasterize the saturation/lightness pad and the
   hue/alpha strips one sample per DEVICE pixel into small `UiLayerCache` buffers
-  (`writeArgb`), blitted per frame and re-rasterized only for the value they display —
+  (`writeArgbRows`), blitted per frame and re-rasterized only for the value they display —
   the former GUI-cell grids (40×40 / 32×32) banded visibly at every GUI scale. Preview
-  samples are squares, not wide bars.
+  samples are squares, not wide bars. A square clip covering the entire raster
+  leaves every alpha value intact, so the full-screen picker skips that extra
+  pixel pass. Inset swatches, fractional bounds and rounded clips still apply
+  the coverage mask. Both editors normalize gradients against the actual raster
+  dimensions. The quarter-step Menu size key only identifies cached versions.
+  Each hue row samples one color. Each alpha row blends one color against
+  both checker shades, then repeats those samples across the strip.
 - **Collapsible sections.** `SectionHeaderSetting` is a disclosure control (click, Enter or
   Space; chevron at the trailing edge; focus ring). Lists with three or more sections open
   with only the first expanded *when the fully expanded list would scroll*; otherwise all

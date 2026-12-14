@@ -84,10 +84,70 @@ class KeyComboTest {
         for (int i = 0; i < 300; i++) Registry.add(i);
         Registry.add(of(P, ALT));
         Registry.commit();
-        assertEquals(301, Registry.count(), "grows past its first array");
+        assertEquals(301, Registry.count(), "plain bindings still contribute to the total");
         assertTrue(Registry.hasCombos());
         Registry.begin();
         Registry.commit();
+    }
+
+    @Test void compactRegistryAndConsumedModifiersMatchEveryCombinationOfBindings() {
+        try {
+            // All subsets of the eight possible modifier masks, including incomparable winners.
+            for (int key : new int[]{P, LCTRL, RCTRL, LSHIFT, RSHIFT, LALT, RALT}) {
+                for (int subset = 0; subset < 256; subset++) {
+                    int[] bindings = new int[10];
+                    int n = 0;
+                    bindings[n++] = of(C, CTRL | ALT);
+                    bindings[n++] = UNBOUND;
+                    for (int mask = 0; mask <= MODIFIER_MASK; mask++) {
+                        if ((subset & (1 << mask)) != 0) bindings[n++] = of(key, mask);
+                    }
+                    Registry.begin();
+                    for (int i = 0; i < n; i++) Registry.add(bindings[i]);
+                    Registry.commit();
+                    assertEquals(n - 1, Registry.count());
+                    for (int held = 0; held <= MODIFIER_MASK; held++) {
+                        int expectedBits = 0;
+                        for (int mask = 0; mask <= MODIFIER_MASK; mask++) {
+                            int b = of(key, mask);
+                            boolean wins = resolves(b, held, bindings, n);
+                            assertEquals(wins, resolves(b, held));
+                            if (wins && (subset & (1 << mask)) != 0) {
+                                expectedBits |= mask & ~modifierOf(key);
+                            }
+                        }
+                        assertEquals(expectedBits, comboBits(key, held));
+                        assertEquals(expectedBits, comboBits(key, held, bindings, n));
+                    }
+                }
+            }
+        } finally {
+            Registry.begin();
+            Registry.commit();
+        }
+    }
+
+    @Test void registryGrowthAndReplacementPublishOnlyOnCommit() {
+        try {
+            Registry.begin();
+            for (int i = 0; i < 300; i++) Registry.add(of(C, CTRL));
+            Registry.add(of(P, SHIFT));
+            Registry.commit();
+            assertEquals(301, Registry.count());
+            assertEquals(CTRL | SHIFT, Registry.prefixes());
+            assertFalse(resolves(P, SHIFT));
+            Registry.begin();
+            Registry.add(P);
+            assertFalse(resolves(P, SHIFT));
+            Registry.commit();
+            assertTrue(resolves(P, SHIFT));
+            assertFalse(Registry.hasCombos());
+            assertEquals(0, Registry.prefixes());
+            assertEquals(0, comboBits(C, CTRL));
+        } finally {
+            Registry.begin();
+            Registry.commit();
+        }
     }
 
     @Test void everyKeyPathGoesThroughTheResolver() throws Exception {

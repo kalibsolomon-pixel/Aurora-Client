@@ -4,7 +4,6 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.util.GridDims;
 import java.util.Arrays;
-import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
@@ -170,31 +169,20 @@ public final class CrosshairRenderer {
         private AuroraConfig.CrosshairStyle rasterStyle;
         private int rasterSize, rasterThickness, rasterGap;
         private double rasterScale;
-        private List<CrosshairRaster.Run> runs;
+        private CrosshairBatch runs;
 
         void drawRaster(GuiGraphicsExtractor ctx, AuroraConfig.CrosshairStyle style, int size, int thickness,
                         int gap, int color, boolean invert, double scale) {
             if (runs == null || style != rasterStyle || size != rasterSize || thickness != rasterThickness
                     || gap != rasterGap || scale != rasterScale) {
-                runs = CrosshairRaster.raster(style, size, thickness, gap, scale);
+                runs = new CrosshairBatch(CrosshairRaster.raster(style, size, thickness, gap, scale));
                 rasterStyle = style;
                 rasterSize = size;
                 rasterThickness = thickness;
                 rasterGap = gap;
                 rasterScale = scale;
             }
-            drawRuns(ctx, runs, scale, color, invert);
-        }
-
-        private static void drawRuns(GuiGraphicsExtractor ctx, List<CrosshairRaster.Run> runs, double scale,
-                                     int color, boolean invert) {
-            ctx.pose().scale((float) (1.0 / scale), (float) (1.0 / scale));
-            for (int i = 0, n = runs.size(); i < n; i++) {
-                var run = runs.get(i);
-                int alpha = ((color >>> 24) * run.alpha() + 127) / 255;
-                if (alpha > 0) fill(ctx, invert, run.x(), run.y(), run.x() + run.width(), run.y() + 1,
-                        (alpha << 24) | (color & 0x00ffffff));
-            }
+            runs.draw(ctx, scale, color, invert);
         }
 
         private int crossSize, crossThickness, crossGap;
@@ -238,18 +226,18 @@ public final class CrosshairRenderer {
 
         private int[] reducedSource;
         private double reducedScale;
-        private List<CrosshairRaster.Run> reduced;
+        private CrosshairBatch reduced;
 
         private void drawRects(GuiGraphicsExtractor ctx, int[] rects, float cx, float cy, double density,
                                int color, boolean invert) {
             if (density < 1) {
                 // A thin arm or painted cell can otherwise land entirely between pixel centres.
                 if (rects != reducedSource || density != reducedScale) {
-                    reduced = CrosshairRaster.downsample(rects, cx, cy, density);
+                    reduced = new CrosshairBatch(CrosshairRaster.downsample(rects, cx, cy, density));
                     reducedSource = rects;
                     reducedScale = density;
                 }
-                drawRuns(ctx, reduced, density, color, invert);
+                reduced.draw(ctx, density, color, invert);
                 return;
             }
             ctx.pose().translate(-cx, -cy);

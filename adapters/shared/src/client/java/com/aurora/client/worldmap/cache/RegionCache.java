@@ -1,14 +1,16 @@
 package com.aurora.client.worldmap.cache;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.worldmap.storage.WorldMapStorage.LoadedRegion;
 import com.mojang.blaze3d.platform.NativeImage;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
-import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+import org.lwjgl.system.MemoryUtil;
 
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.function.Predicate;
 
@@ -32,8 +34,8 @@ import java.util.function.Predicate;
  * <h2>Eviction</h2>
  * Reads move their primitive key to the end, so the eldest entry is the least
  * recently <em>used</em> (rendered or captured), not the least recently
- * created. Evicted dirty tiles are flushed by the {@link EvictionListener}
- * (registered by {@code WorldMapClient}) before their memory is freed.
+ * created. WorldMapClient pins dirty and saving tiles until a durable save
+ * covers their latest revision. Its eviction listener releases clean tiles.
  */
 public final class RegionCache {
     private static final java.util.concurrent.atomic.AtomicLong RESOURCE_SEQUENCE = new java.util.concurrent.atomic.AtomicLong();
@@ -49,6 +51,13 @@ public final class RegionCache {
     // The minimap samples this map per texel. Primitive keys avoid boxing every
     // lookup outside Long's tiny cache while retaining the original access LRU.
     private final Long2ObjectLinkedOpenHashMap<RegionTile> tiles = new Long2ObjectLinkedOpenHashMap<>(64);
+
+    private final Collection<RegionTile> residents = Collections.unmodifiableCollection(tiles.values());
+
+    // Adjacent minimap cells usually share a region. A repeated hit is already
+    // newest in LRU order. An empty cache starts with a known miss for key zero.
+    private long lastKey;
+    private RegionTile lastTile;
 
     public RegionCache(int capacity, EvictionListener listener) {
         this(capacity, listener, tile -> true);
@@ -75,24 +84,42 @@ public final class RegionCache {
      * disk load and flipping the flag when it completes.
      */
     public RegionTile acquire(long key) {
-        RegionTile tile = tiles.getAndMoveToLast(key);
+        RegionTile tile = peek(key);
         if (tile == null) {
             if (tiles.size() >= capacity && !evictOne()) return null;
             tile = new RegionTile(key);
             tiles.put(key, tile);
-            evictOverflow();
+            remember(key, tile);
         }
         return tile;
     }
 
     /** Like {@link #acquire} but never creates; resident reads still bump LRU order. */
     public RegionTile peek(long key) {
-        return tiles.getAndMoveToLast(key);
+        if (lastKey != key) remember(key, tiles.getAndMoveToLast(key));
+        return lastTile;
     }
 
-    /** Snapshot of all live tiles (for autosave sweeps). */
-    public Collection<RegionTile> all() {
-        return new ArrayList<>(tiles.values());
+    private void remember(long key, RegionTile tile) {
+        lastKey = key;
+        lastTile = tile;
+    }
+
+    /** Live LRU order for client-thread sweeps. Do not acquire or peek while iterating. */
+    public Collection<RegionTile> residents() {
+        return residents;
+    }
+
+    /** At capacity, save only enough dirty tiles to restore the requested eviction
+     * reserve. Count pending saves optimistically, then check again next tick.
+     * Only evictOne decides whether a tile may actually be released. */
+    public int savesNeededForEviction(int reserve) {
+        if (tiles.size() < capacity || reserve <= 0) return 0;
+        for (RegionTile tile : tiles.values()) {
+            if (tile.saving || evictable.test(tile)) reserve--;
+            if (reserve == 0) break;
+        }
+        return reserve;
     }
 
     public int size() {
@@ -105,15 +132,7 @@ public final class RegionCache {
         while (it.hasNext()) {
             RegionTile tile = it.next();
             it.remove();
-            listener.onEvict(tile);
-        }
-    }
-
-    private void evictOverflow() {
-        Iterator<RegionTile> it = tiles.values().iterator();
-        while (it.hasNext() && tiles.size() > capacity) {
-            RegionTile tile = it.next();
-            it.remove();
+            remember(tile.key, null);
             listener.onEvict(tile);
         }
     }
@@ -125,6 +144,7 @@ public final class RegionCache {
             RegionTile tile = it.next();
             if (!evictable.test(tile)) continue;
             it.remove();
+            remember(tile.key, null);
             listener.onEvict(tile);
             return true;
         }
@@ -145,8 +165,7 @@ public final class RegionCache {
      *       void background).</li>
      *   <li>GPU texture created lazily on first draw — tiles that are never
      *       rendered never touch the TextureManager.</li>
-     *   <li>Released on LRU eviction / cache close; the listener flushes
-     *       dirty tiles to disk first.</li>
+     *   <li>Released on LRU eviction or cache close once clean.</li>
      * </ol>
      */
     public static final class RegionTile {
@@ -154,9 +173,8 @@ public final class RegionCache {
         public final long key;
         private final long resourceSequence = RESOURCE_SEQUENCE.incrementAndGet();
         /** Per-chunk last-capture timestamp (ms); 0 = never captured. */
-        public final long[] stamps = new long[WorldMapSize.CHUNKS * WorldMapSize.CHUNKS];
-
-        public final NativeImage image;
+        private long[] stamps;
+        private NativeImage image;
         DynamicTexture tex;
         Identifier texId;
 
@@ -175,11 +193,44 @@ public final class RegionCache {
 
         RegionTile(long key) {
             this.key = key;
-            // The NativeImage buffer is zero-initialized (transparent black
-            // = "unexplored"); no explicit fill pass needed.
-            this.image = new NativeImage(NativeImage.Format.RGBA,
-                    WorldMapSize.BLOCKS, WorldMapSize.BLOCKS, true);
         }
+
+        /** Missing and unreadable regions stay transparent without allocating a 1 MiB image.
+         * Only a successful disk read or the first live capture needs backing storage. */
+        public void restore(LoadedRegion payload) {
+            if (loaded || image != null) throw new IllegalStateException("Region already populated");
+            if (!payload.empty()) {
+                image = new NativeImage(NativeImage.Format.RGBA, WorldMapSize.BLOCKS, WorldMapSize.BLOCKS, false);
+                // NativeImage stores the same raw ABGR ints as the region file.
+                MemoryUtil.memIntBuffer(image.getPointer(), WorldMapSize.BLOCKS * WorldMapSize.BLOCKS)
+                        .put(payload.pixels());
+                stamps = payload.stamps().clone();
+                uploadPending = true;
+            }
+            writable = payload.valid();
+            loaded = true;
+        }
+
+        /** The rest of a newly explored region must stay transparent. */
+        public NativeImage imageForCapture() {
+            if (!writable) throw new IllegalStateException("Cannot capture into an unreadable region");
+            if (image == null) {
+                image = new NativeImage(NativeImage.Format.RGBA, WorldMapSize.BLOCKS, WorldMapSize.BLOCKS, true);
+                stamps = new long[WorldMapSize.CHUNKS * WorldMapSize.CHUNKS];
+            }
+            return image;
+        }
+
+        public void markCaptured(int index, long timestamp) {
+            stamps[index] = timestamp;
+            dirty = true;
+            revision++;
+            uploadPending = true;
+        }
+
+        /** Read-only access. Null until there is terrain to sample or draw. */
+        public NativeImage image() { return image; }
+        public long[] snapshotStamps() { return stamps.clone(); }
 
         public boolean isLoaded() { return loaded; }
         public boolean isDirty() { return dirty; }
@@ -194,15 +245,14 @@ public final class RegionCache {
          * only. Safe to call repeatedly.
          */
         public void ensureGpu() {
-            if (tex != null) return;
+            if (tex != null || image == null) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null) return;
             String hex = Long.toHexString(key) + "_" + resourceSequence;
             texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "worldmap/" + hex);
             tex = new DynamicTexture(() -> "worldmap_" + hex, image);
             mc.getTextureManager().register(texId, tex);
-            tex.upload();
-            uploadPending = false;
+            uploadPending = false; // The image constructor already uploaded this revision.
         }
 
         /** Uploads pending pixels if (and only if) a GPU texture exists. */
@@ -221,7 +271,7 @@ public final class RegionCache {
             return image.getPixelsABGR();
         }
 
-        /** Frees GPU + CPU memory. The eviction listener flushes first. */
+        /** Frees GPU and CPU memory after the last required save. */
         public void release() {
             if (tex != null) {
                 try {
@@ -232,9 +282,10 @@ public final class RegionCache {
                 tex = null;
                 texId = null;
             }
-            try {
+            if (image != null) {
                 image.close();
-            } catch (Throwable ignored) {
+                image = null;
+                stamps = null;
             }
         }
     }

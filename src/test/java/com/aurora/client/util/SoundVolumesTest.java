@@ -6,6 +6,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SoundVolumesTest {
@@ -41,6 +42,7 @@ class SoundVolumesTest {
         RecentSoundLog.record("minecraft:weather.rain");
         RecentSoundLog.record("minecraft:block.portal.ambient");
         RecentSoundLog.record("minecraft:weather.rain");
+        assertEquals(2, RecentSoundLog.size());
         assertEquals(List.of("minecraft:weather.rain", "minecraft:block.portal.ambient"), RecentSoundLog.snapshot());
 
         for (int i = 0; i < 25; i++) {
@@ -48,7 +50,10 @@ class SoundVolumesTest {
         }
         List<String> snap = RecentSoundLog.snapshot();
         assertEquals(RecentSoundLog.MAX_ENTRIES, snap.size());
-        assertEquals("minecraft:test.sound_24", snap.get(0));
+        assertEquals(RecentSoundLog.size(), snap.size());
+        assertThrows(UnsupportedOperationException.class, snap::clear);
         RecentSoundLog.clear();
+        assertEquals(0, RecentSoundLog.size());
+        assertEquals("minecraft:test.sound_24", snap.get(0));
     }
 }

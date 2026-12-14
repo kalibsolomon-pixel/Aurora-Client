@@ -55,6 +55,38 @@ class WaypointQueryTest {
                 null, view, 200, 180, 30, 160, 8, 5));
     }
 
+    @Test void directAndCappedSelectionAgreeOnTiesFilteringAndDestinationPriority() {
+        Waypoint a = waypoint(1, "here"); a.id = "a";
+        Waypoint b = waypoint(-2, "here"); b.id = "b";
+        Waypoint legacy = waypoint(1, "here"); legacy.id = null;
+        Waypoint target = waypoint(80, "here");
+        Waypoint hidden = waypoint(0, "here"); hidden.group = "hidden";
+        var points = new ArrayList<>(List.of(b, hidden, target, a, legacy, waypoint(0, "elsewhere")));
+        points.add(null);
+        var expected = List.of(target, legacy, a, b);
+        for (int cap : new int[]{4, 7, 64}) {
+            var selected = WaypointQuery.select(points, "here", Set.of("hidden"), target.id, 0, 0, 100, cap);
+            assertEquals(expected, selected);
+            assertThrows(UnsupportedOperationException.class, selected::clear);
+            assertEquals(expected, WaypointQuery.inView(points, "here", Set.of("hidden"), target.id,
+                    new MapViewport(), 300, 200, 20, 180, 8, cap));
+        }
+        assertSame(b, points.getFirst());
+        assertEquals(List.of(legacy, a), WaypointQuery.select(points, "here", Set.of("hidden"), null, 0, 0, 100, 2));
+    }
+
+    @Test void directSelectionReturnsAnIndependentSnapshotForZeroOneAndSeveralMatches() {
+        var near = waypoint(1, "here");
+        var far = waypoint(50, "here");
+        var points = new ArrayList<>(List.of(far, near));
+        assertTrue(WaypointQuery.select(points, "here", null, null, 0, 0, 1, 64).isEmpty());
+        var one = WaypointQuery.select(points, "here", null, null, 0, 0, 2, 64);
+        var both = WaypointQuery.select(points, "here", null, null, 0, 0, 100, 64);
+        points.clear();
+        assertEquals(List.of(near), one);
+        assertEquals(List.of(near, far), both);
+    }
+
     @Test void largeCollectionsStayBoundedAndNamesAreNotIdentity() {
         List<Waypoint> waypoints = new ArrayList<>();
         for (int i = 9999; i >= 0; i--) waypoints.add(waypoint(i, "test:world"));

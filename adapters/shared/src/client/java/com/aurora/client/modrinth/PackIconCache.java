@@ -138,9 +138,6 @@ public final class PackIconCache {
             id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "modrinth_icon/" + idx);
             tex = new DynamicTexture(() -> "modrinth_icon_" + idx, img);
             Minecraft.getInstance().getTextureManager().register(id, tex);
-            // CRITICAL: register() only maps the id; the pixel data isn't
-            // explicitly uploaded here after registration.
-            tex.upload();
             // Store original dimensions so the blit can use the correct
             // source texture size (non-square icons are handled by the
             // blitIcon method which reads srcW/srcH from the entry).

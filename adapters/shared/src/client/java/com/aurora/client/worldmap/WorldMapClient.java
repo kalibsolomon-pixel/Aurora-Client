@@ -28,6 +28,7 @@ public final class WorldMapClient {
     private static volatile WorldMapClient instance;
     private static volatile boolean captureEnabled;
     private final CaptureQueue pending = new CaptureQueue();
+    private static final int LOADS_PER_TICK = 4;
     private static final int CAPTURE_ATTEMPTS = 32;
     private final long[] loadingRetries = new long[CAPTURE_ATTEMPTS];
     private final List<Context> retiring = new ArrayList<>();
@@ -69,7 +70,7 @@ public final class WorldMapClient {
     public static void tick(Minecraft mc) {
         WorldMapClient wm = instance;
         if (wm == null) return;
-        wm.requestsRemaining = 4;
+        wm.requestsRemaining = LOADS_PER_TICK;
         wm.uploadsRemaining = 2;
         Runnable global;
         while ((global = wm.globalResults.poll()) != null) global.run();
@@ -130,7 +131,7 @@ public final class WorldMapClient {
             }
             if (!tile.writable) continue; // malformed files are preserved for recovery
             ChunkCapturer.capture(mc.level, cx, cz, tile);
-            wm.live.overviews.paintChunk(tile.key, cx & 31, cz & 31, tile.image);
+            wm.live.overviews.paintChunk(tile.key, cx & 31, cz & 31, tile.image());
             wm.revision++;
             budget--;
         }
@@ -141,8 +142,10 @@ public final class WorldMapClient {
             // Continue incremental sweeps until all dirty regions have been submitted.
             if (!wm.live.hasUnsubmittedDirty()) wm.lastSave = now;
         }
-        // When the LRU is full of dirty tiles, start durable saves before accepting more.
-        if (wm.live.regions.size() >= wm.live.capacity) wm.live.saveDirty(2);
+        // Keep one tick's worth of eviction candidates. Panning can fill the LRU
+        // with clean tiles, which needs no extra saves of nearby changing terrain.
+        int neededSaves = wm.live.regions.savesNeededForEviction(LOADS_PER_TICK);
+        if (neededSaves > 0) wm.live.saveDirty(Math.min(2, neededSaves));
     }
 
     @FunctionalInterface
@@ -224,7 +227,7 @@ public final class WorldMapClient {
         Context context = viewed();
         if (context == null) return null;
         RegionTile tile = context.acquire(key);
-        if (tile == null || !tile.isLoaded()) return null;
+        if (tile == null || !tile.isLoaded() || tile.image() == null) return null;
         if (!upload(tile)) return null;
         return tile;
     }
@@ -246,22 +249,24 @@ public final class WorldMapClient {
         if (!tile.isLoaded() && !tile.loadRequested) {
             RegionTile resident = context.regions.peek(key);
             if (resident != null && resident.isLoaded()) {
-                if (uploadsRemaining <= 0) return null;
-                uploadsRemaining--;
-                tile.paintAbgr(resident.snapshotPixels(), "resident");
+                if (resident.image() != null) {
+                    if (uploadsRemaining <= 0) return null;
+                    uploadsRemaining--;
+                }
+                tile.paintResident(resident);
             } else if (requestsRemaining > 0 && context.loads < 8) {
                 requestsRemaining--;
                 context.loads++;
                 tile.loadRequested = true;
-                boolean queued = context.storage.submitLoad(key, RegionCache.regionX(key), RegionCache.regionZ(key),
-                        payload -> context.complete(() -> {
+                boolean queued = context.storage.submitOverview(RegionCache.regionX(key), RegionCache.regionZ(key),
+                        pixels -> context.complete(() -> {
                             context.loads--;
                             if (context.overviews.peek(key) != tile) return;
                             RegionTile current = context.regions.peek(key);
                             if (current != null && current.isLoaded())
-                                tile.paintAbgr(current.snapshotPixels(), "resident");
-                            else if (payload.empty()) tile.resolveEmpty();
-                            else tile.paintAbgr(payload.pixels(), "disk");
+                                tile.paintResident(current);
+                            else if (pixels == null) tile.resolveEmpty();
+                            else tile.paintOverview(pixels);
                         }));
                 if (!queued) { context.loads--; tile.loadRequested = false; }
             }
@@ -280,8 +285,8 @@ public final class WorldMapClient {
     public int sampleSurfaceAbgr(int x, int z) {
         if (live == null) return 0;
         RegionTile tile = live.regions.peek(RegionCache.key(x >> 9, z >> 9));
-        if (tile == null || !tile.isLoaded()) return 0;
-        int argb = tile.image.getPixel(x & 511, z & 511);
+        if (tile == null || !tile.isLoaded() || tile.image() == null) return 0;
+        int argb = tile.image().getPixel(x & 511, z & 511);
         return (argb & 0xFF00FF00) | ((argb >>> 16) & 255) | ((argb & 255) << 16);
     }
 
@@ -364,9 +369,8 @@ public final class WorldMapClient {
     private final class Context {
         final MapIdentity identity;
         final String dimension;
-        final int capacity = MapTransform.bounded(AuroraConfig.get().worldMapCacheRegions, 8, 256);
-        final RegionCache regions = new RegionCache(capacity, RegionTile::release,
-                tile -> !tile.dirty && !tile.saving);
+        final RegionCache regions = new RegionCache(AuroraConfig.get().worldMapCacheRegions,
+                RegionTile::release, tile -> !tile.dirty && !tile.saving);
         final OverviewCache overviews = new OverviewCache();
         final WorldMapStorage storage;
         final ConcurrentLinkedQueue<Runnable> results = new ConcurrentLinkedQueue<>();
@@ -405,12 +409,7 @@ public final class WorldMapClient {
                         complete(() -> {
                             loads--;
                             if (regions.peek(key) != requested) return;
-                            for (int i = 0; i < payload.pixels().length; i++)
-                                requested.image.setPixelABGR(i & 511, i >>> 9, payload.pixels()[i]);
-                            System.arraycopy(payload.stamps(), 0, requested.stamps, 0, 1024);
-                            requested.writable = payload.valid();
-                            requested.loaded = true;
-                            requested.uploadPending = true;
+                            requested.restore(payload);
                             revision++;
                         }));
                 if (!queued) { tile.loadRequested = false; loads--; }
@@ -419,12 +418,13 @@ public final class WorldMapClient {
         }
         void saveDirty(int budget) {
             if (System.nanoTime() < nextSaveAttempt) return;
-            for (RegionTile tile : regions.all()) {
-                if (!tile.dirty || tile.saving || budget <= 0) continue;
+            for (RegionTile tile : regions.residents()) {
+                if (budget <= 0) break;
+                if (!tile.dirty || tile.saving) continue;
                 long savedRevision = tile.revision;
                 tile.saving = true;
                 boolean queued = storage.submitSave(tile.key, RegionCache.regionX(tile.key), RegionCache.regionZ(tile.key),
-                        tile.stamps.clone(), tile.snapshotPixels(), success -> complete(() -> {
+                        tile.snapshotStamps(), tile.snapshotPixels(), success -> complete(() -> {
                             tile.saving = false;
                             if (success && tile.revision == savedRevision) tile.dirty = false;
                             if (!success) nextSaveAttempt = System.nanoTime() + 5_000_000_000L;
@@ -434,11 +434,11 @@ public final class WorldMapClient {
             }
         }
         boolean hasUnsubmittedDirty() {
-            for (RegionTile tile : regions.all()) if (tile.dirty && !tile.saving) return true;
+            for (RegionTile tile : regions.residents()) if (tile.dirty && !tile.saving) return true;
             return false;
         }
         boolean hasDirty() {
-            for (RegionTile tile : regions.all()) if (tile.dirty || tile.saving) return true;
+            for (RegionTile tile : regions.residents()) if (tile.dirty || tile.saving) return true;
             return false;
         }
     }

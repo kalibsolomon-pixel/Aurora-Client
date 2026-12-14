@@ -10,11 +10,22 @@ class CrosshairRasterTest {
     private static Map<String, Integer> pixels(CrosshairStyle style, int size, int thickness, int gap, int scale) {
         Map<String, Integer> pixels = new HashMap<>();
         for (var run : CrosshairRaster.raster(style, size, thickness, gap, scale)) {
-            assertTrue(run.width() > 0);
-            for (int x = run.x(); x < run.x() + run.width(); x++)
-                assertNull(pixels.put(x + "," + run.y(), run.alpha()), "Runs must not double-blend pixels");
+            assertTrue(run.width() > 0 && run.height() > 0);
+            for (int y = run.y(); y < run.y() + run.height(); y++) {
+                for (int x = run.x(); x < run.x() + run.width(); x++)
+                    assertNull(pixels.put(x + "," + y, run.alpha()), "Runs must not double-blend pixels");
+            }
         }
         return pixels;
+    }
+
+    @Test void squareCombinesTheUprightsButKeepsTheOpening() {
+        var rectangles = CrosshairRaster.raster(CrosshairStyle.SQUARE, 14, 2, 0, 2);
+        assertEquals(4, rectangles.size());
+        var pixels = pixels(CrosshairStyle.SQUARE, 14, 2, 0, 2);
+        assertEquals(58 * 58 - 50 * 50, pixels.size());
+        assertFalse(pixels.containsKey("0,0"));
+        assertTrue(pixels.values().stream().allMatch(alpha -> alpha == 255));
     }
 
     @Test void shapesStaySymmetricAndVisibleAcrossGuiScalesAndExtremeGaps() {
