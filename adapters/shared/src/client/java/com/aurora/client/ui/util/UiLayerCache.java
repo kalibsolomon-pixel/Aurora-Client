@@ -447,9 +447,12 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         }
     }
 
-    /** Upload the captured pixels and stamp the version they represent. */
+    /** Limit pixel alpha to the coverage of the supplied rectangle in device pixels. */
     public void clipRounded(float x, float y, float width, float height, float radius) {
         if (image == null) return;
+        // The square color picker pad and strips already cover the entire image.
+        // Swatches can have a transparent inset even with square corners.
+        if (radius == 0 && x == 0 && y == 0 && width == w && height == h) return;
         float r = Math.min(radius, Math.min(width,height)/2);
         for (int py=0;py<h;py++) for(int px=0;px<w;px++) {
             double qx=Math.abs(px+.5-x-width/2)-(width/2-r);
@@ -461,6 +464,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         }
     }
 
+    /** Upload the captured pixels and stamp the version they represent. */
     public void commit(long v) {
         if (image == null) return;
         ensureGpu();

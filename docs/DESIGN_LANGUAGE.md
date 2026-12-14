@@ -1700,7 +1700,10 @@ cards keep their original 80×80 size; the window must not be oversized for the 
   hue/alpha strips one sample per DEVICE pixel into small `UiLayerCache` buffers
   (`writeArgb`), blitted per frame and re-rasterized only for the value they display —
   the former GUI-cell grids (40×40 / 32×32) banded visibly at every GUI scale. Preview
-  samples are squares, not wide bars.
+  samples are squares, not wide bars. A square clip covering the entire raster
+  leaves every alpha value intact, so the full-screen picker skips that extra
+  pixel pass. Inset swatches, fractional bounds and rounded clips still apply
+  the coverage mask.
 - **Collapsible sections.** `SectionHeaderSetting` is a disclosure control (click, Enter or
   Space; chevron at the trailing edge; focus ring). Lists with three or more sections open
   with only the first expanded *when the fully expanded list would scroll*; otherwise all
