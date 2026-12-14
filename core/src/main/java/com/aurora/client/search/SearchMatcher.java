@@ -131,6 +131,19 @@ public final class SearchMatcher {
         return score;
     }
 
+    /**
+     * Best score over two labels, such as an item path and its localized
+     * name. When they normalize to the same words, score them only once.
+     */
+    public static int scoreEither(Query query, String first, String second) {
+        if (query.isEmpty()) return 0;
+        Target target = target(first);
+        int score = score(query, target);
+        String other = normalize(second);
+        if (target.text().equals(other)) return score;
+        return Math.max(score, score(query, new Target(other, words(other))));
+    }
+
     /** Convenience for one-off checks: does any of {@code targets} match? */
     public static boolean matches(Query query, String... targets) {
         if (query.isEmpty()) return true;

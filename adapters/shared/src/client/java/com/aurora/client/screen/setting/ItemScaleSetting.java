@@ -1,4 +1,5 @@
 package com.aurora.client.screen.setting;
+import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassEditBox;
@@ -266,57 +267,57 @@ public class ItemScaleSetting extends FeatureSetting {
     }
 
     private Item findMatchingItem(String query) {
-        if (query == null || query.trim().isEmpty()) return null;
+        if (query == null) return null;
         String clean = query.trim().toLowerCase();
+        if (clean.isEmpty()) return null;
 
-        // Exact ID match or exact path match
-        for (Item item : BuiltInRegistries.ITEM) {
-            Identifier id = BuiltInRegistries.ITEM.getKey(item);
-            if (id != null) {
-                String idStr = id.toString();
-                String pathStr = id.getPath();
-                if (idStr.equals(clean) || pathStr.equals(clean)) {
-                    return item;
-                }
+        // A qualified id can go straight to the registry. A missing key in
+        // the defaulted item registry can resolve to air, so verify the key.
+        if (clean.indexOf(':') > 0) {
+            Identifier key = Identifier.tryParse(clean);
+            if (key != null) {
+                Item item = BuiltInRegistries.ITEM.getValue(key);
+                if (item != null && key.equals(BuiltInRegistries.ITEM.getKey(item))) return item;
             }
+        } else {
+            // A later exact path outranks an earlier substring. Keep registry
+            // order for items from different namespaces sharing a path.
+            Item firstPartial = null;
+            for (Item item : BuiltInRegistries.ITEM) {
+                Identifier id = BuiltInRegistries.ITEM.getKey(item);
+                if (id == null) continue;
+                String path = id.getPath();
+                if (path.equals(clean)) return item;
+                if (firstPartial == null && path.contains(clean)) firstPartial = item;
+            }
+            if (firstPartial != null) return firstPartial;
         }
 
-        // Contains in ID
+        // Resolving a display name can build a default stack. Retain it for
+        // the fallback only within this lookup, across the same registry order.
+        String[] names = new String[BuiltInRegistries.ITEM.size()];
+        int index = 0;
         for (Item item : BuiltInRegistries.ITEM) {
-            Identifier id = BuiltInRegistries.ITEM.getKey(item);
-            if (id != null && id.getPath().contains(clean)) {
-                return item;
-            }
+            String name = displayName(item);
+            if (name.toLowerCase().contains(clean)) return item;
+            names[index++] = name;
         }
 
-        // Contains in display name
-        for (Item item : BuiltInRegistries.ITEM) {
-            String name = displayName(item).toLowerCase();
-            if (name.contains(clean)) {
-                return item;
-            }
-        }
-
-        // Typo-tolerant fallback: the best fuzzy match over the id path and name.
-        var fuzzy = com.aurora.client.search.SearchMatcher.query(clean,
-                com.aurora.client.search.SearchMatcher.configuredTolerance());
+        var fuzzy = SearchMatcher.query(clean, SearchMatcher.configuredTolerance());
         Item best = null;
         int bestScore = -1;
+        index = 0;
         for (Item item : BuiltInRegistries.ITEM) {
+            String name = names[index++];
             Identifier id = BuiltInRegistries.ITEM.getKey(item);
             if (id == null) continue;
-            int score = Math.max(
-                    com.aurora.client.search.SearchMatcher.score(fuzzy, com.aurora.client.search.SearchMatcher.target(id.getPath())),
-                    com.aurora.client.search.SearchMatcher.score(fuzzy, com.aurora.client.search.SearchMatcher.target(
-                            displayName(item))));
+            int score = SearchMatcher.scoreEither(fuzzy, id.getPath(), name);
             if (score > bestScore) {
                 bestScore = score;
                 best = item;
             }
         }
-        if (best != null) return best;
-
-        return null;
+        return best;
     }
 
     /**
