@@ -258,15 +258,15 @@ public final class WorldMapClient {
                 requestsRemaining--;
                 context.loads++;
                 tile.loadRequested = true;
-                boolean queued = context.storage.submitLoad(key, RegionCache.regionX(key), RegionCache.regionZ(key),
-                        payload -> context.complete(() -> {
+                boolean queued = context.storage.submitOverview(RegionCache.regionX(key), RegionCache.regionZ(key),
+                        pixels -> context.complete(() -> {
                             context.loads--;
                             if (context.overviews.peek(key) != tile) return;
                             RegionTile current = context.regions.peek(key);
                             if (current != null && current.isLoaded())
                                 tile.paintResident(current);
-                            else if (payload.empty()) tile.resolveEmpty();
-                            else tile.paintAbgr(payload.pixels(), "disk");
+                            else if (pixels == null) tile.resolveEmpty();
+                            else tile.paintOverview(pixels);
                         }));
                 if (!queued) { context.loads--; tile.loadRequested = false; }
             }

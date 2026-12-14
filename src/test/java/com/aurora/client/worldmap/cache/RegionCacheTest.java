@@ -103,7 +103,7 @@ class RegionCacheTest {
         } finally { regions.closeAll(); overviews.closeAll(); }
     }
 
-    @Test void bulkLoadAndResidentOverviewPreserveAllChannelsAndPartialAlpha() {
+    @Test void bulkLoadAndResidentOverviewPreserveAllChannelsAndPartialAlpha(@TempDir Path dir) throws Exception {
         var regions = new RegionCache(8, RegionCache.RegionTile::release);
         var overviews = new OverviewCache();
         try {
@@ -134,7 +134,16 @@ class RegionCacheTest {
             assertNull(resident.image);
             resident.paintResident(tile);
             var disk = overviews.acquire(2);
-            disk.paintAbgr(pixels, "disk");
+            var storage = WorldMapStorage.at(dir);
+            var saved = new CompletableFuture<Boolean>();
+            assertTrue(storage.submitSave(1, -1, 2, stamps, pixels, saved::complete));
+            assertTrue(saved.get(10, TimeUnit.SECONDS));
+            var overview = new CompletableFuture<int[]>();
+            assertTrue(storage.submitOverview(-1, 2, overview::complete));
+            int[] reduced = overview.get(10, TimeUnit.SECONDS);
+            assertEquals(64 * 64, reduced.length);
+            assertThrows(IllegalArgumentException.class, () -> disk.paintOverview(pixels));
+            disk.paintOverview(reduced);
             assertArrayEquals(disk.image.getPixelsABGR(), resident.image.getPixelsABGR());
             assertEquals(0xffffffff, disk.image.getPixel(0, 0));
             assertEquals(0, disk.image.getPixel(1, 0));
