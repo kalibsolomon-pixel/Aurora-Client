@@ -29,6 +29,7 @@ public final class ShapeSurface {
      *                the block's own faces does not z-fight with them
      */
     public static double[] exteriorFaces(double[] boxes, int count, double inflate) {
+        if (count == 1) return singleBox(boxes, inflate);
         double[][] cuts = {cuts(boxes, count, 0), cuts(boxes, count, 1), cuts(boxes, count, 2)};
         int nx = cuts[0].length - 1, ny = cuts[1].length - 1, nz = cuts[2].length - 1;
         if (nx <= 0 || ny <= 0 || nz <= 0) return new double[0];
@@ -72,7 +73,21 @@ public final class ShapeSurface {
                 }
             }
         }
-        return Arrays.copyOf(out, used);
+        return used == out.length ? out : Arrays.copyOf(out, used);
+    }
+
+    /** Cubes and slabs have no internal seams to resolve. Keep the same cell-centre test. */
+    private static double[] singleBox(double[] box, double inflate) {
+        if (!inside(box, 1, (box[0] + box[3]) * .5, (box[1] + box[4]) * .5, (box[2] + box[5]) * .5))
+            return new double[0];
+        double[] out = new double[6 * FACE_STRIDE];
+        for (int axis = 0; axis < 3; axis++) {
+            int u = (axis + 1) % 3, v = (axis + 2) % 3;
+            int at = 2 * axis * FACE_STRIDE;
+            quad(out, at, axis, box[axis] - inflate, box[u], box[u + 3], box[v], box[v + 3]);
+            quad(out, at + FACE_STRIDE, axis, box[axis + 3] + inflate, box[u], box[u + 3], box[v], box[v + 3]);
+        }
+        return out;
     }
 
     /** The sorted distinct coordinates of every box edge on one axis. */
@@ -87,7 +102,7 @@ public final class ShapeSurface {
         for (int i = 0; i < all.length; i++) {
             if (distinct == 0 || all[i] != all[distinct - 1]) all[distinct++] = all[i];
         }
-        return Arrays.copyOf(all, distinct);
+        return distinct == all.length ? all : Arrays.copyOf(all, distinct);
     }
 
     private static boolean inside(double[] boxes, int count, double x, double y, double z) {
@@ -108,12 +123,17 @@ public final class ShapeSurface {
         double plane = cuts[axis][cell[axis] + side] + (side == 0 ? -inflate : inflate);
         double u0 = cuts[u][cell[u]], u1 = cuts[u][cell[u] + 1];
         double v0 = cuts[v][cell[v]], v1 = cuts[v][cell[v] + 1];
-        double[] us = {u0, u1, u1, u0}, vs = {v0, v0, v1, v1};
+        quad(out, at, axis, plane, u0, u1, v0, v1);
+    }
+
+    private static void quad(double[] out, int at, int axis, double plane,
+                             double u0, double u1, double v0, double v1) {
+        int u = (axis + 1) % 3, v = (axis + 2) % 3;
         for (int corner = 0; corner < 4; corner++) {
             int c = at + corner * 3;
             out[c + axis] = plane;
-            out[c + u] = us[corner];
-            out[c + v] = vs[corner];
+            out[c + u] = corner == 1 || corner == 2 ? u1 : u0;
+            out[c + v] = corner < 2 ? v0 : v1;
         }
     }
 }
