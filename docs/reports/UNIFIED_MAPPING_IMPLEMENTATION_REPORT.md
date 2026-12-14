@@ -119,6 +119,25 @@ and [editor at GUI scale 3](../mapping/screenshots/mapping-editor-scale3.png)
 were visually inspected. The native M key, right-click form, typing and Save were
 also exercised through desktop input.
 
+### Marker label layout cost (2026-12-13)
+
+`MarkerLabelLayout` now applies the three-pixel obstacle clearance once when an
+exclusion or placed label enters the layout and rejects disjoint vertical rows
+first during direct scans. When 80 or more fixed exclusions are active, it uses
+a lazily allocated 32-band vertical index for reserved obstacles and a 64-bit
+per-band mask for placed labels (allocated once on first crowded use and reused
+across frames with zero per-frame allocations).
+
+On Java 25 across five random seeds (eleven samples per seed), crowded world-map
+label placement improved from 106.7 to 25.0 microseconds at 854×480 with 256
+markers, from 13.8 to 6.1 microseconds at 1920×1080 with 256 markers, from 15.1
+to 9.7 microseconds at 854×480 with 128 markers, and from 17.7 to 15.9
+microseconds on a tight 256-marker cluster at 1280×800. Smaller maps, HUD
+placement, and minimap distance-label placement all improved as well (3–20%
+faster) without allocating the band index. These are isolated layout
+measurements excluding rendering. Over two million randomized and boundary
+operations matched the previous placement results bit for bit.
+
 ## F. Configuration
 
 Existing feature cards and config/profile architecture remain. Shared capture
