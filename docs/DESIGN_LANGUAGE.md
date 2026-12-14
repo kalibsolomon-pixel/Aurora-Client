@@ -1867,6 +1867,9 @@ persisted setting change or another opacity factor.
 
 `MaterialLighting` in core owns SDF, height, normal, light and colour math.
 `UiLayerCache.lightFace` loops captured device pixels; `softShadow` composites behind them.
+For cached rectangles, source-over blending keeps both 8-bit rounding steps. An opaque
+backing needs only the final channel blend. Each capture image reuses one buffer view
+for its rectangles and drops that view when the image is replaced or disposed.
 Legacy RGB `shadeVertical` remains only for pre-existing owner-themed cards/popups. Module
 and control shadows are separate cached rasters behind state endpoints, avoiding doubled
 shadow opacity during blending. Knobs bake the shadow with their face. Template keys include
