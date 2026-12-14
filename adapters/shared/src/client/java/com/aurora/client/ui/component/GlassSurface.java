@@ -194,6 +194,7 @@ public final class GlassSurface {
 
         ColorSwatch.beginFrame();
         frame++;
+        com.aurora.client.worldmap.MapMarkers.beginFrame(frame);
     }
 
     /**
