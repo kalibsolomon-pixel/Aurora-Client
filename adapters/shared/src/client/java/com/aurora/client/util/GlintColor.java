@@ -128,6 +128,16 @@ public final class GlintColor {
         if (color == lastColor && intensity == lastIntensity && alternative == lastAlternative
                 && enabled == lastEnabled && tintArmor == lastTintArmor) return;
 
+        // While disabled both before and after, changing glint sliders/profile values does not
+        // alter the loaded vanilla glint textures — skip synchronous disk reloads.
+        if (enabled == 0 && lastEnabled == 0) {
+            lastColor = color;
+            lastIntensity = intensity;
+            lastAlternative = alternative;
+            lastTintArmor = tintArmor;
+            return;
+        }
+
         Minecraft client = Minecraft.getInstance();
         if (client == null) return;
         // A resource reload in flight has its own async texture loads in

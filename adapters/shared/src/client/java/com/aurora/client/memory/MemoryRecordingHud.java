@@ -21,6 +21,11 @@ public final class MemoryRecordingHud {
     private static int lastPercent = -1;
     private static long lastSecond = -1;
     private static String label = "", value = "";
+    private static net.minecraft.client.gui.Font measuredFont;
+    private static int measuredStyleKey = Integer.MIN_VALUE;
+    private static String measuredLabel, measuredValue;
+    private static boolean measuredPreparing;
+    private static int cachedLabelW, cachedValueW, cachedSlotW;
 
     private MemoryRecordingHud() {}
 
@@ -48,9 +53,21 @@ public final class MemoryRecordingHud {
                     }
                     AuroraFontRenderer.setDrawingHud(true);
                     try {
-                        int valueWidth = mc.font.width(value);
-                        int slot = Math.max(valueWidth, mc.font.width(preparing ? "99%" : "0:00"));
-                        int w = PAD * 4 + DOT + mc.font.width(label) + slot;
+                        int sk = AuroraFontRenderer.styleKey();
+                        if (mc.font != measuredFont || sk != measuredStyleKey
+                                || label != measuredLabel || value != measuredValue || preparing != measuredPreparing) {
+                            measuredFont = mc.font;
+                            measuredStyleKey = sk;
+                            measuredLabel = label;
+                            measuredValue = value;
+                            measuredPreparing = preparing;
+                            cachedLabelW = mc.font.width(label);
+                            cachedValueW = mc.font.width(value);
+                            cachedSlotW = Math.max(cachedValueW, mc.font.width(preparing ? "99%" : "0:00"));
+                        }
+                        int valueWidth = cachedValueW;
+                        int slot = cachedSlotW;
+                        int w = PAD * 4 + DOT + cachedLabelW + slot;
                         int h = 9 + 2 * PAD + (preparing ? 5 : 0);
                         int x = mc.getWindow().getGuiScaledWidth() - w - PAD;
                         int y = PAD;

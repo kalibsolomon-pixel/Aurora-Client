@@ -84,7 +84,7 @@ public class WaypointFeature implements Feature {
             lastLevel = client.level;
             normalizedList = null; revision++;
         }
-        if (p == null || scope == null) { wasAlive = true; lastLivingPos = null; nearby = List.of(); return; }
+        if (p == null || client.level == null || scope == null) { wasAlive = true; lastLivingPos = null; nearby = List.of(); return; }
 
         boolean aliveNow = !p.isDeadOrDying();
 

@@ -56,6 +56,10 @@ public final class SmoothFogPipelines {
             twin = eligible(pipeline) ? new Twin(new Smoothed(pipeline)) : KEEP;
             TWINS.put(pipeline, twin);
         }
+        if (twin == KEEP) {
+            lastIn = pipeline;
+            lastOut = pipeline;
+        }
         if (twin == KEEP || standingDown()) return pipeline;
         if (!twin.checked) compile(twin);
         RenderPipeline chosen = twin.ready ? twin.pipeline : pipeline;

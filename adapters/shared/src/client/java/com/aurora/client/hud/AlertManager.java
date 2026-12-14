@@ -45,7 +45,7 @@ public final class AlertManager {
         public final net.minecraft.resources.Identifier iconSprite;
         public final int color;         // ARGB
         public final Priority priority;
-        public final long startMs;
+        public long startMs;
         public final long durationMs;
 
         Alert(String title, String subtitle, ItemStack iconStack,
@@ -110,7 +110,14 @@ public final class AlertManager {
      */
     public static synchronized Alert getActive() {
         if (active != null && active.isExpired()) {
-            active = queue.pollFirst();
+            Alert next;
+            do {
+                next = queue.pollFirst();
+            } while (next != null && next.durationMs <= 0L);
+            if (next != null) {
+                next.startMs = System.currentTimeMillis();
+            }
+            active = next;
         }
         return active;
     }

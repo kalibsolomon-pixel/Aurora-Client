@@ -3,6 +3,7 @@ package com.aurora.client.feature.impl;
 import com.aurora.client.config.AuroraConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
@@ -43,6 +44,7 @@ public final class ShieldStatusFeature {
 
     private static final ThreadLocal<Integer> CURRENT_HOLDER_ID =
             ThreadLocal.withInitial(() -> NO_HOLDER);
+    private static ItemStack shieldProbe;
 
     /** Push the entity-id of the shield holder before vanilla shield render. */
     public static void pushHolder(int entityId) { CURRENT_HOLDER_ID.set(entityId); }
@@ -83,10 +85,15 @@ public final class ShieldStatusFeature {
             // other times — including while actively blocking — the shield is
             // ready, so we show the AVAILABLE color.
             var shieldHolder = Items.SHIELD.builtInRegistryHolder();
-            if (shieldHolder != null
-                    && shieldHolder.areComponentsBound()
-                    && local.getCooldowns().isOnCooldown(Items.SHIELD.getDefaultInstance())) {
-                picked = cfg.shieldStatusDisabledColor;
+            if (shieldHolder != null && shieldHolder.areComponentsBound()) {
+                ItemStack probe = shieldProbe;
+                if (probe == null || probe.isEmpty()) {
+                    probe = Items.SHIELD.getDefaultInstance();
+                    shieldProbe = probe;
+                }
+                picked = local.getCooldowns().isOnCooldown(probe)
+                        ? cfg.shieldStatusDisabledColor
+                        : cfg.shieldStatusAvailableColor;
             } else {
                 picked = cfg.shieldStatusAvailableColor;
             }

@@ -63,7 +63,9 @@ public abstract class HandMotionMixin {
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.smoothAnimationsEnabled) return false;
         int invert = arm == HumanoidArm.RIGHT ? 1 : -1;
-        if (cfg.animBlockHitSwing && attack > 0.0F) swingArm(attack, poseStack, invert, arm);
+        if (cfg.animBlockHitSwing && attack > 0.0F) {
+            swingArm(com.aurora.client.util.AnimationCurves.applySwing(attack), poseStack, invert, arm);
+        }
         if (cfg.animBlockStyle != AuroraConfig.BlockStyle.CLASSIC) return false;
         HandPoses.classicBlock(PoseStackSink.on(poseStack), invert);
         return true;

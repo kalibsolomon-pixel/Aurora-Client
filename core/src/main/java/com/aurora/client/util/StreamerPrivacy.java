@@ -31,6 +31,7 @@ public final class StreamerPrivacy {
 
     private static final ConcurrentHashMap<UUID, Integer> OPPONENT_IDS = new ConcurrentHashMap<>();
     private static final AtomicInteger NEXT_OPPONENT = new AtomicInteger(1);
+    private static final AtomicInteger SESSION_GENERATION = new AtomicInteger(0);
 
     private StreamerPrivacy() {}
 
@@ -236,9 +237,15 @@ public final class StreamerPrivacy {
         return prefix + " " + id;
     }
 
+    /** Monotonic session counter incremented by {@link #resetSession()}. */
+    public static int sessionGeneration() {
+        return SESSION_GENERATION.get();
+    }
+
     /** Clears per-session opponent numbering (called on world/server join). */
     public static void resetSession() {
         OPPONENT_IDS.clear();
         NEXT_OPPONENT.set(1);
+        SESSION_GENERATION.incrementAndGet();
     }
 }

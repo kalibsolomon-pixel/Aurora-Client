@@ -71,6 +71,9 @@ public class ArmorModule extends HudModule {
     private final int[] cachedDamage = new int[6];
     private final AuroraConfig.ArmorDurabilityFormat[] cachedFmt = new AuroraConfig.ArmorDurabilityFormat[6];
     private final String[] cachedText = new String[6];
+    private final int[] cachedWidth = new int[6];
+    private Font cachedWidthFont;
+    private int cachedWidthStyleKey = Integer.MIN_VALUE;
 
     public ArmorModule() {
         super(ID);
@@ -132,7 +135,23 @@ public class ArmorModule extends HudModule {
         cachedDamage[slot] = dmg;
         cachedFmt[slot] = fmt;
         cachedText[slot] = text;
+        cachedWidth[slot] = -1;
         return text;
+    }
+
+    private int widthForSlot(Font tr, int slot, String text) {
+        int sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        if (tr != cachedWidthFont || sk != cachedWidthStyleKey) {
+            cachedWidthFont = tr;
+            cachedWidthStyleKey = sk;
+            java.util.Arrays.fill(cachedWidth, -1);
+        }
+        int w = cachedWidth[slot];
+        if (w < 0) {
+            w = tr.width(text);
+            cachedWidth[slot] = w;
+        }
+        return w;
     }
 
     private static String formatDurability(ItemStack s, AuroraConfig.ArmorDurabilityFormat fmt) {
@@ -160,7 +179,8 @@ public class ArmorModule extends HudModule {
         int n = fillVisibleSlots(client, scratchSlots);
         int maxText = 0;
         for (int i = 0; i < n; i++) {
-            maxText = Math.max(maxText, client.font.width(formatDurability(scratchSlots[i], fmt)));
+            String text = formatDurabilitySlot(i, scratchSlots[i], fmt);
+            if (!text.isEmpty()) maxText = Math.max(maxText, widthForSlot(client.font, i, text));
         }
         return maxText;
     }
@@ -255,11 +275,14 @@ public class ArmorModule extends HudModule {
     }
     @Override protected int backgroundColor() { return AuroraConfig.get().armorHudBgColor; }
 
+    @Override public boolean showsNothing() {
+        Minecraft client = Minecraft.getInstance();
+        return client == null || client.player == null || visibleSlotCount(client) == 0;
+    }
+
     /** Hide the panel entirely when the player has nothing in the shown slots. */
     @Override protected float backgroundAlpha() {
-        Minecraft client = Minecraft.getInstance();
-        if (client == null || client.player == null) return 0f;
-        return visibleSlotCount(client) == 0 ? 0f : 1f;
+        return showsNothing() ? 0f : 1f;
     }
 
     @Override
@@ -406,7 +429,7 @@ public class ArmorModule extends HudModule {
      */
     private void drawFitted(GuiGraphicsExtractor ctx, Font tr, int slot, String text, float centerX, int y,
                             int maxW, int color, boolean plate) {
-        int tw = tr.width(text);
+        int tw = widthForSlot(tr, slot, text);
         float s = tw > maxW ? Math.max(MIN_TEXT_SCALE, maxW / (float) tw) : 1f;
         boolean unit = s >= 0.999f;
         if (!unit) ctx.pose().pushMatrix();

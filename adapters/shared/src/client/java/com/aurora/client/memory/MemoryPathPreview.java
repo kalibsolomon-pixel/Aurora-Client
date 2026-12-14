@@ -19,7 +19,7 @@ import org.joml.Matrix4f;
  * boxes are cached until the clip's edits change, avoiding per-frame
  * interpolation and allocations.
  */
-final class MemoryPathPreview {
+public final class MemoryPathPreview {
     private static final long STEP_MS = 100;
     private static final int PATH = 0xFF7AA2FF;
     private static final float WIDTH = 2f;
@@ -39,7 +39,7 @@ final class MemoryPathPreview {
         cachedBoxes = null;
     }
 
-    static void render(LevelRenderContext ctx) {
+    public static void render(LevelRenderContext ctx) {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null || s.edits.camera.isEmpty() || s.mode == MemoryCamera.Mode.PATH || s.loading
                 || MemoryExport.active()) return;

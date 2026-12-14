@@ -151,7 +151,6 @@ public final class MemoryViewer {
                 crosshair -> (graphics, delta) -> {
                     if (!MemoryExport.interfaceExport()) crosshair.extractRenderState(graphics, delta);
                 });
-        NativeUi.registerWorldOverlay(MemoryPathPreview::render);
     }
 
     public static boolean watching() { return session != null; }

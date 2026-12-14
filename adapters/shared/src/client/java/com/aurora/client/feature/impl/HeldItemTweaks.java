@@ -53,7 +53,7 @@ public final class HeldItemTweaks {
         }
 
         if (cfg.shieldTweaksEnabled && isShield) {
-            applyShieldStyle(matrices, pose, cfg.shieldStyle, hand, blocking);
+            applyShieldStyle(matrices, pose, cfg.shieldStyle, hand, mainArm, blocking);
         }
 
         if (cfg.smoothAnimationsEnabled
@@ -131,11 +131,14 @@ public final class HeldItemTweaks {
 
     private static void applyShieldStyle(PoseStack matrices, PoseStackSink pose,
                                          AuroraConfig.ShieldStyle style,
-                                         InteractionHand hand, boolean blocking) {
+                                         InteractionHand hand, HumanoidArm mainArm, boolean blocking) {
         if (style == null) return;
-        float xSign = (hand == InteractionHand.OFF_HAND) ? 1.0f : -1.0f;
+        HumanoidArm arm = (mainArm != null)
+                ? (hand == InteractionHand.MAIN_HAND ? mainArm : mainArm.getOpposite())
+                : (hand == InteractionHand.OFF_HAND ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
+        float xSign = (arm == HumanoidArm.LEFT) ? 1.0f : -1.0f;
         if (style == AuroraConfig.ShieldStyle.SIDE && blocking) {
-            matrices.translate(0.04f, 0.04f, 0.0f);
+            matrices.translate(xSign * 0.04f, 0.04f, 0.0f);
             matrices.scale(0.70f, 0.70f, 0.70f);
             return;
         }
@@ -148,7 +151,7 @@ public final class HeldItemTweaks {
                 matrices.scale(0.80f, 0.80f, 0.80f);
             }
             case COMPACT -> {
-                matrices.translate(0.05f, 0.05f, 0.0f);
+                matrices.translate(xSign * 0.05f, 0.05f, 0.0f);
                 matrices.scale(0.55f, 0.55f, 0.55f);
             }
         }

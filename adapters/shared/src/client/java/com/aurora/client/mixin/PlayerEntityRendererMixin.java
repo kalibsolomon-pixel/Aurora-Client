@@ -84,6 +84,11 @@ public abstract class PlayerEntityRendererMixin {
             return;
         }
 
+        if (hideOthers && !wantPing && !wantTotem) {
+            state.nameTag = com.aurora.client.util.StreamerMode.cachedOpponentComponent(player.getUUID());
+            return;
+        }
+
         MutableComponent decorated;
         boolean changed = false;
         if (hideOthers) {

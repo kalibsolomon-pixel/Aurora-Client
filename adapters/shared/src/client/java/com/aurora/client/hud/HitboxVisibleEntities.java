@@ -26,7 +26,7 @@ public final class HitboxVisibleEntities {
 
     public static void beginFrame() {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.hitboxEnabled && !cfg.hitboxTargetEnabled) {
+        if (!cfg.hitboxEnabled) {
             if (count > 0 || hasSnapshot || extracting) clear();
             return;
         }

@@ -95,6 +95,7 @@ public class KeystrokesModule extends HudModule {
     private final HudTextCache textCache = new HudTextCache(SLOTS + 3);
     private long labelStamp;
     private int labelStyleKey;
+    private int labelExtraFingerprint = Integer.MIN_VALUE;
 
     /** CPS text — integer values, so a 100 ms rebuild cap is imperceptible. */
     private final CachedValue<String> cpsText = new CachedValue<>(100L, this::buildCpsText);
@@ -273,7 +274,7 @@ public class KeystrokesModule extends HudModule {
             advance(SLOT_SPRINT, down(opts.keySprint), now);
             int side = (WIDTH - GAP) / 2;
             drawKey(ctx, font, x, cy, side, CELL, SLOT_SNEAK, accent, labelColor);
-            drawKey(ctx, font, x + side + GAP, cy, side, CELL, SLOT_SPRINT, accent, labelColor);
+            drawKey(ctx, font, x + side + GAP, cy, WIDTH - side - GAP, CELL, SLOT_SPRINT, accent, labelColor);
             cy += CELL + GAP;
         }
 
@@ -569,9 +570,12 @@ public class KeystrokesModule extends HudModule {
 
     private void ensureLabels(Font font, Options opts, AuroraConfig cfg, int extraCount) {
         int styleKey = AuroraFontRenderer.styleKey();
+        int extraFp = extraKeysFingerprint(cfg.keystrokesExtraKeys, extraCount);
         long now = System.currentTimeMillis();
-        if (styleKey == labelStyleKey && labelStamp != 0L && now - labelStamp < LABEL_REFRESH_MS) return;
+        if (styleKey == labelStyleKey && extraFp == labelExtraFingerprint
+                && labelStamp != 0L && now - labelStamp < LABEL_REFRESH_MS) return;
         labelStyleKey = styleKey;
+        labelExtraFingerprint = extraFp;
         labelStamp = now;
 
         putLabel(font, SLOT_W, bindLabel(opts.keyUp, "W"));
@@ -595,6 +599,17 @@ public class KeystrokesModule extends HudModule {
             }
             putLabel(font, SLOT_EXTRA0 + i, s);
         }
+    }
+
+    private static int extraKeysFingerprint(List<Integer> extra, int count) {
+        int h = count;
+        if (extra != null) {
+            for (int i = 0; i < count; i++) {
+                Integer v = extra.get(i);
+                h = 31 * h + (v == null ? -1 : v);
+            }
+        }
+        return h;
     }
 
     private void putLabel(Font font, int slot, String text) {

@@ -212,6 +212,20 @@ public final class HitboxRenderer {
         }
 
         WorldLineRenderer.drawBoxOutline(buf, model, camPos, minX, minY, minZ, maxX, maxY, maxZ, color, widthPx, sdf);
+        if (e instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
+            for (var part : dragon.getSubEntities()) {
+                if (part == null) continue;
+                AABB pr = part.getBoundingBox();
+                double px = part.getX(), py = part.getY(), pz = part.getZ();
+                double pdx = Mth.lerp((double) tickDelta, part.xOld, px) - px;
+                double pdy = Mth.lerp((double) tickDelta, part.yOld, py) - py;
+                double pdz = Mth.lerp((double) tickDelta, part.zOld, pz) - pz;
+                WorldLineRenderer.drawBoxOutline(buf, model, camPos,
+                        pr.minX + pdx, pr.minY + pdy, pr.minZ + pdz,
+                        pr.maxX + pdx, pr.maxY + pdy, pr.maxZ + pdz,
+                        0xFF00FF00, widthPx, sdf);
+            }
+        }
 
         if (eyeLine || lookLine) {
             double eyeY = iy + e.getEyeHeight();
@@ -219,8 +233,10 @@ public final class HitboxRenderer {
                 WorldLineRenderer.drawHorizontalRect(buf, model, camPos, minX, maxX, eyeY, minZ, maxZ, color, widthPx, sdf);
             }
             if (lookLine) {
-                float lerpYaw   = Mth.rotLerp(tickDelta, e.yRotO,   e.getYRot());
-                float lerpPitch = Mth.lerp(tickDelta, e.xRotO, e.getXRot());
+                // getViewYRot/getViewXRot use interpolated head yaw on LivingEntity (remote PvP
+                // players and mobs), matching vanilla F3+B instead of lagging body rotation.
+                float lerpYaw   = e.getViewYRot(tickDelta);
+                float lerpPitch = e.getViewXRot(tickDelta);
                 float yawRad = -lerpYaw * Mth.DEG_TO_RAD - (float) Math.PI;
                 float pitchRad = -lerpPitch * Mth.DEG_TO_RAD;
                 float cosYaw = Mth.cos(yawRad);

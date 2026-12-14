@@ -3,7 +3,7 @@ package com.aurora.client.hud.module;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.ToggleSprintFeature;
 import com.aurora.client.hud.HudAnchor;
-import com.aurora.client.util.CachedValue;
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -39,9 +39,11 @@ public class ToggleIndividualModule extends HudModule {
     private final Component labelComponent;
     private final int defaultOffsetY;
 
-    private int cachedLabelW = -1;
-
-    private final CachedValue<Integer> cachedWidth = new CachedValue<>(150L, this::computeWidth);
+    private Font measuredFont;
+    private int measuredStyleKey = Integer.MIN_VALUE;
+    private int cachedLabelW;
+    private int onW;
+    private int offW;
 
     public ToggleIndividualModule(Kind kind) {
         super(kind == Kind.SPRINT ? SPRINT_ID : SNEAK_ID);
@@ -96,19 +98,23 @@ public class ToggleIndividualModule extends HudModule {
     @Override protected AuroraConfig.HudBackground backgroundMode() { return AuroraConfig.get().sprintHudBgMode; }
     @Override protected int backgroundColor() { return AuroraConfig.get().sprintHudBgColor; }
 
-    private int computeWidth() {
+    private void ensureLabelWidth(Font tr) {
+        int sk = AuroraFontRenderer.styleKey();
+        if (tr == measuredFont && sk == measuredStyleKey) return;
+        measuredFont = tr;
+        measuredStyleKey = sk;
+        cachedLabelW = tr.width(label);
+        onW = tr.width("ON");
+        offW = tr.width("OFF");
+    }
+
+    @Override
+    public int getWidth() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 50;
-        Font tr = client.font;
-        ensureLabelWidth(tr);
-        return cachedLabelW + tr.width(isOn() ? "ON" : "OFF") + 4;
+        ensureLabelWidth(client.font);
+        return cachedLabelW + (isOn() ? onW : offW) + 4;
     }
-
-    private void ensureLabelWidth(Font tr) {
-        if (cachedLabelW < 0) cachedLabelW = tr.width(label);
-    }
-
-    @Override public int getWidth()  { return cachedWidth.get(); }
 
     @Override
     public int getHeight() {

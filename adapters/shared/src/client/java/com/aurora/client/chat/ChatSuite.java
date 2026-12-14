@@ -165,6 +165,12 @@ public final class ChatSuite {
         GameProfile sender = (cfg.chatHeadsEnabled && !replayingHistory)
                 ? resolveSenderProfile(mc, rawPlainText != null ? rawPlainText : original.getString())
                 : null;
+        if (sender != null && StreamerMode.isActive()) {
+            boolean self = StreamerMode.isLocalPlayer(sender.id());
+            if ((self && StreamerMode.hideOwnSkin()) || (!self && StreamerMode.hideOtherNames())) {
+                sender = null;
+            }
+        }
 
         if (!addTimestamp && !addBadge && sender == null) {
             return original;

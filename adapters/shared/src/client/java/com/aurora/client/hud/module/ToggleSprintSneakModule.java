@@ -2,7 +2,7 @@ package com.aurora.client.hud.module;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.ToggleSprintFeature;
-import com.aurora.client.util.CachedValue;
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -48,12 +48,24 @@ public class ToggleSprintSneakModule extends HudModule {
     private static final String BRACKET_SNEAK  = "[Sneak]";
     private static final String SEPARATOR      = " ";
 
-    // Label widths are constant after the font loads; cache them on first use.
-    // -1 = uncomputed.
-    private int sprintLabelW = -1;
-    private int sneakLabelW  = -1;
+    // Font-measured label widths keyed by (Font, AuroraFontRenderer.styleKey()).
+    private Font measuredFont;
+    private int measuredStyleKey = Integer.MIN_VALUE;
+    private int sprintLabelW;
+    private int sneakLabelW;
+    private int onW;
+    private int offW;
+    private int bracketSprintW;
+    private int bracketSneakW;
+    private int sepW;
 
-    private final CachedValue<Integer> cachedWidth = new CachedValue<>(150L, this::computeWidth);
+    // Exact state-keyed width cache: updates on the exact frame sprint/sneak/mode/font changes.
+    private AuroraConfig.ToggleSprintDisplayMode cachedWidthMode;
+    private boolean cachedWidthSprint;
+    private boolean cachedWidthSneak;
+    private int cachedWidthStyleKey = Integer.MIN_VALUE;
+    private Font cachedWidthFont;
+    private int cachedWidthValue = 80;
 
     public ToggleSprintSneakModule() {
         super(ID);
@@ -73,51 +85,67 @@ public class ToggleSprintSneakModule extends HudModule {
      * on screen. Both/Individual modes always keep their background.
      */
     @Override
-    protected float backgroundAlpha() {
+    public boolean showsNothing() {
         AuroraConfig cfg = AuroraConfig.get();
         if (cfg.toggleSprintSneakDisplayMode != AuroraConfig.ToggleSprintDisplayMode.BRACKETED_TEXT) {
-            return 1.0f;
+            return false;
         }
-        boolean anyActive = ToggleSprintFeature.isSprintToggled() || ToggleSprintFeature.isSneakToggled();
-        return anyActive ? 1.0f : 0.0f;
+        return !ToggleSprintFeature.isSprintToggled() && !ToggleSprintFeature.isSneakToggled();
     }
 
-    private int computeWidth() {
-        Minecraft client = Minecraft.getInstance();
-        if (client == null || client.font == null) return 80;
-        Font tr = client.font;
-        ensureLabelWidths(tr);
-        AuroraConfig.ToggleSprintDisplayMode mode = AuroraConfig.get().toggleSprintSneakDisplayMode;
-        if (mode == AuroraConfig.ToggleSprintDisplayMode.BRACKETED_TEXT) {
-            return computeBracketedWidth(tr) + 4;
-        }
-        // Width depends on which state string ("ON" / "OFF") is wider for each row.
-        int sprintW = sprintLabelW + tr.width(ToggleSprintFeature.isSprintToggled() ? "ON" : "OFF");
-        int sneakW  = sneakLabelW  + tr.width(ToggleSprintFeature.isSneakToggled()  ? "ON" : "OFF");
-        return Math.max(sprintW, sneakW) + 4;
-    }
-
-    /**
-     * Width of the bracketed-text line for the currently active toggles.
-     * Returns {@code 0} when neither toggle is on (nothing to draw).
-     */
-    private int computeBracketedWidth(Font tr) {
-        boolean sprint = ToggleSprintFeature.isSprintToggled();
-        boolean sneak  = ToggleSprintFeature.isSneakToggled();
-        if (!sprint && !sneak) return 0;
-        int w = 0;
-        if (sprint) w += tr.width(BRACKET_SPRINT);
-        if (sprint && sneak) w += tr.width(SEPARATOR);
-        if (sneak)  w += tr.width(BRACKET_SNEAK);
-        return w;
+    @Override
+    protected float backgroundAlpha() {
+        return showsNothing() ? 0.0f : 1.0f;
     }
 
     private void ensureLabelWidths(Font tr) {
-        if (sprintLabelW < 0) sprintLabelW = tr.width(LABEL_SPRINT);
-        if (sneakLabelW  < 0) sneakLabelW  = tr.width(LABEL_SNEAK);
+        int sk = AuroraFontRenderer.styleKey();
+        if (tr == measuredFont && sk == measuredStyleKey) return;
+        measuredFont = tr;
+        measuredStyleKey = sk;
+        sprintLabelW = tr.width(LABEL_SPRINT);
+        sneakLabelW = tr.width(LABEL_SNEAK);
+        onW = tr.width("ON");
+        offW = tr.width("OFF");
+        bracketSprintW = tr.width(BRACKET_SPRINT);
+        bracketSneakW = tr.width(BRACKET_SNEAK);
+        sepW = tr.width(SEPARATOR);
     }
 
-    @Override public int getWidth()  { return cachedWidth.get(); }
+    @Override
+    public int getWidth() {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.font == null) return 80;
+        Font tr = client.font;
+        int sk = AuroraFontRenderer.styleKey();
+        AuroraConfig.ToggleSprintDisplayMode mode = AuroraConfig.get().toggleSprintSneakDisplayMode;
+        boolean sprint = ToggleSprintFeature.isSprintToggled();
+        boolean sneak = ToggleSprintFeature.isSneakToggled();
+        if (tr == cachedWidthFont && sk == cachedWidthStyleKey && mode == cachedWidthMode
+                && sprint == cachedWidthSprint && sneak == cachedWidthSneak) {
+            return cachedWidthValue;
+        }
+        ensureLabelWidths(tr);
+        int w;
+        if (mode == AuroraConfig.ToggleSprintDisplayMode.BRACKETED_TEXT) {
+            int bw = 0;
+            if (sprint) bw += bracketSprintW;
+            if (sprint && sneak) bw += sepW;
+            if (sneak) bw += bracketSneakW;
+            w = bw + 4;
+        } else {
+            int sprintW = sprintLabelW + (sprint ? onW : offW);
+            int sneakW = sneakLabelW + (sneak ? onW : offW);
+            w = Math.max(sprintW, sneakW) + 4;
+        }
+        cachedWidthFont = tr;
+        cachedWidthStyleKey = sk;
+        cachedWidthMode = mode;
+        cachedWidthSprint = sprint;
+        cachedWidthSneak = sneak;
+        cachedWidthValue = w;
+        return w;
+    }
     @Override
     public int getHeight() {
         Minecraft client = Minecraft.getInstance();
@@ -168,15 +196,16 @@ public class ToggleSprintSneakModule extends HudModule {
         boolean sprint = ToggleSprintFeature.isSprintToggled();
         boolean sneak  = ToggleSprintFeature.isSneakToggled();
         if (!sprint && !sneak) return;
+        ensureLabelWidths(tr);
 
         int drawX = x;
         if (sprint) {
             com.aurora.client.hud.HudTextPainter.draw(ctx,tr, BRACKET_SPRINT, drawX, y, textColor(COLOR_ON));
-            drawX += tr.width(BRACKET_SPRINT);
+            drawX += bracketSprintW;
         }
         if (sprint && sneak) {
             com.aurora.client.hud.HudTextPainter.draw(ctx,tr, SEPARATOR, drawX, y, textColor(0xFFFFFFFF));
-            drawX += tr.width(SEPARATOR);
+            drawX += sepW;
         }
         if (sneak) {
             com.aurora.client.hud.HudTextPainter.draw(ctx,tr, BRACKET_SNEAK, drawX, y, textColor(COLOR_ON));

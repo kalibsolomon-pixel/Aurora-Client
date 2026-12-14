@@ -21,7 +21,7 @@ public abstract class LocalWeatherMixin {
     private void aurora$overrideRainLevel(float partialTick, CallbackInfoReturnable<Float> cir) {
         if (!((Object) this instanceof ClientLevel)) return;
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.localWeatherEnabled) return;
+        if (!cfg.localWeatherEnabled || com.aurora.client.memory.MemoryViewer.watching()) return;
         cir.setReturnValue(PackTweaksMath.rainLevel(cfg.localWeatherMode));
     }
 
@@ -29,7 +29,7 @@ public abstract class LocalWeatherMixin {
     private void aurora$overrideThunderLevel(float partialTick, CallbackInfoReturnable<Float> cir) {
         if (!((Object) this instanceof ClientLevel)) return;
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.localWeatherEnabled) return;
+        if (!cfg.localWeatherEnabled || com.aurora.client.memory.MemoryViewer.watching()) return;
         cir.setReturnValue(PackTweaksMath.thunderLevel(cfg.localWeatherMode));
     }
 }
