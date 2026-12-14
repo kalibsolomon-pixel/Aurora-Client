@@ -48,6 +48,9 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     }
 
     private NativeImage image;
+    // Lazily wrap only images used for rectangle capture. Absolute bulk operations leave
+    // this view's position unchanged. Its lifetime must never exceed the image's.
+    private IntBuffer rectPixels;
     private DynamicTexture tex;
     private Identifier texId;
     private int w = -1;
@@ -568,7 +571,11 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         int srcA = (argb >>> 24) & 0xFF;
         if (srcA == 0) return;
         int srcAbgr = argbToAbgr(argb);
-        IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
+        // A texture released by Minecraft can also close its backing image.
+        long pointer = image.getPointer();
+        if (pointer == 0) throw new IllegalStateException("Closed capture image");
+        if (rectPixels == null) rectPixels = MemoryUtil.memIntBuffer(pointer, w * h);
+        IntBuffer pixels = rectPixels;
         int span = x3 - x0;
 
         if (srcA == 255) {
@@ -605,14 +612,22 @@ public final class UiLayerCache implements RenderUtil.RectSink {
                 int dstG = (d >>> 8) & 0xFF;
                 int dstB = (d >>> 16) & 0xFF;
 
-                int outA = srcA + Math.round(dstA * invA / 255f);
-                if (outA == 0) {
-                    row[i] = 0;
+                if (dstA == 255) {
+                    // Opaque backing keeps full alpha and cancels the inner division by 255.
+                    int r = (srcPr + dstR * invA + 127) / 255;
+                    int g = (srcPg + dstG * invA + 127) / 255;
+                    int b = (srcPb + dstB * invA + 127) / 255;
+                    row[i] = 0xff000000 | (b << 16) | (g << 8) | r;
                     continue;
                 }
-                int r = Math.min(255, Math.round((srcPr + Math.round(dstR * dstA * invA / 255f)) / (float) outA));
-                int g = Math.min(255, Math.round((srcPg + Math.round(dstG * dstA * invA / 255f)) / (float) outA));
-                int b = Math.min(255, Math.round((srcPb + Math.round(dstB * dstA * invA / 255f)) / (float) outA));
+                // Preserve both rounding steps of straight-alpha source-over. All terms are
+                // nonnegative, at most 255 cubed, and the nonzero source guarantees outA > 0.
+                int weight = dstA * invA;
+                int outA = srcA + (weight + 127) / 255;
+                int half = outA / 2;
+                int r = Math.min(255, (srcPr + (dstR * weight + 127) / 255 + half) / outA);
+                int g = Math.min(255, (srcPg + (dstG * weight + 127) / 255 + half) / outA);
+                int b = Math.min(255, (srcPb + (dstB * weight + 127) / 255 + half) / outA);
                 row[i] = (outA << 24) | (b << 16) | (g << 8) | r;
             }
             pixels.put(offset, row, 0, span);
@@ -634,6 +649,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     }
 
     private void releaseTexture() {
+        rectPixels = null;
         if (tex != null) {
             try {
                 Minecraft mc = Minecraft.getInstance();

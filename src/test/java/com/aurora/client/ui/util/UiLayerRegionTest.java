@@ -127,6 +127,59 @@ class UiLayerRegionTest {
         }
     }
 
+    @Test void everyAlphaPairMatchesTheOriginalTwoStageRounding() throws Exception {
+        UiLayerCache cache = new UiLayerCache();
+        try {
+            cache.ensureSize(256, 256);
+            cache.writeArgb(UiLayerRegionTest::background);
+            NativeImage actual = image(cache);
+            for (int y = 0; y < 256; y++) {
+                int source = y << 24 | 0x00ff80 | y;
+                cache.rect(0, y, 256, y + 1, source);
+                for (int x = 0; x < 256; x++) {
+                    assertEquals(referenceOver(source, background(x, y)), actual.getPixel(x, y));
+                }
+            }
+        } finally {
+            cache.dispose();
+        }
+    }
+
+    private static int background(int x, int y) {
+        return x << 24 | 0xff0000 | x << 8 | (255 - y);
+    }
+
+    private static int referenceOver(int src, int dst) {
+        int a = src >>> 24, d = dst >>> 24;
+        if (a == 0) return dst;
+        int outA = a + Math.round(d * (255 - a) / 255f);
+        int result = outA << 24;
+        for (int shift = 0; shift < 24; shift += 8) {
+            int s = src >> shift & 255, b = dst >> shift & 255;
+            int sum = s * a + Math.round(b * d * (255 - a) / 255f);
+            result |= Math.min(255, Math.round(sum / (float) outA)) << shift;
+        }
+        return result;
+    }
+
+    @Test void rectangleViewFollowsTheImageAcrossResizeCloseAndReuse() throws Exception {
+        UiLayerCache cache = new UiLayerCache();
+        try {
+            cache.ensureSize(2, 2);
+            cache.rect(0, 0, 2, 2, -1);
+            cache.ensureSize(73, 53);
+            cache.rect(0, 0, 73, 53, 0xff001122);
+            assertEquals(0xff001122, image(cache).getPixel(72, 52));
+            image(cache).close();
+            assertThrows(IllegalStateException.class, () -> cache.rect(0, 0, 1, 1, -1));
+            cache.dispose();
+            cache.ensureSize(3, 3);
+            cache.rect(0, 0, 3, 3, 0xff556677);
+            assertEquals(0xff556677, image(cache).getPixel(2, 2));
+        } finally {
+            cache.dispose();
+        }
+    }
     private static NativeImage image(UiLayerCache cache) throws Exception {
         var field = UiLayerCache.class.getDeclaredField("image");
         field.setAccessible(true);
