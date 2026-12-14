@@ -571,11 +571,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         int srcA = (argb >>> 24) & 0xFF;
         if (srcA == 0) return;
         int srcAbgr = argbToAbgr(argb);
-        // A texture released by Minecraft can also close its backing image.
-        long pointer = image.getPointer();
-        if (pointer == 0) throw new IllegalStateException("Closed capture image");
-        if (rectPixels == null) rectPixels = MemoryUtil.memIntBuffer(pointer, w * h);
-        IntBuffer pixels = rectPixels;
+        IntBuffer pixels = capturePixels();
         int span = x3 - x0;
 
         if (srcA == 255) {
@@ -603,35 +599,57 @@ public final class UiLayerCache implements RenderUtil.RectSink {
             pixels.get(offset, row, 0, span);
             for (int i = 0; i < span; i++) {
                 int d = row[i]; // ABGR
-                int dstA = (d >>> 24) & 0xFF;
-                if (dstA == 0) {
-                    row[i] = srcAbgr;
-                    continue;
-                }
-                int dstR = d & 0xFF;
-                int dstG = (d >>> 8) & 0xFF;
-                int dstB = (d >>> 16) & 0xFF;
-
-                if (dstA == 255) {
-                    // Opaque backing keeps full alpha and cancels the inner division by 255.
-                    int r = (srcPr + dstR * invA + 127) / 255;
-                    int g = (srcPg + dstG * invA + 127) / 255;
-                    int b = (srcPb + dstB * invA + 127) / 255;
-                    row[i] = 0xff000000 | (b << 16) | (g << 8) | r;
-                    continue;
-                }
-                // Preserve both rounding steps of straight-alpha source-over. All terms are
-                // nonnegative, at most 255 cubed, and the nonzero source guarantees outA > 0.
-                int weight = dstA * invA;
-                int outA = srcA + (weight + 127) / 255;
-                int half = outA / 2;
-                int r = Math.min(255, (srcPr + (dstR * weight + 127) / 255 + half) / outA);
-                int g = Math.min(255, (srcPg + (dstG * weight + 127) / 255 + half) / outA);
-                int b = Math.min(255, (srcPb + (dstB * weight + 127) / 255 + half) / outA);
-                row[i] = (outA << 24) | (b << 16) | (g << 8) | r;
+                row[i] = over(d, srcAbgr, srcA, invA, srcPr, srcPg, srcPb);
             }
             pixels.put(offset, row, 0, span);
         }
+    }
+
+    private IntBuffer capturePixels() {
+        // A texture released by Minecraft can also close its backing image.
+        long pointer = image.getPointer();
+        if (pointer == 0) throw new IllegalStateException("Closed capture image");
+        if (rectPixels == null) rectPixels = MemoryUtil.memIntBuffer(pointer, w * h);
+        return rectPixels;
+    }
+
+    static int over(int d, int srcAbgr, int srcA, int invA, int srcPr, int srcPg, int srcPb) {
+        int dstA = (d >>> 24) & 0xFF;
+        if (dstA == 0) return srcAbgr;
+        int dstR = d & 0xFF;
+        int dstG = (d >>> 8) & 0xFF;
+        int dstB = (d >>> 16) & 0xFF;
+
+        if (dstA == 255) {
+            // Opaque backing keeps full alpha and cancels the inner division by 255.
+            int r = (srcPr + dstR * invA + 127) / 255;
+            int g = (srcPg + dstG * invA + 127) / 255;
+            int b = (srcPb + dstB * invA + 127) / 255;
+            return 0xff000000 | (b << 16) | (g << 8) | r;
+        }
+        // Preserve both rounding steps of straight-alpha source-over. All terms are
+        // nonnegative, at most 255 cubed, and the nonzero source guarantees outA > 0.
+        int weight = dstA * invA;
+        int outA = srcA + (weight + 127) / 255;
+        int half = outA / 2;
+        int r = Math.min(255, (srcPr + (dstR * weight + 127) / 255 + half) / outA);
+        int g = Math.min(255, (srcPg + (dstG * weight + 127) / 255 + half) / outA);
+        int b = Math.min(255, (srcPb + (dstB * weight + 127) / 255 + half) / outA);
+        return (outA << 24) | (b << 16) | (g << 8) | r;
+    }
+
+    private LayerOutline outline;
+
+    /** Repaint the same border over fresh layer pixels, as on a rotating minimap. */
+    public void drawOutline(float scale, float side, float radius, float thickness, int color) {
+        if (image == null) return;
+        if (radius <= 0) {
+            outline = null;
+            ShapeRasterizer.drawRoundedOutlineAA(this, scale, 0, 0, side, side, radius, thickness, color);
+            return;
+        }
+        if (outline == null) outline = new LayerOutline(w, h);
+        outline.draw(capturePixels(), scale, side, radius, thickness, color);
     }
 
     /** Release GPU + CPU resources. Idempotent. */
@@ -650,6 +668,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
 
     private void releaseTexture() {
         rectPixels = null;
+        outline = null;
         if (tex != null) {
             try {
                 Minecraft mc = Minecraft.getInstance();
