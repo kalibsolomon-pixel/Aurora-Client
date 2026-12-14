@@ -37,12 +37,15 @@ public final class MemoryClips {
         }
 
         @Override public String displayName() {
-            return com.aurora.client.util.StreamerMode.hideOtherNames() ? labels.maskedName() : name;
+            return displayName(com.aurora.client.util.StreamerMode.hideOtherNames());
         }
 
         @Override public MemoryTitle title() {
-            return com.aurora.client.util.StreamerMode.hideOtherNames() ? labels.maskedTitle() : labels.original();
+            return title(com.aurora.client.util.StreamerMode.hideOtherNames());
         }
+
+        public String displayName(boolean hidden) { return hidden ? labels.maskedName() : name; }
+        public MemoryTitle title(boolean hidden) { return hidden ? labels.maskedTitle() : labels.original(); }
 
         // One row per file. Frame-time widget and glass lookups mustn't walk the entire marker list.
         @Override public int hashCode() { return file.hashCode(); }
@@ -221,7 +224,7 @@ public final class MemoryClips {
     }
 
     /**
-     * A clip cut now with everything that describes this moment (its time, thumbnail and the
+     * A clip cut now with everything that describes this moment (its time, optional thumbnail and the
      * session's codecs), kept to be saved later or released. Its segments stay in memory while held.
      */
     public static final class Held {
@@ -254,8 +257,8 @@ public final class MemoryClips {
         if (window == null) return null;
         var base = meta(client);
         var meta = base.at(base.recordedAt().minusMillis(now - window.untilMs())).forFight(fightId, window.fromMs());
-        // Defer GPU thumbnail readback until the player actually clicks [Save]: speculative
-        // full-resolution GPU readbacks at the end of every PvP fight cause unnecessary hitches.
+        // No speculative readback. The offer can outlive this world, so a later Save must
+        // keep the clip icon to avoid capturing an unrelated scene.
         return new Held(clip, meta, MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
                 null, window.untilMs());
     }
@@ -304,9 +307,7 @@ public final class MemoryClips {
         MemoryClipFile.Meta meta = held.meta;
         ProtocolInfo<?> configuration = held.configuration;
         ProtocolInfo<?> play = held.play;
-        MemoryThumbnails.CaptureHandle thumbnail = held.thumbnail != null
-                ? held.thumbnail
-                : MemoryThumbnails.requestCapture(false);
+        MemoryThumbnails.CaptureHandle thumbnail = held.thumbnail;
         long untilMs = held.untilMs;
         long durationMs = held.durationMs();
         String extra = MemoryLibrary.cleanSuffix(suffix);
@@ -318,8 +319,7 @@ public final class MemoryClips {
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a clip", e);
                 MemoryNotices.record("Couldn't save the clip");
-                // An expiring offer can retry with the original thumbnail. Its owner releases it on expiry.
-                if (meta.fightId() == null) MemoryRecorder.WORKER.execute(thumbnail::discard);
+                release(held);
                 if (done != null) Minecraft.getInstance().execute(() -> done.accept(false));
                 return;
             }
@@ -328,8 +328,7 @@ public final class MemoryClips {
             AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(durationMs), file);
             MemoryNotices.record("Clip saved (" + MemoryNotices.duration(durationMs) + ")");
             // CaptureHandle state is confined to MemoryRecorder.WORKER.
-            Path savedFile = file;
-            MemoryRecorder.WORKER.execute(() -> thumbnail.bindOrDiscard(savedFile));
+            if (thumbnail != null) MemoryRecorder.WORKER.execute(() -> thumbnail.bindOrDiscard(file));
             if (MemoryRecorder.VERIFY) {
                 try { verify(file, configuration, play); }
                 catch (IOException | RuntimeException e) {

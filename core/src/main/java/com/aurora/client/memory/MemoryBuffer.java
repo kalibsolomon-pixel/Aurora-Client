@@ -47,7 +47,7 @@ public final class MemoryBuffer {
 
     private final Executor compressor;
     private final ArrayDeque<Segment> segments = new ArrayDeque<>();
-    private final MemoryRecords.Bytes header = new MemoryRecords.Bytes(64 * 1024);
+    private MemoryRecords.Bytes header = new MemoryRecords.Bytes(64 * 1024);
     private final ArrayDeque<byte[]> segmentPool = new ArrayDeque<>(RECYCLE_POOL_CAP);
     private final Map<StateKey, DedupEntry> statePool = new HashMap<>();
     private long statePoolBytes;
@@ -136,7 +136,8 @@ public final class MemoryBuffer {
                 if (!s.clipped) s.raw = null;
             }
             segments.clear();
-            header.reset();
+            // Even a small header may still belong to a held clip from the previous server.
+            header = new MemoryRecords.Bytes(64);
             segmentPool.clear();
             statePool.clear();
             statePoolBytes = 0;
@@ -266,7 +267,10 @@ public final class MemoryBuffer {
                 picked.add(s);
             }
         }
-        return new Clip(header.toByteArray(), List.copyOf(picked), start.startMs, lastTimeMs);
+        // PLAY normally trimmed this already. An exact-size, append-only header is safe to
+        // share: even one late configuration record must grow onto a different array.
+        header.trimToSize();
+        return new Clip(header.backingArray(), List.copyOf(picked), start.startMs, lastTimeMs);
     }
 
     public record Selection(Clip clip, Window window) {}
@@ -760,7 +764,8 @@ public final class MemoryBuffer {
             this.endMs = endMs;
         }
 
-        public byte[] header() { return header; }
+        /** Copy on the saving worker. Offers from the same session share the frozen original. */
+        public byte[] header() { return header.clone(); }
         public long startMs() { return startMs; }
         public long endMs() { return endMs; }
         public long playableMs() { return segments.getFirst().playableMs; }
