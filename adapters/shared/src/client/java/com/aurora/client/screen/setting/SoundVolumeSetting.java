@@ -2,6 +2,7 @@ package com.aurora.client.screen.setting;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.search.SearchMatcher;
+import com.aurora.client.search.SearchQueryCache;
 import com.aurora.client.ui.component.GlassEditBox;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.interaction.SemanticActionControl;
@@ -57,7 +58,7 @@ public final class SoundVolumeSetting extends FeatureSetting {
     private List<SoundEntry> catalog;
     private final Map<String, SliderSetting> sliderCache = new LinkedHashMap<>();
     private final List<FeatureSetting> rows = new ArrayList<>();
-    private String lastQueryKey;
+    private final SearchQueryCache search = new SearchQueryCache();
     private int lastOverrideCount = -1;
     private int lastRecentCount = -1;
 
@@ -118,17 +119,14 @@ public final class SoundVolumeSetting extends FeatureSetting {
     private void rebuildIfNeeded() {
         AuroraConfig cfg = AuroraConfig.get();
         int overrideCount = cfg.soundVolumes == null ? 0 : cfg.soundVolumes.size();
-        List<String> recent = RecentSoundLog.snapshot();
-        SearchMatcher.Query query = SearchMatcher.query(searchField.getValue(), SearchMatcher.configuredTolerance());
-        String key = query.tolerance() + "|" + query.text();
-        if (key.equals(lastQueryKey) && overrideCount == lastOverrideCount && recent.size() == lastRecentCount) {
-            return;
-        }
-        lastQueryKey = key;
+        int recentCount = RecentSoundLog.size();
+        boolean changed = search.update(searchField.getValue(), SearchMatcher.configuredTolerance());
+        if (!changed && overrideCount == lastOverrideCount && recentCount == lastRecentCount) return;
         lastOverrideCount = overrideCount;
-        lastRecentCount = recent.size();
+        lastRecentCount = recentCount;
         rows.clear();
 
+        SearchMatcher.Query query = search.query();
         if (!query.isEmpty()) {
             int added = 0;
             for (SoundEntry entry : catalog()) {
@@ -153,6 +151,8 @@ public final class SoundVolumeSetting extends FeatureSetting {
         }
 
         List<String> freshRecent = new ArrayList<>();
+        List<String> recent = RecentSoundLog.snapshot();
+        lastRecentCount = recent.size();
         for (String id : recent) {
             if (!shown.contains(id)) freshRecent.add(id);
         }
@@ -183,7 +183,7 @@ public final class SoundVolumeSetting extends FeatureSetting {
         searchField.setFocused(true);
         searchField.moveCursorToEnd(false);
         requestFocus();
-        lastQueryKey = null;
+        search.clear();
         rebuildIfNeeded();
     }
 
@@ -193,7 +193,7 @@ public final class SoundVolumeSetting extends FeatureSetting {
         searchField.setFocused(false);
         searchField.moveCursorToEnd(false);
         releaseFocus();
-        lastQueryKey = null;
+        search.clear();
         rows.clear();
         controlsDirty = true;
     }
