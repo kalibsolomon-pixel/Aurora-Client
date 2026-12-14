@@ -2,13 +2,10 @@ package com.aurora.client.worldmap.cache;
 
 import com.aurora.client.AuroraClient;
 import com.mojang.blaze3d.platform.NativeImage;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
-
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * Far-zoom overview layer: a 64×64 box-downsampled copy of every 512×512
@@ -16,7 +13,7 @@ import java.util.Map;
  * renderable only after a full-image paint — a one-shot disk load of its
  * region, or a downsample of an already-resident full-res tile. Per-chunk
  * capture refreshes update loaded tiles but never promote unloaded ones
- * (2 of 4096 texels is not an overview). Derived data: never persisted,
+ * (4 of 4096 texels is not an overview). Derived data: never persisted,
  * dropped with the dimension context. Client thread only.
  */
 public final class OverviewCache {
@@ -31,46 +28,34 @@ public final class OverviewCache {
     /** Tile budget: 2048 × 16 KB ≈ 32 MB. */
     private static final int CAPACITY = 2048;
 
-    private final Map<Long, OverviewTile> tiles = new LinkedHashMap<>(256, 0.75f, true);
+    private final Long2ObjectLinkedOpenHashMap<OverviewTile> tiles = new Long2ObjectLinkedOpenHashMap<>(256);
 
     /** Returns the tile for {@code key}, creating an unloaded one when absent. */
     public OverviewTile acquire(long key) {
-        OverviewTile tile = tiles.get(key);
+        OverviewTile tile = tiles.getAndMoveToLast(key);
         if (tile == null) {
             tile = new OverviewTile(key);
             tiles.put(key, tile);
-            evictOverflow();
+            if (tiles.size() > CAPACITY) tiles.removeFirst().release();
         }
         return tile;
     }
 
-    /** Like {@link #acquire} but never creates and does not bump LRU order. */
+    /** Like {@link #acquire} but never creates and still updates LRU order. */
     public OverviewTile peek(long key) {
-        return tiles.get(key);
+        return tiles.getAndMoveToLast(key);
     }
 
     /** Releases every tile (dimension/scope switch, disconnect). */
     public void closeAll() {
-        Iterator<OverviewTile> it = tiles.values().iterator();
-        while (it.hasNext()) {
-            OverviewTile tile = it.next();
-            it.remove();
-            tile.release();
-        }
+        while (!tiles.isEmpty()) tiles.removeFirst().release();
     }
 
-    private void evictOverflow() {
-        Iterator<OverviewTile> it = tiles.values().iterator();
-        while (it.hasNext() && tiles.size() > CAPACITY) {
-            OverviewTile tile = it.next();
-            it.remove();
-            tile.release();
-        }
-    }
-
-    /** Refreshes one chunk's 2×2 overview texels from a full-res tile image. */
+    /** A future full paint reads the latest resident pixels. Until then a partial
+     * paint would be discarded, so capture alone never creates overview tiles. */
     public void paintChunk(long key, int chunkLx, int chunkLz, NativeImage src) {
-        acquire(key).paintChunk(chunkLx, chunkLz, src);
+        OverviewTile tile = peek(key);
+        if (tile != null && tile.isLoaded()) tile.paintChunk(chunkLx, chunkLz, src);
     }
 
     /** Refreshes a whole overview from a full-res tile image (after disk load). */
@@ -83,10 +68,7 @@ public final class OverviewCache {
 
         public final long key;
         private final long resourceSequence = RESOURCE_SEQUENCE.incrementAndGet();
-        // useCalloc: unpainted texels must read as transparent black, never
-        // malloc residue — per-chunk refreshes leave most texels untouched on
-        // tiles that may already be rendered.
-        final NativeImage image = new NativeImage(NativeImage.Format.RGBA, SIZE, SIZE, true);
+        NativeImage image;
         DynamicTexture tex;
         Identifier texId;
         /** This tile's data source was resolved — resident-tile downsample or
@@ -109,7 +91,7 @@ public final class OverviewCache {
         public boolean needsUpload() { return uploadPending; }
         public boolean isEmpty() { return empty; }
         public void resolveEmpty() {
-            image.fillRect(0, 0, SIZE, SIZE, 0);
+            if (image != null) image.fillRect(0, 0, SIZE, SIZE, 0);
             loaded = true; empty = true; uploadPending = true;
         }
 
@@ -120,7 +102,7 @@ public final class OverviewCache {
 
         /** Creates and registers the GPU texture on first use. Client thread only. */
         public void ensureGpu() {
-            if (tex != null) return;
+            if (tex != null || image == null) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null) return;
             String hex = Long.toHexString(key) + "_" + resourceSequence;
@@ -150,14 +132,25 @@ public final class OverviewCache {
                 tex = null;
                 texId = null;
             }
-            try {
+            if (image != null) {
                 image.close();
-            } catch (Throwable ignored) {
+                image = null;
             }
+        }
+
+        /** A first partial update needs transparent neighbours. Full paints overwrite every pixel. */
+        private void ensureImage(boolean clear) {
+            if (image == null) image = new NativeImage(NativeImage.Format.RGBA, SIZE, SIZE, clear);
+        }
+
+        public void paintResident(RegionCache.RegionTile region) {
+            if (region.image() == null) resolveEmpty();
+            else paintFull(region.image(), "resident");
         }
 
         /** Full repaint from the full-res tile image (ARGB reads). */
         void paintFull(NativeImage src, String source) {
+            ensureImage(false);
             for (int ty = 0; ty < SIZE; ty++) {
                 for (int tx = 0; tx < SIZE; tx++) {
                     image.setPixel(tx, ty, average(src, tx << 3, ty << 3));
@@ -168,10 +161,11 @@ public final class OverviewCache {
 
         /**
          * Repaints the 2×2 texels covered by one 16×16-block chunk. Live
-         * refresh only — never marks the tile loaded (2 texels of 4096 is
+         * refresh only — never marks the tile loaded (4 texels of 4096 is
          * not a renderable overview; the bulk paints do that).
          */
         void paintChunk(int chunkLx, int chunkLz, NativeImage src) {
+            ensureImage(true);
             int tx0 = chunkLx << 1, tz0 = chunkLz << 1;
             for (int tz = tz0; tz < tz0 + 2; tz++) {
                 for (int tx = tx0; tx < tx0 + 2; tx++) {
@@ -183,21 +177,25 @@ public final class OverviewCache {
 
         /** Full repaint from an ABGR disk payload (the .wmr pixel layout). */
         public void paintAbgr(int[] abgr, String source) {
+            ensureImage(false);
             for (int ty = 0; ty < SIZE; ty++) {
                 for (int tx = 0; tx < SIZE; tx++) {
-                    long a = 0, r = 0, g = 0, b = 0;
+                    int a = 0, g = 0;
+                    long redBlue = 0;
                     for (int y = 0; y < 8; y++) {
                         int row = ((ty << 3) + y) << 9; // BLOCKS == 512 wide
                         for (int x = 0; x < 8; x++) {
                             int p = abgr[row + (tx << 3) + x];
-                            int pa = (p >>> 24) & 0xFF;
+                            if (p == 0) continue;
+                            int pa = p >>> 24;
                             a += pa;
-                            r += (p & 0xFF) * pa;          // ABGR: red is the low byte
+                            // Weight both channels together. Each sum fits in 22 bits,
+                            // so red (low word) cannot carry into blue (high word).
+                            redBlue += (((long) (p & 0xFF0000) << 16) | (p & 255)) * pa;
                             g += ((p >>> 8) & 0xFF) * pa;
-                            b += ((p >>> 16) & 0xFF) * pa;
                         }
                     }
-                    image.setPixel(tx, ty, pack(a, r, g, b));
+                    image.setPixel(tx, ty, pack(a, (int) redBlue, g, (int) (redBlue >>> 32)));
                 }
             }
             finishFullPaint(source);
@@ -252,11 +250,12 @@ public final class OverviewCache {
 
         /** Alpha-weighted 8×8 average read as ARGB via {@code getPixel}. */
         private static int average(NativeImage src, int x0, int y0) {
-            long a = 0, r = 0, g = 0, b = 0;
+            int a = 0, r = 0, g = 0, b = 0;
             for (int y = 0; y < 8; y++) {
                 for (int x = 0; x < 8; x++) {
                     int p = src.getPixel(x0 + x, y0 + y);
-                    int pa = (p >>> 24) & 0xFF;
+                    if (p == 0) continue;
+                    int pa = p >>> 24;
                     a += pa;
                     r += ((p >>> 16) & 0xFF) * pa;        // ARGB
                     g += ((p >>> 8) & 0xFF) * pa;
@@ -267,11 +266,12 @@ public final class OverviewCache {
         }
 
         /** Packs weighted sums into an opaque ARGB texel (transparent under 15% cover). */
-        private static int pack(long a, long r, long g, long b) {
-            if (a < 64L * 255L * 15L / 100L) return 0;
-            int rr = (int) ((r + a / 2) / a);
-            int gg = (int) ((g + a / 2) / a);
-            int bb = (int) ((b + a / 2) / a);
+        private static int pack(int a, int r, int g, int b) {
+            // Each weighted channel is bounded by 64 * 255 * 255.
+            if (a < 64 * 255 * 15 / 100) return 0;
+            int rr = (r + a / 2) / a;
+            int gg = (g + a / 2) / a;
+            int bb = (b + a / 2) / a;
             return 0xFF000000 | (rr << 16) | (gg << 8) | bb;
         }
     }

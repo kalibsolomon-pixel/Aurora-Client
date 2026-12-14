@@ -1,11 +1,13 @@
 package com.aurora.client.worldmap.cache;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.worldmap.storage.WorldMapStorage.LoadedRegion;
 import com.mojang.blaze3d.platform.NativeImage;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
-import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+import org.lwjgl.system.MemoryUtil;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -80,7 +82,6 @@ public final class RegionCache {
             if (tiles.size() >= capacity && !evictOne()) return null;
             tile = new RegionTile(key);
             tiles.put(key, tile);
-            evictOverflow();
         }
         return tile;
     }
@@ -103,15 +104,6 @@ public final class RegionCache {
     public void closeAll() {
         Iterator<RegionTile> it = tiles.values().iterator();
         while (it.hasNext()) {
-            RegionTile tile = it.next();
-            it.remove();
-            listener.onEvict(tile);
-        }
-    }
-
-    private void evictOverflow() {
-        Iterator<RegionTile> it = tiles.values().iterator();
-        while (it.hasNext() && tiles.size() > capacity) {
             RegionTile tile = it.next();
             it.remove();
             listener.onEvict(tile);
@@ -154,9 +146,8 @@ public final class RegionCache {
         public final long key;
         private final long resourceSequence = RESOURCE_SEQUENCE.incrementAndGet();
         /** Per-chunk last-capture timestamp (ms); 0 = never captured. */
-        public final long[] stamps = new long[WorldMapSize.CHUNKS * WorldMapSize.CHUNKS];
-
-        public final NativeImage image;
+        private long[] stamps;
+        private NativeImage image;
         DynamicTexture tex;
         Identifier texId;
 
@@ -175,11 +166,44 @@ public final class RegionCache {
 
         RegionTile(long key) {
             this.key = key;
-            // The NativeImage buffer is zero-initialized (transparent black
-            // = "unexplored"); no explicit fill pass needed.
-            this.image = new NativeImage(NativeImage.Format.RGBA,
-                    WorldMapSize.BLOCKS, WorldMapSize.BLOCKS, true);
         }
+
+        /** Missing and unreadable regions stay transparent without allocating a 1 MiB image.
+         * Only a successful disk read or the first live capture needs backing storage. */
+        public void restore(LoadedRegion payload) {
+            if (loaded || image != null) throw new IllegalStateException("Region already populated");
+            if (!payload.empty()) {
+                image = new NativeImage(NativeImage.Format.RGBA, WorldMapSize.BLOCKS, WorldMapSize.BLOCKS, false);
+                // NativeImage stores the same raw ABGR ints as the region file.
+                MemoryUtil.memIntBuffer(image.getPointer(), WorldMapSize.BLOCKS * WorldMapSize.BLOCKS)
+                        .put(payload.pixels());
+                stamps = payload.stamps().clone();
+                uploadPending = true;
+            }
+            writable = payload.valid();
+            loaded = true;
+        }
+
+        /** The rest of a newly explored region must stay transparent. */
+        public NativeImage imageForCapture() {
+            if (!writable) throw new IllegalStateException("Cannot capture into an unreadable region");
+            if (image == null) {
+                image = new NativeImage(NativeImage.Format.RGBA, WorldMapSize.BLOCKS, WorldMapSize.BLOCKS, true);
+                stamps = new long[WorldMapSize.CHUNKS * WorldMapSize.CHUNKS];
+            }
+            return image;
+        }
+
+        public void markCaptured(int index, long timestamp) {
+            stamps[index] = timestamp;
+            dirty = true;
+            revision++;
+            uploadPending = true;
+        }
+
+        /** Read-only access. Null until there is terrain to sample or draw. */
+        public NativeImage image() { return image; }
+        public long[] snapshotStamps() { return stamps.clone(); }
 
         public boolean isLoaded() { return loaded; }
         public boolean isDirty() { return dirty; }
@@ -194,7 +218,7 @@ public final class RegionCache {
          * only. Safe to call repeatedly.
          */
         public void ensureGpu() {
-            if (tex != null) return;
+            if (tex != null || image == null) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null) return;
             String hex = Long.toHexString(key) + "_" + resourceSequence;
@@ -232,9 +256,10 @@ public final class RegionCache {
                 tex = null;
                 texId = null;
             }
-            try {
+            if (image != null) {
                 image.close();
-            } catch (Throwable ignored) {
+                image = null;
+                stamps = null;
             }
         }
     }
