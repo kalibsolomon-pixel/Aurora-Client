@@ -1,6 +1,7 @@
 package com.aurora.client.hud;
 
 import com.aurora.client.ui.util.NativeShapeRenderer;
+import com.aurora.client.ui.util.RenderUtil;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -60,12 +61,7 @@ final class CrosshairBatch {
             if (alpha == 0) continue;
             int ink = (alpha << 24) | (color & 0x00ffffff);
             if (invert) ink = CrosshairRenderer.invertInk(ink);
-            int x0 = spans[i], y0 = spans[i + 1], x1 = spans[i + 2], y1 = spans[i + 3];
-            // GuiGraphicsExtractor.fill submits the larger corner first.
-            out.addVertexWith2DPose(pose, x1, y1).setColor(ink);
-            out.addVertexWith2DPose(pose, x1, y0).setColor(ink);
-            out.addVertexWith2DPose(pose, x0, y0).setColor(ink);
-            out.addVertexWith2DPose(pose, x0, y1).setColor(ink);
+            RenderUtil.emitQuad(out, pose, spans[i], spans[i + 1], spans[i + 2], spans[i + 3], ink);
         }
     }
 }

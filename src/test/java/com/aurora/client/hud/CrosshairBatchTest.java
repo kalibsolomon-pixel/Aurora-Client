@@ -1,8 +1,7 @@
 package com.aurora.client.hud;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.lang.reflect.Proxy;
-import java.util.ArrayList;
+import com.aurora.client.ui.util.GuiVertexRecorder;
+import com.aurora.client.ui.util.GuiVertexRecorder.Vertex;
 import java.util.List;
 import org.joml.Matrix3x2f;
 import org.junit.jupiter.api.Test;
@@ -10,27 +9,9 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CrosshairBatchTest {
-    private record Vertex(float x, float y, int color) {}
-
     private static List<Vertex> vertices(CrosshairBatch batch, int color, boolean invert) {
         var pose = new Matrix3x2f().translate(12.5f, 4).scale(0.5f);
-        var result = new ArrayList<Vertex>();
-        float[] xy = new float[2];
-        var out = (VertexConsumer) Proxy.newProxyInstance(VertexConsumer.class.getClassLoader(),
-                new Class<?>[] {VertexConsumer.class}, (proxy, method, args) -> {
-                    switch (method.getName()) {
-                        case "addVertexWith2DPose" -> {
-                            assertSame(pose, args[0]);
-                            xy[0] = (float) args[1];
-                            xy[1] = (float) args[2];
-                        }
-                        case "setColor" -> result.add(new Vertex(xy[0], xy[1], (int) args[0]));
-                        default -> fail(method.toString());
-                    }
-                    return proxy;
-                });
-        batch.emit(out, pose, color, invert);
-        return result;
+        return GuiVertexRecorder.record(pose, out -> batch.emit(out, pose, color, invert));
     }
 
     @Test void sharesGeometryAcrossTintsAndPreservesFillOrderAndCoverage() {
