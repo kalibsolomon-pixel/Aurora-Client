@@ -57,11 +57,11 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
 
     @Unique private boolean aurora$inDecoratedAdd;
     @Unique private String aurora$searchQuery = "";
+    @Unique private String[] aurora$searchTerms = new String[0];
     @Unique private final ChatViewport aurora$viewport = new ChatViewport();
     @Unique private ChatSuite.MessageMeta aurora$pendingMeta;
     @Unique private GuiMessage aurora$pendingDuplicateToRemove;
     @Unique private boolean aurora$pendingRecordHistory;
-    @Unique private boolean aurora$duplicateRemoved;
 
     @ModifyConstant(
             method = {"addMessageToQueue", "addMessageToDisplayQueue"},
@@ -84,17 +84,24 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
             cancellable = true
     )
     private void aurora$filterDisplayedMessage(GuiMessage message, CallbackInfo ci) {
-        if (aurora$searchQuery == null || aurora$searchQuery.isBlank() || !ChatSuite.isEnabled()) return;
-        if (!ChatFormatting.matchesSearch(StreamerMode.redactComponent(message.content()).getString(), aurora$searchQuery)) {
+        if (aurora$searchTerms.length == 0 || !ChatSuite.isEnabled()) return;
+        String text;
+        if (!StreamerMode.isActive()) {
+            ChatSuite.MessageMeta meta = ChatSuite.meta(message);
+            text = meta != null && meta.copyText() != null ? meta.copyText() : message.content().getString();
+        } else {
+            text = StreamerMode.redactComponent(message.content()).getString();
+        }
+        if (!ChatFormatting.matchesSearchTerms(text, aurora$searchTerms)) {
             ci.cancel();
         }
     }
 
     /**
      * Attaches metadata to the exact {@link GuiMessage} accepted by vanilla,
-     * commits any duplicate removal, and records the accepted message to
-     * per-server history. If vanilla's {@code visibleMessageFilter} rejected
-     * the message, this hook never runs and older rows keep their metadata.
+     * commits any duplicate removal directly from {@code trimmedMessages} in
+     * O(window) without re-wrapping the entire chat history, and records the
+     * accepted message to per-server history.
      */
     @Inject(
             method = "addMessageToQueue(Lnet/minecraft/client/multiplayer/chat/GuiMessage;)V",
@@ -111,11 +118,36 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
 
         if (dup != null && allMessages.remove(dup)) {
             ChatSuite.removeMeta(dup);
-            aurora$duplicateRemoved = true;
+            aurora$removeTrimmedLinesFor(dup);
         }
         ChatSuite.putMeta(message, meta);
         if (record) {
             ChatSuite.recordIncoming(minecraft, meta.copyText());
+        }
+    }
+
+    /** Removes {@code dup}'s contiguous wrapped lines from {@code trimmedMessages} while keeping scroll stable. */
+    @Unique
+    private void aurora$removeTrimmedLinesFor(GuiMessage dup) {
+        int size = trimmedMessages.size();
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < size; i++) {
+            if (trimmedMessages.get(i).parent() == dup) {
+                if (first < 0) first = i;
+                last = i + 1;
+            } else if (first >= 0) {
+                break;
+            }
+        }
+        if (first < 0) return;
+        trimmedMessages.subList(first, last).clear();
+        if (chatScrollbarPos > 0) {
+            int removedBelowScroll = Math.max(0, Math.min(last, chatScrollbarPos) - first);
+            chatScrollbarPos -= removedBelowScroll;
+            int maxScroll = Math.max(0, trimmedMessages.size() - getLinesPerPage());
+            if (chatScrollbarPos > maxScroll) chatScrollbarPos = maxScroll;
+            if (chatScrollbarPos < 0) chatScrollbarPos = 0;
         }
     }
 
@@ -130,8 +162,8 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
 
         AuroraConfig cfg = AuroraConfig.get();
         String rawPlain = message.getString();
+        // normalizeForDuplicate and extractCopyText produce the same canonical text; compute once.
         String canonical = ChatFormatting.normalizeForDuplicate(rawPlain);
-        String copyText = ChatFormatting.extractCopyText(rawPlain);
 
         int repeatCount = 1;
         GuiMessage duplicateMatch = null;
@@ -152,23 +184,18 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
             }
         }
 
-        Component decorated = ChatSuite.decorate(minecraft, message, repeatCount);
+        Component decorated = ChatSuite.decorate(minecraft, message, rawPlain, repeatCount);
         aurora$inDecoratedAdd = true;
-        aurora$pendingMeta = new ChatSuite.MessageMeta(canonical, repeatCount, copyText);
+        aurora$pendingMeta = new ChatSuite.MessageMeta(canonical, repeatCount, canonical);
         aurora$pendingDuplicateToRemove = duplicateMatch;
         aurora$pendingRecordHistory = !ChatSuite.isReplayingHistory();
-        aurora$duplicateRemoved = false;
         try {
             addMessage(decorated, signature, source, tag);
-            if (aurora$duplicateRemoved) {
-                refreshTrimmedMessages();
-            }
         } finally {
             aurora$inDecoratedAdd = false;
             aurora$pendingMeta = null;
             aurora$pendingDuplicateToRemove = null;
             aurora$pendingRecordHistory = false;
-            aurora$duplicateRemoved = false;
         }
         ci.cancel();
     }
@@ -228,6 +255,7 @@ public abstract class ChatComponentSuiteMixin implements ChatSuiteAccess {
         String normalized = query == null ? "" : query;
         if (normalized.equals(aurora$searchQuery)) return;
         aurora$searchQuery = normalized;
+        aurora$searchTerms = ChatFormatting.parseSearchTerms(normalized);
         refreshTrimmedMessages();
         resetChatScroll();
     }

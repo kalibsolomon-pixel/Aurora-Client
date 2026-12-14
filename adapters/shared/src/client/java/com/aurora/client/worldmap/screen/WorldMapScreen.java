@@ -283,17 +283,26 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
     private static final String[] GESTURE_HINTS = {
             "Drag to pan", "Scroll to zoom", "Right-click to add", "Click to edit", "Shift-click to navigate", "P to follow"};
 
+    private int cachedHintRoom = Integer.MIN_VALUE;
+    private int cachedHintStyle = Integer.MIN_VALUE;
+    private String cachedHint = "";
+
     /**
      * The gesture hints that fit {@code room} as whole phrases, most important first; a phrase
      * that does not fit is dropped rather than cut mid-word (owner overflow rule).
      */
     private String gestureHint(int room) {
+        int styleKey = AuroraFontRenderer.styleKey();
+        if (room == cachedHintRoom && styleKey == cachedHintStyle) return cachedHint;
         String joined = "";
         for (String hint : GESTURE_HINTS) {
             String next = joined.isEmpty() ? hint : joined + "  ·  " + hint;
             if (font.width(next) > room) break;
             joined = next;
         }
+        cachedHintRoom = room;
+        cachedHintStyle = styleKey;
+        cachedHint = joined;
         return joined;
     }
 

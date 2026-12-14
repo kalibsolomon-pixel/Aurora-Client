@@ -43,14 +43,7 @@ public abstract class KeyBindsListEntryConflictMixin {
         if (extra.isEmpty()) return;
 
         Minecraft mc = Minecraft.getInstance();
-        List<String> vanillaLabels = new ArrayList<>();
-        if (mc != null && mc.options != null && mc.options.keyMappings != null && !this.key.isUnbound()) {
-            for (KeyMapping other : mc.options.keyMappings) {
-                if (other != this.key && this.key.same(other) && (!other.isDefault() || !this.key.isDefault())) {
-                    vanillaLabels.add(Component.translatable(other.getName()).getString());
-                }
-            }
-        }
+        List<String> vanillaLabels = KeybindConflictLookup.vanillaControlsLabelsFor(this.key);
         List<String> all = KeybindConflicts.mergeLabels(vanillaLabels, extra);
         if (all.isEmpty()) return;
 

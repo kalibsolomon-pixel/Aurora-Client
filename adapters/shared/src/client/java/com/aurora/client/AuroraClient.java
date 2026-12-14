@@ -196,17 +196,21 @@ public class AuroraClient implements ClientModInitializer {
         }));
 
         // Snapshot the local ender chest while its screen is open so we can
-        // preview its contents from the item tooltip later.
-        final String enderChestTitle =
-                net.minecraft.network.chat.Component.translatable("container.enderchest").getString();
+        // preview its contents from the item tooltip later. Checks the translation key
+        // directly (with live localized fallback) so runtime language switches still work.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(client -> {
             if (!AuroraConfig.get().containerPreviewEnabled) return;
             if (!AuroraConfig.get().containerPreviewEnderChest) return;
             if (com.aurora.client.adapter.NativeUi.screen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs
                     && acs.getMenu() instanceof net.minecraft.world.inventory.ChestMenu cm
-                    && cm.getRowCount() == 3
-                    && acs.getTitle().getString().equals(enderChestTitle)) {
-                com.aurora.client.hud.preview.EnderChestSnapshot.capture(cm);
+                    && cm.getRowCount() == 3) {
+                var title = acs.getTitle();
+                boolean isEnderChest = (title.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc
+                        && "container.enderchest".equals(tc.getKey()))
+                        || title.getString().equals(net.minecraft.network.chat.Component.translatable("container.enderchest").getString());
+                if (isEnderChest) {
+                    com.aurora.client.hud.preview.EnderChestSnapshot.capture(cm);
+                }
             }
         }));
 

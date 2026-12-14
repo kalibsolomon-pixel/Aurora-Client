@@ -13,12 +13,16 @@ import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.EnderChestBlock;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
+import java.util.WeakHashMap;
 
 /**
  * Injects Aurora's rich container preview into {@link Item#getTooltipImage}
@@ -35,6 +39,9 @@ import java.util.Optional;
  */
 @Mixin(Item.class)
 public class ItemTooltipImageMixin {
+
+    @Unique private static final List<ItemStack> EMPTY_MARKER = List.of();
+    @Unique private static final WeakHashMap<ItemContainerContents, List<ItemStack>> SHULKER_CACHE = new WeakHashMap<>();
 
     @Inject(method = "getTooltipImage", at = @At("HEAD"), cancellable = true)
     private void aurora$injectContainerPreview(ItemStack stack,
@@ -61,14 +68,20 @@ public class ItemTooltipImageMixin {
         ItemContainerContents contents = stack.get(DataComponents.CONTAINER);
         if (contents == null || contents == ItemContainerContents.EMPTY) return;
 
-        NonNullList<ItemStack> buf = NonNullList.withSize(27, ItemStack.EMPTY);
-        contents.copyInto(buf);
-        boolean anyNonEmpty = false;
-        for (ItemStack s : buf) if (!s.isEmpty()) { anyNonEmpty = true; break; }
-        if (!anyNonEmpty) return;
+        List<ItemStack> cached = SHULKER_CACHE.get(contents);
+        if (cached == null) {
+            NonNullList<ItemStack> buf = NonNullList.withSize(27, ItemStack.EMPTY);
+            contents.copyInto(buf);
+            boolean anyNonEmpty = false;
+            for (ItemStack s : buf) if (!s.isEmpty()) { anyNonEmpty = true; break; }
+            cached = anyNonEmpty ? Collections.unmodifiableList(new ArrayList<>(buf)) : EMPTY_MARKER;
+            if (SHULKER_CACHE.size() > 128) SHULKER_CACHE.clear();
+            SHULKER_CACHE.put(contents, cached);
+        }
+        if (cached == EMPTY_MARKER) return;
 
         cir.setReturnValue(Optional.of(new AuroraContainerTooltipData(
-                new ArrayList<>(buf), 9, 3,
+                cached, 9, 3,
                 cfg.containerPreviewShowCounts)));
     }
 }

@@ -23,26 +23,35 @@ import java.util.List;
 public final class EnderChestSnapshot {
 
     private static final ItemStack[] CACHE = new ItemStack[27];
+    private static List<ItemStack> snapshotView = List.of();
     private static boolean valid = false;
 
     static { Arrays.fill(CACHE, ItemStack.EMPTY); }
 
     private EnderChestSnapshot() {}
 
-    /** Mirror the chest container's 27 slots into the cache. */
+    /** Mirror the chest container's 27 slots into the cache, copying only changed slots. */
     public static void capture(ChestMenu menu) {
         if (menu.getRowCount() != 3) return;
         Container c = menu.getContainer();
         if (c.getContainerSize() < 27) return;
+        boolean changed = !valid;
         for (int i = 0; i < 27; i++) {
-            CACHE[i] = c.getItem(i).copy();
+            ItemStack item = c.getItem(i);
+            if (!ItemStack.matches(CACHE[i], item)) {
+                CACHE[i] = item.isEmpty() ? ItemStack.EMPTY : item.copy();
+                changed = true;
+            }
         }
-        valid = true;
+        if (changed) {
+            snapshotView = Collections.unmodifiableList(new ArrayList<>(Arrays.asList(CACHE)));
+            valid = true;
+        }
     }
 
     /** Read-only view of the most recently captured slots. */
     public static List<ItemStack> view() {
-        return Collections.unmodifiableList(new ArrayList<>(Arrays.asList(CACHE)));
+        return snapshotView;
     }
 
     public static boolean hasData() { return valid; }

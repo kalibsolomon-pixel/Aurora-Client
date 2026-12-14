@@ -135,7 +135,11 @@ public class KeybindSetting extends FeatureSetting {
 
     public KeybindSetting resetDefault(IntSupplier supplier) {
         int value = supplier.getAsInt();
-        installReset(() -> getter.getAsInt() != value, () -> { releaseCaptureOwnership(); setter.accept(value); }, () -> keyName(value));
+        installReset(() -> getter.getAsInt() != value, () -> {
+            releaseCaptureOwnership();
+            setter.accept(value);
+            com.aurora.client.util.KeybindConflictLookup.invalidate();
+        }, () -> keyName(value));
         return this;
     }
 
@@ -419,6 +423,7 @@ public class KeybindSetting extends FeatureSetting {
 
     private void commit(int binding) {
         setter.accept(binding);
+        com.aurora.client.util.KeybindConflictLookup.invalidate();
         saveAction.run();
         finishListening();
     }

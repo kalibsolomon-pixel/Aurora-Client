@@ -98,6 +98,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     private ButtonWidget redactBtn;
     private ButtonWidget addMaskBtn;
     private ButtonWidget saveEditBtn;
+    private final java.util.Map<Long, String> sizeLabelCache = new java.util.HashMap<>();
 
     public ScreenshotManagerScreen(Screen parent) {
         super(Component.literal("Screenshots"));
@@ -821,7 +822,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             String label = AuroraFontRenderer.ellipsize(this.font, entry.displayName(), cw - 12, 0);
             ctx.text(this.font, label, cx + 6, cy + CARD_THUMB_H + 2, onBg, false);
             // The file size is a caption (§4.1) under the name.
-            String meta = ScreenshotIndex.formatSize(entry.sizeBytes());
+            String meta = sizeLabelCache.computeIfAbsent(entry.sizeBytes(), ScreenshotIndex::formatSize);
             ctx.text(this.font, AuroraFontRenderer.caption(meta), cx + 6,
                     AuroraFontRenderer.captionY(this.font, cy + CARD_THUMB_H + 13, -1), muted, false);
         }

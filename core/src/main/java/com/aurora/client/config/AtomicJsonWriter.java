@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 /**
  * Ordered, coalescing, crash-safe JSON file writer shared by Aurora's config
@@ -98,6 +99,7 @@ public final class AtomicJsonWriter {
     private final Object lock = new Object();
     private final LinkedHashMap<Path, Pending> queue = new LinkedHashMap<>();
     private Path inFlight;
+    private Pending inFlightJob;
     private String inFlightContent;
     private long nextGeneration = 1, settledThrough;
     private long tempCounter;
@@ -107,16 +109,26 @@ public final class AtomicJsonWriter {
     private static final class Pending {
         final Path target;
         String content;
+        Supplier<String> serializer;
         long generation;
         int round;
         long notBeforeNanos;
         Path deleteAfter;
         final List<CompletableFuture<Boolean>> outcomes = new ArrayList<>();
 
-        Pending(Path target, String content, long generation) {
+        Pending(Path target, String content, Supplier<String> serializer, long generation) {
             this.target = target;
             this.content = content;
+            this.serializer = serializer;
             this.generation = generation;
+        }
+
+        synchronized String materialize() {
+            if (content == null && serializer != null) {
+                content = serializer.get();
+                serializer = null;
+            }
+            return content;
         }
     }
 
@@ -137,21 +149,44 @@ public final class AtomicJsonWriter {
      * while a newer write is still pending.
      */
     public String latest(Path target) {
+        Pending p;
         synchronized (lock) {
-            Pending p = queue.get(target);
-            if (p != null) return p.content == null ? DELETED : p.content;
-            return target.equals(inFlight) ? (inFlightContent == null ? DELETED : inFlightContent) : null;
+            p = queue.get(target);
+            if (p == null) {
+                if (!target.equals(inFlight)) return null;
+                if (inFlightJob != null) {
+                    p = inFlightJob;
+                } else {
+                    return inFlightContent == null ? DELETED : inFlightContent;
+                }
+            }
         }
+        String c = p.materialize();
+        return c == null ? DELETED : c;
     }
 
     /** {@link #latest(Path)} for every path with a pending or in-flight operation. */
     public Map<Path, String> latestAll() {
+        List<Pending> snapshot;
+        Path flightPath;
+        Pending flightJob;
+        String flightContent;
         synchronized (lock) {
-            Map<Path, String> out = new LinkedHashMap<>();
-            if (inFlight != null) out.put(inFlight, inFlightContent == null ? DELETED : inFlightContent);
-            for (Pending p : queue.values()) out.put(p.target, p.content == null ? DELETED : p.content);
-            return out;
+            flightPath = inFlight;
+            flightJob = inFlightJob;
+            flightContent = inFlightContent;
+            snapshot = new ArrayList<>(queue.values());
         }
+        Map<Path, String> out = new LinkedHashMap<>();
+        if (flightPath != null) {
+            String c = flightJob != null ? flightJob.materialize() : flightContent;
+            out.put(flightPath, c == null ? DELETED : c);
+        }
+        for (Pending p : snapshot) {
+            String c = p.materialize();
+            out.put(p.target, c == null ? DELETED : c);
+        }
+        return out;
     }
 
     /** Queues deletion of {@code target}, ordered after any write already queued for it. */
@@ -159,7 +194,17 @@ public final class AtomicJsonWriter {
 
     /** Queues {@code content} for {@code target}; replaces any not-yet-started older content for it. */
     public void submit(Path target, String content) {
-        submitInternal(target, content, null, null);
+        submitInternal(target, content, null, null, null);
+    }
+
+    /**
+     * Queues a deferred serialization for {@code target}; serialization runs on the writer's
+     * background thread (or lazily on {@link #latest(Path)}), and superseded queued writes skip
+     * serialization altogether.
+     */
+    public void submitLazy(Path target, Supplier<String> serializer) {
+        if (serializer == null) return;
+        submitInternal(target, null, serializer, null, null);
     }
 
     /**
@@ -169,7 +214,7 @@ public final class AtomicJsonWriter {
      */
     public CompletableFuture<Boolean> submitWithResult(Path target, String content) {
         CompletableFuture<Boolean> outcome = new CompletableFuture<>();
-        submitInternal(target, content, null, outcome);
+        submitInternal(target, content, null, null, outcome);
         return outcome;
     }
 
@@ -182,24 +227,25 @@ public final class AtomicJsonWriter {
         CompletableFuture<Boolean> outcome = new CompletableFuture<>();
         Path dependent = (deleteAfterSuccess != null && !deleteAfterSuccess.equals(target))
                 ? deleteAfterSuccess : null;
-        submitInternal(target, content, dependent, outcome);
+        submitInternal(target, content, null, dependent, outcome);
         return outcome;
     }
 
-    private void submitInternal(Path target, String content, Path deleteAfterSuccess,
+    private void submitInternal(Path target, String content, Supplier<String> serializer, Path deleteAfterSuccess,
                                 CompletableFuture<Boolean> outcome) {
         synchronized (lock) {
             long generation = nextGeneration++;
             Pending existing = queue.get(target);
             if (existing != null) {
                 existing.content = content;
+                existing.serializer = serializer;
                 existing.generation = generation;
                 existing.round = 0;
                 existing.notBeforeNanos = 0;
                 if (deleteAfterSuccess != null) existing.deleteAfter = deleteAfterSuccess;
                 if (outcome != null) existing.outcomes.add(outcome);
             } else {
-                Pending next = new Pending(target, content, generation);
+                Pending next = new Pending(target, content, serializer, generation);
                 next.deleteAfter = deleteAfterSuccess;
                 if (outcome != null) next.outcomes.add(outcome);
                 queue.put(target, next);
@@ -270,7 +316,12 @@ public final class AtomicJsonWriter {
                     } catch (InterruptedException e) { return; }
                 }
                 inFlight = job.target;
+                inFlightJob = job;
                 inFlightContent = job.content;
+            }
+            String materialized = job.materialize();
+            synchronized (lock) {
+                if (inFlightJob == job) inFlightContent = materialized;
             }
             boolean ok = writeWithBurstRetry(job);
             Path pendingDelete = null;
@@ -283,6 +334,7 @@ public final class AtomicJsonWriter {
                         if (newerForOld == null || newerForOld.generation < job.generation) {
                             pendingDelete = job.deleteAfter;
                             inFlight = pendingDelete;
+                            inFlightJob = null;
                             inFlightContent = null;
                         }
                     }
@@ -293,6 +345,7 @@ public final class AtomicJsonWriter {
                     }
                     if (pendingDelete == null && toComplete == null) {
                         inFlight = null;
+                        inFlightJob = null;
                         inFlightContent = null;
                         lock.notifyAll();
                     }
@@ -308,6 +361,7 @@ public final class AtomicJsonWriter {
                             job.outcomes.clear();
                         }
                         inFlight = null;
+                        inFlightJob = null;
                         inFlightContent = null;
                         lock.notifyAll();
                     } else if (job.round + 1 < MAX_ROUNDS) {
@@ -317,6 +371,7 @@ public final class AtomicJsonWriter {
                         LOGGER.warn("[{}] {} still locked; keeping the new content pending (round {}/{})",
                                 name, job.target.getFileName(), job.round + 1, MAX_ROUNDS);
                         inFlight = null;
+                        inFlightJob = null;
                         inFlightContent = null;
                         lock.notifyAll();
                     } else {
@@ -329,6 +384,7 @@ public final class AtomicJsonWriter {
                             completionValue = false;
                         } else {
                             inFlight = null;
+                            inFlightJob = null;
                             inFlightContent = null;
                             lock.notifyAll();
                         }
@@ -336,7 +392,7 @@ public final class AtomicJsonWriter {
                 }
             }
             if (pendingDelete != null) {
-                Pending delJob = new Pending(pendingDelete, null, job.generation);
+                Pending delJob = new Pending(pendingDelete, null, null, job.generation);
                 boolean delOk = deleteWithBurstRetry(delJob);
                 if (!delOk) {
                     synchronized (lock) {
@@ -359,6 +415,7 @@ public final class AtomicJsonWriter {
             if (pendingDelete != null || toComplete != null) {
                 synchronized (lock) {
                     inFlight = null;
+                    inFlightJob = null;
                     inFlightContent = null;
                     lock.notifyAll();
                 }
