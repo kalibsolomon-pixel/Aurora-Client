@@ -463,13 +463,16 @@ public final class UiLayerCache implements RenderUtil.RectSink {
 
     public void commit(long v) {
         if (image == null) return;
-        ensureGpu();
-        tex.upload();
+        if (tex == null) {
+            createTexture(); // The image constructor uploads the initial pixels.
+            if (tex == null) return;
+        } else {
+            tex.upload();
+        }
         version = v;
     }
 
-    private void ensureGpu() {
-        if (tex != null) return;
+    private void createTexture() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return;
         long id = SEQ.incrementAndGet();
