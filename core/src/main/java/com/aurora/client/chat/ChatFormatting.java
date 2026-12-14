@@ -8,7 +8,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -81,25 +83,19 @@ public final class ChatFormatting {
     }
 
     /**
-     * Best-effort sender extraction against the set of online player names.
-     * Inspects the leading sender header (e.g. {@code "<Steve> hi"},
-     * {@code "[MVP+] Steve: gg"}, {@code "Steve » hello"}) so player heads
-     * attach only to messages sent by an online player and never misfire on
-     * mentions later in the message body.
+     * Extracts up to 4 candidate Minecraft username tokens from a chat message's
+     * leading sender header (stripping legacy color codes, leading timestamps, and
+     * leading bracket tags). Returns an empty list if no header tokens exist.
      */
-    public static String extractSenderName(String rawMessage, Collection<String> onlineNames) {
-        if (rawMessage == null || rawMessage.isBlank() || onlineNames == null || onlineNames.isEmpty()) {
-            return null;
-        }
+    public static List<String> extractSenderCandidates(String rawMessage) {
+        if (rawMessage == null || rawMessage.isBlank()) return List.of();
         String plain = stripFormatting(rawMessage);
         plain = LEADING_TIMESTAMP.matcher(plain).replaceFirst("").trim();
-        if (plain.isEmpty()) return null;
+        if (plain.isEmpty()) return List.of();
 
-        // Isolate the sender header before the chat separator (>, :, », ›), if present.
         int sep = findSenderSeparator(plain);
         String header = sep > 0 ? plain.substring(0, Math.min(sep, 64)) : plain.substring(0, Math.min(plain.length(), 40));
 
-        // Strip leading rank/channel tags like [MVP+], [Team], [G].
         String stripped = header;
         for (int i = 0; i < 4; i++) {
             Matcher m = PREFIX_BRACKET.matcher(stripped);
@@ -107,17 +103,33 @@ public final class ChatFormatting {
             stripped = stripped.substring(m.end());
         }
 
-        // Tokenize candidate Minecraft usernames ([A-Za-z0-9_]{1,16}) in the header.
         int len = stripped.length();
         int idx = 0;
-        int tokensChecked = 0;
-        while (idx < len && tokensChecked < 4) {
+        List<String> candidates = null;
+        while (idx < len && (candidates == null || candidates.size() < 4)) {
             while (idx < len && !isMcNameChar(stripped.charAt(idx))) idx++;
             if (idx >= len) break;
             int start = idx;
             while (idx < len && isMcNameChar(stripped.charAt(idx))) idx++;
-            String token = stripped.substring(start, idx);
-            tokensChecked++;
+            if (candidates == null) candidates = new ArrayList<>(4);
+            candidates.add(stripped.substring(start, idx));
+        }
+        return candidates != null ? candidates : List.of();
+    }
+
+    /**
+     * Best-effort sender extraction against the set of online player names.
+     * Inspects the leading sender header (e.g. {@code "<Steve> hi"},
+     * {@code "[MVP+] Steve: gg"}, {@code "Steve » hello"}) so player heads
+     * attach only to messages sent by an online player and never misfire on
+     * mentions later in the message body.
+     */
+    public static String extractSenderName(String rawMessage, Collection<String> onlineNames) {
+        if (onlineNames == null || onlineNames.isEmpty()) return null;
+        List<String> candidates = extractSenderCandidates(rawMessage);
+        if (candidates.isEmpty()) return null;
+        for (int i = 0; i < candidates.size(); i++) {
+            String token = candidates.get(i);
             for (String online : onlineNames) {
                 if (online != null && online.equalsIgnoreCase(token)) {
                     return online;
@@ -145,19 +157,43 @@ public final class ChatFormatting {
                 || c == '_';
     }
 
+    private static final String[] EMPTY_TERMS = new String[0];
+
+    /** Splits and lowercases a chat search query once so filtering messages does no regex work. */
+    public static String[] parseSearchTerms(String query) {
+        if (query == null || query.isBlank()) return EMPTY_TERMS;
+        String lower = query.trim().toLowerCase(Locale.ROOT);
+        int len = lower.length();
+        List<String> parts = new ArrayList<>(4);
+        int i = 0;
+        while (i < len) {
+            while (i < len && Character.isWhitespace(lower.charAt(i))) i++;
+            if (i >= len) break;
+            int start = i;
+            while (i < len && !Character.isWhitespace(lower.charAt(i))) i++;
+            parts.add(lower.substring(start, i));
+        }
+        return parts.isEmpty() ? EMPTY_TERMS : parts.toArray(new String[0]);
+    }
+
+    /** Matches {@code messageText} against pre-parsed lowercase search terms. */
+    public static boolean matchesSearchTerms(String messageText, String[] lowerTerms) {
+        if (lowerTerms == null || lowerTerms.length == 0) return true;
+        if (messageText == null || messageText.isEmpty()) return false;
+        String haystack = stripFormatting(messageText).toLowerCase(Locale.ROOT);
+        for (String term : lowerTerms) {
+            if (!term.isEmpty() && !haystack.contains(term)) return false;
+        }
+        return true;
+    }
+
     /**
      * Case-insensitive multi-term search: every whitespace-separated word in
      * {@code query} must appear in the message text.
      */
     public static boolean matchesSearch(String messageText, String query) {
         if (query == null || query.isBlank()) return true;
-        if (messageText == null || messageText.isEmpty()) return false;
-        String haystack = stripFormatting(messageText).toLowerCase(Locale.ROOT);
-        String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
-        for (String term : terms) {
-            if (!term.isEmpty() && !haystack.contains(term)) return false;
-        }
-        return true;
+        return matchesSearchTerms(messageText, parseSearchTerms(query));
     }
 
     private static final String SINGLEPLAYER_SAVE_PREFIX = "sp-save:";

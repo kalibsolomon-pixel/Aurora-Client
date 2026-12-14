@@ -153,6 +153,7 @@ public final class AuroraKeybinds {
             // programmatic setKey() — vanilla only does this when its
             // own controls screen closes.
             KeyMapping.resetMapping();
+            KeybindConflictLookup.invalidate();
         }
         if (pushedFromConfig) {
             // Persist the vanilla side too. options.txt is loaded before this
@@ -164,10 +165,29 @@ public final class AuroraKeybinds {
             var mc = net.minecraft.client.Minecraft.getInstance();
             if (mc != null && mc.options != null) mc.options.save();
         }
-        // Every live binding, so a plain key can tell when a combo on it outranks it.
-        VanillaKeyCombos.rebuildRegistry(com.aurora.client.config.profile.ProfileManager.getInstance().hotkeys());
+        // Rebuild the combo registry only when a binding, profile hotkey, or mixin state changed.
+        rebuildComboRegistryIfChanged(anyMappingChange);
         // After every feature's tick has seen this tick's modifier taps.
         VanillaKeyCombos.endTick();
+    }
+
+    private static long lastRegistryFingerprint = Long.MIN_VALUE;
+
+    private static void rebuildComboRegistryIfChanged(boolean force) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc == null || mc.options == null || mc.options.keyMappings == null) return;
+        var hotkeys = com.aurora.client.config.profile.ProfileManager.getInstance().hotkeys();
+        long fp = 0x9E3779B97F4A7C15L;
+        for (KeyMapping mapping : mc.options.keyMappings) {
+            fp = fp * 31L + VanillaKeyCombos.binding(mapping);
+        }
+        fp = fp * 31L + hotkeys.size();
+        for (int hotkey : hotkeys.values()) {
+            fp = fp * 31L + hotkey;
+        }
+        if (!force && fp == lastRegistryFingerprint) return;
+        lastRegistryFingerprint = fp;
+        VanillaKeyCombos.rebuildRegistry(hotkeys);
     }
 
     /** Visits every registered Aurora mapping alongside its live config binding. */

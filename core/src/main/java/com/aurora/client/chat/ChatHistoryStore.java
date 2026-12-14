@@ -3,7 +3,6 @@ package com.aurora.client.chat;
 import com.aurora.client.config.AtomicJsonWriter;
 import com.aurora.client.config.ConfigDirectory;
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,16 +11,22 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Bounded, atomic per-server chat history persistence backed by
- * {@link AtomicJsonWriter}. All writes occur off the client tick thread.
+ * {@link AtomicJsonWriter}. All JSON serialization and disk writes occur off
+ * the client tick/render thread.
  */
 public final class ChatHistoryStore {
     private static final Logger LOGGER = LoggerFactory.getLogger("Aurora");
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    /** Compact JSON cuts file size and serialization time roughly in half vs pretty-printing. */
+    private static final Gson GSON = new Gson();
     private static final AtomicJsonWriter DEFAULT_WRITER = new AtomicJsonWriter("Aurora-ChatHistory");
     private static volatile AtomicJsonWriter writer = DEFAULT_WRITER;
+
+    private static volatile Path cachedConfigDir;
+    private static final ConcurrentHashMap<String, Path> SCOPE_PATH_CACHE = new ConcurrentHashMap<>();
 
     public record Entry(long epochMillis, String text) {}
 
@@ -35,9 +40,19 @@ public final class ChatHistoryStore {
     }
 
     public static Path fileForScope(String scopeKey) {
-        return ConfigDirectory.get()
-                .resolve("chat-history")
+        Path base = ConfigDirectory.get();
+        if (!base.equals(cachedConfigDir)) {
+            SCOPE_PATH_CACHE.clear();
+            cachedConfigDir = base;
+        }
+        String key = scopeKey == null ? "" : scopeKey;
+        Path cached = SCOPE_PATH_CACHE.get(key);
+        if (cached != null) return cached;
+        Path resolved = base.resolve("chat-history")
                 .resolve(ChatFormatting.sanitizeScopeKey(scopeKey) + ".json");
+        if (SCOPE_PATH_CACHE.size() > 64) SCOPE_PATH_CACHE.clear();
+        SCOPE_PATH_CACHE.put(key, resolved);
+        return resolved;
     }
 
     /** True when {@code scopeKey} has queued/in-flight content or an on-disk history file. */
@@ -106,7 +121,9 @@ public final class ChatHistoryStore {
 
     /**
      * Persists the newest {@code maxEntries} messages for {@code scopeKey}
-     * asynchronously and atomically via {@link AtomicJsonWriter}.
+     * asynchronously and atomically via {@link AtomicJsonWriter}. JSON
+     * serialization runs lazily on the writer's background thread so the
+     * render/tick thread only snapshots references.
      */
     public static void saveAsync(String scopeKey, List<Entry> entries, int maxEntries) {
         if (scopeKey == null || scopeKey.isBlank() || entries == null || maxEntries <= 0) return;
@@ -116,8 +133,8 @@ public final class ChatHistoryStore {
         } else {
             snapshot = new ArrayList<>(entries);
         }
-        String json = GSON.toJson(new HistoryFile(1, scopeKey, snapshot));
-        writer.submit(fileForScope(scopeKey), json);
+        Path path = fileForScope(scopeKey);
+        writer.submitLazy(path, () -> GSON.toJson(new HistoryFile(1, scopeKey, snapshot)));
     }
 
     /** Waits boundedly for any queued history writes to hit disk. */

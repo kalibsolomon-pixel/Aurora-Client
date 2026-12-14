@@ -186,13 +186,21 @@ public final class PackFolderTree {
         return out;
     }
 
+    private static boolean isIgnoredInternalDir(String name) {
+        return name.startsWith(".")
+                || name.equalsIgnoreCase("__MACOSX")
+                || name.equalsIgnoreCase("META-INF")
+                || name.equals("assets")
+                || name.equals("data");
+    }
+
     private static void scanFolders(Path dir, int depth, int maxDepth, Set<Path> visited, List<Path> out) {
         if (depth > maxDepth) return;
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
             for (Path entry : stream) {
                 if (!Files.isDirectory(entry)) continue;
                 Path fileName = entry.getFileName();
-                if (fileName == null || fileName.toString().startsWith(".")) continue;
+                if (fileName == null || isIgnoredInternalDir(fileName.toString())) continue;
                 if (isPackDirectory(entry)) continue;
                 Path canonical;
                 try {

@@ -126,32 +126,44 @@ public final class ChatSuite {
         if (mc == null || mc.getConnection() == null || rawPlainText == null || rawPlainText.isBlank()) {
             return null;
         }
+        // Extract up to 4 candidate usernames from the header first; system lines with no
+        // candidates skip fetching/iterating the online player list altogether.
+        List<String> candidates = ChatFormatting.extractSenderCandidates(rawPlainText);
+        if (candidates.isEmpty()) return null;
         var online = mc.getConnection().getOnlinePlayers();
         if (online == null || online.isEmpty()) return null;
 
-        List<String> names = new ArrayList<>(online.size());
+        int bestCandidateIdx = Integer.MAX_VALUE;
+        GameProfile bestProfile = null;
+        int candSize = candidates.size();
         for (PlayerInfo info : online) {
-            if (info != null && info.getProfile() != null && info.getProfile().name() != null) {
-                names.add(info.getProfile().name());
+            if (info == null || info.getProfile() == null) continue;
+            String name = info.getProfile().name();
+            if (name == null) continue;
+            for (int c = 0; c < candSize && c < bestCandidateIdx; c++) {
+                if (name.equalsIgnoreCase(candidates.get(c))) {
+                    bestCandidateIdx = c;
+                    bestProfile = info.getProfile();
+                    if (c == 0) return bestProfile;
+                    break;
+                }
             }
         }
-        String matched = ChatFormatting.extractSenderName(rawPlainText, names);
-        if (matched == null) return null;
-        for (PlayerInfo info : online) {
-            if (info != null && info.getProfile() != null && matched.equalsIgnoreCase(info.getProfile().name())) {
-                return info.getProfile();
-            }
-        }
-        return null;
+        return bestProfile;
     }
 
     /** Builds the decorated chat message with optional timestamp, inline head, and duplicate badge. */
     public static Component decorate(Minecraft mc, Component original, int repeatCount) {
+        return decorate(mc, original, null, repeatCount);
+    }
+
+    /** Overload accepting pre-extracted {@code rawPlainText} to avoid re-flattening {@code original}. */
+    public static Component decorate(Minecraft mc, Component original, String rawPlainText, int repeatCount) {
         AuroraConfig cfg = AuroraConfig.get();
         boolean addTimestamp = cfg.chatTimestampsEnabled && !replayingHistory;
         boolean addBadge = cfg.chatCompactDuplicates && repeatCount > 1;
         GameProfile sender = (cfg.chatHeadsEnabled && !replayingHistory)
-                ? resolveSenderProfile(mc, original.getString())
+                ? resolveSenderProfile(mc, rawPlainText != null ? rawPlainText : original.getString())
                 : null;
 
         if (!addTimestamp && !addBadge && sender == null) {

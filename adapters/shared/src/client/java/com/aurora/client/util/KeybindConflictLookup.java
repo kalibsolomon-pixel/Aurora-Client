@@ -28,13 +28,43 @@ import java.util.Map;
  */
 public final class KeybindConflictLookup {
     private static long cachedFingerprint = Long.MIN_VALUE;
+    private static long cachedFrame = Long.MIN_VALUE;
     private static Map<Integer, List<KeybindConflicts.Entry>> byBinding = Map.of();
     private static final Map<String, List<String>> resolvedCache = new HashMap<>();
 
     private static long controlsFingerprint = Long.MIN_VALUE;
+    private static long controlsFrame = Long.MIN_VALUE;
     private static Map<Integer, List<KeybindConflicts.Entry>> controlsByBinding = Map.of();
 
     private KeybindConflictLookup() {}
+
+    /**
+     * Returns the labels of vanilla/mod {@link KeyMapping}s that collide with {@code self}
+     * according to vanilla Controls rules, reusing the O(1) {@code controlsByBinding} bucket
+     * instead of rescanning {@code mc.options.keyMappings} per row.
+     */
+    public static List<String> vanillaControlsLabelsFor(KeyMapping self) {
+        if (self == null || self.isUnbound() || isDebugChord(self)) return List.of();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.options == null || mc.options.keyMappings == null) return List.of();
+        int selfBinding = VanillaKeyCombos.binding(self);
+        if (selfBinding < 0) return List.of();
+        ensureControlsSnapshot(mc);
+        List<KeybindConflicts.Entry> bucket = controlsByBinding.get(selfBinding);
+        if (bucket == null || bucket.size() < 2) return List.of();
+        String selfId = self.getName();
+        boolean selfDefault = self.isDefault();
+        List<String> out = null;
+        for (int i = 0; i < bucket.size(); i++) {
+            KeybindConflicts.Entry e = bucket.get(i);
+            if (e.id().startsWith("profile:") || selfId.equals(e.id())) continue;
+            if (!e.defaultBound() || !selfDefault) {
+                if (out == null) out = new ArrayList<>(2);
+                out.add(e.label());
+            }
+        }
+        return out != null ? out : List.of();
+    }
 
     /** True for F3+&lt;key&gt; debug sub-keys that never fire on a standalone press. */
     public static boolean isDebugChord(KeyMapping mapping) {
@@ -140,9 +170,11 @@ public final class KeybindConflictLookup {
     /** Clears the snapshot cache (used by tests or after bulk profile changes). */
     public static void invalidate() {
         cachedFingerprint = Long.MIN_VALUE;
+        cachedFrame = Long.MIN_VALUE;
         byBinding = Map.of();
         resolvedCache.clear();
         controlsFingerprint = Long.MIN_VALUE;
+        controlsFrame = Long.MIN_VALUE;
         controlsByBinding = Map.of();
     }
 
@@ -159,8 +191,11 @@ public final class KeybindConflictLookup {
     }
 
     private static void ensureSnapshot(Minecraft mc) {
+        long frame = com.aurora.client.ui.component.GlassSurface.frame();
+        if (frame > 0L && frame == cachedFrame && cachedFingerprint != Long.MIN_VALUE) return;
         Map<String, Integer> hotkeys = ProfileManager.getInstance().hotkeys();
         long fp = fingerprint(mc.options.keyMappings, hotkeys);
+        cachedFrame = frame;
         if (fp == cachedFingerprint) return;
 
         Map<Integer, List<KeybindConflicts.Entry>> next = new HashMap<>();

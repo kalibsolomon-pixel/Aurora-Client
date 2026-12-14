@@ -331,24 +331,13 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
 
     @Override
     protected void reconcileRowCaches(List<Waypoint> all) {
-        int stride = rowHeight() + rowGap();
-        int first = Math.max(0, (int) scroll.current() / stride - 2);
-        if (reconciledRows == all && reconciledStart == first) return;
-        reconciledRows = all; reconciledStart = first;
-        int last = Math.min(all.size(), first + Math.max(1, height / stride) + 6);
-        // Row-widget cache hygiene: reconcile against the LIVE list every
-        // frame — entries for removed waypoints drop immediately, new
-        // waypoints lazily create theirs. The old count-only guard missed
-        // remove-then-add sequences that kept the count identical.
-        //
-        // Reconciled against a SET: retainAll(List) costs O(rows²) per map
-        // (a List.contains scan per key) and FOUR maps ran it every frame —
-        // with a large waypoint list that alone dominated the frame (~1.5 ms
-        // at 2000 rows; fixed in 0a0caaa). Same semantics: Waypoint does not
-        // override equals, so set membership and List.contains agree (both
-        // identity). The name-fit cache clears with the row caches when
-        // membership changes, to keep the map bounded.
-        Set<Waypoint> live = new HashSet<>(all.subList(Math.min(first, all.size()), last));
+        // Reconcile against the full filtered list rather than only the visible window:
+        // ManagerListScreen.prepareRowFocus keeps off-screen rows' semantic focus targets alive for
+        // keyboard traversal, so evicting off-screen rows here caused O(N^2) recreate-and-evict
+        // thrashing on every scroll step.
+        if (reconciledRows == all) return;
+        reconciledRows = all;
+        Set<Waypoint> live = new HashSet<>(all);
         boolean membershipChanged = rowCopyBtns.keySet().retainAll(live);
         membershipChanged |= rowColorBtns.keySet().retainAll(live);
         membershipChanged |= rowDeleteBtns.keySet().retainAll(live);

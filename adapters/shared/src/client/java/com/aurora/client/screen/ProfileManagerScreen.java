@@ -205,7 +205,8 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
                 "Opens the folder the profile files are saved in.",
                 () -> com.aurora.client.adapter.NativeUi.openPath(ProfileManager.getInstance().profilesDirectory()))
                 .glassBackground(true));
-        layoutHeader();
+        headerLayoutWidth = -1;
+        layoutHeaderIfNeeded();
     }
 
     /** The second header row, under the title and Done: search, Separate controls, Open folder. */
@@ -277,13 +278,28 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         controlsSwitch.renderOverlay(ctx, sx, sy, UiDensity.TOGGLE_W, UiDensity.TOGGLE_H, hx, hy);
     }
 
+    private int headerLayoutWidth = -1;
+    private int headerLayoutStyleKey = Integer.MIN_VALUE;
+    private boolean headerLayoutControls;
+
+    private void layoutHeaderIfNeeded() {
+        int styleKey = AuroraFontRenderer.styleKey();
+        boolean ownControls = AuroraConfig.get().profilesOwnControls;
+        if (headerLayoutWidth == this.width && headerLayoutStyleKey == styleKey && headerLayoutControls == ownControls) {
+            return;
+        }
+        headerLayoutWidth = this.width;
+        headerLayoutStyleKey = styleKey;
+        headerLayoutControls = ownControls;
+        layoutHeader();
+    }
+
     @Override
     protected void paintHeaderGlassPass(GuiGraphicsExtractor ctx) {
-        layoutHeader();
+        layoutHeaderIfNeeded();
         // A setting, not an action: a neutral button carrying the settings switch (painted after the
         // widgets, see extractRenderState),
         // so Done stays the header's one accent fill (one primary per header, §11.2a).
-        boolean on = AuroraConfig.get().profilesOwnControls;
         controlsChip.glassStyle(Button.GlassStyle.NEUTRAL).primary(false);
         controlsChip.renderGlassPass(ctx);
         folderBtn.renderGlassPass(ctx);
