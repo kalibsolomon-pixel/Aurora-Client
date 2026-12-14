@@ -110,8 +110,7 @@ public final class OverviewCache {
             texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "worldmap/ov_" + hex);
             tex = new DynamicTexture(() -> "worldmap_ov_" + hex, image);
             mc.getTextureManager().register(texId, tex);
-            tex.upload();
-            uploadPending = false;
+            uploadPending = false; // The image constructor already uploaded this revision.
         }
 
         /** Uploads pending pixels if (and only if) a GPU texture exists. */
