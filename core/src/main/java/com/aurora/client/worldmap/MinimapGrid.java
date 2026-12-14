@@ -24,7 +24,7 @@ public final class MinimapGrid {
     public int originX() { return originX; }
     public int originZ() { return originZ; }
     public boolean valid() { return valid; }
-    /** Borrowed until the next move, reset or invalidation. */
+    /** Borrowed until the next move, refresh, reset or invalidation. */
     public int[] cells() { return cells; }
 
     /** Release the sampled terrain when the minimap is disabled or the world closes. */
@@ -42,6 +42,25 @@ public final class MinimapGrid {
         this.n = n; originX = ox; originZ = oz;
         for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) cells[j * n + i] = sampler.sample(ox + i, oz + j);
         valid = true;
+    }
+
+    /**
+     * Resample a stationary grid on a map revision. Distant chunk captures
+     * advance the same revision, so only repaint if a sampled colour changed.
+     */
+    public boolean refresh(Sampler sampler) {
+        if (!valid) throw new IllegalStateException("Grid must be reset before refreshing");
+        valid = false;
+        int difference = 0;
+        for (int z = 0, index = 0; z < n; z++) {
+            for (int x = 0; x < n; x++, index++) {
+                int next = sampler.sample(originX + x, originZ + z);
+                difference |= cells[index] ^ next;
+                cells[index] = next;
+            }
+        }
+        valid = true;
+        return difference != 0;
     }
 
     /**

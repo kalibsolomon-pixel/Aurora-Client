@@ -73,6 +73,28 @@ class MinimapGridTest {
         assertEquals(0, grid.cells().length);
     }
 
+    @Test void stationaryRefreshOnlyReportsRealChangesAndKeepsTheGridAligned() {
+        var grid = new MinimapGrid();
+        assertThrows(IllegalStateException.class, () -> grid.refresh(MinimapGridTest::color));
+        grid.reset(7, -9, 12, MinimapGridTest::color);
+        var storage = grid.cells();
+        assertFalse(grid.refresh(MinimapGridTest::color));
+        // Identical changes in opposite corners must not cancel each other.
+        MinimapGrid.Sampler corners = (x, z) -> color(x, z)
+                ^ ((x == -9 && z == 12 || x == -3 && z == 18) ? 0x01000000 : 0);
+        assertTrue(grid.refresh(corners));
+        var reference = new MinimapGrid();
+        reference.reset(7, -9, 12, corners);
+        assertArrayEquals(reference.cells(), grid.cells());
+        assertSame(storage, grid.cells());
+        assertFalse(grid.refresh(corners));
+        assertTrue(grid.refresh(MinimapGridTest::color));
+        assertThrows(IllegalArgumentException.class, () -> grid.refresh((x, z) -> {
+            throw new IllegalArgumentException("failed sample");
+        }));
+        assertFalse(grid.valid());
+    }
+
     @Test void movingRequiresAnInitialSample() {
         assertThrows(IllegalStateException.class, () -> new MinimapGrid().moveTo(0, 0, MinimapGridTest::color));
     }
