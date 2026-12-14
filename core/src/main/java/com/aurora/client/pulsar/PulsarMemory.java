@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /** Finds the saved Memory clip that shows a Pulsar recording, and where in it the fight begins. */
 public final class PulsarMemory {
@@ -74,6 +75,13 @@ public final class PulsarMemory {
 
     public static <T extends MemoryLibrary.Item> Catalog<T> catalog(
             List<T> items, int protocol, Map<String, Replay<T>> replays) {
+        return catalog(items, protocol, replays, item -> item.title().text(), T::searchName);
+    }
+
+    /** A worker can supply labels for a single privacy setting without reading live client config. */
+    public static <T extends MemoryLibrary.Item> Catalog<T> catalog(
+            List<T> items, int protocol, Map<String, Replay<T>> replays,
+            Function<T, String> title, Function<T, String> searchName) {
         var labels = new HashMap<String, String>();
         var names = new HashMap<String, java.util.StringJoiner>();
         var other = new HashMap<String, T>();
@@ -82,25 +90,24 @@ public final class PulsarMemory {
             if (id == null) continue;
             if (item.meta().protocolVersion() != protocol) other.putIfAbsent(id, item);
             else {
-                labels.putIfAbsent(id, item.title().text());
-                names.computeIfAbsent(id, key -> new java.util.StringJoiner(" ")).add(item.searchName());
+                labels.putIfAbsent(id, title.apply(item));
+                names.computeIfAbsent(id, key -> new java.util.StringJoiner(" ")).add(searchName.apply(item));
             }
         }
         // A continuous recording can cover a fight better than an older dedicated clip.
-        // Format names on the UI thread so switching privacy modes can discard them immediately.
         replays.forEach((id, replay) -> {
             T best = replay.best().item();
-            labels.put(id, best.title().text());
+            labels.put(id, title.apply(best));
             if (best.meta().fightId() == null)
-                names.computeIfAbsent(id, key -> new java.util.StringJoiner(" ")).add(best.searchName());
+                names.computeIfAbsent(id, key -> new java.util.StringJoiner(" ")).add(searchName.apply(best));
         });
         var search = new HashMap<String, String>();
         names.forEach((id, joined) -> search.put(id, joined.toString()));
         other.keySet().removeAll(labels.keySet());
         other.forEach((id, item) -> {
             String version = "MC " + item.meta().minecraftVersion() + " · ";
-            labels.put(id, version + item.title().text());
-            search.put(id, version + item.searchName());
+            labels.put(id, version + title.apply(item));
+            search.put(id, version + searchName.apply(item));
         });
         return new Catalog<>(Map.copyOf(labels), Map.copyOf(search), Map.copyOf(other), replays);
     }

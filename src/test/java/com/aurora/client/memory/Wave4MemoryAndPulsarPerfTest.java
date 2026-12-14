@@ -42,10 +42,16 @@ class Wave4MemoryAndPulsarPerfTest {
     @Test void wave4MemorySafetyAndReadbackContracts() {
         String clips = SourceTree.read("memory/MemoryClips.java");
         int holdStart = clips.indexOf("public static Held holdFight(");
-        int holdEnd = clips.indexOf("public static void release(", holdStart);
+        int holdEnd = clips.indexOf("static void saveWindow(", holdStart);
         assertTrue(holdStart > 0 && holdEnd > holdStart);
         assertFalse(clips.substring(holdStart, holdEnd).contains("MemoryThumbnails.requestCapture("),
                 "holdFight must not trigger a speculative full-res GPU readback at the end of every PvP fight");
+        int saveStart = clips.indexOf("public static void save(Held held", holdEnd);
+        assertTrue(saveStart > holdEnd);
+        assertTrue(clips.substring(holdEnd, saveStart).contains("MemoryThumbnails.requestCapture("),
+                "manual saves still take a world preview");
+        assertFalse(clips.substring(saveStart).contains("MemoryThumbnails.requestCapture("),
+                "saving an old fight must not capture the current world");
 
         String recorder = SourceTree.read("memory/MemoryRecorder.java");
         assertTrue(recorder.contains("IO_WORKER"), "library/clip I/O must run separately from segment compression");

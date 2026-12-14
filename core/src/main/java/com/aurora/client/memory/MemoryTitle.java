@@ -16,6 +16,11 @@ public record MemoryTitle(String text, boolean generated) {
 
     public record Labels(MemoryTitle original, String maskedName, MemoryTitle maskedTitle) {}
 
+    /** Generated titles are searchable by both their readable time and the visible filename. */
+    public String searchName(String displayName) {
+        return generated ? text + " " + displayName : text;
+    }
+
     public static Labels labels(String name) {
         String masked = MemoryLibrary.displayName(name, true);
         MemoryTitle title = of(name);

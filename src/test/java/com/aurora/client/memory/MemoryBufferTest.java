@@ -59,6 +59,53 @@ class MemoryBufferTest {
         return out;
     }
 
+    @Test void holdingFightOffersDoesNotCopyTheSessionHeader() {
+        var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        org.junit.jupiter.api.Assumptions.assumeTrue(bean instanceof com.sun.management.ThreadMXBean);
+        var allocations = (com.sun.management.ThreadMXBean) bean;
+        org.junit.jupiter.api.Assumptions.assumeTrue(allocations.isThreadAllocatedMemorySupported()
+                && allocations.isThreadAllocatedMemoryEnabled());
+
+        var buffer = new MemoryBuffer(Runnable::run);
+        byte[] config = payload(1 << 20);
+        buffer.appendHeader(MemoryRecordKind.PACKET, 0, config, 0, config.length);
+        buffer.trimHeader();
+        buffer.beginKeyframe(1);
+        buffer.endKeyframe(2);
+        buffer.clip(60_000); // Finish compression and initialize the clip path before measuring.
+        long before = allocations.getCurrentThreadAllocatedBytes();
+        var held = buffer.clip(60_000);
+        long allocated = allocations.getCurrentThreadAllocatedBytes() - before;
+        assertNotNull(held);
+        assertTrue(allocated < config.length, "holding a second offer allocated " + allocated + " bytes");
+    }
+
+    @Test void heldHeadersSurviveLateConfigurationAndServerSwitches() throws Exception {
+        var buffer = new MemoryBuffer(Runnable::run);
+        buffer.appendHeader(MemoryRecordKind.PACKET, 0, payload(4), 0, 4);
+        buffer.trimHeader();
+        buffer.beginKeyframe(1);
+        buffer.endKeyframe(2);
+        buffer.append(MemoryRecordKind.PACKET, 12, payload(8));
+        byte[] expected = buffer.header();
+        var first = buffer.clip(60_000);
+        var second = buffer.clip(60_000);
+        first.header()[0] ^= 1;
+        assertArrayEquals(expected, buffer.header());
+        assertArrayEquals(expected, second.header());
+        buffer.appendHeader(MemoryRecordKind.PACKET, 13, payload(2), 0, 2);
+        assertTrue(buffer.header().length > expected.length);
+        var later = buffer.clip(60_000);
+        byte[] extended = buffer.header();
+        buffer.clear();
+        buffer.appendHeader(MemoryRecordKind.PACKET, 0, payload(6), 0, 6);
+        assertArrayEquals(extended, later.header());
+        assertArrayEquals(expected, first.header());
+        var meta = new MemoryClipFile.Meta("26.2", 777, Instant.EPOCH, 11, true, null).forFight("fight", 2);
+        Path saved = MemoryClipFile.write(directory, second, meta);
+        assertArrayEquals(expected, MemoryClipFile.read(saved).header());
+    }
+
     @Test void queuedSegmentsKeepTheirRecordingThroughPauseAndRapidRestart() {
         List<Runnable> queue = new ArrayList<>();
         MemoryBuffer buffer = new MemoryBuffer(queue::add);

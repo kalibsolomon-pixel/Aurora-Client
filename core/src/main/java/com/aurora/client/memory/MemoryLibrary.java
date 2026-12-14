@@ -107,8 +107,7 @@ public final class MemoryLibrary {
         default String displayName() { return name(); }
         default MemoryTitle title() { return MemoryTitle.of(displayName()); }
         default String searchName() {
-            var title = title();
-            return title.generated() ? title.text() + " " + displayName() : title.text();
+            return title().searchName(displayName());
         }
         MemoryClipFile.Meta meta();
         long bytes();
