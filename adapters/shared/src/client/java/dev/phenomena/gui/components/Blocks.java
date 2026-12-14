@@ -858,7 +858,7 @@ public final class Blocks {
       // UiLayerCache texture so Aim pages with hundreds of hits submit 1 blit per frame.
       UiLayerCache.drawSurface(g, plot, version, bx - 2, by - 2, surfaceW, surfaceH, () -> {
         int ox = 2, oy = 2;
-        g.fill(ox, oy, ox + bw, oy + bh, Theme.SURFACE_2());
+        Pixel.fillLogical(g, ox, oy, ox + bw, oy + bh, Theme.SURFACE_2());
         if (heat && maxCell > 0) {
           for (int r = 0; r < ROWS; r++) {
             for (int c = 0; c < COLS; c++) {
@@ -866,7 +866,7 @@ public final class Blocks {
               if (v <= 0) continue;
               int x0 = ox + c * bw / COLS, x1 = ox + (c + 1) * bw / COLS;
               int y0 = oy + r * bh / ROWS, y1 = oy + (r + 1) * bh / ROWS;
-              g.fill(x0, y0, x1, y1,
+              Pixel.fillLogical(g, x0, y0, x1, y1,
                   Theme.mix(Theme.SURFACE_2(), Theme.SEQ_HIGH, .2 + .8 * v / (double) maxCell));
             }
           }

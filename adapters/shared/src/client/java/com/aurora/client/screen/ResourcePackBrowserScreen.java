@@ -112,6 +112,12 @@ import java.util.concurrent.CompletableFuture;
 public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     /** The window owns the one backdrop capture; child buttons/rows use cached faces
      *  (a per-button blur tinted each control by whatever sat behind it). */
+    private String cachedDetailDescId;
+    private int cachedDetailDescW = -1;
+    private int cachedDetailDescMaxLines = -1;
+    private long cachedDetailDescStyleKey = Long.MIN_VALUE;
+    private List<net.minecraft.util.FormattedCharSequence> cachedDetailDescLines = List.of();
+
     @Override public boolean parentGlassOnly() { return true; }
 
     // ---- Layout constants ----
@@ -1530,13 +1536,29 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                         formatCount(p.downloads) + " downloads  ·  " + formatCount(p.followers) + " followers", textW)),
                 textX, modalSubY + AuroraFontRenderer.captionPitch(this.font), AuroraTheme.TEXT_DIM, false);
 
-        // Description block (wrapped).
+        // Description block (wrapped, memoized per project + width + text style).
         int descY = my + pad + thumbSize + 14;
         int descW = mw - pad * 2;
         int descBottom = my + mh - 60;
-        RenderUtil.drawWordWrapMaxLines(this.font, g, p.description,
-                mx + pad, descY, descW, (descBottom - descY) / (this.font.lineHeight + 2),
-                AuroraTheme.TEXT_SECONDARY);
+        int maxDescLines = Math.max(0, (descBottom - descY) / (this.font.lineHeight + 2));
+        long descStyleKey = AuroraFontRenderer.styleKey();
+        if (!java.util.Objects.equals(cachedDetailDescId, p.projectId)
+                || cachedDetailDescW != descW
+                || cachedDetailDescMaxLines != maxDescLines
+                || cachedDetailDescStyleKey != descStyleKey) {
+            cachedDetailDescId = p.projectId;
+            cachedDetailDescW = descW;
+            cachedDetailDescMaxLines = maxDescLines;
+            cachedDetailDescStyleKey = descStyleKey;
+            cachedDetailDescLines = (p.description == null || p.description.isEmpty() || descW <= 0 || maxDescLines <= 0)
+                    ? List.of()
+                    : this.font.split(Component.literal(p.description), descW);
+        }
+        int linePitch = this.font.lineHeight + 2;
+        int drawCount = Math.min(maxDescLines, cachedDetailDescLines.size());
+        for (int i = 0; i < drawCount; i++) {
+            g.text(this.font, cachedDetailDescLines.get(i), mx + pad, descY + i * linePitch, AuroraTheme.TEXT_SECONDARY, false);
+        }
 
         // Install button row — the shared glass Button painter at this
         // modal's larger size (a separate instance from the card's, so both

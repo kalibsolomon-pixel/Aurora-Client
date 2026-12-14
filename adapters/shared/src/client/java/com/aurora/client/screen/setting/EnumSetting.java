@@ -100,6 +100,12 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
     private final Consumer<E> setter;
     private final E[] values;
     private Function<E, String> labelFn = null;
+    private String[] cachedDisplayNames;
+    private String[] cachedTriggerFit;
+    private String[] cachedOptionFit;
+    private long cachedFitStyleKey = Long.MIN_VALUE;
+    private E lastTriggerVal;
+    private long lastTriggerStyleKey = Long.MIN_VALUE;
 
     /**
      * Glass rollout: the closed dropdown button renders as NEUTRAL raised
@@ -200,7 +206,61 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
     public EnumSetting<E> labels(Function<E, String> fn) {
         this.labelFn = fn;
         this.cachedName = null;
+        this.cachedDisplayNames = null;
+        this.cachedTriggerFit = null;
+        this.cachedOptionFit = null;
+        this.lastTriggerVal = null;
         return this;
+    }
+
+    private String cachedDisplayName(int idx) {
+        if (cachedDisplayNames == null) cachedDisplayNames = new String[values.length];
+        String s = cachedDisplayNames[idx];
+        if (s == null) {
+            s = displayName(values[idx]);
+            cachedDisplayNames[idx] = s;
+        }
+        return s;
+    }
+
+    private String cachedOptionLabel(Font tr, int idx) {
+        long sk = AuroraFontRenderer.styleKey();
+        if (sk != cachedFitStyleKey) {
+            cachedFitStyleKey = sk;
+            cachedTriggerFit = null;
+            cachedOptionFit = null;
+        }
+        if (cachedOptionFit == null) cachedOptionFit = new String[values.length];
+        String s = cachedOptionFit[idx];
+        if (s == null) {
+            s = fit(tr, cachedDisplayName(idx), BTN_W - 10);
+            cachedOptionFit[idx] = s;
+        }
+        return s;
+    }
+
+    private String cachedTriggerLabel(Font tr, E current, int arrowReserve) {
+        if (current == null) return "—";
+        long sk = AuroraFontRenderer.styleKey();
+        if (sk != cachedFitStyleKey) {
+            cachedFitStyleKey = sk;
+            cachedTriggerFit = null;
+            cachedOptionFit = null;
+        }
+        int idx = -1;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == current) { idx = i; break; }
+        }
+        if (idx < 0) return fit(tr, displayName(current),
+                com.aurora.client.ui.util.TextAlignment.faceTextWidth(BTN_W, arrowReserve));
+        if (cachedTriggerFit == null) cachedTriggerFit = new String[values.length];
+        String s = cachedTriggerFit[idx];
+        if (s == null) {
+            s = fit(tr, cachedDisplayName(idx),
+                    com.aurora.client.ui.util.TextAlignment.faceTextWidth(BTN_W, arrowReserve));
+            cachedTriggerFit[idx] = s;
+        }
+        return s;
     }
 
     /** Glass — see {@link #glassButton}. Default on; {@code false} forces flat. */
@@ -307,16 +367,18 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         }
 
         E current = getter.get();
-        String raw = current == null ? "—" : displayName(current);
         int arrowReserve = 16; // fixed trailing slot: selection cannot move the label
         int textAreaW = BTN_W - arrowReserve;
-        String name = fit(tr, raw, com.aurora.client.ui.util.TextAlignment.faceTextWidth(BTN_W, arrowReserve));
-        // Value equality, not reference equality — fit() builds a fresh
-        // trimmed string every frame, so != never hit and the width was
-        // re-measured per frame.
-        if (!name.equals(cachedName)) {
+        long styleKeyNow = AuroraFontRenderer.styleKey();
+        String name;
+        if (cachedName != null && current == lastTriggerVal && styleKeyNow == lastTriggerStyleKey) {
+            name = cachedName;
+        } else {
+            name = cachedTriggerLabel(tr, current, arrowReserve);
             cachedNameW = tr.width(name);
             cachedName = name;
+            lastTriggerVal = current;
+            lastTriggerStyleKey = styleKeyNow;
         }
 
         int btnX = controlX(x, width, BTN_W);
@@ -449,7 +511,7 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
                 int actualIdx = scrollOffset + vIdx;
                 if (actualIdx >= 0 && actualIdx < values.length) {
                     E val = values[actualIdx];
-                    String optName = fit(tr, displayName(val), BTN_W - 10);
+                    String optName = cachedOptionLabel(tr, actualIdx);
                     int optY = dropdownY + 2 + vIdx * OPT_H;
 
                     boolean optHover = expanded && Widget.inBounds(mouseX, mouseY, btnX, optY, BTN_W, OPT_H);

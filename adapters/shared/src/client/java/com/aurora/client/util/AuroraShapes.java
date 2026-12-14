@@ -33,13 +33,13 @@ public final class AuroraShapes {
 
     public static void dropShadow(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int radius, float alphaScale) {
         if (w <= 0 || h <= 0 || alphaScale <= 0f) return;
-        int c = clampChamfer(radius, w, h);
-        chamferedFill(ctx, x, y + 1, w, h, c, scaleAlpha(0x60000000, alphaScale));
-        chamferedFill(ctx, x, y + 2, w, h, c, scaleAlpha(0x4A000000, alphaScale));
-        chamferedFill(ctx, x, y + 3, w, h, c, scaleAlpha(0x36000000, alphaScale));
-        chamferedFill(ctx, x, y + 5, w, h, c, scaleAlpha(0x22000000, alphaScale));
-        chamferedFill(ctx, x, y + 7, w, h, c, scaleAlpha(0x14000000, alphaScale));
-        chamferedFill(ctx, x, y + 9, w, h, c, scaleAlpha(0x08000000, alphaScale));
+        float r = clampChamfer(radius, w, h);
+        com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y + 1, w, h, r, scaleAlpha(0x60000000, alphaScale));
+        com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y + 2, w, h, r, scaleAlpha(0x4A000000, alphaScale));
+        com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y + 3, w, h, r, scaleAlpha(0x36000000, alphaScale));
+        com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y + 5, w, h, r, scaleAlpha(0x22000000, alphaScale));
+        com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y + 7, w, h, r, scaleAlpha(0x14000000, alphaScale));
+        com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, x, y + 9, w, h, r, scaleAlpha(0x08000000, alphaScale));
     }
 
     public static void dropShadow(GuiGraphicsExtractor ctx, int x, int y, int w, int h) {

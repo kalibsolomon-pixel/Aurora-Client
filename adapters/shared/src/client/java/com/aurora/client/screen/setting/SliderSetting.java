@@ -431,7 +431,7 @@ public class SliderSetting extends FeatureSetting {
         if (!com.aurora.client.ui.component.GlassSurface.passOpen()) return; // legacy frame order
         if (!editingValue || valueField == null || isDisabled()) return;
         layoutValueField(x, y, width);
-        ((com.aurora.client.ui.component.GlassEditBox) valueField).aurora$renderGlassPass(ctx);
+        if (valueField instanceof com.aurora.client.ui.component.GlassEditBox glass) glass.aurora$renderGlassPass(ctx);
     }
 
     @Override

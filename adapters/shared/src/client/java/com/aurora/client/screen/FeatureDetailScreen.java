@@ -781,8 +781,9 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 // added/removed) register/unregister here — zero allocation
                 // on the unchanged path (identity compare against the
                 // setting's own cached list).
-                var prev = registeredSettingControls.put(s, controls);
-                if (prev != controls) {
+                var prev = registeredSettingControls.get(s);
+                if (!sameControlList(prev, controls)) {
+                    registeredSettingControls.put(s, controls);
                     previousControls.clear();
                     currentControls.clear();
                     if (prev != null) previousControls.addAll(prev);
@@ -1230,6 +1231,16 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             s.clearCompactMeasurement();
         }
         rowCache.retire();
+    }
+
+    private static boolean sameControlList(java.util.List<SemanticActionControl> a,
+                                           java.util.List<SemanticActionControl> b) {
+        if (a == b) return true;
+        if (a == null || b == null || a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i) != b.get(i)) return false;
+        }
+        return true;
     }
 
     @Override

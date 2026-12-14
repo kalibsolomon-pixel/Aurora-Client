@@ -123,6 +123,9 @@ public final class KeybindConflictLookup {
     }
 
     private static void ensureControlsSnapshot(Minecraft mc) {
+        long frame = com.aurora.client.ui.component.GlassSurface.frame();
+        if (frame > 0L && frame == controlsFrame && controlsFingerprint != Long.MIN_VALUE) return;
+        controlsFrame = frame;
         KeyMapping[] mappings = mc.options.keyMappings;
         Map<String, Integer> hotkeys = ProfileManager.getInstance().hotkeys();
         long h = 0x9E3779B97F4A7C15L;

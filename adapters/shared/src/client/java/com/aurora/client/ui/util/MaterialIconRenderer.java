@@ -93,6 +93,43 @@ public final class MaterialIconRenderer {
     private static final int FRAME_BUDGET = 12;
     /** Upper bound for a raster's em size in device pixels (48 GUI × scale 4 = 192; headroom for odd setups). */
     private static final int MAX_EM_PX = 512;
+    /** Shared shelf-packed RGBA atlas pages batch all icons on a screen into a single GUI draw call. */
+    private static final int ATLAS_SIZE = 512;
+    private static final int ATLAS_GUTTER = 1;
+    private static final int MAX_ATLAS_GLYPH = 256;
+    private static final int MAX_ATLAS_PAGES = 6;
+
+    private static final class AtlasPage {
+        final Identifier id;
+        final DynamicTexture texture;
+        final NativeImage image;
+        int cursorX;
+        int cursorY;
+        int shelfH;
+        int liveCount;
+
+        AtlasPage() {
+            long seq = SEQ.incrementAndGet();
+            this.id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "icon_atlas/" + seq);
+            this.image = new NativeImage(NativeImage.Format.RGBA, ATLAS_SIZE, ATLAS_SIZE, true);
+            this.texture = new DynamicTexture(() -> "aurora_icon_atlas_" + seq, this.image);
+            Minecraft.getInstance().getTextureManager().register(this.id, this.texture);
+        }
+
+        int[] allocate(int w, int h) {
+            if (cursorX + w + ATLAS_GUTTER > ATLAS_SIZE) {
+                cursorX = 0;
+                cursorY += shelfH + ATLAS_GUTTER;
+                shelfH = 0;
+            }
+            if (cursorY + h + ATLAS_GUTTER > ATLAS_SIZE) return null;
+            int u = cursorX;
+            int v = cursorY;
+            cursorX += w + ATLAS_GUTTER;
+            if (h > shelfH) shelfH = h;
+            return new int[] { u, v };
+        }
+    }
 
     private static FT_Face face;
     /** Backing bytes for {@link #face}; FreeType reads them lazily, so this reference must outlive the face. */
@@ -100,17 +137,21 @@ public final class MaterialIconRenderer {
     private static boolean initFailed;
     /** Access-ordered: iteration starts at the least recently drawn raster. */
     private static final java.util.LinkedHashMap<Long, Raster> RASTERS = new java.util.LinkedHashMap<>(64, 0.75f, true);
+    private static final java.util.ArrayList<AtlasPage> ATLAS_PAGES = new java.util.ArrayList<>();
+    private static AtlasPage activePage;
     /**
-     * Evicted rasters awaiting release. GUI blits are deferred, so a texture
-     * drawn earlier this frame may still be pending: textures are only
-     * destroyed at the next frame start (glass rule 10).
+     * Evicted rasters awaiting release. GUI blits are deferred and Vulkan keeps up
+     * to 3 frames in flight, so evicted textures step through a 3-frame ring at frame
+     * boundaries before {@code TextureManager.release} (glass rule 10).
      */
     private static final java.util.ArrayList<Raster> PENDING_RELEASE = new java.util.ArrayList<>();
+    private static final java.util.ArrayList<Raster> RELEASE_WAIT_1 = new java.util.ArrayList<>();
+    private static final java.util.ArrayList<Raster> RELEASE_WAIT_2 = new java.util.ArrayList<>();
     private static int rasterizedThisFrame;
     private static long lastFrameNs;
 
-    /** One rasterized icon: a registered {@link DynamicTexture} of the glyph's ink at device-pixel density. */
-    private record Raster(Identifier id, int width, int height) {}
+    /** One rasterized icon: either a shelf-packed region in a shared atlas or a standalone texture. */
+    private record Raster(Identifier id, int u, int v, int width, int height, int texW, int texH, AtlasPage page) {}
 
     private MaterialIconRenderer() {}
 
@@ -209,9 +250,9 @@ public final class MaterialIconRenderer {
         int devY = Math.round(cy * scale - r.height() / 2f);
         g.pose().pushMatrix();
         g.pose().scale(1f / scale, 1f / scale);
-        g.blit(RenderPipelines.GUI_TEXTURED, r.id(), devX, devY, 0f, 0f,
+        g.blit(RenderPipelines.GUI_TEXTURED, r.id(), devX, devY, (float) r.u(), (float) r.v(),
                 r.width(), r.height(),
-                r.width(), r.height(), r.width(), r.height(), argb);
+                r.width(), r.height(), r.texW(), r.texH(), argb);
         g.pose().popMatrix();
         return true;
     }
@@ -226,8 +267,8 @@ public final class MaterialIconRenderer {
 
     private static Raster rasterizeLocked(int codepoint, int emPx, int cachedGuiScale) {
         try {
-            int canvasW, canvasH;
-            NativeImage img;
+            int canvasW, canvasH, w, h, offsetX, offsetY;
+            byte[] alphaCopy;
             synchronized (FreeTypeUtil.LIBRARY_LOCK) {
                 long glyphIndex = FreeType.FT_Get_Char_Index(face, codepoint);
                 if (glyphIndex == 0L) return null; // codepoint not in the subset — fall back
@@ -241,8 +282,8 @@ public final class MaterialIconRenderer {
                         "loading material-symbols glyph U+" + Integer.toHexString(codepoint))) return null;
 
                 FT_Bitmap bitmap = face.glyph().bitmap();
-                int w = bitmap.width();
-                int h = bitmap.rows();
+                w = bitmap.width();
+                h = bitmap.rows();
                 if (w <= 0 || h <= 0) return null;
                 int pitch = bitmap.pitch();
                 if (pitch <= 0) return null; // negative pitch would need bottom-up reads; FreeType never emits it here
@@ -253,24 +294,61 @@ public final class MaterialIconRenderer {
                 // (codepoint, emPx, cachedGuiScale) so HUD and menu scales coexist without wipes.
                 canvasW = NativeIconGeometry.canvasSize(w, cachedGuiScale);
                 canvasH = NativeIconGeometry.canvasSize(h, cachedGuiScale);
-                int offsetX = (canvasW - w) / 2, offsetY = (canvasH - h) / 2;
-                img = new NativeImage(NativeImage.Format.RGBA, canvasW, canvasH, true);
-                var dst = MemoryUtil.memIntBuffer(img.getPointer(), canvasW * canvasH);
+                offsetX = (canvasW - w) / 2;
+                offsetY = (canvasH - h) / 2;
+                alphaCopy = new byte[w * h];
                 for (int y = 0; y < h; y++) {
                     int srcRow = y * pitch;
-                    int dstRow = (y + offsetY) * canvasW + offsetX;
+                    int dstRow = y * w;
                     for (int x = 0; x < w; x++) {
-                        int a = src.get(srcRow + x) & 0xFF;
-                        if (a != 0) dst.put(dstRow + x, (a << 24) | 0x00FFFFFF);
+                        alphaCopy[dstRow + x] = src.get(srcRow + x);
                     }
                 }
             }
 
+            // Pack standard icons into shared 512x512 RGBA atlas pages so all icons on a screen
+            // batch into a single GUI draw call instead of binding one texture per glyph.
+            if (canvasW <= MAX_ATLAS_GLYPH && canvasH <= MAX_ATLAS_GLYPH) {
+                AtlasPage page = activePage;
+                int[] pos = page != null ? page.allocate(canvasW, canvasH) : null;
+                if (pos == null && ATLAS_PAGES.size() < MAX_ATLAS_PAGES) {
+                    page = new AtlasPage();
+                    ATLAS_PAGES.add(page);
+                    activePage = page;
+                    pos = page.allocate(canvasW, canvasH);
+                }
+                if (pos != null) {
+                    int u = pos[0], v = pos[1];
+                    var dst = MemoryUtil.memIntBuffer(page.image.getPointer(), ATLAS_SIZE * ATLAS_SIZE);
+                    for (int y = 0; y < h; y++) {
+                        int srcRow = y * w;
+                        int dstRow = (v + y + offsetY) * ATLAS_SIZE + u + offsetX;
+                        for (int x = 0; x < w; x++) {
+                            int a = alphaCopy[srcRow + x] & 0xFF;
+                            if (a != 0) dst.put(dstRow + x, (a << 24) | 0x00FFFFFF);
+                        }
+                    }
+                    page.texture.upload();
+                    page.liveCount++;
+                    return new Raster(page.id, u, v, canvasW, canvasH, ATLAS_SIZE, ATLAS_SIZE, page);
+                }
+            }
+
+            NativeImage img = new NativeImage(NativeImage.Format.RGBA, canvasW, canvasH, true);
+            var dst = MemoryUtil.memIntBuffer(img.getPointer(), canvasW * canvasH);
+            for (int y = 0; y < h; y++) {
+                int srcRow = y * w;
+                int dstRow = (y + offsetY) * canvasW + offsetX;
+                for (int x = 0; x < w; x++) {
+                    int a = alphaCopy[srcRow + x] & 0xFF;
+                    if (a != 0) dst.put(dstRow + x, (a << 24) | 0x00FFFFFF);
+                }
+            }
             long seq = SEQ.incrementAndGet();
             Identifier id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "icon_glyph/" + seq);
             DynamicTexture tex = new DynamicTexture(() -> "aurora_icon_glyph_" + seq, img);
             Minecraft.getInstance().getTextureManager().register(id, tex);
-            return new Raster(id, canvasW, canvasH);
+            return new Raster(id, 0, 0, canvasW, canvasH, canvasW, canvasH, null);
         } catch (Throwable t) {
             LOG.warn("[Aurora] Material icon rasterization failed for U+{}; falling back to glyph atlas",
                     Integer.toHexString(codepoint), t);
@@ -318,19 +396,35 @@ public final class MaterialIconRenderer {
         }
     }
 
-    /** Destroys the queued rasters. Only at a frame boundary: their blits have been submitted. */
+    /** Destroys rasters retired 3 frames ago (Vulkan 3-frames-in-flight safe, glass rule 10). */
     private static void releasePendingLocked() {
-        if (PENDING_RELEASE.isEmpty()) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc != null && mc.getTextureManager() != null) {
-            for (Raster r : PENDING_RELEASE) {
-                try {
-                    mc.getTextureManager().release(r.id());
-                } catch (Throwable ignored) {
+        if (!RELEASE_WAIT_2.isEmpty()) {
+            Minecraft mc = Minecraft.getInstance();
+            var tm = mc != null ? mc.getTextureManager() : null;
+            for (Raster r : RELEASE_WAIT_2) {
+                AtlasPage page = r.page();
+                if (page != null) {
+                    page.liveCount--;
+                    if (page.liveCount <= 0 && page != activePage) {
+                        ATLAS_PAGES.remove(page);
+                        if (tm != null) {
+                            try { tm.release(page.id); } catch (Throwable ignored) {}
+                        }
+                    }
+                } else if (tm != null) {
+                    try { tm.release(r.id()); } catch (Throwable ignored) {}
                 }
             }
+            RELEASE_WAIT_2.clear();
         }
-        PENDING_RELEASE.clear();
+        if (!RELEASE_WAIT_1.isEmpty()) {
+            RELEASE_WAIT_2.addAll(RELEASE_WAIT_1);
+            RELEASE_WAIT_1.clear();
+        }
+        if (!PENDING_RELEASE.isEmpty()) {
+            RELEASE_WAIT_1.addAll(PENDING_RELEASE);
+            PENDING_RELEASE.clear();
+        }
     }
 
     // ========================================================================

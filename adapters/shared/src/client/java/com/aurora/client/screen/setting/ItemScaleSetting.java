@@ -87,6 +87,46 @@ public class ItemScaleSetting extends FeatureSetting {
     // Keep active SliderSetting instances per item and per field to handle drag events cleanly
     private final Map<String, List<SliderSetting>> itemSliders = new HashMap<>();
 
+    // Cached search index (built once per Language instance instead of allocating ~1,400 ItemStacks per keystroke)
+    private record SearchEntry(Item item, String path, String name, String nameLower) {}
+    private static net.minecraft.locale.Language cachedSearchLang;
+    private static SearchEntry[] cachedSearchEntries;
+
+    private static SearchEntry[] searchIndex() {
+        net.minecraft.locale.Language lang = net.minecraft.locale.Language.getInstance();
+        if (cachedSearchEntries != null && cachedSearchLang == lang) return cachedSearchEntries;
+        int n = BuiltInRegistries.ITEM.size();
+        SearchEntry[] entries = new SearchEntry[n];
+        int i = 0;
+        for (Item item : BuiltInRegistries.ITEM) {
+            Identifier id = BuiltInRegistries.ITEM.getKey(item);
+            String path = id != null ? id.getPath() : "";
+            String name = displayName(item);
+            entries[i++] = new SearchEntry(item, path, name, name.toLowerCase(java.util.Locale.ROOT));
+        }
+        cachedSearchLang = lang;
+        cachedSearchEntries = entries;
+        return entries;
+    }
+
+    // Per-row display cache (avoids parsing Identifier, building ItemStack, humanizing & formatting every frame)
+    private static final class RowCache {
+        ItemStack stack;
+        boolean stackResolved;
+        String label;
+        double lastScale = Double.NaN;
+        Component scaleCaption;
+    }
+    private final Map<String, RowCache> rowCaches = new HashMap<>();
+
+    private RowCache rowCache(String idStr) {
+        return rowCaches.computeIfAbsent(idStr, k -> {
+            RowCache c = new RowCache();
+            c.label = humanizeItemId(k);
+            return c;
+        });
+    }
+
     // ---- Phase C-4 rollout: the search-then-add action ----
     //
     // The "+" pill as the canonical icon action (the C-4A EffectExpiry add
@@ -307,28 +347,21 @@ public class ItemScaleSetting extends FeatureSetting {
             if (firstPartial != null) return firstPartial;
         }
 
-        // Resolving a display name can build a default stack. Retain it for
-        // the fallback only within this lookup, across the same registry order.
-        String[] names = new String[BuiltInRegistries.ITEM.size()];
-        int index = 0;
-        for (Item item : BuiltInRegistries.ITEM) {
-            String name = displayName(item);
-            if (name.toLowerCase().contains(clean)) return item;
-            names[index++] = name;
+        // Use the language-keyed search index instead of building ~1,400 ItemStacks per keystroke.
+        SearchEntry[] entries = searchIndex();
+        for (SearchEntry entry : entries) {
+            if (entry.nameLower().contains(clean)) return entry.item();
         }
 
         var fuzzy = SearchMatcher.query(clean, SearchMatcher.configuredTolerance());
         Item best = null;
         int bestScore = -1;
-        index = 0;
-        for (Item item : BuiltInRegistries.ITEM) {
-            String name = names[index++];
-            Identifier id = BuiltInRegistries.ITEM.getKey(item);
-            if (id == null) continue;
-            int score = SearchMatcher.scoreEither(fuzzy, id.getPath(), name);
+        for (SearchEntry entry : entries) {
+            if (entry.path().isEmpty()) continue;
+            int score = SearchMatcher.scoreEither(fuzzy, entry.path(), entry.name());
             if (score > bestScore) {
                 bestScore = score;
-                best = item;
+                best = entry.item();
             }
         }
         return best;
@@ -500,17 +533,22 @@ public class ItemScaleSetting extends FeatureSetting {
         }
 
         // Real item icon (crisp flat-sprite path, 3D fallback) when the
-        // item's registry components are bound, then the humanized label
-        // beside it. Falls back to text-only on the title screen / reload.
-        Identifier itemId = Identifier.tryParse(idStr);
-        Item item = itemId != null ? BuiltInRegistries.ITEM.getValue(itemId) : null;
-        ItemStack stack = defaultStackOrEmpty(item);
+        // item's registry components are bound, then the cached humanized label.
+        RowCache rc = rowCache(idStr);
+        if (!rc.stackResolved) {
+            Identifier itemId = Identifier.tryParse(idStr);
+            Item item = itemId != null ? BuiltInRegistries.ITEM.getValue(itemId) : null;
+            ItemStack resolved = defaultStackOrEmpty(item);
+            rc.stack = resolved;
+            // Only lock in once components are bound (or item is invalid) so joining a world populates icons.
+            rc.stackResolved = !resolved.isEmpty() || item == null || item == net.minecraft.world.item.Items.AIR;
+        }
         int textPadX = x + 20;
-        if (!stack.isEmpty()) {
-            ItemSpriteRenderer.renderIcon(ctx, stack, x + 14, rowY + (ITEM_ROW_H - ICON_SIZE) / 2);
+        if (rc.stack != null && !rc.stack.isEmpty()) {
+            ItemSpriteRenderer.renderIcon(ctx, rc.stack, x + 14, rowY + (ITEM_ROW_H - ICON_SIZE) / 2);
             textPadX = x + 20 + ICON_SIZE + 4;
         }
-        String labelStr = humanizeItemId(idStr);
+        String labelStr = rc.label;
         // §4.1 label-over-caption pair: collapsed rows centre the name and
         // live-value caption together; expanded rows centre the name alone.
         int textTop = expanded
@@ -518,19 +556,15 @@ public class ItemScaleSetting extends FeatureSetting {
                 : AuroraFontRenderer.labelOverCaptionY(tr, rowY, ITEM_ROW_H);
         ctx.text(tr, labelStr, textPadX, textTop, AuroraTheme.IOS_LABEL, false);
 
-        // §4.1 live-value caption: collapsed rows hide all seven
-        // configured values behind the expand chevron, so the headline
-        // figure — the scale this feature is named for — surfaces under
-        // the label (same idiom/color as FeatureSetting.drawValueLine,
-        // drawn in-widget because these rows aren't FeatureSettings).
-        // Only on COLLAPSED rows: expanded, the scale slider's own
-        // readout shows it at a glance and the exclusion clause governs.
-        // One map lookup + string build per row per frame — the same
-        // cost class as the hitreg alert suppliers.
         if (!expanded) {
             AuroraConfig.ItemScaleData d = cfg.itemScales.get(idStr);
             if (d != null) {
-                ctx.text(tr, AuroraFontRenderer.caption(String.format(java.util.Locale.ROOT, "Scale %.2f\u00d7", d.scale)),
+                if (rc.scaleCaption == null || Double.compare(rc.lastScale, d.scale) != 0) {
+                    rc.lastScale = d.scale;
+                    rc.scaleCaption = AuroraFontRenderer.caption(
+                            String.format(java.util.Locale.ROOT, "Scale %.2f\u00d7", d.scale));
+                }
+                ctx.text(tr, rc.scaleCaption,
                         textPadX, AuroraFontRenderer.captionUnder(tr, textTop), AuroraTheme.TEXT_SECONDARY, false);
             }
         }

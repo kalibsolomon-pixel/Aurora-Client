@@ -41,7 +41,7 @@ final class PortableBlurRenderer {
     private static final int RING_FRAMES = 3;
     private static final int INITIAL_RING_SLOTS = 64 * 5 + 4;
     private static final int SCRATCH_CAP = 4;
-    private static final int RESULT_POOL_CAP = 64;
+    private static final int RESULT_POOL_CAP = 128;
     private static final long IDLE_RESULT_FRAMES = 180L;
 
     private static final RenderPipeline COPY = pipeline("glass_copy");
@@ -49,13 +49,23 @@ final class PortableBlurRenderer {
     private static final RenderPipeline COMPOSITE = pipeline("glass_composite");
     private static final RenderPipeline PATTERN = pipeline("glass_pattern");
 
-    private static final List<AutoCloseable> retired = new ArrayList<>();
+    @SuppressWarnings("unchecked")
+    private static final List<AutoCloseable>[] retiredRing = new List[RING_FRAMES];
+    @SuppressWarnings("unchecked")
+    private static final List<ResultTarget>[] inFlightResults = new List[RING_FRAMES];
+    static {
+        for (int i = 0; i < RING_FRAMES; i++) {
+            retiredRing[i] = new ArrayList<>();
+            inFlightResults[i] = new ArrayList<>();
+        }
+    }
+    private static List<AutoCloseable> retired = retiredRing[0];
     private static final ScratchPool scratchHalf = new ScratchPool();
     private static final ScratchPool scratchA = new ScratchPool();
     private static final ScratchPool scratchB = new ScratchPool();
     private static final ScratchPool scratchC = new ScratchPool();
     private static final List<ResultTarget> freeResults = new ArrayList<>();
-    private static final List<ResultTarget> usedResults = new ArrayList<>();
+    private static List<ResultTarget> usedResults = inFlightResults[0];
     private static final List<PendingPanel> PENDING = new ArrayList<>();
     private static int pendingCount;
     private static long frameEpoch;
@@ -414,10 +424,16 @@ final class PortableBlurRenderer {
         frameEpoch++;
         ringIndex = (ringIndex + 1) % RING_FRAMES;
         ringCursor = 0;
+        // Results used RING_FRAMES ago are safe to recycle across concurrent GPU frames.
+        usedResults = inFlightResults[ringIndex];
         if (!usedResults.isEmpty()) {
             freeResults.addAll(usedResults);
             usedResults.clear();
         }
+        // Drain resources retired RING_FRAMES ago before queuing new idle evictions into this slot.
+        retired = retiredRing[ringIndex];
+        for (AutoCloseable resource : retired) close(resource);
+        retired.clear();
         for (int i = freeResults.size() - 1; i >= 0; i--) {
             ResultTarget t = freeResults.get(i);
             if (frameEpoch - t.lastUsedEpoch > IDLE_RESULT_FRAMES) {
@@ -427,20 +443,22 @@ final class PortableBlurRenderer {
                 retired.add(t::release);
             }
         }
-        for (AutoCloseable resource : retired) close(resource);
-        retired.clear();
     }
 
     static void shutdown() {
-        beginFrame();
+        for (int i = 0; i < RING_FRAMES; i++) beginFrame();
         scratchHalf.closeAll();
         scratchA.closeAll();
         scratchB.closeAll();
         scratchC.closeAll();
         for (ResultTarget t : freeResults) t.release();
         freeResults.clear();
-        for (ResultTarget t : usedResults) t.release();
-        usedResults.clear();
+        for (int i = 0; i < RING_FRAMES; i++) {
+            for (ResultTarget t : inFlightResults[i]) t.release();
+            inFlightResults[i].clear();
+            for (AutoCloseable r : retiredRing[i]) close(r);
+            retiredRing[i].clear();
+        }
         for (int i = 0; i < RING_FRAMES; i++) {
             if (uniformRing[i] != null) uniformRing[i].close();
             uniformRing[i] = null;

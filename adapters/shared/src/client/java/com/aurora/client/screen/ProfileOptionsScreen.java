@@ -440,10 +440,15 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         syncDeleteButton(); // the confirm timeout restores the label with no timer
         float radius = AuroraTheme.RADIUS_LARGE;
-        GlassSurface.beginGlassPass();
-        GlassSurface.container(ctx, panelX, panelY, panelW, panelH, radius);
-        GlassSurface.overlayDim(ctx, this.width, this.height);
         float winP = windowMotion.progress(System.nanoTime(), AuroraConfig.get().reducedMotion);
+        GlassSurface.beginGlassPass();
+        boolean glassPosed = WindowPose.push(ctx, panelX + panelW / 2f, panelY + panelH / 2f, winP);
+        try {
+            GlassSurface.container(ctx, panelX, panelY, panelW, panelH, radius);
+        } finally {
+            if (glassPosed) ctx.pose().popMatrix();
+        }
+        GlassSurface.overlayDim(ctx, this.width, this.height);
         boolean winPosed = WindowPose.push(ctx, panelX + panelW / 2f, panelY + panelH / 2f, winP);
         try {
         MaterialSurface.parent(ctx, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius), winP);
