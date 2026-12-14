@@ -26,7 +26,21 @@ public final class AutoReports {
   private record Pending(FightRecord fight, ReportExporter.Options options, boolean announce) {}
 
   private record Receipt(
-      String id, String digest, String folder, String htmlDigest, String jsonDigest) {}
+      String id,
+      String digest,
+      String folder,
+      String htmlDigest,
+      String jsonDigest,
+      int formatVersion,
+      String optionsKey,
+      String correctionKey,
+      long recMtime,
+      long recSize,
+      long htmlMtime,
+      long htmlSize,
+      long jsonMtime,
+      long jsonSize,
+      String fastStamp) {}
 
   private final FightStore store;
   private final Path data;
@@ -199,6 +213,7 @@ public final class AutoReports {
   }
 
   private void recoverOne(String id, ReportExporter.Options options) {
+    if (fastVerifyReceipt(id, options)) return;
     FightRecord original = null;
     try {
       original = store.readOne(id);
@@ -207,6 +222,73 @@ public final class AutoReports {
       status.accept("Report recovery deferred for " + id + ": " + ex.getMessage());
       if (original != null && pending.size() < 128)
         pending.putIfAbsent(id, new Pending(original, options, false));
+    }
+  }
+
+  private String correctionKey(String id) {
+    var c = corrections.get(id);
+    return c == null ? "" : c.name();
+  }
+
+  /**
+   * Startup fast path: checks the small receipt file and file stat metadata (mtime + size)
+   * before reading and re-hashing full fight JSON and HTML/JSON exports. Any missing stamp,
+   * size/mtime mismatch, option change, format bump, or outcome correction falls back to full
+   * digest verification and repair.
+   */
+  private boolean fastVerifyReceipt(String id, ReportExporter.Options options) {
+    try {
+      Path receipt = data.resolve("report-state").resolve(SafePaths.requireUuid(id) + ".json");
+      if (!Files.isRegularFile(receipt, LinkOption.NOFOLLOW_LINKS)) return false;
+      Receipt r = AtomicJson.GSON.fromJson(Files.readString(receipt), Receipt.class);
+      if (r == null
+          || !id.equals(r.id)
+          || r.digest == null
+          || r.htmlDigest == null
+          || r.jsonDigest == null
+          || r.fastStamp == null
+          || r.formatVersion != ReportExporter.FORMAT_VERSION
+          || !Objects.equals(r.optionsKey, options.toString())
+          || !Objects.equals(r.correctionKey, correctionKey(id))
+          || r.folder == null
+          || r.folder.isEmpty()
+          || r.folder.indexOf('/') >= 0
+          || r.folder.indexOf('\\') >= 0
+          || r.recSize <= 0
+          || r.htmlSize <= 0
+          || r.jsonSize <= 0
+          || !r.fastStamp.equals(computeFastStamp(
+              r.id, r.digest, r.folder, r.htmlDigest, r.jsonDigest,
+              r.formatVersion, r.optionsKey, r.correctionKey,
+              r.recMtime, r.recSize, r.htmlMtime, r.htmlSize, r.jsonMtime, r.jsonSize))) {
+        return false;
+      }
+      Path recFile = store.recordingFile(id);
+      var recAttr = Files.readAttributes(recFile, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (!recAttr.isRegularFile()
+          || recAttr.lastModifiedTime().toMillis() != r.recMtime
+          || recAttr.size() != r.recSize) {
+        return false;
+      }
+      Path exportsRoot = data.resolve("exports");
+      Path folder = exportsRoot.resolve(r.folder);
+      if (!exportsRoot.equals(folder.getParent())) return false;
+      Path html = folder.resolve("index.html");
+      Path json = folder.resolve("report.json");
+      var htmlAttr = Files.readAttributes(html, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      var jsonAttr = Files.readAttributes(json, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (!htmlAttr.isRegularFile()
+          || !jsonAttr.isRegularFile()
+          || htmlAttr.lastModifiedTime().toMillis() != r.htmlMtime
+          || htmlAttr.size() != r.htmlSize
+          || jsonAttr.lastModifiedTime().toMillis() != r.jsonMtime
+          || jsonAttr.size() != r.jsonSize) {
+        return false;
+      }
+      available.put(id, "Report ready: " + data.relativize(html));
+      return true;
+    } catch (IOException | RuntimeException ex) {
+      return false;
     }
   }
 
@@ -245,6 +327,11 @@ public final class AutoReports {
             && Files.isRegularFile(folder.resolve("index.html"))
             && Objects.equals(r.htmlDigest, fileDigest(folder.resolve("index.html")))
             && Objects.equals(r.jsonDigest, fileDigest(folder.resolve("report.json")))) {
+          if (r.formatVersion != ReportExporter.FORMAT_VERSION
+              || r.recSize <= 0
+              || r.fastStamp == null) {
+            writeStampedReceipt(receipt, fight.id(), digest, folder, r.htmlDigest, r.jsonDigest, options);
+          }
           available.put(
               fight.id(), "Report ready: " + data.relativize(folder.resolve("index.html")));
           return SafePaths.reportFile(folder);
@@ -264,13 +351,90 @@ public final class AutoReports {
       jsonDigest = fileDigest(folder.resolve("report.json"));
     }
     Path file = SafePaths.reportFile(folder);
-    AtomicJson.write(
-        receipt,
-        new Receipt(
-            fight.id(), digest, folder.getFileName().toString(), htmlDigest, jsonDigest));
+    writeStampedReceipt(receipt, fight.id(), digest, folder, htmlDigest, jsonDigest, options);
     available.put(fight.id(), "Report ready: " + data.relativize(folder.resolve("index.html")));
     if (notify) completed.accept(new ExportNotifications.Completion(fight.id(), digest));
     return file;
+  }
+
+  private void writeStampedReceipt(
+      Path receipt,
+      String id,
+      String digest,
+      Path folder,
+      String htmlDigest,
+      String jsonDigest,
+      ReportExporter.Options options)
+      throws IOException {
+    long recMtime = 0L, recSize = 0L;
+    try {
+      Path recFile = store.recordingFile(id);
+      if (Files.isRegularFile(recFile, LinkOption.NOFOLLOW_LINKS)) {
+        var attr = Files.readAttributes(recFile, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        recMtime = attr.lastModifiedTime().toMillis();
+        recSize = attr.size();
+      }
+    } catch (IOException | RuntimeException ignored) {}
+    var htmlAttr = Files.readAttributes(folder.resolve("index.html"), java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    var jsonAttr = Files.readAttributes(folder.resolve("report.json"), java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    String folderName = folder.getFileName().toString();
+    String optionsKey = options.toString();
+    String corrKey = correctionKey(id);
+    long htmlMtime = htmlAttr.lastModifiedTime().toMillis();
+    long htmlSize = htmlAttr.size();
+    long jsonMtime = jsonAttr.lastModifiedTime().toMillis();
+    long jsonSize = jsonAttr.size();
+    String stamp = computeFastStamp(
+        id, digest, folderName, htmlDigest, jsonDigest,
+        ReportExporter.FORMAT_VERSION, optionsKey, corrKey,
+        recMtime, recSize, htmlMtime, htmlSize, jsonMtime, jsonSize);
+    AtomicJson.write(
+        receipt,
+        new Receipt(
+            id,
+            digest,
+            folderName,
+            htmlDigest,
+            jsonDigest,
+            ReportExporter.FORMAT_VERSION,
+            optionsKey,
+            corrKey,
+            recMtime,
+            recSize,
+            htmlMtime,
+            htmlSize,
+            jsonMtime,
+            jsonSize,
+            stamp));
+  }
+
+  private static String computeFastStamp(
+      String id,
+      String digest,
+      String folder,
+      String htmlDigest,
+      String jsonDigest,
+      int formatVersion,
+      String optionsKey,
+      String correctionKey,
+      long recMtime,
+      long recSize,
+      long htmlMtime,
+      long htmlSize,
+      long jsonMtime,
+      long jsonSize) {
+    try {
+      var md = MessageDigest.getInstance("SHA-256");
+      String payload =
+          id + "\n" + digest + "\n" + folder + "\n" + htmlDigest + "\n" + jsonDigest
+              + "\n" + formatVersion + "\n" + optionsKey + "\n" + correctionKey
+              + "\n" + recMtime + ":" + recSize
+              + "\n" + htmlMtime + ":" + htmlSize
+              + "\n" + jsonMtime + ":" + jsonSize;
+      return HexFormat.of().formatHex(md.digest(payload.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException ex) {
+      throw new IllegalStateException(ex);
+    }
   }
 
   /** Streams fight JSON directly into SHA-256 without retaining a full JSON string in memory. */

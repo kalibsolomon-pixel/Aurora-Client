@@ -231,7 +231,8 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                 scroll.set(0);
             });
         }
-        layoutHeader();
+        headerLayoutWidth = -1;
+        layoutHeaderIfNeeded();
         this.addRenderableWidget(searchField);
         retry = addRenderableWidget(ButtonWidget.semantic(0, 0, 66, UiDensity.HEADER_BUTTON_H, Component.literal("Retry"),
                 "Check the Memories folder again without changing your search.", () -> {
@@ -406,9 +407,20 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         super.extractRenderState(ctx, mouseX, mouseY, delta);
     }
 
+    private int headerLayoutWidth = -1;
+    private int headerLayoutStyleKey = Integer.MIN_VALUE;
+
+    private void layoutHeaderIfNeeded() {
+        int styleKey = AuroraFontRenderer.styleKey();
+        if (headerLayoutWidth == this.width && headerLayoutStyleKey == styleKey) return;
+        headerLayoutWidth = this.width;
+        headerLayoutStyleKey = styleKey;
+        layoutHeader();
+    }
+
     @Override
     protected void paintHeaderGlassPass(GuiGraphicsExtractor ctx) {
-        layoutHeader();
+        layoutHeaderIfNeeded();
         boolean tools = toolsShown();
         retry.visible = scanProblem != null;
         retry.active = retry.visible && !scanning;

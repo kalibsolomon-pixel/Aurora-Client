@@ -44,6 +44,8 @@ public final class MemoryFfmpeg {
 
     private static volatile CachedProbe cachedProbe;
     private static volatile Boolean managedInstalled;
+    private static volatile boolean foundChecked;
+    private static volatile MemoryFfmpegPlan.Found cachedFound;
 
     private MemoryFfmpeg() {}
 
@@ -67,15 +69,22 @@ public final class MemoryFfmpeg {
 
     /**
      * Searches Aurora's managed folder, then {@code PATH}, then common OS
-     * install directories. Also refreshes the cached managed-install flag.
+     * install directories. Cached in memory until {@link #invalidateCache()}
+     * or {@link #markManagedInstalled(boolean)} so UI checks never re-walk PATH.
      */
     public static MemoryFfmpegPlan.Found find() {
+        if (foundChecked) {
+            MemoryFfmpegPlan.Found hit = cachedFound;
+            if (hit == null || Files.isRegularFile(hit.executable())) return hit;
+        }
         Path dir = gameDir();
         MemoryFfmpegPlan.Os currentOs = os();
         Path home = userHome();
         MemoryFfmpegPlan.Found found = MemoryFfmpegPlan.find(dir, currentOs, System.getenv(), home);
         managedInstalled = (found != null && found.source() == MemoryFfmpegPlan.Source.MANAGED)
                 || MemoryFfmpegPlan.findManaged(dir, currentOs) != null;
+        cachedFound = found;
+        foundChecked = true;
         return found;
     }
 
@@ -97,12 +106,16 @@ public final class MemoryFfmpeg {
     static void markManagedInstalled(boolean installed) {
         managedInstalled = installed;
         cachedProbe = null;
+        cachedFound = null;
+        foundChecked = false;
     }
 
     /** Drops any cached encoder probe and re-checks the managed-install flag on next read. */
     public static void invalidateCache() {
         cachedProbe = null;
         managedInstalled = null;
+        cachedFound = null;
+        foundChecked = false;
     }
 
     /** Returns the cached encoder probe for {@code found} if still valid, or {@code null}. */

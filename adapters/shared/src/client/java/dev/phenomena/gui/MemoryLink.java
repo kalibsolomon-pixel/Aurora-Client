@@ -73,7 +73,9 @@ public final class MemoryLink {
       state = fight == null ? ClipOffers.State.UNAVAILABLE : MemoryPrompt.state(fight.id());
       resolve();
     }
-    if (library != null && System.nanoTime() - refreshed >= FRESH_NANOS) refreshed = 0;
+    // Only time-expire the library snapshot when the previous scan was incomplete; otherwise
+    // MemoryClips.revision() tracks every save/rename/delete without polling disk every 5 seconds.
+    if (library != null && library.incomplete() && System.nanoTime() - refreshed >= FRESH_NANOS) refreshed = 0;
     refresh();
   }
 

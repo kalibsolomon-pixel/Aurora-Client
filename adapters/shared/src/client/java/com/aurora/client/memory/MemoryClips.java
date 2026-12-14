@@ -72,7 +72,7 @@ public final class MemoryClips {
         java.util.concurrent.CompletableFuture.supplyAsync(() -> {
             try { return java.nio.file.Files.createDirectories(folder); }
             catch (IOException e) { throw new java.util.concurrent.CompletionException(e); }
-        }, MemoryRecorder.WORKER).whenCompleteAsync((path, error) -> {
+        }, MemoryRecorder.IO_WORKER).whenCompleteAsync((path, error) -> {
             if (NativeUi.screen(mc) != owner) return;
             if (error != null) failed.run();
             else NativeUi.openPath(path);
@@ -152,10 +152,10 @@ public final class MemoryClips {
         scanLater(mc, java.util.function.Function.identity(), done);
     }
 
-    /** Build an immutable lookup on the same worker as the scan, before handing it to the UI. */
+    /** Build an immutable lookup on the I/O worker as the scan runs, keeping live compression unblocked. */
     public static <T> void scanLater(Minecraft mc, java.util.function.Function<Scan, T> prepare,
                                     java.util.function.Consumer<T> done) {
-        java.util.concurrent.CompletableFuture.supplyAsync(() -> prepare.apply(scan(directory())), MemoryRecorder.WORKER)
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> prepare.apply(scan(directory())), MemoryRecorder.IO_WORKER)
                 .exceptionally(e -> {
                     AuroraClient.LOGGER.warn("Memory could not prepare the library", e);
                     return prepare.apply(new Scan(List.of(), 0, true));
@@ -254,13 +254,15 @@ public final class MemoryClips {
         if (window == null) return null;
         var base = meta(client);
         var meta = base.at(base.recordedAt().minusMillis(now - window.untilMs())).forFight(fightId, window.fromMs());
+        // Defer GPU thumbnail readback until the player actually clicks [Save]: speculative
+        // full-resolution GPU readbacks at the end of every PvP fight cause unnecessary hitches.
         return new Held(clip, meta, MemoryRecorder.configurationProtocol(), MemoryRecorder.playProtocol(),
-                MemoryThumbnails.requestCapture(false), window.untilMs());
+                null, window.untilMs());
     }
 
     /** Lets go of a held clip that will not be saved. */
     public static void release(Held held) {
-        if (held != null) MemoryRecorder.WORKER.execute(held.thumbnail::discard);
+        if (held != null && held.thumbnail != null) MemoryRecorder.WORKER.execute(held.thumbnail::discard);
     }
 
     /** Save through the pause boundary. Default retains the full keyframe lead-in, presets hide it. */
@@ -302,12 +304,14 @@ public final class MemoryClips {
         MemoryClipFile.Meta meta = held.meta;
         ProtocolInfo<?> configuration = held.configuration;
         ProtocolInfo<?> play = held.play;
-        MemoryThumbnails.CaptureHandle thumbnail = held.thumbnail;
+        MemoryThumbnails.CaptureHandle thumbnail = held.thumbnail != null
+                ? held.thumbnail
+                : MemoryThumbnails.requestCapture(false);
         long untilMs = held.untilMs;
         long durationMs = held.durationMs();
         String extra = MemoryLibrary.cleanSuffix(suffix);
         String base = MemoryClipFile.baseName(meta) + (extra.isBlank() ? "" : " " + extra);
-        MemoryRecorder.WORKER.execute(() -> {
+        MemoryRecorder.IO_WORKER.execute(() -> {
             Path file;
             try {
                 file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs, markEnd);
@@ -315,7 +319,7 @@ public final class MemoryClips {
                 AuroraClient.LOGGER.warn("Memory could not save a clip", e);
                 MemoryNotices.record("Couldn't save the clip");
                 // An expiring offer can retry with the original thumbnail. Its owner releases it on expiry.
-                if (meta.fightId() == null) thumbnail.discard();
+                if (meta.fightId() == null) MemoryRecorder.WORKER.execute(thumbnail::discard);
                 if (done != null) Minecraft.getInstance().execute(() -> done.accept(false));
                 return;
             }
@@ -323,7 +327,9 @@ public final class MemoryClips {
             if (done != null) Minecraft.getInstance().execute(() -> done.accept(true));
             AuroraClient.LOGGER.info("Memory saved a {} clip to {}", MemoryNotices.duration(durationMs), file);
             MemoryNotices.record("Clip saved (" + MemoryNotices.duration(durationMs) + ")");
-            thumbnail.bindOrDiscard(file);
+            // CaptureHandle state is confined to MemoryRecorder.WORKER.
+            Path savedFile = file;
+            MemoryRecorder.WORKER.execute(() -> thumbnail.bindOrDiscard(savedFile));
             if (MemoryRecorder.VERIFY) {
                 try { verify(file, configuration, play); }
                 catch (IOException | RuntimeException e) {

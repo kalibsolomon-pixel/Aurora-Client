@@ -611,7 +611,6 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
 
   @Override
   public void onClose() {
-    PhenomenaClient.saveConfig();
     Viewport.set(null);
     com.aurora.client.adapter.NativeUi.setScreen(minecraft, parent);
   }

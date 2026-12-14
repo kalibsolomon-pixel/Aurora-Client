@@ -20,8 +20,9 @@ import java.nio.file.Path;
  */
 public final class MemoryRecording {
     private static volatile Run current;
-    private static int nextPart;
-    private static boolean continueOnNextSession;
+    private static volatile int nextPart;
+    private static volatile boolean continueOnNextSession;
+    private static volatile boolean transferring;
 
     private MemoryRecording() {}
 
@@ -149,6 +150,15 @@ public final class MemoryRecording {
         }
     }
 
+    /** A server-initiated Transfer packet disconnects the old socket before connecting to the target host. */
+    static void onTransferInitiated() {
+        if (!AuroraConfig.get().memoryContinueAcrossServers) return;
+        Run run = current;
+        if (run == null) return;
+        transferring = true;
+        onSessionSwitch();
+    }
+
     /** The server is switching (a proxy moving you): this part ends; the next may start. */
     static void onSessionSwitch() {
         Run run = current;
@@ -163,13 +173,17 @@ public final class MemoryRecording {
 
     /** Left the world, or Memory was turned off. */
     public static void onSessionEnd() {
+        if (transferring) {
+            transferring = false;
+            return;
+        }
         continueOnNextSession = false;
         stop(true);
     }
 
     /** Recordings a crash left behind become clips again, off the client thread. */
     public static void recoverUnfinished() {
-        MemoryRecorder.WORKER.execute(() -> {
+        MemoryRecorder.IO_WORKER.execute(() -> {
             try {
                 int recovered = 0;
                 for (Path file : MemoryRecordingFile.unfinished(MemoryClips.directory())) {

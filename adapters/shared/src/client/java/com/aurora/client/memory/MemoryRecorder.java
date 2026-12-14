@@ -14,6 +14,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
+import net.minecraft.network.protocol.common.ClientboundTransferPacket;
 import net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
@@ -55,16 +56,19 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class MemoryRecorder {
     /**
-     * Compression and clip writing, off the client and network threads.
-     * Single-threaded FIFO with idle core timeout so no thread stays alive while Memory is off.
+     * Segment compression and streaming full recordings, single-threaded FIFO so recording file
+     * creation, segments, and finalization remain strictly ordered. Runs just below normal priority
+     * so segment compression never starves behind disk scans or clips.
      */
-    static final ExecutorService WORKER = createWorker();
+    static final ExecutorService WORKER = createWorker("Aurora-Memory-Compress", Math.max(Thread.MIN_PRIORITY, Thread.NORM_PRIORITY - 1));
+    /** Independent background I/O worker for library scans, clip writes, thumbnails, and recovery. */
+    static final ExecutorService IO_WORKER = createWorker("Aurora-Memory-IO", Thread.MIN_PRIORITY);
 
-    private static ExecutorService createWorker() {
+    private static ExecutorService createWorker(String name, int priority) {
         ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 60L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
-            Thread t = new Thread(r, "Aurora-Memory");
+            Thread t = new Thread(r, name);
             t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);
+            t.setPriority(priority);
             return t;
         });
         exec.allowCoreThreadTimeOut(true);
@@ -76,7 +80,7 @@ public final class MemoryRecorder {
     static final boolean VERIFY = Boolean.getBoolean("aurora.memory.verify");
 
     private static final byte[] EMPTY = new byte[0];
-    private static final int SCRATCH_KEEP = 8 << 20;
+    private static final int SCRATCH_KEEP = 2 << 20;
     private static final ThreadLocal<ByteBuf> SCRATCH = ThreadLocal.withInitial(() -> Unpooled.buffer(256 * 1024));
     /** Per network thread: 0 outside a client read, 1 inside one, 2 once the packet was queued. */
     private static final ThreadLocal<int[]> READ = ThreadLocal.withInitial(() -> new int[1]);
@@ -88,6 +92,7 @@ public final class MemoryRecorder {
     private static final MemoryWorldClocks CLOCKS = new MemoryWorldClocks();
     private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
     private static final AtomicLong VERIFY_FAILURES = new AtomicLong();
+    private static final AtomicLong SESSION_GEN = new AtomicLong();
 
     private static volatile Connection connection;
     private static volatile boolean capturing;
@@ -95,6 +100,14 @@ public final class MemoryRecorder {
     private static volatile long sessionStartNanos;
 
     private MemoryRecorder() {}
+
+    /** Monotonic session counter incremented on every server switch, stop, or disconnect. */
+    public static long sessionGeneration() { return SESSION_GEN.get(); }
+
+    /** Clears world clock cache on dimension changes without dropping login/world packets. */
+    static void clearClocks() {
+        synchronized (RETAINED) { CLOCKS.clear(); }
+    }
 
     /** A session is being recorded and is in the play phase. */
     public static boolean playing() { return capturing && playing; }
@@ -112,6 +125,7 @@ public final class MemoryRecorder {
 
     /** Stops capturing and frees the buffer, retained packets, protocol codecs and capture state. */
     public static void stop() {
+        SESSION_GEN.incrementAndGet();
         capturing = false;
         playing = false;
         connection = null;
@@ -128,10 +142,15 @@ public final class MemoryRecorder {
 
     /** The world was left; the buffer stays until the next session so a late clip still has it. */
     public static void onDisconnect() {
+        SESSION_GEN.incrementAndGet();
         MemoryRecording.onSessionEnd();
+        capturing = false;
         playing = false;
         connection = null;
-        synchronized (RETAINED) { RETAINED.clear(); }
+        synchronized (RETAINED) {
+            RETAINED.clear();
+            CLOCKS.clear();
+        }
         if (!VERIFY) PROTOCOLS.clear();
         MemoryCapture.onDisconnect();
         SCRATCH.remove();
@@ -161,7 +180,13 @@ public final class MemoryRecorder {
             PROTOCOLS.put(id, info);
             BUFFER.trimHeader();
             playing = true;
-            MemoryRecording.onPlayStarted(net.minecraft.client.Minecraft.getInstance());
+            long playGen = SESSION_GEN.get();
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc != null) {
+                mc.execute(() -> {
+                    if (playing && SESSION_GEN.get() == playGen) MemoryRecording.onPlayStarted(mc);
+                });
+            }
             // The session start is a keyframe of its own: everything from
             // the login packet on is in the stream.
             long t = now();
@@ -193,11 +218,18 @@ public final class MemoryRecorder {
 
     /** A queued packet, as the client thread handles it. */
     public static void onHandled(PacketListener listener, Packet<?> packet) {
-        if (capturing && listener.flow() == PacketFlow.CLIENTBOUND) record(listener, packet);
+        Connection c = connection;
+        if (capturing && c != null && c.getPacketListener() == listener && listener.flow() == PacketFlow.CLIENTBOUND) {
+            record(listener, packet);
+        }
     }
 
     private static void record(PacketListener listener, Packet<?> packet) {
         if (listener == null || ignored(packet)) return;
+        if (packet instanceof ClientboundTransferPacket) {
+            MemoryRecording.onTransferInitiated();
+            return;
+        }
         ConnectionProtocol phase = listener.protocol();
         if (phase == ConnectionProtocol.CONFIGURATION) {
             write(MemoryRecordKind.PACKET, phase, packet, true);
@@ -206,7 +238,11 @@ public final class MemoryRecorder {
                 long t = now();
                 BUFFER.append(MemoryRecordKind.BUNDLE_BEGIN, t, EMPTY);
                 for (Packet<?> sub : bundle.subPackets()) {
-                    if (!ignored(sub)) write(MemoryRecordKind.PACKET, phase, sub, false);
+                    if (sub instanceof ClientboundTransferPacket) {
+                        MemoryRecording.onTransferInitiated();
+                    } else if (!ignored(sub)) {
+                        write(MemoryRecordKind.PACKET, phase, sub, false);
+                    }
                 }
                 BUFFER.append(MemoryRecordKind.BUNDLE_END, now(), EMPTY);
             } else {
@@ -246,6 +282,7 @@ public final class MemoryRecorder {
     }
 
     private static void write(byte kind, ConnectionProtocol phase, Packet<?> packet, boolean header) {
+        long writeGen = SESSION_GEN.get();
         ProtocolInfo<?> info = PROTOCOLS.get(phase);
         if (info == null) return;
         ByteBuf buf = SCRATCH.get();
@@ -257,6 +294,8 @@ public final class MemoryRecorder {
             if (FAILED.add(type)) AuroraClient.LOGGER.warn("Memory could not record {}; it is left out of clips", type, t);
             return;
         }
+        // Reject stale packets if stop()/onDisconnect() raced with encoding.
+        if (SESSION_GEN.get() != writeGen || !capturing || (!header && !playing)) return;
         byte[] array = buf.array();
         int offset = buf.arrayOffset() + buf.readerIndex();
         int length = buf.readableBytes();

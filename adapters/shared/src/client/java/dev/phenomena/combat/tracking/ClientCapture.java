@@ -30,7 +30,11 @@ import net.minecraft.world.phys.*;
  */
 public final class ClientCapture {
   private static Entity trackedTarget;
+  private static Entity cachedTrackedEntity;
+  private static String cachedTrackedUuid;
   private static net.minecraft.client.multiplayer.ClientLevel lastLevel;
+  /** Tracks the last non-null level across transient null ticks during proxy server transfers. */
+  private static net.minecraft.client.multiplayer.ClientLevel lastNonNullLevel;
   private static long sequence, clientTick;
   private static boolean jumpHeld, jumpConsumed;
   private static boolean connected, localDeathReported;
@@ -542,6 +546,15 @@ public final class ClientCapture {
     }
   }
 
+  private static String trackedUuid() {
+    if (trackedTarget == null) return null;
+    if (trackedTarget != cachedTrackedEntity) {
+      cachedTrackedEntity = trackedTarget;
+      cachedTrackedUuid = trackedTarget.getUUID().toString();
+    }
+    return cachedTrackedUuid;
+  }
+
   public static void tick() {
     if (!PhenomenaClient.capturing()) return;
     var mc = Minecraft.getInstance();
@@ -559,7 +572,7 @@ public final class ClientCapture {
       PhenomenaClient.recording.tick(now(), clientTick);
       return;
     }
-    if (connected && lastLevel != mc.level) {
+    if ((connected && lastLevel != mc.level) || (lastNonNullLevel != null && lastNonNullLevel != mc.level)) {
       emit(
           Kind.WORLD_CHANGE,
           "local",
@@ -577,6 +590,7 @@ public final class ClientCapture {
     PhenomenaClient.recording.context(
         host(mc), playerName(mc.player), currentWorld(), now(), clientTick);
     lastLevel = mc.level;
+    lastNonNullLevel = mc.level;
     connected = true;
     if (PhenomenaClient.config.tracking || PhenomenaClient.recording.manual()) {
       var engine = PhenomenaClient.engine;
@@ -622,20 +636,20 @@ public final class ClientCapture {
         String opponent = engine.opponent();
         if (trackedTarget != null
             && trackedTarget.isRemoved()
-            && trackedTarget.getUUID().toString().equals(opponent)) {
+            && Objects.equals(trackedUuid(), opponent)) {
           // An opponent back in view (a pearl out of range and back, a respawn) is a new entity.
           var back = mc.level.getPlayerByUUID(trackedTarget.getUUID());
           if (back != null) trackedTarget = back;
         }
         if (opponent != null
-            && (trackedTarget == null || !opponent.equals(trackedTarget.getUUID().toString()))) {
+            && (trackedTarget == null || !opponent.equals(trackedUuid()))) {
           Player resolved = resolveOpponent(mc.level, opponent);
           if (resolved != null) trackedTarget = resolved;
         }
         boolean isOpponent =
             trackedTarget != null
                 && opponent != null
-                && opponent.equals(trackedTarget.getUUID().toString());
+                && opponent.equals(trackedUuid());
         // Your own teleport first: it explains an opponent removed in the same tick.
         teleports(mc.player, isOpponent && !trackedTarget.isRemoved() ? trackedTarget : null);
         if (isOpponent
@@ -767,7 +781,10 @@ public final class ClientCapture {
   public static void reset() {
     connected = false;
     lastLevel = null;
+    lastNonNullLevel = null;
     trackedTarget = null;
+    cachedTrackedEntity = null;
+    cachedTrackedUuid = null;
     deadTarget = removedTarget = spectatorTarget = null;
     localSpectatorReported = false;
     lastPlayerHealth = -1f;
@@ -791,6 +808,9 @@ public final class ClientCapture {
     emit(Kind.DISCONNECT, "local", null, Confidence.OBSERVED, null, "play connection closed");
     connected = false;
     lastLevel = null;
+    lastNonNullLevel = null;
     trackedTarget = null;
+    cachedTrackedEntity = null;
+    cachedTrackedUuid = null;
   }
 }

@@ -688,7 +688,9 @@ public final class Blocks {
 
     /** A page owns immutable samples. Scrolling moves one raster and keeps hover in plot coordinates. */
     private void drawPlot(GuiGraphicsExtractor g, int px, int py, int pw, int ph) {
-      long version = ((long) pw << 48) ^ ((long) ph << 32) ^ Float.floatToRawIntBits(Pixel.scale());
+      long version = ((long) pw << 48) ^ ((long) ph << 32)
+          ^ (com.aurora.client.theme.ThemeManager.generation() * 1_000_003L)
+          ^ Float.floatToRawIntBits(Pixel.scale());
       if (plot.isCurrent(version)) {
         plot.blitAt(g, px, py, pw, ph);
         return;
@@ -809,10 +811,12 @@ public final class Blocks {
    */
   public static final class Hitbox implements Block {
     public static final int COLS = 6, ROWS = 12;
+    private static final int[] HIT_COLORS = {0xFF56B4E9, 0xFF009E73, 0xFFE69F00, 0xFFCC79A7};
     private final double[][] hits, others;
     private final boolean heat;
     private final int[] cells = new int[COLS * ROWS];
     private final int maxCell;
+    private final UiLayerCache plot = new UiLayerCache();
     @Override public List<String> narration() {
       var lines = new ArrayList<String>();
       lines.add("Client hitbox contacts: " + hits.length + " hits, " + others.length
@@ -836,62 +840,82 @@ public final class Blocks {
       maxCell = m;
     }
 
+    @Override public void close() {
+      plot.retire();
+    }
+
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
       int bh = h - 8, bw = Math.max(24, bh / 3);
       int bx = x + Math.max(40, (w - bw) / 2 - 40), by = y + 4;
-      g.fill(bx, by, bx + bw, by + bh, Theme.SURFACE_2());
-      if (heat) {
-        for (int r = 0; r < ROWS; r++)
-          for (int c = 0; c < COLS; c++) {
-            int v = cells[r * COLS + c];
-            int x0 = bx + c * bw / COLS, x1 = bx + (c + 1) * bw / COLS;
-            int y0 = by + r * bh / ROWS, y1 = by + (r + 1) * bh / ROWS;
-            if (v > 0)
-              g.fill(
-                  x0,
-                  y0,
-                  x1,
-                  y1,
+      int surfaceW = bw + 4, surfaceH = bh + 4;
+      long version = ((long) bw << 44) ^ ((long) bh << 24)
+          ^ (heat ? 0x9E3779B97F4A7C15L : 0L)
+          ^ (com.aurora.client.theme.ThemeManager.generation() * 1_000_003L)
+          ^ Float.floatToRawIntBits(Pixel.scale());
+      // Cache the static hitbox backdrop, gridlines, density cells, and scatter points in one
+      // UiLayerCache texture so Aim pages with hundreds of hits submit 1 blit per frame.
+      UiLayerCache.drawSurface(g, plot, version, bx - 2, by - 2, surfaceW, surfaceH, () -> {
+        int ox = 2, oy = 2;
+        g.fill(ox, oy, ox + bw, oy + bh, Theme.SURFACE_2());
+        if (heat && maxCell > 0) {
+          for (int r = 0; r < ROWS; r++) {
+            for (int c = 0; c < COLS; c++) {
+              int v = cells[r * COLS + c];
+              if (v <= 0) continue;
+              int x0 = ox + c * bw / COLS, x1 = ox + (c + 1) * bw / COLS;
+              int y0 = oy + r * bh / ROWS, y1 = oy + (r + 1) * bh / ROWS;
+              g.fill(x0, y0, x1, y1,
                   Theme.mix(Theme.SURFACE_2(), Theme.SEQ_HIGH, .2 + .8 * v / (double) maxCell));
-            if (hover(mx, my, x0, y0, x1 - x0, y1 - y0))
-              tooltip(this, y0 * 65536 + x0, v + " hits in this cell", x0, y0, x1 - x0, y1 - y0);
+            }
           }
-      }
-      int q1 = by + bh / 4, q3 = by + bh * 3 / 4;
-      Pixel.line(g, bx, q1 + .5f, bx + bw, q1 + .5f, 1, Theme.BORDER());
-      Pixel.line(g, bx, q3 + .5f, bx + bw, q3 + .5f, 1, Theme.BORDER());
-      int e1 = bx + (int) (bw * .15), e2 = bx + (int) Math.ceil(bw * .85);
-      Pixel.line(g, e1 + .5f, q1, e1 + .5f, q3, 1, Theme.GRID());
-      Pixel.line(g, e2 + .5f, q1, e2 + .5f, q3, 1, Theme.GRID());
-      Pixel.outline(g, bx - 1, by - 1, bw + 2, bh + 2, Theme.radiusSmall(), 1, Theme.BORDER());
-      if (!heat) {
-        for (var p : others) {
-          float cx = bx + .5f + (float) (p[0] * (bw - 1)),
-              cy = by + .5f + (float) ((1 - p[1]) * (bh - 1));
-          Pixel.outline(g, cx - 2, cy - 2, 5, 5, 2, 1, Theme.SERIES_2);
         }
-        for (var p : hits) {
-          float cx = bx + .5f + (float) (p[0] * (bw - 1)),
-              cy = by + .5f + (float) ((1 - p[1]) * (bh - 1));
-          int[] colors = {0xFF56B4E9, 0xFF009E73, 0xFFE69F00, 0xFFCC79A7};
-          int color = p.length > 2 && p[2] >= 0 && p[2] < 4 ? colors[(int) p[2]] : Theme.SERIES_1;
-          Pixel.circle(g, cx, cy, 1.6f, color);
+        int q1 = oy + bh / 4, q3 = oy + bh * 3 / 4;
+        Pixel.line(g, ox, q1 + .5f, ox + bw, q1 + .5f, 1, Theme.BORDER());
+        Pixel.line(g, ox, q3 + .5f, ox + bw, q3 + .5f, 1, Theme.BORDER());
+        int e1 = ox + (int) (bw * .15), e2 = ox + (int) Math.ceil(bw * .85);
+        Pixel.line(g, e1 + .5f, q1, e1 + .5f, q3, 1, Theme.GRID());
+        Pixel.line(g, e2 + .5f, q1, e2 + .5f, q3, 1, Theme.GRID());
+        Pixel.outline(g, ox - 1, oy - 1, bw + 2, bh + 2, Theme.radiusSmall(), 1, Theme.BORDER());
+        if (!heat) {
+          for (var p : others) {
+            float cx = ox + .5f + (float) (p[0] * (bw - 1)),
+                cy = oy + .5f + (float) ((1 - p[1]) * (bh - 1));
+            Pixel.outline(g, cx - 2, cy - 2, 5, 5, 2, 1, Theme.SERIES_2);
+          }
+          for (var p : hits) {
+            float cx = ox + .5f + (float) (p[0] * (bw - 1)),
+                cy = oy + .5f + (float) ((1 - p[1]) * (bh - 1));
+            int color = p.length > 2 && p[2] >= 0 && p[2] < 4 ? HIT_COLORS[(int) p[2]] : Theme.SERIES_1;
+            Pixel.circle(g, cx, cy, 1.6f, color);
+          }
         }
+      });
+      if (heat && hover(mx, my, bx, by, bw, bh)) {
+        int c = Math.max(0, Math.min(COLS - 1, (mx - bx) * COLS / Math.max(1, bw)));
+        int r = Math.max(0, Math.min(ROWS - 1, (my - by) * ROWS / Math.max(1, bh)));
+        int v = cells[r * COLS + c];
+        int x0 = bx + c * bw / COLS, x1 = bx + (c + 1) * bw / COLS;
+        int y0 = by + r * bh / ROWS, y1 = by + (r + 1) * bh / ROWS;
+        tooltip(this, y0 * 65536 + x0, v + " hits in this cell", x0, y0, x1 - x0, y1 - y0);
       }
       int lx = bx + bw + 10;
-      g.text(f, caption("High"), lx, captionY(f, by + bh / 8 - 4, 0), Theme.DIM(), false);
-      g.text(f, caption("Center / edge"), lx, captionY(f, by + bh / 2 - 4, 0), Theme.DIM(), false);
-      g.text(f, caption("Low"), lx, captionY(f, by + bh * 7 / 8 - 4, 0), Theme.DIM(), false);
+      int rightRoom = Math.max(0, x + w - lx);
+      g.text(f, caption(fitCaption(f, "High", rightRoom)), lx, captionY(f, by + bh / 8 - 4, 0), Theme.DIM(), false);
+      g.text(f, caption(fitCaption(f, "Center / edge", rightRoom)), lx, captionY(f, by + bh / 2 - 4, 0), Theme.DIM(), false);
+      g.text(f, caption(fitCaption(f, "Low", rightRoom)), lx, captionY(f, by + bh * 7 / 8 - 4, 0), Theme.DIM(), false);
       String l1 = heat ? "Hit density" : "Confirmed hit";
       int ly = by + bh - 20;
       int rx = x;
-      Pixel.rounded(g, rx, ly, 6, 6, 2, heat ? Theme.SEQ_HIGH : Theme.SERIES_1);
-      g.text(f, caption(l1), rx + 9, captionY(f, ly - 1, 0), Theme.MUTED(), false);
-      if (!heat) {
-        Pixel.outline(g, rx, ly + 12, 6, 6, 2, 1, Theme.SERIES_2);
-        g.text(f, caption("Contact, unconfirmed"), rx + 9, captionY(f, ly + 11, 0), Theme.MUTED(), false);
+      int leftRoom = Math.max(0, bx - rx - 14);
+      if (leftRoom >= 16) {
+        Pixel.rounded(g, rx, ly, 6, 6, 2, heat ? Theme.SEQ_HIGH : Theme.SERIES_1);
+        g.text(f, caption(fitCaption(f, l1, leftRoom)), rx + 9, captionY(f, ly - 1, 0), Theme.MUTED(), false);
+        if (!heat) {
+          Pixel.outline(g, rx, ly + 12, 6, 6, 2, 1, Theme.SERIES_2);
+          g.text(f, caption(fitCaption(f, "Contact, unconfirmed", leftRoom)), rx + 9, captionY(f, ly + 11, 0), Theme.MUTED(), false);
+        }
       }
       if (hits.length == 0 && others.length == 0) {
         String e = "No ray contacts";
@@ -909,6 +933,9 @@ public final class Blocks {
     private final List<String[]> rows;
     private final float[] weights;
     private final boolean[] right;
+    private final int[] cachedCols;
+    private int cachedWidth = -1;
+    private final float totalWeight;
     @Override public List<String> narration() {
       if (rows.isEmpty()) return List.of("No rows.");
       var lines = new ArrayList<String>();
@@ -925,6 +952,10 @@ public final class Blocks {
       this.weights = weights;
       this.right = right;
       this.rows = rows;
+      this.cachedCols = new int[weights.length];
+      float sum = 0;
+      for (float wt : weights) sum += wt;
+      this.totalWeight = sum;
     }
 
     public static int height(int rows) {
@@ -934,10 +965,11 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      float total = 0;
-      for (float wt : weights) total += wt;
-      int[] cw = new int[weights.length];
-      for (int i = 0; i < cw.length; i++) cw[i] = (int) (w * weights[i] / total);
+      if (cachedWidth != w) {
+        for (int i = 0; i < cachedCols.length; i++) cachedCols[i] = (int) (w * weights[i] / totalWeight);
+        cachedWidth = w;
+      }
+      int[] cw = cachedCols;
       Pixel.rounded(g, x, y, w, ROW, Theme.radiusSmall(), Theme.SURFACE_2());
       drawRow(g, f, headers, x, y + 2, cw, Theme.DIM());
       Pixel.line(g, x, y + ROW + .5f, x + w, y + ROW + .5f, 1, Theme.BORDER_SOFT());

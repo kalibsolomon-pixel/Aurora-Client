@@ -28,6 +28,8 @@ public abstract class PacketListenerMixin {
   @Inject(method = "handleSystemChat", at = @At("TAIL"))
   private void aurora$pulsar$system(ClientboundSystemChatPacket p, CallbackInfo ci) {
     if (!AuroraConfig.get().pulsarEnabled || !PhenomenaClient.isInitialized()) return;
+    // Actionbar overlay messages are ignored by Announcements; skip string extraction unless diagnostic capture is on.
+    if (p.overlay() && (PhenomenaClient.config == null || !PhenomenaClient.config.diagnosticCapture)) return;
     ClientCapture.systemMessage(p.content().getString(), p.overlay());
   }
 

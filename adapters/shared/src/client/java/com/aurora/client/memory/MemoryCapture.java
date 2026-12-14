@@ -80,9 +80,15 @@ public final class MemoryCapture {
     private static long[] pendingChunks;
     private static int pendingHead;
     private static int pendingTail;
+    /** Entity ID queue drained across ticks during keyframe construction so busy lobbies never spike tick 0. */
+    private static int[] pendingEntities;
+    private static int pendingEntityHead;
+    private static int pendingEntityTail;
     /** Set from whichever thread switches protocols; the client thread acts on it. */
     private static volatile boolean resetRequested;
     private static ClientLevel keyframeLevel;
+    private static ClientLevel lastObservedLevel;
+    private static LocalPlayer lastObservedPlayer;
     private static int keyframeTicks;
     private static boolean recordingKeyframe;
     private static long lastKeyframeMs;
@@ -138,7 +144,12 @@ public final class MemoryCapture {
         pendingChunks = null;
         pendingHead = 0;
         pendingTail = 0;
+        pendingEntities = null;
+        pendingEntityHead = 0;
+        pendingEntityTail = 0;
         keyframeLevel = null;
+        lastObservedLevel = null;
+        lastObservedPlayer = null;
         selfSpawned = false;
         Arrays.fill(lastEquipment, null);
         MemoryNative.reset();
@@ -157,13 +168,26 @@ public final class MemoryCapture {
         ClientLevel level = mc.level;
         if (player == null || level == null || mc.getConnection() == null) return;
 
+        // Detect respawn or dimension change: re-spawn the local player immediately so replays
+        // never leave the player invisible until the next 30-second keyframe.
+        if (lastObservedLevel != null && level != lastObservedLevel) {
+            selfSpawned = false;
+            Arrays.fill(lastEquipment, null);
+            MemoryRecorder.clearClocks();
+        } else if (lastObservedPlayer != null && player != lastObservedPlayer) {
+            selfSpawned = false;
+            Arrays.fill(lastEquipment, null);
+        }
+        lastObservedLevel = level;
+        lastObservedPlayer = player;
+
         boolean requested = keyframeRequested && MemoryRecording.preparing();
         boolean pending = MemoryRecorder.BUFFER.keyframeInProgress();
         // A periodic snapshot may still have hundreds of chunks left, and a new listener cannot
         // use it. Replace that unfinished snapshot. Never repeatedly interrupt a manual snapshot
         // when someone toggles Pause, or the rolling buffer could be starved of complete frames.
         if (pending && (!requested || recordingKeyframe)) {
-            continueKeyframe(level);
+            continueKeyframe(level, player);
         } else if ((requested || MemoryRecorder.now() - lastKeyframeMs >= KEYFRAME_INTERVAL_MS)
                 && MemoryRecorder.hasLogin()) {
             keyframeRequested = false;
@@ -182,8 +206,17 @@ public final class MemoryCapture {
         tabList(mc.getConnection());
         scoreboard(level.getScoreboard());
         bossBars(mc);
+        // Queue entity IDs and spread serialization with chunks across ticks (capped by budget)
+        // so crowded PvP lobbies with 200+ entities never spike tick 0.
+        pendingEntityHead = 0;
+        pendingEntityTail = 0;
         for (Entity entity : level.entitiesForRendering()) {
-            if (entity != player) entity(entity);
+            if (entity == player) continue;
+            if (pendingEntities == null) pendingEntities = new int[128];
+            else if (pendingEntityTail == pendingEntities.length) {
+                pendingEntities = Arrays.copyOf(pendingEntities, pendingEntities.length * 2);
+            }
+            pendingEntities[pendingEntityTail++] = entity.getId();
         }
         selfSpawned = false;
         localPlayer(player);
@@ -208,12 +241,13 @@ public final class MemoryCapture {
                 }
             }
         }
-        if (pendingHead >= pendingTail) {
+        if (pendingEntityHead >= pendingEntityTail && pendingHead >= pendingTail) {
             finishKeyframe();
             keyframeLevel = null;
             pendingChunks = null;
+            pendingEntities = null;
         }
-        // Chunks start streaming on the next tick so tick 0 does not stack chunk serialization on top of entities/state.
+        // Entities and chunks start streaming on the next tick so tick 0 never stacks on top of world state.
     }
 
     private static void finishKeyframe() {
@@ -224,45 +258,76 @@ public final class MemoryCapture {
         }
     }
 
-    private static void continueKeyframe(ClientLevel level) {
-        if (level != keyframeLevel || pendingChunks == null) {
-            // Changed worlds mid-keyframe: the chunks queued belong to the old one.
+    private static void continueKeyframe(ClientLevel level, LocalPlayer player) {
+        if (level != keyframeLevel || (pendingChunks == null && pendingEntities == null)) {
+            // Changed worlds mid-keyframe: the chunks/entities queued belong to the old one.
             MemoryRecorder.BUFFER.abortKeyframe();
             if (MemoryRecording.preparing()) keyframeRequested = true;
             pendingChunks = null;
             pendingHead = 0;
             pendingTail = 0;
+            pendingEntities = null;
+            pendingEntityHead = 0;
+            pendingEntityTail = 0;
             keyframeLevel = null;
             lastKeyframeMs = MemoryRecorder.now();
             return;
         }
         boolean starting = recordingKeyframe && MemoryRecording.preparing();
         long deadline = System.nanoTime() + (starting ? START_BUDGET_NANOS : CHUNK_BUDGET_NANOS);
-        // At least the share that still finishes the keyframe in time, whatever the clock says.
-        int remaining = pendingTail - pendingHead;
-        int due = (int) Math.ceil((double) remaining / Math.max(1, KEYFRAME_SPREAD_TICKS - keyframeTicks++));
-        int done = 0;
-        var chunkSource = level.getChunkSource();
-        var lightEngine = level.getLightEngine();
-        while (pendingHead < pendingTail && (done < due || System.nanoTime() < deadline)) {
-            done++;
-            long packed = pendingChunks[pendingHead++];
-            int cx = (int) packed;
-            int cz = (int) (packed >>> 32);
-            LevelChunk chunk = chunkSource.getChunk(cx, cz, ChunkStatus.FULL, false);
-            if (chunk == null) continue;
-            try {
-                MemoryRecorder.emit(MemoryRecordKind.STATE,
-                        new ClientboundLevelChunkWithLightPacket(chunk, lightEngine, null, null));
-            } catch (RuntimeException e) {
-                AuroraClient.LOGGER.debug("Memory skipped chunk {},{} in a keyframe", cx, cz, e);
+        int ticksLeft = Math.max(1, KEYFRAME_SPREAD_TICKS - keyframeTicks++);
+        // Drain queued entities first (fast per-entity cost, bounded by the shared tick budget).
+        if (pendingEntities != null && pendingEntityHead < pendingEntityTail) {
+            int entRemaining = pendingEntityTail - pendingEntityHead;
+            int entDue = Math.max(4, (int) Math.ceil((double) entRemaining / Math.max(1, ticksLeft / 4)));
+            int entDone = 0;
+            while (pendingEntityHead < pendingEntityTail && (entDone < entDue || System.nanoTime() < deadline)) {
+                Entity e = level.getEntity(pendingEntities[pendingEntityHead++]);
+                if (e != null && e != player && !e.isRemoved()) {
+                    entity(e);
+                    entDone++;
+                }
+            }
+            if (pendingEntityHead >= pendingEntityTail) {
+                pendingEntities = null;
+                pendingEntityHead = 0;
+                pendingEntityTail = 0;
+            }
+            if (System.nanoTime() >= deadline && pendingHead < pendingTail) {
+                return;
             }
         }
-        if (pendingHead >= pendingTail) {
+        if (pendingChunks != null && pendingHead < pendingTail) {
+            // At least the share that still finishes the keyframe in time, whatever the clock says.
+            int remaining = pendingTail - pendingHead;
+            int due = (int) Math.ceil((double) remaining / ticksLeft);
+            int done = 0;
+            var chunkSource = level.getChunkSource();
+            var lightEngine = level.getLightEngine();
+            while (pendingHead < pendingTail && (done < due || System.nanoTime() < deadline)) {
+                done++;
+                long packed = pendingChunks[pendingHead++];
+                int cx = (int) packed;
+                int cz = (int) (packed >>> 32);
+                LevelChunk chunk = chunkSource.getChunk(cx, cz, ChunkStatus.FULL, false);
+                if (chunk == null) continue;
+                try {
+                    MemoryRecorder.emit(MemoryRecordKind.STATE,
+                            new ClientboundLevelChunkWithLightPacket(chunk, lightEngine, null, null));
+                } catch (RuntimeException e) {
+                    AuroraClient.LOGGER.debug("Memory skipped chunk {},{} in a keyframe", cx, cz, e);
+                }
+            }
+        }
+        if ((pendingEntities == null || pendingEntityHead >= pendingEntityTail)
+                && (pendingChunks == null || pendingHead >= pendingTail)) {
             finishKeyframe();
             pendingChunks = null;
             pendingHead = 0;
             pendingTail = 0;
+            pendingEntities = null;
+            pendingEntityHead = 0;
+            pendingEntityTail = 0;
             keyframeLevel = null;
         }
     }

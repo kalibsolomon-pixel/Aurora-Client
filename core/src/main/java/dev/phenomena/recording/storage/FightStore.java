@@ -33,6 +33,7 @@ public final class FightStore implements AutoCloseable {
             r -> {
               var t = new Thread(r, "phenomena-storage");
               t.setDaemon(true);
+              t.setPriority(Thread.MIN_PRIORITY);
               return t;
             },
             new ThreadPoolExecutor.AbortPolicy());
