@@ -1,5 +1,6 @@
 package com.aurora.client.ui.util;
 
+import com.aurora.client.util.ColorEntryHelper;
 import com.mojang.blaze3d.platform.NativeImage;
 import org.junit.jupiter.api.Test;
 
@@ -85,6 +86,42 @@ class UiLayerRegionTest {
             cache.clipRounded(0, 0, 7, 5, 2);
             assertTrue((pixels.getPixel(0, 0) >>> 24) < 255);
             assertEquals(0xff123456, pixels.getPixel(3, 2));
+        } finally {
+            cache.dispose();
+        }
+    }
+
+    @Test void pickerRowsSampleTheDeviceImageAndKeepPartialCheckerCells() throws Exception {
+        UiLayerCache cache = new UiLayerCache();
+        try {
+            for (int width : new int[]{1, 17, 92}) {
+                int height = 92;
+                cache.ensureSize(width, height);
+                NativeImage pixels = image(cache);
+                float hue = .58f, sat = .83f, lit = .44f;
+                ColorPickerRaster.pad(cache, hue);
+                for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+                    assertEquals(ColorEntryHelper.hslaToArgb(hue, (x + .5f) / width, 1f - (y + .5f) / height, 1f),
+                            pixels.getPixel(x, y));
+                }
+                ColorPickerRaster.hue(cache);
+                for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+                    assertEquals(ColorEntryHelper.hslaToArgb((y + .5f) / height, 1f, .5f, 1f), pixels.getPixel(x, y));
+                }
+                int cell = 6;
+                ColorPickerRaster.alpha(cache, hue, sat, lit, cell);
+                for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+                    int src = ColorEntryHelper.hslaToArgb(hue, sat, lit, 1f - (y + .5f) / height);
+                    int bg = ((x / cell) + (y / cell)) % 2 == 0 ? 0x55 : 0xaa;
+                    int alpha = src >>> 24;
+                    int expected = 0xff000000;
+                    for (int shift = 0; shift < 24; shift += 8) {
+                        int channel = src >>> shift & 255;
+                        expected |= (channel * alpha + bg * (255 - alpha)) / 255 << shift;
+                    }
+                    assertEquals(expected, pixels.getPixel(x, y));
+                }
+            }
         } finally {
             cache.dispose();
         }
