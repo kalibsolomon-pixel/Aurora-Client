@@ -398,14 +398,26 @@ public final class UiLayerCache implements RenderUtil.RectSink {
             }
             return;
         }
+        // The minimap grid includes a margin for rotation. On rows wholly inside
+        // it, check just the endpoints. Leave room for rounding in the repeated
+        // additions so a row close to an edge always uses the checked path.
+        double spanU = (w - 1) * duX, spanV = (w - 1) * dvX;
+        double margin = Math.ulp((double) n) * (w + 4.0);
+        double minU = margin - Math.min(0, spanU), maxU = n - margin - Math.max(0, spanU);
+        double minV = margin - Math.min(0, spanV), maxV = n - margin - Math.max(0, spanV);
         for (int y = 0; y < h; y++) {
             double u = u0 + y * duY, v = v0 + y * dvY;
-            for (int x = 0; x < w; x++, u += duX, v += dvX) {
-                // Cells in view sit well inside the grid; negative values are outside anyway.
-                int i = (int) u, j = (int) v;
-                scaledRow[x] = u < 0 || v < 0 || i >= n || j >= n ? outside : a | (grid[j * n + i] & 0xFFFFFF);
+            if (u >= minU && u < maxU && v >= minV && v < maxV) {
+                for (int x = 0; x < w; x++, u += duX, v += dvX) {
+                    scaledRow[x] = a | (grid[(int) v * n + (int) u] & 0xFFFFFF);
+                }
+            } else {
+                for (int x = 0; x < w; x++, u += duX, v += dvX) {
+                    int i = (int) u, j = (int) v;
+                    scaledRow[x] = u < 0 || v < 0 || i >= n || j >= n ? outside : a | (grid[j * n + i] & 0xFFFFFF);
+                }
             }
-            pixels.position(y * w); pixels.put(scaledRow);
+            pixels.put(scaledRow);
         }
     }
 
