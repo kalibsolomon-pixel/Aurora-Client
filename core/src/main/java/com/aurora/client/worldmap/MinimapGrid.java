@@ -15,7 +15,8 @@ public final class MinimapGrid {
     @FunctionalInterface
     public interface Sampler { int sample(int cellX, int cellZ); }
 
-    private int[] cells = new int[0], scratch = new int[0];
+    private static final int[] EMPTY = new int[0];
+    private int[] cells = EMPTY;
     private int n, originX, originZ;
     private boolean valid;
 
@@ -23,13 +24,21 @@ public final class MinimapGrid {
     public int originX() { return originX; }
     public int originZ() { return originZ; }
     public boolean valid() { return valid; }
+    /** Borrowed until the next move, reset or invalidation. */
     public int[] cells() { return cells; }
-    public void invalidate() { valid = false; }
+
+    /** Release the sampled terrain when the minimap is disabled or the world closes. */
+    public void invalidate() {
+        valid = false;
+        cells = EMPTY;
+        n = 0;
+    }
 
     /** Samples every cell of an {@code n×n} grid whose first cell is {@code (ox, oz)}. */
     public void reset(int n, int ox, int oz, Sampler sampler) {
         if (n <= 0) throw new IllegalArgumentException("Grid size must be positive");
-        if (cells.length != n * n) { cells = new int[n * n]; scratch = new int[n * n]; }
+        valid = false;
+        if (cells.length != n * n) cells = new int[n * n];
         this.n = n; originX = ox; originZ = oz;
         for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) cells[j * n + i] = sampler.sample(ox + i, oz + j);
         valid = true;
@@ -41,22 +50,46 @@ public final class MinimapGrid {
      */
     public boolean moveTo(int ox, int oz, Sampler sampler) {
         if (!valid) throw new IllegalStateException("Grid must be reset before it can move");
-        int dx = ox - originX, dz = oz - originZ;
-        if (dx == 0 && dz == 0) return false;
-        if (Math.abs(dx) >= n || Math.abs(dz) >= n) { reset(n, ox, oz, sampler); return true; }
-        int from = Math.max(0, -dx), to = Math.min(n, n - dx);
-        for (int j = 0; j < n; j++) {
-            int row = j * n, old = j + dz;
-            if (old < 0 || old >= n) {
-                for (int i = 0; i < n; i++) scratch[row + i] = sampler.sample(ox + i, oz + j);
-                continue;
-            }
-            System.arraycopy(cells, old * n + from + dx, scratch, row + from, to - from);
-            for (int i = 0; i < from; i++) scratch[row + i] = sampler.sample(ox + i, oz + j);
-            for (int i = to; i < n; i++) scratch[row + i] = sampler.sample(ox + i, oz + j);
+        if (ox == originX && oz == originZ) return false;
+        if (Math.abs((long) ox - originX) >= n || Math.abs((long) oz - originZ) >= n) {
+            reset(n, ox, oz, sampler);
+            return true;
         }
-        int[] swap = cells; cells = scratch; scratch = swap;
+
+        // In row-major storage every retained cell moves by the same offset.
+        // The copy can cross row boundaries because the exposed strips below
+        // overwrite every wrapped cell. Keep the sampler's row-major order.
+        valid = false; // A failed sample must not expose a partly shifted grid.
+        int dx = ox - originX, dz = oz - originZ;
+        int top = Math.max(0, -dz), bottom = Math.min(n, n - dz);
+        if (Math.abs(dx) <= n / 4) {
+            int shift = dz * n + dx;
+            System.arraycopy(cells, Math.max(0, shift), cells, Math.max(0, -shift), cells.length - Math.abs(shift));
+        } else {
+            // On wide jumps, only move the overlap. Start at the end when the
+            // retained rows move down so no destination clobbers a source.
+            int start = dz < 0 ? bottom - 1 : top;
+            int step = dz < 0 ? -1 : 1;
+            int first = Math.max(0, -dx);
+            for (int j = start; j >= top && j < bottom; j += step) {
+                System.arraycopy(cells, (j + dz) * n + first + dx, cells, j * n + first, n - Math.abs(dx));
+            }
+        }
+        sampleRows(ox, oz, 0, top, 0, n, sampler);
+        if (dx != 0) {
+            int left = dx > 0 ? n - dx : 0;
+            int right = dx > 0 ? n : -dx;
+            sampleRows(ox, oz, top, bottom, left, right, sampler);
+        }
+        sampleRows(ox, oz, bottom, n, 0, n, sampler);
         originX = ox; originZ = oz;
+        valid = true;
         return true;
+    }
+
+    private void sampleRows(int ox, int oz, int top, int bottom, int left, int right, Sampler sampler) {
+        for (int j = top; j < bottom; j++) {
+            for (int i = left; i < right; i++) cells[j * n + i] = sampler.sample(ox + i, oz + j);
+        }
     }
 }

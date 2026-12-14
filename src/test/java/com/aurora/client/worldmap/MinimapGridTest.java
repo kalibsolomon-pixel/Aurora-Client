@@ -32,6 +32,47 @@ class MinimapGridTest {
         }
     }
 
+    @Test void allOverlappingMovesReuseOneArrayAndSampleInRowOrder() {
+        var grid = new MinimapGrid();
+        int n = 11;
+        for (int dz = 1 - n; dz < n; dz++) {
+            for (int dx = 1 - n; dx < n; dx++) {
+                grid.reset(n, 0, 0, MinimapGridTest::color);
+                int[] storage = grid.cells();
+                var visited = new java.util.ArrayList<Integer>();
+                grid.moveTo(dx, dz, (x, z) -> {
+                    visited.add(color(x, z));
+                    return color(x, z);
+                });
+                assertSame(storage, grid.cells());
+                var expected = new java.util.ArrayList<Integer>();
+                for (int j = 0; j < n; j++) {
+                    for (int i = 0; i < n; i++) {
+                        int x = i + dx, z = j + dz;
+                        assertEquals(color(x, z), storage[j * n + i]);
+                        if (x < 0 || x >= n || z < 0 || z >= n) expected.add(color(x, z));
+                    }
+                }
+                assertEquals(expected, visited);
+            }
+        }
+    }
+
+    @Test void interruptedMoveInvalidatesTheGridAndReleaseDropsItsStorage() {
+        var grid = new MinimapGrid();
+        grid.reset(9, 0, 0, MinimapGridTest::color);
+        assertThrows(IllegalArgumentException.class, () -> grid.moveTo(1, -1, (x, z) -> {
+            throw new IllegalArgumentException("failed sample");
+        }));
+        assertFalse(grid.valid());
+        grid.reset(9, 0, 0, MinimapGridTest::color);
+        assertTrue(grid.valid());
+        grid.invalidate();
+        assertFalse(grid.valid());
+        assertEquals(0, grid.size());
+        assertEquals(0, grid.cells().length);
+    }
+
     @Test void movingRequiresAnInitialSample() {
         assertThrows(IllegalStateException.class, () -> new MinimapGrid().moveTo(0, 0, MinimapGridTest::color));
     }
