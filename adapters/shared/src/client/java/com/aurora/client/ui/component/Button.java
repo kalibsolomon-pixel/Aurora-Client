@@ -21,7 +21,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -116,6 +116,12 @@ public class Button extends Widget {
         return false;
     }
 
+    /** True when the unified button face is translucent and can show a blurred backdrop beneath it. */
+    private boolean unifiedNeedsGlass() {
+        if (disabled || primary || destructive) return false;
+        return theming == Theming.OUTLINED || theming == Theming.BACKGROUND || theming == Theming.BACKGROUND_ACCENT;
+    }
+
     private void renderUnified(GuiGraphicsExtractor g,float x,float y,float w,float h,int mx,int my) {
         long now=System.nanoTime();
         boolean reduced = AuroraConfig.get().reducedMotion;
@@ -124,7 +130,7 @@ public class Button extends Widget {
         boolean pulse = pressDownStartMs >= 0 && System.currentTimeMillis() - pressDownStartMs < Motion.PRESS_MS;
         float press = Math.max(0f, Math.min(1f, pilotPress.update(!disabled && (pointerHeld || pulse) ? 1f : 0f, now, reduced)));
         float r=AuroraTheme.RADIUS_SMALL;
-        if(glassPassFrame != GlassSurface.frame() && !disabled && theming != Theming.GHOST) {
+        if(glassPassFrame != GlassSurface.frame() && unifiedNeedsGlass()) {
             GlassSurface.beginAboveDim();
             try { GlassSurface.card(g,x,y,w,h,r); } finally { GlassSurface.endAboveDim(); }
         }
@@ -354,11 +360,28 @@ public class Button extends Widget {
     private static final int KIND_FLAT_DESTRUCTIVE = 2;
     private static final int KIND_GLASS_TINT = 3;
     private static final int KIND_GLASS_STAINED = 4;
-    private static final Map<Long, UiLayerCache> SURFACE_TEMPLATES = new HashMap<>();
+    private static final int MAX_SURFACE_TEMPLATES = 64;
+    private static long surfaceTemplateGen = Long.MIN_VALUE;
+    private static int surfaceTemplateScale = -1;
+    private static final Map<Long, UiLayerCache> SURFACE_TEMPLATES = new LinkedHashMap<>(32, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, UiLayerCache> eldest) {
+            if (size() <= MAX_SURFACE_TEMPLATES) return false;
+            eldest.getValue().retire();
+            return true;
+        }
+    };
 
     private static long templateKey(float w, float h, int kind) {
         int scale = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
-        return ThemeManager.generation() * 1_000_003L
+        long gen = ThemeManager.generation();
+        if (surfaceTemplateGen != gen || surfaceTemplateScale != scale) {
+            for (UiLayerCache old : SURFACE_TEMPLATES.values()) old.retire();
+            SURFACE_TEMPLATES.clear();
+            surfaceTemplateGen = gen;
+            surfaceTemplateScale = scale;
+        }
+        return gen * 1_000_003L
                 ^ (long) scale * 65537L
                 ^ (long) Math.round(w) * 7919L
                 ^ (long) Math.round(h) * 104729L
@@ -421,7 +444,7 @@ public class Button extends Widget {
     public void renderGlassPass(GuiGraphicsExtractor g, float x, float y, float w, float h) {
         glassPassFrame = GlassSurface.frame();
         if(MaterialSurface.unified()) {
-            glassPassDrew = !disabled && GlassSurface.card(g,x,y,w,h,AuroraTheme.RADIUS_SMALL);
+            glassPassDrew = unifiedNeedsGlass() && GlassSurface.card(g,x,y,w,h,AuroraTheme.RADIUS_SMALL);
             return;
         }
         float radius = AuroraTheme.RADIUS_SMALL;

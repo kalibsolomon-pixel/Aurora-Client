@@ -435,10 +435,10 @@ public class ColorSetting extends FeatureSetting {
     }
 
     private void disposeEditor() {
-        padSurface.dispose();
-        hueSurface.dispose();
-        alphaSurface.dispose();
-        previewSurface.dispose();
+        padSurface.retireCurrent();
+        hueSurface.retireCurrent();
+        alphaSurface.retireCurrent();
+        previewSurface.retireCurrent();
     }
 
     private void commit() { applyValue(ColorEntryHelper.hslaToArgb(h, s, l, a)); }

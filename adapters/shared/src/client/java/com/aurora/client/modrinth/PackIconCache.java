@@ -61,8 +61,8 @@ public final class PackIconCache {
             // be permanently blacklisted and the icon would never reload.
             PackIconCache.Entry e = eldest.getValue();
             String url = eldest.getKey();
-            try { Minecraft.getInstance().getTextureManager().release(e.textureId); } catch (Throwable ignored) {}
-            try { e.texture.close(); } catch (Throwable ignored) {}
+            // Defer GPU texture release until the next frame boundary so pending GUI blits stay valid.
+            com.aurora.client.ui.util.UiLayerCache.retireTexture(e.textureId, e.texture, null);
             REQUESTED.remove(url);
             return true;
         }
@@ -162,8 +162,7 @@ public final class PackIconCache {
         Iterator<Map.Entry<String, Entry>> it = LOADED.entrySet().iterator();
         while (it.hasNext()) {
             Entry e = it.next().getValue();
-            try { Minecraft.getInstance().getTextureManager().release(e.textureId); } catch (Throwable ignored) {}
-            try { e.texture.close(); } catch (Throwable ignored) {}
+            com.aurora.client.ui.util.UiLayerCache.retireTexture(e.textureId, e.texture, null);
             it.remove();
         }
         REQUESTED.clear();

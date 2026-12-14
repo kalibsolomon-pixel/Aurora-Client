@@ -242,10 +242,13 @@ public class SegmentedControl extends Widget {
         // Independent toggles remain separate raised chips.
         long now = System.nanoTime();
         boolean reduced = AuroraConfig.get().reducedMotion;
+        int unifiedSelIdx = -1;
+        float unifiedSelHover = 0f;
         if(MaterialSurface.unified() && toggledOn==null) {
             MaterialSurface.inset(g,x,y,w,trackH,radius,disabled);
             int selIdx = selectedIndex.getAsInt();
             if (selIdx >= 0 && selIdx < options.length) {
+                unifiedSelIdx = selIdx;
                 float targetRelX = segStart(selIdx, x, w) - x + 1f;
                 float targetW = segWidth(selIdx, x, w) - 2f;
                 if (!pillPrimed || reduced || Math.abs(w - lastTrackW) > 0.5f) {
@@ -261,15 +264,28 @@ public class SegmentedControl extends Widget {
                 }
                 int selSx = segStart(selIdx, x, w);
                 int selSw = segWidth(selIdx, x, w);
-                float selHover = pilotHovers[selIdx].update(
+                unifiedSelHover = pilotHovers[selIdx].update(
                         !disabled && inBounds(mouseX, mouseY, selSx, y, selSw, trackH) ? 1 : 0, now, reduced);
-                float px = x + Math.max(1f, Math.min(w - pillW.value() - 1f, pillRelX.value()));
-                float pw = Math.max(2f, pillW.value());
+                float animW = Math.max(2f, pillW.value());
+                float px = x + Math.max(1f, Math.min(w - animW - 1f, pillRelX.value()));
                 // Aurora Launcher's tab strip (2026-12-11): the selected cell is a neutral raised
                 // face in the well, with primary text; no accent wash or edge, so the window keeps
                 // one accent selection (the sidebar) and pick-one groups read as quiet controls.
-                MaterialSurface.control(g,px,y+1,pw,trackH-2,
-                        Math.max(0,radius-1),false,disabled,false,selHover,0);
+                // Keep the cached template keyed to the settled targetW so width transitions never
+                // bake/upload a fresh MaterialTemplates texture per frame.
+                float pillRadius = Math.max(0, radius - 1);
+                float pw = Math.max(2f, targetW);
+                if (Math.abs(animW - pw) <= 0.5f) {
+                    MaterialSurface.control(g,px,y+1,pw,trackH-2,
+                            pillRadius, false, disabled, false, unifiedSelHover, 0);
+                } else {
+                    g.pose().pushMatrix();
+                    g.pose().translate(px, y + 1);
+                    g.pose().scale(animW / pw, 1f);
+                    MaterialSurface.control(g, 0f, 0f, pw, trackH - 2,
+                            pillRadius, false, disabled, false, unifiedSelHover, 0);
+                    g.pose().popMatrix();
+                }
             }
         }
 
@@ -286,8 +302,11 @@ public class SegmentedControl extends Widget {
             // selection read.
             float hoverT = segmentHovers[i].update(
                     !disabled && inBounds(mouseX, mouseY, sx, y, sw, trackH));
-            if (MaterialSurface.unified()) hoverT = pilotHovers[i].update(
-                    !disabled && inBounds(mouseX, mouseY, sx, y, sw, trackH) ? 1 : 0, now, reduced);
+            if (MaterialSurface.unified()) {
+                hoverT = (i == unifiedSelIdx)
+                        ? unifiedSelHover
+                        : pilotHovers[i].update(!disabled && inBounds(mouseX, mouseY, sx, y, sw, trackH) ? 1 : 0, now, reduced);
+            }
 
             // Semantic sync (the EnumSetting discipline): bounds + pointer
             // mirror the painted segment each frame; the hairline reads the
@@ -444,17 +463,17 @@ public class SegmentedControl extends Widget {
     }
 
     private int segStart(int i, float x, float w) {
-        return Math.round(x + i * (segWidth() + SEG_GAP));
+        return Math.round(x + i * (segWidth(w) + SEG_GAP));
     }
 
-    private float segWidth() {
-        return (w - SEG_GAP * (options.length - 1)) / options.length;
+    private float segWidth(float width) {
+        return (width - SEG_GAP * (options.length - 1)) / options.length;
     }
 
     /** Width of segment {@code i} — the last absorbs integer-division slack. */
     private int segWidth(int i, float x, float w) {
         return i == options.length - 1
                 ? Math.round(x + w) - segStart(i, x, w)
-                : Math.round(segWidth());
+                : Math.round(segWidth(w));
     }
 }

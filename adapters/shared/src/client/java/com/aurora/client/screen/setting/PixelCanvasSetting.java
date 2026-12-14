@@ -1065,7 +1065,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         widthField.setFocused(false);
         heightField.setFocused(false);
         releaseFocus();
-        texture.dispose();
+        texture.retire();
         rasterArray = null;
     }
 

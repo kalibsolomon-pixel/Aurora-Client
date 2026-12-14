@@ -17,7 +17,10 @@ public final class ShaderLoad {
     private ShaderLoad() {}
 
     /** Called when the Shader Loader's apply returns; later reloads leave it set, their old pipelines stay usable. */
-    public static void markApplied() { applied = true; }
+    public static void markApplied() {
+        applied = true;
+        NativeShapeRenderer.invalidatePipeline();
+    }
 
     /**
      * True once a compile of Aurora's shaders means something. Also true when the hook that would say so is not

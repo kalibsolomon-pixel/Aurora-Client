@@ -297,8 +297,9 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
         }
 
         int scale = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
+        long themeGen = ThemeManager.generation() * 1_000_003L;
         UiLayerCache.drawSurface(ctx, padCache,
-                scale * 31L ^ padSize ^ bits(hue), padX, padY, padSize, padSize,
+                themeGen ^ scale * 31L ^ padSize ^ bits(hue), padX, padY, padSize, padSize,
                 () -> drawPadInto(ctx, 0, 0));
 
         int markX = padX + (int)(sat * padSize);
@@ -309,24 +310,28 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
         ctx.fill(markX - 2, markY - 2, markX + 2, markY + 2, currentArgb() | 0xFF000000);
 
         UiLayerCache.drawSurface(ctx, hueCache,
-                scale * 31L ^ hueW * 7919L ^ hueH * 17L, hueX, hueY, hueW, hueH,
+                themeGen ^ scale * 31L ^ hueW * 7919L ^ hueH * 17L, hueX, hueY, hueW, hueH,
                 () -> drawHueInto(ctx, 0, 0));
         int hueMark = hueY + (int)(hue * hueH);
         ctx.fill(hueX - 2, hueMark - 1, hueX + hueW + 2, hueMark + 1, 0xFFFFFFFF);
 
         UiLayerCache.drawSurface(ctx, alphaCache,
-                scale * 31L ^ bits(hue) * 31L ^ bits(sat) * 17L ^ bits(lit), alphaX, alphaY, alphaW, alphaH,
+                themeGen ^ scale * 31L ^ bits(hue) * 31L ^ bits(sat) * 17L ^ bits(lit), alphaX, alphaY, alphaW, alphaH,
                 () -> drawAlphaInto(ctx, 0, 0));
         int alphaMark = alphaY + (int)((1f - alpha) * alphaH);
         ctx.fill(alphaX - 2, alphaMark - 1, alphaX + alphaW + 2, alphaMark + 1, 0xFFFFFFFF);
 
+        float previewRadius = Math.min(previewH / 2f, AuroraTheme.RADIUS_SMALL);
         UiLayerCache.drawSurface(ctx, previewCache,
-                scale * 31L ^ previewW * 7919L ^ previewH * 17L, previewX, previewY, previewW, previewH,
-                () -> drawCheckerboard(ctx, 0, 0, previewW, previewH));
-        ctx.fill(previewX, previewY, previewX + previewW, previewY + previewH, currentArgb());
+                themeGen ^ scale * 31L ^ previewW * 7919L ^ previewH * 17L, previewX, previewY, previewW, previewH,
+                () -> {
+                    drawCheckerboard(ctx, 0, 0, previewW, previewH);
+                    if (previewRadius > 0f) clipPreview(previewCache, previewW, previewH, previewRadius);
+                });
+        RenderUtil.drawRoundedRectAA(ctx, previewX, previewY, previewW, previewH, previewRadius, currentArgb());
         // The preview, pad and strips use the same square frame as other color samples.
         RenderUtil.drawRoundedOutlineAA(ctx, previewX, previewY, previewW, previewH,
-                Math.min(previewH / 2f, AuroraTheme.RADIUS_SMALL), 1.0f, 0xFFFFFFFF);
+                previewRadius, 1.0f, 0xFFFFFFFF);
 
         // Strip captions centered over their strips; field captions share the content column.
         AuroraFontRenderer.drawCentered(ctx, tr, Component.literal("Hue"), hueX + hueW / 2, hueY - 12, labelCol);
@@ -358,6 +363,12 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     /** Active scale (device pixels per logical unit). */
     private static float activeScale() {
         return com.aurora.client.ui.util.MenuScaleContext.activeScale();
+    }
+
+    private static void clipPreview(UiLayerCache surface, int w, int h, float radius) {
+        float s = activeScale();
+        surface.clipRounded(0, 0, Math.max(1, Math.round(w * s)),
+                Math.max(1, Math.round(h * s)), Math.round(radius * s));
     }
 
     /**
@@ -429,10 +440,10 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     @Override
     public void removed() {
         super.removed();
-        padCache.dispose();
-        hueCache.dispose();
-        alphaCache.dispose();
-        previewCache.dispose();
+        padCache.retire();
+        hueCache.retire();
+        alphaCache.retire();
+        previewCache.retire();
     }
 
     @Override

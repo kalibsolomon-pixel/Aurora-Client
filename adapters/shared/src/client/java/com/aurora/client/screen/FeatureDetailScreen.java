@@ -711,38 +711,38 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             GlassSurface.container(ctx, listX, windowY, LIST_W, windowH, frameRadius);
         }
 
-        // ---- Static-layer caches: window chrome + rows' cacheable shapes ----
-        // TWO caches, not one: the rows' shape layer is blitted under the
-        // TOP_FADE_Y scissor (see below) while the window chrome blits
-        // unscissored (the window panel itself is allowed to slide up under
-        // the title band — only ROW content must stop at the boundary).
-        // Bounds invalidate moved/resized captures. Chrome needs the theme
-        // and raster scale; rows additionally depend on scroll and shapes.
-        // Glass availability never changes the unified cached face or rows.
-        float guiScale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+        // ---- Static-layer caches: rows' cacheable shapes (legacy non-unified path only) ----
+        // Unified theme settings paint all tracks and controls through cached MaterialTemplates
+        // in renderOverlay(), so renderShapes() emits zero pixels; skipping rowCache avoids
+        // allocating, clearing and re-uploading a multi-MB empty texture on every scroll frame.
         int rowX = listX + ROW_LEFT, rowY = bodyTop();
         int rowW = LIST_W - ROW_LEFT - ROW_RIGHT, rowH = Math.max(1, bodyBottom() - rowY);
-        rowCache.ensureRegion(Math.round(rowX * guiScale), Math.round(rowY * guiScale),
-                Math.max(1, Math.round(rowW * guiScale)), Math.max(1, Math.round(rowH * guiScale)));
-        int fingerprint = 0;
-        for (FeatureSetting s : meta.settings) if (s.isVisible()) fingerprint = fingerprint * 31 + s.shapeFingerprint();
-        long baseVersion = ThemeManager.generation() * 1_000_003L ^ ((long) guiScale * 65537L);
-        long rowVersion = baseVersion ^ ((long) fingerprint * 100_000_009L)
-                ^ ((long) totalRowsH * 31L) ^ ((long) (int) scroll.current() * 104729L) ^ bodyTop();
+        boolean useRowCache = !MaterialSurface.unified();
+        if (useRowCache) {
+            float guiScale = com.aurora.client.ui.util.MenuScaleContext.activeScale();
+            int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
+            rowCache.ensureRegion(Math.round(rowX * guiScale), Math.round(rowY * guiScale),
+                    Math.max(1, Math.round(rowW * guiScale)), Math.max(1, Math.round(rowH * guiScale)));
+            int fingerprint = 0;
+            for (FeatureSetting s : meta.settings) if (s.isVisible()) fingerprint = fingerprint * 31 + s.shapeFingerprint();
+            long baseVersion = ThemeManager.generation() * 1_000_003L ^ ((long) scaleKey * 65537L);
+            long rowVersion = baseVersion ^ ((long) fingerprint * 100_000_009L)
+                    ^ ((long) totalRowsH * 31L) ^ ((long) (int) scroll.current() * 104729L) ^ bodyTop();
 
-        if (!rowCache.isCurrent(rowVersion)) {
-            rowCache.clear();
-            RenderUtil.RectSink prev = RenderUtil.beginCapture(rowCache.sink());
-            try {
-                for (FeatureSetting s : meta.settings) {
-                    var box = rowsLayout.bounds(s);
-                    if (box != null && rowsLayout.visible(box, layoutScroll()))
-                        s.renderShapes(ctx, settingX(listX), settingY(s, (int) box.y(layoutScroll())), settingW(), 0, 0);
+            if (!rowCache.isCurrent(rowVersion)) {
+                rowCache.clear();
+                RenderUtil.RectSink prev = RenderUtil.beginCapture(rowCache.sink());
+                try {
+                    for (FeatureSetting s : meta.settings) {
+                        var box = rowsLayout.bounds(s);
+                        if (box != null && rowsLayout.visible(box, layoutScroll()))
+                            s.renderShapes(ctx, settingX(listX), settingY(s, (int) box.y(layoutScroll())), settingW(), 0, 0);
+                    }
+                } finally {
+                    RenderUtil.endCapture(prev);
                 }
-            } finally {
-                RenderUtil.endCapture(prev);
+                rowCache.commit(rowVersion);
             }
-            rowCache.commit(rowVersion);
         }
 
         // Per-setting glass pass — after the capture pass above (a tint fill
@@ -871,8 +871,8 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             ctx.pose().translate(0f, -overscroll);
         }
 
-        // Rows' cached shape layer — the second blit, under the boundary.
-        rowCache.blitAt(ctx, rowX, rowY, rowW, rowH);
+        // Rows' cached shape layer — the second blit, under the boundary (legacy path only).
+        if (useRowCache) rowCache.blitAt(ctx, rowX, rowY, rowW, rowH);
 
         // Live overlay: text, hover feedback, animated values.
         for (FeatureSetting s : meta.settings) {

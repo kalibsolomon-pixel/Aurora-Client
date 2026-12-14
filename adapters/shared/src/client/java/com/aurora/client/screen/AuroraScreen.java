@@ -2019,11 +2019,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 }
             } else {
                 // Smooth Grid <-> List cross-morph: icon glides continuously between slots;
-                // target label wraps at settled target width and fades in without mid-flight re-wrapping.
+                // scale the settled 28 px raster via pose instead of rasterizing ~500 intermediate sizes.
                 float iconX = (cx + 20f) * (1f - morphT) + (cx + cw / 2f) * morphT;
                 float iconY = (cy + ch / 2f) * (1f - morphT) + (cy + 30f) * morphT;
                 float iconSize = 16f + (28f - 16f) * morphT;
-                drawTileIcon(g, tr, m, iconX, iconY, iconSize, on, highlightedGlass);
+                float iconScale = iconSize / 28f;
+                g.pose().pushMatrix();
+                g.pose().translate(iconX, iconY);
+                g.pose().scale(iconScale, iconScale);
+                drawTileIcon(g, tr, m, 0f, 0f, 28f, on, highlightedGlass);
+                g.pose().popMatrix();
                 float targetProg = gridLayout ? morphT : (1f - morphT);
                 float tAlpha = Math.max(0f, Math.min(1f, (targetProg - 0.28f) / 0.57f));
                 float labelAlpha = tAlpha * tAlpha * (3f - 2f * tAlpha);
@@ -2380,7 +2385,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                     : AuroraAnim.lerpArgb(
                             ThemeManager.surfaceColor(ThemeToken.SURFACE),
                             ThemeManager.surfaceColor(ThemeToken.SURFACE_VARIANT), hoverT);
-            int border = selected ? MaterialSurface.color(ThemeToken.ACCENT) : alpha(ThemeToken.ON_BACKGROUND, 0x08f);
+            int border = selected ? MaterialSurface.color(ThemeToken.ACCENT) : alpha(ThemeToken.ON_BACKGROUND, 0x08 / 255f);
             RenderUtil.drawRoundedRectAA(g, x, y, size, size, ctrlRadius, bg);
             RenderUtil.drawRoundedOutlineAA(g, x, y, size, size, ctrlRadius, 1.0f, border);
             if (!selected && hoverT > 0f) {
@@ -2403,7 +2408,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                                 MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), hoverT))
                 : selected && btnGlass ? MaterialSurface.color(ThemeToken.ON_ACCENT)
                 : selected ? MaterialSurface.color(ThemeToken.ACCENT)
-                : alpha(ThemeToken.ON_BACKGROUND, 0x53f);
+                : alpha(ThemeToken.ON_BACKGROUND, 0x53 / 255f);
         if (list) {
             for (int i = 0; i < 3; i++) {
                 float k = size / 20f, dy = y + (5 + i * 4.5f) * k;

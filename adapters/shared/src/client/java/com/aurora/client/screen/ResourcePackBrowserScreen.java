@@ -2176,7 +2176,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     @Override
     public void removed() {
         super.removed();
-        if (cardTpl != null) { cardTpl.dispose(); cardTpl = null; }
+        if (cardTpl != null) { cardTpl.retire(); cardTpl = null; }
     }
 
     @Override

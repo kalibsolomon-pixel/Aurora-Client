@@ -875,8 +875,8 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
     @Override
     public void removed() {
         super.removed();
-        if (rowTplTinted != null) { rowTplTinted.dispose(); rowTplTinted = null; }
-        if (rowTplBare != null) { rowTplBare.dispose(); rowTplBare = null; }
+        if (rowTplTinted != null) { rowTplTinted.retire(); rowTplTinted = null; }
+        if (rowTplBare != null) { rowTplBare.retire(); rowTplBare = null; }
     }
 
     // ------------------------------------------------------------------

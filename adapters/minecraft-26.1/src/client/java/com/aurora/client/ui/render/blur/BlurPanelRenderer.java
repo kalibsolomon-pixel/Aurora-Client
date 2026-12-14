@@ -750,7 +750,9 @@ public final class BlurPanelRenderer {
     }
 
     private static RimMask rimMask(int devW, int devH, int devRadius, float scale) {
-        long key = ((long) devW << 42) | ((long) devH << 16) | devRadius;
+        int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey() & 0xFF;
+        long key = ((long) (devW & 0xFFFFF) << 44) | ((long) (devH & 0xFFFFF) << 24)
+                | ((long) (devRadius & 0xFFFF) << 8) | scaleKey;
         RimMask mask = rimMasks.get(key);
         if (mask != null) { mask.lastEpoch = poolEpoch; return mask; }
         if (rimMasks.size() >= RIM_MASK_CACHE_CAP) evictColdRimMasks();
@@ -816,25 +818,26 @@ public final class BlurPanelRenderer {
         float hx = devW * 0.5f, hy = devH * 0.5f;
         float innerX = hx - devRadius, innerY = hy - devRadius;
         float edgeWidth = Math.max(3f, 2f * scale);
+        int border = (int) Math.ceil(edgeWidth + devRadius) + 2;
+        int skipLeft = Math.min(devW, border);
+        int skipRight = Math.max(skipLeft, devW - border);
+        int skipTop = Math.min(devH, border);
+        int skipBottom = Math.max(skipTop, devH - border);
+        var pixels = org.lwjgl.system.MemoryUtil.memIntBuffer(image.getPointer(), devW * devH);
+        int clearWhite = 0x00FFFFFF;
         for (int py = 0; py < devH; py++) {
-            for (int px = 0; px < devW; px++) {
-                float dx = px + 0.5f - hx, dy = py + 0.5f - hy;
-                float qx = Math.abs(dx) - innerX;
-                float qy = Math.abs(dy) - innerY;
-                float ox = Math.max(qx, 0f), oy = Math.max(qy, 0f);
-                float d = (float) Math.sqrt(ox * ox + oy * oy)
-                        + Math.min(Math.max(qx, qy), 0f) - devRadius;
-                float coverage = Math.max(0f, Math.min(1f, 0.5f - d));
-                float band = smoothstep(-edgeWidth, 0f, d) * coverage;
-                int alpha = 0;
-                if (band > 0f) {
-                    float plen = (float) Math.sqrt(dx * dx + dy * dy);
-                    float facing = plen > 0.5f
-                            ? (dx * LIGHT_DIR_X + dy * LIGHT_DIR_Y) / plen
-                            : 0f;
-                    alpha = (int) (band * smoothstep(-0.35f, 0.55f, facing) * 255f + 0.5f);
-                }
-                image.setPixel(px, py, (alpha << 24) | 0x00FFFFFF);
+            float dy = py + 0.5f - hy;
+            float qy = Math.abs(dy) - innerY;
+            float oy = Math.max(qy, 0f);
+            float oy2 = oy * oy;
+            int rowStart = py * devW;
+            boolean middleRow = py >= skipTop && py < skipBottom && skipRight > skipLeft;
+            if (middleRow) {
+                for (int px = 0; px < skipLeft; px++) pixels.put(rowStart + px, rimPixel(px, hx, dy, innerX, qy, oy2, devRadius, edgeWidth));
+                for (int px = skipLeft; px < skipRight; px++) pixels.put(rowStart + px, clearWhite);
+                for (int px = skipRight; px < devW; px++) pixels.put(rowStart + px, rimPixel(px, hx, dy, innerX, qy, oy2, devRadius, edgeWidth));
+            } else {
+                for (int px = 0; px < devW; px++) pixels.put(rowStart + px, rimPixel(px, hx, dy, innerX, qy, oy2, devRadius, edgeWidth));
             }
         }
         RimMask mask = new RimMask();
@@ -846,6 +849,22 @@ public final class BlurPanelRenderer {
         mask.texture = new DynamicTexture(() -> "aurora_rim_mask_" + seq, image);
         mc.getTextureManager().register(mask.id, mask.texture);
         return mask;
+    }
+
+    private static int rimPixel(int px, float hx, float dy, float innerX, float qy, float oy2, int devRadius, float edgeWidth) {
+        float dx = px + 0.5f - hx;
+        float qx = Math.abs(dx) - innerX;
+        float ox = Math.max(qx, 0f);
+        float d = (float) Math.sqrt(ox * ox + oy2) + Math.min(Math.max(qx, qy), 0f) - devRadius;
+        float coverage = Math.max(0f, Math.min(1f, 0.5f - d));
+        float band = smoothstep(-edgeWidth, 0f, d) * coverage;
+        int alpha = 0;
+        if (band > 0f) {
+            float plen = (float) Math.sqrt(dx * dx + dy * dy);
+            float facing = plen > 0.5f ? (dx * LIGHT_DIR_X + dy * LIGHT_DIR_Y) / plen : 0f;
+            alpha = (int) (band * smoothstep(-0.35f, 0.55f, facing) * 255f + 0.5f);
+        }
+        return (alpha << 24) | 0x00FFFFFF;
     }
 
     private static float smoothstep(float a, float b, float v) {
@@ -1913,7 +1932,15 @@ public final class BlurPanelRenderer {
         if (out.image != null && w == out.w && h == out.h && out.texture != null) {
             return; // reuse; pixels are rewritten every frame anyway
         }
-        releaseOutputTexture(out);
+        if (out.texture != null || out.image != null) {
+            // Defer old output texture destruction until next frame boundary (glass rule 10).
+            com.aurora.client.ui.util.UiLayerCache.retireTexture(out.id, out.texture, out.image);
+            out.texture = null;
+            out.id = null;
+            out.image = null;
+            out.w = -1;
+            out.h = -1;
+        }
         out.image = new NativeImage(NativeImage.Format.RGBA, w, h, false);
         long id = SEQ.incrementAndGet();
         out.id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "blur_panel/" + id);

@@ -30,6 +30,11 @@ public final class NativeShapeRenderer {
     private static boolean shaderUnavailable;
     /** Set once the pipeline compiled: some devices (VulkanMod) recompile on every precompile call. */
     private static boolean shaderReady;
+
+    public static void invalidatePipeline() {
+        shaderReady = false;
+        shaderUnavailable = false;
+    }
     private static boolean pipelineAvailable() {
         if (shaderReady) return true;
         // A failed compile can be retried on every lookup by the backend.
