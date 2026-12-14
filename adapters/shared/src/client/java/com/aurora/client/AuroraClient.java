@@ -22,6 +22,8 @@ public class AuroraClient implements ClientModInitializer {
     private static FeatureManager featureManager;
     private static HudRenderer hudRenderer;
     private static HudModuleManager moduleManager;
+    private static boolean lastLocalTimeEnabled;
+    private static int lastLocalTimeTicks = Integer.MIN_VALUE;
 
     @Override
     public void onInitializeClient() {
@@ -80,6 +82,7 @@ public class AuroraClient implements ClientModInitializer {
             com.aurora.client.memory.MemoryExport.shutdown(client);
             com.aurora.client.hud.WorldGeometryBuffers.shutdown();
             com.aurora.client.ui.render.blur.BlurPanelRenderer.shutdown();
+            com.aurora.client.render.WorldPostEffectRenderer.shutdown();
         });
 
 
@@ -147,6 +150,7 @@ public class AuroraClient implements ClientModInitializer {
                 if (!hide) hitboxRenderer.render(ctx);
                 if (deferredOutline) blockOverlayRenderer.render(ctx);
                 if (!hide) waypointRenderer.renderWorld(ctx);
+                com.aurora.client.memory.MemoryPathPreview.render(ctx);
             }
         });
 
@@ -176,7 +180,17 @@ public class AuroraClient implements ClientModInitializer {
         // edits apply even from no-world screens; ticks run between frames,
         // which is what makes the texture reload safe (GlintColor.tick).
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(
-                client -> com.aurora.client.util.GlintColor.tick()));
+                client -> {
+                    com.aurora.client.util.GlintColor.tick();
+                    AuroraConfig cfg = AuroraConfig.get();
+                    if (cfg.localTimeEnabled != lastLocalTimeEnabled || cfg.localTimeTicks != lastLocalTimeTicks) {
+                        lastLocalTimeEnabled = cfg.localTimeEnabled;
+                        lastLocalTimeTicks = cfg.localTimeTicks;
+                        if (client != null && client.level != null && !com.aurora.client.memory.MemoryViewer.watching()) {
+                            client.level.environmentAttributes().invalidateTickCache();
+                        }
+                    }
+                }));
 
         // Two-way sync between Aurora config and the vanilla KeyMapping
         // entries we registered above. END_CLIENT_TICK runs every tick

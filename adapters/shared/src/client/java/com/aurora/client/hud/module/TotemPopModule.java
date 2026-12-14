@@ -23,6 +23,10 @@ public class TotemPopModule extends HudModule {
     public static final String ID = "totem_pop";
 
     private final CachedValue<List<String>> linesCache = new CachedValue<>(150L, this::computeLines);
+    private List<String> cachedWidthLines;
+    private Font cachedWidthFont;
+    private int cachedWidthStyleKey = Integer.MIN_VALUE;
+    private int cachedWidthValue = 60;
 
     public TotemPopModule() {
         super(ID);
@@ -62,12 +66,21 @@ public class TotemPopModule extends HudModule {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 60;
         Font tr = client.font;
+        List<String> lines = linesCache.get();
+        int sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        if (lines == cachedWidthLines && tr == cachedWidthFont && sk == cachedWidthStyleKey) {
+            return cachedWidthValue;
+        }
         int max = 0;
-        for (String s : linesCache.get()) {
+        for (String s : lines) {
             int w = tr.width(s);
             if (w > max) max = w;
         }
-        return Math.max(max, 40);
+        cachedWidthLines = lines;
+        cachedWidthFont = tr;
+        cachedWidthStyleKey = sk;
+        cachedWidthValue = Math.max(max, 40);
+        return cachedWidthValue;
     }
 
     @Override

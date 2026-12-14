@@ -53,6 +53,7 @@ public final class ScoreboardModule extends HudModule {
     private Objective renderedObjective;
     private Object renderedLevel;
     private long renderStamp = Long.MIN_VALUE;
+    private long renderedStyleKey = Long.MIN_VALUE;
 
     /**
      * Per-adapter F1 (hide HUD) check: 26.1 flags it on
@@ -149,7 +150,8 @@ public final class ScoreboardModule extends HudModule {
     }
 
     private int dataHeight() {
-        return 10 + Math.max(rows, 0) * 9;
+        int displayRows = rows > 0 ? rows : SAMPLE_NAMES.length;
+        return 10 + displayRows * 9;
     }
 
     private int sampleWidth() {
@@ -178,18 +180,22 @@ public final class ScoreboardModule extends HudModule {
     }
 
     @Override protected void renderContent(GuiGraphicsExtractor g, Minecraft mc, int x, int y) {
+        boolean editor = com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.screen.HudEditorScreen;
+        AuroraConfig cfg = AuroraConfig.get();
+        float s = contentScale();
+        boolean vanillaBackground = cfg.scoreboardBackground == AuroraConfig.HudBackground.VANILLA;
+
         if (mc.level == null || mc.player == null) {
-            // Leaving a world: drop the old world's rows so menus see an empty module.
+            // Leaving a world: drop the old world's rows, but still show the sample in the Title Screen HUD Editor.
             currentObjective = null;
             rows = 0;
+            if (editor) {
+                aurora$drawVanillaStripes(g, mc, x, y, vanillaBackground);
+                aurora$drawSampleContent(g, mc, x, y, s);
+            }
             return;
         }
         if (vanillaHudHidden.getAsBoolean()) return; // F1 hides vanilla's sidebar too
-        AuroraConfig cfg = AuroraConfig.get();
-        float s = contentScale();
-
-        boolean editor = com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.screen.HudEditorScreen;
-        boolean vanillaBackground = cfg.scoreboardBackground == AuroraConfig.HudBackground.VANILLA;
 
         if (editor && currentObjective == null && rows == 0) {
             aurora$drawVanillaStripes(g, mc, x, y, vanillaBackground);
@@ -224,12 +230,12 @@ public final class ScoreboardModule extends HudModule {
             g.pose().scale(s, s);
             int contentWidth = dataWidth() + 4;
             int textColor = aurora$textColor();
-            g.text(mc.font, title, (contentWidth - titleWidth) / 2, 0, textColor, false);
+            com.aurora.client.hud.HudTextPainter.draw(g, mc.font, title, (contentWidth - titleWidth) / 2, 0, textColor);
             for (int i = 0; i < rows; i++) {
                 int rowY = 10 + i * 9;
-                g.text(mc.font, names[i], 2, rowY, textColor, false);
+                com.aurora.client.hud.HudTextPainter.draw(g, mc.font, names[i], 2, rowY, textColor);
                 if (scoreWidths[i] > 0) {
-                    g.text(mc.font, scores[i], contentWidth - 2 - scoreWidths[i], rowY, textColor, false);
+                    com.aurora.client.hud.HudTextPainter.draw(g, mc.font, scores[i], contentWidth - 2 - scoreWidths[i], rowY, textColor);
                 }
             }
         } finally {
@@ -245,12 +251,12 @@ public final class ScoreboardModule extends HudModule {
             Component sampleTitle = Component.literal("Scoreboard");
             int contentWidth = sampleWidth() + 4;
             int textColor = aurora$textColor();
-            g.text(mc.font, sampleTitle, (contentWidth - mc.font.width(sampleTitle)) / 2, 0, textColor, false);
+            com.aurora.client.hud.HudTextPainter.draw(g, mc.font, sampleTitle, (contentWidth - mc.font.width(sampleTitle)) / 2, 0, textColor);
             for (int i = 0; i < SAMPLE_NAMES.length; i++) {
                 int rowY = 10 + i * 9;
-                g.text(mc.font, SAMPLE_NAMES[i], 2, rowY, textColor, false);
+                com.aurora.client.hud.HudTextPainter.draw(g, mc.font, SAMPLE_NAMES[i], 2, rowY, textColor);
                 String score = Integer.toString(SAMPLE_SCORES[i]);
-                g.text(mc.font, score, contentWidth - 2 - mc.font.width(score), rowY, textColor, false);
+                com.aurora.client.hud.HudTextPainter.draw(g, mc.font, score, contentWidth - 2 - mc.font.width(score), rowY, textColor);
             }
         } finally {
             g.pose().popMatrix();
@@ -264,10 +270,13 @@ public final class ScoreboardModule extends HudModule {
      */
     private void aurora$rebuildIfNeeded(Minecraft mc) {
         long stamp = mc.level.getGameTime();
-        if (stamp == renderStamp && renderedObjective == currentObjective && renderedLevel == mc.level) return;
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        if (stamp == renderStamp && renderedObjective == currentObjective
+                && renderedLevel == mc.level && renderedStyleKey == sk) return;
         renderStamp = stamp;
         renderedObjective = currentObjective;
         renderedLevel = mc.level;
+        renderedStyleKey = sk;
 
         if (currentObjective == null) { rows = 0; title = null; titleWidth = 0; nameColumnWidth = 0; return; }
 

@@ -19,7 +19,7 @@ public abstract class LocalTimeMixin {
     @Inject(method = "getTotalTicks", at = @At("HEAD"), cancellable = true)
     private void aurora$overrideLocalTime(Holder<WorldClock> clock, CallbackInfoReturnable<Long> cir) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.localTimeEnabled) return;
+        if (!cfg.localTimeEnabled || com.aurora.client.memory.MemoryViewer.watching()) return;
         cir.setReturnValue((long) PackTweaksMath.clampTimeTicks(cfg.localTimeTicks));
     }
 }

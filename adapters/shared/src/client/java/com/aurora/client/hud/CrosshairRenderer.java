@@ -29,6 +29,7 @@ public final class CrosshairRenderer {
     private static final Identifier ATTACK_PROGRESS = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_progress");
 
     public void render(GuiGraphicsExtractor ctx) {
+        if (com.aurora.client.memory.MemoryExport.interfaceExport()) return;
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.crosshairEnabled) return;
 

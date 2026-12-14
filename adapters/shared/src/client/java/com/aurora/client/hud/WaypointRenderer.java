@@ -56,6 +56,39 @@ public final class WaypointRenderer {
         for (int i = 0; i < METERS_CACHE.length; i++) METERS_CACHE[i] = i + "m";
     }
 
+    private Object lastDimKey;
+    private String lastDimStr = "";
+    private record NameKey(String raw, int maxW) {}
+    private record FittedName(String text, int width) {}
+    private final java.util.HashMap<NameKey, FittedName> fittedNames = new java.util.HashMap<>();
+    private Font fittedFont;
+    private int fittedStyleKey = Integer.MIN_VALUE;
+
+    private String dimensionString(Minecraft mc) {
+        Object dim = mc.level.dimension();
+        if (dim == lastDimKey) return lastDimStr;
+        lastDimKey = dim;
+        lastDimStr = mc.level.dimension().identifier().toString();
+        return lastDimStr;
+    }
+
+    private FittedName fitName(Font font, String raw, int maxNameW) {
+        int sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        if (font != fittedFont || sk != fittedStyleKey) {
+            fittedNames.clear();
+            fittedFont = font;
+            fittedStyleKey = sk;
+        }
+        NameKey key = new NameKey(raw, maxNameW);
+        FittedName hit = fittedNames.get(key);
+        if (hit != null) return hit;
+        if (fittedNames.size() >= 128) fittedNames.clear();
+        String fitted = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, raw, maxNameW, 1);
+        FittedName created = new FittedName(fitted, font.width(fitted));
+        fittedNames.put(key, created);
+        return created;
+    }
+
     /** Cached integer distance label ("0m".."1024m") to avoid per-frame allocations. */
     public static String metersLabel(int meters) {
         return meters >= 0 && meters < METERS_CACHE.length ? METERS_CACHE[meters] : meters + "m";
@@ -82,7 +115,7 @@ public final class WaypointRenderer {
         try (WorldGeometryBuffers consumers = WorldGeometryBuffers.begin(ctx)) {
             if (consumers == null) return;
 
-            String curDim = mc.level.dimension().identifier().toString();
+            String curDim = dimensionString(mc);
             Vec3 camPos = cam.position();
 
             AuroraConfig.WaypointDisplay mode = cfg.waypointDisplay == null
@@ -106,7 +139,7 @@ public final class WaypointRenderer {
                 if (a == 0) a = 0xFF;
                 int rgb = w.color & 0xFFFFFF;
 
-                boolean selected = w.id.equals(destination);
+                boolean selected = java.util.Objects.equals(w.id, destination);
                 if (drawBeam) {
                     double distance = Math.hypot(w.x + .5 - camPos.x, w.z + .5 - camPos.z);
                     float opacity = beamOpacity(distance);
@@ -143,6 +176,7 @@ public final class WaypointRenderer {
         if (mc == null || mc.level == null || mc.player == null) return;
         if (com.aurora.client.adapter.NativeUi.screen(mc) != null) return;
         if (mc.options != null && com.aurora.client.adapter.NativeUi.isHudHidden(mc)) return;
+        if (mc.debugEntries != null && mc.debugEntries.isOverlayVisible()) return;
 
         AuroraConfig cfg = AuroraConfig.get();
         if (!cfg.waypointsEnabled || !cfg.waypointShowLabel) return;
@@ -155,7 +189,7 @@ public final class WaypointRenderer {
         Camera cam = com.aurora.client.adapter.NativeUi.mainCamera(mc);
         if (cam == null) return;
 
-        String curDim = mc.level.dimension().identifier().toString();
+        String curDim = dimensionString(mc);
         Vec3 camPos = cam.position();
         Vector3fc fwd = cam.forwardVector();
         Vector3fc left = cam.leftVector();
@@ -211,7 +245,7 @@ public final class WaypointRenderer {
             screenY = Math.clamp(screenY, LABEL_EDGE_MARGIN, sh - LABEL_EDGE_MARGIN);
 
             // Direction follows the camera, distance follows the player even in third person.
-            boolean selected = w.id.equals(navId);
+            boolean selected = java.util.Objects.equals(w.id, navId);
             int meters = (int) Math.round(Math.sqrt(mc.player.position().distanceToSqr(w.x + .5, w.y + 1d, w.z + .5)));
             String dist = selected ? destinationDistance(meters, w.y + 1 - mc.player.blockPosition().getY())
                     : metersLabel(meters);
@@ -224,9 +258,10 @@ public final class WaypointRenderer {
             int maxNameW = selected ? Math.min(164, maxPlateWidth - 26)
                     : Math.min(96, maxPlateWidth - 26 - distW - arrowW);
             if (maxNameW <= 0) continue;
-            String name = (w.name == null || w.name.isEmpty()) ? "Waypoint" : w.name;
-            name = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, name, maxNameW, 1);
-            int nameW = font.width(name);
+            String rawName = (w.name == null || w.name.isEmpty()) ? "Waypoint" : w.name;
+            FittedName fitted = fitName(font, rawName, maxNameW);
+            String name = fitted.text();
+            int nameW = fitted.width();
             int boxW = selected ? Math.max(nameW + 26, distW + arrowW + 12)
                     : nameW + 26 + distW + arrowW;
             int boxH = selected ? lineH * 2 + 10 : lineH + 6;

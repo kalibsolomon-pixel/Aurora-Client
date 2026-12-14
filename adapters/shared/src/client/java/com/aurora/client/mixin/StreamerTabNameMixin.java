@@ -25,15 +25,9 @@ public abstract class StreamerTabNameMixin {
         Component orig = cir.getReturnValue();
         if (StreamerMode.isLocalPlayer(id)) {
             if (!StreamerMode.hideOwnName()) return;
-            Component redacted = StreamerMode.redactComponent(orig);
-            if (redacted == orig) {
-                cir.setReturnValue(Component.literal(StreamerMode.ownAlias())
-                        .setStyle(orig != null ? orig.getStyle() : net.minecraft.network.chat.Style.EMPTY));
-            } else {
-                cir.setReturnValue(redacted);
-            }
+            cir.setReturnValue(StreamerMode.redactOwnTabName(orig));
         } else if (StreamerMode.hideOtherNames()) {
-            cir.setReturnValue(StreamerMode.opponentComponent(id));
+            cir.setReturnValue(StreamerMode.cachedOpponentComponent(id));
         }
     }
 }

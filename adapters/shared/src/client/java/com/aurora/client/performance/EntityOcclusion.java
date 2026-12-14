@@ -256,7 +256,24 @@ public final class EntityOcclusion {
         long time = Util.getMillis();
         window = OcclusionTerrain.fadeMillis(mc) + SETTLE_MS;
         if (!cfg.perfEntityOcclusion || mc.level == null) {
-            enabled = false;
+            if (enabled || level != null || linkerLevel != null) {
+                enabled = false;
+                level = null;
+                linkerLevel = null;
+                viewer = null;
+                lastChunk = null;
+                lastSection = null;
+                LEASHABLES.clear();
+                HOOKS.clear();
+                LEASH_ENDS.clear();
+                HOOK_ENDS.clear();
+                leashDirty = true;
+                hooksBuilt = false;
+                if (touchedCount > 0) {
+                    for (int i = 0; i < touchedCount; i++) sectionCache[touchedSections[i]] = null;
+                    touchedCount = 0;
+                }
+            }
             return;
         }
         if (!enabled || mc.level != level) {

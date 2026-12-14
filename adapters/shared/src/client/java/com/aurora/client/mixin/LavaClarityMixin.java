@@ -33,5 +33,7 @@ public abstract class LavaClarityMixin {
         data.environmentalEnd    *= mult;
         data.renderDistanceStart *= mult;
         data.renderDistanceEnd   *= mult;
+        data.skyEnd              *= mult;
+        data.cloudEnd            *= mult;
     }
 }

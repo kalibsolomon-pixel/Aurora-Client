@@ -17,13 +17,13 @@ public abstract class LocalTimeMixin {
     @Inject(method = "totalTicks", at = @At("HEAD"), cancellable = true)
     private void aurora$overrideLocalTime(CallbackInfoReturnable<Long> cir) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.localTimeEnabled) return;
+        if (!cfg.localTimeEnabled || com.aurora.client.memory.MemoryViewer.watching()) return;
         cir.setReturnValue((long) PackTweaksMath.clampTimeTicks(cfg.localTimeTicks));
     }
 
     @Inject(method = "partialTick", at = @At("HEAD"), cancellable = true)
     private void aurora$freezePartialTick(CallbackInfoReturnable<Float> cir) {
-        if (!AuroraConfig.get().localTimeEnabled) return;
+        if (!AuroraConfig.get().localTimeEnabled || com.aurora.client.memory.MemoryViewer.watching()) return;
         cir.setReturnValue(0.0f);
     }
 }

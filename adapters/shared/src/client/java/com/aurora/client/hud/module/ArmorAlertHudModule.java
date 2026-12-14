@@ -2,7 +2,7 @@ package com.aurora.client.hud.module;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.AlertHudState;
-import com.aurora.client.util.CachedValue;
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -31,8 +31,13 @@ public class ArmorAlertHudModule extends HudModule {
     private static final int ICON_GAP = 4;
     private static final int MIN_TEXT_W = 50;
 
-    private final CachedValue<int[]> dimsCache = new CachedValue<>(150L, this::computeDims);
     private final HudTextCache textCache = new HudTextCache(8);
+    private List<AlertHudState.ArmorRow> cachedRows;
+    private Font cachedFont;
+    private int cachedStyleKey = Integer.MIN_VALUE;
+    private String[] cachedLabels = new String[0];
+    private int cachedDimsW = 120;
+    private int cachedDimsH = ROW_H;
 
     /** Post-expiry fade, same contract as {@link PotionModule}. */
     private static final long FADE_MS = 300L;
@@ -66,18 +71,28 @@ public class ArmorAlertHudModule extends HudModule {
         return row.count() > 1 ? text + " ×" + row.count() : text;
     }
 
-    private int[] computeDims() {
-        Minecraft client = Minecraft.getInstance();
-        if (client == null || client.font == null) return new int[] {120, ROW_H};
-        Font tr = client.font;
+    private void ensureRowCache(Font tr, List<AlertHudState.ArmorRow> rows) {
+        int sk = AuroraFontRenderer.styleKey();
+        if (rows == cachedRows && tr == cachedFont && sk == cachedStyleKey) return;
+        cachedRows = rows;
+        cachedFont = tr;
+        cachedStyleKey = sk;
+        int n = rows.size();
+        if (cachedLabels.length < n) cachedLabels = new String[n];
         int maxTextW = MIN_TEXT_W;
-        for (AlertHudState.ArmorRow row : rows()) {
-            maxTextW = Math.max(maxTextW, tr.width(rowText(row)));
+        for (int i = 0; i < n; i++) {
+            String label = rowText(rows.get(i));
+            cachedLabels[i] = label;
+            if (tr != null) maxTextW = Math.max(maxTextW, tr.width(label));
         }
-        int width = ICON + ICON_GAP + maxTextW;
-        int n = rows().size();
-        int height = n > 0 ? ROW_H * n : ROW_H;
-        return new int[] {width, height};
+        cachedDimsW = ICON + ICON_GAP + maxTextW;
+        cachedDimsH = n > 0 ? ROW_H * n : ROW_H;
+    }
+
+    private void refreshDims() {
+        Minecraft client = Minecraft.getInstance();
+        Font tr = client != null ? client.font : null;
+        ensureRowCache(tr, rows());
     }
 
     private float rowsFadeT() {
@@ -87,9 +102,9 @@ public class ArmorAlertHudModule extends HudModule {
         List<AlertHudState.ArmorRow> rows = rows();
         if (!rows.isEmpty()) {
             lastRowsPresentMs = now;
-            int[] d = dimsCache.get();
-            lastNonEmptyW = d[0];
-            lastNonEmptyH = d[1];
+            refreshDims();
+            lastNonEmptyW = cachedDimsW;
+            lastNonEmptyH = cachedDimsH;
             cachedFadeT = 1.0f;
             return cachedFadeT;
         }
@@ -99,16 +114,20 @@ public class ArmorAlertHudModule extends HudModule {
         return cachedFadeT;
     }
 
+    @Override public boolean showsNothing() { return rowsFadeT() <= 0f; }
+
     @Override protected float backgroundAlpha() { return rowsFadeT(); }
 
     @Override public int getWidth() {
         if (rowsFadeT() > 0f && lastNonEmptyW > 0) return lastNonEmptyW;
-        return dimsCache.get()[0];
+        refreshDims();
+        return cachedDimsW;
     }
 
     @Override public int getHeight() {
         if (rowsFadeT() > 0f && lastNonEmptyH > 0) return lastNonEmptyH;
-        return dimsCache.get()[1];
+        refreshDims();
+        return cachedDimsH;
     }
 
     @Override
@@ -117,6 +136,7 @@ public class ArmorAlertHudModule extends HudModule {
         if (rows.isEmpty()) return;
         if (client.player == null || client.font == null) return;
         Font tr = client.font;
+        ensureRowCache(tr, rows);
         AuroraConfig cfg = AuroraConfig.get();
         int color = com.aurora.client.theme.HudText.color(cfg.armorAlertTextColor, cfg.hudColor);
 
@@ -127,7 +147,7 @@ public class ArmorAlertHudModule extends HudModule {
             if (row.stack() != null && !row.stack().isEmpty()) {
                 ctx.item(row.stack(), x, iconY);
             }
-            String text = rowText(row);
+            String text = cachedLabels[i];
             int ty = rowY + (ROW_H - tr.lineHeight) / 2;
             com.aurora.client.hud.HudTextPainter.draw(ctx, tr, textCache.text(i, text),
                     x + ICON + ICON_GAP, ty, color);

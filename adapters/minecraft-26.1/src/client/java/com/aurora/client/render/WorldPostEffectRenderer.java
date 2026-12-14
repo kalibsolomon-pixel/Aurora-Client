@@ -50,7 +50,11 @@ public final class WorldPostEffectRenderer {
             .build();
 
     private static final int RING_FRAMES = 3;
-    private static final List<AutoCloseable> retired = new ArrayList<>();
+    @SuppressWarnings("unchecked")
+    private static final List<AutoCloseable>[] retiredRing = new List[RING_FRAMES];
+    static {
+        for (int i = 0; i < RING_FRAMES; i++) retiredRing[i] = new ArrayList<>();
+    }
     private static final ByteBuffer paramScratch = ByteBuffer.allocateDirect(PARAM_BYTES).order(ByteOrder.nativeOrder());
     private static final GpuBuffer[][] uniformRing = new GpuBuffer[RING_FRAMES][2];
     private static int ringIndex;
@@ -75,7 +79,9 @@ public final class WorldPostEffectRenderer {
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) {
+            if (texA != null || texB != null) retireTextures();
             historyValid = false;
+            lastFrameNanos = 0L;
             lastLevel = null;
             return;
         }
@@ -106,8 +112,9 @@ public final class WorldPostEffectRenderer {
                 return;
             }
 
-            GpuTextureView histRead = useAAsHistory ? viewA : viewB;
             GpuTextureView histWrite = useAAsHistory ? viewB : viewA;
+            // On the first frame after init/resize/world-change, bind main instead of an uninitialized target.
+            GpuTextureView histRead = historyValid ? (useAAsHistory ? viewA : viewB) : main.getColorTextureView();
 
             // Pass 1: main (+ history if motion blur) -> histWrite (pre-saturation so saturation never compounds).
             runPass(0, main.getColorTextureView(), histRead, histWrite, blend, 1.0f);
@@ -148,8 +155,9 @@ public final class WorldPostEffectRenderer {
                 historyValid = false;
             }
         } else if (texB != null || viewB != null) {
-            if (viewB != null) retired.add(viewB);
-            if (texB != null) retired.add(texB);
+            List<AutoCloseable> slot = retiredRing[ringIndex];
+            if (viewB != null) slot.add(viewB);
+            if (texB != null) slot.add(texB);
             viewB = null;
             texB = null;
         }
@@ -187,10 +195,11 @@ public final class WorldPostEffectRenderer {
     }
 
     private static void retireTextures() {
-        if (viewA != null) retired.add(viewA);
-        if (texA != null) retired.add(texA);
-        if (viewB != null) retired.add(viewB);
-        if (texB != null) retired.add(texB);
+        List<AutoCloseable> slot = retiredRing[ringIndex];
+        if (viewA != null) slot.add(viewA);
+        if (texA != null) slot.add(texA);
+        if (viewB != null) slot.add(viewB);
+        if (texB != null) slot.add(texB);
         viewA = null;
         texA = null;
         viewB = null;
@@ -201,23 +210,29 @@ public final class WorldPostEffectRenderer {
 
     public static void beginFrame() {
         ringIndex = (ringIndex + 1) % RING_FRAMES;
-        if (retired.isEmpty()) return;
-        for (AutoCloseable r : retired) closeQuietly(r);
-        retired.clear();
+        List<AutoCloseable> slot = retiredRing[ringIndex];
+        if (slot.isEmpty()) return;
+        for (AutoCloseable r : slot) closeQuietly(r);
+        slot.clear();
     }
 
     public static void shutdown() {
         retireTextures();
+        List<AutoCloseable> slot = retiredRing[ringIndex];
         for (int f = 0; f < RING_FRAMES; f++) {
             for (int s = 0; s < 2; s++) {
-                if (uniformRing[f][s] != null) retired.add(uniformRing[f][s]);
+                if (uniformRing[f][s] != null) slot.add(uniformRing[f][s]);
                 uniformRing[f][s] = null;
             }
         }
-        if (triangle != null) retired.add(triangle);
+        if (triangle != null) slot.add(triangle);
         triangle = null;
-        beginFrame();
+        for (int f = 0; f < RING_FRAMES; f++) {
+            for (AutoCloseable r : retiredRing[f]) closeQuietly(r);
+            retiredRing[f].clear();
+        }
         historyValid = false;
+        lastFrameNanos = 0L;
         lastLevel = null;
     }
 

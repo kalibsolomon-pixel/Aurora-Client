@@ -50,6 +50,7 @@ public final class MemoryViewerHud {
     private static float lastLensFov = Float.NaN;
     private static float lastLensRoll = Float.NaN;
     private static int lastInner = -1;
+    private static int lastHeaderStyle = Integer.MIN_VALUE;
     private static String cachedLeftFitted = "";
     private static String cachedRight = "";
     private static int cachedRightW;
@@ -79,6 +80,7 @@ public final class MemoryViewerHud {
         lastPosition = Long.MIN_VALUE;
         lastDurSec = Long.MIN_VALUE;
         lastInner = -1;
+        lastHeaderStyle = Integer.MIN_VALUE;
         cachedHintInner = -1;
         cachedMarker = "";
         lastExport = null;
@@ -167,12 +169,15 @@ public final class MemoryViewerHud {
         float lensFov = s.lensFov;
         float lensRoll = s.lensRoll;
 
+        int headerStyle = AuroraFontRenderer.styleKey();
         if (positionKey != lastPosition || durSec != lastDurSec || inner != lastInner
+                || headerStyle != lastHeaderStyle
                 || !state.equals(lastState) || !speed.equals(lastSpeed) || !camera.equals(lastCamera)
                 || lensFov != lastLensFov || lensRoll != lastLensRoll) {
             lastPosition = positionKey;
             lastDurSec = durSec;
             lastInner = inner;
+            lastHeaderStyle = headerStyle;
             lastState = state;
             lastSpeed = speed;
             lastCamera = camera;
