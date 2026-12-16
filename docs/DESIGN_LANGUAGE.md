@@ -523,8 +523,8 @@ give a clear glass edge; saturated fills around 50% give a coloured gem highligh
 neutral fills with low blur give a tighter metallic glint and stronger lightness ramp.
 The renderer reads the resolved window RGB, `WINDOW_FILL` alpha and Blur Radius to derive
 the rim, not to change the interior. In a main window, the unmodified tint sits over the
-same pre-dim backdrop capture. Floating tooltips, dropdowns, the colour editor and modals
-use the translucent tint over their existing host, with no new post-dim capture.
+same pre-dim backdrop capture. Floating overlays use their existing host without a new
+post-dim capture. The colour editor keeps an opaque panel throughout its transition.
 
 Below full opacity the edge is refraction, not paint (owner, 2026-11-17). The rim is
 only as dense as the window: its alpha is the `WINDOW_FILL` alpha plus 10% of the clear
@@ -738,9 +738,9 @@ Preferred easing and performance principles:
 - Interruption/reversal continues smoothly from current progress rather than restarting or snapping.
 - Tooltips use a 500 ms initial dwell (2026-12-06) and 200 ms fade, with immediate hand-off while a
   tooltip is still visible or fading, and open on keyboard focus as well as pointer hover.
-  Feature cards in both layouts share their narrated summary and any session warning with the
-  tooltip. A truncated search caption takes priority under the pointer. Cards offer no hints
-  while being rearranged or switching layouts.
+  Feature cards in grid and list view show no pointer tooltips, including on truncated search
+  captions. Keyboard focus and narration retain the summary and any session warning. Cards
+  offer no hints while being rearranged or switching layouts.
 - **Single Reduced Motion switch:** General → Interface → Reduced Motion (`reducedMotion`, off
   by default) keeps the tooltip dwell while removing fades, and snaps all springs, window/overlay
   transitions, tab/page slides, list stagger/reflow, height expansion, rubber-band overscroll,
@@ -947,7 +947,9 @@ the accent-filled call to action under its hint.
 - **Geometry:** swatch clipping uses square corners; checkerboard is an
   implementation/data pattern.
 - **Editor:** an opaque floating panel attached to the swatch; it does not reflow the list.
-  It flips upward near the bottom and reduces the editing pad on short or narrow viewports.
+  It opens beside the value and stays inside the scrolling viewport. A narrow row can
+  place it above or below instead. The pad shrinks only when neither orientation fits.
+  The panel paints above the row fades and uses a compact marker on the colour pad.
 - **States:** hover, press, selection, focus, and disabled, without changing the represented
   color itself.
 - **Input/accessibility:** accessible label includes a useful color value/name when possible;
@@ -1263,13 +1265,12 @@ scroll distance).
 
 The canonical implementation is `ScrollFade`:
 
-- Paint it after scrollable content and outside static cache capture.
-- Use a 16-GUI-pixel vertical gradient.
-- Begin with the actual surface color at that position, alpha included, and end transparent.
-- Scale engagement by `min(1, scrollPosition / 16)`. A resting list is pixel-untouched; the
-  fade is fully engaged after one fade height has scrolled past. The bottom edge uses the
-  shorter `ScrollFade.BOTTOM_FADE_PX` (8) because bodies rest on a row boundary (§13.0).
-- Use raw scroll position, not overflow ratio.
+- Paint it after scrollable content and before floating editors, outside static cache capture.
+- Match the clip rectangle's outward rounding in Minecraft GUI coordinates. At fractional
+  menu scales the visible area can otherwise extend beyond the gradient by several device pixels.
+- Fade from the opaque surface colour at the clip edge to transparent toward the interior.
+  Grow the gradient with the distance scrolled, up to 16 units at the top or 8 at the bottom.
+  The bottom uses the remaining distance. At zero distance that edge receives no gradient.
 
 The surface color is semantic and contextual:
 
@@ -1278,12 +1279,8 @@ The surface color is semantic and contextual:
 - `SURFACE` for a secondary container such as a sidebar;
 - a screen's actual custom dim strength when that is the surface already present.
 
-The fade's edge alpha has a floor, `ScrollFade.MIN_EDGE_ALPHA` (0xD8), above the surface's
-own alpha (UI polish overhaul, 2026-11-14). At the then-factory 33% Background Opacity a fade to
-the window tint verbatim was nearly invisible, and every council reviewer read rows cut at the
-viewport edge as a rendering bug. The floor only darkens a 16 px gradient at an edge that has
-content beyond it; it is not a cover, the scissor still clips, and the window's own tint keeps
-Background Opacity as its single application point.
+The scissor still clips content. The edge colour hides the last sliver of a bright glyph
+even at low Background Opacity. The window itself still uses the alpha of `WINDOW_FILL`.
 
 This rule applies to content that can cross a fixed viewport edge. A dropdown that moves only
 by whole rows and never partially crosses its edge does not need the fade, and world-map wheel

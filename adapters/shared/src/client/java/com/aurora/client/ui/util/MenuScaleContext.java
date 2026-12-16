@@ -98,6 +98,10 @@ public final class MenuScaleContext {
         depth = 0;
     }
 
+    public static boolean usesRoundedScissor(Matrix3x2fc pose) {
+        return currentSpace() != null && pose.m01() == 0 && pose.m10() == 0 && pose.m00() > 0 && pose.m11() > 0;
+    }
+
     /**
      * Minecraft floors the transformed origin and size separately. At a fractional menu scale
      * that can trim almost two GUI units off a trailing control. Round the two edges outwards
@@ -105,7 +109,7 @@ public final class MenuScaleContext {
      */
     public static void enableScissor(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1) {
         var pose = graphics.pose();
-        if (currentSpace() == null || pose.m01() != 0 || pose.m10() != 0 || pose.m00() <= 0 || pose.m11() <= 0) {
+        if (!usesRoundedScissor(pose)) {
             graphics.enableScissor(x0, y0, x1, y1);
             return;
         }
@@ -119,7 +123,7 @@ public final class MenuScaleContext {
         }
     }
 
-    static ScreenRectangle scissorBounds(Matrix3x2fc pose, int x0, int y0, int x1, int y1) {
+    public static ScreenRectangle scissorBounds(Matrix3x2fc pose, int x0, int y0, int x1, int y1) {
         int left = (int) Math.floor(pose.m00() * x0 + pose.m20());
         int top = (int) Math.floor(pose.m11() * y0 + pose.m21());
         int right = (int) Math.ceil(pose.m00() * x1 + pose.m20());

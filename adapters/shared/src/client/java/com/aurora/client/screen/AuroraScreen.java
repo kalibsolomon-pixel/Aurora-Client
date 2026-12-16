@@ -1744,18 +1744,16 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
             drawNavFocus(g, profX, profY, ctrlRadius);
         }
 
-        if (selectedCategory == 0) renderModulesLive(g, mods, mouseX, mouseY, delta);
-        else renderSettingsLive(g, mouseX, mouseY, delta, ctrlRadius);
+        if (selectedCategory == 0) {
+            renderModulesLive(g, mods, mouseX, mouseY, delta);
+            drawContentFades(g);
+        } else {
+            renderSettingsLive(g, mouseX, mouseY, delta, ctrlRadius);
+        }
+        drawScrollbar(g);
+    }
 
-        // Design language §8 — top-edge scroll fade. Both tabs scissor
-        // their content to the same viewport, so one gradient serves
-        // either: tiles / inline rows fade into the window's own tint
-        // (WINDOW_FILL, verbatim — its alpha IS the Background Opacity,
-        // the single application point) as they approach the viewport top,
-        // instead of hard-cutting at the scissor. Painted outside the
-        // content scissor, before the thumb, anchored at the band's own
-        // top edge. Gradient-only: the scissor already hides anything
-        // above the boundary.
+    private void drawContentFades(GuiGraphicsExtractor g) {
         ClipBand vp = contentViewport();
         ScrollFade.drawTop(g, vp.x, vp.width, vp.y, ScrollFade.FADE_PX,
                 scrolls[selectedCategory].current(), MaterialSurface.color(ThemeToken.WINDOW_FILL));
@@ -1764,8 +1762,6 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         if (selectedCategory == 0 || scrolls[1].current() > 0)
             ScrollFade.drawBottom(g, vp.x, vp.width, vp.y + vp.height, ScrollFade.BOTTOM_FADE_PX,
                     computeMaxScroll() - scrolls[selectedCategory].current(), MaterialSurface.color(ThemeToken.WINDOW_FILL));
-
-        drawScrollbar(g);
     }
 
     private void renderModulesLive(GuiGraphicsExtractor g, List<Module> mods, int mouseX, int mouseY, float delta) {
@@ -1911,12 +1907,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 control.setAvailable(true);
                 control.setScrollFocusTarget(true);
                 control.updatePointer(mouseX, mouseY);
-                // The more specific clipped search caption can still claim the pointer below.
-                if (!arranging && !morphingLayout && (hover || control.isFocused())) {
+                if (!arranging && !morphingLayout && control.isFocused() && !hover) {
                     int top = Math.max(vp.y, (int) cy);
                     int height = Math.min(vp.yEnd(), (int) (cy + ch)) - top;
-                    if (hover) TooltipPresenter.offer(control, m.hoverText(), (int) cx, top, (int) cw, height);
-                    else TooltipPresenter.offerFocused(control, m.hoverText(), (int) cx, top, (int) cw, height);
+                    TooltipPresenter.offerFocused(control, m.hoverText(), (int) cx, top, (int) cw, height);
                 }
             }
             boolean on = tileOn(m);
@@ -2290,12 +2284,10 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 }
             }
         }
-        // Compact EnumSettings keep their 18px row while expanded — the open
-        // popup is a FLOATING overlay the HOST must paint after the row walk
-        // (the FeatureDetailScreen discipline; before this, the Settings tab's
-        // two text_fonts dropdowns expanded invisibly — clicks "did nothing"
-        // and blind clicks could silently rewrite the config).
-        for (FeatureMetadata m : pageEntries()) {
+        // The fade belongs to the scrolling rows. Floating controls stay clear above it.
+        if (settingsShifted) g.pose().popMatrix();
+        drawContentFades(g);
+        for (FeatureMetadata m : visibleEntries) {
             for (FeatureSetting setting : m.settings) {
                 if (!setting.isVisible()) continue;
                 for (FeatureSetting s : setting.rowParts()) {
@@ -2307,7 +2299,6 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
                 }
             }
         }
-        if (settingsShifted) g.pose().popMatrix();
         g.disableScissor();
     }
 
@@ -2441,11 +2432,6 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         int captionY = AuroraFontRenderer.captionY(tr, Math.round(y), -1);
         if (gridLayout) AuroraFontRenderer.drawCentered(g, tr, caption, Math.round(centerX), captionY, color);
         else g.text(tr, caption, Math.round(centerX - width / 2f), captionY, color, false);
-        if (!fitted.equals(subtitle) && contentViewport().contains(mouseX, mouseY)) {
-            int textWidth = tr.width(caption);
-            int textX = Math.round(centerX - (gridLayout ? textWidth : width) / 2f);
-            FeatureSetting.hoverTooltip(m, subtitle, textX, Math.round(y), textWidth, tr.lineHeight, mouseX, mouseY);
-        }
     }
 
     /** The settings-cue chevron's em size and its hit box: the tile's top-right corner, or a list

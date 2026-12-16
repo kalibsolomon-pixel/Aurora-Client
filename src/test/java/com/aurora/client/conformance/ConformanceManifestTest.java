@@ -239,7 +239,7 @@ class ConformanceManifestTest {
 
     /**
      * The COMPLETE ClipBand consumer set, including the fully-qualified
-     * construction in FeatureDetailScreen and the two static host-band API
+     * construction in FeatureDetailScreen and the static host-band API
      * readers that the C-8 pin's {@code new ClipBand(} pattern could not
      * see. Any further consumer must be justified here (the coupling
      * contract: one band truth drives scissor, cull, clicks, hover, and the
@@ -255,6 +255,7 @@ class ConformanceManifestTest {
                 SRC + "screen/ResourcePackBrowserScreen.java",
                 SRC + "screen/FeatureDetailScreen.java",
                 SRC + "screen/setting/EnumSetting.java",
+                SRC + "screen/setting/ColorSetting.java", // The picker lays out and receives clicks in its host's clip.
                 SRC + "screen/setting/FeatureSetting.java");
         Set<String> found = new HashSet<>();
         for (String file : javaFiles()) {
@@ -328,7 +329,10 @@ class ConformanceManifestTest {
     void nonVanillaTooltipFamiliesUseTheSamePresenter() throws IOException {
         assertTrue(read(SRC + "screen/setting/FeatureSetting.java").contains("TooltipPresenter.offer("));
         assertTrue(read(SRC + "screen/setting/FeatureSetting.java").contains("TooltipPresenter.draw("));
-        assertTrue(read(SRC + "screen/AuroraScreen.java").contains("FeatureSetting.hoverTooltip("));
+        String main = read(SRC + "screen/AuroraScreen.java");
+        assertTrue(main.contains("TooltipPresenter.offer(m, m.pageSummary"));
+        assertFalse(main.contains("TooltipPresenter.offer(control, m.hoverText()"), "No pointer hints on cards");
+        assertFalse(main.contains("FeatureSetting.hoverTooltip(m, subtitle"), "Search captions are part of the card");
         assertTrue(read(SRC + "ui/component/ButtonWidget.java").contains("TooltipPresenter.offer("));
         assertTrue(read(SRC + "ui/component/IconAction.java").contains("TooltipPresenter.offer("));
         String pulsar = SourceTree.SHARED + "/dev/phenomena/gui/";
