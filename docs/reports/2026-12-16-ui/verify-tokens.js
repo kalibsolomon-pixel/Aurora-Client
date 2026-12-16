@@ -25,12 +25,16 @@ function check(input) {
   assert.equal(token.components.segment.selectedText,token.components.primary.text);
   assert.equal(token.components.chart.primary,token.components.tab.indicator);
   const {frameBezel:frame,tabBezel:tab,actionBezel:action}=token.components;
-  assert.equal(frame.facet,v.CUE);
   assert.equal(tab.facet,token.components.tab.indicator);
-  assert.equal(frame.glint,tab.glint);
-  assert.equal(frame.turn,tab.turn);
+  for(const edge of [frame,tab,action]) assert.equal(edge.split,.5);
+  for(const width of [frame.width,tab.height,action.width]) assert.ok(width>0 && width<=2);
+  for(const rim of [frame,action]) {
+    const inner=[rim.innerTop,rim.innerLeft,rim.innerRight,rim.innerBottom];
+    assert.deepEqual(inner,rim===frame ? [rim.bottom,rim.right,rim.left,rim.top] :
+      [rim.left,rim.top,rim.bottom,rim.right]);
+  }
   for(const planes of [[frame.top,frame.left,frame.right,frame.bottom],
-                       [frame.glint,frame.facet,frame.turn,frame.shadow],
+                       [tab.highlight,tab.facet],
                        [action.top,action.left,v.ACTION_STRONG,action.right,action.bottom]]) {
     for(const fill of planes) assert.match(fill,/^#[0-9A-F]{6}$/);
     for(let i=1;i<planes.length;i++) {

@@ -8,19 +8,19 @@ Open the HTML file locally in this checkout. Select Factory to see a fresh insta
 
 These are static layout samples with live theme controls. The game controls pictured inside the scene are illustrations. The explorer uses the bundled font where available, simplified geometry, existing concept landscapes and browser blur. Its presets are examples for review. This proposal requires no new saved settings.
 
-## The Aurora cut
+## Straight gem edges
 
-[Open the bezel study](preview.html#bezel) in a local checkout. Start on Pulsar and switch **Edge treatment** between **Flat**, **Plain bevel** and **Aurora cut**. Look at the window from reading distance, then select any enlarged detail to inspect its recipe. Try Factory and Ember to see the same geometry with indigo and neutral accents. These finish choices are for comparison only. The export always includes the proposed facets.
+[Open the bezel study](preview.html#bezel) locally. Start on Pulsar and switch **Edge treatment** between **Flat**, **Plain bevel** and **Straight gem**. Select an enlarged sample to inspect its tokens. Try Factory and Ember to compare indigo and neutral accents. The finish selector affects only the preview. The export includes the proposed facets.
 
-The signature is a single fold of light at the upper left. Its two angled faces echo the wave in the Aurora mark. A dark reflection at the opposite corner gives the frame depth. Keep the square silhouette, the broad flat center and the same light direction across the interface. A player should see the title and the next action before noticing the cut.
+Two straight, parallel faces run the full length of each edge. The shared `bezel.split` gives each face half the available width. Keep all four corners square, joining the faces at 45° with identical geometry. Light from the upper left gives the edge depth. Keep the color constant along each face and leave the corners unadorned.
 
 | Part | Geometry in host units | How it inherits color |
 |---|---|---|
-| `shared.frameRim` → `frameBezel` | 2-unit rim. The fold dips 5 units inside the frame and spans the smaller of 64 units or 38% of its width. | `RIM_*` starts from the panel with a trace of the adjusted accent. `CUT_*` supplies the four faces of the fold. The brightest point stays at the upper left. |
-| `shared.activeTabRim` → `tabBezel` | A 3-unit underline carries a smaller version of the fold. Keep its lower edge continuous. | The body uses the same `CUE` as the selected tab. The highlight and shade reuse the window cut. |
-| `shared.primaryRim` → `actionBezel` | A 1.5-unit bevel around at most one action. On Pulsar, **Review recording** gets it and **Done** stays quiet. | Four `LIP_*` tones come from `ACTION_STRONG`. Keep the center solid and its paired text color intact. |
+| `shared.frameRim` → `frameBezel` | 2 units on every side. | `RIM_*` combines the panel with a little of the accent. The inner face reverses the lighting to make the panel feel recessed. |
+| `shared.activeTabRim` → `tabBezel` | 2-unit underline at the width of the selected label. | `TAB_LIGHT` runs above a continuous line of `CUE`. |
+| `shared.primaryRim` → `actionBezel` | 1.5 units around at most one action. On Pulsar, **Review recording** gets the bevel. | Both faces use `LIP_*` tones derived from `ACTION_STRONG`. The top and left stay lighter than the bottom and right to raise the button. |
 
-Leave rows, grid tiles, switches, fields, secondary buttons, in-world markers and HUD content alone. Keep the facets stationary. A glint has no interaction meaning. Preserve the visible keyboard ring, selected label and pressed feedback. At small scales, keep a continuous selection line and drop subpixel detail first.
+Leave rows, grid tiles, switches, fields, secondary buttons, in-world markers and HUD content alone. Keep the facets stationary. Preserve the visible keyboard ring, selected label and pressed feedback. At small scales, keep a continuous selection line and drop subpixel detail first.
 
 For a native prototype, adapt [WindowBevel](../../../core/src/main/java/com/aurora/client/theme/WindowBevel.java) and the light direction in [MaterialLighting](../../../core/src/main/java/com/aurora/client/theme/MaterialLighting.java). Keep the window face recessed and the button raised. Resolve opaque facet colors when the theme changes. Apply background opacity only through `WINDOW_FILL`. Draw the rim inside existing bounds, after the glass pass and before labels and focus. Cache the geometry by size and scale. Check for clipping and shimmer over moving terrain at the player's scale and the default scale before adopting it.
 

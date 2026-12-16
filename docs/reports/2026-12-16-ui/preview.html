@@ -102,12 +102,13 @@ code{font:12px var(--font-mono,monospace);overflow-wrap:anywhere}
 #inspector{border-top:1px solid var(--border,GrayText);padding-top:10px}
 #fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin-top:9px}
 #fields .line{min-width:0;flex-wrap:wrap;gap:4px;font-size:12px;justify-content:space-between}
-#fields>div.line{display:grid;grid-template-columns:1.1fr 1fr .8fr;align-items:start;padding:3px 0;border-bottom:1px solid var(--border,GrayText)}
+#fields>div.line{display:grid;grid-template-columns:1.28fr 1fr minmax(77px,.78fr);align-items:start;padding:3px 0;border-bottom:1px solid var(--border,GrayText)}
 #fields .line .line{justify-content:flex-end;text-align:right}
 #fields code{line-height:1.5}
 #fields code{font-size:11px}
 #part{max-width:48vw}
-@media(max-width:620px){.params{grid-template-columns:1fr 1fr;gap:6px 12px}.readouts{grid-template-columns:repeat(3,1fr)}nav{gap:4px}nav button{padding:5px}.window{width:94%}.inspector{width:55%;margin-right:3%}.head{flex-wrap:wrap}.tiles{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.sample{min-height:28cqw}.screen .line{gap:5px}.head,.row,.bottom{gap:6px}.screen .name{font-size:1.14em}.marker{left:2%}.switch{flex-shrink:0}.chart{height:18cqw}#fields{grid-template-columns:1fr}}
+@media(max-width:620px){.params{grid-template-columns:1fr 1fr;gap:6px 12px}.readouts{grid-template-columns:repeat(3,1fr)}nav{gap:4px}nav button{padding:5px}.window{width:94%}.inspector{width:55%;margin-right:3%}.head{flex-wrap:wrap}.tiles{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.sample{min-height:28cqw}.screen .line{gap:5px}.head,.row,.bottom{gap:6px}.screen .name{font-size:1.14em}.marker{left:2%}.switch{flex-shrink:0}.chart{height:18cqw}}
+@media(max-width:699px){#fields{grid-template-columns:1fr}}
 @media(max-width:400px){.head .logo,.head .word,.chev{display:none}.row .sub{font-size:12px}.tag{font-size:12px}.inspector{padding:8px}.screen{font-size:12px}.readouts{gap:7px 3px}.bottom .space{display:none}}
 .finishBar{margin:0 0 9px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .finishBar select{font-weight:600}
@@ -147,7 +148,7 @@ code{font:12px var(--font-mono,monospace);overflow-wrap:anywhere}
 <div><div class="between"><label for="blur">Blur</label><output for="blur" id="radius"></output></div><input id="blur" type="range" min="0" max="10"></div>
 </div>
 <div class="finishBar">
-<label>Edge treatment　<select id="finish"><option value="aurora">Aurora cut</option><option value="step">Plain bevel</option><option value="flat">Flat</option></select></label>
+<label>Edge treatment　<select id="finish"><option value="aurora">Straight gem</option><option value="step">Plain bevel</option><option value="flat">Flat</option></select></label>
 <small>Compare the same layout and colors</small>
 </div>
 <div id="study">
@@ -156,7 +157,7 @@ code{font:12px var(--font-mono,monospace);overflow-wrap:anywhere}
 <div class="screen" id="screen" role="img" aria-label="Static Aurora screen example"></div>
 </div>
 <div id="details" aria-label="Enlarged edge samples">
-<button data-part="shared.frameRim" aria-label="Inspect window corner tokens"><span data-edge="frame" aria-hidden="true"></span><span class="caption">Window corner</span></button>
+<button data-part="shared.frameRim" aria-label="Inspect window edge tokens"><span data-edge="frame" aria-hidden="true"></span><span class="caption">Window edge</span></button>
 <button data-part="shared.activeTabRim" aria-label="Inspect active tab tokens"><span data-edge="tab" aria-hidden="true"></span><span class="caption">Active tab</span></button>
 <button data-part="shared.primaryRim" aria-label="Inspect primary action tokens"><span data-edge="action" aria-hidden="true"></span><span class="caption">Primary action</span></button>
 </div>
@@ -252,58 +253,35 @@ function screen(view,t) {
 // Decorative geometry uses the same paths at normal size and in the detail strip.
 function edgeArt(kind,w,h,style,unit,zoom=false){
   const {frameBezel:frame,tabBezel:tab,actionBezel:action}=current.components;
-  const cut=style==='aurora';
+  const gem=style==='aurora';
   const shapes=[];
   function plane(fill,...points){
     shapes.push('<polygon fill="'+fill+'" points="'+points.join(' ')+'"/>');
   }
   if(kind==='tab'){
-    // Keep a continuous selection line. Two oblique planes meet above it.
     const b=tab.height*unit;
     plane(tab.facet,0,h-b,w,h-b,w,h,0,h);
-    if(cut){
-      plane(tab.glint,0,h-b,w*.62,h-b,w*.30,h-b*.36,0,h);
-      plane(tab.turn,w*.62,h-b,w,h-b,w,h-b*.46,w*.30,h-b*.36);
+    if(gem){
+      const seam=h-b+b*tab.split;
+      plane(tab.highlight,0,h-b,w,h-b,w,seam,0,seam);
     }
   } else {
     const rim=kind==='frame'?frame:action;
     const b=rim.width*unit;
-    // Top-left light. All four planes meet on mitres inside the original bounds.
-    plane(rim.bottom,0,h,w,h,w-b,h-b,b,h-b);
-    plane(rim.right,w,0,w,h,w-b,h-b,w-b,b);
-    plane(rim.left,0,0,b,b,b,h-b,0,h);
-    plane(rim.top,0,0,w,0,w-b,b,b,b);
-    if(cut && kind==='frame'){
-      const d=frame.depth*unit, s=Math.min(w*frame.maxShare,frame.span*unit);
-      // A short folded ribbon in the first span, plus a dim return at the far corner.
-      plane(frame.left,s*.61,0,w,0,w-b,b,s*.61,b);
-      plane(frame.top,s*.61,0,w,0,w-b,b*.32,s*.61,b*.32);
-      plane(frame.right,0,s*.4,b,s*.4,b,h-b,0,h);
-      plane(frame.left,0,s*.4,b*.38,s*.4,b*.38,h-b,0,h);
-      plane(frame.bottom,0,0,s*.67,0,s,b*.4,s*.58,b,s*.31,d,b,b*1.9);
-      plane(frame.turn,0,0,s*.44,0,s*.31,d,b,b*1.9);
-      plane(frame.glint,0,0,s*.46,0,s*.17,b*1.2);
-      plane(frame.shadow,b,b*1.9,s*.17,b*1.2,s*.31,d);
-      plane(frame.facet,s*.17,b*1.2,s*.46,0,s*.31,d);
-      plane(frame.turn,s*.46,0,s*.67,0,s*.31,d);
-      plane(frame.glint,s*.46,0,s*.51,0,s*.31,d);
-      plane(frame.shadow,s*.67,0,s,b*.4,s*.58,b,s*.31,d);
-      plane(frame.facet,s*.67,0,s,b*.4,s*.58,b);
-      plane(frame.facet,0,0,b,b*1.9,0,s*.4);
-      plane(frame.glint,0,0,b,b*1.9,0,b*3);
-      plane(frame.turn,b,b*1.9,b,s*.4,0,s*.4);
-      plane(frame.shadow,w,h,w-s,h-b,w-s*.23,h-d,w-b,h-b*2);
-      plane(frame.turn,w,h,w-s*.23,h-d,w-s*.39,h-b);
-      plane(frame.shadow,w,h,w-b,h-b*2,w-b,h-s*.4);
+    // The same inset on every side keeps each join at 45 degrees.
+    function band(a,z,top,left,right,bottom){
+      plane(top,a,a,w-a,a,w-z,z,z,z);
+      plane(left,a,a,z,z,z,h-z,a,h-a);
+      plane(right,w-a,a,w-a,h-a,w-z,h-z,w-z,z);
+      plane(bottom,a,h-a,w-a,h-a,w-z,h-z,z,h-z);
     }
-    if(cut && kind==='action'){
-      plane(rim.left,0,0,w*.65,0,w*.33,b,b,b);
-      plane(rim.right,w*.65,0,w*.53,b,w*.33,b);
-      plane(rim.top,0,0,w*.38,0,b,b);
-      plane(rim.right,w,h,w*.35,h,w*.7,h-b,w-b,h-b);
+    band(0,b,rim.top,rim.left,rim.right,rim.bottom);
+    if(gem){
+      // A matching inner face runs the full length of each side.
+      band(b*rim.split,b,rim.innerTop,rim.innerLeft,rim.innerRight,rim.innerBottom);
     }
   }
-  const view=zoom && kind==='frame' ? '0 0 '+(frame.span+12)+' 14' : '0 0 '+w+' '+h;
+  const view=zoom && kind==='frame' ? '0 0 76 14' : '0 0 '+w+' '+h;
   return '<svg class="edgeArt" aria-hidden="true" viewBox="'+view+'" preserveAspectRatio="none">'+shapes.join('')+'</svg>';
 }
 function decorate(){
