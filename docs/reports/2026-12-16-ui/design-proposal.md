@@ -43,6 +43,8 @@ The [compact study](compact.png) promotes Reduced motion beside size. Keep Auto 
 
 ## Material and state
 
+The [customization guide](customization.md) and [token registry](tokens.json) define how the player's settings carry through every concept. Their resolved control pairs take precedence over the illustrative swatches below.
+
 The proposed dark palette is an experiment. Keep the custom accent and test the same layouts in Aurora's existing indigo. A switch that only works in mint has failed.
 
 | Role | Study color | Intended use |

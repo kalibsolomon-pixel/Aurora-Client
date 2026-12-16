@@ -18,6 +18,10 @@ I would prototype this list first. The short explanations earn their space when 
 | 4 | Give the map, replay and analytics screens their own layouts. | Navigate to a pin, save a range and inspect a fight while keeping the destination, footage or recording in view. |
 | 5 | Rework the title composition and palette after the interaction tests. | Both settings destinations are clear on arrival. The game still feels like Aurora with the accent changed or motion disabled. |
 
+## Try your colors
+
+Open the [theme explorer](preview.html) locally to change background, accent, opacity and blur across the studies. The [customization guide](customization.md) shows how each part inherits its tokens. The [factory JSON](tokens.json) includes the assignments and resolved values. The interactive controls change this study only.
+
 ## Three reports
 
 - [Screen review](screen-review.md) follows the routes through the client, including all five Settings pages, managers, overlays, Memory and Pulsar. It groups all 52 catalog entries by the decisions players make.

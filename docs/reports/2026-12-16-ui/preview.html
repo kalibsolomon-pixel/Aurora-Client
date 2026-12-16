@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aurora · Theme explorer</title>
+<style>
+@font-face{font-family:Fira;src:url("../../../adapters/shared/src/client/resources/assets/aurora/font/fira-sans-medium.ttf");font-weight:500}
+@font-face{font-family:Fira;src:url("../../../adapters/shared/src/client/resources/assets/aurora/font/fira-sans-semibold.ttf");font-weight:600}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 var(--font-sans,system-ui);color:var(--foreground,CanvasText);color-scheme:light dark}
+main{max-width:980px;margin:auto}
+button,select,input{font:inherit;color:inherit;cursor:pointer}
+button,select,.color{background:var(--card,Canvas);border:1px solid var(--border,GrayText);border-radius:var(--radius,7px);padding:6px 9px}
+button:focus-visible,select:focus-visible,input:focus-visible,.color:focus-within{outline:2px solid var(--ring,Highlight);outline-offset:2px}
+button[aria-pressed=true]{background:var(--primary,Highlight);color:var(--primary-foreground,HighlightText)}
+select{max-width:100%}
+header,nav,.line,.color,.between{display:flex;align-items:center;gap:7px}
+header,.between{justify-content:space-between;flex-wrap:wrap}
+header,nav{flex-wrap:wrap}
+nav button{display:flex;align-items:center;gap:6px;font-size:13px}
+.dot{display:inline-block;background:var(--dot);width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px #8886;flex-shrink:0}
+.params{display:grid;grid-template-columns:1fr 1fr 1.2fr 1fr;gap:14px;margin:12px 0}
+.params>div{display:grid;align-content:space-between;gap:4px;min-width:0}
+label,.label,output{font-size:13px;font-weight:500}
+.color{padding:3px 6px;gap:6px}
+input[type=color]{width:28px;height:27px;padding:0;border:none;background:none;flex-shrink:0}
+input[type=color]::-webkit-color-swatch-wrapper{padding:1px}
+input[type=color]::-webkit-color-swatch{border:1px solid #8889;border-radius:4px}
+input[type=text]{width:100%;min-width:0;background:transparent;border:none;font:14px var(--font-mono,monospace);cursor:text}
+input[type=text]:invalid{color:var(--destructive,crimson);text-decoration:underline wavy}
+input[type=range]{width:100%;margin:0;height:35px}
+.scene{container-type:inline-size;position:relative;overflow:hidden;isolation:isolate;border-radius:var(--radius,7px);background:var(--MATERIAL_CANVAS)}
+.landscape{position:absolute;width:100%;height:220%;object-fit:cover;top:-29%;z-index:-2}
+.scene[data-view=map] .landscape{height:305%;width:320%;top:-102%;left:-96%;object-fit:fill}
+.scene:before{content:"";background:var(--OVERLAY_DIM);position:absolute;inset:0;z-index:-1}
+.scene[data-view=memory]:before,.scene[data-view=map]:before,.scene[data-view=hud]:before{background:transparent}
+.screen{display:flex;position:relative;flex-direction:column;justify-content:center;align-items:center;min-height:56cqw;padding:4cqw 0;
+ --u:clamp(1px,.153cqw,1.55px);--xs:calc(var(--space-xs)*var(--u));--sm:calc(var(--space-sm)*var(--u));--md:calc(var(--space-md)*var(--u));
+ font:500 clamp(13px,2.15cqw,21px)/1.28 Fira,system-ui,sans-serif;color:var(--MATERIAL_TEXT);font-variant-numeric:tabular-nums}
+.window{position:relative;width:81%;background:var(--window-fill);backdrop-filter:blur(calc(var(--effect-blur)*1px));padding:var(--md);border:1px solid var(--window-edge);border-radius:calc(var(--window-radius)*1px)}
+.screen .line{gap:var(--sm)}
+.space{flex:1}
+.screen b{font-weight:600}
+.head,.row,.bottom{display:flex;align-items:center;gap:var(--sm)}
+.head{border-bottom:1px solid var(--toolbar-divider);padding-bottom:var(--sm);margin-bottom:var(--sm)}
+.head .nav{padding:var(--xs) 0;border-bottom:calc(var(--stroke-focus)*var(--u)) solid transparent;color:var(--tab-text)}
+.head .nav.active{border-color:var(--tab-indicator);color:var(--tab-selectedText)}
+.logo{width:1.9em;height:1.9em;object-fit:contain}
+.name{font-weight:600;font-size:calc(var(--type-title)*1em)}
+.box,.cta,.well,.tag,.key{display:inline-flex;align-items:center;justify-content:center;gap:var(--xs);padding:var(--xs) var(--sm);background:var(--button-fill);color:var(--button-text);min-height:calc(var(--size-hit)*var(--u));font-weight:600}
+.cta{color:var(--primary-text);background:var(--primary-fill)}
+.well,.key{background:var(--field-fill);color:var(--field-text);font-weight:500}
+.search{flex:1;justify-content:start;color:var(--field-placeholder)}
+.key{min-width:2em}
+.row{padding:var(--xs) 0;min-height:calc(var(--size-row)*var(--u));border-bottom:1px solid var(--row-divider)}
+.row:last-child{border:0;padding-bottom:0}
+.sub{font-size:.87em;color:var(--row-detail);font-weight:500}
+.svg{display:inline-block;width:1.35em;height:1.35em;flex-shrink:0;vertical-align:middle}
+.chev{padding-left:var(--sm);border-left:1px solid var(--separator-line)}
+.switch{display:flex;background:var(--toggle-off);width:calc(var(--toggle-width)*var(--u));height:calc(var(--toggle-height)*var(--u));
+ padding:calc(var(--toggle-inset)*var(--u));outline:1px solid var(--toggle-edge);border-radius:99px;flex-shrink:0}
+.switch:before{content:"";width:calc(var(--toggle-thumb)*var(--u));height:100%;border-radius:50%;background:var(--toggle-offThumb)}
+.switch.on{background:var(--toggle-on);justify-content:flex-end}
+.switch.on:before{background:var(--toggle-onThumb)}
+.ring{box-shadow:0 0 0 1px var(--focus-inner);outline:calc(var(--focus-width)*1px) solid var(--focus-outer);outline-offset:1px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sm);margin-top:var(--sm)}
+.tile{display:grid;justify-items:center;align-content:center;gap:var(--sm);padding:var(--sm) var(--xs);text-align:center;background:var(--tile-fill);color:var(--tile-text);min-height:14cqw}
+.tile .svg{width:2em;height:2em}
+.slider{width:37%;height:calc(var(--slider-height)*var(--u));background:var(--slider-rail)}
+.slider i{display:block;position:relative;height:100%;background:var(--slider-progress)}
+.slider i:after{content:"";position:absolute;right:0;top:50%;transform:translate(50%,-50%);width:calc(var(--slider-knob)*var(--u));aspect-ratio:1;background:var(--slider-thumb);outline:1px solid var(--slider-casing)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:var(--md)}
+.sample{position:relative;overflow:hidden;min-height:18cqw;display:grid;place-items:center;font-size:2.2em;color:white;text-shadow:0 1px 2px black}
+.sample img{position:absolute;z-index:-1}
+.sample{isolation:isolate}
+.keyset{position:absolute;top:8%;left:6%;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:6px}
+.keyset:after,.keyset:before{content:"";width:9px;height:9px;position:absolute;top:-5px;background:var(--handle-fill);outline:1px solid var(--handle-outline)}
+.keyset:after{right:-5px}.keyset:before{left:-5px}
+.keyset .key:first-child{grid-column:2}.keyset .key:nth-child(2){grid-column:1}
+.inspector{width:42%;margin-left:auto;margin-right:5%}
+.tag{background:var(--overlay-fill);color:var(--overlay-text)}
+.marker{position:absolute;top:52%;left:13%}
+.bottom{margin-top:var(--sm);flex-wrap:wrap}
+.track{background:var(--range-rail);height:1.3em;flex:1}
+.track i{display:block;position:relative;width:39%;margin-left:33%;height:100%;background:var(--range-inside);border:2px solid var(--range-outline)}
+.track i:before{content:"◆";position:absolute;left:-48%;color:var(--marker-ink)}
+.track i:after{content:"";position:absolute;top:-30%;height:160%;left:45%;width:2px;background:var(--range-head)}
+.titleMenu{margin-right:auto;margin-left:6%;width:max-content;background:var(--plate-fill);padding:var(--md);display:grid;gap:var(--sm)}
+.scene[data-view=compact] .window{font-size:1.24em}
+.scene[data-view=compact] .row{padding:var(--sm) 0;flex-wrap:wrap}
+.scene[data-view=compact] .row:nth-child(3){display:grid;grid-template-columns:repeat(3,1fr)}
+.scene[data-view=compact] .row:nth-child(3) .space{grid-column:2/4}
+.scene[data-view=compact] .head{flex-wrap:nowrap}
+.scene[data-view=compact] .head .box{white-space:nowrap}
+@media(max-width:460px){.scene[data-view=compact] .head{font-size:.84em}.scene[data-view=compact] .row .box{padding-inline:5px}}
+.chart{width:100%;height:12cqw}
+.readouts{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+.readouts .line{gap:5px;font-size:12px}
+code{font:12px var(--font-mono,monospace);overflow-wrap:anywhere}
+.note{color:var(--muted-foreground,GrayText);font-size:13px}
+#inspector{border-top:1px solid var(--border,GrayText);padding-top:10px}
+#fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin-top:9px}
+#fields .line{min-width:0;flex-wrap:wrap;gap:4px;font-size:12px;justify-content:space-between}
+#fields>div.line{display:grid;grid-template-columns:1.1fr 1fr .8fr;align-items:start;padding:3px 0;border-bottom:1px solid var(--border,GrayText)}
+#fields .line .line{justify-content:flex-end;text-align:right}
+#fields code{line-height:1.5}
+#fields code{font-size:11px}
+#part{max-width:48vw}
+@media(max-width:620px){.params{grid-template-columns:1fr 1fr;gap:6px 12px}.readouts{grid-template-columns:repeat(3,1fr)}nav{gap:4px}nav button{padding:5px}.window{width:94%}.inspector{width:55%;margin-right:3%}.head{flex-wrap:wrap}.tiles{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.sample{min-height:28cqw}.screen .line{gap:5px}.head,.row,.bottom{gap:6px}.screen .name{font-size:1.14em}.marker{left:2%}.switch{flex-shrink:0}.chart{height:18cqw}#fields{grid-template-columns:1fr}}
+@media(max-width:400px){.head .logo,.head .word,.chev{display:none}.row .sub{font-size:12px}.tag{font-size:12px}.inspector{padding:8px}.screen{font-size:12px}.readouts{gap:7px 3px}.bottom .space{display:none}}
+</style>
+<script src="tokens.js"></script>
+</head>
+<body>
+<main>
+<header>
+<nav id="presets" aria-label="Theme examples"></nav>
+<select id="view" aria-label="Preview screen"></select>
+</header>
+<div class="params">
+<div><label for="bg">Background</label><div class="color"><input id="bg" type="color"><input id="bgHex" aria-label="Background hex" type="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" required spellcheck="false"></div></div>
+<div><label for="ac">Accent</label><div class="color"><input id="ac" type="color"><input id="acHex" aria-label="Accent hex" type="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" required spellcheck="false"></div></div>
+<div><div class="between"><label for="opacity">Opacity</label><output for="opacity" id="density"></output></div><input id="opacity" type="range" min="0" max="100"></div>
+<div><div class="between"><label for="blur">Blur</label><output for="blur" id="radius"></output></div><input id="blur" type="range" min="0" max="10"></div>
+</div>
+<div class="scene" id="scene">
+<img src="memory.png" alt="" id="world" class="landscape">
+<div class="screen" id="screen" role="img" aria-label="Static Aurora screen example"></div>
+</div>
+<div class="readouts" id="readouts"></div>
+<div class="between" style="margin-bottom:12px">
+<label class="line"><input type="checkbox" id="enabled" checked> Use custom colors</label>
+<span class="note" id="contrast"></span>
+</div>
+<div id="inspector">
+<div class="between"><label for="part"><b>Inspect tokens</b></label><select id="part"></select><button id="save">Export JSON</button></div>
+<div id="fields"></div>
+<p class="note">The scene shows a layout sample. Use the controls above to change its theme. Contrast is calculated on solid surfaces. Export includes every screen.</p>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const logo='<img alt="" class="logo" src="../../../adapters/shared/src/client/resources/assets/aurora/textures/ui/aurora_mark_128.png">';
+const names={features:'Features',grid:'Grid',compact:'Large text',crosshair:'Crosshair',profiles:'Profiles',hud:'HUD editor',map:'World Map',memory:'Memory',pulsar:'Pulsar',title:'Title',settings:'Appearance',tools:'Tools'};
+const paths={
+  Zoom:'M17 17L22 22M2 10a8 8 0 1 0 16 0a8 8 0 1 0-16 0M7 10h6M10 7v6',
+  Crosshair:'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 1v6m0 10v6M1 12h6m10 0h6',
+  Keystrokes:'M2 5h20v14H2zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M8 15h8',
+  Minimap:'M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15',
+  list:'M8 5h14M8 12h14M8 19h14M2 5h1m-1 7h1m-1 7h1',
+  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  search:'M17 17L22 22M2 10a8 8 0 1 0 16 0a8 8 0 1 0-16 0',
+  next:'M9 5l7 7-7 7'
+};
+const glyph=id=>'<svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>';
+const box=(text,kind='box')=>'<span class="'+kind+'">'+text+'</span>';
+const cta=text=>box(text,'cta');
+const gap='<span class="space"></span>';
+const toggle=on=>'<span class="switch '+(on?'on':'')+'"></span>';
+const row=(name,value)=>'<div class="row">'+name+gap+value+'</div>';
+const tabs=(names,active)=>names.map(n=>'<span class="nav '+(n===active?'active':'')+'">'+n+'</span>').join('');
+const win=(body,style='')=>'<div class="window '+style+'">'+body+'</div>';
+const head=(name,actions=cta('Done'))=>'<div class="head"><b class="name">'+name+'</b>'+gap+actions+'</div>';
+const slider=(v,p)=>'<span>'+v+'</span><span class="slider"><i style="width:'+p+'%"></i></span>';
+const sub=t=>'<div class="sub">'+t+'</div>';
+const items=[['Zoom','Get a closer look'],['Crosshair','Change shape, size and color'],['Keystrokes','Show keys and clicks'],['Minimap','See nearby terrain']];
+function screen(view,t) {
+  const v=t.values;
+  const field=text=>box(glyph('search')+text,'well search');
+  switch(view) {
+    case 'grid':
+    case 'features': {
+      const grid=view==='grid';
+      const top='<div class="head">'+logo+'<b class="name word">Aurora</b>'+gap+
+        tabs(['Features','Settings','Profiles'],'Features')+gap+'✕</div><div class="line">'+
+        field('Search features and settings')+box(glyph('list'),grid?'box':'cta')+box(glyph('grid'),grid?'cta':'box')+'</div>';
+      if (grid) return win(top+'<div class="tiles">'+items.map(([n],i)=>'<div class="tile '+(i===1?'ring':'')+'">'+glyph(n)+n+toggle(i<2)+'</div>').join('')+'</div>');
+      return win(top+items.map(([n,d],i)=>row(glyph(n)+'<div><b>'+n+'</b>'+sub(d)+'</div>',toggle(i<2)+'<span class="chev">'+glyph('next')+'</span>')).join(''));
+    }
+    case 'compact':return win(head('Settings',box('Appearance ⌄')+cta('Done'))+
+      row('Menu size',box('−')+'2.5×'+box('+'))+row('Text size',box('Default')+box('Large')+cta('Largest'))+row('Reduced motion',toggle(true)));
+    case 'crosshair':return win(head('Crosshair',box('Reset')+cta('Done'))+'<div class="split"><div>'+
+      row('Style',box('Cross ⌄'))+row('Size',slider(6,36))+row('Thickness',slider(2,50))+
+      row('Gap',slider(3,26))+row('Vanilla blending',toggle(false))+'</div><div>Preview'+
+      '<div class="sample"><img class="landscape" alt="" src="memory.png">+</div><div class="bottom">'+cta('Forest')+box('Snow')+box('Cave')+'</div></div></div>');
+    case 'profiles':return win(head('Profiles')+'<div class="line">'+field('Search profiles')+cta('+ New profile')+'</div>'+
+      row('Controls',box('Shared')+cta('Per profile'))+
+      row(glyph('Minimap')+'<div>Survival'+sub('2 server rules')+'</div>','<span style="color:var(--selected-label)">✓ Active</span>')+
+      row(glyph('Crosshair')+'<div>Practice'+sub('1 server rule')+'</div>',box('Switch'))+sub('Switching profiles also changes your controls.'));
+    case 'hud':return '<div class="keyset ring">'+['W','A','S','D'].map(k=>box(k,'key')).join('')+'</div>'+
+      win(head('Keystrokes','')+row('Scale','100%')+row('Visible',toggle(true))+row('Locked',toggle(false))+
+      row('Settings',glyph('next'))+cta('Done'),'inspector');
+    case 'map':return '<div class="marker">'+box('◆ East village','tag ring')+'</div>'+
+      win(head('East village','×')+sub('182 m away')+row('X −164','Z 2189')+
+      '<div class="bottom">'+cta('Navigate')+box('Edit')+'</div>','inspector');
+    case 'memory':return '<div style="height:18cqw"></div>'+win('<div class="head"><b>Memory</b>'+gap+
+      tabs(['Camera','Look','Edit','Export'],'Edit')+'</div><div class="line">▶　00:18 / 00:45<div class="track"><i></i></div></div>'+
+      '<div class="bottom">'+box('Set in')+box('Set out')+gap+sub('12 s selected')+cta('Save range')+'</div>');
+    case 'pulsar':return win(head('Pulsar',box('Done'))+'<div class="head">'+tabs(['Overview','Reach','Aim','History','Settings'],'Overview')+'</div>'+
+      row('Capture off',box('Turn on'))+'<div class="bottom"><b class="name">72% accuracy</b>'+gap+sub('Last 10 recordings')+'</div>'+
+      '<svg class="chart" viewBox="0 0 420 72" preserveAspectRatio="none"><path stroke="var(--chart-grid)" d="M0 10H420M0 36H420M0 62H420"/>'+
+      '<path fill="none" stroke="var(--chart-primary)" stroke-width="2" d="M5 49L50 36L95 43L140 23L185 29L230 13L275 26L320 18L365 29L415 22"/>'+
+      '<circle cx="320" cy="18" r="5" fill="var(--chart-point)" stroke="var(--chart-casing)" stroke-width="2"/></svg>'+
+      '<div class="bottom">'+sub('72 hits in 100 attempts')+gap+cta('Review recording')+'</div>');
+    case 'title':return '<div class="titleMenu"><div class="line">'+logo+'<b class="name">Aurora</b></div>'+
+      '<span style="border-left:3px solid var(--CUE);padding-left:8px">Singleplayer</span><span>Multiplayer</span><span>Minecraft Realms</span>'+
+      box('Aurora settings')+box('Minecraft options')+sub('Quit game')+'</div>';
+    case 'settings':return win(head('Appearance')+row('Theme',toggle(t.inputs.themeEnabled))+
+      ['background','accent'].map(k=>row(k==='accent'?'Accent color':'Background color',t.inputs.theme[k]+
+      '<span class="dot" style="--dot:'+t.inputs.theme[k]+'"></span>')).join('')+
+      row('Opacity',slider($('density').value,$('opacity').value))+row('Blur radius',slider($('radius').value,v['effect.blur']*10)));
+    case 'tools':return win(head('Tools')+row('Screenshots',box('Browse'))+row('Resource packs',box('Manage'))+
+      row('Support',box('Copy diagnostics'))+row('✓ Saved a copy',cta('Open copy'))+
+      '<div class="bottom" style="color:var(--MESSAGE_WARNING)">⚠ One pack needs another version</div>');
+  }
+}
+let current, lastView;
+function inspect(){
+  const [section,name]=$('part').value.split('.');
+  const recipe=section==='recipe' ? name : (section==='shared'?current.shared:current.screens[section])[name];
+  $('fields').innerHTML=Object.entries(current.recipes[recipe]).map(([prop,role])=>{
+    let value=current.values[role];
+    if (typeof value==='object') value=value.scale+'× · '+value.weight;
+    if(role.startsWith('time.')) value+=' ms';
+    if(role==='effect.blur') value+=' px';
+    const sample=String(value).startsWith('#')?'<span class="dot" style="--dot:'+value+'"></span>':'';
+    return '<div class="line"><code>'+recipe+'.'+prop+'</code><code>'+role+'</code><span class="line">'+sample+value+'</span></div>';
+  }).join('');
+}
+function render(){
+  const view=$('view').value;
+  const input={themeEnabled:$('enabled').checked,reducedMotion:view==='compact',theme:{mode:'DARK',
+    background:$('bg').value.toUpperCase(),accent:$('ac').value.toUpperCase(),
+    backgroundOpacity:+$('opacity').value/100,blurRadius:+$('blur').value}};
+  current=AuroraTokens.resolve(input);
+  const v=current.values;
+  $('density').value=$('opacity').value+'%';
+  $('radius').value=$('blur').value+' px';
+  const scene=$('scene');
+  scene.dataset.view=view;
+  function set(k,value){
+    if (typeof value==='object') value=value.scale;
+    scene.style.setProperty('--'+k.replaceAll('.','-'),value);
+  }
+  for (const [key,value] of Object.entries(v)) set(key,value);
+  for (const [recipe,props] of Object.entries(current.components))
+    for (const [prop,value] of Object.entries(props)) set(recipe+'-'+prop,value);
+  if(lastView!==view) {
+    $('world').src=view==='map'?'map.png':'memory.png';
+    $('part').replaceChildren();
+    for(const [section,parts] of [[view,current.screens[view]],['shared',current.shared],['recipe',current.recipes]]){
+      for(const name of Object.keys(parts)) $('part').add(new Option(section+'.'+name,section+'.'+name));
+    }
+    const initial={features:'enabled',grid:'card',hud:'selection',memory:'timeline',map:'destination',pulsar:'trend',
+      compact:'textSize',title:'singleplayer',crosshair:'size',profiles:'active',tools:'savedFile',settings:'accent'};
+    $('part').value=view+'.'+initial[view];
+    lastView=view;
+  }
+  $('screen').innerHTML=screen(view,current);
+  $('screen').setAttribute('aria-label',names[view]+' layout sample. Background '+v.MATERIAL_PANEL+', action '+v.ACTION_STRONG);
+  const colors={Window:'WINDOW_FILL',Control:'MATERIAL_RAISED',Action:'ACTION_STRONG','On action':'ON_ACTION',Focus:'FOCUS'};
+  $('readouts').innerHTML=Object.entries(colors).map(([label,k])=>'<div><div class="line"><span class="dot" style="--dot:'+v[k]+'"></span>'+label+'</div><code>'+v[k]+'</code></div>').join('');
+  $('contrast').textContent='Button text '+AuroraTokens.contrast(v.ON_ACTION,v.ACTION_STRONG).toFixed(2)+':1 · solid fill';
+  for(const b of $('presets').children) b.setAttribute('aria-pressed',String(
+    JSON.stringify(AuroraTokens.example(b.textContent).theme)===JSON.stringify(input.theme) && input.themeEnabled));
+  inspect();
+}
+function choose(name){
+  const [bg,ac,opacity,blur]=AuroraTokens.presets[name];
+  $('bg').value=$('bgHex').value=bg;
+  $('ac').value=$('acHex').value=ac;
+  $('opacity').value=opacity*100;
+  $('blur').value=blur;
+  $('enabled').checked=true;
+  render();
+}
+for(const [id,label] of Object.entries(names)) $('view').add(new Option(label,id));
+for(const [name,[bg,accent]] of Object.entries(AuroraTokens.presets)){
+  const b=document.createElement('button');
+  b.type='button';
+  b.innerHTML='<span class="dot" style="--dot:linear-gradient(120deg,'+bg+' 50%,'+accent+' 50%)"></span>'+name;
+  b.onclick=()=>choose(name);
+  $('presets').append(b);
+}
+for(const id of ['ac','bg']){
+  const color=$(id),hex=$(id+'Hex');
+  color.oninput=()=>{hex.value=color.value.toUpperCase();render()};
+  hex.oninput=()=>{if(hex.validity.valid){color.value=hex.value;render()}};
+  hex.onblur=()=>{hex.value=color.value.toUpperCase()};
+}
+for(const id of ['opacity','blur','enabled','view']) $(id).oninput=render;
+$('part').onchange=inspect;
+$('save').onclick=()=>{
+  const blob=new Blob([JSON.stringify(current,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='aurora-tokens.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+choose('Glacier');
+</script>
+</body>
+</html>
