@@ -22,6 +22,8 @@ I would prototype this list first. The short explanations earn their space when 
 
 Open the [theme explorer](preview.html) locally to change background, accent, opacity and blur across the studies. The [customization guide](customization.md) shows how each part inherits its tokens. The [factory JSON](tokens.json) includes the assignments and resolved values. The interactive controls change this study only.
 
+**Try the [Aurora cut](preview.html#bezel).** Compare a flat edge, a plain bevel and a thin faceted rim on the same screen. Select a magnified detail to see how it picks up the current theme. The [placement guide](customization.md#the-aurora-cut) explains where to use it. The gallery below shows the earlier layouts.
+
 ## Three reports
 
 - [Screen review](screen-review.md) follows the routes through the client, including all five Settings pages, managers, overlays, Memory and Pulsar. It groups all 52 catalog entries by the decisions players make.

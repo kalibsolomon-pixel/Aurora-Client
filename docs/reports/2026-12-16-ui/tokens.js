@@ -99,6 +99,24 @@ const AuroraTokens = (() => {
       SELECTION_SOFT:base+'24', ACCENT_OUTLINE:marker+'8C'
     };
   }
+  // Opaque sRGB facets. The user's opacity remains exclusive to WINDOW_FILL.
+  function facets(c) {
+    function mix(a,b,t) {
+      const target=channels(b);
+      return '#'+channels(a).map((v,i)=>byte(255*(v+(target[i]-v)*t))).join('');
+    }
+    const face=c.MATERIAL_PANEL, light=c.MATERIAL_TEXT, accent=c.CUE;
+    const stone=mix(face,accent,.16);
+    const action=c.ACTION_STRONG;
+    return {
+      RIM_LIGHT:mix(stone,light,.36), RIM_SIDE:mix(stone,light,.16),
+      RIM_RETURN:mix(stone,face,.35), RIM_SHADE:mix(face,'#000000',.52),
+      CUT_LIGHT:mix(accent,'#FFFFFF',.68), CUT_BODY:accent,
+      CUT_SIDE:mix(face,accent,.61), CUT_SHADE:mix(face,accent,.29),
+      LIP_LIGHT:mix(action,'#FFFFFF',.53), LIP_SIDE:mix(action,'#FFFFFF',.22),
+      LIP_RETURN:mix(action,'#000000',.24), LIP_SHADE:mix(action,'#000000',.43)
+    };
+  }
   function palette(inputs) {
     const {themeEnabled, theme} = inputs;
     function hex(argb) {
@@ -127,12 +145,13 @@ const AuroraTokens = (() => {
     for (const state of ['SUCCESS','ERROR','WARNING','WORKING']) {
       colors['MESSAGE_'+state]=lift(colors['STATUS_'+state],faces,4.5);
     }
-    return colors;
+    return {...colors,...facets(colors)};
   }
 
   // Style properties point to roles. The unit belongs to the host, never to an RGB choice.
   const metrics = {
     'space.hair':1, 'space.tight':2, 'space.xs':4, 'space.sm':8, 'space.md':12, 'space.lg':16, 'space.xl':24,
+    'bezel.frame':2, 'bezel.fold':5, 'bezel.span':64, 'bezel.maxShare':.38, 'bezel.action':1.5, 'bezel.tab':3,
     'stroke.rule':1, 'stroke.focus':2, 'stroke.casing':1, 'stroke.guide':1,
     'radius.frame':0, 'radius.control':0, 'radius.round':'half-height',
     'size.hit':24, 'size.icon':14, 'size.symbol':20, 'size.handle':6, 'size.track':32, 'size.switch':16,
@@ -168,6 +187,10 @@ const AuroraTokens = (() => {
     container:{panel:'MATERIAL_PANEL',underlay:'MATERIAL_CANVAS',z:'layer.content',inset:'space.md',gap:'space.sm'},
     grid:{columns:'size.gridColumns',gutter:'size.gridGap',align:'layout.alignTile'},
     list:{lines:'size.listLines',switchColumn:'size.switchColumn',inset:'space.sm',row:'size.row'},
+    frameBezel:{width:'bezel.frame',depth:'bezel.fold',span:'bezel.span',maxShare:'bezel.maxShare',top:'RIM_LIGHT',left:'RIM_SIDE',
+                right:'RIM_RETURN',bottom:'RIM_SHADE',glint:'CUT_LIGHT',facet:'CUT_BODY',turn:'CUT_SIDE',shadow:'CUT_SHADE'},
+    tabBezel:{height:'bezel.tab',glint:'CUT_LIGHT',facet:'CUT_BODY',turn:'CUT_SIDE'},
+    actionBezel:{width:'bezel.action',top:'LIP_LIGHT',left:'LIP_SIDE',right:'LIP_RETURN',bottom:'LIP_SHADE'},
     window:{fill:'WINDOW_FILL',fallback:'MATERIAL_PANEL',edge:'MATERIAL_BORDER_STRONG',radius:'radius.frame',
             padding:'space.md',width:'size.windowWidth',height:'size.windowHeight',blur:'effect.blur',z:'layer.glass'},
     pane:{fill:'MATERIAL_PANEL',edge:'MATERIAL_BORDER',gap:'space.sm',padding:'space.md'},
@@ -245,6 +268,7 @@ const AuroraTokens = (() => {
   }
   const shared = parts({
     modal:'confirmation', typography:'typography', container:'content', grid:'gridLayout', list:'listLayout',
+    frameBezel:'frameRim', tabBezel:'activeTabRim', actionBezel:'primaryRim',
     window:'frame', pane:'section', toolbar:'header footer', rule:'divider', separator:'controlBoundary',
     brand:'wordmark', title:'title', heading:'group', body:'label', help:'description emptyText reason',
     value:'number', quiet:'timestamp', icon:'symbol', button:'cancel back reset', primary:'done apply confirm',

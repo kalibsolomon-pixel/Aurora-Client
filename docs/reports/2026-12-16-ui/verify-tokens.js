@@ -24,6 +24,19 @@ function check(input) {
   assert.equal(token.components.toggle.onThumb,token.components.primary.text);
   assert.equal(token.components.segment.selectedText,token.components.primary.text);
   assert.equal(token.components.chart.primary,token.components.tab.indicator);
+  const {frameBezel:frame,tabBezel:tab,actionBezel:action}=token.components;
+  assert.equal(frame.facet,v.CUE);
+  assert.equal(tab.facet,token.components.tab.indicator);
+  assert.equal(frame.glint,tab.glint);
+  assert.equal(frame.turn,tab.turn);
+  for(const planes of [[frame.top,frame.left,frame.right,frame.bottom],
+                       [frame.glint,frame.facet,frame.turn,frame.shadow],
+                       [action.top,action.left,v.ACTION_STRONG,action.right,action.bottom]]) {
+    for(const fill of planes) assert.match(fill,/^#[0-9A-F]{6}$/);
+    for(let i=1;i<planes.length;i++) {
+      assert.ok(contrast(planes[i-1],'#000000')>=contrast(planes[i],'#000000'),planes.join(' '));
+    }
+  }
   assert.equal(v.WINDOW_FILL.slice(0,7),v.MATERIAL_PANEL);
   for (const action of ['ACTION_STRONG','ACTION_PRESSED','ACTION_HOVER']) {
     assert.ok(contrast(v[action],v.ON_ACTION)>=4.5,action);
@@ -61,6 +74,7 @@ for(const key of Object.keys(solid).filter(k=>/^(MATERIAL_|STATUS_|HUD_|WINDOW_)
 picks.theme.background='#FFFFFF';
 const white=check(picks).values;
 for(const key of ['ACCENT','ACTION_STRONG','ON_ACTION','STATUS_WARNING']) assert.equal(white[key],changed[key]);
+for(const key of Object.keys(white).filter(k=>k.startsWith('LIP_'))) assert.equal(white[key],changed[key]);
 assert.notEqual(white.MATERIAL_PANEL,'#FFFFFF');
 assert.equal(picks.theme.background,'#FFFFFF');
 picks.theme.accent=0;

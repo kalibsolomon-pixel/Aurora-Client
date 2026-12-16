@@ -54,7 +54,7 @@ input[type=range]{width:100%;margin:0;height:35px}
 .search{flex:1;justify-content:start;color:var(--field-placeholder)}
 .key{min-width:2em}
 .row{padding:var(--xs) 0;min-height:calc(var(--size-row)*var(--u));border-bottom:1px solid var(--row-divider)}
-.row:last-child{border:0;padding-bottom:0}
+.row:last-child,.row:has(+.edgeArt:last-child){border:0;padding-bottom:0}
 .sub{font-size:.87em;color:var(--row-detail);font-weight:500}
 .svg{display:inline-block;width:1.35em;height:1.35em;flex-shrink:0;vertical-align:middle}
 .chev{padding-left:var(--sm);border-left:1px solid var(--separator-line)}
@@ -67,7 +67,7 @@ input[type=range]{width:100%;margin:0;height:35px}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sm);margin-top:var(--sm)}
 .tile{display:grid;justify-items:center;align-content:center;gap:var(--sm);padding:var(--sm) var(--xs);text-align:center;background:var(--tile-fill);color:var(--tile-text);min-height:14cqw}
 .tile .svg{width:2em;height:2em}
-.slider{width:37%;height:calc(var(--slider-height)*var(--u));background:var(--slider-rail)}
+.slider{width:37%;margin-inline:calc(var(--slider-knob)*var(--u)*.5 + 1px);height:calc(var(--slider-height)*var(--u));background:var(--slider-rail)}
 .slider i{display:block;position:relative;height:100%;background:var(--slider-progress)}
 .slider i:after{content:"";position:absolute;right:0;top:50%;transform:translate(50%,-50%);width:calc(var(--slider-knob)*var(--u));aspect-ratio:1;background:var(--slider-thumb);outline:1px solid var(--slider-casing)}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:var(--md)}
@@ -109,6 +109,28 @@ code{font:12px var(--font-mono,monospace);overflow-wrap:anywhere}
 #part{max-width:48vw}
 @media(max-width:620px){.params{grid-template-columns:1fr 1fr;gap:6px 12px}.readouts{grid-template-columns:repeat(3,1fr)}nav{gap:4px}nav button{padding:5px}.window{width:94%}.inspector{width:55%;margin-right:3%}.head{flex-wrap:wrap}.tiles{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.sample{min-height:28cqw}.screen .line{gap:5px}.head,.row,.bottom{gap:6px}.screen .name{font-size:1.14em}.marker{left:2%}.switch{flex-shrink:0}.chart{height:18cqw}#fields{grid-template-columns:1fr}}
 @media(max-width:400px){.head .logo,.head .word,.chev{display:none}.row .sub{font-size:12px}.tag{font-size:12px}.inspector{padding:8px}.screen{font-size:12px}.readouts{gap:7px 3px}.bottom .space{display:none}}
+.finishBar{margin:0 0 9px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.finishBar select{font-weight:600}
+.finishBar small{color:var(--muted-foreground,GrayText)}
+.edgeArt{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.titleMenu,.heroAction,.head .nav.active{position:relative}
+#study:not([data-finish=flat]) .window{border-color:transparent}
+#study:not([data-finish=flat]) .window>.edgeArt{inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px)}
+#study:not([data-finish=flat]) .nav.active{border-color:transparent}
+.head .nav>.edgeArt{top:auto;bottom:calc(-1*var(--u)*var(--stroke-focus))}
+#details{display:grid;grid-template-columns:1.4fr 1fr .94fr;background:var(--MATERIAL_CANVAS);color:var(--MATERIAL_TEXT);border-radius:var(--radius,7px);margin-top:8px;gap:12px;padding:16px}
+#details button{background:none;border:0;padding:0;color:var(--SECONDARY);display:grid;grid-template-rows:1fr auto;align-items:center;justify-items:center;gap:9px;min-width:0}
+#details .caption{font-size:12px;text-align:center;text-decoration:underline;text-decoration-color:var(--EDGE);text-underline-offset:3px}
+#details button:is(:hover,:focus-visible,[aria-pressed=true]) .caption{color:var(--MATERIAL_TEXT);text-decoration-color:var(--CUE)}
+#details [data-edge]{position:relative;width:100%;overflow:hidden}
+#details .edgeArt{overflow:hidden}
+#details [data-edge=action]::before{content:"Done"}
+[data-edge=frame]{aspect-ratio:76/14;background:var(--MATERIAL_PANEL)}
+[data-edge=tab]{aspect-ratio:60/6}
+[data-edge=action]{aspect-ratio:60/24;max-width:138px;background:var(--primary-fill);color:var(--primary-text);display:grid;place-items:center;font-weight:600;font-size:clamp(13px,3.4vw,24px)}
+[data-finish=flat] [data-edge=frame]{box-shadow:inset 1px 1px var(--window-edge)}
+[data-finish=flat] [data-edge=tab]{background:linear-gradient(transparent 66%,var(--tab-indicator) 66%)}
+@media(max-width:500px){#details{gap:9px;padding:12px}#details .caption{font-size:11px}.finishBar small{display:none}}
 </style>
 <script src="tokens.js"></script>
 </head>
@@ -124,9 +146,20 @@ code{font:12px var(--font-mono,monospace);overflow-wrap:anywhere}
 <div><div class="between"><label for="opacity">Opacity</label><output for="opacity" id="density"></output></div><input id="opacity" type="range" min="0" max="100"></div>
 <div><div class="between"><label for="blur">Blur</label><output for="blur" id="radius"></output></div><input id="blur" type="range" min="0" max="10"></div>
 </div>
+<div class="finishBar">
+<label>Edge treatment　<select id="finish"><option value="aurora">Aurora cut</option><option value="step">Plain bevel</option><option value="flat">Flat</option></select></label>
+<small>Compare the same layout and colors</small>
+</div>
+<div id="study">
 <div class="scene" id="scene">
 <img src="memory.png" alt="" id="world" class="landscape">
 <div class="screen" id="screen" role="img" aria-label="Static Aurora screen example"></div>
+</div>
+<div id="details" aria-label="Enlarged edge samples">
+<button data-part="shared.frameRim" aria-label="Inspect window corner tokens"><span data-edge="frame" aria-hidden="true"></span><span class="caption">Window corner</span></button>
+<button data-part="shared.activeTabRim" aria-label="Inspect active tab tokens"><span data-edge="tab" aria-hidden="true"></span><span class="caption">Active tab</span></button>
+<button data-part="shared.primaryRim" aria-label="Inspect primary action tokens"><span data-edge="action" aria-hidden="true"></span><span class="caption">Primary action</span></button>
+</div>
 </div>
 <div class="readouts" id="readouts"></div>
 <div class="between" style="margin-bottom:12px">
@@ -136,7 +169,7 @@ code{font:12px var(--font-mono,monospace);overflow-wrap:anywhere}
 <div id="inspector">
 <div class="between"><label for="part"><b>Inspect tokens</b></label><select id="part"></select><button id="save">Export JSON</button></div>
 <div id="fields"></div>
-<p class="note">The scene shows a layout sample. Use the controls above to change its theme. Contrast is calculated on solid surfaces. Export includes every screen.</p>
+<p class="note">The scene shows a layout sample. The enlarged details use the same geometry as the scene. The finish comparison only affects this preview. Contrast is calculated on solid surfaces. Export includes every screen.</p>
 </div>
 </main>
 <script>
@@ -156,12 +189,13 @@ const paths={
 const glyph=id=>'<svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>';
 const box=(text,kind='box')=>'<span class="'+kind+'">'+text+'</span>';
 const cta=text=>box(text,'cta');
+const mainAction=text=>box(text,'cta heroAction');
 const gap='<span class="space"></span>';
 const toggle=on=>'<span class="switch '+(on?'on':'')+'"></span>';
 const row=(name,value)=>'<div class="row">'+name+gap+value+'</div>';
 const tabs=(names,active)=>names.map(n=>'<span class="nav '+(n===active?'active':'')+'">'+n+'</span>').join('');
 const win=(body,style='')=>'<div class="window '+style+'">'+body+'</div>';
-const head=(name,actions=cta('Done'))=>'<div class="head"><b class="name">'+name+'</b>'+gap+actions+'</div>';
+const head=(name,actions=mainAction('Done'))=>'<div class="head"><b class="name">'+name+'</b>'+gap+actions+'</div>';
 const slider=(v,p)=>'<span>'+v+'</span><span class="slider"><i style="width:'+p+'%"></i></span>';
 const sub=t=>'<div class="sub">'+t+'</div>';
 const items=[['Zoom','Get a closer look'],['Crosshair','Change shape, size and color'],['Keystrokes','Show keys and clicks'],['Minimap','See nearby terrain']];
@@ -178,31 +212,31 @@ function screen(view,t) {
       if (grid) return win(top+'<div class="tiles">'+items.map(([n],i)=>'<div class="tile '+(i===1?'ring':'')+'">'+glyph(n)+n+toggle(i<2)+'</div>').join('')+'</div>');
       return win(top+items.map(([n,d],i)=>row(glyph(n)+'<div><b>'+n+'</b>'+sub(d)+'</div>',toggle(i<2)+'<span class="chev">'+glyph('next')+'</span>')).join(''));
     }
-    case 'compact':return win(head('Settings',box('Appearance ⌄')+cta('Done'))+
+    case 'compact':return win(head('Settings',box('Appearance ⌄')+mainAction('Done'))+
       row('Menu size',box('−')+'2.5×'+box('+'))+row('Text size',box('Default')+box('Large')+cta('Largest'))+row('Reduced motion',toggle(true)));
-    case 'crosshair':return win(head('Crosshair',box('Reset')+cta('Done'))+'<div class="split"><div>'+
+    case 'crosshair':return win(head('Crosshair',box('Reset')+mainAction('Done'))+'<div class="split"><div>'+
       row('Style',box('Cross ⌄'))+row('Size',slider(6,36))+row('Thickness',slider(2,50))+
       row('Gap',slider(3,26))+row('Vanilla blending',toggle(false))+'</div><div>Preview'+
       '<div class="sample"><img class="landscape" alt="" src="memory.png">+</div><div class="bottom">'+cta('Forest')+box('Snow')+box('Cave')+'</div></div></div>');
-    case 'profiles':return win(head('Profiles')+'<div class="line">'+field('Search profiles')+cta('+ New profile')+'</div>'+
+    case 'profiles':return win(head('Profiles',box('Done'))+'<div class="line">'+field('Search profiles')+mainAction('+ New profile')+'</div>'+
       row('Controls',box('Shared')+cta('Per profile'))+
       row(glyph('Minimap')+'<div>Survival'+sub('2 server rules')+'</div>','<span style="color:var(--selected-label)">✓ Active</span>')+
       row(glyph('Crosshair')+'<div>Practice'+sub('1 server rule')+'</div>',box('Switch'))+sub('Switching profiles also changes your controls.'));
     case 'hud':return '<div class="keyset ring">'+['W','A','S','D'].map(k=>box(k,'key')).join('')+'</div>'+
       win(head('Keystrokes','')+row('Scale','100%')+row('Visible',toggle(true))+row('Locked',toggle(false))+
-      row('Settings',glyph('next'))+cta('Done'),'inspector');
+      row('Settings',glyph('next'))+mainAction('Done'),'inspector');
     case 'map':return '<div class="marker">'+box('◆ East village','tag ring')+'</div>'+
       win(head('East village','×')+sub('182 m away')+row('X −164','Z 2189')+
-      '<div class="bottom">'+cta('Navigate')+box('Edit')+'</div>','inspector');
+      '<div class="bottom">'+mainAction('Navigate')+box('Edit')+'</div>','inspector');
     case 'memory':return '<div style="height:18cqw"></div>'+win('<div class="head"><b>Memory</b>'+gap+
       tabs(['Camera','Look','Edit','Export'],'Edit')+'</div><div class="line">▶　00:18 / 00:45<div class="track"><i></i></div></div>'+
-      '<div class="bottom">'+box('Set in')+box('Set out')+gap+sub('12 s selected')+cta('Save range')+'</div>');
+      '<div class="bottom">'+box('Set in')+box('Set out')+gap+sub('12 s selected')+mainAction('Save range')+'</div>');
     case 'pulsar':return win(head('Pulsar',box('Done'))+'<div class="head">'+tabs(['Overview','Reach','Aim','History','Settings'],'Overview')+'</div>'+
       row('Capture off',box('Turn on'))+'<div class="bottom"><b class="name">72% accuracy</b>'+gap+sub('Last 10 recordings')+'</div>'+
       '<svg class="chart" viewBox="0 0 420 72" preserveAspectRatio="none"><path stroke="var(--chart-grid)" d="M0 10H420M0 36H420M0 62H420"/>'+
       '<path fill="none" stroke="var(--chart-primary)" stroke-width="2" d="M5 49L50 36L95 43L140 23L185 29L230 13L275 26L320 18L365 29L415 22"/>'+
       '<circle cx="320" cy="18" r="5" fill="var(--chart-point)" stroke="var(--chart-casing)" stroke-width="2"/></svg>'+
-      '<div class="bottom">'+sub('72 hits in 100 attempts')+gap+cta('Review recording')+'</div>');
+      '<div class="bottom">'+sub('72 hits in 100 attempts')+gap+mainAction('Review recording')+'</div>');
     case 'title':return '<div class="titleMenu"><div class="line">'+logo+'<b class="name">Aurora</b></div>'+
       '<span style="border-left:3px solid var(--CUE);padding-left:8px">Singleplayer</span><span>Multiplayer</span><span>Minecraft Realms</span>'+
       box('Aurora settings')+box('Minecraft options')+sub('Quit game')+'</div>';
@@ -210,13 +244,99 @@ function screen(view,t) {
       ['background','accent'].map(k=>row(k==='accent'?'Accent color':'Background color',t.inputs.theme[k]+
       '<span class="dot" style="--dot:'+t.inputs.theme[k]+'"></span>')).join('')+
       row('Opacity',slider($('density').value,$('opacity').value))+row('Blur radius',slider($('radius').value,v['effect.blur']*10)));
-    case 'tools':return win(head('Tools')+row('Screenshots',box('Browse'))+row('Resource packs',box('Manage'))+
-      row('Support',box('Copy diagnostics'))+row('✓ Saved a copy',cta('Open copy'))+
+    case 'tools':return win(head('Tools',box('Done'))+row('Screenshots',box('Browse'))+row('Resource packs',box('Manage'))+
+      row('Support',box('Copy diagnostics'))+row('✓ Saved a copy',mainAction('Open copy'))+
       '<div class="bottom" style="color:var(--MESSAGE_WARNING)">⚠ One pack needs another version</div>');
   }
 }
+// Decorative geometry uses the same paths at normal size and in the detail strip.
+function edgeArt(kind,w,h,style,unit,zoom=false){
+  const {frameBezel:frame,tabBezel:tab,actionBezel:action}=current.components;
+  const cut=style==='aurora';
+  const shapes=[];
+  function plane(fill,...points){
+    shapes.push('<polygon fill="'+fill+'" points="'+points.join(' ')+'"/>');
+  }
+  if(kind==='tab'){
+    // Keep a continuous selection line. Two oblique planes meet above it.
+    const b=tab.height*unit;
+    plane(tab.facet,0,h-b,w,h-b,w,h,0,h);
+    if(cut){
+      plane(tab.glint,0,h-b,w*.62,h-b,w*.30,h-b*.36,0,h);
+      plane(tab.turn,w*.62,h-b,w,h-b,w,h-b*.46,w*.30,h-b*.36);
+    }
+  } else {
+    const rim=kind==='frame'?frame:action;
+    const b=rim.width*unit;
+    // Top-left light. All four planes meet on mitres inside the original bounds.
+    plane(rim.bottom,0,h,w,h,w-b,h-b,b,h-b);
+    plane(rim.right,w,0,w,h,w-b,h-b,w-b,b);
+    plane(rim.left,0,0,b,b,b,h-b,0,h);
+    plane(rim.top,0,0,w,0,w-b,b,b,b);
+    if(cut && kind==='frame'){
+      const d=frame.depth*unit, s=Math.min(w*frame.maxShare,frame.span*unit);
+      // A short folded ribbon in the first span, plus a dim return at the far corner.
+      plane(frame.left,s*.61,0,w,0,w-b,b,s*.61,b);
+      plane(frame.top,s*.61,0,w,0,w-b,b*.32,s*.61,b*.32);
+      plane(frame.right,0,s*.4,b,s*.4,b,h-b,0,h);
+      plane(frame.left,0,s*.4,b*.38,s*.4,b*.38,h-b,0,h);
+      plane(frame.bottom,0,0,s*.67,0,s,b*.4,s*.58,b,s*.31,d,b,b*1.9);
+      plane(frame.turn,0,0,s*.44,0,s*.31,d,b,b*1.9);
+      plane(frame.glint,0,0,s*.46,0,s*.17,b*1.2);
+      plane(frame.shadow,b,b*1.9,s*.17,b*1.2,s*.31,d);
+      plane(frame.facet,s*.17,b*1.2,s*.46,0,s*.31,d);
+      plane(frame.turn,s*.46,0,s*.67,0,s*.31,d);
+      plane(frame.glint,s*.46,0,s*.51,0,s*.31,d);
+      plane(frame.shadow,s*.67,0,s,b*.4,s*.58,b,s*.31,d);
+      plane(frame.facet,s*.67,0,s,b*.4,s*.58,b);
+      plane(frame.facet,0,0,b,b*1.9,0,s*.4);
+      plane(frame.glint,0,0,b,b*1.9,0,b*3);
+      plane(frame.turn,b,b*1.9,b,s*.4,0,s*.4);
+      plane(frame.shadow,w,h,w-s,h-b,w-s*.23,h-d,w-b,h-b*2);
+      plane(frame.turn,w,h,w-s*.23,h-d,w-s*.39,h-b);
+      plane(frame.shadow,w,h,w-b,h-b*2,w-b,h-s*.4);
+    }
+    if(cut && kind==='action'){
+      plane(rim.left,0,0,w*.65,0,w*.33,b,b,b);
+      plane(rim.right,w*.65,0,w*.53,b,w*.33,b);
+      plane(rim.top,0,0,w*.38,0,b,b);
+      plane(rim.right,w,h,w*.35,h,w*.7,h-b,w-b,h-b);
+    }
+  }
+  const view=zoom && kind==='frame' ? '0 0 '+(frame.span+12)+' 14' : '0 0 '+w+' '+h;
+  return '<svg class="edgeArt" aria-hidden="true" viewBox="'+view+'" preserveAspectRatio="none">'+shapes.join('')+'</svg>';
+}
+function decorate(){
+  const style=$('finish').value;
+  const frame=$('screen').querySelector('.window,.titleMenu');
+  const active=$('screen').querySelector('.nav.active');
+  const primary=$('screen').querySelector('.heroAction');
+  for (const [node,kind] of [[frame,'frame'],[active,'tab'],[primary,'action']]) {
+    if(!node) continue;
+    const old=node.querySelector(':scope > .edgeArt');
+    if(old) old.remove();
+    if(style==='flat') continue;
+    const {width,height}=node.getBoundingClientRect();
+    if(!width || !height) continue;
+    const unit=Math.max(1,Math.min(1.55,$('scene').clientWidth*.00153));
+    node.insertAdjacentHTML('beforeend',edgeArt(kind,width,height,style,unit));
+  }
+}
+function showFinish(){
+  const style=$('finish').value;
+  $('study').dataset.finish=style;
+  for (const item of $('details').querySelectorAll('[data-edge]')){
+    const kind=item.dataset.edge;
+    const [w,h]=kind==='frame'?[460,308]:kind==='tab'?[60,6]:[60,24];
+    item.innerHTML=style==='flat'?'':edgeArt(kind,w,h,style,1,true);
+  }
+  decorate();
+}
+const redraw=new ResizeObserver(decorate);
+
 let current, lastView;
 function inspect(){
+  for(const button of $('details').children) button.setAttribute('aria-pressed',String(button.dataset.part===$('part').value));
   const [section,name]=$('part').value.split('.');
   const recipe=section==='recipe' ? name : (section==='shared'?current.shared:current.screens[section])[name];
   $('fields').innerHTML=Object.entries(current.recipes[recipe]).map(([prop,role])=>{
@@ -241,7 +361,7 @@ function render(){
   scene.dataset.view=view;
   function set(k,value){
     if (typeof value==='object') value=value.scale;
-    scene.style.setProperty('--'+k.replaceAll('.','-'),value);
+    $('study').style.setProperty('--'+k.replaceAll('.','-'),value);
   }
   for (const [key,value] of Object.entries(v)) set(key,value);
   for (const [recipe,props] of Object.entries(current.components))
@@ -258,6 +378,7 @@ function render(){
     lastView=view;
   }
   $('screen').innerHTML=screen(view,current);
+  showFinish();
   $('screen').setAttribute('aria-label',names[view]+' layout sample. Background '+v.MATERIAL_PANEL+', action '+v.ACTION_STRONG);
   const colors={Window:'WINDOW_FILL',Control:'MATERIAL_RAISED',Action:'ACTION_STRONG','On action':'ON_ACTION',Focus:'FOCUS'};
   $('readouts').innerHTML=Object.entries(colors).map(([label,k])=>'<div><div class="line"><span class="dot" style="--dot:'+v[k]+'"></span>'+label+'</div><code>'+v[k]+'</code></div>').join('');
@@ -290,7 +411,14 @@ for(const id of ['ac','bg']){
   hex.onblur=()=>{hex.value=color.value.toUpperCase()};
 }
 for(const id of ['opacity','blur','enabled','view']) $(id).oninput=render;
+for(const button of $('details').children) button.onclick=()=>{
+  $('part').value=button.dataset.part;
+  inspect();
+  $('inspector').scrollIntoView({block:'nearest'});
+};
 $('part').onchange=inspect;
+$('finish').onchange=showFinish;
+redraw.observe($('screen'));
 $('save').onclick=()=>{
   const blob=new Blob([JSON.stringify(current,null,2)],{type:'application/json'});
   const a=document.createElement('a');
@@ -299,7 +427,13 @@ $('save').onclick=()=>{
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
+const bezelStudy=location.hash==='#bezel';
+if(bezelStudy) $('view').value='pulsar';
 choose('Glacier');
+if(bezelStudy) {
+  $('part').value='shared.frameRim';
+  inspect();
+}
 </script>
 </body>
 </html>

@@ -8,6 +8,22 @@ Open the HTML file locally in this checkout. Select Factory to see a fresh insta
 
 These are static layout samples with live theme controls. The game controls pictured inside the scene are illustrations. The explorer uses the bundled font where available, simplified geometry, existing concept landscapes and browser blur. Its presets are examples for review. This proposal requires no new saved settings.
 
+## The Aurora cut
+
+[Open the bezel study](preview.html#bezel) in a local checkout. Start on Pulsar and switch **Edge treatment** between **Flat**, **Plain bevel** and **Aurora cut**. Look at the window from reading distance, then select any enlarged detail to inspect its recipe. Try Factory and Ember to see the same geometry with indigo and neutral accents. These finish choices are for comparison only. The export always includes the proposed facets.
+
+The signature is a single fold of light at the upper left. Its two angled faces echo the wave in the Aurora mark. A dark reflection at the opposite corner gives the frame depth. Keep the square silhouette, the broad flat center and the same light direction across the interface. A player should see the title and the next action before noticing the cut.
+
+| Part | Geometry in host units | How it inherits color |
+|---|---|---|
+| `shared.frameRim` → `frameBezel` | 2-unit rim. The fold dips 5 units inside the frame and spans the smaller of 64 units or 38% of its width. | `RIM_*` starts from the panel with a trace of the adjusted accent. `CUT_*` supplies the four faces of the fold. The brightest point stays at the upper left. |
+| `shared.activeTabRim` → `tabBezel` | A 3-unit underline carries a smaller version of the fold. Keep its lower edge continuous. | The body uses the same `CUE` as the selected tab. The highlight and shade reuse the window cut. |
+| `shared.primaryRim` → `actionBezel` | A 1.5-unit bevel around at most one action. On Pulsar, **Review recording** gets it and **Done** stays quiet. | Four `LIP_*` tones come from `ACTION_STRONG`. Keep the center solid and its paired text color intact. |
+
+Leave rows, grid tiles, switches, fields, secondary buttons, in-world markers and HUD content alone. Keep the facets stationary. A glint has no interaction meaning. Preserve the visible keyboard ring, selected label and pressed feedback. At small scales, keep a continuous selection line and drop subpixel detail first.
+
+For a native prototype, adapt [WindowBevel](../../../core/src/main/java/com/aurora/client/theme/WindowBevel.java) and the light direction in [MaterialLighting](../../../core/src/main/java/com/aurora/client/theme/MaterialLighting.java). Keep the window face recessed and the button raised. Resolve opaque facet colors when the theme changes. Apply background opacity only through `WINDOW_FILL`. Draw the rim inside existing bounds, after the glass pass and before labels and focus. Cache the geometry by size and scale. Check for clipping and shimmer over moving terrain at the player's scale and the default scale before adopting it.
+
 ## Follow a color from the picker
 
 | Existing control | What it owns | What stays independent |
@@ -80,6 +96,6 @@ Use [ThemeManager](../../../core/src/main/java/com/aurora/client/theme/ThemeMana
 
 ## Verification
 
-Run `node docs/reports/2026-12-16-ui/verify-tokens.js` from the repository root. The check verifies bundled defaults, reference coverage, paired foregrounds, reduced motion, seed independence, opacity endpoints, contrast on solid materials, 1,024 deterministic custom pairs and the generated snapshot. Use `--write` to regenerate [tokens.json](tokens.json) after a deliberate change.
+Run `node docs/reports/2026-12-16-ui/verify-tokens.js` from the repository root. The check verifies bundled defaults, reference coverage, paired foregrounds, reduced motion, seed independence, opacity endpoints, facet ordering and opacity, contrast on solid materials, 1,024 deterministic custom pairs and the generated snapshot. Use `--write` to regenerate [tokens.json](tokens.json) after a deliberate change.
 
 During this review, the preview matched 28 shared color outputs from Java across 330 cases, including disabled customization and extreme inputs, with normalized blur checked separately. The additional contrast roles are proposals. The browser examples exercise composition and naming. They do not prove in-game glass contrast, narration, exact text metrics or GPU cost. Use the [capture and task matrix](evidence.md) when implementing.
