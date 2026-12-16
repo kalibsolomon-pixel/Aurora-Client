@@ -56,11 +56,18 @@ from the client's state:
   experience as the server last sent them. Capture stores current game time and a full clock snapshot.
   Minecraft also sends time updates with just one clock or no clocks. Each clock keeps its last rate
   and fraction between updates, and the active clock uses the time visible in the level. Capture adds weather and game mode, the tab list (chat sessions left
-  out) and every entity with its data, equipment and passengers.
-- **Following ticks:** every loaded chunk, as `ClientboundLevelChunkWithLightPacket`. The chunk pass
+  out), scoreboard objectives, scores, teams, boss bars and the local player.
+- **Following ticks:** other entities with their data, equipment and passengers, and every loaded
+  chunk as `ClientboundLevelChunkWithLightPacket`. The chunk pass
   targets 0.12 ms per tick in the background and 0.75 ms while waiting for a requested recording
   or resume to become playable. Both process at least their share of the queue over 400 ticks
   (20 s at 20 TPS). A chunk already being serialized may run over the target.
+
+Every snapshot still includes all teams in order. For unchanged teams with simple literal labels,
+Memory reuses the current connection codec's encoded bytes. It checks the ordered members, options,
+visibility, collision, color and full text trees before reuse. The cache holds at most 512 definitions
+of up to 2 KiB each and resets on disconnect, session change or a new codec. Live packets and
+verification mode always use the codec directly.
 
 Keyframe records (`STATE`) apply only when playback starts at their keyframe; otherwise they would reload
 the world in the middle of a clip. The session start is a keyframe of its own, because everything from the
@@ -78,8 +85,6 @@ Save Range removes that flag. Saving or closing the panel returns the choice to 
 
 Known gaps, which the viewer will show as vanilla would after a fresh join:
 
-- scoreboards and teams;
-- boss bars;
 - mob effects and entity attributes;
 - inventory contents;
 - server resource packs.

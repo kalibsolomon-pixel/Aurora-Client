@@ -25,8 +25,10 @@ import net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket;
 import net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetExperiencePacket;
 import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
+import net.minecraft.world.scores.PlayerTeam;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -93,6 +95,9 @@ public final class MemoryRecorder {
     private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
     private static final AtomicLong VERIFY_FAILURES = new AtomicLong();
     private static final AtomicLong SESSION_GEN = new AtomicLong();
+    // A protocol switch can arrive on a network thread. Replace the cache instead
+    // of clearing an instance that may still be encoding on the client thread.
+    private static volatile MemoryTeamCache teamCache = new MemoryTeamCache();
 
     private static volatile Connection connection;
     private static volatile boolean capturing;
@@ -126,6 +131,7 @@ public final class MemoryRecorder {
     /** Stops capturing and frees the buffer, retained packets, protocol codecs and capture state. */
     public static void stop() {
         SESSION_GEN.incrementAndGet();
+        teamCache = new MemoryTeamCache();
         capturing = false;
         playing = false;
         connection = null;
@@ -143,6 +149,7 @@ public final class MemoryRecorder {
     /** The world was left; the buffer stays until the next session so a late clip still has it. */
     public static void onDisconnect() {
         SESSION_GEN.incrementAndGet();
+        teamCache = new MemoryTeamCache();
         MemoryRecording.onSessionEnd();
         capturing = false;
         playing = false;
@@ -256,6 +263,12 @@ public final class MemoryRecorder {
         if (playing) write(kind, ConnectionProtocol.PLAY, packet, false);
     }
 
+    static void emitTeam(PlayerTeam team) {
+        if (!playing) return;
+        write(MemoryRecordKind.STATE, ConnectionProtocol.PLAY,
+                ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true), false, team);
+    }
+
     /** Writes the newest copy of each retained packet, for a keyframe. Login first, then respawn. */
     static void emitRetained(net.minecraft.client.multiplayer.ClientLevel level) {
         ClientboundSetTimePacket time;
@@ -282,13 +295,21 @@ public final class MemoryRecorder {
     }
 
     private static void write(byte kind, ConnectionProtocol phase, Packet<?> packet, boolean header) {
+        write(kind, phase, packet, header, null);
+    }
+
+    private static void write(byte kind, ConnectionProtocol phase, Packet<?> packet, boolean header, PlayerTeam team) {
         long writeGen = SESSION_GEN.get();
         ProtocolInfo<?> info = PROTOCOLS.get(phase);
         if (info == null) return;
         ByteBuf buf = SCRATCH.get();
         buf.clear();
         try {
-            codec(info).encode(buf, packet);
+            if (team != null && !VERIFY && packet instanceof ClientboundSetPlayerTeamPacket definition) {
+                teamCache.encode(team, codec(info), buf, definition);
+            } else {
+                codec(info).encode(buf, packet);
+            }
         } catch (Throwable t) {
             String type = packet.getClass().getName();
             if (FAILED.add(type)) AuroraClient.LOGGER.warn("Memory could not record {}; it is left out of clips", type, t);
