@@ -85,9 +85,10 @@ public class Button extends Widget {
      *       and the accent outline: the HUD editor's two actions.</li>
      *   <li>{@code GHOST} — text only at rest, the hover face on hover/press: a secondary
      *       action beside a stronger sibling (feature-detail Reset next to Done, 2026-11-14).</li>
+     *   <li>{@code MENU} gives independent buttons a translucent face over a landscape.</li>
      * </ul>
      */
-    public enum Theming { NONE, OUTLINED, BACKGROUND, BACKGROUND_ACCENT, GHOST }
+    public enum Theming { NONE, OUTLINED, BACKGROUND, BACKGROUND_ACCENT, GHOST, MENU }
 
     private Theming theming = Theming.NONE;
     static final int THEMED_MIN_ALPHA = 150;
@@ -176,6 +177,9 @@ public class Button extends Widget {
         }
         float py=y; // Card, blur mask, focus and label share one stationary geometry.
         int kind=(destructive ? 30 : primary ? 20 : asField ? 170 : ghost ? 190 : 130+10*look.ordinal())+(disabled ? 4 : hover==1 ? 1 : 0);
+        // A menu button has no parent card to shield its label from the moving landscape.
+        int menuFill = theming == Theming.MENU
+                ? ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.MATERIAL_PANEL), disabled ? 0x88 : 0xb8) : 0;
         if (MaterialSurface.inspector() && ghost && trailingSlot > 0) {
             int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
             MaterialSurface.cached(g, x, py, w, h, MaterialSurface.CARD_RADIUS,
@@ -184,11 +188,11 @@ public class Button extends Widget {
             int warning = AuroraAnim.lerpArgb(ThemeManager.color(ThemeToken.STATUS_ERROR), 0xffffffff, .55f);
             text = AuroraAnim.lerpArgb(warning, 0xffffffff, Math.max(hover, press));
             int stroke = ThemeManager.withAlpha(warning, hover > 0 || press > 0 ? 0xcc : 0x70);
-            MaterialSurface.cached(g,x,py,w,h,r,0,stroke,0,false);
+            MaterialSurface.cached(g,x,py,w,h,r,menuFill,stroke,0,false);
         } else if(MaterialSurface.inspector() && (disabled || !primary)) {
             int stroke = ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND),
                     disabled ? 0x24 : hover > 0 || press > 0 ? 0x98 : 0x68);
-            MaterialSurface.cached(g,x,py,w,h,r,disabled && primary ? MaterialSurface.color(ThemeToken.MATERIAL_PANEL) : 0,stroke,0,false);
+            MaterialSurface.cached(g,x,py,w,h,r,disabled && primary ? MaterialSurface.color(ThemeToken.MATERIAL_PANEL) : menuFill,stroke,0,false);
         } else if(MaterialSurface.inspector() && primary && !disabled && !destructive) {
             MaterialSurface.cached(g,x,py,w,h,r,MaterialSurface.color(ThemeToken.ACCENT),0,0,false);
             text=MaterialSurface.color(ThemeToken.ON_ACCENT);

@@ -511,6 +511,13 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
 - *Search*
   - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
   - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · maximum typos per search word. Words of 1–3 letters allow none, 4–6 allow one, 7–9 allow two and 10 or more allow three, up to the chosen limit. Global. `{searchTypoTolerance}`
+- *Text Editing* `{card:text_editing}`
+  - **Unicode Navigation** keeps combined letters and emoji together when moving, selecting or deleting. Word shortcuts and double-click use Unicode word boundaries except in slash commands. Off by default. `{textEditingUnicode}`
+  - **Undo in Minecraft Fields** extends Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z to single-line fields including chat. Each field keeps up to 100 edits in memory. Off by default. `{textEditingUndo}`
+  - Both preferences apply across profiles. Modern UI takes over both controls when installed.
+- *Startup Chime*
+  - **Play Startup Chime** plays once when the main menu is ready. Direct world joins skip it. Off by default. `{startupChime}`
+  - **Chime Sound** selects one of six sounds, initially Pling. **Test Chime** previews it even when the chime is off. Both preferences apply across profiles and are independent of Alerts. `{startupChimeSound}`
 - *Per-Sound Volume* `{card:sound_volumes}`
   - **Enabled**: toggle · on; **Open Sound Volume Mixer…**: button; **Reset All Sound Overrides**: button. `{soundVolumesEnabled}`
 - *Server List* `{card:server_list}`
@@ -543,6 +550,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **Preview**: one sample line in the current options, with the HUD shadow.
 - *Custom Title* `{card:custom_title}`
   - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
+  - **Backdrop** offers Aurora (default), Resource Pack and Gradient. Aurora cycles through Polar Ocean, Frozen Inlet, Cherry Grove and Violet Mesa on successive visits to the main menu. Singleplayer and Multiplayer keep the same scene and camera as you browse. Returning to the main menu advances the scene. Resource Pack uses the active pack or Minecraft’s own panorama. Reduced Motion or zero Screen Effects stops panning. `{customTitleBackdrop}`
 - *Motion*
   - **Transition Speed** adjusts window, page and timed control animations. Choose Relaxed, Normal (default), Quick or Instant. `{transitionSpeed}`
   - **Reduced Motion**: toggle · off · skips overlay fades and makes keyboard focus scrolling instant. `{reducedMotion}`

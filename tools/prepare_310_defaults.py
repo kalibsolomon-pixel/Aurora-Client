@@ -18,8 +18,8 @@ waypointShow deathWaypoint crosshair hitbox particle containerPreview itemPhysic
 keystrokes minimap worldMapShow resourcepackBrowser resourcepackFolders media memory pulsar scoreboard vanillaHud inventoryHud soundVolumes streamer chat
 """.split())
 EXACT = set("""
-keybindVersion customTitleScreen moduleGridView textRendererMode activeFont textWeight textItalic
-textUnderline textCase textHudShadow searchInstant searchTypoTolerance reducedMotion themeEnabled theme
+keybindVersion customTitleScreen customTitleBackdrop moduleGridView moduleCategories textRendererMode activeFont textWeight textItalic
+textUnderline textCase textHudShadow searchInstant searchTypoTolerance textEditingUnicode textEditingUndo startupChime startupChimeSound reducedMotion transitionSpeed themeEnabled theme
 showFps showCoords showTime hudColor pingHudEnabled pingHudBgMode pingHudBgColor nametagPingEnabled nametagTotemPopsEnabled
 hudEditorKey waypointDropKey waypointManagerKey waypointMaxVisible
 waypointWorldMarkerLimit waypointMaxDistance waypointsEnabled worldMapEnabled

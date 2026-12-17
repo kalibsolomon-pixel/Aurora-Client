@@ -168,6 +168,7 @@ public class AuroraConfig {
 
     // ---- General ----
     public boolean customTitleScreen = true;
+    public TitleBackdrop customTitleBackdrop = TitleBackdrop.ROTATION;
     /** Retained for config compatibility. The split menu ignores the former layout choice. */
     public boolean moduleGridView = true;
     /**
@@ -359,6 +360,12 @@ public class AuroraConfig {
     public TransitionSpeed transitionSpeed = TransitionSpeed.NORMAL;
     /** Typos a search word may carry and still match (0 = exact only, at most 3). */
     public int searchTypoTolerance = 2;
+
+    // General preferences, shared across profiles.
+    public boolean textEditingUnicode = false;
+    public boolean textEditingUndo = false;
+    public boolean startupChime = false;
+    public ArmorAlertSoundChoice startupChimeSound = ArmorAlertSoundChoice.PLING;
 
     // ---- Theme ----
     /** Master switch: false = fixed factory palette instead of the user's colors. */
@@ -1657,6 +1664,7 @@ public class AuroraConfig {
         json = FireOverlayMigrator.migrateConfigJson(json, LOGGER);
         json = KeybindMigrator.migrateConfigJson(json, LOGGER);
         json = TextStyleMigrator.migrateConfigJson(json, LOGGER);
+        json = TitleBackdrop.migrateConfig(json);
         AuroraConfig loaded = GSON.fromJson(json, AuroraConfig.class);
         if (loaded == null) throw new com.google.gson.JsonParseException("Config is null");
         try {
@@ -1706,6 +1714,7 @@ public class AuroraConfig {
         if (vanillaKeyModifiers == null) vanillaKeyModifiers = new HashMap<>();
         menuScale = com.aurora.client.ui.util.MenuScale.sanitize(menuScale);
         if (textSize == null) textSize = TextSize.DEFAULT;
+        if (startupChimeSound == null) startupChimeSound = ArmorAlertSoundChoice.PLING;
     }
 
     private static void snapshotLastGood(Path lastGood, AuroraConfig loaded) {

@@ -3,6 +3,7 @@
   "pulsarKey": 14,
   "keybindVersion": 1,
   "customTitleScreen": true,
+  "customTitleBackdrop": "ROTATION",
   "moduleGridView": true,
   "moduleCategories": true,
   "textRendererMode": "ALL_TEXT",
@@ -16,6 +17,10 @@
   "reducedMotion": false,
   "transitionSpeed": "NORMAL",
   "searchTypoTolerance": 2,
+  "textEditingUnicode": false,
+  "textEditingUndo": false,
+  "startupChime": false,
+  "startupChimeSound": "PLING",
   "themeEnabled": true,
   "theme": {
     "mode": "DARK",

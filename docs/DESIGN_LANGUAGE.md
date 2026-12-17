@@ -1186,9 +1186,13 @@ Non-unified screens keep the raised-glass / flat-fill contract.
   a one-second pause. Deletions, selection replacements and pastes are separate steps.
   Undo restores text, caret and selection and updates the existing value responder.
   Programmatic `setValue` starts fresh history; responder sanitization during user input
-  belongs to that input's edit. Vanilla continues to own word movement/deletion, selection,
-  Home/End and clipboard handling; word movement uses spaces and ordinary movement uses
-  code points, without adding grapheme-aware navigation.
+  belongs to that input's edit. Settings > General > Text Editing can extend these
+  shortcuts to Minecraft's single-line fields, including chat drafts.
+- **Unicode Navigation** is a separate opt-in setting for single-line fields. Arrows,
+  selection and deletion respect extended grapheme clusters. Word jumps and double-click
+  selection use Unicode word boundaries, with Minecraft's original word handling for
+  slash commands. Minecraft still handles Home/End, clipboard operations, validation
+  and length limits. Modern UI takes over editing when installed.
 - **Sound:** ordinary typing remains Minecraft/system behavior; commit/rejection may follow
   semantic sound policy without per-character custom sounds.
 
@@ -1750,14 +1754,30 @@ recipe, 18px section band between groups). These rules are now normative:
   and the window-less HUD editor.
 - **Title screen (owner redesign, 2026-11-12, after OneClient's).** One centred
   column: the 56px mark, an "AURORA" wordmark (its own `aurora:wordmark` provider,
-  never re-cased), three full 200×24 outlined cards with leading icons, then two half
-  cards. A right column holds the player model and the account card, centred in the
+  never re-cased), three full 200 by 24 buttons with leading icons, then two half
+  buttons. The landscape shows between buttons. Singleplayer is the filled primary
+  action and each secondary button has a translucent face. A right column holds the player model and the account card, centred in the
   space right of the buttons; below ~560 GUI px wide it becomes a chip in the top bar.
   The top-right icon row is Aurora, Fullscreen and Quit. Geometry is
-  `MenuComposition`. The backdrop is `MenuAtmosphere`: a cached theme gradient plus
+  `MenuComposition`. The Gradient option uses a cached theme gradient plus
   slow, faint light motes and haze bands — an owner-approved exception to the
-  no-ambient-effects default; it freezes when Screen Effects is 0. No panorama and no
-  glass on this screen. When the texture changes, each row shares its vertical colour
+  no-ambient-effects default; it freezes when Screen Effects is 0.
+  The default Aurora backdrop advances once per main menu visit, starting with Polar
+  Ocean each launch. The other three scenes are Frozen Inlet, Cherry Grove and Violet
+  Mesa. Existing Use Panorama choices map to Resource Pack (on) or Gradient (off).
+  All four scenes were captured in Minecraft 26.1.2 with Iris using seed 37618274.
+  Each uses six 1152 by 1152 views with a 90-degree field of view and fixed lighting.
+  The ocean and inlet used [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined/version/fokAwHpM)
+  with a custom aurora. Cherry Grove used [Photon](https://modrinth.com/shader/photon-shader/version/BnGklH5y)
+  and Violet Mesa used [Solas](https://modrinth.com/shader/solas-shader/version/IsqhVpb8)
+  with violet lights. Only the captured views ship with Aurora.
+  Minecraft draws the selected six-face panorama
+  under a dark tint and footer fade. Reduced Motion or zero Screen Effects holds the
+  angle on all three screens. The world and server lists keep the title camera and
+  backdrop, with extra dimming behind the headings and controls. A single translucent
+  panel separates rows with inset rules. When only LAN scanning is visible, the panel
+  shrinks around the prompt. Create New World and Add Server yield primary emphasis
+  to Play and Join when a row is selected. The title screen uses no glass. When the gradient changes, each row shares its vertical colour
   and mirrors the accent glow around the centre. Dither stays anchored to individual
   texture coordinates so the noise pattern remains continuous.
 - **Repeated rows rest quietly.** Manager rows separate by spacing and tone (no per-row
