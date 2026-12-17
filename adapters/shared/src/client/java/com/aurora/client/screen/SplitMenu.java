@@ -141,7 +141,7 @@ final class SplitMenu {
         private void measureTabs() {
             boolean small = false;
             for (int i = 0; i < tabs.size(); i++)
-                small |= font.width(TABS[i]) > tabs.get(i).getWidth() - 8;
+                small |= font.width(TABS[i]) > tabs.get(i).getWidth() - 17;
             for (int i = 0; i < tabs.size(); i++) {
                 compactTabs[i] = small ? AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeRole(font,
                         TABS[i], tabs.get(i).getWidth() - 5, AuroraFontRenderer.Role.CAPTION)) : null;
@@ -489,11 +489,13 @@ final class SplitMenu {
                 int ry = row.open.getY(), h = row.open.getHeight();
                 boolean focused = row.open.isFocused() || row.open.isMouseOver(mx, my);
                 if (!content.settings && row.module == null) {
+                    // Bind following headings to their first feature without changing row hit targets.
+                    int headingY = ry + (i > start() && opensGroup(i) ? 4 : 0);
                     int tint = focused ? accent : color(ThemeToken.ON_BACKGROUND_SECONDARY);
                     g.text(font, AuroraFontRenderer.role(row.label, AuroraFontRenderer.Role.HEADING), x + 6,
-                            AuroraFontRenderer.roleTextY(font, ry, h, AuroraFontRenderer.Role.HEADING), tint, false);
+                            AuroraFontRenderer.roleTextY(font, headingY, h, AuroraFontRenderer.Role.HEADING), tint, false);
                     String icon = collapsed.contains(row.label) ? "expand_more" : "expand_less";
-                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, ry + h / 2, 12, tint);
+                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, headingY + h / 2, 12, tint);
                     continue;
                 }
                 boolean active = content.settings ? pages.get(i) == page : selected.equals(row.module.id);

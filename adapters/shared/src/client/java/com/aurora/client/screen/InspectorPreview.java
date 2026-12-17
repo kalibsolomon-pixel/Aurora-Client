@@ -40,7 +40,7 @@ final class InspectorPreview extends FeatureSetting {
     private boolean previousOriginal;
     private double shownZoom = Double.NaN;
     private String previewLabel;
-    private int preferredHeight, availableWidth;
+    private int preferredHeight;
     private boolean original;
     private boolean shownOriginal;
 
@@ -65,21 +65,24 @@ final class InspectorPreview extends FeatureSetting {
                 }).trackHeight(20).glassEnabled(false);
     }
 
-    void resize(int w, int h) {
-        availableWidth = w;
+    void resize(int h) {
         // Allow room for the 1.5x frame and use a little of the short Zoom page's spare height.
         preferredHeight = mode == Mode.ZOOM ? Math.max(110, h + Math.max(0, h - 116)) : Math.min(128, h);
     }
     @Override public int baseHeight() {
         if (mode != Mode.CROSSHAIR) return preferredHeight;
         // Keep the selector under the pointer when the editor opens or closes.
-        return sightHeight(availableWidth, Math.min(110, preferredHeight), AuroraConfig.get().crosshairIndicatorEnabled);
+        return sightHeight(Math.min(110, preferredHeight), AuroraConfig.get().crosshairIndicatorEnabled);
     }
     @Override public int height() { return baseHeight(); }
 
-    // When the controls cannot flank a single sight, leave space below both sights instead.
-    static int sightHeight(int width, int preferred, boolean dual) {
-        return dual || width < 340 ? Math.max(100, preferred) : preferred;
+    // Leave a clear strip between the bottom arm and the scene controls.
+    static int sightHeight(int preferred, boolean dual) {
+        return Math.max(dual ? 100 : 92, preferred);
+    }
+
+    static int sightExtent(int height) {
+        return Math.max(1, height - 70);
     }
     @Override public List<SemanticActionControl> interactionControls() {
         return choices.interactionControls(label);
@@ -126,7 +129,7 @@ final class InspectorPreview extends FeatureSetting {
         var font = Minecraft.getInstance().font;
         var cfg = AuroraConfig.get();
         int height = height();
-        boolean flanked = mode == Mode.CROSSHAIR && height < 100;
+        boolean compactSight = mode == Mode.CROSSHAIR && height < 100;
         int left = x + 8, w = width - 16, cx = left + w / 2, cy = y + height / 2;
         double zoom = mode == Mode.ZOOM && !original ? cfg.zoomLevel : 1;
         int opacity = Math.round(255 * fade.update(1, System.nanoTime(), cfg.reducedMotion));
@@ -138,7 +141,7 @@ final class InspectorPreview extends FeatureSetting {
         int face = MaterialSurface.color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000;
         if (mode == Mode.CROSSHAIR) {
             boolean dual = cfg.crosshairIndicatorEnabled;
-            int extent = flanked ? Math.min(36, height / 2) : height - 70;
+            int extent = sightExtent(height);
             drawCross(g, cfg, false, dual ? cx - w / 6 : cx, cy, extent);
             if (dual) drawCross(g, cfg, true, cx + w / 6, cy, extent);
         } else if (mode == Mode.THEME) {
@@ -169,10 +172,10 @@ final class InspectorPreview extends FeatureSetting {
             shownOriginal = original;
             previewLabel = mode == Mode.ZOOM ? (original ? "Zoom area" : label) + "  " + shownZoom + "×" : label;
         }
-        int bw = mode == Mode.ZOOM ? 116 : flanked ? 136 : w < 400 ? 156 : 174;
+        int bw = mode == Mode.ZOOM ? 116 : compactSight ? 136 : w < 400 ? 156 : 174;
         int bx = left + w - bw - 7, by = y + height - 27;
         int labelWidth = font.width(previewLabel) + 30;
-        if (left + labelWidth + 14 <= (flanked ? cx - 24 : bx) && (mode != Mode.THEME || height >= 88)) {
+        if (left + labelWidth + 14 <= bx && (mode != Mode.THEME || height >= 88)) {
             MaterialSurface.cached(g, left + 7, by + 1, labelWidth, 18, 4, ThemeManager.withAlpha(face, 0xe0), 0, 0, false);
             MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(mode == Mode.ZOOM ? "zoom_in" : "visibility"),
                     left + 18, by + 10, 11, fg);

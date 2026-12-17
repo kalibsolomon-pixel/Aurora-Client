@@ -78,7 +78,7 @@ final class InspectorPage {
                 for (var row : feature.settings) if (row instanceof KeybindSetting) rows.add(row);
                 column(1, "Magnification", feature.settings.stream()
                         .filter(row -> !(row instanceof KeybindSetting)).toList());
-                column(2, "While zoomed", List.of(
+                column(2, "Zoom tips", List.of(
                         new Hint("mouse", "Scroll to adjust magnification.", "Scroll to zoom in or out."),
                         new Hint("center_focus_strong", "Aiming slows as you zoom in.", "Zoom slows your aim."),
                         new Hint("keyboard_return", "Release the key to reset the view.", "Release to reset the view.")));
@@ -185,7 +185,7 @@ final class InspectorPage {
 
     void resize(int width, int height) {
         paired = SplitLayout.columnWidth(width) - INSETS >= 200;
-        if (preview != null) preview.resize(width, height);
+        if (preview != null) preview.resize(height);
     }
 
     boolean fullWidthSliders() {

@@ -62,15 +62,15 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   Give Text Size a full row above Theme and Display. Align its track with
   Style when the label fits alongside the choices. Keep the Zoom key and
   its conflict warning together above the magnification controls. Pair
-  Magnification with While zoomed and stack them in narrow layouts.
+  Magnification with Zoom tips and stack them in narrow layouts.
 - Crosshair and Appearance offer direct choices of Valley, Camp and Forest
   from the active resource pack's panorama. Normal outlines the area that
   Zoom will magnify as the player adjusts Zoom Level. Use a short borderless
   caption to distinguish it from the scene controls. Give the shorter Zoom
   page extra preview height on tall screens and keep the 1.5x outline clear
   of the controls on small screens.
-  Center the crosshair in the scene. On short screens, keep the scene
-  controls beside the sight and reserve extra height for two sights.
+  Center the crosshair in the scene. Leave eight units above the scene
+  controls, even on short screens, and reserve extra height for two sights.
   Reduced Motion skips the crossfade. Appearance shows
   a sample panel with an icon and switch, dropping its caption in short windows.
 - Give all five crosshair shapes the full row. Move the label above the choices
@@ -80,7 +80,8 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   collapsible card below Style. Keep Style in place while switching
   shapes. Give the default grid 8-unit cells. Scale the cells down to keep the grid
   beside the controls on narrow screens. Put drawing hints under the actions
-  or alongside small grids. Resize feedback takes the place of inline hints.
+  or alongside small grids. Resize feedback takes the place of inline hints
+  without moving the controls. Restore the instructions on the next edit.
   The same shapes are available for the reach indicator.
 
 ## 1. Design principles

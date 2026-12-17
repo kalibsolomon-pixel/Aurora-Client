@@ -146,13 +146,8 @@ public class PixelCanvasSetting extends FeatureSetting {
             int totalH) {
 
         boolean hasHintColumn() { return hintX >= 0; }
-        boolean inlineActions() { return clearBtnX != wx; }
-
-        // The heading, actions, rule and instructions span the height of the drawing area.
-        private static int actionPitch(int canvasH) { return Math.max(28, (canvasH - SIZE_ROW_H) / 3); }
-        int headingY() { return inlineActions() ? sizeRowY - actionPitch(canvasH) : sizeRowY; }
-        int instructionY() { return Math.max(canvasY + canvasH - SIZE_ROW_H, sizeRowY + 2 * actionPitch(canvasH)); }
-        int instructionRuleY() { return (sizeRowY + instructionY() + SIZE_ROW_H) / 2; }
+        int instructionRuleY() { return clearBtnY + CLEAR_BTN_H + 10; }
+        int instructionY() { return instructionRuleY() + 10; }
 
         static Layout compute(int x, int y, int width, int canvasW, int canvasH,
                               int statusLines, int statusLinePitch, boolean hasWarn) {
@@ -175,26 +170,28 @@ public class PixelCanvasSetting extends FeatureSetting {
             // Match the adjacent cards, including both ten-unit content insets.
             int column = com.aurora.client.ui.util.SplitLayout.columnWidth(contentW + 20) - 20;
             boolean hintColumn = inspector && column >= CONTROLS_W + 76 && column - canvasW >= 116;
-            boolean inline = inspector && !hintColumn && available >= 2 * CONTROLS_W + 24;
+            boolean pairedLabels = inspector && !hintColumn && available >= CONTROLS_W + 86;
             int labelY = y + TOP_PAD;
             int top = inspector ? (nested ? y + 36 : labelY + 2) : labelY;
-            int gap = inspector && canvasH >= 96 ? 10 : ROW_GAP;
-            int pitch = inline ? actionPitch(canvasH) : 0;
-            int stack = inline ? pitch + SIZE_ROW_H : SIZE_ROW_H + CLEAR_BTN_H + gap;
+            int gap = inspector ? 10 : ROW_GAP;
+            int stack = SIZE_ROW_H + CLEAR_BTN_H + gap;
             int statusH = statusLines > 0 ? 5 + statusLines * statusLinePitch : 0;
-            int inset = inspector ? (hintColumn ? Math.max(0, (canvasH - stack - statusH) / 2) : 0) : LABEL_H + ROW_GAP;
-            int sizeRowY = top + inset + pitch;
+            // Reserve two rows and a divider for the mouse guide. Status messages
+            // replace the guide without moving the canvas or the action buttons.
+            if (inspector && sideBySide && !hintColumn) statusH = Math.max(statusH, 20 + 2 * SIZE_ROW_H + gap);
+            int inset = inspector ? Math.max(0, (canvasH - stack - statusH) / 2) : LABEL_H + ROW_GAP;
+            int sizeRowY = top + (sideBySide || !inspector ? inset : 0);
             int fieldY = sizeRowY + (SIZE_ROW_H - FIELD_H) / 2;
             // On wide rows keep drawing instructions beside the grid, lined up with the actions.
-            int controlsWidth = inline ? available - 16 : hintColumn ? column : CONTROLS_W;
-            int wx = inline ? contentLeft : contentLeft + controlsWidth - CONTROLS_W;
+            int controlsWidth = hintColumn ? column : pairedLabels ? available - 16 : CONTROLS_W;
+            int wx = contentLeft + controlsWidth - CONTROLS_W;
             int sepCenterX = wx + FIELD_W + SEP_W / 2;
             int hx = wx + FIELD_W + SEP_W;
             int applyBtnX = hx + FIELD_W + BTN_GAP;
             int applyBtnY = sizeRowY + (SIZE_ROW_H - CLEAR_BTN_H) / 2;
 
-            int actionRowY = inline ? sizeRowY : sizeRowY + SIZE_ROW_H + gap;
-            int clearBtnX = inline ? contentLeft + controlsWidth - CONTROLS_W : wx;
+            int actionRowY = sizeRowY + SIZE_ROW_H + gap;
+            int clearBtnX = wx;
             int clearBtnY = actionRowY;
             int defaultBtnX = clearBtnX + CLEAR_BTN_W + BTN_GAP;
             int defaultBtnY = actionRowY;
@@ -212,7 +209,6 @@ public class PixelCanvasSetting extends FeatureSetting {
                 statusMaxW = leftColW;
                 int controlsH = inset + stack + statusH;
                 int bodyH = Math.max(canvasH, controlsH);
-                if (inline) bodyH = Math.max(bodyH, 3 * pitch + SIZE_ROW_H);
                 canvasX = contentRight - canvasW;
                 canvasY = top + (bodyH - canvasH) / 2;
                 bodyBottom = top + bodyH;
@@ -344,6 +340,7 @@ public class PixelCanvasSetting extends FeatureSetting {
             f.setTextColor(AuroraTheme.IOS_LABEL);
             // digits only, live-stripped
             f.setResponder(s -> {
+                if (f.isFocused() && MaterialSurface.inspector()) status = null;
                 String clean = s.replaceAll("[^0-9]", "");
                 if (clean.length() > 3) clean = clean.substring(0, 3);
                 if (!clean.equals(s)) f.setValue(clean);
@@ -424,10 +421,6 @@ public class PixelCanvasSetting extends FeatureSetting {
         // First pass finds status column width; status wraps within it (0..2 lines).
         Layout probe = Layout.compute(x, y, width, cw, ch, 0, pitch, hasWarn, inspector, nested);
         int lines = statusLinesFor(tr, probe.statusMaxW()).size();
-        if (inspector && lines == 0 && probe.sideBySide() && !probe.hasHintColumn() && !probe.inlineActions()) {
-            lines = 2;
-            pitch = 34;
-        }
         return lines == 0 ? probe : Layout.compute(x, y, width, cw, ch, lines, pitch, hasWarn, inspector, nested);
     }
 
@@ -530,13 +523,10 @@ public class PixelCanvasSetting extends FeatureSetting {
         }
 
         // ---- Free-form resolution row: [W] × [H] [Apply] ----
-        if (lo.inlineActions() || lo.wx() > lo.contentLeft()) {
+        if (lo.wx() > lo.contentLeft()) {
             int text = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
-            int headingY = lo.headingY();
-            int patternX = lo.inlineActions() ? lo.clearBtnX() : lo.contentLeft();
-            int patternY = lo.inlineActions() ? headingY : lo.clearBtnY();
-            ctx.text(tr, "Grid size", lo.contentLeft(), AuroraFontRenderer.textY(tr, headingY, SIZE_ROW_H), text, false);
-            ctx.text(tr, "Pattern", patternX, AuroraFontRenderer.textY(tr, patternY, CLEAR_BTN_H), text, false);
+            ctx.text(tr, "Grid size", lo.contentLeft(), AuroraFontRenderer.textY(tr, lo.sizeRowY(), SIZE_ROW_H), text, false);
+            ctx.text(tr, "Pattern", lo.contentLeft(), AuroraFontRenderer.textY(tr, lo.clearBtnY(), CLEAR_BTN_H), text, false);
         }
         widthField.setX(lo.wx());
         widthField.setY(lo.fieldY());
@@ -576,7 +566,8 @@ public class PixelCanvasSetting extends FeatureSetting {
         java.util.List<String> statusLines = statusLinesFor(tr, lo.statusMaxW());
         if (!statusLines.isEmpty()) {
             int pitch = com.aurora.client.ui.util.AuroraFontRenderer.linePitch(tr);
-            int sy = lo.statusY();
+            int sy = MaterialSurface.inspector() && lo.sideBySide() && !lo.hasHintColumn()
+                    ? lo.instructionY() : lo.statusY();
             int color = statusIsError ? STATUS_ERR : STATUS_INFO;
             for (String line : statusLines) {
                 ctx.text(tr, line, lo.statusX(), sy, color, false);
@@ -590,13 +581,12 @@ public class PixelCanvasSetting extends FeatureSetting {
             drawHint(ctx, tr, hx, lo.sizeRowY(), "edit", "Left-click to draw");
             drawHint(ctx, tr, hx, lo.clearBtnY(), "ink_eraser", "Right-click to erase");
         } else if (MaterialSurface.inspector() && lo.sideBySide() && statusLines.isEmpty()) {
-            int divider = lo.inlineActions() ? lo.instructionRuleY() : lo.statusY() + 8;
+            int divider = lo.instructionRuleY();
             ctx.fill(lo.contentLeft(), divider, lo.contentLeft() + lo.statusMaxW(), divider + 1,
                     com.aurora.client.theme.ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18));
-            int hintY = lo.inlineActions() ? lo.instructionY() : divider + 10;
+            int hintY = lo.instructionY();
             drawHint(ctx, tr, lo.contentLeft(), hintY, "edit", "Left-click to draw");
-            drawHint(ctx, tr, lo.inlineActions() ? lo.clearBtnX() : lo.contentLeft(),
-                    lo.inlineActions() ? hintY : hintY + 28, "ink_eraser", "Right-click to erase");
+            drawHint(ctx, tr, lo.contentLeft(), hintY + 28, "ink_eraser", "Right-click to erase");
         }
 
         // ---- Canvas ----
@@ -762,14 +752,12 @@ public class PixelCanvasSetting extends FeatureSetting {
         int textY = com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, by, bh);
         if (com.aurora.client.ui.component.MaterialSurface.unified()) {
             if (MaterialSurface.inspector()) {
-                boolean apply = !disabled && label.equals("Apply");
-                if (apply) text = MaterialSurface.inspectorInk();
                 if (!disabled && label.equals("Clear")) text = AuroraAnim.lerpArgb(MaterialSurface.color(ThemeToken.STATUS_ERROR),
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND), .25f);
                 int outline = hover > 0 && !disabled ? MaterialSurface.inspectorInk()
-                        : com.aurora.client.theme.ThemeManager.withAlpha(text, apply ? 0x88 : 0x58);
+                        : com.aurora.client.theme.ThemeManager.withAlpha(text, 0x58);
                 MaterialSurface.cached(ctx, bx, by, bw, bh, bh / 2f,
-                        apply ? MaterialSurface.selectedFill() : 0, outline, 0, false);
+                        0, outline, 0, false);
             } else MaterialSurface.field(ctx, bx, by, bw, bh, AuroraTheme.RADIUS_SMALL, hover, disabled);
             int room = Math.max(0, bw - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
             com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(ctx, tr,
@@ -927,6 +915,7 @@ public class PixelCanvasSetting extends FeatureSetting {
     /** Clear action (unchanged semantics): zero the pixel array in place,
      *  one edit-version bump, one save. */
     private void clearCanvas() {
+        if (MaterialSurface.inspector()) status = null;
         boolean[] pixels = pixels();
         if (pixels != null) {
             for (int i = 0; i < pixels.length; i++) pixels[i] = false;
@@ -1092,6 +1081,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         heightField.setFocused(false);
         releaseFocus();
 
+        if (MaterialSurface.inspector()) status = null;
         fillLine(cell[0], cell[1], cell[0], cell[1], button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
         dragging = true;
         dragButton = button;

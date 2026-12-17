@@ -42,18 +42,14 @@ class PixelCanvasLayoutTest {
         }
     }
 
-    @Test void inlineActionsAndInstructionsSpanTheGrid() {
+    @Test void canvasActionsAndMouseGuideKeepTheirPitchDuringResizeFeedback() {
         for (int h = 9; h <= 136; h++) {
             var row = PixelCanvasSetting.Layout.compute(20, 40, 488, 128, h, 0, 14, false, true);
-            assertTrue(row.inlineActions());
-            assertTrue(row.sizeRowY() - row.headingY() >= 28);
-            assertTrue(row.instructionRuleY() > row.sizeRowY() + 18);
-            assertTrue(row.instructionRuleY() < row.instructionY());
-            assertTrue(row.instructionY() + 18 <= 40 + row.totalH() - 6);
-            if (h >= 102) {
-                assertEquals(row.canvasY(), row.headingY());
-                assertEquals(row.canvasY() + h, row.instructionY() + 18);
-            }
+            var feedback = PixelCanvasSetting.Layout.compute(20, 40, 488, 128, h, 2, 14, false, true);
+            assertEquals(row, feedback);
+            assertEquals(28, row.clearBtnY() - row.sizeRowY());
+            assertEquals(row.clearBtnY() + 28, row.instructionRuleY());
+            assertTrue(row.instructionY() + 28 + 18 <= 40 + row.totalH() - 6);
         }
     }
 
@@ -71,13 +67,8 @@ class PixelCanvasLayoutTest {
             for (int grid : new int[]{20, 98, 136}) {
                 var layout = PixelCanvasSetting.Layout.compute(20, 40, width, grid, grid, 2, 14, false, true);
                 assertEquals(32, layout.contentLeft());
-                if (layout.inlineActions()) {
-                    assertEquals(layout.sizeRowY(), layout.clearBtnY());
-                    assertTrue(layout.applyBtnX() + 46 + 8 <= layout.clearBtnX());
-                } else {
-                    assertEquals(layout.wx(), layout.clearBtnX());
-                    assertEquals(layout.defaultBtnX() + 58, layout.applyBtnX() + 46);
-                }
+                assertEquals(layout.wx(), layout.clearBtnX());
+                assertEquals(layout.defaultBtnX() + 58, layout.applyBtnX() + 46);
                 assertTrue(layout.canvasX() + grid <= 20 + width - 8);
                 if (layout.sideBySide()) {
                     assertEquals(20 + width - 8, layout.canvasX() + grid);

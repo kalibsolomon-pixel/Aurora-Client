@@ -155,21 +155,19 @@ class InspectorPageTest {
         assertTrue(title.isVisible() && editor.isVisible());
     }
 
-    @Test void centeredSightHasClearanceBesideOrAboveTheControls() {
-        for (int width = 300; width <= 490; width++) {
-            for (int h = 62; h <= 136; h++) {
-                assertTrue(InspectorPreview.sightHeight(width, h, true) >= 100);
-                int height = InspectorPreview.sightHeight(width, h, false);
-                if (height < 100) assertTrue(width / 2 - 24 >= 136 + 7 + 3);
-                else assertTrue(height / 2 - 27 >= 23);
-            }
+    @Test void centeredSightClearsTheSceneSwitcherAtEveryHeight() {
+        for (int h = 62; h <= 136; h++) {
+            assertTrue(InspectorPreview.sightHeight(h, true) >= 100);
+            int height = InspectorPreview.sightHeight(h, false);
+            int radius = (InspectorPreview.sightExtent(height) + 1) / 2;
+            assertTrue(height / 2 + radius <= height - 27 - 8);
         }
     }
 
     @Test void normalZoomFrameStaysClearOfTheControlsAcrossZoomLevels() {
         var preview = new InspectorPreview(InspectorPreview.Mode.ZOOM);
         for (int h = 62; h <= 136; h++) {
-            preview.resize(476, h);
+            preview.resize(h);
             int height = preview.height();
             assertTrue(height >= Math.max(110, h) && height <= 156);
             for (double zoom = 1.5; zoom <= 25; zoom += .5) {
