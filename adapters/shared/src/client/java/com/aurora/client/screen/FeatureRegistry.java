@@ -1380,9 +1380,19 @@ public final class FeatureRegistry {
                 List.of(new BooleanSetting("Enabled", () -> cfg.customTitleScreen, v -> cfg.customTitleScreen = v)
                         .resetDefault("customTitleScreen", () -> defaults.customTitleScreen)
                         .description("Aurora's title screen and themed world-select and multiplayer screens. The main menu changes the next time you return to it."),
-                        new BooleanSetting("Use Panorama", () -> cfg.customTitlePanorama, v -> cfg.customTitlePanorama = v)
-                                .resetDefault("customTitlePanorama", () -> defaults.customTitlePanorama)
-                                .description("Show the active resource pack's panorama behind Aurora's menu. Without a replacement, Minecraft's panorama appears. Reduced Motion stops rotation.")
+                        new EnumSetting<>("Backdrop", com.aurora.client.config.TitleBackdrop.class,
+                                () -> cfg.customTitleBackdrop, v -> cfg.customTitleBackdrop = v)
+                                .resetDefault(() -> defaults.customTitleBackdrop)
+                                .labels(mode -> switch (mode) {
+                                    case ROTATION -> "Aurora";
+                                    case RESOURCE_PACK -> "Resource Pack";
+                                    case GRADIENT -> "Gradient";
+                                })
+                                .valueDescriptions(mode -> switch (mode) {
+                                    case ROTATION -> "Cycle through four northern lights scenes each time you return to the main menu.";
+                                    case RESOURCE_PACK -> "Use the active resource pack panorama or Minecraft's default panorama.";
+                                    case GRADIENT -> "Show a soft gradient in your theme colors.";
+                                })
                                 .disabled(() -> !cfg.customTitleScreen)),
                 List.of("customTitle"))
                 .noSettingsToggle(true).pageGroup(true);

@@ -3,7 +3,7 @@
   "pulsarKey": 14,
   "keybindVersion": 1,
   "customTitleScreen": true,
-  "customTitlePanorama": false,
+  "customTitleBackdrop": "ROTATION",
   "moduleGridView": true,
   "textRendererMode": "ALL_TEXT",
   "activeFont": "FIRA_SANS",

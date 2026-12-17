@@ -1749,12 +1749,21 @@ recipe, 18px section band between groups). These rules are now normative:
   cards. A right column holds the player model and the account card, centred in the
   space right of the buttons; below ~560 GUI px wide it becomes a chip in the top bar.
   The top-right icon row is Aurora, Fullscreen and Quit. Geometry is
-  `MenuComposition`. The default backdrop uses a cached theme gradient plus
+  `MenuComposition`. The Gradient option uses a cached theme gradient plus
   slow, faint light motes and haze bands — an owner-approved exception to the
   no-ambient-effects default; it freezes when Screen Effects is 0.
-  Custom Title also offers Use Panorama. Minecraft draws the active six-face panorama
+  The default Aurora backdrop advances once per main menu visit, starting with Polar
+  Ocean each launch. The other three scenes are Frozen Inlet, Cherry Grove and Violet
+  Mesa. Existing Use Panorama choices map to Resource Pack (on) or Gradient (off).
+  All four scenes were captured in Minecraft 26.1.2 with Iris using seed 37618274.
+  Each uses six 1152 ? 1152 views with a 90? field of view and fixed lighting.
+  The ocean and inlet used [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined/version/fokAwHpM)
+  with a custom aurora. Cherry Grove used [Photon](https://modrinth.com/shader/photon-shader/version/BnGklH5y)
+  and Violet Mesa used [Solas](https://modrinth.com/shader/solas-shader/version/IsqhVpb8)
+  with violet lights. Only the captured views ship with Aurora.
+  Minecraft draws the selected six-face panorama
   under a dark tint and footer fade. Reduced Motion or zero Screen Effects holds the
-  angle on this screen. Neither backdrop uses glass. When the gradient changes, each row shares its vertical colour
+  angle on this screen. The title screen uses no glass. When the gradient changes, each row shares its vertical colour
   and mirrors the accent glow around the centre. Dither stays anchored to individual
   texture coordinates so the noise pattern remains continuous.
 - **Repeated rows rest quietly.** Manager rows separate by spacing and tone (no per-row
