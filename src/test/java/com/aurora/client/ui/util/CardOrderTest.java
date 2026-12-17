@@ -56,8 +56,10 @@ class CardOrderTest {
     @Test
     void arrangeModeIsReachedFromSettingsAndNeverTogglesACard() {
         String pages = SourceTree.read("screen/SettingsPages.java");
-        assertTrue(pages.contains("aurora.beginArrange()"));
-        String screen = SourceTree.read("screen/AuroraScreen.java");
-        assertTrue(screen.contains("() -> { if (!arranging) m.toggle(); }"));
+        assertTrue(pages.contains("inspector.arrangeFeatures()"));
+        String screen = SourceTree.read("screen/SplitMenu.java");
+        int guard = screen.indexOf("if (arranging || destinations.containsKey(id))");
+        assertTrue(guard >= 0 && guard < screen.indexOf("m::toggle"));
+        assertTrue(screen.contains("ModuleManager.getInstance().move(from, to, true)"));
     }
 }

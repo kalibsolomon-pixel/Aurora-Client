@@ -52,7 +52,7 @@ public final class MappingDataScreen extends Screen implements ThemedScreen {
                 .glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true));
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        int radius = AuroraTheme.RADIUS;
+        int radius = com.aurora.client.ui.component.MaterialSurface.WINDOW_RADIUS;
         int edge = com.aurora.client.ui.util.UiDensity.TITLE_X;
         com.aurora.client.ui.component.GlassSurface.window(g, x, y, w, h, radius, com.aurora.client.ui.component.MaterialSurface.frameInset(radius), width, height);
         // Title shares the dialog's left content edge in the shared TITLE role.

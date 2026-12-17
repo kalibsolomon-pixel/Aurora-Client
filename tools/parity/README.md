@@ -72,10 +72,8 @@ lookup must wait, not fail.
 | `option glintSpeed 0.5` | Set one vanilla option in memory by its `Options` method name; not saved |
 | `count 8 label` | Log work counters over a window: listener updates, text effects, atlas draws and CPU time (`us per draw`, `ms/s`), quads offered inside atlas drawings and those GUI Flat Faces left out, sprite steps |
 | `resize 854 480` | Set the native window size |
-| `layout grid` / `layout list` | Open the selected feature layout |
-| `font INTER AURORA_ONLY` / `font SANSSERIF OFF` | Change the live HUD font policy |
-| `detail animations` | Open a feature's native detail screen by ID |
-| `genie animations` | From the open main screen, open a feature's detail screen from its visible card or header with the anchored (Genie) transition a click starts |
+| `settings-page Appearance` | Open a named settings page in the split inspector |
+| `detail animations` | Open the split inspector on a feature by ID |
 | `settings-reveal gradient_dither` | Open the Settings tab scrolled to that entry, as its search result does |
 | `search <text>` | Focus and fill the native search field |
 | `mouse-down x y` / `mouse-drag x y` / `mouse-up x y` | One left press, drag step or release at GUI px through the open screen, with the pointer parked there (a card drag spans several commands) |

@@ -31,25 +31,18 @@ class OwnerCorrectionTest {
             assertFalse(row.contains("AuroraShapes.panel(ctx, plusX"));
         }
     }
-    @Test void mainKeepsTextOnlyBrandAndSquareCardsWithoutSeparateConfigureTargets() throws Exception {
-        assertEquals(UiDensity.CARD_WIDTH, UiDensity.CARD_HEIGHT);
-        assertEquals(6, UiDensity.GRID_GAP);
-        String main = source("screen/AuroraScreen.java");
-        assertTrue(main.contains("role(\"AURORA\", com.aurora.client.ui.util.AuroraFontRenderer.Role.TITLE)"));
-        assertFalse(main.contains("AuroraBrand.draw"));
-        assertFalse(main.contains("configureActions"));
-        assertFalse(main.contains("bx + 72, by + 36, 1"));
-        assertTrue(main.contains("cx + cw / 2f, cy + 30, 28f"));
-        assertTrue(main.contains("button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT"));
-        assertTrue(main.contains("FeatureDetailScreen.destination(this, fm, anchorRectFor(m.id))"));
-        String detail = source("screen/FeatureDetailScreen.java");
-        assertFalse(detail.contains("new ResourcePackBrowserScreen(parent)"), "the browser has no card to redirect from");
-        assertTrue(detail.contains("new FeatureDetailScreen(parent, meta, anchor)"));
+    @Test void inspectorUsesOneDestinationAndASeparateSwitch() throws Exception {
+        String main = source("screen/SplitMenu.java");
+        assertTrue(main.contains("inspect(m)"));
+        assertTrue(main.contains("m::toggle"));
+        assertFalse(main.contains("new AuroraScreen("));
+        assertTrue(source("screen/FeatureDetailScreen.java").contains("new FeatureDetailScreen(parent, meta)"));
     }
+
     @Test void sharedDetailsUseMeasuredLeftLabelsAndNestedItemSlidersUseActualHeights() throws Exception {
         String host = source("screen/FeatureDetailScreen.java");
         assertTrue(host.contains("private boolean compact() { return true; }"));
-        assertTrue(host.contains("setting.measureCompact(settingW())")); // the row column inside the frame room
+        assertTrue(host.contains("setting.measureCompact(sidebar.content.contentWidth(")); // the row column inside the frame room
         assertTrue(host.contains("this.font, meta.displayName,"));
         String row = source("screen/setting/FeatureSetting.java");
         assertTrue(row.contains("int textX = x + box.x()"));

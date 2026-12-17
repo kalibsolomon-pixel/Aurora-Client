@@ -23,8 +23,8 @@ class PulsarDashboardRoutingTest {
 
     @Test
     void searchHitsOpenTheMatchingSettingsSection() throws Exception {
-        String main = Files.readString(SCREEN.resolve("AuroraScreen.java"));
-        assertTrue(main.contains("dashboard.showSetting(resultVia.get(m.id))"));
+        String main = Files.readString(SCREEN.resolve("SplitMenu.java"));
+        assertTrue(main.contains("dashboard.showSetting(via.get(id))"));
     }
 
     @Test

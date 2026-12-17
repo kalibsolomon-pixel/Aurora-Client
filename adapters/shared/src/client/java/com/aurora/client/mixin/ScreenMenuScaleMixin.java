@@ -47,21 +47,21 @@ public abstract class ScreenMenuScaleMixin {
     private int aurora$menuScaleInitWidth(int originalWidth) {
         Screen self = (Screen) (Object) this;
         if (!MenuScaleContext.appliesTo(self)) return originalWidth;
-        return MenuScaleContext.resolveCurrent().auroraWidth();
+        return MenuScaleContext.spaceFor(self).auroraWidth();
     }
 
     @ModifyVariable(method = {"init(II)V", "resize(II)V"}, at = @At("HEAD"), argsOnly = true, ordinal = 1, require = 0)
     private int aurora$menuScaleInitHeight(int originalHeight) {
         Screen self = (Screen) (Object) this;
         if (!MenuScaleContext.appliesTo(self)) return originalHeight;
-        return MenuScaleContext.resolveCurrent().auroraHeight();
+        return MenuScaleContext.spaceFor(self).auroraHeight();
     }
 
     @Inject(method = {"init(II)V", "resize(II)V"}, at = @At("HEAD"), require = 0)
     private void aurora$enterSetupMenuScale(int width, int height, CallbackInfo ci) {
         Screen self = (Screen) (Object) this;
         if (!aurora$setupMenuScaled && MenuScaleContext.appliesTo(self)) {
-            MenuScaleContext.enter(MenuScaleContext.resolveCurrent());
+            MenuScaleContext.enter(MenuScaleContext.spaceFor(self));
             aurora$setupMenuScaled = true;
         }
     }
@@ -85,7 +85,7 @@ public abstract class ScreenMenuScaleMixin {
         aurora$contextEntered = false;
         if (!MenuScaleContext.appliesTo(self)) return;
 
-        MenuScale.Space space = MenuScaleContext.resolveCurrent();
+        MenuScale.Space space = MenuScaleContext.spaceFor(self);
         if (this.width != space.auroraWidth() || this.height != space.auroraHeight()) {
             self.resize(space.guiWidth(), space.guiHeight());
         }

@@ -32,7 +32,7 @@ public abstract class MouseMenuScaleMixin {
     private MenuScale.Space aurora$activeSpace() {
         Screen screen = NativeUi.screen(this.minecraft);
         if (!MenuScaleContext.appliesTo(screen)) return null;
-        MenuScale.Space space = MenuScaleContext.resolveCurrent();
+        MenuScale.Space space = MenuScaleContext.spaceFor(screen);
         return space.isIdentity() ? null : space;
     }
 

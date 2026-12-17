@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *   <li>the ClipBand consumer set — ALL of it this time: the C-8 pin matched
  *       {@code new ClipBand(} only, which missed fully-qualified
  *       constructions and the static host-band API readers;</li>
- *   <li>the AuroraScreen hosted inventory, re-derived from live source
+ *   <li>the split menu control ownership, re-derived from live source
  *       (§31: never trust the historical count) and the frozen tooltip
  *       constants.</li>
  * </ul>
@@ -137,7 +137,6 @@ class ConformanceManifestTest {
     @Test
     void behaviorSideSoundPlaysAreExactlyTheRecordedSet() throws IOException {
         Set<String> expected = Set.of(
-                SRC + "screen/AuroraScreen.java",
                 SRC + "screen/ResourcePackBrowserScreen.java",
                 SRC + "ui/component/SegmentedControl.java");
         Set<String> found = new HashSet<>();
@@ -192,24 +191,11 @@ class ConformanceManifestTest {
      * thumbs and ColorPicker frames left this inventory on 2026-11-12, when
      * the Corner Radius slider was ruled to apply to every shape.
      *
-     * <p>Classifications: the layout pair's icon strokes are
-     * REPRESENTATIONAL icon content (C-5 preserved the vector icons
-     * verbatim); the sidebar's 0.5-radius stroke is degenerate
-     * hairline geometry (the 6×1 list-icon line — no
-     * visible corner in any roundness mode).
+     * The last classified literals were the retired grid and list glyphs.
      */
     @Test
     void radiusLiteralsAreExactlyTheClassifiedInventory() throws IOException {
-        List<Site> classified = new ArrayList<>(List.of(
-                // REPRESENTATIONAL layout icons (C-5 ruling).
-                new Site(SRC + "screen/AuroraScreen.java", "1"),
-                new Site(SRC + "screen/AuroraScreen.java", "1"),
-                new Site(SRC + "screen/AuroraScreen.java", "1"),
-                new Site(SRC + "screen/AuroraScreen.java", "1"),
-                new Site(SRC + "screen/AuroraScreen.java", "1"),
-                // DEGENERATE layout icon stroke: a 6×1 line has no visible corner.
-                new Site(SRC + "screen/AuroraScreen.java", "0.5f")));
-
+        List<Site> classified = new ArrayList<>();
         List<Site> seen = new ArrayList<>();
         for (String file : javaFiles()) {
             String src = read(file);
@@ -229,7 +215,7 @@ class ConformanceManifestTest {
         }
         assertEquals(new HashSet<>(classified), new HashSet<>(seen),
                 "unclassified or missing literal radius sites");
-        assertEquals(6, seen.size(), "inventory drift — sites: " + seen);
+        assertEquals(0, seen.size(), "inventory drift — sites: " + seen);
         assertEquals(classified.size(), seen.size(), "multiplicity drift");
     }
 
@@ -250,7 +236,6 @@ class ConformanceManifestTest {
         Set<String> expected = Set.of(
                 CORE + "ui/util/ClipBand.java",
                 CORE + "ui/layout/ScreenLayout.java",
-                SRC + "screen/AuroraScreen.java",
                 SRC + "screen/ManagerListScreen.java",
                 SRC + "screen/ResourcePackBrowserScreen.java",
                 SRC + "screen/FeatureDetailScreen.java",
@@ -264,50 +249,16 @@ class ConformanceManifestTest {
     }
 
     // ------------------------------------------------------------------
-    //  AuroraScreen hosted inventory (§31) — derived, never trusted
-    // ------------------------------------------------------------------
-
-    /**
-     * The current AuroraScreen semantic inventory, re-derived from live
-     * source: screen-owned chrome controls (2 sidebar tabs + Profiles +
-     * 2 layout peers + arrange mode's Done + one sub-tab per Settings page + every ModuleManager
-     * tile + no detail-capable Settings headers + the 2 header toggles,
-     * Theme and Custom Title) plus component-owned hosted controls on the
-     * Settings pages (4 enum triggers + 10 Accent peers + the Surfaces
-     * caption + 8 Display Settings toggles + the HUD Editor key + Copy
-     * Diagnostics; the theme sliders host none, like every slider row). Tile count comes from ModuleManager's source, not
-     * the historical number. The nine registration sites are the
-     * init-time hosted-settings loop plus the eight identity-stable
-     * factories — none in the frame path.
-     */
     @Test
-    void auroraScreenSemanticInventoryMatchesLiveSource() throws IOException {
-        // The grid's cards are derived from FeatureCatalog (ADR 0004).
-        int modules = com.aurora.client.feature.FeatureCatalog.featuresOn(com.aurora.client.feature.FeatureCatalog.Tab.MODULES).size();
-        // enums (Text Renderer, Client Font, …) + accent + the Surfaces caption + Display Settings
-        // toggles + HUD Editor key + Open Screenshot Manager + Resource Pack Folders toggle/button + Copy Diagnostics
-        int hosted = 4 + 10 + 1 + 8 + 1 + 1 + 2 + 1;
-        int pages = 4;                                      // Appearance, Display, Controls, General
-        int screenOwned = 2 + 1 + 2 + 1 + pages + modules + 0 + 2; // tabs, profiles, layout, arrange Done, sub-tabs, tiles, nav, toggles
-        // The Resourcepack Browser card left the grid on 2026-12-07; Memory joined it on 2026-12-09.
-        assertEquals(39, modules, "FeatureCatalog module tile count");
-        assertEquals(28, hosted, "component-owned hosted controls");
-        assertEquals(51, screenOwned, "screen-owned chrome controls");
-        assertEquals(79, hosted + screenOwned, "AuroraScreen total semantic controls");
-
-        String src = read(SRC + "screen/AuroraScreen.java");
-        assertEquals(9, countOccurrences(src, "semanticHost.register("),
-                "the hosted loop + eight identity-stable factory registration sites");
-        // Registration is init/factory-only: every register site must sit
-        // after a private control factory (or the init loop), never inside a
-        // render walk — the frame path checks availability, never membership.
-        int idx = -1;
-        while ((idx = src.indexOf("semanticHost.register(", idx + 1)) != -1) {
-            int methodStart = Math.max(src.lastIndexOf("private ", idx), src.lastIndexOf("protected void init", idx));
-            String enclosing = src.substring(methodStart, idx);
-            assertFalse(enclosing.contains("void render"),
-                    "semantic registration must never live in the frame path (site at " + idx + ")");
-        }
+    void splitMenuOwnsNavigationAndSettingsRetainTheirControls() throws IOException {
+        String menu = read(SRC + "screen/SplitMenu.java");
+        assertTrue(menu.contains("register.accept(open)"));
+        assertTrue(menu.contains("register.accept(toggle)"));
+        assertTrue(menu.contains("register.accept(control)"));
+        assertFalse(menu.substring(menu.indexOf("void paint(")).contains("register.accept("));
+        String host = read(SRC + "screen/FeatureDetailScreen.java");
+        assertTrue(host.contains("setting.controlsWithReset()"));
+        assertTrue(host.contains("registeredSettingControls.get(setting)"));
     }
 
     // ------------------------------------------------------------------
@@ -328,7 +279,7 @@ class ConformanceManifestTest {
     void nonVanillaTooltipFamiliesUseTheSamePresenter() throws IOException {
         assertTrue(read(SRC + "screen/setting/FeatureSetting.java").contains("TooltipPresenter.offer("));
         assertTrue(read(SRC + "screen/setting/FeatureSetting.java").contains("TooltipPresenter.draw("));
-        assertTrue(read(SRC + "screen/AuroraScreen.java").contains("FeatureSetting.hoverTooltip("));
+        assertTrue(read(SRC + "screen/SplitMenu.java").contains("TooltipPresenter.offer("));
         assertTrue(read(SRC + "ui/component/ButtonWidget.java").contains("TooltipPresenter.offer("));
         assertTrue(read(SRC + "ui/component/IconAction.java").contains("TooltipPresenter.offer("));
         String pulsar = SourceTree.SHARED + "/dev/phenomena/gui/";
@@ -338,7 +289,7 @@ class ConformanceManifestTest {
 
     @Test
     void settingsPopupsHaveInputPriorityOverCoveredControls() throws IOException {
-        for (String screen : List.of("AuroraScreen", "FeatureDetailScreen")) {
+        for (String screen : List.of("FeatureDetailScreen")) {
             String source = read(SRC + "screen/" + screen + ".java");
             int mouse = source.indexOf("public boolean mouseClicked(");
             int dismiss = source.indexOf("owner.dismissPopup()", mouse);

@@ -39,10 +39,10 @@ class AccentVibrancyTest {
                     UnifiedPalette.accent(accent, ThemeMode.DARK).marker());
     }
 
-    @Test void enabledTileIconsAreNoLongerWashedTowardWhite() throws Exception {
+    @Test void selectedSidebarIconsUseReadableAccentInk() throws Exception {
         String screen = Files.readString(SourceTree.resolve(SourceTree.ADAPTER
-                + "/src/client/java/com/aurora/client/screen/AuroraScreen.java"));
+                + "/src/client/java/com/aurora/client/screen/SplitMenu.java"));
         assertFalse(screen.contains("lerpArgb(color, color | 0x00ffffff, .25f)"));
-        assertTrue(screen.contains("if (MaterialSurface.unified()) color = readableIconAccent(color);"));
+        assertTrue(screen.contains("int accent = MaterialSurface.inspectorInk();"));
     }
 }

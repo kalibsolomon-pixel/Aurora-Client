@@ -198,7 +198,7 @@ public class ParticleRowSetting extends FeatureSetting {
     public void render(GuiGraphicsExtractor ctx, int x, int y, int width, int mouseX, int mouseY) {
         Font tr = Minecraft.getInstance().font;
         float cx = x + INSET, cw = width - 2f * INSET, right = cx + cw;
-        float radius = AuroraTheme.RADIUS_SMALL;
+        float radius = MaterialSurface.inspector() ? 6 : AuroraTheme.RADIUS_SMALL;
 
         // Right cluster, right to left: chevron, switch. The switch shows on/off itself and the
         // summary says "Hidden" when off, so no On/Off word beside it (DESIGN_LANGUAGE section

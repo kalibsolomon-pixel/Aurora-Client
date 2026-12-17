@@ -568,7 +568,7 @@ public final class ParityProbe implements ClientModInitializer {
                         target = FeatureDetailScreen.destination(null, feature);
                     }
                 }
-                if (!(target instanceof AuroraScreen || target instanceof FeatureDetailScreen))
+                if (!(target instanceof FeatureDetailScreen))
                     throw new IllegalStateException("UI benchmark requires a main or feature detail screen");
                 UiCacheBenchmark.arm(output, target, !fresh && args.length > 2 && args[2].equals("scroll"), fresh);
                 if (fresh) NativeUi.setScreen(client, target);
@@ -616,7 +616,8 @@ public final class ParityProbe implements ClientModInitializer {
                 client.options.framerateLimit().set(Integer.parseInt(args[1]));
                 client.options.enableVsync().set(false);
             }
-            case "stable-settings" -> NativeUi.setScreen(client, new AuroraScreen() {
+            case "stable-settings" -> NativeUi.setScreen(client, new FeatureDetailScreen(null,
+                    FeatureRegistry.modules().stream().filter(feature -> feature.id.equals("zoom")).findFirst().orElseThrow()) {
                 @Override public boolean isPauseScreen() { return true; }
             });
             case "world" -> NativeUi.setScreen(client, null);
@@ -913,10 +914,6 @@ public final class ParityProbe implements ClientModInitializer {
                 resize.invoke(client);
             }
             case "pause" -> NativeUi.setScreen(client, new net.minecraft.client.gui.screens.PauseScreen(true));
-            case "layout" -> {
-                config.moduleGridView = args[1].equals("grid");
-                NativeUi.setScreen(client, new AuroraScreen());
-            }
             // `theme-set <field> <json>` sets one ThemeDefinition field and reloads the theme.
             case "theme-set" -> {
                 String[] kv = text.substring(10).split(" ", 2);
@@ -1106,19 +1103,6 @@ public final class ParityProbe implements ClientModInitializer {
                 var feature = FeatureRegistry.all().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
                 NativeUi.setScreen(client, FeatureDetailScreen.destination(AuroraScreen.create(), feature));
             }
-            // "genie <id>": from the open main screen, open a feature's detail screen from its card or
-            // header, with the same anchored transition a click starts.
-            case "genie" -> {
-                if (!(NativeUi.screen(client) instanceof AuroraScreen main))
-                    throw new IllegalStateException("The main Aurora screen must be open");
-                FeatureRegistry.modules();
-                var feature = FeatureRegistry.all().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
-                var anchorRectFor = AuroraScreen.class.getDeclaredMethod("anchorRectFor", String.class);
-                anchorRectFor.setAccessible(true);
-                var anchor = (com.aurora.client.ui.util.GenieTransition.Rect) anchorRectFor.invoke(main, feature.id);
-                if (anchor == null) throw new IllegalStateException("Feature " + feature.id + " is not visible");
-                NativeUi.setScreen(client, FeatureDetailScreen.destination(main, feature, anchor));
-            }
             case "search" -> {
                 // Setting the query can replace the screen's result widgets synchronously.
                 for (var child : java.util.List.copyOf(NativeUi.screen(client).children())) if (child instanceof EditBox box) {
@@ -1284,27 +1268,15 @@ public final class ParityProbe implements ClientModInitializer {
             case "menu" -> client.disconnect(new AuroraTitleScreen(), false);
             case "settings-page" -> {
                 // Opens the Settings tab on the named page, as a search result does.
-                var screen = new AuroraScreen();
-                NativeUi.setScreen(client, screen);
                 int page = -1;
                 var pages = FeatureRegistry.settingsPages();
                 for (int i = 0; i < pages.size(); i++) if (pages.get(i).label().equals(text.substring(14))) page = i;
                 if (page < 0) throw new IllegalArgumentException(text);
-                var category = AuroraScreen.class.getDeclaredMethod("selectCategory", int.class);
-                var select = AuroraScreen.class.getDeclaredMethod("selectSettingsPage", int.class);
-                category.setAccessible(true);
-                select.setAccessible(true);
-                category.invoke(screen, 1);
-                select.invoke(screen, page);
+                NativeUi.setScreen(client, AuroraScreen.settings(page));
             }
-            // `settings-reveal <id>`: the Settings tab scrolled to that entry, as its search result opens it.
             case "settings-reveal" -> {
-                var screen = new AuroraScreen();
-                NativeUi.setScreen(client, screen);
                 var feature = FeatureRegistry.settings().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
-                var open = AuroraScreen.class.getDeclaredMethod("openSettingsResult", com.aurora.client.module.Module.class);
-                open.setAccessible(true);
-                open.invoke(screen, new com.aurora.client.module.Module(feature.id, feature.displayName, ""));
+                NativeUi.setScreen(client, FeatureDetailScreen.destination(null, feature));
             }
             case "perf-loading" -> {
                 // ADR 0009 loading switches, checked on the live classes.

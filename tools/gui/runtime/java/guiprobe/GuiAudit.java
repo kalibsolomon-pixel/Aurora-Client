@@ -121,12 +121,8 @@ public final class GuiAudit implements ClientModInitializer {
         } catch (Exception failure) { throw new RuntimeException(failure); }
     }
 
-    static AuroraScreen aurora(int tab, boolean grid) {
-        AuroraConfig.get().moduleGridView = grid;
-        AuroraScreen screen = new AuroraScreen();
-        mc.setScreen(screen);
-        if (tab != 0) invoke(screen, "selectCategory", new Class<?>[]{int.class}, tab);
-        return screen;
+    static void aurora(int tab) {
+        mc.setScreen(tab == 0 ? AuroraScreen.create() : AuroraScreen.settings(1));
     }
 
     public static void frame() {
@@ -303,10 +299,10 @@ public final class GuiAudit implements ClientModInitializer {
         addShots("theme-default", () -> new FeatureDetailScreen(null, theme));
         actions.add(() -> themeBackground(0xFF13203A));
         addShots("theme-background-blue", () -> new FeatureDetailScreen(null, theme));
-        actions.add(() -> { park(); aurora(0, true); });
+        actions.add(() -> { park(); aurora(0); });
         actions.add(() -> shot("main-background-blue"));
         actions.add(() -> themeBackground(0xFF22163A));
-        actions.add(() -> { park(); aurora(1, true); });
+        actions.add(() -> { park(); aurora(1); });
         actions.add(() -> shot("settings-background-purple"));
         actions.add(() -> {
             themeBackground(0xFF3A6F2B); // custom: opens the Custom Background editor on revisit
@@ -383,7 +379,7 @@ public final class GuiAudit implements ClientModInitializer {
         actions.add(() -> { removeAllWaypoints(); seedWaypoints(40); });
         var worldMap = FeatureRegistry.all().stream().filter(m -> m.id.equals("world_map")).findFirst().orElseThrow();
         Map<String, java.util.function.Supplier<Screen>> screens = new LinkedHashMap<>();
-        screens.put("main-grid", () -> { AuroraConfig.get().moduleGridView = true; return new AuroraScreen(); });
+        screens.put("features", AuroraScreen::create);
         screens.put("detail-world_map", () -> new FeatureDetailScreen(null, worldMap));
         screens.put("waypoints-dense", () -> new WaypointManagerScreen(null));
         screens.put("profiles", () -> new ProfileManagerScreen(null));
@@ -410,7 +406,7 @@ public final class GuiAudit implements ClientModInitializer {
     static void spxActions() {
         actions.add(() -> { removeAllWaypoints(); seedWaypoints(12); });
         // Inactive sidebar item: flat at rest, face on hover.
-        actions.add(() -> { park(); aurora(0, true); });
+        actions.add(() -> { park(); aurora(0); });
         actions.add(() -> hover(181, 147));
         actions.add(() -> shot("spx-sidebar-hover"));
         // Keyboard focus walks the sidebar/toolbar without a pointer.
@@ -453,20 +449,18 @@ public final class GuiAudit implements ClientModInitializer {
         for (int i = 0; i < (full ? 1 : sizes.length); i++) {
             final String size = sizes[i];
             actions.add(() -> { resize(size); mc.setScreen(null); });
-            actions.add(() -> { park(); aurora(0, true); });
-            actions.add(() -> shot("main-grid"));
+            actions.add(() -> { park(); aurora(0); });
+            actions.add(() -> shot("features"));
             actions.add(() -> { var s = mc.screen; hover(s.width / 2.0 - 20, s.height / 2.0 - 10); });
-            actions.add(() -> shot("main-grid-hover"));
-            actions.add(() -> { park(); aurora(0, false); });
-            actions.add(() -> shot("main-list"));
-            actions.add(() -> { park(); aurora(1, true); });
+            actions.add(() -> shot("features-hover"));
+            actions.add(() -> { park(); aurora(1); });
             actions.add(() -> shot("main-settings"));
             if (full) {
                 actions.add(() -> scroll(-40));
                 actions.add(() -> shot("main-settings-scrolled"));
-                actions.add(() -> { aurora(0, true); typeSearch("zzzz"); });
+                actions.add(() -> { aurora(0); typeSearch("zzzz"); });
                 actions.add(() -> shot("main-search-empty"));
-                actions.add(() -> { aurora(0, true); typeSearch("color"); });
+                actions.add(() -> { aurora(0); typeSearch("color"); });
                 actions.add(() -> shot("main-search-color"));
             }
             List<FeatureMetadata> metas = full ? FeatureRegistry.all()

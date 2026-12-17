@@ -377,6 +377,8 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
     protected static final int HEADER_H = com.aurora.client.ui.util.UiDensity.HEADER + com.aurora.client.ui.util.UiDensity.HEADER_BODY_GAP;
     /** Uniform window (compact pass, 2026-10-30): the same frame as every Aurora window. */
     protected com.aurora.client.ui.util.UiDensity.Rect frame() { return com.aurora.client.ui.util.UiDensity.window(this.width, this.height); }
+    protected com.aurora.client.ui.util.UiDensity.Rect outerFrame() { return frame(); }
+    protected void paintNavigation(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {}
     protected int windowHeight() { return frame().height(); }
     protected int windowTop() { return frame().y(); }
     protected int windowBottom() { return windowTop() + windowHeight(); }
@@ -550,10 +552,11 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         // dim (painted by overlayDim); the tracked scissor lets the deferred
         // row rims keep the list clip.
         GlassSurface.beginGlassPass();
-        float frameRadius = AuroraTheme.RADIUS;
-        boolean glassPosed = WindowPose.push(ctx, windowX() + windowWidth() / 2f, windowTop() + windowHeight() / 2f, winP);
+        var outer = outerFrame();
+        float frameRadius = MaterialSurface.WINDOW_RADIUS;
+        boolean glassPosed = WindowPose.push(ctx, outer.x() + outer.width() / 2f, outer.y() + outer.height() / 2f, winP);
         try {
-            GlassSurface.container(ctx, windowX(), windowTop(), windowWidth(), windowHeight(), frameRadius);
+            GlassSurface.container(ctx, outer.x(), outer.y(), outer.width(), outer.height(), frameRadius);
         } finally {
             if (glassPosed) ctx.pose().popMatrix();
         }
@@ -590,13 +593,14 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         // ---- 2. Dim — end of the glass pass (token-driven; dark in both modes by design) ----
         GlassSurface.overlayDim(ctx, this.width, this.height);
 
-        boolean winPosed = WindowPose.push(ctx, windowX() + windowWidth() / 2f, windowTop() + windowHeight() / 2f, winP);
+        boolean winPosed = WindowPose.push(ctx, outer.x() + outer.width() / 2f, outer.y() + outer.height() / 2f, winP);
         try {
-        MaterialSurface.parent(ctx, windowX(), windowTop(), windowWidth(), windowHeight(), frameRadius, MaterialSurface.frameInset(frameRadius), winP);
+        MaterialSurface.parent(ctx, outer.x(), outer.y(), outer.width(), outer.height(), frameRadius, MaterialSurface.frameInset(frameRadius), winP);
 
 
 
         // ---- 3. Content ----
+        paintNavigation(ctx, mouseX, mouseY, delta);
         if (headerTitle() != null) {
             int titleRight = toolbarActionBtn != null && toolbarActionBtn.visible ? toolbarActionBtn.getX() - 8 : doneBtn.getX() - 8;
             String fittedTitle = com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeRole(this.font, headerTitle(),
@@ -667,7 +671,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
 
         paintTail(ctx, mouseX, mouseY, delta, rows, listX);
         semanticHost.finishAvailabilitySweep();
-        com.aurora.client.ui.component.TooltipPresenter.draw(ctx, windowX(), windowTop(), windowWidth(), windowHeight());
+        com.aurora.client.ui.component.TooltipPresenter.draw(ctx, outer.x(), outer.y(), outer.width(), outer.height());
         } finally {
             if (winPosed) ctx.pose().popMatrix();
         }

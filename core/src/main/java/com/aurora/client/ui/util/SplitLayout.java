@@ -6,8 +6,20 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
     public static final int FOOTER = 16;
     public static final int ROW = 24;
 
+    private static final int MIN_WIDTH = 500, MIN_HEIGHT = 316;
+
     public static boolean fits(int width, int height) {
-        return width >= 500 && height >= 316;
+        return width >= MIN_WIDTH && height >= MIN_HEIGHT;
+    }
+
+    /** Keep a usable sidebar when a small framebuffer cannot fit the usual menu scale. */
+    public static MenuScale.Space fit(MenuScale.Space space, int width, int height, boolean bitmap) {
+        if (fits(space.auroraWidth(), space.auroraHeight())) return space;
+        float limit = Math.min(Math.max(1, width) / (float) MIN_WIDTH, Math.max(1, height) / (float) MIN_HEIGHT);
+        float scale = limit < 1 ? limit : bitmap ? 1 : MenuScale.floorQuarter(limit);
+        return new MenuScale.Space(scale, space.guiScale(), scale / space.guiScale(),
+                (int) Math.ceil(width / (double) scale), (int) Math.ceil(height / (double) scale),
+                space.guiWidth(), space.guiHeight());
     }
 
     public static SplitLayout resolve(int width, int height) {

@@ -343,7 +343,7 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         glassPassFrame = GlassSurface.frame();
         int btnX = controlX(x, width, BTN_W);
         int btnY = controlY(y, CONTROL_H, BTN_H);
-        float glassR = Math.min(BTN_H / 2f, AuroraTheme.RADIUS_SMALL);
+        float glassR = Math.min(BTN_H / 2f, MaterialSurface.fieldRadius());
         passDrewButton = glassButton && !isDisabled()
                 && GlassSurface.control(ctx, btnX, btnY, BTN_W, BTN_H, glassR);
     }
@@ -425,16 +425,16 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         if (glassPassFrame == GlassSurface.frame()) {
             glassOk = passDrewButton;
         } else if (glassButton && !disabled) {
-            float glassR = Math.min(BTN_H / 2f, AuroraTheme.RADIUS_SMALL);
+            float glassR = Math.min(BTN_H / 2f, MaterialSurface.fieldRadius());
             glassOk = GlassSurface.control(ctx, btnX, btnY, BTN_W, BTN_H, glassR);
         } else {
             glassOk = false;
         }
         if (MaterialSurface.unified()) {
-            MaterialSurface.field(ctx,btnX,btnY,BTN_W,BTN_H,AuroraTheme.RADIUS_SMALL,hT,disabled);
+            MaterialSurface.field(ctx,btnX,btnY,BTN_W,BTN_H,MaterialSurface.fieldRadius(),hT,disabled);
         } else if (!glassOk) {
-            RenderUtil.drawSquircle(ctx, btnX, btnY, BTN_W, BTN_H, AuroraTheme.RADIUS_SMALL, fillTint);
-            RenderUtil.drawSquircleOutline(ctx, btnX, btnY, BTN_W, BTN_H, AuroraTheme.RADIUS_SMALL, 1.0f, borderTint);
+            RenderUtil.drawSquircle(ctx, btnX, btnY, BTN_W, BTN_H, MaterialSurface.fieldRadius(), fillTint);
+            RenderUtil.drawSquircleOutline(ctx, btnX, btnY, BTN_W, BTN_H, MaterialSurface.fieldRadius(), 1.0f, borderTint);
         }
 
         // Focus treatment: the Button-family hairline (1 px accent outline
@@ -443,7 +443,7 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         // hue/geometry-distinct from the expanded chevron treatment below.
         if (focusedVisual) {
             RenderUtil.drawRoundedOutlineAA(ctx, btnX, btnY, BTN_W, BTN_H,
-                    AuroraTheme.RADIUS_SMALL, 1.0f,
+                    MaterialSurface.fieldRadius(), 1.0f,
                     ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0x99));
         }
 
@@ -503,7 +503,7 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
                 mouseX = (int) Math.floor(com.aurora.client.ui.util.OverlayMotion.unscale(mouseX, btnX, progress));
                 mouseY = (int) Math.floor(com.aurora.client.ui.util.OverlayMotion.unscale(mouseY, pivot, progress));
             }
-            float popR = Math.min(dropdownH / 2f, AuroraTheme.RADIUS_SMALL);
+            float popR = Math.min(dropdownH / 2f, MaterialSurface.fieldRadius());
             // Opaque floating face (same hue/bevel as window, always legible over scrolled rows at any window opacity).
             MaterialSurface.tooltipFace(ctx, btnX, dropdownY, BTN_W, dropdownH, popR,
                     MaterialSurface.windowCornerClearance(popR, 2, 2), progress);
@@ -518,7 +518,7 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
 
                     if (MaterialSurface.unified() && !posed) {
                         MaterialSurface.selection(ctx,btnX+2,optY,BTN_W-4,OPT_H,
-                                AuroraTheme.RADIUS_SMALL,val==current,optHover ? 1 : 0);
+                                MaterialSurface.fieldRadius(),val==current,optHover ? 1 : 0);
                     }
 
                     int optTextY = AuroraFontRenderer.textY(tr, optY, OPT_H);

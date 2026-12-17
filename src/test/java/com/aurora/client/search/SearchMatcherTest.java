@@ -144,15 +144,15 @@ class SearchMatcherTest {
     }
 
     @Test void everySearchFieldUsesTheSharedMatcher() {
-        for (String file : List.of("screen/AuroraScreen.java", "screen/ProfileManagerScreen.java",
+        for (String file : List.of("screen/SplitMenu.java", "screen/ProfileManagerScreen.java",
                 "screen/WaypointManagerScreen.java", "screen/setting/SearchListSetting.java",
                 "screen/setting/ItemScaleSetting.java", "screen/setting/EffectExpiryListSetting.java")) {
             assertTrue(SourceTree.read(file).contains("com.aurora.client.search.Search"), file);
         }
         assertTrue(SourceTree.read("screen/IconCatalog.java").contains("com.aurora.client.search.SearchIndex"));
-        String aurora = SourceTree.read("screen/AuroraScreen.java");
+        String aurora = SourceTree.read("screen/SplitMenu.java");
         assertFalse(aurora.contains("m.name.toLowerCase().contains(q)"), "the old per-frame substring filter is gone");
-        assertTrue(aurora.contains("if (hits != lastHits)"), "result tiles rebuild only when the hits change");
-        assertTrue(aurora.contains("searchField.setValue(searchQuery);"), "a re-init keeps the query visible");
+        assertTrue(aurora.contains("byId.computeIfAbsent(m.id"), "result widgets are reused when filtering");
+        assertTrue(aurora.contains("search.setValue(query);"), "a re-init keeps the query visible");
     }
 }

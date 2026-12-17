@@ -243,6 +243,10 @@ public class SectionHeaderSetting extends FeatureSetting {
         var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(tr, label,
                 Math.max(0, width - LABEL_PAD - 24), role), role);
         ctx.text(tr, title, x + LABEL_PAD, textY, titleColor, false);
+        if (titledRow == null && (over || interactionControl.isFocused())) {
+            if (over) com.aurora.client.ui.component.TooltipPresenter.offer(this, currentDescription(), x, top, width, h);
+            else com.aurora.client.ui.component.TooltipPresenter.offerFocused(this, currentDescription(), x, top, width, h);
+        }
         if (titledRow != null && over) {
             trackLabelHover(titledRow.tooltipKey(), titledRow::currentDescription, x + LABEL_PAD, textY,
                     tr.width(title), tr.lineHeight, mouseX, mouseY, titledRow.isDisabled());

@@ -176,10 +176,13 @@ public class Button extends Widget {
         }
         float py=y; // Card, blur mask, focus and label share one stationary geometry.
         int kind=(destructive ? 30 : primary ? 20 : asField ? 170 : ghost ? 190 : 130+10*look.ordinal())+(disabled ? 4 : hover==1 ? 1 : 0);
-        if(MaterialSurface.inspector() && (primary || ghost) && !disabled && !destructive) {
-            MaterialSurface.cached(g,x,py,w,h,r,primary ? MaterialSurface.color(ThemeToken.ACCENT) : fill,
-                    primary ? 0 : ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x68), 0, false);
-            if(primary) text=MaterialSurface.color(ThemeToken.ON_ACCENT);
+        if(MaterialSurface.inspector() && !primary && !destructive) {
+            int stroke = ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND),
+                    disabled ? 0x24 : hover > 0 || press > 0 ? 0x98 : 0x68);
+            MaterialSurface.cached(g,x,py,w,h,r,0,stroke,0,false);
+        } else if(MaterialSurface.inspector() && primary && !disabled && !destructive) {
+            MaterialSurface.cached(g,x,py,w,h,r,MaterialSurface.color(ThemeToken.ACCENT),0,0,false);
+            text=MaterialSurface.color(ThemeToken.ON_ACCENT);
         } else if(asField || primary) {
             MaterialSurface.controlColors(g,x,py,w,h,r,
                     disabled ? ThemeManager.color(ThemeToken.MATERIAL_PANEL) : restFill,over,down,

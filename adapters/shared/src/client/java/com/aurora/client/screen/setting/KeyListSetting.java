@@ -225,7 +225,7 @@ public class KeyListSetting extends FeatureSetting {
         glassPassFrame = GlassSurface.frame();
         int[] add = addRect(x, y, width);
         int addX = add[0], addY = add[1], addW = add[2];
-        float glassR = Math.min(ADD_H / 2f, AuroraTheme.RADIUS_SMALL);
+        float glassR = Math.min(ADD_H / 2f, MaterialSurface.fieldRadius());
         passDrewPill = !isDisabled()
                 && GlassSurface.control(ctx, addX, addY, addW, ADD_H, glassR, listening);
     }
@@ -310,7 +310,7 @@ public class KeyListSetting extends FeatureSetting {
         // dim and only its result matters here; otherwise (legacy frame
         // order) it is painted in place now through the shared GlassSurface
         // helper (identical calls).
-        float glassR = Math.min(ADD_H / 2f, AuroraTheme.RADIUS_SMALL);
+        float glassR = Math.min(ADD_H / 2f, MaterialSurface.fieldRadius());
         boolean glassOk;
         if (glassPassFrame == GlassSurface.frame()) {
             glassOk = passDrewPill;
@@ -320,12 +320,12 @@ public class KeyListSetting extends FeatureSetting {
             glassOk = false;
         }
         if (MaterialSurface.unified()) {
-            if (listening) MaterialSurface.selection(ctx,addX,addY,addW,ADD_H,AuroraTheme.RADIUS_SMALL,true,0);
-            else MaterialSurface.field(ctx,addX,addY,addW,ADD_H,AuroraTheme.RADIUS_SMALL,hT,disabled);
+            if (listening) MaterialSurface.selection(ctx,addX,addY,addW,ADD_H,MaterialSurface.fieldRadius(),true,0);
+            else MaterialSurface.field(ctx,addX,addY,addW,ADD_H,MaterialSurface.fieldRadius(),hT,disabled);
         } else if (!glassOk) {
-            RenderUtil.drawSquircle(ctx, addX, addY, addW, ADD_H, AuroraTheme.RADIUS_SMALL,
+            RenderUtil.drawSquircle(ctx, addX, addY, addW, ADD_H, MaterialSurface.fieldRadius(),
                     listening ? AuroraTheme.IOS_BLUE_PRESSED : fillTint);
-            RenderUtil.drawSquircleOutline(ctx, addX, addY, addW, ADD_H, AuroraTheme.RADIUS_SMALL, 1.0f,
+            RenderUtil.drawSquircleOutline(ctx, addX, addY, addW, ADD_H, MaterialSurface.fieldRadius(), 1.0f,
                     listening ? AuroraTheme.IOS_BLUE : borderTint);
         }
 

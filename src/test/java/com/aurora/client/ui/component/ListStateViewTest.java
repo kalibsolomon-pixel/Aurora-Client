@@ -42,7 +42,6 @@ class ListStateViewTest {
                 "screen/ResourcePackBrowserScreen.java",
                 "screen/ResourcePackManagerScreen.java",
                 "screen/ScreenshotManagerScreen.java",
-                "screen/AuroraScreen.java",
                 "screen/IconPickerScreen.java",
                 "screen/setting/SoundVolumeSetting.java",
                 "screen/setting/SearchListSetting.java")) {
