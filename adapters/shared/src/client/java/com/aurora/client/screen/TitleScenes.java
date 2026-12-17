@@ -21,16 +21,16 @@ import java.util.concurrent.CompletionException;
 /** One selection per title visit. Resizing or reinitializing the same screen keeps its selection. */
 final class TitleScenes {
     static final List<String> ORDER = List.of("polar_ocean", "frozen_inlet", "cherry_grove", "violet_mesa");
-    private static int next;
+    private static int current = -1;
     private final TextureManager manager;
     private final SceneTexture texture;
     private CompletableFuture<TextureContents> pending;
     private boolean uploaded;
 
-    TitleScenes(TextureManager manager) {
+    TitleScenes(TextureManager manager, boolean advance) {
         this.manager = manager;
-        texture = new SceneTexture(ORDER.get(next));
-        next = (next + 1) % ORDER.size();
+        if (advance || current < 0) current = (current + 1) % ORDER.size();
+        texture = new SceneTexture(ORDER.get(current));
         pending = CompletableFuture.supplyAsync(() -> {
             try {
                 return texture.decode();
@@ -56,6 +56,8 @@ final class TitleScenes {
         }
         return uploaded;
     }
+
+    boolean uploaded() { return uploaded; }
 
     Identifier textureOr(Identifier fallback) {
         return uploaded ? texture.resourceId() : fallback;

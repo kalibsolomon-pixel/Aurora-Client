@@ -3,7 +3,7 @@ package com.aurora.client.mixin;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.TitleBackdrop;
-import com.aurora.client.screen.AuroraTitleScreen;
+import com.aurora.client.screen.BrowserTheme;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.CubeMap;
@@ -20,9 +20,8 @@ public abstract class TitlePanoramaMixin {
         if (!original.getNamespace().equals("minecraft")
                 || !original.getPath().equals("textures/gui/title/background/panorama")) return original;
         var cfg = AuroraConfig.get();
-        if (cfg.customTitleScreen && cfg.customTitleBackdrop == TitleBackdrop.ROTATION
-                && NativeUi.screen(Minecraft.getInstance()) instanceof AuroraTitleScreen title) {
-            return title.panoramaTexture(original);
+        if (cfg.customTitleScreen && cfg.customTitleBackdrop == TitleBackdrop.ROTATION) {
+            return BrowserTheme.panoramaTexture(NativeUi.screen(Minecraft.getInstance()), original);
         }
         return original;
     }

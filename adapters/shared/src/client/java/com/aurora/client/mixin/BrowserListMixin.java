@@ -10,6 +10,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.ui.component.ScrollbarChrome;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSelectionList;
 import net.minecraft.client.gui.layouts.LayoutElement;
@@ -56,10 +58,42 @@ public abstract class BrowserListMixin {
         if (!aurora$browser()) return;
         var list = (AbstractSelectionList<?>) (Object) this;
         int inset = (list.getWidth() - BrowserTheme.LIST_WIDTH) / 2;
-        MaterialSurface.cached(g, list.getX() + inset, list.getY(), BrowserTheme.LIST_WIDTH,
-                list.getHeight(), MaterialSurface.WINDOW_RADIUS, MaterialSurface.color(ThemeToken.MATERIAL_PANEL),
+        boolean scanningOnly = list.children().size() == 1 && list.children().getFirst() instanceof ServerSelectionList.LANHeader;
+        int height = scanningOnly ? Math.min(76, list.getHeight()) : list.getHeight();
+        int top = list.getY() + (list.getHeight() - height) / 2;
+        MaterialSurface.cached(g, list.getX() + inset, top, BrowserTheme.LIST_WIDTH,
+                height, MaterialSurface.WINDOW_RADIUS, ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.MATERIAL_PANEL), 0xd0),
                 MaterialSurface.color(ThemeToken.MATERIAL_BORDER), 0, false);
         ci.cancel();
+    }
+
+    @Unique
+    private static int aurora$lane(AbstractSelectionList<?> list) {
+        return list.getX() + (list.getWidth() - BrowserTheme.LIST_WIDTH) / 2 + BrowserTheme.LIST_WIDTH - 8;
+    }
+
+    // Move vanilla's drag target with the painted thumb. Keep the entire native input width.
+    @Inject(method = "scrollBarX", at = @At("HEAD"), cancellable = true)
+    private void aurora$scrollX(CallbackInfoReturnable<Integer> cir) {
+        if (aurora$browser()) cir.setReturnValue(aurora$lane((AbstractSelectionList<?>) (Object) this));
+    }
+
+    @WrapWithCondition(method = "extractWidgetRenderState", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/components/AbstractSelectionList;extractScrollbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V"))
+    private boolean aurora$scrollbar(AbstractSelectionList<?> list, GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        if (!aurora$browser()) return true;
+        int max = list.maxScrollAmount();
+        int track = list.getHeight() - 16;
+        if (max > 0 && track > 0) {
+            int left = aurora$lane(list), x = left + (list.scrollbarWidth() - 3) / 2, y = list.getY() + 8;
+            double size = Math.clamp(track * (double) list.getHeight() / (list.getHeight() + max), Math.min(16, track), track);
+            var thumb = ScrollbarChrome.thumb(y, track, size, list.scrollAmount() / max,
+                    Minecraft.getInstance().getWindow().getGuiScale());
+            boolean hot = mouseX >= left && mouseX < left + list.scrollbarWidth() && mouseY >= y && mouseY < y + track;
+            ScrollbarChrome.track(g, x, y, track, ThemeToken.ON_BACKGROUND);
+            ScrollbarChrome.draw(g, x, thumb, hot, ThemeToken.ON_BACKGROUND);
+        }
+        return false;
     }
 
     @Inject(method = "extractListSeparators", at = @At("HEAD"), cancellable = true)
@@ -79,7 +113,8 @@ public abstract class BrowserListMixin {
             int cy = empty ? list.getY() + list.getHeight() / 2 : entry.getY() + 18;
             int muted = MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
             if (empty && list.getHeight() >= 76) {
-                AuroraFontRenderer.drawCentered(g, font, "Add a server or connect directly", cx, cy - 25,
+                String hint = AuroraFontRenderer.ellipsize(font, "Add a server or connect directly", entry.getWidth(), 0);
+                AuroraFontRenderer.drawCentered(g, font, hint, cx, cy - 23,
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND));
                 cy += 8;
             }
@@ -93,15 +128,21 @@ public abstract class BrowserListMixin {
             ci.cancel();
             return;
         }
-        boolean selected = list.getSelected() == entry;
+        LayoutElement selection = list.getSelected();
+        boolean selected = selection == entry;
         boolean hover = mouseX >= entry.getX() && mouseX < entry.getX() + entry.getWidth()
                 && mouseY >= entry.getY() && mouseY < entry.getY() + entry.getHeight();
         int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
-        MaterialSurface.cached(g, entry.getX() - 4, entry.getY() - 2, entry.getWidth() + 8,
-                entry.getHeight() - 4, MaterialSurface.CARD_RADIUS,
-                selected ? MaterialSurface.inspectorSelection() : ThemeManager.withAlpha(ink, 0x10),
-                selected ? MaterialSurface.inspectorInk() : ThemeManager.withAlpha(ink, hover ? 0x66 : 0x18),
-                0, false);
+        int x = entry.getX(), y = entry.getY(), w = entry.getWidth();
+        boolean followsSelection = selection != null && selection.getY() + selection.getHeight() == y;
+        if (!selected && !followsSelection && entry != list.children().getFirst()) {
+            g.fill(x + 4, y - 5, x + w - 4, y - 4, ThemeManager.withAlpha(ink, 0x23));
+        }
+        if (selected || hover) {
+            MaterialSurface.cached(g, x - 4, y - 2, w + 8, entry.getHeight() - 4, MaterialSurface.CARD_RADIUS,
+                    selected ? MaterialSurface.inspectorSelection() : ThemeManager.withAlpha(ink, 0x12),
+                    selected ? MaterialSurface.inspectorInk() : 0, 0, false);
+        }
     }
 
     @Inject(method = "extractSelection", at = @At("HEAD"), cancellable = true)
