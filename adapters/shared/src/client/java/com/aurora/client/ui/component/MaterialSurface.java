@@ -2,7 +2,9 @@ package com.aurora.client.ui.component;
 
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.SwitchGeometry;
 import com.aurora.client.util.AuroraAnim;
 import com.aurora.client.util.AuroraShapes;
 import com.aurora.client.util.AuroraTheme;
@@ -219,7 +221,7 @@ public final class MaterialSurface {
     }
 
     /** Depth tuning, owner ruling 2026-11-17: HSL points, cached curvature and directional shadows. */
-    private static final float PEER_HOVER_ALPHA = .16f, SWITCH_HOVER_ALPHA = .08f;
+    private static final float PEER_HOVER_ALPHA = .16f;
 
     private enum Light {
         FLAT(0,0,Profile.FLAT), RAISED(6,0,Profile.RAISED),
@@ -330,33 +332,52 @@ public final class MaterialSurface {
         RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),WELL_WASH_ALPHA));
     }
 
-    /** OFF inset and the existing flat accent ON fill, with cached hover wash endpoints. */
-    public static void switchTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
-                                   float on,float hover,boolean disabled) {
-        if (inspector() && !disabled && on < 1) {
-            int face = color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000;
-            cached(g, x, y, w, h, radius, face,
-                    ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND), 0x6a), 0, false);
+    /** One snapped origin for the well, its rim and the thumb, even at fractional menu scales. */
+    static void switchTrack(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                            float on, float hover, boolean disabled, boolean focused) {
+        float scale = MenuScaleContext.activeScale();
+        int height = Math.max(6, Math.round(h * scale));
+        int width = Math.max(height, Math.round(w * scale));
+        int gap = SwitchGeometry.inset(height, focused && !disabled);
+        int diameter = height - 2 * gap;
+        int travel = SwitchGeometry.travel(width, height, on);
+        int well = color(ThemeToken.MATERIAL_SUNKEN);
+        int accent = color(ThemeToken.ACCENT);
+        int face = AuroraAnim.lerpArgb(well, accent, disabled ? .35f * on : on);
+        int edge = AuroraAnim.lerpArgb(face, color(ThemeToken.ON_BACKGROUND),
+                disabled ? .2f : (.45f * (1 - on) + .18f * hover));
+        int off = AuroraAnim.lerpArgb(KNOB_FACE, color(ThemeToken.MATERIAL_PANEL), .28f);
+        int knob = disabled ? color(ThemeToken.ON_BACKGROUND_MUTED) : AuroraAnim.lerpArgb(off, inspectorThumb(), on);
+
+        g.pose().pushMatrix();
+        try {
+            g.pose().scale(1f / scale, 1f / scale);
+            // Snap the center after sizing so odd rows and half-pixel heights stay aligned.
+            g.pose().translate(Math.round((x + w * .5f) * scale - width * .5f),
+                    Math.round((y + h * .5f) * scale - height * .5f));
+            int rim = edge == face ? 0 : Math.max(1, Math.round(scale * .6f));
+            if (rim > 0) capsule(g, 0, 0, width, height, edge);
+            capsule(g, rim, rim, width - 2 * rim, height - 2 * rim, face);
+            capsule(g, gap + travel, gap, diameter, diameter, knob);
+        } finally {
+            g.pose().popMatrix();
         }
-        else if(disabled || on<1) inset(g,x,y,w,h,radius,disabled);
-        if(disabled) {
-            // A disabled ON switch keeps an accent residue, so its value still reads while inert.
-            if(on>0) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
-                    ThemeManager.withAlpha(color(ThemeToken.ACCENT),Math.round(0x59*on)));
-            return;
+    }
+
+    // A single neutral template per physical size. Sliding and recoloring never invalidate it.
+    private static void capsule(GuiGraphicsExtractor g, int x, int y, int width, int height, int tint) {
+        long version = ThemeManager.generation();
+        var mask = TEMPLATES.get(version, width, height, width, height, height * .5f, 395, false, -1, 0);
+        if (!mask.isCurrent(version)) {
+            mask.ensureSize(width, height);
+            mask.writeArgb((ix, iy) -> SwitchGeometry.mask(width, height, ix, iy));
+            mask.commit(version);
         }
-        // The OFF well a step lighter than the glass it sits in, so its outline reads at GUI scale 2
-        // without a stroke (council 2026-11-18: near-black on near-black left only the knob).
-        if(on<1 && !inspector()) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
-                ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),Math.round(WELL_WASH_ALPHA*(1-on))));
-        // ON is the same recessed well filled with the accent (2026-11-17): a flat accent over
-        // a dished OFF track read as two different materials.
-        if(on>0) depth(g,x,y,w,h,radius,color(ThemeToken.ACCENT),0,280,Light.INSET,on);
-        if(hover>0) depth(g,x,y,w,h,radius,color(ThemeToken.ON_BACKGROUND),0,281,Light.FLAT,SWITCH_HOVER_ALPHA*hover);
+        mask.blitAt(g, x, y, width, height, tint | 0xff000000);
     }
 
     /**
-     * The switch and slider knob's face (2026-12-11): Aurora Launcher's soft silver rather than pure
+     * The slider knob's face (2026-12-11): Aurora Launcher's soft silver rather than pure
      * white. White left the ceramic lip and sheen no headroom, so every knob clipped to a flat
      * sticker brighter than the text; at about 87% lightness the upper-left light resolves.
      */

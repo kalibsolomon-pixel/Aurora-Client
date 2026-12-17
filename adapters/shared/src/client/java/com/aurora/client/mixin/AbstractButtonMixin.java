@@ -104,7 +104,7 @@ public abstract class AbstractButtonMixin {
                     aurora$switch = new ToggleSwitch(() -> Boolean.TRUE.equals(cycle.getValue()), value -> {}).capsule();
                 }
                 aurora$switch.disabled(!self.active).focusedVisual(self.isFocused())
-                        .renderOverlay(ctx, self.getX(), self.getY(), self.getWidth(), self.getHeight(), mouseX, mouseY);
+                        .renderOverlay(ctx, self.getRight() - 32, self.getY() + (self.getHeight() - 14) / 2f, 28, 14, mouseX, mouseY);
                 ci.cancel();
                 return;
             }
@@ -116,8 +116,8 @@ public abstract class AbstractButtonMixin {
             if (account) aurora$alignToRow(self);
             else {
                 aurora$painter.label(self.getMessage());
-                aurora$painter.primary(BrowserTheme.primary(NativeUi.screen(Minecraft.getInstance()), self.getMessage()));
-                aurora$painter.destructive(BrowserTheme.destructive(self.getMessage()));
+                aurora$painter.primary(self.active && BrowserTheme.primary(NativeUi.screen(Minecraft.getInstance()), self.getMessage()));
+                aurora$painter.destructive(self.active && BrowserTheme.destructive(self.getMessage()));
             }
             aurora$painter.focused(self.isFocused()).disabled(!self.active);
             aurora$painter.renderOverlay(ctx,self.getX(),self.getY(),self.getWidth(),self.getHeight(),mouseX,mouseY);

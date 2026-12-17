@@ -101,16 +101,27 @@ public class PotionModule extends HudModule {
         this.offsetY = 4;
     }
 
+    // A display sample only. Never add the effect to a player or retain its
+    // background fade when the editor closes.
+    private static final class EditorSample {
+        static final Collection<MobEffectInstance> ROW = java.util.List.of(
+                new MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 1800));
+    }
+
     private Collection<MobEffectInstance> effects() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return java.util.List.of();
         Collection<MobEffectInstance> raw = mc.player.getActiveEffects();
-        if (raw.isEmpty()) return raw;
-        visibleEffectsScratch.clear();
-        for (MobEffectInstance e : raw) {
-            if (e.showIcon()) visibleEffectsScratch.add(e);
+        if (!raw.isEmpty()) {
+            visibleEffectsScratch.clear();
+            for (MobEffectInstance e : raw) {
+                if (e.showIcon()) visibleEffectsScratch.add(e);
+            }
+            if (!visibleEffectsScratch.isEmpty()) return visibleEffectsScratch;
         }
-        return visibleEffectsScratch;
+        if (enabled && com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.screen.HudEditorScreen)
+            return EditorSample.ROW;
+        return java.util.List.of();
     }
 
     private int dimsLayoutKey() {
@@ -232,7 +243,7 @@ public class PotionModule extends HudModule {
             dimsCache.invalidate();
         }
         if (count > 0) {
-            lastEffectsPresentMs = now;
+            lastEffectsPresentMs = active == visibleEffectsScratch ? now : 0L;
             int[] d = dimsCache.get();
             lastNonEmptyW = d[0];
             lastNonEmptyH = d[1];

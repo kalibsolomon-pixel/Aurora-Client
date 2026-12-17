@@ -100,6 +100,9 @@ public abstract class EditBoxMixin implements GlassEditBox {
 
     @Unique
     private int aurora$textLeft() {
+        if (com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance())
+                instanceof com.aurora.client.screen.WaypointEditScreen waypoint
+                && waypoint.isColorField((EditBox) (Object) this)) return 20;
         return aurora$compactInput() ? 2 : 8;
     }
 
@@ -320,6 +323,12 @@ public abstract class EditBoxMixin implements GlassEditBox {
         int textCol = MaterialSurface.color(self.isActive() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_MUTED);
         int innerX = (int) x + aurora$textLeft();
         int innerRight = (int) x + aurora$textRight();
+        if (com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance())
+                instanceof com.aurora.client.screen.WaypointEditScreen waypoint && waypoint.isColorField(self)) {
+            int size = Math.min(10, (int) h - 4);
+            MaterialSurface.cached(ctx, x + 5, y + (h - size) / 2, size, size, size / 2f,
+                    waypoint.previewColor(), MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), 0, false);
+        }
         if (search) {
             com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, font, com.aurora.client.screen.IconCatalog.glyph("search"),
                     x + w - 10, y + h / 2f, 10, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY));
@@ -335,7 +344,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
                 // Plain string: vanilla styles the hint component itself, and a per-character colour
                 // overrode this token, leaving the hint a dim fixed grey.
                 // Between secondary and muted, so an empty field never reads as holding a query.
-                ctx.text(font, hint.getString(), innerX + (search && focused && MaterialSurface.inspector() ? 2 : 0), textY, com.aurora.client.util.AuroraAnim.lerpArgb(
+                ctx.text(font, hint.getString(), innerX + (focused && (search && MaterialSurface.inspector() || com.aurora.client.screen.BrowserTheme.flatLabels()) ? 2 : 0), textY, com.aurora.client.util.AuroraAnim.lerpArgb(
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), .5f), false);
             }
@@ -372,12 +381,12 @@ public abstract class EditBoxMixin implements GlassEditBox {
             int safeCursor = Math.max(safeDisp, Math.min(cursorPos, value.length()));
             // One pixel of air before the next glyph (2026-11-14): flush against it, the caret
             // read as part of the placeholder's first letter.
-            int caretX = innerX + font.width(value.substring(safeDisp, safeCursor)) - 2;
+            int caretX = innerX + font.width(value.substring(safeDisp, safeCursor));
             int caretY1 = textY - 1;
             int caretY2 = textY + font.lineHeight;
             // Clamp caret inside the box
-            caretX = aurora$compactInput() ? Math.clamp(caretX + 2, innerX, Math.max(innerX, innerRight - 1))
-                    : Math.min(caretX, innerRight - 1);
+            if (value.isEmpty() && !aurora$compactInput()) caretX -= 2;
+            caretX = Math.min(caretX, innerRight - 1);
             ctx.fill(caretX, caretY1, caretX + 1, caretY2, textCol);
         }
 

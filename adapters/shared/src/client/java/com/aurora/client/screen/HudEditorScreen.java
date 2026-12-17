@@ -68,14 +68,14 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     private static final int CORNER_HIT_RADIUS = 6;
     // C-8 halo ruling (recorded, deliberate): the ±6 corner squares and the
     // findAt AABB halo are an intentional grab AFFORDANCE — corner handles
-    // paint 4×4 at the corner, deliberately slightly outside the AABB, and
+    // paint just outside each corner of the AABB, and
     // a forgiving zone is what makes them grabbable. It cannot hijack a
     // neighbor's painted controls: findAt keeps the LAST hit in manager
     // order, which is the render order — the visually TOPMOST module wins,
     // so pointer routing matches paint truth. Within one module the X
     // badge's rect is tested BEFORE the corner zones: the two painted
     // affordances occupy disjoint pixels (X spans [w-11, w-2)×[2, 11), the
-    // TR handle paints [w-2, w+2)×[-2, 2)), and every pixel of each zone's
+    // TR handle paints [w, w+6)×[-6, 0)), and every pixel of each zone's
     // overlap with the other's RECT belongs to exactly the affordance
     // painted there — X pixels disable, handle-adjacent pixels resize.
     private static final int X_ICON_SIZE       = 9;
@@ -110,13 +110,14 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     private final com.aurora.client.ui.component.Toast resetToast = new com.aurora.client.ui.component.Toast();
 
     private java.util.List<String> guideLines = java.util.List.of();
+    private boolean guideHidden;
     private int guideWidth = -1;
     private int guideTextWidth;
     private int columnWidth;
     private static final String[] SHORTCUTS = {
             "Drag to move", "Resize at corners",
-            "Right-click to hide", "Shift+right-click to lock",
-            "Shift+click for settings", "X badge: disable"
+            "Right-click to hide/show", "Shift+right-click to lock",
+            "Shift+click for settings", "Click X to disable feature"
     };
     private static final String BYPASS = "Hold Alt to reach covered widgets";
     /** The instruction pill's visibility: fades out while the cursor is over it. */
@@ -297,7 +298,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         // Instructions: one compact floating pill above the hotbar instead of a
         // full-width line across the top that collided with corner modules.
         // Hidden while a drag is in progress so it never covers the target.
-        if (!settingsBtn.visible) return;
+        if (!settingsBtn.visible || guideHidden) return;
         int hintWidth = Math.max(1, Math.min(this.width - 32, 420));
         if (hintWidth != guideWidth || com.aurora.client.ui.util.AuroraFontRenderer.styleKey() != guideStyle) {
             guideWidth = hintWidth; guideStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
@@ -312,7 +313,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
                 java.util.List<String> lines = new java.util.ArrayList<>();
                 for (int i = 0; i < SHORTCUTS.length; i += 2) {
                     lines.addAll(com.aurora.client.ui.util.WordWrap.lines(
-                            SHORTCUTS[i] + "  ?  " + SHORTCUTS[i + 1], hintWidth - 20, 2, font::width));
+                            SHORTCUTS[i] + "  /  " + SHORTCUTS[i + 1], hintWidth - 20, 2, font::width));
                 }
                 lines.addAll(com.aurora.client.ui.util.WordWrap.lines(BYPASS, hintWidth - 20, 2, font::width));
                 guideLines = lines;
@@ -323,12 +324,13 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         boolean table = guideLines.isEmpty();
         int lineH = this.font.lineHeight + (table ? 4 : 2);
         int heading = this.height >= 265 ? lineH + 5 : 0;
-        int pillH = (table ? 4 : guideLines.size()) * lineH + 10 + heading;
+        int pillH = (table ? 4 : guideLines.size()) * lineH + (table ? 14 : 10) + heading;
         int pillW = Math.min(hintWidth, guideTextWidth + 20);
         int pillX = (this.width - pillW) / 2;
         // Clear of the vanilla hotbar (22) and the armor readouts that sit above it (12), plus 8
         // of air (council 2026-11-18: the pill covered the readouts).
-        int pillY = clearOfModules(pillX, this.height - 22 - 12 - 8 - pillH, pillW, pillH);
+        int pillY = clearOfModules(pillX, Math.min(settingsBtn.getY() + settingsBtn.getHeight() + 11,
+                this.height - 22 - 12 - 8 - pillH), pillW, pillH);
         // Keep the reset target free even when there is no space beside the hotbar.
         if (pillX + pillW + 4 > resetBtn.getX() && pillY + pillH + 4 > resetBtn.getY()) {
             int above = resetBtn.getY() - pillH - 4;
@@ -347,6 +349,10 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             String title = "HUD Editor";
             ctx.text(font, title, (this.width - font.width(title)) / 2, pillY + 5,
                     ThemeManager.withAlpha(MaterialSurface.inspectorInk(), Math.round(255 * visibility)), false);
+            String hide = "H hides help";
+            if (font.width(hide) + 12 < (pillW - font.width(title)) / 2)
+                ctx.text(font, hide, pillX + pillW - 10 - font.width(hide), pillY + 5,
+                        ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), Math.round(255 * visibility)), false);
             ctx.fill(pillX + 8, pillY + heading, pillX + pillW - 8, pillY + heading + 1,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), Math.round(32 * visibility)));
         }
@@ -358,12 +364,12 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         int body = pillY + heading + 6;
         if (table) {
             for (int i = 0; i < SHORTCUTS.length; i++) {
-                int cx = pillX + 10 + columnWidth / 2 + i % 2 * (columnWidth + 20);
+                int columnX = pillX + 10 + i % 2 * (columnWidth + 20);
                 String shortcut = SHORTCUTS[i];
-                ctx.text(font, shortcut, cx - font.width(shortcut) / 2, body + i / 2 * lineH,
+                ctx.text(font, shortcut, columnX, body + i / 2 * lineH,
                         ThemeManager.withAlpha(text, textAlpha), false);
             }
-            ctx.text(font, BYPASS, (width - font.width(BYPASS)) / 2, body + 3 * lineH,
+            ctx.text(font, BYPASS, (width - font.width(BYPASS)) / 2, body + 3 * lineH + 4,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), textAlpha), false);
         } else {
             com.aurora.client.ui.util.RenderUtil.drawCenteredLines(font, ctx, guideLines,
@@ -389,11 +395,20 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
                 if (!m.isConfigEnabled() || !m.enabled) continue;
                 int w = m.getScaledWidth(), h = m.getScaledHeight();
                 int x = m.screenX(this.width, w), my = m.screenY(this.height, h);
-                if (x < pillX + pillW && x + w > pillX && my < y + pillH && my + h > y) top = Math.min(top, my);
+                // Leave room for the resize handles outside the module bounds.
+                int pad = 6;
+                if (x - pad < pillX + pillW && x + w + pad > pillX && my - pad < y + pillH && my + h + pad > y)
+                    top = Math.min(top, my - pad);
             }
             if (top == Integer.MAX_VALUE) return y;
             y = top - 4 - pillH;
-            if (y < floor) return pillY;
+            if (y < floor) {
+                // A low module may leave plenty of space on the other side of the button.
+                int above = settingsBtn.getY() - 8 - pillH;
+                if (above < 4 || floor == 4) return pillY;
+                floor = 4;
+                y = above;
+            }
         }
         return pillY;
     }
@@ -491,16 +506,16 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
                       : !m.enabled ? outlineDisabled()
                         : outlineEnabled();
             // A dark keyline just outside the frame keeps it visible over white sky and snow.
-            outline(ctx, x - 2, y - 2, x + w + 2, y + h + 2, emphasized ? 0x80000000 : 0x40000000);
-            outline(ctx, x - 1, y - 1, x + w + 1, y + h + 1,
+            outline(ctx, x - 4, y - 4, x + w + 4, y + h + 4, emphasized ? 0x80000000 : 0x40000000);
+            outline(ctx, x - 3, y - 3, x + w + 3, y + h + 3,
                     ThemeManager.withAlpha(color, emphasized ? 0xFF : 0x66));
 
             // Corner handles on every enabled, unlocked module (council 2026-11-18: the legend
             // says "Corner: resize", so the corners show where to grab before any hover).
             if (m.enabled && !m.locked) {
                 // Clamped on-screen: a module docked to an edge keeps all four grips visible.
-                int left = Math.max(3, x - 3), right = Math.min(this.width - 8, x + w - 1);
-                int top = Math.max(3, y - 3), bottom = Math.min(this.height - 8, y + h - 1);
+                int left = Math.max(0, x - 6), right = Math.min(this.width - 6, x + w);
+                int top = Math.max(0, y - 6), bottom = Math.min(this.height - 6, y + h);
                 // Resting grips are half strength, so the hovered or selected module stays clear.
                 float grip = emphasized ? 1f : .5f;
                 drawCornerHandle(ctx, left, top, grip);               // TL
@@ -573,7 +588,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     }
 
     private static void drawCornerHandle(GuiGraphicsExtractor ctx, int cx, int cy, float strength) {
-        MaterialSurface.cached(ctx, cx - 1, cy - 1, 7, 7, 3.5f, MaterialSurface.inspectorInk(),
+        MaterialSurface.cached(ctx, cx, cy, 6, 6, 3f, MaterialSurface.inspectorInk(),
                 0xff101116, 0, false, strength);
     }
 
@@ -822,11 +837,15 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     /**
      * Escape unwinds one layer at a time (design language §8.7): while Reset
      * Positions is armed, the first Escape disarms and CONSUMES the press;
-     * the next Escape closes the editor (saves the layout) as before. The
-     * only key handler this screen owns — no X-key or similar exists.
+     * the next Escape closes the editor and saves the layout. H toggles
+     * the shortcut guide for this editing session.
      */
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent _kev) {
+        if (_kev.key() == InputConstants.KEY_H) {
+            guideHidden = !guideHidden;
+            return true;
+        }
         if (_kev.key() == InputConstants.KEY_ESCAPE && resetConfirm.isArmed()) {
             resetConfirm.disarm();
             syncResetButton();

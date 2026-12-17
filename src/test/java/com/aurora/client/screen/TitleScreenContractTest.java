@@ -20,7 +20,7 @@ class TitleScreenContractTest {
         String[] order = {
                 "addCard(0, Component.translatable(\"aurora.button.singleplayer\"), \"person\"",
                 "addCard(1, Component.translatable(\"aurora.button.multiplayer\"), \"group\"",
-                "addCard(2, Component.translatable(\"menu.online\"), \"public\"",
+                "addCard(2, Component.translatable(\"menu.online\"), \"language\"",
                 "addCard(3, Component.translatable(\"aurora.button.settings\"), \"settings\"",
                 "addCard(4, Component.translatable(\"aurora.button.mods\"), \"extension\""};
         int at = -1;

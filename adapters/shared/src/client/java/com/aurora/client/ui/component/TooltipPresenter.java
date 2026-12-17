@@ -125,8 +125,8 @@ public final class TooltipPresenter {
         draw(graphics, left, top, width, height, reduced, Backing.WINDOW);
     }
 
-    /** Both styles are opaque at rest. WINDOW keeps the shared window bevel. */
-    public enum Backing { WINDOW, FLOATING }
+    /** Tooltips are opaque at rest. WINDOW keeps the shared window bevel. */
+    public enum Backing { WINDOW, FLOATING, TOOLBAR }
 
     public static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
                             boolean reduced, Backing backing) {
@@ -227,12 +227,16 @@ public final class TooltipPresenter {
         if (layout.lines().isEmpty()) return top + height;
         int boxWidth = layout.width() + 2 * PAD_X;
         int boxHeight = layout.lines().size() * pitch + 2 * PAD_Y;
-        long position = OverlayLayout.tooltip(left, top, right, bottom, shownX, anchorTop, shownW, shownH, boxWidth, boxHeight);
+        long position = backing == Backing.TOOLBAR
+                ? OverlayLayout.toolbarTooltip(left, top, right, bottom, shownX, anchorTop, shownW, shownH, boxWidth, boxHeight)
+                : OverlayLayout.tooltip(left, top, right, bottom, shownX, anchorTop, shownW, shownH, boxWidth, boxHeight);
         if (position == OverlayLayout.NO_POSITION) return top + height;
         int x = OverlayLayout.x(position), y = OverlayLayout.y(position);
         graphics.nextStratum();
         float radius = Math.min(AuroraTheme.RADIUS, Math.min(boxWidth, boxHeight) * .5f);
-        if (backing == Backing.FLOATING)
+        if (backing == Backing.TOOLBAR)
+            MaterialSurface.floating(graphics, x, y, boxWidth, boxHeight, MaterialSurface.FIELD_RADIUS, alpha);
+        else if (backing == Backing.FLOATING)
             MaterialSurface.floating(graphics, x, y, boxWidth, boxHeight, Math.round(radius), alpha);
         else MaterialSurface.tooltipFace(graphics, x, y, boxWidth, boxHeight, radius,
                 MaterialSurface.windowCornerClearance(radius, PAD_X, PAD_Y), alpha);

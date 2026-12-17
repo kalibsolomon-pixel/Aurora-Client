@@ -26,8 +26,14 @@ class OwnerCorrectionTest {
         assertFalse(renderer.contains("Math.round(guiW)"));
         for (String owner : new String[]{"ItemScaleSetting", "EffectExpiryListSetting"}) {
             String row = source("screen/setting/" + owner + ".java");
-            assertTrue(row.contains("addAction.paintGlyph(ctx, tr, plusX, plusY, 24, 20)"));
-            assertTrue(row.contains("drawRoundedRectAA(ctx, plusX, plusY, 24, 20"));
+            int size = owner.equals("ItemScaleSetting") ? 20 : 24;
+            assertTrue(row.contains("addAction.paintGlyph(ctx, tr, plusX, plusY, " + size + ", 20)"));
+            String faceWidth = owner.equals("ItemScaleSetting") ? "plusW" : "24";
+            assertTrue(row.contains("drawRoundedRectAA(ctx, plusX, plusY, " + faceWidth + ", 20"));
+            if (owner.equals("ItemScaleSetting")) {
+                assertTrue(row.contains("mouseX < plusX + plusW"));
+                assertTrue(row.contains("addAction.paintHairline(ctx, plusX, plusY, plusW, 20)"));
+            }
             assertFalse(row.contains("AuroraShapes.panel(ctx, plusX"));
         }
     }

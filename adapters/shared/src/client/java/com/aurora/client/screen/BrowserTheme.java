@@ -1,6 +1,7 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.util.AuroraFontRenderer;
@@ -37,10 +38,17 @@ public final class BrowserTheme {
 
     // Vanilla list screens override removed() without calling super. Share one pair of
     // textures across the whole flow and retire them at the first frame outside it.
+    public static final int LIST_WIDTH = 308;
     private static MenuAtmosphere backdrop;
+    private static boolean flatLabels;
+
+    public static boolean flatLabels() {
+        return flatLabels;
+    }
 
     public static void beginFrame(Screen screen) {
-        if (backdrop != null && !applies(screen)) {
+        flatLabels = applies(screen);
+        if (backdrop != null && !flatLabels) {
             backdrop.dispose();
             backdrop = null;
         }
@@ -49,13 +57,28 @@ public final class BrowserTheme {
     public static void background(GuiGraphicsExtractor g, Screen screen) {
         if (backdrop == null) backdrop = new MenuAtmosphere();
         backdrop.draw(g, screen.width, screen.height);
+        if (screen instanceof CreateWorldScreen) {
+            for (var child : screen.children()) {
+                if (child instanceof net.minecraft.client.gui.components.CycleButton<?> button
+                        && button.getValue() instanceof Boolean && button.getWidth() == 44) {
+                    int right = button.getX() + button.getWidth();
+                    MaterialSurface.cached(g, right - 310, button.getY(), 310, button.getHeight(),
+                            MaterialSurface.CARD_RADIUS, ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x10),
+                            ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18), 0, false);
+                }
+            }
+        }
         if (screen instanceof ManageServerScreen || screen instanceof DirectJoinServerScreen
                 || screen instanceof EditWorldScreen) {
             int w = Math.min(228, screen.width - 16);
-            int h = screen.height - 12;
+            int h = screen instanceof EditWorldScreen ? screen.height - 12 : Math.min(screen instanceof DirectJoinServerScreen ? 142 : 206, screen.height - 12);
             MaterialSurface.cached(g, (screen.width - w) / 2, (screen.height - h) / 2, w, h,
                     MaterialSurface.WINDOW_RADIUS, MaterialSurface.color(ThemeToken.MATERIAL_PANEL),
                     MaterialSurface.color(ThemeToken.MATERIAL_BORDER), 0, false);
+            if (screen instanceof ManageServerScreen || screen instanceof DirectJoinServerScreen) {
+                int rule = screen.height / 2 + (screen instanceof DirectJoinServerScreen ? 3 : 36);
+                g.fill(screen.width / 2 - 100, rule, screen.width / 2 + 100, rule + 1, MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG));
+            }
         }
     }
 
@@ -70,8 +93,12 @@ public final class BrowserTheme {
         AuroraFontRenderer.drawCentered(g, mc.font, label, cx,
                 AuroraFontRenderer.textY(mc.font, tab.getY(), tab.getHeight()), ink);
         int bottom = tab.getY() + tab.getHeight();
-        g.fill(tab.getX(), bottom - 1, tab.getX() + tab.getWidth(), bottom,
-                MaterialSurface.color(ThemeToken.MATERIAL_BORDER));
+        // The native menu bar draws textured stubs outside the tab strip.
+        int left = tab.getX() + tab.getWidth() < mc.getWindow().getGuiScaledWidth() / 2 ? 0 : tab.getX();
+        int right = tab.getX() > mc.getWindow().getGuiScaledWidth() / 2
+                ? mc.getWindow().getGuiScaledWidth() : tab.getRight();
+        g.fill(left, bottom - 2, right, bottom, MaterialSurface.color(ThemeToken.MATERIAL_PANEL));
+        g.fill(left, bottom - 1, right, bottom, MaterialSurface.color(ThemeToken.MATERIAL_BORDER));
         if (tab.isSelected() || tab.isFocused()) {
             int half = mc.font.width(label) / 2 + 2;
             g.fill(cx - half, bottom - (tab.isSelected() ? 2 : 1), cx + half, bottom, ink);
@@ -88,6 +115,7 @@ public final class BrowserTheme {
         return message.getContents() instanceof TranslatableContents text && switch (text.getKey()) {
             case "selectServer.select", "selectWorld.select",
                     "addServer.add", "selectWorld.edit.save", "gui.done" -> true;
+            case "selectServer.add" -> screen instanceof JoinMultiplayerScreen join && join.getServers().size() == 0;
             case "selectWorld.create" -> screen instanceof CreateWorldScreen;
             default -> false;
         };

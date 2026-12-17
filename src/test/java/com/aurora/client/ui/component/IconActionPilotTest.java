@@ -162,7 +162,7 @@ class IconActionPilotTest {
         // Neighboring controls: the expand band and the delete zone stay
         // disjoint (the click walk keeps its zone order).
         assertTrue(s.contains("mouseX >= rightX - 16 && mouseX < rightX"));
-        assertTrue(s.contains("mouseX >= rowX + 10 && mouseX < rightX - 16"));
+        assertTrue(s.contains("mouseX >= rowX + 2 && mouseX < rightX - 16"));
     }
 
     @Test
@@ -197,7 +197,7 @@ class IconActionPilotTest {
         assertEquals(2, count(s, "keyPressed"));
         assertTrue(s.contains("KEY_ESCAPE && resetConfirm.isArmed()"),
                 "the handler's only consumption is disarming an armed confirmation");
-        assertTrue(s.contains("X badge: disable"),
+        assertTrue(s.contains("Click X to disable feature"),
                 "C-8 resolution: the hint now describes the badge click truthfully");
         // The badge keeps its status-overlay geometry: the hairline is square.
         assertFalse(s.contains("drawRoundedOutlineAA"), "no rounded chrome on this screen's overlays");

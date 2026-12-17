@@ -255,7 +255,7 @@ public final class FeatureCatalog {
         module("container_preview", "Container Preview", "Hover over a shulker box (or your ender chest) in any inventory to see its full contents in a grid tooltip.");
         module("item_physics", "Item Physics", "Gives dropped items more natural physics — they lie flat where they land instead of hovering and spinning.");
         module("particles", "Particles", "Per-particle control over every vanilla particle type — hide ones you find distracting and resize the rest.");
-        module("item_scale", "Item Scale", "Customize the scale, rotation, and screen translation of individual item models.");
+        module("item_scale", "Item Scale", "Resize, rotate and position individual items.");
         module("held_item_seams", "Held Item Seam Fix", "Hides the hairline seams that can appear between the faces of your first-person held items at certain camera angles.");
         module("animations", "Animations", "Swing curves, hand sway, compact eating, classic block poses, equip dips, view bob, 1.8-style damage tilt, retro backwards walking and sneak poses, and idle held-item sway.");
         module("keystrokes", "Keystrokes", "Displays your WASD, mouse, jump, and sneak keys as a HUD overlay that lights up in real time as you press them.");
@@ -470,6 +470,11 @@ public final class FeatureCatalog {
         mixin("BrowserBackgroundMixin", "title backdrop on server and world screens", "custom_title").gates("customTitleScreen");
         mixin("WorldDetailsMixin", "world description contrast", "custom_title").gates("customTitleScreen");
         mixin("WorldTabMixin", "world creation tabs", "custom_title").gates("customTitleScreen");
+        mixin("BrowserTextMixin", "server and world menu styling", "custom_title").gates("customTitleScreen");
+        mixin("BrowserWidthMixin", "server and world menu styling", "custom_title").gates("customTitleScreen");
+        mixin("ServerFormMixin", "server address forms", "custom_title").gates("customTitleScreen");
+        mixin("WorldFooterMixin", "world creation divider", "custom_title").gates("customTitleScreen");
+        mixin("WorldFormMixin", "world creation layout", "custom_title").gates("customTitleScreen");
         mixin("BrowserListMixin", "server and world selection cards", "custom_title").gates("customTitleScreen");
         mixin("AbstractButtonMixin", "Aurora styling on vanilla buttons", "custom_title").gates("customTitleScreen");
         mixin("EditBoxMixin", "Aurora styling on text fields", "custom_title").gates("customTitleScreen");

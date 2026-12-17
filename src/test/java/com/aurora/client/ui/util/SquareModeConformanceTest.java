@@ -118,7 +118,9 @@ class SquareModeConformanceTest {
         String slider = read(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/ui/component/Slider.java");
         assertFalse(toggle.contains("h / 2f;") || toggle.contains("h/2,"), "no fixed capsule radius on the switch");
         assertFalse(toggle.contains("drawCircleAA"), "the switch thumb uses square corners");
-        assertTrue(countOf(toggle, "AuroraTheme.RADIUS") >= 4, "track, thumb and focus ring in both painters");
+        assertTrue(countOf(toggle, "AuroraTheme.RADIUS") >= 2, "fallback track and thumb follow the theme");
+        String material = read(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/ui/component/MaterialSurface.java");
+        assertTrue(material.contains("SwitchGeometry.inset(") && material.contains("SwitchGeometry.travel("));
         assertFalse(slider.contains("TRACK_H / 2f,") || slider.contains("TRACK_H / 2f + 3f"),
                 "no fixed capsule radius on the slider track or its rings");
         assertTrue(slider.contains("return AuroraTheme.RADIUS"), "the track follows the theme");

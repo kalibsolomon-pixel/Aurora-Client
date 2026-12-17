@@ -74,6 +74,13 @@ public final class MenuScaleContext {
             return MenuScale.identity(w.getWidth(), w.getHeight(), w.getGuiScale());
         }
         var space = resolveCurrent();
+        // Give the standalone form room for larger type on Auto. Keep explicit Menu Size
+        // settings, bitmap snapping and the shared fit-before-reflow limits intact.
+        if (screen instanceof com.aurora.client.screen.WaypointEditScreen
+                && AuroraConfig.get().menuScale == MenuScale.AUTO && space.menuScale() < 2f) {
+            Window w = Minecraft.getInstance().getWindow();
+            return MenuScale.resolve(w.getWidth(), w.getHeight(), w.getGuiScale(), 2f, isBitmapText());
+        }
         if (!(screen instanceof ThemedScreen themed) || !themed.splitInspector()) return space;
         Window window = Minecraft.getInstance().getWindow();
         return SplitLayout.fit(space, window.getWidth(), window.getHeight(), isBitmapText());

@@ -176,7 +176,11 @@ public class Button extends Widget {
         }
         float py=y; // Card, blur mask, focus and label share one stationary geometry.
         int kind=(destructive ? 30 : primary ? 20 : asField ? 170 : ghost ? 190 : 130+10*look.ordinal())+(disabled ? 4 : hover==1 ? 1 : 0);
-        if(MaterialSurface.inspector() && destructive && !disabled) {
+        if (MaterialSurface.inspector() && ghost && trailingSlot > 0) {
+            int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
+            MaterialSurface.cached(g, x, py, w, h, MaterialSurface.CARD_RADIUS,
+                    ThemeManager.withAlpha(ink, 0x10), ThemeManager.withAlpha(ink, hover > 0 ? 0x80 : 0x18), 0, false);
+        } else if(MaterialSurface.inspector() && destructive && !disabled) {
             int warning = AuroraAnim.lerpArgb(ThemeManager.color(ThemeToken.STATUS_ERROR), 0xffffffff, .55f);
             text = AuroraAnim.lerpArgb(warning, 0xffffffff, Math.max(hover, press));
             int stroke = ThemeManager.withAlpha(warning, hover > 0 || press > 0 ? 0xcc : 0x70);
@@ -205,8 +209,9 @@ public class Button extends Widget {
         if(font==null) return;
         int textY=AuroraFontRenderer.textY(font, py, h);
         if(icon.isEmpty()) {
-            AuroraFontRenderer.drawCentered(g,font,
-                    AuroraFontRenderer.ellipsize(font,label.getString(),Math.max(0,(int)w-labelInsets()),0),(x+(w-trailingSlot)/2f),textY,text);
+            String fitted = AuroraFontRenderer.ellipsize(font,label.getString(),Math.max(0,(int)w-labelInsets()),0);
+            if (trailingSlot > 0) g.text(font, fitted, Math.round(x) + 8, textY, text, false);
+            else AuroraFontRenderer.drawCentered(g, font, fitted, x + w / 2f, textY, text);
             return;
         }
         // The glyph and label centre on the face as one group, ICON_GAP apart (council 2026-11-18:

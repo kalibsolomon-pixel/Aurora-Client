@@ -27,6 +27,16 @@ public final class OverlayLayout {
         return NO_POSITION;
     }
 
+    /** Center a title-bar hint under its button. In a narrow band keep the side fallback clear. */
+    public static long toolbarTooltip(int left, int top, int right, int bottom,
+                                      int x, int y, int w, int h, int width, int height) {
+        long candidate = tooltip(left, top, right, bottom, x, y, w, h, width, height);
+        if (candidate == NO_POSITION) return candidate;
+        int boxY = y(candidate);
+        if (boxY < y + h && boxY + height > y) return candidate;
+        return position(clamp(x + Math.floorDiv(w - width, 2), left + MARGIN, right - MARGIN - width), boxY);
+    }
+
     public static int popupTop(int below, int aboveEdge, int height, int top, int bottom) {
         if (below + height <= bottom) return Math.max(below, top);
         return clamp(aboveEdge - height, top, Math.max(top, bottom - height));

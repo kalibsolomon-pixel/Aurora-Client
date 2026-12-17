@@ -1344,7 +1344,7 @@ public final class FeatureRegistry {
                 List.of("particle"));
 
         addWithSettings("item_scale",
-                "Customize the scale, rotation (pitch, yaw, roll), and screen translation of individual item models. Type any item name in the search bar and click '+' to start customizing its model to fit your visual preferences.",
+                "Customize the scale, rotation (pitch, yaw, roll), and screen translation of individual item models. Type any item name in the search bar and choose Add Item to start customizing its model to fit your visual preferences.",
                 () -> cfg.itemScaleEnabled, v -> cfg.itemScaleEnabled = v,
                 List.of(
                         SliderSetting.of("Main-Hand Default Scale",
