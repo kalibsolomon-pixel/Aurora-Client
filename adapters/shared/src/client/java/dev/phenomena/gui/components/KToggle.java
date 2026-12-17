@@ -19,7 +19,7 @@ public final class KToggle extends ButtonWidget {
   public KToggle(String id, BooleanSupplier getter, Runnable toggle) {
     super(0, 0, W, H, Component.literal(id), toggle);
     this.id = id; this.spoken = id; this.getter = getter;
-    painter = new ToggleSwitch(getter, value -> toggle.run());
+    painter = new ToggleSwitch(getter, value -> toggle.run()).capsule();
   }
   public KToggle content() { return this; }
   /** Narrate under the visible label of the row that shows this switch. */

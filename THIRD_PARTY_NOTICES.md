@@ -175,17 +175,18 @@ For more information, please refer to <http://unlicense.org>
 
 ## Bundled fonts
 
-Text fonts in `assets/aurora/font/`, each licensed under the SIL Open Font License, Version 1.1. The copyright lines are read from the font files themselves. Except Quicksand, each family is shipped at four weights (Regular, Medium, SemiBold, Bold) and, where the family has one, in italic: variable families ship one subsetted `wght`-axis variable file per style (instantiated at load time through FreeType), and static families ship per-weight files, all built from Google Fonts with fontTools, limited to Latin, Greek and Cyrillic, without layout or hinting tables (`tools/build_fonts.py`). Quicksand's license reserves its name, so it ships as Google's unmodified file.
+Text fonts in `assets/aurora/font/`, each licensed under the SIL Open Font License, Version 1.1. The copyright lines are read from the font files themselves. Each family is shipped at four weights (Regular, Medium, SemiBold, Bold) and, where the family has one, in italic: variable families ship one subsetted `wght`-axis variable file per style (instantiated at load time through FreeType), and static families ship per-weight files, all built from Google Fonts with fontTools, limited to Latin, Greek and Cyrillic, without layout or hinting tables (`tools/build_fonts.py`).
 
 | Font | File | Copyright |
 |---|---|---|
+| DM Sans | `dm-sans-variable-italic.ttf, dm-sans-variable.ttf` | Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts) |
+| Figtree | `figtree-variable-italic.ttf, figtree-variable.ttf` | Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree) |
 | Fira Sans | `fira-sans-bold-italic.ttf, fira-sans-bold.ttf, fira-sans-medium-italic.ttf, fira-sans-medium.ttf, fira-sans-regular-italic.ttf, fira-sans-regular.ttf, fira-sans-semibold-italic.ttf, fira-sans-semibold.ttf` | Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A. |
 | Inter | `inter-variable-italic.ttf, inter-variable.ttf` | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) |
 | JetBrains Mono | `jetbrains-mono-variable-italic.ttf, jetbrains-mono-variable.ttf` | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) |
 | Nunito | `nunito-variable-italic.ttf, nunito-variable.ttf` | Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito) |
-| Oswald | `oswald-variable.ttf` | Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont) |
 | Poppins | `poppins-bold-italic.ttf, poppins-bold.ttf, poppins-medium-italic.ttf, poppins-medium.ttf, poppins-regular-italic.ttf, poppins-regular.ttf, poppins-semibold-italic.ttf, poppins-semibold.ttf` | Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins) |
-| Quicksand | `quicksand-variable.ttf` | Copyright 2019 The Quicksand Project Authors (https://github.com/andrew-paglinawan/QuicksandFamily.git), with Reserved Font Name "Quicksand" |
+| Public Sans | `public-sans-variable-italic.ttf, public-sans-variable.ttf` | Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans) |
 | Roboto | `roboto-variable-italic.ttf, roboto-variable.ttf` | Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic) |
 
 `material_symbols_rounded.ttf` is Material Symbols Rounded from Google's material-design-icons (https://github.com/google/material-design-icons), Copyright 2026 Google LLC, licensed under the Apache License, Version 2.0 (text below). Aurora ships every icon as a static instance at the default axes (FILL 0, GRAD 0, opsz 24, wght 400), without its ligature tables. `assets/aurora/icons/material_symbols.codepoints`, the icon name list from the same repository and under the same license, names them for Aurora's icon browser.

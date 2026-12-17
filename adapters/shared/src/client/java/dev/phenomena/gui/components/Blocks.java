@@ -34,6 +34,11 @@ public final class Blocks {
     default boolean liveNarration() { return false; }
   }
 
+  public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+    MaterialSurface.cached(g, x, y, w, h, 7, Theme.mix(Theme.SURFACE(), Theme.TEXT(), .055),
+        Theme.BORDER_SOFT(), 0, false);
+  }
+
   static Font font() {
     return Minecraft.getInstance().font;
   }
@@ -159,7 +164,7 @@ public final class Blocks {
       var f = font();
       var role = AuroraFontRenderer.Role.HEADING;
       var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(f, text, w, role), role);
-      g.text(f, title, x, y + 2, Theme.TEXT(), false);
+      g.text(f, title, x, y + 2, Theme.accent(), false);
       int tw = f.width(title) + 6;
       if (right != null && !right.isEmpty()) {
         String r = fitCaption(f, right, Math.max(0, w - tw - 10));
@@ -177,8 +182,12 @@ public final class Blocks {
    * text is on hover, in the keyboard readout and in narration, which are re-read every use.
    */
   public static final class Lines implements Block {
-    private final int pitch = AuroraFontRenderer.linePitch(font());
+    private final int pitch = AuroraFontRenderer.linePitch(font()) + 5;
     private final java.util.function.Supplier<List<String>> lines;
+    private List<String> previous;
+    private int previousWidth;
+    private record Field(String key, String value, int offset, boolean clipped) {}
+    private final List<Field> fields = new ArrayList<>();
 
     public Lines(java.util.function.Supplier<List<String>> lines) {
       this.lines = lines;
@@ -193,10 +202,25 @@ public final class Blocks {
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
       var current = lines.get();
-      for (int i = 0; i < current.size() && !belowViewport(y + i * pitch); i++) {
-        String line = current.get(i), shown = KButton.fit(f, line, w);
-        g.text(f, shown, x, y + i * pitch, Theme.MUTED(), false);
-        if (!shown.equals(line) && hover(mx, my, x, y + i * pitch, w, pitch)) tooltip(line, line, x, y + i * pitch, w, pitch);
+      if (previous != current || previousWidth != w) {
+        previous = current;
+        previousWidth = w;
+        fields.clear();
+        for (String line : current) {
+          int split = line.indexOf(": ");
+          String key = split < 0 ? "" : line.substring(0, split);
+          String value = split < 0 ? line : line.substring(split + 2);
+          String shown = KButton.fit(f, value, Math.max(0, w - f.width(key) - 10));
+          fields.add(new Field(key, shown, w - f.width(shown), !shown.equals(value)));
+        }
+      }
+      for (int i = 0; i < fields.size() && !belowViewport(y + i * pitch); i++) {
+        var field = fields.get(i);
+        int top = y + i * pitch;
+        g.text(f, field.key(), x, top, Theme.TEXT(), false);
+        g.text(f, field.value(), x + field.offset(), top, Theme.MUTED(), false);
+        if (field.clipped() && hover(mx, my, x, top, w, pitch))
+          tooltip(this, i, current.get(i), x, top, w, pitch);
       }
     }
   }
@@ -211,7 +235,7 @@ public final class Blocks {
 
   /** Responsive grid of stat cards: label, prominent value, short qualifier. */
   public static final class StatGrid implements Block {
-    public static final int GAP = 4;
+    public static final int GAP = 6;
     private static final String ARROW = IconCatalog.glyph("chevron_right");
     private record Card(Layout.Rect bounds, Stat stat, String label, Component value, Component note) {}
     private final List<Card> cards;
@@ -224,10 +248,10 @@ public final class Blocks {
       this.descriptions = stats.stream().map(StatGrid::describe).toList();
       this.cards = new ArrayList<>(stats.size());
       var f = font();
-      var heading = AuroraFontRenderer.Role.HEADING;
+      var heading = AuroraFontRenderer.Role.TITLE;
       for (var s : stats) {
         var box = Layout.statCard(cards.size(), this.columns, width, cardH, GAP);
-        int textW = box.w() - 10;
+        int textW = box.w() - 18;
         cards.add(new Card(box, s, KButton.fit(f, s.label(), textW - (s.open() == null ? 0 : 11)),
             AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(f, s.value(), textW, heading), heading),
             s.caption() == null ? null : caption(fitCaption(f, s.caption(), textW))));
@@ -259,7 +283,7 @@ public final class Blocks {
     }
 
     public static int cardHeight(boolean compact) {
-      return compact ? 35 : 39;
+      return compact ? 48 : 56;
     }
 
     public static int height(int count, int columns, boolean compact) {
@@ -270,7 +294,7 @@ public final class Blocks {
     @Override
     public void render(GuiGraphicsExtractor g, int x, int y, int w, int h, int mx, int my) {
       var f = font();
-      int step = (cardH - 15) / 2;
+      int step = (cardH - 22) / 2;
       for (int i = 0; i < cards.size(); i++) {
         var card = cards.get(i);
         var box = card.bounds();
@@ -278,17 +302,17 @@ public final class Blocks {
         boolean hov = hover(mx, my, cx, cy, cw, cardH);
         boolean link = card.stat().open() != null;
         if (link) {
-          MaterialSurface.control(g, cx, cy, cw, cardH, Theme.radius(), false, false, false, 0, 0);
-          MaterialIconRenderer.drawIcon(g, f, ARROW, cx + cw - 9, cy + 8, 10,
-              hov ? Theme.TEXT() : Theme.MUTED());
+          MaterialSurface.control(g, cx, cy, cw, cardH, 7, false, false, false, 0, 0);
+          MaterialIconRenderer.drawIcon(g, f, ARROW, cx + cw - 10, cy + 12, 10,
+              hov ? Theme.TEXT() : Theme.accent());
         } else {
-          MaterialSurface.inset(g, cx, cy, cw, cardH, Theme.radius(), false);
+          panel(g, cx, cy, cw, cardH);
         }
-        g.text(f, card.label(), cx + 5, cy + 4, link && hov ? Theme.TEXT() : Theme.MUTED(), false);
-        g.text(f, card.value(), cx + 5, cy + 4 + step,
+        g.text(f, card.label(), cx + 9, cy + 7, link && hov ? Theme.accent() : Theme.MUTED(), false);
+        g.text(f, card.value(), cx + 9, cy + 6 + step,
             Format.NONE.equals(card.stat().value()) ? Theme.DIM() : Theme.TEXT(), false);
         if (card.note() != null)
-          g.text(f, card.note(), cx + 5, captionY(f, cy + 4 + 2 * step, -1), Theme.DIM(), false);
+          g.text(f, card.note(), cx + 9, captionY(f, cy + 7 + 2 * step, -1), Theme.MUTED(), false);
         if (hov) tooltip(this, i, descriptions.get(i), cx, cy, cw, cardH);
       }
     }
@@ -339,7 +363,8 @@ public final class Blocks {
         int end = x + (int) Math.round((double) w * cumulative / total);
         int sw = end - cx;
         if (sw <= 0) continue;
-        g.fill(cx, y, end == x + w ? end : Math.max(cx + 1, end - 2), y + barH, colors[i]);
+        int segment = end == x + w ? sw : Math.max(1, sw - 2);
+        Pixel.rounded(g, cx, y, segment, barH, Math.min(segment, barH) / 2f, colors[i]);
         if (hover(mx, my, cx, y, sw, barH))
           tooltip(
               this, i,
@@ -928,7 +953,7 @@ public final class Blocks {
 
   /** Virtualized text table; only rows inside the viewport are drawn. */
   public static final class Table implements Block {
-    public static final int ROW = 11;
+    public static final int ROW = 15;
     private final String[] headers;
     private final List<String[]> rows;
     private final float[] weights;
@@ -970,9 +995,9 @@ public final class Blocks {
         cachedWidth = w;
       }
       int[] cw = cachedCols;
-      Pixel.rounded(g, x, y, w, ROW, Theme.radiusSmall(), Theme.SURFACE_2());
-      drawRow(g, f, headers, x, y + 2, cw, Theme.DIM());
-      Pixel.line(g, x, y + ROW + .5f, x + w, y + ROW + .5f, 1, Theme.BORDER_SOFT());
+      panel(g, x, y, w, h);
+      drawRow(g, f, headers, x, y + 4, cw, Theme.MUTED());
+      Pixel.line(g, x + 7, y + ROW + .5f, x + w - 7, y + ROW + .5f, 1, Theme.BORDER_SOFT());
       if (rows.isEmpty()) {
         g.text(f, "No rows", x + 4, y + ROW + 3, Theme.DIM(), false);
         return;
@@ -987,15 +1012,15 @@ public final class Blocks {
       for (int i = first; i <= last; i++) {
         int ry = base + i * ROW;
         if (i % 2 == 1) g.fill(x, ry - 1, x + w, ry + ROW - 1, 0x0CFFFFFF);
-        drawRow(g, f, rows.get(i), x, ry + 1, cw, Theme.TEXT());
+        drawRow(g, f, rows.get(i), x, ry + 3, cw, Theme.TEXT());
       }
     }
 
     private void drawRow(GuiGraphicsExtractor g, Font f, String[] cells, int x, int y, int[] cw, int color) {
-      int cx = x + 3;
+      int cx = x + 7;
       for (int c = 0; c < cw.length && c < cells.length; c++) {
-        String t = KButton.fit(f, cells[c] == null ? "" : cells[c], cw[c] - 6);
-        int tx = right[c] ? cx + cw[c] - 6 - f.width(t) : cx;
+        String t = KButton.fit(f, cells[c] == null ? "" : cells[c], cw[c] - 14);
+        int tx = right[c] ? cx + cw[c] - 14 - f.width(t) : cx;
         g.text(f, t, tx, y, c == 0 && color == Theme.TEXT() ? Theme.MUTED() : color, false);
         cx += cw[c];
       }

@@ -21,13 +21,14 @@ def block(body):
 
 
 FONTS = [
+    ("DM Sans", "dm-sans-*.ttf", "Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)"),
+    ("Figtree", "figtree-*.ttf", "Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)"),
     ("Fira Sans", "fira-sans-*.ttf", "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A."),
     ("Inter", "inter-*.ttf", "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)"),
     ("JetBrains Mono", "jetbrains-mono-*.ttf", "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"),
     ("Nunito", "nunito-*.ttf", "Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)"),
-    ("Oswald", "oswald-*.ttf", "Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)"),
     ("Poppins", "poppins-*.ttf", "Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)"),
-    ("Quicksand", "quicksand-variable.ttf", "Copyright 2019 The Quicksand Project Authors (https://github.com/andrew-paglinawan/QuicksandFamily.git), with Reserved Font Name \"Quicksand\""),
+    ("Public Sans", "public-sans-*.ttf", "Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans)"),
     ("Roboto", "roboto-*.ttf", "Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)"),
 ]
 
@@ -36,12 +37,11 @@ def expand(pattern):
     return ", ".join(sorted(p.name for p in client_path("resources/assets/aurora/font").glob(pattern)))
 
 
-FONT_NOTE = ("Except Quicksand, each family is shipped at four weights (Regular, Medium, SemiBold, Bold) "
+FONT_NOTE = ("Each family is shipped at four weights (Regular, Medium, SemiBold, Bold) "
              "and, where the family has one, in italic: variable families ship one subsetted `wght`-axis "
              "variable file per style (instantiated at load time through FreeType), and static families "
              "ship per-weight files, all built from Google Fonts with fontTools, limited to Latin, Greek "
-             "and Cyrillic, without layout or hinting tables (`tools/build_fonts.py`). Quicksand's license "
-             "reserves its name, so it ships as Google's unmodified file.")
+             "and Cyrillic, without layout or hinting tables (`tools/build_fonts.py`).")
 
 out = []
 out.append("""# Third-party notices

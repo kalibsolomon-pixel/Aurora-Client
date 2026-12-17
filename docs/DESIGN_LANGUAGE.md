@@ -40,8 +40,7 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   Use the same scale for drawing, scrolling and pointer input.
 - Choose the reorder icon or Settings → Appearance → Feature Order to arrange
   features. Drag a row or use Ctrl or Shift with the arrow keys. Escape cancels
-  a drag. The checkmark or Escape leaves arrange mode. Reset Feature Order
-  restores the grouped sidebar. Profiles keeps its search and actions in the
+  a drag. The checkmark or Escape leaves arrange mode. Feature Categories switches between preset groups and a flat list without losing the saved order. Moving a row switches to the flat list. Reset Feature Order restores the catalog order. Profiles keeps its search and actions in the
   sidebar and shows profile cards in the detail pane.
 - Underline the active tab. Use caption text for all tabs if any label would
   crowd its neighbor. Mark the active sidebar row with a short vertical line
@@ -603,7 +602,7 @@ fixed strength is about 15% lighter still: band width 0.62 of the natural width,
 0.61, elevation 1.3 and a 0.6 GUI px bend (`WindowBevel.WIDTH`, `GAIN`, `ELEVATION`, `BEND`).
 The retired Off, Standard and Deep levels and the flat legacy window trim are gone;
 `ThemeMigrator` drops the old `windowBevel` key from configs and profiles. The shared
-upper-left light shades the square frame's planar facets. The directional baked shadow
+upper-left light follows the rounded corners. A smooth falloff concentrates the visible edge within 1.3 GUI px (at least 1.5 device pixels) while preserving the full refraction band. The directional baked shadow
 falls down and right. Only the frame band is shaded. The bevel replaces the old window
 outline rather than stacking over it.
 
@@ -648,12 +647,13 @@ band is the one the frame raster draws (`WindowBevel.rememberBand`), so the bend
 reaches content. Heavy blur makes the bend subtle; lower Blur Radius shows it more.
 
 `TooltipPresenter` shares the overlay raster with dropdowns and the colour editor. It caps
-text at 220 GUI px before padding (6 px horizontal, 4 px vertical), wraps
+text at 220 GUI px before padding (9 px horizontal, 6 px vertical), wraps
 between words, and fits the result inside the window and screen with an 8 px margin. It
 prefers below-right, then flips or clamps without painting the face over the source.
 Features tab tooltips, Pulsar dropdowns and tooltips and the Memory playback strip's tooltips
 use the opaque floating face so underlying labels, controls and world text cannot show through.
 They retain the shared placement and motion rules. Vanilla item tooltips are unchanged.
+Dropdowns use one rounded face with short inset rules and a separate scrollbar gutter. The current choice uses accent text. Numeric editors retain the centred readout position while the value fits.
 
 ### 7.4 Integration invariants
 
@@ -1255,8 +1255,8 @@ treatment; each supersedes the client wording it names.
   control family (raised, hover, pressed, sunken, borders) is derived from at least a 7% base
   (`UnifiedPalette.MIN_CONTROL_BASE`), so faces, wells and OFF tiles keep the launcher's tonal
   ladder instead of all clamping to black.
-- **Pulsar wells:** stat cards, chart plots, the history table and the Overview status panel are
-  the cached sunken well (`MaterialSurface.inset`), as the launcher's charts and lists are.
+- **Pulsar** uses rounded neutral panels for status, settings and read-only metrics. Linked
+  metrics use raised controls and a chevron. Chart plots and History retain inset wells.
   A chart that cannot fit at rest starts below the fold. Scrolling uses the full body height,
   including on short windows. Charts that reserve a separate legend keep at least 48 GUI px for the plot.
 
@@ -1810,7 +1810,7 @@ cards keep their original 80×80 size; the window must not be oversized for the 
 - **Compact text.** Inside Aurora windows (`ThemedScreen.compactText`, default = windowed
   hosts) text uses `<font>_ui`, the same bundled face rasterized at 8 instead of 9 px —
   crisp, no pose scaling; measurement uses the same style. Vanilla-font users
-  (SansSerif / renderer Off) keep vanilla text.
+  (renderer Off) keep vanilla text.
 - **Compact metrics** (`UiDensity`): 30 px header band (the 10 px frame room, 4 px inset, then a 16 px row of header buttons); setting rows
   18 px (sliders 20, wrapped 28) with 2 px gaps; 14 px field controls (dropdown 84 wide,
   keybind/action 72); 24×12 toggles; 14×14 square color swatches (accent presets the same

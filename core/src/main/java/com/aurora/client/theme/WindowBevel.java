@@ -164,7 +164,9 @@ public final class WindowBevel {
                 face = fill;
                 if (band > 0) {
                     double ramp = finish.ramp * (1 - 2 * Math.clamp(y / height, 0, 1));
-                    double ink = Math.clamp((distance + band) / Math.min(.9, band * .55), 0, 1);
+                    // Feather a fine rim into the face. Preserve the whole refraction band for glass.
+                    double t = Math.clamp(1 + distance / Math.min(band, Math.max(1.3, aa * 1.5)), 0, 1);
+                    double ink = t * t * (3 - 2 * t);
                     double rim = MaterialLighting.curvatureDelta(x, y, width, height, radius, 1, MaterialLighting.Profile.RAISED,
                             band, finish.rimGain, finish.specGain, finish.specPower);
                     int color = MaterialLighting.lightness(finish.color, (float) (ramp + rim));

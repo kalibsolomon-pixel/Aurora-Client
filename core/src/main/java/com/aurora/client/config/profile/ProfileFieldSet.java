@@ -50,6 +50,7 @@ public final class ProfileFieldSet {
             "activeProfile",
             "moduleGridView",
             "moduleCardOrder",
+            "moduleCategories",
             "playtimeTotalMs",
             "playtimePerWorld",
             "migratedHitregProperties",

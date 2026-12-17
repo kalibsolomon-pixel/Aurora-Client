@@ -46,6 +46,7 @@ public class ModuleManager {
     /** Moves the card at {@code from} to {@code to}; saves when {@code save}, else only shows it. */
     public void move(int from, int to, boolean save) {
         if (from == to) return;
+        AuroraConfig.get().moduleCategories = false;
         setOrder(CardOrder.moved(orderIds(), from, to), save);
     }
 

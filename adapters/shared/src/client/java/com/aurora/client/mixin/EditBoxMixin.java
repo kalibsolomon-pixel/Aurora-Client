@@ -91,11 +91,14 @@ public abstract class EditBoxMixin implements GlassEditBox {
 
     /** Vanilla's drawn-text origin, rewritten below so clicks map to Aurora's text position. */
     @Shadow private int textX;
+    @Unique private boolean aurora$numeric;
+
+    @Override public void aurora$centerValue() { aurora$numeric = true; }
 
     /** Aurora's text inset from the field's left edge (vanilla's bordered inset is 4). */
     @Unique
     private boolean aurora$compactInput() {
-        return ((EditBox) (Object) this).getWidth() <= 28 && MaterialSurface.inspector();
+        return (aurora$numeric || ((EditBox) (Object) this).getWidth() <= 28) && MaterialSurface.inspector();
     }
 
     @Unique
@@ -323,6 +326,10 @@ public abstract class EditBoxMixin implements GlassEditBox {
         int textCol = MaterialSurface.color(self.isActive() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_MUTED);
         int innerX = (int) x + aurora$textLeft();
         int innerRight = (int) x + aurora$textRight();
+        boolean centered = aurora$numeric && MaterialSurface.inspector() && displayPos == 0
+                && font.width(value) < innerRight - innerX;
+        if (centered) innerX = Math.max(innerX, com.aurora.client.ui.util.AuroraFontRenderer.inkCenteredX(font, value, x + w / 2));
+        if (aurora$numeric) textX = innerX;
         if (com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance())
                 instanceof com.aurora.client.screen.WaypointEditScreen waypoint && waypoint.isColorField(self)) {
             int size = Math.min(10, (int) h - 4);
@@ -335,7 +342,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
         }
         int textY = com.aurora.client.ui.util.AuroraFontRenderer.textY(font, y, h);
 
-        com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, innerX, (int) y, innerRight, (int) (y + h));
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, (int) x + aurora$textLeft(), (int) y, innerRight, (int) (y + h));
         if (value.isEmpty()) {
             // Placeholder hint text
             if (hint != null) {
@@ -366,7 +373,8 @@ public abstract class EditBoxMixin implements GlassEditBox {
             }
             // From innerX, the origin the caret and selection measure from; this subtracted the
             // scroll index as pixels, so scrolled text drifted left of its caret.
-            ctx.text(font, visible, innerX, textY, textCol, false);
+            if (centered) com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(ctx, font, visible, x + w / 2, textY, textCol);
+            else ctx.text(font, visible, innerX, textY, textCol, false);
         }
         ctx.disableScissor();
 

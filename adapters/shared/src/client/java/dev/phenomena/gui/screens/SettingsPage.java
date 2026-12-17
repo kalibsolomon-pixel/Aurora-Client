@@ -31,7 +31,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
 
   @Override
   public List<String> sections() {
-    return Arrays.stream(SettingsSection.values()).map(v -> v.label).toList();
+    return List.of("Capture", "Combat", "Appearance", "Data", "Controls");
   }
 
   @Override

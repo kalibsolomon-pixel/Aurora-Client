@@ -15,7 +15,12 @@ final class AnalysisSupport {
 
   static final String REACH_REQUIREMENTS = "Reach needs a confirmed melee hit with a measured hitbox contact. Creative hits are excluded.";
 
+  static String scopeCount(PhenomenaScreen screen) {
+    return PhenomenaClient.history.isEmpty() ? null : coverage(aggregate(screen), screen.state.scope);
+  }
+
   static List<AbstractWidget> scopeToolbar(PhenomenaScreen screen) {
+    if (PhenomenaClient.history.isEmpty()) return List.of();
     var scopes = Scope.values();
     return List.of(
         screen.dropdown(
@@ -33,11 +38,15 @@ final class AnalysisSupport {
   /** Writes the empty state and returns true when no fight is in scope. */
   static boolean empty(Content c, Aggregate a) {
     if (a.fights > 0) return false;
-    c.heading("No recordings yet");
-    c.text(
-        "Automatic capture records supported matches and nearby combat. To choose when recording"
-            + " begins and ends, use Start recording in History or /pulsar start.");
-    c.text("Recordings stay on this computer. Open Pulsar with " + PhenomenaScreen.keyName() + " or /pulsar.");
+    c.guide("query_stats", "No recordings yet", switch (c.screen.state.tab) {
+      case REACH -> REACH_REQUIREMENTS;
+      case AIM -> "Record a fight to compare the swings that connected with the ones that missed.";
+      case JUMP -> "Record a fight to review the timing of your jumps after taking a hit.";
+      default -> "Finish a recording to review your results here.";
+    });
+    c.space(5);
+    c.actions(new KButton("Recording controls", () -> c.screen.selectTab(
+        dev.phenomena.gui.ui.UiState.Tab.OVERVIEW)).content());
     return true;
   }
 

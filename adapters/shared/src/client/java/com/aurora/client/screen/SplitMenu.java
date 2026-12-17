@@ -120,7 +120,7 @@ final class SplitMenu {
         NativeUi.setScreen(Minecraft.getInstance(), screen);
     }
 
-    // Keep the custom card order flat. Without one, group by use and include new modules in More.
+    // Group by use when requested. New modules appear in More.
     private static String group(String id) {
         return switch (id) {
             case "zoom", "crosshair", "full_bright", "free_look", "block_overlay", "no_fog" -> "Visuals";
@@ -318,7 +318,7 @@ final class SplitMenu {
             if (SearchMatcher.normalize(query).isEmpty()) {
                 var manager = ModuleManager.getInstance();
                 var ordered = manager.getModules();
-                if (arranging || manager.hasCustomOrder()) {
+                if (arranging || !AuroraConfig.get().moduleCategories) {
                     for (Module m : ordered) add(m, register);
                 } else {
                     for (String name : List.of("Visuals", "HUD", "Rendering", "More")) {

@@ -4,7 +4,7 @@ import static com.aurora.client.memory.MemoryNotices.duration;
 import static com.aurora.client.ui.util.AuroraFontRenderer.*;
 
 import com.aurora.client.memory.MemoryPreview;
-import com.aurora.client.ui.component.MaterialSurface;
+import dev.phenomena.gui.components.Blocks;
 import com.aurora.client.ui.component.TooltipPresenter;
 import dev.phenomena.PulsarLabels;
 import dev.phenomena.analytics.Format;
@@ -83,7 +83,7 @@ final class ReplayRow {
     }
     boolean stack = c.width - needed < 154;
     int rowWidth = stack ? c.width : c.width - needed - 7;
-    int top = c.y(), h = preview ? (c.compact ? 36 : 42) : (c.compact ? 29 : 34);
+    int top = c.y(), h = preview ? (c.compact ? 36 : 42) : (c.compact ? 38 : 42);
     int imageW = preview && rowWidth >= 196 ? Math.round((h - 8) * 16f / 9) : 0;
     int textX = imageW == 0 ? 8 : imageW + 12;
     int textW = rowWidth - textX - 8;
@@ -106,7 +106,7 @@ final class ReplayRow {
       @Override public List<String> narration() { update(); return List.of(description); }
 
       @Override public void render(GuiGraphicsExtractor g, int x, int y, int w, int height, int mx, int my) {
-        MaterialSurface.inset(g, x, y, c.width, height, Theme.radiusSmall(), false);
+        Blocks.panel(g, x, y, c.width, height);
         if (imageW > 0) MemoryPreview.draw(g, font, clip, x + 4, y + 4, imageW, height - 8);
         int mid = y + height / 2;
         g.text(font, heading, x + textX, mid - 10, Theme.TEXT(), false);

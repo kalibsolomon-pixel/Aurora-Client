@@ -4,6 +4,7 @@
   "keybindVersion": 1,
   "customTitleScreen": true,
   "moduleGridView": true,
+  "moduleCategories": true,
   "textRendererMode": "ALL_TEXT",
   "activeFont": "FIRA_SANS",
   "textWeight": "MEDIUM",

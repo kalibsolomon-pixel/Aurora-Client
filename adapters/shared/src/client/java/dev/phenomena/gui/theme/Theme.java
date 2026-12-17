@@ -1,6 +1,6 @@
 package dev.phenomena.gui.theme;
 
-import com.aurora.client.util.AuroraTheme;
+import com.aurora.client.ui.component.MaterialSurface;
 import dev.phenomena.PhenomenaClient;
 
 /**
@@ -35,8 +35,8 @@ public final class Theme {
   public static final int SEQ_HIGH = 0xFF86B6EF;
 
   // ---- geometry vocabulary (logical px) ----
-  public static float radius() { return AuroraTheme.RADIUS; }
-  public static float radiusSmall() { return AuroraTheme.RADIUS_SMALL; }
+  public static float radius() { return MaterialSurface.WINDOW_RADIUS; }
+  public static float radiusSmall() { return MaterialSurface.FIELD_RADIUS; }
   /** Focus ring sits one gap outside the control edge so it stays visible on selected peers. */
   public static final float FOCUS_GAP = 1f;
 

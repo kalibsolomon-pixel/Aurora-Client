@@ -28,6 +28,17 @@ class PulsarDashboardRoutingTest {
     }
 
     @Test
+    void aCompletedTrendPairCannotBeHiddenByTheNextHeading() throws Exception {
+        String content = Files.readString(Path.of(
+                "adapters/shared/src/client/java/dev/phenomena/gui/screens/Content.java"));
+        int pair = content.indexOf("public void pair(");
+        assertTrue(pair >= 0);
+        assertTrue(content.substring(pair, content.indexOf("private void place(", pair)).contains("headingTop = -1"),
+                "Recent recordings below the fold must not take the completed Trends row with it");
+        assertTrue(Layout.restBottom(340, -1, 346, 11, 11) >= 340);
+    }
+
+    @Test
     void tabsShrinkInProportionWhenTheRowIsShort() {
         var tabs = Layout.fitted(10, 0, 100, 16, new int[] {60, 30, 90}, 2);
         assertEquals(110, tabs.getLast().right(), "the row never exceeds its width");

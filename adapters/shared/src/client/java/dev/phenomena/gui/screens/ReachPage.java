@@ -23,6 +23,9 @@ final class ReachPage implements PhenomenaScreen.Page {
   }
 
   @Override
+  public String context() { return scopeCount(s); }
+
+  @Override
   public List<AbstractWidget> toolbar(PhenomenaScreen screen) {
     return scopeToolbar(screen);
   }
@@ -32,7 +35,7 @@ final class ReachPage implements PhenomenaScreen.Page {
     var a = aggregate(s);
     if (empty(c, a)) return;
     timelineNote(c, a);
-    c.heading("Reach and spacing", coverage(a, s.state.scope));
+    c.heading("Reach and spacing");
     if (a.reach.count() > 0 && a.hasDistinctReachSummary()) {
       c.text("Saved totals · " + hits(a.reachCount) + " · average " + meters(a.averageReach())
           + " · max " + meters(a.maxReachOrNaN()));

@@ -62,7 +62,7 @@ final class CaptureStatus {
       String note = FeatureHealth.noteFor("pulsar");
       return new View(Theme::DIM, "Pulsar is off",
           note == null ? "Turn it on to capture fights. Past recordings stay viewable." : note,
-          note == null ? "Capture off. Turn Pulsar on in Overview to record." : note, action, note == null);
+          note == null ? "Turn Pulsar on in Overview to record." : note, action, note == null);
     }
     if (action == Action.WAIT)
       return new View(Theme::MUTED, "Waiting for a world",
