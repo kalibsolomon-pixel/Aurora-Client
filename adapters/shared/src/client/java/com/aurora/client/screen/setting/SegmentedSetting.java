@@ -24,6 +24,8 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
     /** Track left inset matches SettingRowLayout label.x() (12); right inset matches control edge (8). */
     private static final int TRACK_PAD_LEFT = 12;
     private static final int TRACK_PAD_RIGHT = 8;
+    // Keep one label and reset column across the full-width inspector cards.
+    private static final int INLINE_TRACK_LEFT = 94;
 
     private final Supplier<E> getter;
     private final Consumer<E> setter;
@@ -36,13 +38,13 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
 
     @Override protected void measureCompactChildren(int width) {
         boolean textSize = values instanceof com.aurora.client.config.AuroraConfig.TextSize[];
-        inline = section() == null && (shapes && width >= 410 || textSize && width >= 275)
+        inline = section() == null && (shapes && width >= INLINE_TRACK_LEFT + 338 || textSize && width >= INLINE_TRACK_LEFT + 181)
                 && com.aurora.client.ui.component.MaterialSurface.inspector();
     }
 
     @Override protected void clearCompactChildren() { inline = false; }
 
-    private int trackLeft() { return inline ? (shapes ? 72 : 94) : TRACK_PAD_LEFT; }
+    private int trackLeft() { return inline ? INLINE_TRACK_LEFT : TRACK_PAD_LEFT; }
     private int trackTop() { return inline ? 2 : stackedShapes() ? 17 : 22; }
     private boolean stackedShapes() {
         return shapes && !inline && com.aurora.client.ui.component.MaterialSurface.inspector();

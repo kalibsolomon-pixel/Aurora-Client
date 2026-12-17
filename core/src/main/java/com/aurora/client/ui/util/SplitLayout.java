@@ -3,6 +3,7 @@ package com.aurora.client.ui.util;
 /** Split menu geometry in Aurora units. Painting, focus and pointer routing use the same boxes. */
 public record SplitLayout(UiDensity.Rect frame, int sidebar) {
     public static final int GAP = 10;
+    public static final int FOOTER = 16;
     public static final int ROW = 24;
 
     public static boolean fits(int width, int height) {
@@ -21,7 +22,7 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
     }
 
     public int sidebarHeight(int top) {
-        return frame.y() + frame.height() - UiDensity.FRAME_EDGE - top;
+        return frame.y() + frame.height() - FOOTER - top;
     }
 
     public static int sidebarRows(int height) {
@@ -39,7 +40,7 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
     }
 
     public int previewHeight() {
-        return Math.clamp(frame.height() - 296, 68, 136);
+        return Math.clamp(frame.height() - 296, 62, 136);
     }
 
     /**

@@ -309,7 +309,8 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
     private void fitBody(int extent, int popup) {
         int top = bodyTop();
-        int body = Math.min(compactFrame.y() + compactFrame.height(), this.height - 12) - top - BODY_BOTTOM - 2;
+        int inset = split == null ? BODY_BOTTOM : com.aurora.client.ui.util.SplitLayout.FOOTER;
+        int body = Math.min(compactFrame.y() + compactFrame.height(), this.height - 12) - top - inset - 2;
         restBody = body;
         restCut = false;
         if (split != null) {

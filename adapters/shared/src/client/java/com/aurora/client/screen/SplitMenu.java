@@ -60,13 +60,13 @@ final class SplitMenu {
 
     static boolean overPageArrow(int center, int bottom, double mx, double my) {
         return Math.abs(mx - center) <= 16 && my >= bottom
-                && my < bottom + com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
+                && my < bottom + SplitLayout.FOOTER;
     }
 
     static void pageArrow(GuiGraphicsExtractor g, Font font, int center, int bottom, int mx, int my) {
         int ink = overPageArrow(center, bottom, mx, my) ? MaterialSurface.inspectorInk()
                 : MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
-        MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("expand_more"), center, bottom + 5, 16, ink);
+        MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("expand_more"), center, bottom + 7, 16, ink);
     }
 
     static Screen open() {

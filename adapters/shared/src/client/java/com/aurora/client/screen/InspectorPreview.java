@@ -68,12 +68,12 @@ final class InspectorPreview extends FeatureSetting {
     void resize(int w, int h) {
         availableWidth = w;
         // Allow room for the 1.5x frame and use a little of the short Zoom page's spare height.
-        preferredHeight = mode == Mode.ZOOM ? Math.max(110, h + Math.max(0, h - 116)) : h;
+        preferredHeight = mode == Mode.ZOOM ? Math.max(110, h + Math.max(0, h - 116)) : Math.min(128, h);
     }
     @Override public int baseHeight() {
-        return mode == Mode.CROSSHAIR
-                ? sightHeight(availableWidth, preferredHeight, AuroraConfig.get().crosshairIndicatorEnabled)
-                : preferredHeight;
+        if (mode != Mode.CROSSHAIR) return preferredHeight;
+        // Keep the selector under the pointer when the editor opens or closes.
+        return sightHeight(availableWidth, Math.min(110, preferredHeight), AuroraConfig.get().crosshairIndicatorEnabled);
     }
     @Override public int height() { return baseHeight(); }
 
@@ -138,7 +138,7 @@ final class InspectorPreview extends FeatureSetting {
         int face = MaterialSurface.color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000;
         if (mode == Mode.CROSSHAIR) {
             boolean dual = cfg.crosshairIndicatorEnabled;
-            int extent = flanked ? Math.min(48, height - 16) : height - 70;
+            int extent = flanked ? Math.min(36, height / 2) : height - 70;
             drawCross(g, cfg, false, dual ? cx - w / 6 : cx, cy, extent);
             if (dual) drawCross(g, cfg, true, cx + w / 6, cy, extent);
         } else if (mode == Mode.THEME) {

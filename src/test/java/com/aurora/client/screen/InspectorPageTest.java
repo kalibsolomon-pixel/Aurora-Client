@@ -27,7 +27,7 @@ class InspectorPageTest {
                 assertEquals(frame.x() + menu.sidebar(), menu.detail().x());
                 assertEquals(frame.width(), menu.sidebar() + menu.detail().width());
                 assertTrue(menu.detail().width() >= 330);
-                assertTrue(menu.previewHeight() >= 68);
+                assertTrue(menu.previewHeight() >= 62);
                 assertTrue(menu.previewHeight() <= frame.height() / 3);
             }
         }
@@ -46,7 +46,7 @@ class InspectorPageTest {
                     assertTrue(next - edge >= 22 && next - edge <= 30);
                     edge = next;
                 }
-                assertEquals(layout.frame().y() + layout.frame().height() - 12, top + edge);
+                assertEquals(layout.frame().y() + layout.frame().height() - SplitLayout.FOOTER, top + edge);
             }
         }
     }
@@ -55,11 +55,11 @@ class InspectorPageTest {
         var layout = SplitLayout.resolve(566, 346);
         int left = layout.frame().x() + layout.sidebar() / 2;
         int right = layout.detail().x() + layout.detail().width() / 2;
-        int bottom = layout.frame().y() + layout.frame().height() - 12;
+        int bottom = layout.frame().y() + layout.frame().height() - SplitLayout.FOOTER;
         for (int center : new int[]{left, right}) {
             assertTrue(SplitMenu.overPageArrow(center, bottom, center, bottom + 5));
             assertFalse(SplitMenu.overPageArrow(center, bottom, center, bottom - 1));
-            assertFalse(SplitMenu.overPageArrow(center, bottom, center, bottom + 12));
+            assertFalse(SplitMenu.overPageArrow(center, bottom, center, bottom + SplitLayout.FOOTER));
             assertFalse(SplitMenu.overPageArrow(center, bottom, center + 17, bottom + 5));
         }
         assertFalse(SplitMenu.overPageArrow(right, bottom, left, bottom + 5));
@@ -157,7 +157,7 @@ class InspectorPageTest {
 
     @Test void centeredSightHasClearanceBesideOrAboveTheControls() {
         for (int width = 300; width <= 490; width++) {
-            for (int h = 68; h <= 136; h++) {
+            for (int h = 62; h <= 136; h++) {
                 assertTrue(InspectorPreview.sightHeight(width, h, true) >= 100);
                 int height = InspectorPreview.sightHeight(width, h, false);
                 if (height < 100) assertTrue(width / 2 - 24 >= 136 + 7 + 3);
@@ -168,7 +168,7 @@ class InspectorPageTest {
 
     @Test void normalZoomFrameStaysClearOfTheControlsAcrossZoomLevels() {
         var preview = new InspectorPreview(InspectorPreview.Mode.ZOOM);
-        for (int h = 68; h <= 136; h++) {
+        for (int h = 62; h <= 136; h++) {
             preview.resize(476, h);
             int height = preview.height();
             assertTrue(height >= Math.max(110, h) && height <= 156);

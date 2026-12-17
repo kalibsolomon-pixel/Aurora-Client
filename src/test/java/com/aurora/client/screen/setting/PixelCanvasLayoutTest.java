@@ -28,6 +28,35 @@ class PixelCanvasLayoutTest {
         }
     }
 
+    @Test void inspectorEnlargesTheGridWithoutPushingActionsOutOfThePane() {
+        assertEquals(8, PixelCanvasSetting.inspectorCellSize(488, 15, 15));
+        for (int width = 300; width <= 490; width++) {
+            for (int n = 1; n <= 128; n++) {
+                int cell = PixelCanvasSetting.inspectorCellSize(width, n, n);
+                assertTrue(cell >= 1 && cell <= CanvasTexture.MAX_CELL_PX);
+                int grid = cell * n + 8;
+                var row = PixelCanvasSetting.Layout.compute(0, 0, width, grid, grid, 0, 14, false, true);
+                assertTrue(row.sideBySide());
+                assertTrue(row.defaultBtnX() + 58 + 12 <= row.canvasX());
+            }
+        }
+    }
+
+    @Test void inlineActionsAndInstructionsSpanTheGrid() {
+        for (int h = 9; h <= 136; h++) {
+            var row = PixelCanvasSetting.Layout.compute(20, 40, 488, 128, h, 0, 14, false, true);
+            assertTrue(row.inlineActions());
+            assertTrue(row.sizeRowY() - row.headingY() >= 28);
+            assertTrue(row.instructionRuleY() > row.sizeRowY() + 18);
+            assertTrue(row.instructionRuleY() < row.instructionY());
+            assertTrue(row.instructionY() + 18 <= 40 + row.totalH() - 6);
+            if (h >= 102) {
+                assertEquals(row.canvasY(), row.headingY());
+                assertEquals(row.canvasY() + h, row.instructionY() + 18);
+            }
+        }
+    }
+
     @Test void inspectorCentersTheControlsAndMakesRoomForDrawingInstructions() {
         var wide = PixelCanvasSetting.Layout.compute(20, 40, 484, 98, 98, 0, 14, false, true);
         assertTrue(wide.hasHintColumn());
@@ -42,8 +71,13 @@ class PixelCanvasLayoutTest {
             for (int grid : new int[]{20, 98, 136}) {
                 var layout = PixelCanvasSetting.Layout.compute(20, 40, width, grid, grid, 2, 14, false, true);
                 assertEquals(32, layout.contentLeft());
-                assertEquals(layout.wx(), layout.clearBtnX());
-                assertEquals(layout.defaultBtnX() + 58, layout.applyBtnX() + 46);
+                if (layout.inlineActions()) {
+                    assertEquals(layout.sizeRowY(), layout.clearBtnY());
+                    assertTrue(layout.applyBtnX() + 46 + 8 <= layout.clearBtnX());
+                } else {
+                    assertEquals(layout.wx(), layout.clearBtnX());
+                    assertEquals(layout.defaultBtnX() + 58, layout.applyBtnX() + 46);
+                }
                 assertTrue(layout.canvasX() + grid <= 20 + width - 8);
                 if (layout.sideBySide()) {
                     assertEquals(20 + width - 8, layout.canvasX() + grid);

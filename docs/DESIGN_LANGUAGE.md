@@ -59,7 +59,8 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
 - Leave 10 units on each side of the card's visible content. Keep the swatch
   and hex code in a single clickable field. Give a slider more travel when
   its card spans the pane. Leave room for the reset action beside the label.
-  Give Text Size a full row above Theme and Display. Keep the Zoom key and
+  Give Text Size a full row above Theme and Display. Align its track with
+  Style when the label fits alongside the choices. Keep the Zoom key and
   its conflict warning together above the magnification controls. Pair
   Magnification with While zoomed and stack them in narrow layouts.
 - Crosshair and Appearance offer direct choices of Valley, Camp and Forest
@@ -76,10 +77,10 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   in narrow windows. Distribute spare width evenly around the measured labels
   and show the icons as a set when all five fit. In paired cards, use the
   space beside Gap to explain Vanilla Blending. Give Custom Canvas its own
-  collapsible card below Style. Anchor the grid to the right of the size
-  and pattern controls. Put drawing instructions beside the grid where they
-  fit. In narrower two-column layouts, place them below the controls until a
-  resize message takes their place.
+  collapsible card below Style. Keep Style in place while switching
+  shapes. Give the default grid 8-unit cells. Scale the cells down to keep the grid
+  beside the controls on narrow screens. Put drawing hints under the actions
+  or alongside small grids. Resize feedback takes the place of inline hints.
   The same shapes are available for the reach indicator.
 
 ## 1. Design principles

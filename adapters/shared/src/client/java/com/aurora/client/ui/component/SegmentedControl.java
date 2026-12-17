@@ -446,7 +446,7 @@ public class SegmentedControl extends Widget {
         boolean icon = glyphs != null && drawShapeIcons;
         if (icon) {
             float cx = sx + (sw - labelW - 4) / 2f;
-            if (glyphs[i].isEmpty()) MaterialSurface.cached(g, cx - 2, y + trackH / 2 - 2, 4, 4, 2, color, 0, 0, false);
+            if (glyphs[i].isEmpty()) MaterialSurface.cached(g, cx - 3, y + trackH / 2 - 3, 6, 6, 3, color, 0, 0, false);
             else com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g, font, glyphs[i], cx, y + trackH / 2, glyphSizes[i], color);
         }
         AuroraFontRenderer.drawCentered(g,font,fittedLabels[i],sx+sw/2f + (icon ? 8 : 0),

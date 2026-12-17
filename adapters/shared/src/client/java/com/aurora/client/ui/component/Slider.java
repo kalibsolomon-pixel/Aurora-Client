@@ -164,7 +164,9 @@ public class Slider extends Widget {
         // The well runs a knob radius past each end of the knob's travel (the row's KNOB_RESERVE),
         // so the track spans the control column like a dropdown and the knob never overhangs it.
         // Travel, value mapping and hit testing still use [x, x + w].
-        float wx = x - WELL_EXT, ww = w + 2 * WELL_EXT;
+        // The inspector's slim thumb needs no overhang. Its stops are the visible ends.
+        float extension = MaterialSurface.inspector() ? 0 : WELL_EXT;
+        float wx = x - extension, ww = w + 2 * extension;
         if (MaterialSurface.unified()) MaterialSurface.sliderTrack(g,wx,ty,ww,TRACK_H,trackRadius(),disabled);
         // Dragging keeps the hover channel alive outside the bounds — the
         // pointer owning an active manipulation must not lose feedback
@@ -190,7 +192,7 @@ public class Slider extends Widget {
         if (filledW > 0) {
             // A flat accent fill (owner decision 2026-11-14): the former AccentGradient showed only
             // its pale left end on short fills, so sliders read as different colours.
-            RenderUtil.drawRoundedRectAA(g, wx, ty, filledW + WELL_EXT, TRACK_H, trackRadius(), fill());
+            RenderUtil.drawRoundedRectAA(g, wx, ty, filledW + extension, TRACK_H, trackRadius(), fill());
         }
 
         // Knob — center stays exactly at the value coordinate; the canonical
