@@ -520,6 +520,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **Preview**: one sample line in the current options, with the HUD shadow.
 - *Custom Title* `{card:custom_title}`
   - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
+  - **Backdrop** offers Aurora (default), Resource Pack and Gradient. Aurora cycles through Polar Ocean, Frozen Inlet, Cherry Grove and Violet Mesa on successive visits to the main menu. Each visit keeps its scene until you leave. Resource Pack uses the active pack or Minecraft’s own panorama. Reduced Motion or zero Screen Effects stops panning. `{customTitleBackdrop}`
 - *Motion*
   - **Reduced Motion**: toggle · off · skips overlay fades and makes keyboard focus scrolling instant. `{reducedMotion}`
 

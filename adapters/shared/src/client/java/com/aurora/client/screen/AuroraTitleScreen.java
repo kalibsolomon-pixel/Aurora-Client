@@ -1,6 +1,9 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.TitleBackdrop;
+import net.minecraft.resources.Identifier;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.ButtonWidget;
@@ -34,6 +37,7 @@ import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.model.geom.EntityModelSet;
+import net.minecraft.client.renderer.Panorama;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -71,6 +75,8 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
 
     private MenuComposition.Layout composition;
     private final MenuAtmosphere atmosphere = new MenuAtmosphere();
+    private final Panorama panorama = new Panorama();
+    private TitleScenes scenes;
     private Supplier<PlayerSkin> skin;
     private AccountCard account;
     private boolean accountOpen;
@@ -243,8 +249,20 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        // No panorama and no blur: the atmosphere is the whole backdrop.
-        atmosphere.draw(ctx, this.width, this.height);
+        AuroraConfig cfg = AuroraConfig.get();
+        if (cfg.customTitleBackdrop == TitleBackdrop.ROTATION && scenes == null) {
+            scenes = new TitleScenes(minecraft.getTextureManager());
+        }
+        if (cfg.customTitleBackdrop == TitleBackdrop.RESOURCE_PACK
+                || (cfg.customTitleBackdrop == TitleBackdrop.ROTATION && scenes.ready())) {
+            boolean spin = !cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0;
+            NativeUi.titlePanorama(panorama, ctx, width, height, spin);
+            // Keep the logo, account and footer readable over bright resource packs.
+            ctx.fill(0, 0, width, height, 0x38040919);
+            ctx.fillGradient(0, height - 44, width, height, 0x00040919, 0x99040919);
+        } else {
+            atmosphere.draw(ctx, this.width, this.height);
+        }
     }
 
     @Override
@@ -356,8 +374,16 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         return super.keyPressed(event);
     }
 
+    public Identifier panoramaTexture(Identifier fallback) {
+        return scenes == null ? fallback : scenes.textureOr(fallback);
+    }
+
     @Override
     public void removed() {
+        if (scenes != null) {
+            scenes.dispose();
+            scenes = null;
+        }
         super.removed();
         atmosphere.dispose();
     }

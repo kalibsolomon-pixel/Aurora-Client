@@ -27,6 +27,16 @@ import java.util.function.Consumer;
 /** Version-owned GUI and world-render access; shared code keeps one behavior implementation. */
 public final class NativeUi {
     private NativeUi() {}
+
+    /** Use a screen-owned spin angle so Reduced Motion never changes other menus. */
+    public static void titlePanorama(net.minecraft.client.renderer.Panorama panorama,
+                                     net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+                                     int width, int height, boolean spin) {
+        if (spin) panorama.startSpin();
+        else panorama.holdSpin();
+        panorama.extractRenderState(graphics, width, height);
+    }
+
     public static Screen screen(Minecraft client) { return client.gui.screen(); }
     public static void setScreen(Minecraft client, Screen screen) { client.gui.setScreen(screen); }
     public static net.minecraft.client.gui.screens.Overlay overlay(Minecraft client) { return client.gui.overlay(); }
