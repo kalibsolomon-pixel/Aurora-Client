@@ -1745,8 +1745,9 @@ recipe, 18px section band between groups). These rules are now normative:
   and the window-less HUD editor.
 - **Title screen (owner redesign, 2026-11-12, after OneClient's).** One centred
   column: the 56px mark, an "AURORA" wordmark (its own `aurora:wordmark` provider,
-  never re-cased), three full 200×24 outlined cards with leading icons, then two half
-  cards. A right column holds the player model and the account card, centred in the
+  never re-cased), three full 200 by 24 buttons with leading icons, then two half
+  buttons. The landscape shows between buttons. Singleplayer is the filled primary
+  action and each secondary button has a translucent face. A right column holds the player model and the account card, centred in the
   space right of the buttons; below ~560 GUI px wide it becomes a chip in the top bar.
   The top-right icon row is Aurora, Fullscreen and Quit. Geometry is
   `MenuComposition`. The Gradient option uses a cached theme gradient plus
@@ -1756,14 +1757,18 @@ recipe, 18px section band between groups). These rules are now normative:
   Ocean each launch. The other three scenes are Frozen Inlet, Cherry Grove and Violet
   Mesa. Existing Use Panorama choices map to Resource Pack (on) or Gradient (off).
   All four scenes were captured in Minecraft 26.1.2 with Iris using seed 37618274.
-  Each uses six 1152 ? 1152 views with a 90? field of view and fixed lighting.
+  Each uses six 1152 by 1152 views with a 90-degree field of view and fixed lighting.
   The ocean and inlet used [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined/version/fokAwHpM)
   with a custom aurora. Cherry Grove used [Photon](https://modrinth.com/shader/photon-shader/version/BnGklH5y)
   and Violet Mesa used [Solas](https://modrinth.com/shader/solas-shader/version/IsqhVpb8)
   with violet lights. Only the captured views ship with Aurora.
   Minecraft draws the selected six-face panorama
   under a dark tint and footer fade. Reduced Motion or zero Screen Effects holds the
-  angle on this screen. The title screen uses no glass. When the gradient changes, each row shares its vertical colour
+  angle on all three screens. The world and server lists keep the title camera and
+  backdrop, with extra dimming behind the headings and controls. A single translucent
+  panel separates rows with inset rules. When only LAN scanning is visible, the panel
+  shrinks around the prompt. Create New World and Add Server yield primary emphasis
+  to Play and Join when a row is selected. The title screen uses no glass. When the gradient changes, each row shares its vertical colour
   and mirrors the accent glow around the centre. Dither stays anchored to individual
   texture coordinates so the noise pattern remains continuous.
 - **Repeated rows rest quietly.** Manager rows separate by spacing and tone (no per-row

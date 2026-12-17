@@ -97,9 +97,13 @@ class TitleScreenContractTest {
     @Test void resourcePackPanoramaIsOptionalAndMotionAware() {
         assertEquals(com.aurora.client.config.TitleBackdrop.ROTATION,
                 com.aurora.client.config.AuroraConfig.defaults().customTitleBackdrop);
-        assertTrue(SCREEN.contains("cfg.customTitleBackdrop == TitleBackdrop.RESOURCE_PACK"));
-        assertTrue(SCREEN.contains("!cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0"));
-        assertTrue(SCREEN.contains("NativeUi.titlePanorama(panorama, ctx, width, height, spin)"));
+        String browser = SourceTree.read("screen/BrowserTheme.java");
+        assertTrue(SCREEN.contains("BrowserTheme.drawPanorama(ctx, this)"));
+        assertTrue(browser.contains("listScreen(screen) && drawPanorama(g, screen)"));
+        assertTrue(browser.contains("cfg.customTitleBackdrop == TitleBackdrop.GRADIENT"));
+        assertTrue(browser.contains("!cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0"));
+        assertTrue(browser.contains("NativeUi.titlePanorama(panorama, ctx, width, height, spin)"));
+        assertFalse(SCREEN.contains("composition.stack()"), "buttons float individually over the panorama");
     }
 
     @Test void atmosphereAllocatesOnceAndHonoursReducedMotion() {

@@ -1,6 +1,10 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.TitleBackdrop;
+import net.minecraft.client.renderer.Panorama;
+import net.minecraft.resources.Identifier;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
@@ -41,6 +45,56 @@ public final class BrowserTheme {
     public static final int LIST_WIDTH = 308;
     private static MenuAtmosphere backdrop;
     private static boolean flatLabels;
+    private static final Panorama panorama = new Panorama();
+    private static TitleScenes scenes, previous;
+    private static boolean enteringTitle = true;
+
+    public static boolean listScreen(Screen screen) {
+        return screen instanceof SelectWorldScreen || screen instanceof JoinMultiplayerScreen;
+    }
+
+    static void leaveTitle() {
+        enteringTitle = true;
+    }
+
+    private static void retirePrevious() {
+        if (previous != null) {
+            previous.dispose();
+            previous = null;
+        }
+    }
+
+    public static Identifier panoramaTexture(Screen screen, Identifier fallback) {
+        if (scenes == null || !(screen instanceof AuroraTitleScreen || listScreen(screen))) return fallback;
+        return scenes.textureOr(previous == null ? fallback : previous.textureOr(fallback));
+    }
+
+    // Use one camera for the title and both browsers, including a return from a nested dialog.
+    static boolean drawPanorama(GuiGraphicsExtractor ctx, Screen screen) {
+        var cfg = AuroraConfig.get();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (cfg.customTitleBackdrop == TitleBackdrop.GRADIENT || minecraft.level != null) return false;
+        boolean title = screen instanceof AuroraTitleScreen;
+        if (cfg.customTitleBackdrop == TitleBackdrop.ROTATION) {
+            boolean advance = title && enteringTitle;
+            if (advance || scenes == null) {
+                // Bridge the asynchronous decode with the last scene on a browser return.
+                retirePrevious();
+                previous = scenes;
+                scenes = new TitleScenes(minecraft.getTextureManager(), advance);
+            }
+            if (title) enteringTitle = false;
+            if (scenes.ready()) retirePrevious();
+            else if (previous == null || !previous.uploaded()) return false;
+        }
+        int width = screen.width, height = screen.height;
+        boolean spin = !cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0;
+        NativeUi.titlePanorama(panorama, ctx, width, height, spin);
+        ctx.fill(0, 0, width, height, title ? 0x38040919 : 0x66040919);
+        ctx.fillGradient(0, 0, width, title ? 54 : 62, 0x78040919, 0x00040919);
+        ctx.fillGradient(0, height - (title ? 44 : 88), width, height, 0x00040919, 0x99040919);
+        return true;
+    }
 
     public static boolean flatLabels() {
         return flatLabels;
@@ -48,6 +102,13 @@ public final class BrowserTheme {
 
     public static void beginFrame(Screen screen) {
         flatLabels = applies(screen);
+        boolean menu = flatLabels || screen instanceof AuroraTitleScreen;
+        if (scenes != null && (!menu
+                || Minecraft.getInstance().level != null || AuroraConfig.get().customTitleBackdrop != TitleBackdrop.ROTATION)) {
+            retirePrevious();
+            scenes.dispose();
+            scenes = null;
+        }
         if (backdrop != null && !flatLabels) {
             backdrop.dispose();
             backdrop = null;
@@ -55,6 +116,7 @@ public final class BrowserTheme {
     }
 
     public static void background(GuiGraphicsExtractor g, Screen screen) {
+        if (listScreen(screen) && drawPanorama(g, screen)) return;
         if (backdrop == null) backdrop = new MenuAtmosphere();
         backdrop.draw(g, screen.width, screen.height);
         if (screen instanceof CreateWorldScreen) {
@@ -111,12 +173,21 @@ public final class BrowserTheme {
                 && ("selectWorld.delete".equals(text.getKey()) || "selectServer.delete".equals(text.getKey()));
     }
 
+    private static boolean hasSelection(Screen screen) {
+        for (var child : screen.children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractSelectionList<?> list)
+                return list.getSelected() != null;
+        }
+        return false;
+    }
+
     public static boolean primary(Screen screen, Component message) {
         return message.getContents() instanceof TranslatableContents text && switch (text.getKey()) {
             case "selectServer.select", "selectWorld.select",
                     "addServer.add", "selectWorld.edit.save", "gui.done" -> true;
-            case "selectServer.add" -> screen instanceof JoinMultiplayerScreen join && join.getServers().size() == 0;
-            case "selectWorld.create" -> screen instanceof CreateWorldScreen;
+            case "selectServer.add" -> screen instanceof JoinMultiplayerScreen && !hasSelection(screen);
+            case "selectWorld.create" -> screen instanceof CreateWorldScreen
+                    || (screen instanceof SelectWorldScreen && !hasSelection(screen));
             default -> false;
         };
     }
