@@ -20,6 +20,19 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
         return new UiDensity.Rect(frame.x() + sidebar, frame.y(), frame.width() - sidebar, frame.height());
     }
 
+    public int sidebarHeight(int top) {
+        return frame.y() + frame.height() - UiDensity.FRAME_EDGE - top;
+    }
+
+    public static int sidebarRows(int height) {
+        return Math.max(1, (height + ROW / 2) / ROW);
+    }
+
+    /** Share rounding between rows so the last hit box ends exactly at the viewport edge. */
+    public static int rowEdge(int slot, int slots, int height) {
+        return Math.floorDiv(slot * height + slots / 2, slots);
+    }
+
     public int previewHeight() {
         return Math.clamp(frame.height() - 296, 92, 136);
     }

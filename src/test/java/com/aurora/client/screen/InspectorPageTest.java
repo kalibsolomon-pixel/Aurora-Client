@@ -33,6 +33,24 @@ class InspectorPageTest {
         }
     }
 
+    @Test void sidebarFitsWholeRowsDownToTheSameInsetAsTheDetailPane() {
+        for (int height = 316; height <= 456; height++) {
+            var layout = SplitLayout.resolve(566, height);
+            int top = layout.frame().y() + 100;
+            int span = layout.sidebarHeight(top);
+            int count = SplitLayout.sidebarRows(span);
+            for (int slots : new int[]{count, count - 1}) {
+                int edge = 0;
+                for (int i = 1; i <= slots; i++) {
+                    int next = SplitLayout.rowEdge(i, slots, span);
+                    assertTrue(next - edge >= 22 && next - edge <= 30);
+                    edge = next;
+                }
+                assertEquals(layout.frame().y() + layout.frame().height() - 12, top + edge);
+            }
+        }
+    }
+
     @Test void readoutAndTrackKeepTheirOwnHitRegionsAtBothColumnWidths() {
         for (int width : new int[]{205, 236, 320, 460}) {
             var row = SettingRowLayout.measure(SettingRowLayout.Kind.SLIDER, "Background Opacity",
@@ -121,6 +139,7 @@ class InspectorPageTest {
             assertEquals(width, preview.width());
             var left = layout.bounds(size);
             var right = layout.bounds(blend);
+            assertEquals(left.x() + 4, width - (right.x() + right.width()));
             if (width >= 442) {
                 assertEquals(left.top(), right.top());
                 assertTrue(left.x() + left.width() < right.x());

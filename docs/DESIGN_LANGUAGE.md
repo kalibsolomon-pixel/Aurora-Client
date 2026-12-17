@@ -39,8 +39,11 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
 - Underline the active tab. Use caption text for all tabs if any label would
   crowd its neighbor. Mark the active sidebar row with a short vertical line
   as well as its fill so a muted accent still shows the selection.
-  A feature name opens its settings. Its separate
-  switch changes the feature without navigating. A custom card order replaces
+  Align the sidebar and detail scroll tracks at the bottom. Use whole rows
+  and keep expanded headings with their first feature. For names that exceed
+  the column width, use the caption font and wrap at a word boundary.
+  A feature name opens its settings. Its separate switch changes the feature
+  without navigating. A custom card order replaces
   the default collapsible groups. Search matches settings as well as features.
   Enter opens the first match. Arrow keys and Page Up and Page Down move along
   the sidebar, scrolling it independently.
@@ -49,7 +52,8 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   thumb vertical with the value at the right. Crosshair size, thickness and
   gap accept typed values.
 - Align the preview and card edges. Leave 10 units between groups and match
-  the bottom edges of expanded pairs. Keep the swatch and hex code in a single
+  the bottom edges of expanded pairs. Leave 10 units on each side of the
+  card's visible content. Keep the swatch and hex code in a single
   clickable field. Shorten slider tracks to leave room for the reset action.
   Give Text Size a full row above Theme and Display. Keep the Zoom key and
   its conflict warning together above the magnification controls.

@@ -28,7 +28,10 @@ final class InspectorPage {
     private final InspectorPreview preview;
     final FeatureMetadata meta;
     final boolean settings;
-    private static final int INSET = 8;
+    // Row widgets already leave four more units on the label side than on the control side.
+    // Offset the row within its card so both visible margins are ten units.
+    private static final int LEFT_INSET = 6, RIGHT_INSET = 10;
+    private static final int INSETS = LEFT_INSET + RIGHT_INSET;
     private static final int PAD = 5;
     private int leftEnd, rightEnd, columnBottom, origin;
     private int previewEnd;
@@ -135,7 +138,7 @@ final class InspectorPage {
     }
 
     void resize(int width, int height) {
-        paired = SplitLayout.columnWidth(width) - 2 * INSET >= 200;
+        paired = SplitLayout.columnWidth(width) - INSETS >= 200;
         if (preview != null) preview.resize(height);
     }
 
@@ -147,10 +150,8 @@ final class InspectorPage {
         return side(row) == 0 ? width : SplitLayout.columnWidth(width);
     }
 
-    private int inset(FeatureSetting row) { return row == preview ? 0 : INSET; }
-
     int contentWidth(FeatureSetting row, int width) {
-        return width(row, width) - 2 * inset(row);
+        return width(row, width) - (row == preview ? 0 : INSETS);
     }
 
     private boolean selectorRow(FeatureSetting row) {
@@ -175,7 +176,7 @@ final class InspectorPage {
             // Keep the cached surface size stable when a group spans multiple viewports.
             int top = Math.max(y - PAD, Math.min(bottom + PAD - h, layout.viewport().y - 6));
             int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
-            MaterialSurface.cached(g, header.x() - INSET, top, header.width() + 2 * INSET, h, 7,
+            MaterialSurface.cached(g, header.x() - LEFT_INSET, top, header.width() + INSETS, h, 7,
                     ThemeManager.withAlpha(ink, 0x10), ThemeManager.withAlpha(ink, 0x14), 0, false);
             if ((open || selectorRow(row)) && last != header) {
                 int rule = y + (int) header.height() + 1;
@@ -205,7 +206,7 @@ final class InspectorPage {
             y += y == origin ? PAD : previousPad + PAD + SplitLayout.GAP - gap;
         }
         int left = side == 2 ? x + width - w : x;
-        int end = layout.stack(row, id, left + inset(row), y, contentWidth(row, width), h, gap, true);
+        int end = layout.stack(row, id, left + (row == preview ? 0 : LEFT_INSET), y, contentWidth(row, width), h, gap, true);
         if (row == preview) previewEnd = end;
         if (side != 0) columnBottom = Math.max(columnBottom, y + h);
         if (side != 2) leftEnd = end;
