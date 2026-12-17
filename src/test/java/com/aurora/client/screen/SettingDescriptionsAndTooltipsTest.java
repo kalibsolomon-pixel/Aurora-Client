@@ -60,12 +60,14 @@ class SettingDescriptionsAndTooltipsTest {
 
     @Test
     void ctrlFSearchAndBindCurrentServerShortcutsExist() {
-        String aurora = SourceTree.read("screen/AuroraScreen.java");
+        String aurora = SourceTree.read("screen/SplitMenu.java");
         assertTrue(aurora.contains("InputConstants.KEY_F") && aurora.contains("hasControlDownWithQuirk()"),
-                "AuroraScreen must handle Ctrl+F search shortcut (Q8)");
-        assertTrue(aurora.contains("TooltipPresenter.offer(m, m.pageSummary"),
+                "Sidebar must handle Ctrl+F search shortcut (Q8)");
+        String header = SourceTree.read("screen/setting/SectionHeaderSetting.java");
+        assertTrue(SourceTree.read("screen/InspectorPage.java").contains(".description(entry.pageSummary)"));
+        assertTrue(header.contains("TooltipPresenter.offer(this, currentDescription()"),
                 "Settings group hints must appear as heading tooltips (Q34c)");
-        assertTrue(aurora.contains("TooltipPresenter.offerFocused(m, m.pageSummary"),
+        assertTrue(header.contains("TooltipPresenter.offerFocused(this, currentDescription()"),
                 "Settings group hints must also appear on keyboard focus (Q35)");
 
         String profileOpts = SourceTree.read("screen/ProfileOptionsScreen.java");

@@ -202,7 +202,7 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        int radius = AuroraTheme.RADIUS;
+        int radius = MaterialSurface.WINDOW_RADIUS;
         int left = x + UiDensity.FRAME_EDGE, inner = w - 2 * UiDensity.FRAME_EDGE;
         int ink = ThemeManager.color(ThemeToken.ON_SURFACE);
         GlassSurface.window(g, x, y, w, h, radius, MaterialSurface.frameInset(radius), width, height);
@@ -212,7 +212,7 @@ public final class MemoryPanelScreen extends Screen implements ThemedScreen {
         int top = y + UiDensity.HEADER + 8;
         int bottom = y + h - UiDensity.FRAME_EDGE - UiDensity.HEADER_BUTTON_H;
         int boxH = bottom - 54 - UiDensity.HEADER_BUTTON_H - 2 * GAP - top;
-        MaterialSurface.inset(g, left, top, inner, boxH, AuroraTheme.RADIUS_SMALL, false);
+        MaterialSurface.inset(g, left, top, inner, boxH, MaterialSurface.FIELD_RADIUS, false);
         int tx = left + 8, tw = inner - 16;
         var heading = AuroraFontRenderer.Role.HEADING;
         g.text(font, AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(font, length, tw, heading), heading),

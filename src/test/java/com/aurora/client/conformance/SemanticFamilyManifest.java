@@ -163,10 +163,13 @@ public final class SemanticFamilyManifest {
                     List.of(SRC + "ui/component/TooltipPresenter.java"),
                     "The ONE production tooltip: 1500 ms dwell + the deliberate supplemental "
                             + "symmetric 200 ms fade (not the 140 ms control-hover duration)."),
+            new Family("inspector", Hover.IMMEDIATE_SANCTIONED, Press.NONE_BY_DESIGN,
+                    Sound.SEMANTIC_ACTION, Keyboard.ENTER_SPACE, true, true, true, true,
+                    List.of(SRC + "screen/SplitMenu.java"),
+                    "Separate actions for inspection and toggling. Only visible rows accept input."),
             new Family("navigation-tabs", Hover.CANONICAL_140, Press.NONE_BY_DESIGN,
                     Sound.BEHAVIOR_PLAY_ON_CHANGE, Keyboard.ENTER_SPACE, true, true, false, true,
-                    List.of(SRC + "screen/ResourcePackBrowserScreen.java",
-                            SRC + "screen/AuroraScreen.java"),
+                    List.of(SRC + "screen/ResourcePackBrowserScreen.java"),
                     "Persistent selection never aliases hover; already-selected reactivation is "
                             + "a silent consumed no-op; arrows rove focus-only through the group ring."),
             // "peer-selection" (AccentSetting's preset grid) was removed with the
@@ -175,7 +178,7 @@ public final class SemanticFamilyManifest {
             new Family("segmented", Hover.CANONICAL_140, Press.NONE_BY_DESIGN,
                     Sound.BEHAVIOR_PLAY_ON_CHANGE, Keyboard.ENTER_SPACE, true, true, true, true,
                     List.of(SRC + "ui/component/SegmentedControl.java",
-                            SRC + "screen/setting/SegmentedSetting.java"),
+                            SRC + "screen/setting/SegmentedSetting.java", SRC + "screen/InspectorPreview.java"),
                     "Live-derived selection; hover composes with (never suppressed by) selected; "
                             + "one persistence path (the setter), never a second config save."),
             new Family("icon-action", Hover.CANONICAL_140, Press.NONE_BY_DESIGN,
@@ -203,7 +206,6 @@ public final class SemanticFamilyManifest {
             new Family("scroll-host", Hover.DIRECT_MANIPULATION, Press.N_A,
                     Sound.NONE_BY_CONTRACT, Keyboard.N_A, false, false, false, true,
                     List.of(CORE + "ui/util/ClipBand.java",
-                            SRC + "screen/AuroraScreen.java",
                             SRC + "screen/ManagerListScreen.java",
                             SRC + "screen/ResourcePackBrowserScreen.java",
                             SRC + "screen/FeatureDetailScreen.java"),
@@ -271,6 +273,5 @@ public final class SemanticFamilyManifest {
             java.util.Map.entry(SRC + "screen/setting/EnumSetting.java", "HoverAnim.symmetric(140"),
             java.util.Map.entry(SRC + "screen/setting/KeybindSetting.java", "HoverAnim.symmetric(140"),
             java.util.Map.entry(SRC + "screen/setting/KeyListSetting.java", "HoverAnim.symmetric(140"),
-            java.util.Map.entry(SRC + "screen/ResourcePackBrowserScreen.java", "HoverAnim.symmetric(140"),
-            java.util.Map.entry(SRC + "screen/AuroraScreen.java", "HoverAnim.symmetric(140"));
+            java.util.Map.entry(SRC + "screen/ResourcePackBrowserScreen.java", "HoverAnim.symmetric(140"));
 }

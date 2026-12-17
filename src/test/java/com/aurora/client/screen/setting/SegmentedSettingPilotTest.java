@@ -55,6 +55,20 @@ class SegmentedSettingPilotTest {
     private final AtomicInteger setterCalls = new AtomicInteger();
     private SegmentedSetting<ThemeMode> row;
 
+    @Test void crosshairShapePeersWriteTheCorrespondingPreset() {
+        var shape = new AtomicReference<>(com.aurora.client.config.AuroraConfig.CrosshairStyle.CROSS);
+        var selector = new SegmentedSetting<>("Style", com.aurora.client.config.AuroraConfig.CrosshairStyle.class,
+                shape::get, shape::set).shapeIcons();
+        layoutRow(selector, 100, 16, 240);
+        materializeWithBounds(selector, 5);
+        String[] expected = {"CROSS", "DOT", "CIRCLE", "SQUARE", "CUSTOM"};
+        for (int index : new int[]{1, 2, 3, 4, 0}) {
+            var center = segCenter(index, expected.length);
+            assertTrue(selector.mouseClicked(center[0], center[1], InputConstants.MOUSE_BUTTON_LEFT, 0, 0, 240));
+            assertEquals(expected[index], shape.get().name());
+        }
+    }
+
     @BeforeEach
     void construct() {
         mode.set(ThemeMode.DARK);
@@ -116,7 +130,7 @@ class SegmentedSettingPilotTest {
     // ---- Topology ----
 
     @Test
-    void productionInventoryHasNoSegmentedRows() throws Exception {
+    void productionSegmentedInventory() throws Exception {
         // Appearance uses fixed square corners. The
         // Text section's Case and HUD Text Shadow and Search's Typo Tolerance
         // are the production rows since (2026-11-12, after the owner's
@@ -127,8 +141,8 @@ class SegmentedSettingPilotTest {
                 SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java"))
                 + java.nio.file.Files.readString(SourceTree.resolve(
                 SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/SettingsPages.java"));
-        assertEquals(8, registry.split("new SegmentedSetting\\<>\\(", -1).length - 1,
-                "Text Size, Case, HUD Text Shadow, Search Typo Tolerance, Animations' Eating & Drinking, Block Pose and Re-equip On, and the Potion HUD's Vanilla Layout");
+        assertEquals(10, registry.split("new SegmentedSetting\\<>\\(", -1).length - 1,
+                "Both Crosshair styles, Text Size, Case, HUD Text Shadow, Search Typo Tolerance, Animations' Eating & Drinking, Block Pose and Re-equip On, and the Potion HUD's Vanilla Layout");
         assertFalse(registry.contains("ThemeMode.class"));
         assertFalse(registry.contains("ThemeRoundness.class"));
         assertFalse(registry.contains("GlassStyle.class"));
@@ -295,14 +309,12 @@ class SegmentedSettingPilotTest {
 
     @Test
     void hostsStayGenericAboutSegments() throws Exception {
-        String aurora = java.nio.file.Files.readString(SourceTree.resolve(
-                SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/AuroraScreen.java"));
         String detail = java.nio.file.Files.readString(SourceTree.resolve(
                 SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureDetailScreen.java"));
-        for (String host : new String[]{aurora, detail}) {
+        for (String host : new String[]{detail}) {
             assertTrue(host.contains("List.copyOf(setting.controlsWithReset())")
                             || host.contains("setting.controlsWithReset()"),
-                    "both hosts materialize the component-owned set generically");
+                    "the split host materializes the component-owned set generically");
             assertFalse(host.contains("instanceof SegmentedSetting"));
         }
     }

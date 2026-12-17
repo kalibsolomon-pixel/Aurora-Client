@@ -82,10 +82,9 @@ class KeyboardNavAndConsistencyTest {
     @Test
     void packManagerAlignsTypeControlsAndFocusRingWhileKeepingVanillaLayout() throws IOException {
         String src = readShared("screen/ResourcePackManagerScreen.java");
-        // Keeps vanilla full-screen pack layout (background texture + separators).
-        assertTrue(src.contains("MENU_LIST_BACKGROUND"));
-        assertTrue(src.contains("Screen.HEADER_SEPARATOR"));
-        assertTrue(src.contains("Screen.FOOTER_SEPARATOR"));
+        assertTrue(src.contains("MaterialSurface.color(ThemeToken.MATERIAL_CANVAS)"));
+        assertTrue(src.contains("MaterialSurface.color(ThemeToken.MATERIAL_BORDER)"));
+        assertFalse(src.contains("MENU_LIST_BACKGROUND"));
 
         // Type hierarchy matches Settings window (TITLE / HEADING roles, non-shadowed).
         assertTrue(src.contains("AuroraFontRenderer.Role.TITLE"));
@@ -118,10 +117,11 @@ class KeyboardNavAndConsistencyTest {
 
     @Test
     void screensSupportGridArrowNavigationCtrlFAndEscapeUnwinding() throws IOException {
-        String aurora = readShared("screen/AuroraScreen.java");
-        assertTrue(aurora.contains("GridNav.step(tileIdx, laidOutModules.size(), cols, dx, dy)"));
-        assertTrue(aurora.contains("FocusReveal.afterNavigation(before, getFocused(), scrolls[0],"));
-        assertTrue(aurora.contains("control.setScrollFocusTarget(true)"));
+        String aurora = readShared("screen/SplitMenu.java");
+        assertTrue(aurora.contains("case InputConstants.KEY_DOWN -> 1"));
+        assertTrue(aurora.contains("case InputConstants.KEY_UP -> -1"));
+        assertTrue(aurora.contains("host.setFocused(toggle ? target.toggle : target.open)"));
+        assertTrue(aurora.contains("event.hasControlDownWithQuirk()"));
 
         String iconPicker = readShared("screen/IconPickerScreen.java");
         assertTrue(iconPicker.contains("GridNav.step(currentIdx, icons.size(), cols, dx, dy)"));

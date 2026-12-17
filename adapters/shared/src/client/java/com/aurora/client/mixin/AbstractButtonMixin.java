@@ -1,12 +1,15 @@
 package com.aurora.client.mixin;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.screen.BrowserTheme;
 import com.aurora.client.ui.component.Button;
+import com.aurora.client.ui.component.ToggleSwitch;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
-import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Shared unified Button painting on Aurora's two customized vanilla selection screens.
+/** Shared unified Button painting on the customized vanilla server and world screens.
  * Vanilla retains activation, focus traversal, narration and click sounds. Input
  * hooks only observe accepted presses and arm the shared animation; only painting
  * is cancelled. One painter lives with each vanilla widget and reuses its label.
@@ -25,6 +28,7 @@ public abstract class AbstractButtonMixin {
 
     /** Shared CSS motion, one long-lived painter per vanilla widget. */
     @Unique private Button aurora$painter;
+    @Unique private ToggleSwitch aurora$switch;
 
     /**
      * Press-observation state: the start stamp feeds the shared timeline
@@ -40,26 +44,12 @@ public abstract class AbstractButtonMixin {
         if (!AuroraConfig.get().customTitleScreen) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || com.aurora.client.adapter.NativeUi.screen(mc) == null) return false;
-        if (!(com.aurora.client.adapter.NativeUi.screen(mc) instanceof JoinMultiplayerScreen || com.aurora.client.adapter.NativeUi.screen(mc) instanceof SelectWorldScreen)) return false;
+        if (!BrowserTheme.applies(com.aurora.client.adapter.NativeUi.screen(mc))) return false;
 
-        // Only the standard vanilla button — exactly what Button.builder()
-        // constructs. On 1.21.11 that is the inner subclass Button.Plain
-        // (Builder.build() news Button.Plain; Button itself is abstract), so
-        // the former getClass() == Button.class gate never matched anything
-        // and this theming — and the press-squash, gated by the same check —
-        // was inert for its entire life (found + fixed 2026-09-12). Matching
-        // Button.Plain exactly keeps ImageButton, LockIconButton and any
-        // other Button subclass (present or future) out: they draw their own
-        // sprites/geometry and must not take this painter, and a future
-        // vanilla button fails closed (stays vanilla) rather than being
-        // silently restyled. A getSuperclass() == Button.class check was
-        // rejected for exactly that reason — ImageButton extends Button
-        // directly and would match it.
-        // Button here is Aurora's shared component; the vanilla class is
-        // qualified at the gate so both can coexist in this file.
-        // The one ImageButton taken on purpose is In-Game Account Switcher's
-        // account button on the multiplayer screen (owner, 2026-11-18).
+        // Match concrete classes only. Custom buttons and image buttons render their
+        // own content, except for the explicitly supported account switcher.
         return ((Object) this).getClass() == net.minecraft.client.gui.components.Button.Plain.class
+                || ((Object) this).getClass() == net.minecraft.client.gui.components.CycleButton.class
                 || aurora$isAccountSwitcher();
     }
 
@@ -103,16 +93,32 @@ public abstract class AbstractButtonMixin {
             // rest on the enable→disable transition).
             // The whole visual — press-scale pose, token radius, colors,
             // focus hairline, centered label — is the shared painter's. Its
-            // default treatment is the opaque raised face with baked bevels,
-            // the same as the title cards (owner, 2026-11-18).
+            // primary treatment follows the translated action key.
             // The account switcher shows only a glyph; IAS keeps its tooltip.
+            // The World tab labels these compact booleans separately. Full-width
+            // cycle buttons carry the setting name and must keep their text.
+            if (self instanceof CycleButton<?> cycle && cycle.getValue() instanceof Boolean
+                    && self.getWidth() <= 48 && NativeUi.screen(Minecraft.getInstance())
+                    instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen) {
+                if (aurora$switch == null) {
+                    aurora$switch = new ToggleSwitch(() -> Boolean.TRUE.equals(cycle.getValue()), value -> {}).capsule();
+                }
+                aurora$switch.disabled(!self.active).focusedVisual(self.isFocused())
+                        .renderOverlay(ctx, self.getRight() - 32, self.getY() + (self.getHeight() - 14) / 2f, 28, 14, mouseX, mouseY);
+                ci.cancel();
+                return;
+            }
             boolean account = aurora$isAccountSwitcher();
             if (aurora$painter == null) {
                 aurora$painter = new Button(account ? net.minecraft.network.chat.Component.empty() : self.getMessage(), () -> {});
                 if (account) aurora$painter.icon(com.aurora.client.screen.IconCatalog.glyph("switch_account"));
             }
             if (account) aurora$alignToRow(self);
-            else aurora$painter.label(self.getMessage());
+            else {
+                aurora$painter.label(self.getMessage());
+                aurora$painter.primary(self.active && BrowserTheme.primary(NativeUi.screen(Minecraft.getInstance()), self.getMessage()));
+                aurora$painter.destructive(self.active && BrowserTheme.destructive(self.getMessage()));
+            }
             aurora$painter.focused(self.isFocused()).disabled(!self.active);
             aurora$painter.renderOverlay(ctx,self.getX(),self.getY(),self.getWidth(),self.getHeight(),mouseX,mouseY);
             ci.cancel();

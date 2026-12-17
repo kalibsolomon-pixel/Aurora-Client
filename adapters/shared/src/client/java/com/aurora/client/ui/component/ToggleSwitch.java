@@ -19,53 +19,10 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * iOS UISwitch — pill track + circular thumb, spring slide.
- *
- * <p>The track crossfades between the mode-aware neutral
- * ({@code SURFACE_VARIANT}) and the {@code ACCENT} token on the same curve
- * as the thumb position. The thumb is pure white (a structural neutral —
- * correct in both modes). All curves render through the high-res AA engine.
- *
- * <p><b>State-complete primitive (Design Language v3 Phase B pilot).</b>
- * The states OVERLAP — they are independent channels, not one enum, because
- * e.g. ON+hover or focused+disabled are real simultaneous states:
- * <ul>
- *   <li><b>hover</b> — symmetric 140 ms enter / 140 ms exit
- *       ({@link HoverAnim#symmetric}, the §8.3 canonical hover: no snap
- *       from rest, mid-flight reversal is continuous, wall-clock driven).
- *       One restrained channel: the track lerps 10% toward the mode's
- *       {@code ON_BACKGROUND} (lifts in dark mode, deepens in light) —
- *       "under the pointer" without competing with the ON/OFF fill.</li>
- *   <li><b>pressed</b> — a one-shot mechanical pulse on the ACCEPTED
- *       activation (fired from {@link #toggle()}): the thumb compresses to
- *       92% over 90 ms and recovers over 180 ms — track/thumb geometry
- *       responding, not a whole-control scale, and never a second toggle
- *       event. A disabled toggle is never toggled, so it never pulses.</li>
- *   <li><b>focused</b> — an opt-in visual (hosts with a keyboard path set
- *       {@link #focusedVisual}): the thumb grows by {@code FOCUS_GROW}
- *       around its center. No ring: the owner ruled (2026-11-12) that the
- *       switch wears its gradient alone, with no outline on the ON state;
- *       the OFF track keeps a hairline edge that fades out as it turns on.</li>
- *   <li><b>disabled</b> — clearly inert while still communicating the
- *       stored value: OFF rests on {@code SURFACE_INSET}, ON keeps a 35%
- *       accent residue over it, the thumb goes {@code ON_BACKGROUND_MUTED}.
- *       No hover/press feedback on any disabled channel.</li>
- * </ul>
- *
- * <p>Cache discipline: the toggle renders FULLY LIVE and does not
- * participate in the shape cache ({@link #shapeFingerprint()} is a constant
- * {@code 0}). A cached-settled-toggle design was piloted first and
- * rejected: its fingerprint could only flip on a settled-state change, so
- * the moment a hover EXIT began the cache re-rastered with the toggle
- * absent (the animator was mid-flight and the shape pass early-returned)
- * and the settle-back to the original fingerprint never refilled that hole
- * — the track vanished under the live thumb. Going fully live also deletes
- * the old design's full-frame row-cache re-raster on every on/off flip (a
- * state change invalidated the WHOLE screen's row layer for one 28×15
- * widget). Cost: ~35 AA fills per toggle per frame — a settings screen
- * carries 1–6 toggles (~200 fills), far under the ~2k imperceptibility
- * line (AGENTS.md §10), and the removed per-flip full-cache re-rasters
- * dwarf it on every screen with a list of booleans.
+ * A live switch. Aurora menus and explicitly themed native controls share the
+ * same device-pixel capsule and spring. Only the neutral masks are cached, so
+ * moving the thumb never invalidates its parent or leaves stale pixels.
+ * The fallback painter has separate hover, press, focus and disabled channels.
  */
 public class ToggleSwitch extends Widget {
 
@@ -97,7 +54,14 @@ public class ToggleSwitch extends Widget {
     private final TimedTransition pilotHover = new TimedTransition(Motion.MICRO_MS, CubicBezier.EASE);
     private boolean pilotPrimed;
 
-    /** Pack switch recipe: solid accent, cached domed thumb, square track, spring glide. */
+    /** Explicit opt-in for native controls outside an Aurora menu. */
+    private boolean capsule;
+
+    public ToggleSwitch capsule() {
+        capsule = true;
+        return this;
+    }
+
     private void renderUnified(GuiGraphicsExtractor g,float x,float y,float w,float h,int mx,int my) {
         long now=System.nanoTime(); boolean on=getter.getAsBoolean();
         boolean reduced = AuroraConfig.get().reducedMotion;
@@ -105,35 +69,7 @@ public class ToggleSwitch extends Widget {
         float rawT = pilotSlide.update(on ? 1f : 0f, now, reduced);
         float t = Math.max(0f, Math.min(1f, rawT));
         float hover = pilotHover.update(!disabled && !previewMode && inBounds(mx,my,x,y,w,h) ? 1 : 0, now, reduced);
-        // OFF is a filled neutral track one step above the window's border family (UI polish
-        // 2026-11-14): a sunken track with a hairline vanished into dark windows.
-        int inactive=ThemeManager.color(ThemeToken.MATERIAL_BORDER_STRONG);
-        int active=MaterialSurface.color(ThemeToken.ACCENT);
-        // The ON fill is the flat accent (owner decision 2026-11-14, was the AccentGradient),
-        // faded in from the OFF tone.
-        int wash=MaterialSurface.color(ThemeToken.ON_BACKGROUND);
-        int from=AuroraAnim.lerpArgb(inactive,active,t);
-        int to=from;
-        // Client adaptation: subtle hover wash distinguishes pointer state without a pulse.
-        from=AuroraAnim.lerpArgb(from,wash,.08f*hover);
-        to=AuroraAnim.lerpArgb(to,wash,.08f*hover);
-        if(disabled) { from=AuroraAnim.lerpArgb(inactive,active,.35f*t); to=from; }
-        float r=AuroraTheme.RADIUS;
-        if(previewMode) RenderUtil.drawRoundedRectGradientAA(g,x,y,w,h,r,from,to,true);
-        else MaterialSurface.switchTrack(g,x,y,w,h,r,t,hover,disabled);
-        // No outlines in either state (owner ruling 2026-11-12 for ON; the filled OFF track
-        // reads on its own since 2026-11-14).
-        // Keyboard focus is carried by scale (design rule 9), not a ring: the
-        // thumb grows by FOCUS_GROW around its own center.
-        float grow=focusedVisual && !disabled ? FOCUS_GROW : 0f;
-        // Whole-pixel geometry (2026-11-17): a 2 px margin and an h-4 knob keep the resting knob
-        // exactly centred; the former 2.5 px margin was snapped half a pixel off by the cached face.
-        // Slight spring overshoot stays within 0.4 px of the track end so the knob never escapes the well.
-        float knobT = Math.max(-0.04f, Math.min(1.04f, rawT));
-        float d=h-2*KNOB_MARGIN+grow, tx=x+KNOB_MARGIN+(w-h)*knobT-grow/2f, ty=y+KNOB_MARGIN-grow/2f;
-        int thumb=disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : MaterialSurface.KNOB_FACE;
-        if(previewMode) RenderUtil.drawRoundedRectAA(g,tx,ty,d,d,AuroraTheme.RADIUS,thumb);
-        else MaterialSurface.knob(g,tx,ty,d,AuroraTheme.RADIUS,thumb,disabled); // shared dome
+        MaterialSurface.switchTrack(g, x, y, w, h, t, hover, disabled, focusedVisual);
     }
 
     /** §8.3 symmetric hover — 140 ms enter, 140 ms exit, continuous reversal. */
@@ -144,8 +80,6 @@ public class ToggleSwitch extends Widget {
     private boolean focusedVisual = false;
     /** How much the thumb grows (GUI px) while the switch holds keyboard focus. */
     private static final float FOCUS_GROW = 2f;
-    /** Gap between the track edge and the resting knob, in whole GUI px. */
-    private static final int KNOB_MARGIN = 2;
 
     public ToggleSwitch(BooleanSupplier getter, Consumer<Boolean> setter) {
         this.getter = getter;
@@ -198,7 +132,7 @@ public class ToggleSwitch extends Widget {
 
     @Override
     public void renderOverlay(GuiGraphicsExtractor g, float x, float y, float w, float h, int mouseX, int mouseY) {
-        if(MaterialSurface.unified()) { renderUnified(g,x,y,w,h,mouseX,mouseY);return; }
+        if(capsule || MaterialSurface.unified()) { renderUnified(g,x,y,w,h,mouseX,mouseY);return; }
         boolean on = getter.getAsBoolean();
         float t = advance(on); // advances once per frame; wall-clock real-dt
         boolean hovered = !previewMode && !disabled && inBounds(mouseX, mouseY, x, y, w, h);

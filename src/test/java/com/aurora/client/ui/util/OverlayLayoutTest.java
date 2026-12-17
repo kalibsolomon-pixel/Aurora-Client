@@ -5,6 +5,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OverlayLayoutTest {
+    @Test void toolbarHintsStayUnderTheirTriggerAndClearTheScreenEdge() {
+        assertAt(60, 34, OverlayLayout.toolbarTooltip(0, 0, 200, 150, 80, 20, 20, 10, 60, 30));
+        assertAt(132, 34, OverlayLayout.toolbarTooltip(0, 0, 200, 150, 165, 20, 20, 10, 60, 30));
+        assertAt(74, 28, OverlayLayout.toolbarTooltip(0, 0, 150, 80, 30, 28, 40, 30, 60, 32));
+        assertEquals(OverlayLayout.NO_POSITION, OverlayLayout.toolbarTooltip(0, 0, 100, 80, 8, 28, 84, 30, 60, 32));
+    }
+
     @Test
     void tooltipPrefersBelowRightAndFlipsOnEachAxis() {
         assertAt(44, 34, OverlayLayout.tooltip(0, 0, 200, 150, 20, 20, 20, 10, 60, 30));

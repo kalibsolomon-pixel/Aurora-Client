@@ -2,7 +2,10 @@ package com.aurora.client.ui.component;
 
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.SwitchGeometry;
+import com.aurora.client.ui.util.UiLayerCache;
 import com.aurora.client.util.AuroraAnim;
 import com.aurora.client.util.AuroraShapes;
 import com.aurora.client.util.AuroraTheme;
@@ -25,13 +28,96 @@ public final class MaterialSurface {
     /** Local neutral tint over a parent material; not a second opacity control. */
     static final int EMBEDDED_ALPHA = 0x24;
 
+    /** Windowed tools share the inspector chrome without taking on its two-pane layout. */
+    public static final int WINDOW_RADIUS = 10;
+
+    public static final int CARD_RADIUS = 7;
+    public static final int FIELD_RADIUS = 4;
+
+    /** Visual treatment is independent of menu scaling and the parent's glass pass. */
+    public static boolean inspector() {
+        return unified();
+    }
+
+    private static long inkGeneration = Long.MIN_VALUE;
+    private static int ink, thumb, selection, selectionBorder, inactiveTrack;
+
+    public static int inspectorSelectionBorder() {
+        refreshInspectorColors();
+        return selectionBorder;
+    }
+
+    public static int inspectorSelection() {
+        refreshInspectorColors();
+        return selection;
+    }
+
+    public static int inspectorTrack() {
+        refreshInspectorColors();
+        return inactiveTrack | 0xff000000;
+    }
+
+    public static int inspectorThumb() {
+        refreshInspectorColors();
+        return thumb;
+    }
+
+    /** Markers need 3:1, but navigation and small headings need stronger contrast against the tinted section behind them. */
+    public static int inspectorInk() {
+        refreshInspectorColors();
+        return ink;
+    }
+
+    private static void refreshInspectorColors() {
+        long generation = ThemeManager.generation();
+        if (generation != inkGeneration) {
+            int marker = color(ThemeToken.ACCENT);
+            int text = color(ThemeToken.ON_BACKGROUND);
+            int background = AuroraAnim.lerpArgb(color(ThemeToken.MATERIAL_PANEL), text, .08f);
+            // Resolve once per theme. A zero-value slider still needs a visible travel range.
+            inactiveTrack = background;
+            for (int i = 1; i <= 20 && UnifiedPalette.contrast(inactiveTrack, background) < 3.25; i++) {
+                inactiveTrack = AuroraAnim.lerpArgb(background, text, i / 20f);
+            }
+            ink = marker;
+            for (int i = 1; i <= 10 && UnifiedPalette.contrast(ink, background) < 7; i++) {
+                ink = AuroraAnim.lerpArgb(marker, text, i / 10f);
+            }
+            // A subdued accent should not make an active destination dimmer than its neighbors.
+            if (UnifiedPalette.contrast(ink, background) < UnifiedPalette.contrast(text, background) * .8)
+                ink = text;
+            // Keep the selection keyline subtle and reserve the solid ring for focus.
+            boolean subdued = UnifiedPalette.contrast(marker, background) < 3;
+            selection = subdued ? ThemeManager.withAlpha(ink, 0x12) : selectedFill();
+            selectionBorder = ThemeManager.withAlpha(ink, subdued ? 0x48 : 0x36);
+            int onAccent = color(ThemeToken.ON_ACCENT);
+            int tinted = AuroraAnim.lerpArgb(onAccent, color(ThemeToken.MATERIAL_PANEL), .7f);
+            thumb = UnifiedPalette.contrast(tinted, marker) >= 4.5 ? tinted : onAccent;
+            inkGeneration = generation;
+        }
+    }
+
+    /** Shared outline and corner treatment for editable values, including key and color fields. */
+    public static float fieldRadius() {
+        return inspector() ? FIELD_RADIUS : AuroraTheme.RADIUS_SMALL;
+    }
+
+    public static void inspectorField(GuiGraphicsExtractor g, float x, float y, float w, float h, boolean focused) {
+        inspectorField(g, x, y, w, h, fieldRadius(), focused);
+    }
+
+    public static void inspectorField(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                                      float radius, boolean focused) {
+        int border = focused ? ThemeManager.withAlpha(inspectorInk(), radius >= h / 2f ? 0x98 : 0xff)
+                : ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND), 0x38);
+        cached(g, x, y, w, h, radius, color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000, border, 0, false);
+    }
+
     /** Production screen context; includes the explicitly Aurora-styled vanilla selection screens. */
     public static boolean unified() {
         Minecraft mc = Minecraft.getInstance();
         return mc != null && (com.aurora.client.adapter.NativeUi.screen(mc) instanceof ThemedScreen screen && screen.unifiedTheme()
-                || com.aurora.client.config.AuroraConfig.get().customTitleScreen &&
-                   (com.aurora.client.adapter.NativeUi.screen(mc) instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
-                    || com.aurora.client.adapter.NativeUi.screen(mc) instanceof net.minecraft.client.gui.screens.worldselection.SelectWorldScreen));
+                || com.aurora.client.screen.BrowserTheme.applies(com.aurora.client.adapter.NativeUi.screen(mc)));
     }
 
     /** Compatibility mapping for material-aware painters. */
@@ -136,7 +222,7 @@ public final class MaterialSurface {
     }
 
     /** Depth tuning, owner ruling 2026-11-17: HSL points, cached curvature and directional shadows. */
-    private static final float PEER_HOVER_ALPHA = .16f, SWITCH_HOVER_ALPHA = .08f;
+    private static final float PEER_HOVER_ALPHA = .16f;
 
     private enum Light {
         FLAT(0,0,Profile.FLAT), RAISED(6,0,Profile.RAISED),
@@ -169,6 +255,14 @@ public final class MaterialSurface {
     /** Stable endpoint templates; transitions blend textures rather than issuing live face fills. */
     public static void control(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
                                boolean selected,boolean disabled,boolean primary,float hover,float press) {
+        if (inspector() && !primary) {
+            int ink = color(ThemeToken.ON_BACKGROUND);
+            cached(g, x, y, w, h, Math.max(radius, Math.min(6, h / 2)),
+                    selected ? inspectorSelection() : ThemeManager.withAlpha(ink, disabled ? 0x08 : 0x10),
+                    selected ? inspectorInk() : ThemeManager.withAlpha(ink, hover > 0 && !disabled ? 0x60 : 0x18),
+                    0, false);
+            return;
+        }
         int base=ThemeManager.color(disabled ? ThemeToken.MATERIAL_PANEL : primary ? ThemeToken.ACTION_STRONG : ThemeToken.MATERIAL_RAISED);
         int over=ThemeManager.color(primary ? ThemeToken.ACTION_HOVER : ThemeToken.MATERIAL_HOVER);
         int down=ThemeManager.color(primary ? ThemeToken.ACTION_PRESSED : ThemeToken.MATERIAL_PRESSED);
@@ -235,28 +329,80 @@ public final class MaterialSurface {
         RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),WELL_WASH_ALPHA));
     }
 
-    /** OFF inset and the existing flat accent ON fill, with cached hover wash endpoints. */
-    public static void switchTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
-                                   float on,float hover,boolean disabled) {
-        if(disabled || on<1) inset(g,x,y,w,h,radius,disabled);
-        if(disabled) {
-            // A disabled ON switch keeps an accent residue, so its value still reads while inert.
-            if(on>0) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
-                    ThemeManager.withAlpha(color(ThemeToken.ACCENT),Math.round(0x59*on)));
-            return;
+    /** One snapped origin for the well, its rim and the thumb, even at fractional menu scales. */
+    static void switchTrack(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                            float on, float hover, boolean disabled, boolean focused) {
+        float scale = MenuScaleContext.activeScale();
+        int height = Math.max(6, Math.round(h * scale));
+        int width = Math.max(height, Math.round(w * scale));
+        int gap = SwitchGeometry.inset(height, focused && !disabled);
+        int diameter = height - 2 * gap;
+        int travel = SwitchGeometry.travel(width, height, on);
+        int well = color(ThemeToken.MATERIAL_SUNKEN);
+        int accent = color(ThemeToken.ACCENT);
+        int face = AuroraAnim.lerpArgb(well, accent, disabled ? .35f * on : on);
+        int edge = AuroraAnim.lerpArgb(face, color(ThemeToken.ON_BACKGROUND),
+                disabled ? .2f : (.45f * (1 - on) + .18f * hover));
+        int off = AuroraAnim.lerpArgb(KNOB_FACE, color(ThemeToken.MATERIAL_PANEL), .28f);
+        int knob = disabled ? color(ThemeToken.ON_BACKGROUND_MUTED) : AuroraAnim.lerpArgb(off, inspectorThumb(), on);
+
+        g.pose().pushMatrix();
+        try {
+            g.pose().scale(1f / scale, 1f / scale);
+            // Snap the center after sizing so odd rows and half-pixel heights stay aligned.
+            g.pose().translate(Math.round((x + w * .5f) * scale - width * .5f),
+                    Math.round((y + h * .5f) * scale - height * .5f));
+            int rim = edge == face ? 0 : Math.max(1, Math.round(scale * .6f));
+            if (rim > 0) capsule(g, 0, 0, width, height, edge);
+            capsule(g, rim, rim, width - 2 * rim, height - 2 * rim, face);
+            capsule(g, gap + travel, gap, diameter, diameter, knob);
+        } finally {
+            g.pose().popMatrix();
         }
-        // The OFF well a step lighter than the glass it sits in, so its outline reads at GUI scale 2
-        // without a stroke (council 2026-11-18: near-black on near-black left only the knob).
-        if(on<1) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
-                ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),Math.round(WELL_WASH_ALPHA*(1-on))));
-        // ON is the same recessed well filled with the accent (2026-11-17): a flat accent over
-        // a dished OFF track read as two different materials.
-        if(on>0) depth(g,x,y,w,h,radius,color(ThemeToken.ACCENT),0,280,Light.INSET,on);
-        if(hover>0) depth(g,x,y,w,h,radius,color(ThemeToken.ON_BACKGROUND),0,281,Light.FLAT,SWITCH_HOVER_ALPHA*hover);
+    }
+
+    /** Two slices of one mask keep the fill and well on exactly the same scanlines. */
+    static void inspectorSlider(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                                float progress, int fill, int grip, boolean disabled) {
+        float scale = MenuScaleContext.activeScale();
+        int width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale));
+        int gripWidth = Math.min(width, Math.max(1, Math.round(3 * scale)));
+        int overhang = Math.round(5 * scale);
+        int left = Math.round((width - gripWidth) * progress);
+        int split = left + gripWidth / 2;
+        int well = disabled ? color(ThemeToken.MATERIAL_PANEL) | 0xff000000 : inspectorTrack();
+        if (disabled) fill = AuroraAnim.lerpArgb(well, fill | 0xff000000, (fill >>> 24) / 255f);
+        g.pose().pushMatrix();
+        try {
+            g.pose().scale(1f / scale, 1f / scale);
+            g.pose().translate(Math.round(x * scale), Math.round((y + h * .5f) * scale - height * .5f));
+            var mask = capsuleMask(width, height);
+            mask.blitSlice(g, 0, split, fill);
+            mask.blitSlice(g, split, width, well);
+            capsule(g, left, -overhang, gripWidth, height + 2 * overhang, grip);
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
+    private static void capsule(GuiGraphicsExtractor g, int x, int y, int width, int height, int tint) {
+        capsuleMask(width, height).blitAt(g, x, y, width, height, tint | 0xff000000);
+    }
+
+    // A single neutral template per physical size. Sliding and recoloring never invalidate it.
+    private static UiLayerCache capsuleMask(int width, int height) {
+        long version = ThemeManager.generation();
+        var mask = TEMPLATES.get(version, width, height, width, height, height * .5f, 395, false, -1, 0);
+        if (!mask.isCurrent(version)) {
+            mask.ensureSize(width, height);
+            mask.writeArgb((ix, iy) -> SwitchGeometry.mask(width, height, ix, iy));
+            mask.commit(version);
+        }
+        return mask;
     }
 
     /**
-     * The switch and slider knob's face (2026-12-11): Aurora Launcher's soft silver rather than pure
+     * The slider knob's face (2026-12-11): Aurora Launcher's soft silver rather than pure
      * white. White left the ceramic lip and sheen no headroom, so every knob clipped to a flat
      * sticker brighter than the text; at about 87% lightness the upper-left light resolves.
      */
@@ -341,6 +487,10 @@ public final class MaterialSurface {
      */
     public static void field(GuiGraphicsExtractor g, float x, float y, float w, float h,
                              float radius, float hover, boolean disabled) {
+        if (inspector()) {
+            inspectorField(g, x, y, w, h, !disabled && hover > 0);
+            return;
+        }
         control(g,x,y,w,h,radius,false,disabled,false,hover,0);
     }
 
@@ -354,6 +504,7 @@ public final class MaterialSurface {
     public static void beginFrame() {
         Minecraft mc=Minecraft.getInstance();
         if(mc==null) return;
+        com.aurora.client.screen.BrowserTheme.beginFrame(com.aurora.client.adapter.NativeUi.screen(mc));
         if(com.aurora.client.adapter.NativeUi.screen(mc)==null) {
             if(TEMPLATES.size()>0) disposeTemplates();
             return;
@@ -380,8 +531,8 @@ public final class MaterialSurface {
         cached(g,x,y,w,h,radius,fill,border,kind,shadow,1);
     }
 
-    private static void cached(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
-                               int fill,int border,int kind,boolean shadow,float opacity) {
+    public static void cached(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
+                              int fill,int border,int kind,boolean shadow,float opacity) {
         cached(g,x,y,w,h,radius,fill,border,kind,shadow,opacity,Light.FLAT);
     }
 
@@ -391,14 +542,18 @@ public final class MaterialSurface {
         int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         // No accent halos (Spxctra simplification, 2026-10-30): selection is the wash and
         // one accent edge; a primary action is its strong fill. Glow added no information.
-        int pad=shadow ? 10 : light==Light.LIFT ? 14 : light.elevation>0 ? (light==Light.MODULE_SHADOW ? 5 : 3) : 2;
-        int width=Math.round(w), height=Math.round(h), round=Math.round(radius);
-        int devW = Math.max(1, Math.round((width + pad * 2) * scale));
-        int devH = Math.max(1, Math.round((height + pad * 2) * scale));
+        // Padding has its own rounding. It must never steal a texel from one edge of the face.
+        int margin = shadow ? 10 : light == Light.LIFT ? 14 : light.elevation > 0 ? (light == Light.MODULE_SHADOW ? 5 : 3) : 2;
+        int padding = Math.round(margin * scale);
+        int faceW = Math.max(1, Math.round(w * scale)), faceH = Math.max(1, Math.round(h * scale));
+        int devW = faceW + 2 * padding, devH = faceH + 2 * padding;
         kind += light.ordinal()*1024;
         long version=((ThemeManager.generation()*65537L+scaleKey)*31+fill)*31+border;
         var cache=TEMPLATES.get(version,devW,devH,w,h,radius,kind,shadow,fill,border);
         if(!cache.isCurrent(version)) {
+            float pad = padding / scale;
+            w = faceW / scale;
+            h = faceH / scale;
             cache.ensureSize(devW,devH); cache.clear();
             var previous=RenderUtil.beginCapture(cache.sink());
             try {
@@ -408,9 +563,9 @@ public final class MaterialSurface {
                     RenderUtil.drawRoundedRectAA(g,pad,pad,w,h,radius,fill);
                     // Preserve pre-pass owner-themed cards and tooltips; window bodies stay flat.
                     if(shadow && kind!=120 && light==Light.FLAT)
-                        cache.shadeVertical(Math.round(pad*scale),Math.round(pad*scale),Math.round(width*scale),Math.round(height*scale),3);
+                        cache.shadeVertical(padding,padding,faceW,faceH,3);
                     if (light != Light.FLAT)
-                        cache.lightFace(Math.round(pad*scale),Math.round(pad*scale),w*scale,h*scale,radius*scale,scale,
+                        cache.lightFace(padding,padding,faceW,faceH,radius*scale,scale,
                                 light.top,light.bottom,light.profile,light.glaze());
                 }
 
@@ -426,7 +581,7 @@ public final class MaterialSurface {
             } finally { RenderUtil.endCapture(previous); }
             cache.commit(version);
         }
-        cache.blitAt(g,x-pad,y-pad,width+pad*2,height+pad*2,
+        cache.blitPixels(g, Math.round(x * scale) - padding, Math.round(y * scale) - padding,
                 (Math.round(opacity*255)<<24)|0xffffff);
     }
 

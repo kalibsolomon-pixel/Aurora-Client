@@ -168,11 +168,10 @@ public class AuroraConfig {
 
     // ---- General ----
     public boolean customTitleScreen = true;
-    /** Global viewing preference, retained across screens, restarts and profile switches. */
+    /** Retained for config compatibility. The split menu ignores the former layout choice. */
     public boolean moduleGridView = true;
     /**
-     * The Features tab's card order as feature ids, arranged by the user (Settings, Appearance,
-     * Feature Cards); empty keeps the catalog order. Global like {@link #moduleGridView}.
+     * Sidebar order shared across profiles. An empty list restores the default groups.
      * Writers assign a new list: the card list rebuilds when this reference changes.
      */
     public List<String> moduleCardOrder = new ArrayList<>();
@@ -362,7 +361,15 @@ public class AuroraConfig {
      * values are migrated on load by
      * {@link com.aurora.client.theme.ThemeMigrator}.
      */
-    public ThemeDefinition theme = ThemeDefinition.defaults();
+    public ThemeDefinition theme = clientTheme();
+
+    private static ThemeDefinition clientTheme() {
+        var theme = ThemeDefinition.defaults();
+        theme.accent = 0xFF8DEECD;
+        theme.background = 0xFF122524;
+        theme.backgroundOpacity = 0.82;
+        return theme;
+    }
 
     /**
      * Self-healing accessor for the theme definition. Never returns null:

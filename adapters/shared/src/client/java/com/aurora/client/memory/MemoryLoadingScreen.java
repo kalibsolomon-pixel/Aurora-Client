@@ -5,7 +5,6 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -35,7 +34,7 @@ final class MemoryLoadingScreen extends Screen implements ThemedScreen {
         int w = Math.min(width - 12, font.width(text) + 2 * PAD);
         int x = (width - w) / 2;
         int y = (height - H) / 2;
-        int radius = AuroraTheme.RADIUS;
+        int radius = MaterialSurface.WINDOW_RADIUS;
         GlassSurface.window(g, x, y, w, H, radius, MaterialSurface.frameInset(radius), width, height);
         g.text(font, MemoryText.fitParts(font, text, w - 2 * PAD), x + PAD, y + PAD, ThemeManager.color(ThemeToken.ON_SURFACE), false);
         super.extractRenderState(g, mouseX, mouseY, delta);

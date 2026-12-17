@@ -1,11 +1,13 @@
 {
   "key.aurora.pulsar": "Open Pulsar",
   "narration.aurora.control.disabled": "Disabled",
+  "aurora.item_scale.add": "Add Item",
   "aurora.title": "Aurora Client",
   "aurora.subtitle": "1.21.11",
   "aurora.button.singleplayer": "Singleplayer",
   "aurora.button.multiplayer": "Multiplayer",
   "aurora.button.options": "Options",
+  "aurora.button.aurora_settings": "Aurora Settings",
   "aurora.button.settings": "Settings",
   "aurora.title.switch_account": "Switch account (In-Game Account Switcher)",
   "aurora.title.account_switcher_missing": "Install In-Game Account Switcher to add and switch accounts here.",

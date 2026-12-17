@@ -207,7 +207,7 @@ public abstract class ServerListDragReorderMixin extends Screen {
         int h = serverSelectionList.getRowBottom(index) - serverSelectionList.getRowTop(index);
         float top = serverSelectionList.getRowTop(0) + aurora$drag.cardY();
         float lift = Math.max(0f, aurora$drag.lift()), scale = aurora$drag.scale();
-        int radius = AuroraTheme.RADIUS_SMALL;
+        int radius = AuroraConfig.get().customTitleScreen ? MaterialSurface.CARD_RADIUS : AuroraTheme.RADIUS_SMALL;
 
         ctx.enableScissor(serverSelectionList.getX(), serverSelectionList.getY(),
                 serverSelectionList.getRight(), serverSelectionList.getBottom());
@@ -218,7 +218,11 @@ public abstract class ServerListDragReorderMixin extends Screen {
             // Draw in the entry's own coordinates so its content lands on the card.
             ctx.pose().translate(-(left + width / 2f), -(entry.getY() + h / 2f));
             AuroraShapes.dropShadow(ctx, left, entry.getY() + Math.round(2 + 3 * lift), width, h, radius, Math.min(1f, .5f * lift));
-            MaterialSurface.module(ctx, left, entry.getY(), width, h, radius, true, 1f);
+            if (AuroraConfig.get().customTitleScreen)
+                MaterialSurface.cached(ctx, left, entry.getY(), width, h, radius,
+                        MaterialSurface.color(com.aurora.client.theme.ThemeToken.MATERIAL_PANEL),
+                        MaterialSurface.inspectorInk(), 0, false);
+            else MaterialSurface.module(ctx, left, entry.getY(), width, h, radius, true, 1f);
             entry.extractContent(ctx, -1, -1, false, delta);
         } finally {
             ctx.pose().popMatrix();

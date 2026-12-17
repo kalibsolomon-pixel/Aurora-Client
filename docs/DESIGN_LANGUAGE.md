@@ -24,6 +24,115 @@ The terms **must**, **should**, and **may** are intentional:
 Aurora Design Language v1/v2 was deliberately limited to settings-screen layout. Version 3
 preserves that validated discipline and expands it into the complete interface standard.
 
+## Split feature inspector (2026-12-17)
+
+Features, Settings and Profiles share the same split window. Its composition and
+shape rules supersede the older main-menu conventions below. Windowed tools
+like the color picker and screenshot manager share the rounded frame and
+control treatment while keeping their dedicated layouts. Existing profiles
+keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
+(`#122524` at 82% opacity).
+
+- Keep the sidebar and detail pane together, including when opening a feature
+  from the HUD editor or a map. Stack paired groups when either column has less
+  than 200 units for controls and labels. If necessary, reduce the effective
+  scale to fit 500 by 316 Aurora units without changing the saved preference.
+  Use the same scale for drawing, scrolling and pointer input.
+- Choose the reorder icon or Settings → Appearance → Feature Order to arrange
+  features. Drag a row or use Ctrl or Shift with the arrow keys. Escape cancels
+  a drag. The checkmark or Escape leaves arrange mode. Reset Feature Order
+  restores the grouped sidebar. Profiles keeps its search and actions in the
+  sidebar and shows profile cards in the detail pane.
+- Underline the active tab. Use caption text for all tabs if any label would
+  crowd its neighbor. Mark the active sidebar row with a short vertical line
+  as well as its fill so a muted accent still shows the selection.
+  Align the sidebar and detail scroll tracks at the bottom. Use whole rows
+  and keep expanded headings with their first feature. For names that exceed
+  the column width, use the caption font and wrap at a word boundary.
+  A feature name opens its settings. Its separate switch changes the feature
+  without navigating. A custom card order replaces
+  the default collapsible groups. Search matches settings as well as features.
+  Enter opens the first match. Arrow keys and Page Up and Page Down move along
+  the sidebar, scrolling it independently.
+- Reserve capsule shapes for actions, switches and segmented choices. Use
+  smaller radii for recessed groups and numeric readouts. Keep the slider
+  thumb vertical with the value at the right. Crosshair size, thickness and
+  gap accept typed values.
+- Round a control's face and its padding separately in physical pixels.
+  Mirror corner coverage across both axes and use one stroke width on all
+  four edges. Clip preview images to the same curve as their frames.
+  Split the slider track under its thumb and give the thumb equal overhang
+  above and below the track. Draw the canvas grid at the active resolution.
+- Snap the entire switch to one physical pixel grid. Derive the knob diameter
+  from the pill height minus two equal insets. Keep the knob concentric with
+  either end cap at rest, including while focused, and clamp spring travel
+  to those centers. Use the same geometry for previews and native menus.
+- Align the preview and card edges. Leave 10 units between groups and match
+  the bottom edges of expanded pairs. In short windows reduce the group gap
+  to 6 units and keep 4 units between rows, including stacked pairs.
+  A down arrow beneath each scrolling pane advances one page with a small
+  overlap. Hide each arrow when its pane reaches the bottom.
+- Leave 10 units on each side of the card's visible content. Keep the swatch
+  and hex code in a single clickable field. Give a slider more travel when
+  its card spans the pane. Leave room for the reset action beside the label.
+  Give Text Size a full row above Theme and Display. Align its track with
+  Style when the label fits alongside the choices. Keep the Zoom key and
+  its conflict warning together above the magnification controls. Pair
+  Magnification with Zoom tips and stack them in narrow layouts.
+- Crosshair and Appearance offer direct choices of Valley, Camp and Forest
+  from the active resource pack's panorama. Normal outlines the area that
+  Zoom will magnify as the player adjusts Zoom Level. Use a short borderless
+  caption to distinguish it from the scene controls. Give the shorter Zoom
+  page extra preview height on tall screens and keep the 1.5x outline clear
+  of the controls on small screens.
+  Center the crosshair in the scene. Leave eight units above the scene
+  controls, even on short screens, and reserve extra height for two sights.
+  Reduced Motion skips the crossfade. Appearance shows
+  a sample panel with an icon and switch, dropping its caption in short windows.
+- Give all five crosshair shapes the full row. Move the label above the choices
+  in narrow windows. Distribute spare width evenly around the measured labels
+  and show the icons as a set when all five fit. In paired cards, use the
+  space beside Gap to explain Vanilla Blending. Give Custom Canvas its own
+  collapsible card below Style. Keep Style in place while switching
+  shapes. Give the default grid 8-unit cells. Scale the cells down to keep the grid
+  beside the controls on narrow screens. Put drawing hints under the actions
+  or alongside small grids. Resize feedback takes the place of inline hints
+  without moving the controls. Restore the instructions on the next edit.
+  Keep all three digits visible when editing either dimension at Largest text size.
+  The same shapes are available for the reach indicator.
+
+### Title, browsers and editing tools
+
+These rules supersede the older square-corner and bevel treatments for these
+screens. Use a 10-unit outer frame, 7-unit cards, 4-unit field corners and
+capsule actions. Keep pixel grids, photographs and HUD measurement bounds
+accurate to their content.
+
+- Keep the title menu's atmospheric background, wordmark and account controls.
+  Group its actions on one surface. Singleplayer is the primary action.
+- With the custom title enabled, use the same backdrop for the server and world
+  browsers. Highlight the selected row, underline the active world creation tab,
+  and use the primary fill for Play, Join or Save when available. Keep Minecraft
+  in charge of keyboard focus, activation, narration and save and server data.
+  Match the list panel to the action grid. When the server list is empty, offer
+  Add Server as the primary action and keep LAN discovery visible.
+- Keep HUD editing in the game's coordinate system. Round the resize handles,
+  label plates and lock and close badges. Show shortcuts in a separate card
+  that fades under the pointer. Press H to hide or restore the guide for the
+  current editing session. Keep Reset Positions outside the hotbar,
+  shortening the label when space is tight. Confirmation still takes two presses.
+  If Potion has no visible effects, preview one sample row in the editor only.
+- Use the inspector's field and row treatments in detail lists, color controls,
+  replay dialogs and resource packs. Keep both pack columns visible and mark
+  applied packs with the selection fill. Back the screen with the theme canvas.
+  Use percentages for both hand defaults and individual Item Scale overrides.
+  In Item Scale, typing searches for an item to add. Ctrl+F targets the
+  sidebar. Keep Add Item pinned with its search field while scrolling and
+  fall back to the plus icon when the label would crowd the field.
+  Preview the waypoint color in its ARGB field and use a switch for map
+  visibility. Label X, Y and Z individually and accept a pasted coordinate
+  triple in any axis field. Keep edits in the draft until the player saves.
+
 ## 1. Design principles
 
 ### 1.1 One system, not a collection of screens
@@ -738,9 +847,9 @@ Preferred easing and performance principles:
 - Interruption/reversal continues smoothly from current progress rather than restarting or snapping.
 - Tooltips use a 500 ms initial dwell (2026-12-06) and 200 ms fade, with immediate hand-off while a
   tooltip is still visible or fading, and open on keyboard focus as well as pointer hover.
-  Feature cards in grid and list view show no pointer tooltips, including on truncated search
-  captions. Keyboard focus and narration retain the summary and any session warning. Cards
-  offer no hints while being rearranged or switching layouts.
+  Feature rows in the sidebar and search results show no pointer tooltips.
+  Keyboard focus retains the feature summary and session warnings. Hide these
+  hints while rearranging features.
 - **Single Reduced Motion switch:** General → Interface → Reduced Motion (`reducedMotion`, off
   by default) keeps the tooltip dwell while removing fades, and snaps all springs, window/overlay
   transitions, tab/page slides, list stagger/reflow, height expansion, rubber-band overscroll,
@@ -1449,19 +1558,8 @@ cards (including HUD editor Aurora Settings/Reset Positions) have no painted out
 primary/destructive actions and keyboard focus keep their established cues. Active
 feature cards/selected peers use a bright accent outline over their wash and halo.
 Search fields retain a neutral resting edge while typing, with the caret as focus cue.
-The global `moduleGridView` preference saves immediately and survives reopening,
-restart and profile switches (excluded from profile snapshots).
-The Features tab's card order is the user's own (`moduleCardOrder`, global the same way;
-2026-12-10). Settings → Appearance → Feature Cards → Arrange opens the tab in arrange mode:
-the search row becomes a secondary hint and a primary Done button, every card wears a drag
-handle where the settings chevron sits, a card click toggles nothing, and a press that moves
-lifts the card (Motion.DRAG_LIFT_SCALE and a cached soft-shadow raster, one blit a frame) while
-the others make room on `SPRING_PART` (the pack manager's and server list's reorder spring: a
-one-slot shift lands in about 260 ms, no visible overshoot), switching slot only when another is
-15% of the card's short side nearer, so a centre between two slots never flickers; an edge band
-scrolls. A grab starts from where the card is drawn, never jumping. The drop saves, and the card
-lands on `SPRING_DROP` (about 220 ms) on top of its neighbours while its lift relaxes. Shift+arrows move the focused card;
-Escape cancels a drag, then leaves the mode. Reset Card Order returns the catalog order.
+The split inspector supersedes the former grid and list. Existing
+`moduleCardOrder` values supply the sidebar order across profiles.
 Ordinary embedded controls still inherit their card; floating popups remain opaque.
 The renderer's bounded pool, priority degradation and screenshot/session/menu/resource
 guards remain authoritative. Capture count now follows visible standalone cards.

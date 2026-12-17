@@ -1,6 +1,5 @@
 package com.aurora.client.mixin;
 
-import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassEditBox;
@@ -13,7 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -88,18 +86,25 @@ public abstract class EditBoxMixin implements GlassEditBox {
      */
     @Unique
     private static boolean aurora$themedScreen(Minecraft mc) {
-        if (!AuroraConfig.get().customTitleScreen) return false;
-        if (mc == null || com.aurora.client.adapter.NativeUi.screen(mc) == null) return false;
-        return com.aurora.client.adapter.NativeUi.screen(mc) instanceof JoinMultiplayerScreen
-                || com.aurora.client.adapter.NativeUi.screen(mc) instanceof SelectWorldScreen
-                || com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.ui.component.ThemedScreen;
+        return mc != null && MaterialSurface.unified();
     }
 
     /** Vanilla's drawn-text origin, rewritten below so clicks map to Aurora's text position. */
     @Shadow private int textX;
 
     /** Aurora's text inset from the field's left edge (vanilla's bordered inset is 4). */
-    @Unique private static final int TEXT_LEFT = 8;
+    @Unique
+    private boolean aurora$compactInput() {
+        return ((EditBox) (Object) this).getWidth() <= 28 && MaterialSurface.inspector();
+    }
+
+    @Unique
+    private int aurora$textLeft() {
+        if (com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance())
+                instanceof com.aurora.client.screen.WaypointEditScreen waypoint
+                && waypoint.isColorField((EditBox) (Object) this)) return 20;
+        return aurora$compactInput() ? 2 : 8;
+    }
 
     /**
      * Search fields carry a trailing magnifier (2026-11-14) so an empty field reads as search,
@@ -107,30 +112,32 @@ public abstract class EditBoxMixin implements GlassEditBox {
      */
     @Unique
     private boolean aurora$search() {
-        return MaterialSurface.unified() && hint != null && hint.getString().startsWith("Search");
+        return MaterialSurface.unified() && hint != null
+                && (com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance()) instanceof SelectWorldScreen
+                    || hint.getString().startsWith("Search"));
     }
 
     /** Right edge of Aurora's text window, relative to the field's left edge. */
     @Unique
     private int aurora$textRight() {
-        return ((EditBox) (Object) this).getWidth() - 4 - (aurora$search() ? 14 : 0);
+        return ((EditBox) (Object) this).getWidth() - (aurora$compactInput() ? 2 : 4) - (aurora$search() ? 14 : 0);
     }
 
     /**
      * Vanilla scrolls ({@code scrollTo}) and maps clicks to characters through its own text
-     * window: origin {@code x + 4}, width {@code getInnerWidth()}. Aurora draws from
-     * {@code x + 8} and stops before the search glyph, so on Aurora fields both follow
+     * window: origin {@code x + 4}, width {@code getInnerWidth()}. Aurora leaves a smaller inset
+     * for three-digit dimensions and stops before the search glyph. Both follow
      * Aurora's window; otherwise a long value scrolled its last characters under the clip
      * and clicks landed half a glyph off (2026-11-16).
      */
     @Inject(method = "getInnerWidth", at = @At("RETURN"), cancellable = true)
     private void aurora$innerWidth(CallbackInfoReturnable<Integer> cir) {
-        if (aurora$themedScreen(Minecraft.getInstance())) cir.setReturnValue(Math.max(1, aurora$textRight() - TEXT_LEFT));
+        if (aurora$themedScreen(Minecraft.getInstance())) cir.setReturnValue(Math.max(1, aurora$textRight() - aurora$textLeft()));
     }
 
     @Inject(method = "updateTextPosition", at = @At("TAIL"))
     private void aurora$textOrigin(CallbackInfo ci) {
-        if (aurora$themedScreen(Minecraft.getInstance())) textX = ((EditBox) (Object) this).getX() + TEXT_LEFT;
+        if (aurora$themedScreen(Minecraft.getInstance())) textX = ((EditBox) (Object) this).getX() + aurora$textLeft();
     }
 
     // Allocated only on input, never from the render path. KTextField inherits these hooks.
@@ -291,13 +298,15 @@ public abstract class EditBoxMixin implements GlassEditBox {
             fillCol=MaterialSurface.color(ThemeToken.SURFACE_INSET);
             borderCol=MaterialSurface.color(ThemeToken.BORDER_HOVER);
         }
-        float radius = AuroraTheme.RADIUS_SMALL;
+        boolean search = aurora$search();
+        float radius = MaterialSurface.inspector() && search ? h / 2 : MaterialSurface.fieldRadius();
         boolean opaqueInset = MaterialSurface.unified();
         boolean glassOk = !opaqueInset && (aurora$glassPassFrame == GlassSurface.frame()
                 ? aurora$glassPassDrew
                 : GlassSurface.control(ctx, x, y, w, h, radius));
         if(opaqueInset) {
-            MaterialSurface.inset(ctx,x,y,w,h,radius,!self.isActive());
+            if (MaterialSurface.inspector()) MaterialSurface.inspectorField(ctx, x, y, w, h, radius, focused);
+            else MaterialSurface.inset(ctx,x,y,w,h,radius,!self.isActive());
         } else if (glassOk) {
             // Focus ring on glass — a translucent hairline that brightens
             // the rim without stacking a second surface.
@@ -312,9 +321,15 @@ public abstract class EditBoxMixin implements GlassEditBox {
         // --- 2. Text / hint rendering, vertically centered ---
         // A disabled field's value is muted like its row label (DESIGN_LANGUAGE section 8.6).
         int textCol = MaterialSurface.color(self.isActive() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_MUTED);
-        int innerX = (int) x + TEXT_LEFT;
+        int innerX = (int) x + aurora$textLeft();
         int innerRight = (int) x + aurora$textRight();
-        if (aurora$search()) {
+        if (com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance())
+                instanceof com.aurora.client.screen.WaypointEditScreen waypoint && waypoint.isColorField(self)) {
+            int size = Math.min(10, (int) h - 4);
+            MaterialSurface.cached(ctx, x + 5, y + (h - size) / 2, size, size, size / 2f,
+                    waypoint.previewColor(), MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), 0, false);
+        }
+        if (search) {
             com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, font, com.aurora.client.screen.IconCatalog.glyph("search"),
                     x + w - 10, y + h / 2f, 10, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY));
         }
@@ -329,7 +344,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
                 // Plain string: vanilla styles the hint component itself, and a per-character colour
                 // overrode this token, leaving the hint a dim fixed grey.
                 // Between secondary and muted, so an empty field never reads as holding a query.
-                ctx.text(font, hint.getString(), innerX, textY, com.aurora.client.util.AuroraAnim.lerpArgb(
+                ctx.text(font, hint.getString(), innerX + (focused && (search && MaterialSurface.inspector() || com.aurora.client.screen.BrowserTheme.flatLabels()) ? 2 : 0), textY, com.aurora.client.util.AuroraAnim.lerpArgb(
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), .5f), false);
             }
@@ -366,10 +381,11 @@ public abstract class EditBoxMixin implements GlassEditBox {
             int safeCursor = Math.max(safeDisp, Math.min(cursorPos, value.length()));
             // One pixel of air before the next glyph (2026-11-14): flush against it, the caret
             // read as part of the placeholder's first letter.
-            int caretX = innerX + font.width(value.substring(safeDisp, safeCursor)) - 2;
+            int caretX = innerX + font.width(value.substring(safeDisp, safeCursor));
             int caretY1 = textY - 1;
             int caretY2 = textY + font.lineHeight;
             // Clamp caret inside the box
+            if (value.isEmpty() && !aurora$compactInput()) caretX -= 2;
             caretX = Math.min(caretX, innerRight - 1);
             ctx.fill(caretX, caretY1, caretX + 1, caretY2, textCol);
         }

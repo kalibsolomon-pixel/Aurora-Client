@@ -23,6 +23,9 @@ public interface ThemedScreen {
     // this automatically). GlassSurface owns only the pre-dim backdrop work.
     default boolean unifiedTheme() { return true; }
 
+    /** The two-pane menu needs additional width for its sidebar when fitting the window. */
+    default boolean splitInspector() { return false; }
+
     /** Embedded cards in a parent window use cached materials, never another capture. */
     default boolean parentGlassOnly() { return false; }
 

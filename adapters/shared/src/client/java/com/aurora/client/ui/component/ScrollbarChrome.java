@@ -53,6 +53,6 @@ public final class ScrollbarChrome {
         // full width while dragged. The lane, its faint stripe and the hit area are unchanged.
         float w = emphasized ? 3 : 2;
         RenderUtil.drawRoundedRectAA(g, x + (3 - w) / 2f, (float) thumb.y(), w, (float) thumb.height(),
-                AuroraTheme.RADIUS, color);
+                w / 2f, color);
     }
 }

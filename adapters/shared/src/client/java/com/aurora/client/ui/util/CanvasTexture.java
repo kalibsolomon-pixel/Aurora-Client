@@ -103,8 +103,14 @@ public final class CanvasTexture {
      */
     public void regenerate(long v, boolean[] pixels, int gridW, int gridH,
                            int cellPx, boolean disabled) {
-        int texW = gridW * cellPx;
-        int texH = gridH * cellPx;
+        regenerate(v, pixels, gridW, gridH, cellPx, disabled, 0, CHECKER_LIGHT, CHECKER_DARK);
+    }
+
+    public void regenerate(long v, boolean[] pixels, int gridW, int gridH, int cellPx,
+                           boolean disabled, float editorScale, int light, int dark) {
+        float pitch = editorScale > 0 ? cellPx * editorScale : cellPx;
+        int texW = Math.round(gridW * pitch);
+        int texH = Math.round(gridH * pitch);
         if (image == null || image.getWidth() != texW || image.getHeight() != texH) {
             if (tex != null) {
                 UiLayerCache.retireTexture(texId, tex, image);
@@ -116,7 +122,7 @@ public final class CanvasTexture {
             }
             image = new NativeImage(NativeImage.Format.RGBA, texW, texH, false);
         }
-        rasterInto(image, pixels, gridW, gridH, cellPx, disabled);
+        rasterInto(image, pixels, gridW, gridH, cellPx, disabled, editorScale, light, dark);
         if (tex == null) {
             createTexture(); // The image constructor uploads the initial pixels.
             if (tex == null) return;
@@ -129,10 +135,20 @@ public final class CanvasTexture {
     /** One textured draw of the cached grid at logical position (x, y). */
     public void blit(GuiGraphicsExtractor g, int x, int y, int gridW, int gridH, int cellPx) {
         if (tex == null) return;
-        int w = gridW * cellPx;
-        int h = gridH * cellPx;
-        g.blit(RenderPipelines.GUI_TEXTURED, texId,
-                x, y, 0f, 0f, w, h, w, h, w, h, -1);
+        int w = image.getWidth(), h = image.getHeight();
+        if (w == gridW * cellPx && h == gridH * cellPx) {
+            g.blit(RenderPipelines.GUI_TEXTURED, texId, x, y, 0f, 0f, w, h, w, h, w, h, -1);
+            return;
+        }
+        float scale = MenuScaleContext.activeScale();
+        g.pose().pushMatrix();
+        try {
+            g.pose().scale(1f / scale, 1f / scale);
+            g.blit(RenderPipelines.GUI_TEXTURED, texId, Math.round(x * scale), Math.round(y * scale),
+                    0f, 0f, w, h, w, h, w, h, -1);
+        } finally {
+            g.pose().popMatrix();
+        }
     }
 
     /** Defers GPU/CPU teardown until the next frame boundary so pending blits stay valid. */
@@ -194,37 +210,44 @@ public final class CanvasTexture {
      */
     public static void rasterInto(NativeImage img, boolean[] pixels, int gridW, int gridH,
                                   int cellPx, boolean disabled) {
-        int texW = gridW * cellPx;
-        int texH = gridH * cellPx;
+        rasterInto(img, pixels, gridW, gridH, cellPx, disabled, 0, CHECKER_LIGHT, CHECKER_DARK);
+    }
+
+    private static void rasterInto(NativeImage img, boolean[] pixels, int gridW, int gridH, int cellPx,
+                                   boolean disabled, float editorScale, int light, int dark) {
+        float pitch = editorScale > 0 ? cellPx * editorScale : cellPx;
+        int texW = Math.round(gridW * pitch);
+        int texH = Math.round(gridH * pitch);
         boolean borders = bordersVisible(cellPx);
+        int inset = editorScale > 0 ? Math.min(Math.round(editorScale), ((int) pitch - 1) / 2) : 1;
         int border = disabled ? CELL_BORDER_DISABLED : CELL_BORDER;
         int onColor = disabled ? CELL_ON_DISABLED : CELL_ON_COLOR;
 
         for (int gy = 0; gy < gridH; gy++) {
             for (int gx = 0; gx < gridW; gx++) {
-                int x0 = gx * cellPx;
-                int y0 = gy * cellPx;
+                int x0 = Math.round(gx * pitch), x1 = Math.round((gx + 1) * pitch);
+                int y0 = Math.round(gy * pitch), y1 = Math.round((gy + 1) * pitch);
 
                 // 1. checker background (opaque)
-                int bg = ((gx + gy) & 1) == 0 ? CHECKER_LIGHT : CHECKER_DARK;
+                int bg = ((gx + gy) & 1) == 0 ? light : dark;
                 if (disabled) bg = lerpHalfToBlack(bg);
-                fillRect(img, texW, texH, x0, y0, x0 + cellPx, y0 + cellPx, bg);
+                fillRect(img, texW, texH, x0, y0, x1, y1, bg);
 
-                // 2. lit overlay, inset by 1 (skipped when the inset is empty —
-                //    the old fill() call degenerated to a no-op there too)
-                if (pixels[gy * gridW + gx] && cellPx > 2) {
-                    fillRect(img, texW, texH, x0 + 1, y0 + 1, x0 + cellPx - 1, y0 + cellPx - 1, onColor);
-                } else if (pixels[gy * gridW + gx] && cellPx == 1) {
-                    // legacy quirk preserved: cellPx==1 lit cell filled the
-                    // whole cell (fill() swapped the inverted coords)
-                    fillRect(img, texW, texH, x0, y0, x0 + 1, y0 + 1, onColor);
+                if (pixels[gy * gridW + gx]) {
+                    int pad = cellPx == 1 ? 0 : inset;
+                    fillRect(img, texW, texH, x0 + pad, y0 + pad, x1 - pad, y1 - pad, onColor);
                 }
 
-                // 3. right + bottom 1-px border strips
-                if (borders) {
-                    fillRect(img, texW, texH, x0 + cellPx - 1, y0, x0 + cellPx, y0 + cellPx, border);
-                    fillRect(img, texW, texH, x0, y0 + cellPx - 1, x0 + cellPx, y0 + cellPx, border);
+                // Center grid lines on shared boundaries in the inspector. The original
+                // logical raster (also used by the benchmark) owns its right/bottom lines.
+                if (borders && editorScale > 0) {
+                    if (gx > 0) fillRect(img, texW, texH, x0, y0, x0 + 1, y1, border);
+                    if (gy > 0) fillRect(img, texW, texH, x0, y0, x1, y0 + 1, border);
                 }
+                if (borders && (editorScale == 0 || gx + 1 < gridW))
+                    fillRect(img, texW, texH, x1 - 1, y0, x1, y1, border);
+                if (borders && (editorScale == 0 || gy + 1 < gridH))
+                    fillRect(img, texW, texH, x0, y1 - 1, x1, y1, border);
             }
         }
     }

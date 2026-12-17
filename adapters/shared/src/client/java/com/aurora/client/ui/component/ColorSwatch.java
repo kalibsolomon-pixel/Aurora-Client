@@ -152,7 +152,7 @@ public class ColorSwatch extends Widget {
     public void renderOverlay(GuiGraphicsExtractor g, float x, float y, float w, float h, int mouseX, int mouseY) {
         x=Math.round(x); y=Math.round(y); w=Math.round(w); h=Math.round(h);
         int color = getter.getAsInt();
-        float radius = Math.min(h / 4f, AuroraTheme.RADIUS_SMALL);
+        float radius = MaterialSurface.inspector() ? Math.min(w, h) / 2f : Math.min(h / 4f, AuroraTheme.RADIUS_SMALL);
 
         if (dataOnly) {
             // Display-only data sample: the neutral at-rest look, nothing
@@ -288,6 +288,7 @@ public class ColorSwatch extends Widget {
         int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         long key = ThemeManager.generation() * 1_000_003L
                 ^ (long) scaleKey * 65537L
+                ^ (long) Float.floatToIntBits(radius) * 101L
                 ^ (long) Math.round(w) * 7919L
                 ^ (long) Math.round(h) * 104729L
                 ^ (color & 0xFFFFFFFFL) * 31L

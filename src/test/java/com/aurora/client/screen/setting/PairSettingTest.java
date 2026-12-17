@@ -98,12 +98,10 @@ class PairSettingTest {
     }
 
     @Test void hostsReachPairedHalvesForSearchRevealPopupsAndFocus() throws Exception {
-        String screen = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/AuroraScreen.java"));
-        assertTrue(screen.contains("for (FeatureSetting setting : fm.settings) for (FeatureSetting part : setting.rowParts()) {"),
-                "search indexes each half's label");
-        assertTrue(screen.contains("for (FeatureSetting part : setting.rowParts()) if (label.equals(part.label)) return setting;"),
-                "reveal lands on the pair holding the matched half");
+        String screen = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/SplitMenu.java"));
+        assertTrue(screen.contains("for (var part : row.rowParts()) labels.add(part.label)"));
         String detail = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureDetailScreen.java"));
+        assertTrue(detail.contains("part.label.equals(match)") && detail.contains("reveal(row)"));
         assertTrue(detail.contains("pendingReveal = setting.row();"));
         assertTrue(detail.contains("FeatureSetting row = owner.row();"), "an open half's popup is routed through its pair");
         assertTrue(detail.contains("if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);"));

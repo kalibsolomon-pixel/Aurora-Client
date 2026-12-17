@@ -3,7 +3,6 @@ package com.aurora.client.screen;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
-import com.aurora.client.ui.component.Button;
 import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.IconButton;
 import com.aurora.client.ui.component.MaterialSurface;
@@ -19,7 +18,6 @@ import com.aurora.client.util.AuroraAnim;
 import com.aurora.client.util.ModInfo;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.realmsclient.RealmsMainScreen;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -114,7 +112,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         ButtonWidget multiplayer = addCard(1, Component.translatable("aurora.button.multiplayer"), "group",
                 "Browse multiplayer servers.",
                 () -> NativeUi.setScreen(this.minecraft, new JoinMultiplayerScreen(this)));
-        ButtonWidget realms = addCard(2, Component.translatable("menu.online"), "public",
+        ButtonWidget realms = addCard(2, Component.translatable("menu.online"), "language",
                 "Open Minecraft Realms.",
                 () -> NativeUi.setScreen(this.minecraft, new RealmsMainScreen(this)));
         for (ButtonWidget gated : new ButtonWidget[]{multiplayer, realms}) {
@@ -139,7 +137,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         }
 
         var aurora = composition.icon(0);
-        addRenderableWidget(IconButton.brand(aurora.x(), aurora.y(), aurora.width(), Component.literal("Aurora"),
+        addRenderableWidget(IconButton.brand(aurora.x(), aurora.y(), aurora.width(), Component.translatable("aurora.button.aurora_settings"),
                 () -> NativeUi.setScreen(this.minecraft, AuroraScreen.create())));
         int slot = 1;
         if (memory) {
@@ -185,7 +183,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         Font font = this.font;
         int lineY = this.height - MenuComposition.MARGIN - font.lineHeight + 1;
         int half = Math.max(0, (this.width - 3 * MenuComposition.MARGIN) / 2);
-        int copyrightWidth = Math.min(half, font.width(COPYRIGHT));
+        int copyrightWidth = Math.min(half, font.width(AuroraFontRenderer.caption(COPYRIGHT.getString())));
         addRenderableWidget(new TextLink(this.width - MenuComposition.MARGIN - copyrightWidth, lineY - 1,
                 copyrightWidth, font.lineHeight + 2, COPYRIGHT,
                 () -> NativeUi.setScreen(this.minecraft, new CreditsAndAttributionScreen(this))));
@@ -206,8 +204,8 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         // Vanilla-backed semantic button: vanilla keeps pointer, keyboard, focus and the click sound.
         var bounds = composition.card(index);
         ButtonWidget btn = ButtonWidget.semantic(bounds.x(), bounds.y(), bounds.width(), bounds.height(), label, description, onPress);
-        // Raised, bevelled control faces like every Aurora window's buttons (owner, 2026-11-18). No
-        // glass on a gradient (no world, no panorama: glass rule 5), so the opaque face draws alone.
+        // Singleplayer remains available even when the account is offline.
+        btn.primary(index == 0);
         btn.icon(com.aurora.client.screen.IconCatalog.glyph(icon));
         this.addRenderableWidget(btn);
         return btn;
@@ -238,8 +236,8 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         }
         int half = Math.max(0, (this.width - 3 * MenuComposition.MARGIN) / 2);
         String version = "Aurora " + ModInfo.version() + "  ·  Minecraft " + SharedConstants.getCurrentVersion().name();
-        versionText = AuroraFontRenderer.ellipsize(this.font, version, half, 0);
-        copyrightText = AuroraFontRenderer.ellipsize(this.font, COPYRIGHT.getString(), half, 0);
+        versionText = AuroraFontRenderer.ellipsizeRole(this.font, version, half, AuroraFontRenderer.Role.CAPTION);
+        copyrightText = AuroraFontRenderer.ellipsizeRole(this.font, COPYRIGHT.getString(), half, AuroraFontRenderer.Role.CAPTION);
         noteLines = this.font.split(SWITCHER_NOTE, dropdownWidth() - 2 * DROPDOWN_PAD - 4);
     }
 
@@ -252,6 +250,14 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         fitText();
+        var stack = composition.stack();
+        int pad = Math.min(8, Math.min(stack.x() - 2, stack.y() - 2));
+        if (pad > 0) {
+            MaterialSurface.cached(ctx, stack.x() - pad, stack.y() - pad,
+                    stack.width() + pad * 2, stack.height() + pad * 2, MaterialSurface.WINDOW_RADIUS,
+                    MaterialSurface.color(ThemeToken.MATERIAL_PANEL), MaterialSurface.color(ThemeToken.MATERIAL_BORDER),
+                    0, false);
+        }
         var mark = composition.logo();
         if (mark.width() > 0) AuroraBrand.draw(ctx, mark.x(), mark.y(), mark.width());
         var word = composition.wordmark();
@@ -263,7 +269,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
                 x += wordmarkAdvances[i] + WORDMARK_TRACKING;
             }
         }
-        ctx.text(this.font, versionText, MenuComposition.MARGIN, this.height - MenuComposition.MARGIN - this.font.lineHeight + 1,
+        ctx.text(this.font, AuroraFontRenderer.caption(versionText), MenuComposition.MARGIN, this.height - MenuComposition.MARGIN - this.font.lineHeight + 1,
                 ThemeManager.color(ThemeToken.MATERIAL_TEXT_SECONDARY), false); // secondary: muted fell below 4.5:1 on the backdrop
 
         super.extractRenderState(ctx, mouseX, mouseY, delta);
@@ -274,7 +280,8 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
             if (accountOpen) TooltipPresenter.suppressFrame();
             drawDropdown(ctx, accountProgress);
         }
-        TooltipPresenter.draw(ctx, 0, 0, this.width, this.height);
+        TooltipPresenter.draw(ctx, 0, 0, this.width, this.height,
+                com.aurora.client.config.AuroraConfig.get().reducedMotion, TooltipPresenter.Backing.TOOLBAR);
     }
 
     private int dropdownWidth() {
@@ -304,7 +311,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         var r = dropdown();
         int pivot = r.y() < account.getY() ? r.y() + r.height() : r.y();
         boolean posed = com.aurora.client.ui.component.OverlayPose.push(ctx, r.x() + r.width(), pivot, progress);
-        int radius = Math.round(AuroraTheme.RADIUS_SMALL);
+        int radius = MaterialSurface.CARD_RADIUS;
         MaterialSurface.overlayFace(ctx, r.x(), r.y(), r.width(), r.height(), radius, DROPDOWN_PAD, progress);
         int rowY = r.y() + DROPDOWN_PAD;
         int face = 12;
@@ -412,18 +419,18 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
             if (switcher && isHovered()) TooltipPresenter.offer(this, switchTooltip.getString(), getX(), getY(), getWidth(), getHeight());
             float x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            float r = AuroraTheme.RADIUS_SMALL;
+            float r = h / 2f;
             boolean hot = isHovered() || accountOpen;
-            // The raised, bevelled control face; hover blends cached state templates.
+            // Match the account chip to the neighboring circular actions.
             float hoverT = hover.update(hot ? 1 : 0, System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
             MaterialSurface.control(g, x, y, w, h, r, false, false, false, hoverT, 0f);
             if (isFocused() && minecraft.getLastInputType().isKeyboard()) RenderUtil.drawRoundedOutlineAA(g, x - 2, y - 2, w + 4, h + 4,
                     MaterialSurface.outsetRadius(r, 2), 1, MaterialSurface.color(ThemeToken.ACCENT));
             int face = chip ? 12 : 16;
             int pad = (getHeight() - face) / 2;
-            PlayerFaceExtractor.extractRenderState(g, skin.get(), getX() + pad, getY() + pad, face);
+            PlayerFaceExtractor.extractRenderState(g, skin.get(), getX() + pad + 2, getY() + pad, face);
             int chevronX = getX() + getWidth() - pad - 6;
-            int nameX = getX() + pad + face + 6;
+            int nameX = getX() + pad + face + 8;
             int text = ThemeManager.color(ThemeToken.MATERIAL_TEXT);
             String displayName = com.aurora.client.util.StreamerMode.ownDisplayName(minecraft.getUser().getName());
             if (!displayName.equals(getMessage().getString())) setMessage(Component.literal(displayName));
@@ -457,7 +464,8 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         @Override
         protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
             int color = ThemeManager.color(isHoveredOrFocused() ? ThemeToken.MATERIAL_TEXT : ThemeToken.MATERIAL_TEXT_SECONDARY);
-            g.text(font, copyrightText, getX() + getWidth() - font.width(copyrightText), getY() + 1, color, false);
+            var caption = AuroraFontRenderer.caption(copyrightText);
+            g.text(font, caption, getX() + getWidth() - font.width(caption), getY() + 1, color, false);
         }
 
         @Override

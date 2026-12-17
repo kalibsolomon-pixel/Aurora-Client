@@ -352,8 +352,7 @@ public final class MemoryCapture {
      */
     private static void scoreboard(net.minecraft.world.scores.Scoreboard scoreboard) {
         for (net.minecraft.world.scores.PlayerTeam team : scoreboard.getPlayerTeams()) {
-            MemoryRecorder.emit(MemoryRecordKind.STATE,
-                    net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
+            MemoryRecorder.emitTeam(team);
         }
         for (net.minecraft.world.scores.Objective objective : scoreboard.getObjectives()) {
             MemoryRecorder.emit(MemoryRecordKind.STATE, new net.minecraft.network.protocol.game.ClientboundSetObjectivePacket(
@@ -384,8 +383,9 @@ public final class MemoryCapture {
     /** The tab list, so player entities can spawn and show their skins. Chat sessions are left out. */
     private static void tabList(ClientPacketListener connection) {
         Set<PlayerInfo> listed = Set.copyOf(connection.getListedOnlinePlayers());
-        List<ClientboundPlayerInfoUpdatePacket.Entry> entries = new ArrayList<>();
-        for (PlayerInfo info : connection.getOnlinePlayers()) {
+        var online = connection.getOnlinePlayers();
+        List<ClientboundPlayerInfoUpdatePacket.Entry> entries = new ArrayList<>(online.size());
+        for (PlayerInfo info : online) {
             entries.add(new ClientboundPlayerInfoUpdatePacket.Entry(info.getProfile().id(), info.getProfile(),
                     listed.contains(info), info.getLatency(), info.getGameMode(), info.getTabListDisplayName(),
                     info.showHat(), info.getTabListOrder(), (RemoteChatSession.Data) null));

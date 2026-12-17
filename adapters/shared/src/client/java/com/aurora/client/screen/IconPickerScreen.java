@@ -151,7 +151,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        float radius = AuroraTheme.RADIUS_LARGE;
+        float radius = MaterialSurface.WINDOW_RADIUS;
         boolean reduced = AuroraConfig.get().reducedMotion;
         float winP = windowMotion.progress(System.nanoTime(), reduced);
         GlassSurface.beginGlassPass();
@@ -183,7 +183,7 @@ public class IconPickerScreen extends Screen implements ThemedScreen {
                 onBackground, false);
 
         // The grid: only the rows the viewport shows.
-        float small = AuroraTheme.RADIUS_SMALL;
+        float small = MaterialSurface.fieldRadius();
         double offset = scroll.current();
         int firstRow = (int) Math.floor(offset / STEP);
         int lastRow = (int) Math.floor((offset + gridH) / STEP);

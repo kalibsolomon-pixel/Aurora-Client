@@ -8,7 +8,6 @@ import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -153,7 +152,7 @@ public final class MemoryPlayersScreen extends Screen implements ThemedScreen {
             onClose();
             return;
         }
-        int radius = AuroraTheme.RADIUS;
+        int radius = MaterialSurface.WINDOW_RADIUS;
         GlassSurface.beginGlassPass();
         GlassSurface.container(g, x, y, w, h, radius);
         GlassSurface.overlayDimLayer(g, x, y, w, h, radius, 0);

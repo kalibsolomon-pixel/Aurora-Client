@@ -9,7 +9,6 @@ import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.UiDensity;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -156,7 +155,7 @@ final class MemoryMarkerScreen extends Screen implements ThemedScreen, MemoryVie
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        int radius = AuroraTheme.RADIUS;
+        int radius = MaterialSurface.WINDOW_RADIUS;
         GlassSurface.window(g, x, y, w, h, radius, MaterialSurface.frameInset(radius), width, height);
         int text = ThemeManager.color(ThemeToken.ON_SURFACE);
         int muted = ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY);
@@ -165,7 +164,7 @@ final class MemoryMarkerScreen extends Screen implements ThemedScreen, MemoryVie
         g.text(font, AuroraFontRenderer.caption(clipTitle), x + UiDensity.TITLE_X,
                 AuroraFontRenderer.captionY(font, y + UiDensity.HEADER + 4, -1), muted, false);
         int left = x + EDGE;
-        MaterialSurface.inset(g, left, y + TOP, timeWidth, choices.length * STEP - 4, AuroraTheme.RADIUS_SMALL, false);
+        MaterialSurface.inset(g, left, y + TOP, timeWidth, choices.length * STEP - 4, MaterialSurface.FIELD_RADIUS, false);
         for (int i = 0; i < choices.length; i++) {
             g.text(font, times[i], timeX[i],
                     y + TOP + i * STEP + (UiDensity.HEADER_BUTTON_H - font.lineHeight) / 2, text, false);

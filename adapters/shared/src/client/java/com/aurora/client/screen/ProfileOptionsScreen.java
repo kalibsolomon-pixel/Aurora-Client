@@ -18,7 +18,6 @@ import com.aurora.client.ui.util.UiDensity;
 import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.AuroraKey;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -439,7 +438,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         syncDeleteButton(); // the confirm timeout restores the label with no timer
-        float radius = AuroraTheme.RADIUS_LARGE;
+        float radius = MaterialSurface.WINDOW_RADIUS;
         float winP = windowMotion.progress(System.nanoTime(), AuroraConfig.get().reducedMotion);
         GlassSurface.beginGlassPass();
         boolean glassPosed = WindowPose.push(ctx, panelX + panelW / 2f, panelY + panelH / 2f, winP);
@@ -461,7 +460,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                 titleX, AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE), onBackground, false);
 
         // The icon in a well, its name under the Change icon button.
-        float small = AuroraTheme.RADIUS_SMALL;
+        float small = 5;
         MaterialSurface.selection(ctx, colX, iconRowY, iconWell, iconWell, small, false, 0);
         String icon = ProfileManager.getInstance().icon(name);
         MaterialIconRenderer.drawIcon(ctx, this.font, ProfileManagerScreen.profileGlyph(icon),
@@ -498,7 +497,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                 if (!hotkeyBtn.isFocused()) {
                     com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx,
                             hotkeyBtn.getX(), hotkeyBtn.getY(), hotkeyBtn.getWidth(), hotkeyBtn.getHeight(),
-                            AuroraTheme.RADIUS_SMALL, 1f, ThemeManager.withAlpha(warnCol, 0xCC));
+                            MaterialSurface.FIELD_RADIUS, 1f, ThemeManager.withAlpha(warnCol, 0xCC));
                 }
                 String summary = com.aurora.client.util.KeybindConflicts.summary(conflicts);
                 int msgX = colX + LABEL_W, msgY = hotkeyRowY + ROW_H + 2, msgW = colW - LABEL_W;

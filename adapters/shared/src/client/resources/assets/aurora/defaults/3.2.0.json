@@ -18,9 +18,9 @@
   "theme": {
     "mode": "DARK",
     "blurRadius": 10,
-    "backgroundOpacity": 0.42,
-    "accent": -10720320,
-    "background": -15329507
+    "backgroundOpacity": 0.82,
+    "accent": -7475507,
+    "background": -15588060
   },
   "zoomEnabled": true,
   "zoomLevel": 4.0,

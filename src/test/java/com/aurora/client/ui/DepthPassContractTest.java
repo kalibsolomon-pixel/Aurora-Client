@@ -12,13 +12,11 @@ class DepthPassContractTest {
     }
 
     @Test void moduleStateIsOpaqueElevationAndHoverNeverAddsAnOutline() throws Exception {
-        String screen=read("screen/AuroraScreen.java"), material=read("ui/component/MaterialSurface.java");
+        String screen=read("screen/SplitMenu.java"), material=read("ui/component/MaterialSurface.java");
         // The settled face is drawn at its slot size and pose-scaled to the morphing rect.
-        assertTrue(screen.contains("MaterialSurface.module(g, cx, cy, bw, bh, tileRadius, on, hoverT)"));
-        assertTrue(screen.contains("WindowPose.pushRect(g, cx, cy, bw, bh, cx, cy, cw, ch)"));
-        assertFalse(screen.contains("TILE_EDGE_REST"));
-        assertTrue(screen.contains("Math.max(hoverT, control != null && control.isFocused() ? 1f : 0f)"),
-                "settings chevrons stay hover/focus-only");
+        assertTrue(screen.contains("active ? MaterialSurface.inspectorSelection() : 0"));
+        assertTrue(screen.contains("row.open.isFocused() ? accent : MaterialSurface.inspectorSelectionBorder()"));
+        assertFalse(screen.contains("MaterialSurface.module("));
         String module=material.substring(material.indexOf("public static void module("),material.indexOf("public static void peerHover("));
         assertTrue(module.contains("withAlpha(ThemeManager.color(ThemeToken.MATERIAL_RAISED),255)"));
         assertFalse(module.contains("ACCENT"));
@@ -42,7 +40,9 @@ class DepthPassContractTest {
         String segments=read("ui/component/SegmentedControl.java");
         assertTrue(segments.contains("if(MaterialSurface.unified() && toggledOn==null)"));
         assertTrue(segments.contains("MaterialSurface.inset(g,x,y,w,trackH,radius,disabled)"));
-        assertTrue(segments.contains("MaterialSurface.control(g,px,y+1,pw,trackH-2,"));
+        assertTrue(segments.contains("pillX = scaling ? 0 : px, pillY = scaling ? 0 : y + 1"));
+        assertTrue(segments.contains("MaterialSurface.control(g, pillX, pillY, pw, trackH - 2,"));
+        assertTrue(segments.contains("MaterialSurface.cached(g, pillX, pillY, pw, trackH - 2,"));
         assertTrue(segments.contains("if(toggledOn!=null) MaterialSurface.control(g,sx,y,sw,trackH"));
         assertTrue(segments.contains("IconCatalog.glyph(\"check\")"));
         assertTrue(segments.contains("boolean checked=toggledOn!=null && selected"));
@@ -79,7 +79,7 @@ class DepthPassContractTest {
         assertTrue(edit.contains("IconCatalog.glyph(\"search\")"));
         assertTrue(slider.contains("MaterialSurface.knob(g,knobX-knobR,knobY-knobR,knobR*2"));
         assertTrue(slider.contains("MaterialSurface.sliderTrack(g,wx,ty,ww,TRACK_H,trackRadius(),disabled)"));
-        assertTrue(read("ui/component/ToggleSwitch.java").contains("MaterialSurface.switchTrack(g,x,y,w,h,r,t,hover,disabled)"));
+        assertTrue(read("ui/component/ToggleSwitch.java").contains("MaterialSurface.switchTrack(g, x, y, w, h, t, hover, disabled, focusedVisual)"));
         // Centred stays centred (owner rule): the value centres left of the chevron slot.
         assertTrue(read("screen/setting/EnumSetting.java").contains("AuroraFontRenderer.drawCentered(ctx, tr, name, btnX + textAreaW / 2f, textY, textColor)"));
     }
@@ -96,8 +96,8 @@ class DepthPassContractTest {
         // The glyph centres through the shared box-centring helper.
         assertTrue(iconAction.contains("MaterialIconRenderer.drawInBox(g, font, glyph.get(), x, y, w, h, em, color)"));
         // Item Scale's "+" and per-item cards; EffectExpiry's "+"; per-effect rows.
-        assertTrue(itemScale.contains("addAction.paintFace(ctx, plusX, plusY, 24, 20, plusR)"));
-        assertTrue(itemScale.contains("MaterialSurface.control(ctx, x + 10, rowY, width - 20, ITEM_ROW_H,"));
+        assertTrue(itemScale.contains("addAction.paintFace(ctx, plusX, plusY, plusW, 20, plusR)"));
+        assertTrue(itemScale.contains("MaterialSurface.control(ctx, x + 2, rowY, width, ITEM_ROW_H,"));
         assertTrue(effectList.contains("addAction.paintFace(ctx, plusX, plusY, 24, 20, plusR)"));
         assertTrue(effectRow.contains("MaterialSurface.control(ctx, x + 10, y, width - 20, ROW_H,"));
         // The press feedback is armed on activation.
@@ -108,9 +108,9 @@ class DepthPassContractTest {
     }
 
     /** Owner report 2026-11-17: the pack browser's result cards are raised opaque cards. */
-    @Test void packBrowserResultCardsAreRaisedOpaqueCards() throws Exception {
+    @Test void packBrowserResultCardsUseInspectorSurface() throws Exception {
         String packs=read("screen/ResourcePackBrowserScreen.java");
-        assertTrue(packs.contains("MaterialSurface.control(g, x, y, cardW(), CARD_H, AuroraTheme.RADIUS, false, false, false, t, 0)"));
+        assertTrue(packs.contains("MaterialSurface.control(g, x, y, cardW(), CARD_H, MaterialSurface.CARD_RADIUS, false, false, false, t, 0)"));
         // The legacy flat/template path survives for non-unified screens.
         assertTrue(packs.contains("ensureCardTemplate(g).blitAt(g, x, y, cardW(), CARD_H)"));
     }

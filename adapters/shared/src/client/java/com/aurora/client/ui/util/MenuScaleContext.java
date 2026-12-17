@@ -73,7 +73,17 @@ public final class MenuScaleContext {
             Window w = mc.getWindow();
             return MenuScale.identity(w.getWidth(), w.getHeight(), w.getGuiScale());
         }
-        return resolveCurrent();
+        var space = resolveCurrent();
+        // Give the standalone form room for larger type on Auto. Keep explicit Menu Size
+        // settings, bitmap snapping and the shared fit-before-reflow limits intact.
+        if (screen instanceof com.aurora.client.screen.WaypointEditScreen
+                && AuroraConfig.get().menuScale == MenuScale.AUTO && space.menuScale() < 2f) {
+            Window w = Minecraft.getInstance().getWindow();
+            return MenuScale.resolve(w.getWidth(), w.getHeight(), w.getGuiScale(), 2f, isBitmapText());
+        }
+        if (!(screen instanceof ThemedScreen themed) || !themed.splitInspector()) return space;
+        Window window = Minecraft.getInstance().getWindow();
+        return SplitLayout.fit(space, window.getWidth(), window.getHeight(), isBitmapText());
     }
 
     /** Enters a menu-scaled pass on the render thread. Pair with {@link #exit()}. */
@@ -106,18 +116,20 @@ public final class MenuScaleContext {
      * Minecraft floors the transformed origin and size separately. At a fractional menu scale
      * that can trim almost two GUI units off a trailing control. Round the two edges outwards
      * instead, including the opening animation, and submit the result in GUI space once.
+     * @return the applied GUI-space bounds, or null when Minecraft owns the transformation
      */
-    public static void enableScissor(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1) {
+    public static ScreenRectangle enableScissor(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1) {
         var pose = graphics.pose();
         if (!usesRoundedScissor(pose)) {
             graphics.enableScissor(x0, y0, x1, y1);
-            return;
+            return null;
         }
         var clip = scissorBounds(pose, x0, y0, x1, y1);
         pose.pushMatrix();
         try {
             pose.identity();
             graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+            return clip;
         } finally {
             pose.popMatrix();
         }

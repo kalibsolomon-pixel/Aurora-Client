@@ -14,8 +14,6 @@ import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.FieldMessage;
 import com.aurora.client.ui.util.UiLayerCache;
-import com.aurora.client.util.AuroraTheme;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -260,7 +258,7 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         // Themed overlay dim (token-driven; dark in both modes by design).
-        var radius = AuroraTheme.RADIUS_LARGE;
+        var radius = MaterialSurface.WINDOW_RADIUS;
         com.aurora.client.ui.component.GlassSurface.beginGlassPass();
         if (pickerSupportable) com.aurora.client.ui.component.GlassSurface.container(ctx,panelX,panelY,panelW,panelH,radius);
         com.aurora.client.ui.component.GlassSurface.overlayDim(ctx,this.width,this.height);
@@ -321,7 +319,7 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
         int alphaMark = alphaY + (int)((1f - alpha) * alphaH);
         ctx.fill(alphaX - 2, alphaMark - 1, alphaX + alphaW + 2, alphaMark + 1, 0xFFFFFFFF);
 
-        float previewRadius = Math.min(previewH / 2f, AuroraTheme.RADIUS_SMALL);
+        float previewRadius = Math.min(previewH / 2f, MaterialSurface.FIELD_RADIUS);
         UiLayerCache.drawSurface(ctx, previewCache,
                 themeGen ^ scale * 31L ^ previewW * 7919L ^ previewH * 17L, previewX, previewY, previewW, previewH,
                 () -> {
@@ -419,7 +417,7 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
 
     /** Shared corner radius for the pad and strips. */
     private static int stripRadius() {
-        return AuroraTheme.RADIUS_SMALL;
+        return MaterialSurface.FIELD_RADIUS;
     }
 
     private void drawCheckerboard(GuiGraphicsExtractor ctx, int x, int y, int w, int h) {

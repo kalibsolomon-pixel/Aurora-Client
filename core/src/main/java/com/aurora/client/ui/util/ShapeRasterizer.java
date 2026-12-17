@@ -23,20 +23,6 @@ public final class ShapeRasterizer {
     }
 
     /**
-     * The bottom row of a rounded shape whose edge falls inside the row: the arc's width at the
-     * row's top, faded by how much of the row lies inside the shape.
-     */
-    private static void partialBottomRow(DrawSurface sink, float px, float pWidth, float bottom,
-                                         float yCenterBottom, float pRadius, float rowY, int color) {
-        float top = Math.round(rowY);
-        float cover = bottom - top;
-        float dyTop = Math.max(0f, top - yCenterBottom);
-        if (cover <= 0f || dyTop >= pRadius) return;
-        float dx = (float) Math.sqrt(pRadius * pRadius - dyTop * dyTop);
-        fillAARow(sink, px + pRadius - dx, rowY, px + pWidth - pRadius + dx, scaleAlphaChannel(color, cover));
-    }
-
-    /**
      * Emits a single 1-physical-pixel-tall horizontal span from
      * {@code leftEdge} to {@code rightEdge} (float coords, scaled space)
      * with sub-pixel antialiasing on the two boundary pixels. The
@@ -108,64 +94,71 @@ public final class ShapeRasterizer {
                 ? ax + (bx - ax) * (y - ay) / (by - ay) : Float.NaN;
     }
 
-    /**
-     * Antialiased filled rounded rectangle — the canonical rounded-fill
-     * rasterizer. Exact sub-pixel coverage of each edge pixel is folded into
-     * its alpha channel via {@link #fillAARow}, producing a smooth curve
-     * instead of a jagged integer staircase.
-     */
     public static void drawRoundedRectAA(DrawSurface sink, float scale, float x, float y, float width, float height, float radius, int color) {
-        if (width <= 0 || height <= 0) return;
+        rounded(sink, scale, x, y, width, height, radius, 0, color);
+    }
 
+    public static void drawRoundedOutlineAA(DrawSurface sink, float scale, float x, float y, float width, float height, float radius, float thickness, int color) {
+        rounded(sink, scale, x, y, width, height, radius, Math.max(1, Math.round(thickness * scale)), color);
+    }
 
-
-        float px = x * scale;
-        float py = y * scale;
-        float pWidth = width * scale;
-        float pHeight = height * scale;
-        float pRadius = Math.min(radius * scale, Math.min(pWidth, pHeight) / 2.0f);
-
-        if (pRadius <= 0) {
-            fillRect(sink, px, py, px + pWidth, py + pHeight, color);
-
-            return;
-        }
-
-        float yCenterTop = py + pRadius;
-        float yCenterBottom = py + pHeight - pRadius;
-        int rows = (int) Math.ceil(pHeight);
-
-        // Top corners â€” AA rows.
-        int topRows = (int) Math.ceil(pRadius);
-        for (int i = 0; i < topRows; i++) {
-            float rowY = py + i;
-            float dy = yCenterTop - (rowY + 0.5f);
-            float dx = (dy > 0 && dy < pRadius) ? (float) Math.sqrt(pRadius * pRadius - dy * dy) : pRadius;
-            float leftX = px + pRadius - dx;
-            float rightX = px + pWidth - pRadius + dx;
-            fillAARow(sink, leftX, rowY, rightX, color);
-        }
-
-        // Body.
-        if (yCenterBottom > yCenterTop) {
-            fillRect(sink, px, yCenterTop, px + pWidth, yCenterBottom, color);
-        }
-
-        // Bottom corners â€” AA rows.
-        int bottomStart = Math.max((int) Math.ceil(pRadius), (int) Math.floor(pHeight - pRadius));
-        for (int i = bottomStart; i < rows; i++) {
-            float rowY = py + i;
-            float dy = (rowY + 0.5f) - yCenterBottom;
-            if (dy >= pRadius) { // a last row only partly inside the shape (fractional heights)
-                partialBottomRow(sink, px, pWidth, py + pHeight, yCenterBottom, pRadius, rowY, color);
-                continue;
+    // Snap the bounds and stroke once. Each pixel belongs to exactly one span, including
+    // the shared center row of an odd-height pill. A zero stroke denotes a filled face.
+    private static void rounded(DrawSurface sink, float scale, float x, float y, float width, float height,
+                                float radius, int stroke, int color) {
+        int left = Math.round(x * scale), top = Math.round(y * scale);
+        int right = Math.round((x + width) * scale), bottom = Math.round((y + height) * scale);
+        int w = right - left, h = bottom - top;
+        if (w <= 0 || h <= 0) return;
+        if (2 * stroke >= Math.min(w, h)) stroke = 0;
+        float r = Math.clamp(radius * scale, 0f, Math.min(w, h) * .5f);
+        int corner = (int) Math.ceil(r);
+        int bands = Math.max(corner, stroke);
+        for (int row = 0; row < bands; row++) {
+            int upper = top + row, lower = bottom - 1 - row;
+            int run = 0, start = 0;
+            for (int col = 0; col < bands; col++) {
+                float coverage = cornerCoverage(col, row, r);
+                if (stroke > 0 && col >= stroke && row >= stroke)
+                    coverage -= cornerCoverage(col - stroke, row - stroke, Math.max(0, r - stroke));
+                int alpha = Math.round((color >>> 24) * coverage);
+                if (alpha == run) continue;
+                if (run != 0) mirrorSpan(sink, left, right, upper, lower, start, col, (color & 0xffffff) | run << 24);
+                run = alpha;
+                start = col;
             }
-            float dx = (dy > 0) ? (float) Math.sqrt(pRadius * pRadius - dy * dy) : pRadius;
-            float leftX = px + pRadius - dx;
-            float rightX = px + pWidth - pRadius + dx;
-            fillAARow(sink, leftX, rowY, rightX, color);
+            int middle = stroke == 0 || row < stroke ? color >>> 24 : 0;
+            if (run != middle) {
+                if (run != 0) mirrorSpan(sink, left, right, upper, lower, start, bands, (color & 0xffffff) | run << 24);
+                start = bands;
+            }
+            if (middle != 0 && left + start < right - start) {
+                sink.rect(left + start, upper, right - start, upper + 1, color);
+                if (upper != lower) sink.rect(left + start, lower, right - start, lower + 1, color);
+            }
         }
+        if (top + bands >= bottom - bands) return;
+        if (stroke == 0) sink.rect(left, top + bands, right, bottom - bands, color);
+        else {
+            sink.rect(left, top + bands, left + stroke, bottom - bands, color);
+            sink.rect(right - stroke, top + bands, right, bottom - bands, color);
+        }
+    }
 
+    private static float cornerCoverage(int x, int y, float r) {
+        if (r <= .5f) return 1f;
+        float dx = Math.max(0, r - x - .5f), dy = Math.max(0, r - y - .5f);
+        return Math.clamp(r + .5f - (float) Math.sqrt(dx * dx + dy * dy), 0f, 1f);
+    }
+
+    private static void mirrorSpan(DrawSurface sink, int left, int right, int top, int bottom,
+                                   int start, int end, int color) {
+        int opposite = Math.max(left + end, right - end);
+        sink.rect(left + start, top, left + end, top + 1, color);
+        if (opposite < right - start) sink.rect(opposite, top, right - start, top + 1, color);
+        if (top == bottom) return;
+        sink.rect(left + start, bottom, left + end, bottom + 1, color);
+        if (opposite < right - start) sink.rect(opposite, bottom, right - start, bottom + 1, color);
     }
 
     /**
@@ -199,99 +192,6 @@ public final class ShapeRasterizer {
             if (Math.abs(dy) >= pr) continue; // outside the circle â€” zero coverage
             float dx = (float) Math.sqrt(pr * pr - dy * dy);
             fillAARow(sink, pcx - dx, rowY, pcx + dx, color);
-        }
-
-    }
-
-    /**
-     * Antialiased rounded-rect outline. Same analytical geometry as
-     * {@link #drawRoundedOutline} but emits {@link #fillAARow} for the
-     * corner bands so both the outer and inner arc edges fade smoothly
-     * into the surface â€” no faceted staircase on small radii. Recommended
-     * for the search bar focus ring and any thin-stroked control.
-     */
-    public static void drawRoundedOutlineAA(DrawSurface sink, float scale, float x, float y, float width, float height, float radius, float thickness, int color) {
-        if (width <= 0 || height <= 0) return;
-
-
-
-        float px = x * scale;
-        float py = y * scale;
-        float pWidth = width * scale;
-        float pHeight = height * scale;
-        float pRadius = Math.min(radius * scale, Math.min(pWidth, pHeight) / 2.0f);
-        float t = Math.max(1.0f, thickness * scale);
-
-        if (pRadius <= 0) {
-            fillRect(sink, px, py, px + pWidth, py + t, color); // Top
-            fillRect(sink, px, py + pHeight - t, px + pWidth, py + pHeight, color); // Bottom
-            fillRect(sink, px, py + t, px + t, py + pHeight - t, color); // Left
-            fillRect(sink, px + pWidth - t, py + t, px + pWidth, py + pHeight - t, color); // Right
-
-            return;
-        }
-
-        float yCenterTop = py + pRadius;
-        float yCenterBottom = py + pHeight - pRadius;
-        int rows = (int) Math.ceil(pHeight);
-        float innerR = pRadius - t;
-
-        // Top corners â€” AA bands.
-        int topRows = (int) Math.ceil(pRadius);
-        for (int i = 0; i < topRows; i++) {
-            float rowY = py + i;
-            // A row centred below the arc centre is body: side strips only. The corner-wide span it
-            // used to get showed as a short stray tick inside the outline (2026-11-14).
-            float dy = Math.max(0f, yCenterTop - (rowY + 0.5f));
-            float dxOuter = (dy > 0 && dy < pRadius) ? (float) Math.sqrt(pRadius * pRadius - dy * dy) : pRadius;
-            float dxInner = (dy >= 0 && dy < innerR) ? (float) Math.sqrt(innerR * innerR - dy * dy) : 0;
-
-            float leftXOuter = px + pRadius - dxOuter;
-            float leftXInner = px + pRadius - dxInner;
-            float rightXInner = px + pWidth - pRadius + dxInner;
-            float rightXOuter = px + pWidth - pRadius + dxOuter;
-
-            if (rowY < py + t) {
-                fillAARow(sink, leftXOuter, rowY, rightXOuter, color);
-            } else {
-                fillAARow(sink, leftXOuter, rowY, leftXInner, color);
-                fillAARow(sink, rightXInner, rowY, rightXOuter, color);
-            }
-        }
-
-        // Body side bars.
-        if (yCenterBottom > yCenterTop) {
-            fillRect(sink, px, yCenterTop, px + t, yCenterBottom, color);
-            fillRect(sink, px + pWidth - t, yCenterTop, px + pWidth, yCenterBottom, color);
-        }
-
-        // Bottom corners â€” AA bands.
-        int bottomStart = Math.max((int) Math.ceil(pRadius), (int) Math.floor(pHeight - pRadius));
-        for (int i = bottomStart; i < rows; i++) {
-            float rowY = py + i;
-            // Rows above the arc centre are body (side strips only, as above); a last row whose
-            // centre is past the bottom edge is only partly inside and follows the arc at its top.
-            // Both used to fall back to full spans: a tick inside the outline and a flat line under
-            // it, on the Keystrokes Space key at fractional HUD densities (2026-11-14).
-            float dy = Math.max(0f, (rowY + 0.5f) - yCenterBottom);
-            if (dy >= pRadius) {
-                partialBottomRow(sink, px, pWidth, py + pHeight, yCenterBottom, pRadius, rowY, color);
-                continue;
-            }
-            float dxOuter = (dy > 0) ? (float) Math.sqrt(pRadius * pRadius - dy * dy) : pRadius;
-            float dxInner = (dy >= 0 && dy < innerR) ? (float) Math.sqrt(innerR * innerR - dy * dy) : 0;
-
-            float leftXOuter = px + pRadius - dxOuter;
-            float leftXInner = px + pRadius - dxInner;
-            float rightXInner = px + pWidth - pRadius + dxInner;
-            float rightXOuter = px + pWidth - pRadius + dxOuter;
-
-            if (rowY >= py + pHeight - t) {
-                fillAARow(sink, leftXOuter, rowY, rightXOuter, color);
-            } else {
-                fillAARow(sink, leftXOuter, rowY, leftXInner, color);
-                fillAARow(sink, rightXInner, rowY, rightXOuter, color);
-            }
         }
 
     }

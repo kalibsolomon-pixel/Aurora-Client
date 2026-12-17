@@ -47,7 +47,7 @@ import java.util.*;
  * values behind the expand chevron — exactly the "state not visible at a
  * glance from the control itself" case — so each collapsed row carries a
  * small {@code ON_BACKGROUND_SECONDARY} subtitle beneath the label
- * surfacing the headline figure ("Scale 1.40×"). Expanded rows drop the
+ * surfacing the headline figure ("Scale 140%"). Expanded rows drop the
  * subtitle: the scale slider's own readout then shows the value at a
  * glance, and the spec's exclusion clause governs.
  */
@@ -61,15 +61,24 @@ public class ItemScaleSetting extends FeatureSetting {
 
     /**
      * Collapsed item-row header height and stride. Grew from 26/30 when the
-     * §4 live-value subtitle ("Scale 1.40×") was added beneath each item
+     * §4 live-value subtitle ("Scale 140%") was added beneath each item
      * label — the label block is 9 (label) + 2 (gap) + 9 (subtitle) = 20px,
      * so 38 keeps the same breathing room the 26px single-line row had.
      */
     private static final int ITEM_ROW_H = 38;
-    private static final int ITEM_ROW_STRIDE = 42;
+    private static final int ITEM_ROW_STRIDE = ITEM_ROW_H + 7;
+    private int listTop() { return fixedHeaderHeight() + 6; }
 
+    private static final Component ADD_ITEM = Component.translatable("aurora.item_scale.add");
     private final EditBox searchField;
-    private Item foundItem = null;
+
+    private static int addWidth(int width) {
+        int labeled = Minecraft.getInstance().font.width(ADD_ITEM) + 20;
+        return width - labeled >= 180 ? labeled : 20;
+    }
+    private Item foundItem;
+    private ItemStack previewStack = ItemStack.EMPTY;
+    private String previewName = "";
 
     /**
      * Glass-pass bookkeeping (the {@code Button} scheme, §6 convention 6):
@@ -114,6 +123,8 @@ public class ItemScaleSetting extends FeatureSetting {
         ItemStack stack;
         boolean stackResolved;
         String label;
+        int labelWidth, labelStyle;
+        List<String> lines;
         double lastScale = Double.NaN;
         Component scaleCaption;
     }
@@ -141,9 +152,9 @@ public class ItemScaleSetting extends FeatureSetting {
     // falls through unconsumed, which nothing else can reach.)
     private final com.aurora.client.ui.component.IconAction addAction =
             new com.aurora.client.ui.component.IconAction(
-                    com.aurora.client.screen.FeatureIcons.get("_action_add"),
+                    com.aurora.client.screen.IconCatalog.glyph("add"),
                     com.aurora.client.ui.interaction.SemanticAction.button(
-                            Component.literal("Add item"),
+                            ADD_ITEM,
                             () -> Component.literal(foundItem == null
                                     ? "Search for an item to add."
                                     : "Adds the matched item to the customized item list."),
@@ -243,7 +254,7 @@ public class ItemScaleSetting extends FeatureSetting {
                             null,
                             () -> true,
                             () -> removeItem(id)),
-                    () -> AuroraTheme.IOS_TERTIARY_LABEL,
+                    () -> AuroraTheme.IOS_SECONDARY_LABEL,
                     () -> ThemeManager.color(ThemeToken.SEMANTIC_ERROR));
         });
     }
@@ -308,15 +319,17 @@ public class ItemScaleSetting extends FeatureSetting {
     public ItemScaleSetting() {
         super("Item Scale Configurator");
         Font font = Minecraft.getInstance().font;
-        this.searchField = new EditBox(font, 0, 0, 150, 18, Component.literal("Search Items..."));
-        this.searchField.setHint(Component.literal("Search items, e.g. sword"));
+        this.searchField = new EditBox(font, 0, 0, 150, 20, Component.literal("Search Items..."));
+        this.searchField.setHint(Component.literal("Search items to add"));
         // Disable the vanilla border — we draw our own hi-res AA rounded
         // outline on top (see render()) so the vanilla hairline border
         // doesn't double-stroke behind it.
         this.searchField.setBordered(false);
         this.searchField.setTextColor(AuroraTheme.IOS_LABEL);
         this.searchField.setResponder(s -> {
-            this.foundItem = findMatchingItem(s);
+            foundItem = findMatchingItem(s);
+            previewStack = foundItem == null ? ItemStack.EMPTY : defaultStackOrEmpty(foundItem);
+            previewName = foundItem == null ? "" : displayName(foundItem);
         });
     }
 
@@ -412,7 +425,7 @@ public class ItemScaleSetting extends FeatureSetting {
     @Override
     public int baseHeight() {
         // Search bar (32px) + lists of items
-        int h = 38 + (foundItem != null ? 12 : 0);
+        int h = listTop() + 6;
         AuroraConfig cfg = AuroraConfig.get();
         h += cfg.itemScales.size() * ITEM_ROW_STRIDE;
         for (var entry : expandedStates.entrySet()) {
@@ -437,7 +450,7 @@ public class ItemScaleSetting extends FeatureSetting {
         if (!isHeaderPinned()) renderFixedHeaderGlass(ctx, x, y, width);
     }
 
-    @Override public int fixedHeaderHeight() { return 32; }
+    @Override public int fixedHeaderHeight() { return foundItem == null ? 32 : 54; }
     private java.util.List<com.aurora.client.ui.interaction.SemanticActionControl> pinnedControls;
     @Override public java.util.List<com.aurora.client.ui.interaction.SemanticActionControl> fixedHeaderControls() {
         if (pinnedControls == null) pinnedControls = java.util.List.of(addAction.interactionControl());
@@ -447,15 +460,16 @@ public class ItemScaleSetting extends FeatureSetting {
     @Override public void renderFixedHeaderGlass(GuiGraphicsExtractor ctx, int x, int y, int width) {
         if (!GlassSurface.passOpen()) return; // legacy frame order — render paints in place
         glassPassFrame = GlassSurface.frame();
-        int searchW = width - 50; // one 6-unit gap before the "+"
-        searchField.setX(x + 12);
-        searchField.setY(y + 6);
+        int plusW = addWidth(width);
+        int searchW = width - 22 - plusW;
+        searchField.setX(x + 8);
+        searchField.setY(y + 5);
         searchField.setWidth(searchW);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
-        int plusX = x + width - 32; // ends on the row's 8-unit control edge, like the switches below (was 36)
+        int plusX = x + width - 8 - plusW;
         int plusY = y + 5;
-        float plusR = Math.min(20 / 2f, AuroraTheme.RADIUS_SMALL);
-        passDrewPlus = GlassSurface.control(ctx, plusX, plusY, 24, 20, plusR);
+        float plusR = 10f;
+        passDrewPlus = GlassSurface.control(ctx, plusX, plusY, plusW, 20, plusR);
     }
 
     @Override
@@ -465,25 +479,11 @@ public class ItemScaleSetting extends FeatureSetting {
 
         if (!isHeaderPinned()) renderFixedHeader(ctx, x, y, width, mouseX, mouseY);
 
-        // Draw "suggested item" preview if found — with its real icon
-        // (crisp flat-sprite path) beside the text when item components are bound.
-        int currentY = y + 32;
-        if (foundItem != null) {
-            String name = displayName(foundItem);
-            ItemStack previewStack = defaultStackOrEmpty(foundItem);
-            int previewTextX = x + 12;
-            if (!previewStack.isEmpty()) {
-                ItemSpriteRenderer.renderIcon(ctx, previewStack, x + 12, currentY - 2);
-                previewTextX = x + 12 + ICON_SIZE + 4;
-            }
-            ctx.text(tr, "Add: " + name, previewTextX, currentY,
-                    ThemeManager.color(ThemeToken.SEMANTIC_SUCCESS), false);
-            currentY += 12;
-        }
+        int currentY = y + listTop();
 
         // 2. Draw Customized Items List
         var viewport = hostBand();
-        int rightX = x + width - 24;
+        int rightX = x + width - 8;
         for (String idStr : orderedIds()) {
             boolean expanded = expandedStates.getOrDefault(idStr, false);
             if (viewport.intersects(x, currentY, width, ITEM_ROW_H)) {
@@ -492,7 +492,7 @@ public class ItemScaleSetting extends FeatureSetting {
                 // Tab navigation needs current bounds even before it scrolls a row into view.
                 rowRemoveActions.get(idStr).syncChannels(rightX - 16, currentY + (ITEM_ROW_H - 16) / 2,
                         16, 16, mouseX, mouseY);
-                rowDiscloseActions.get(idStr).syncChannels(x + 10, currentY, width - 50, ITEM_ROW_H, mouseX, mouseY);
+                rowDiscloseActions.get(idStr).syncChannels(x + 2, currentY, width - 26, ITEM_ROW_H, mouseX, mouseY);
             }
 
             currentY += ITEM_ROW_STRIDE;
@@ -519,16 +519,16 @@ public class ItemScaleSetting extends FeatureSetting {
         // the bevel defines the edge, so the old resting/hover outline
         // is gone. Legacy screens keep the translucent band + hover
         // outline exactly as before.
-        boolean rowHover = Widget.inBounds(mouseX, mouseY, x + 10, rowY, width - 20, ITEM_ROW_H);
+        boolean rowHover = Widget.inBounds(mouseX, mouseY, x + 2, rowY, width, ITEM_ROW_H);
         if (com.aurora.client.ui.component.MaterialSurface.unified()) {
-            com.aurora.client.ui.component.MaterialSurface.control(ctx, x + 10, rowY, width - 20, ITEM_ROW_H,
-                    AuroraTheme.RADIUS_SMALL, false, false, false, rowHover ? 1f : 0f, 0);
+            com.aurora.client.ui.component.MaterialSurface.control(ctx, x + 2, rowY, width, ITEM_ROW_H,
+                    com.aurora.client.ui.component.MaterialSurface.CARD_RADIUS, false, false, false, rowHover ? 1f : 0f, 0);
         } else {
-            AuroraShapes.panel(ctx, x + 10, rowY, width - 20, ITEM_ROW_H,
+            AuroraShapes.panel(ctx, x + 2, rowY, width, ITEM_ROW_H,
                     ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x1A),
                     AuroraTheme.RADIUS_SMALL);
             if (rowHover) {
-                AuroraShapes.outline(ctx, x + 10, rowY, width - 20, ITEM_ROW_H, AuroraTheme.BORDER_OFF, AuroraTheme.RADIUS_SMALL);
+                AuroraShapes.outline(ctx, x + 2, rowY, width, ITEM_ROW_H, AuroraTheme.BORDER_OFF, AuroraTheme.RADIUS_SMALL);
             }
         }
 
@@ -540,21 +540,36 @@ public class ItemScaleSetting extends FeatureSetting {
             Item item = itemId != null ? BuiltInRegistries.ITEM.getValue(itemId) : null;
             ItemStack resolved = defaultStackOrEmpty(item);
             rc.stack = resolved;
+            if (!resolved.isEmpty()) {
+                rc.label = item.getName(resolved).getString();
+                rc.lines = null;
+            }
             // Only lock in once components are bound (or item is invalid) so joining a world populates icons.
             rc.stackResolved = !resolved.isEmpty() || item == null || item == net.minecraft.world.item.Items.AIR;
         }
-        int textPadX = x + 20;
+        int textPadX = x + 12;
         if (rc.stack != null && !rc.stack.isEmpty()) {
-            ItemSpriteRenderer.renderIcon(ctx, rc.stack, x + 14, rowY + (ITEM_ROW_H - ICON_SIZE) / 2);
-            textPadX = x + 20 + ICON_SIZE + 4;
+            ItemSpriteRenderer.renderIcon(ctx, rc.stack, textPadX, rowY + (ITEM_ROW_H - ICON_SIZE) / 2);
+            textPadX += ICON_SIZE + 5;
         }
-        String labelStr = rc.label;
+        int room = Math.max(1, rightX - 42 - textPadX);
+        int style = AuroraFontRenderer.styleKey();
+        if (rc.lines == null || rc.labelWidth != room || rc.labelStyle != style) {
+            rc.lines = com.aurora.client.ui.util.WordWrap.lines(rc.label, room, 2, tr::width);
+            rc.labelWidth = room;
+            rc.labelStyle = style;
+        }
         // §4.1 label-over-caption pair: collapsed rows centre the name and
         // live-value caption together; expanded rows centre the name alone.
         int textTop = expanded
                 ? AuroraFontRenderer.textY(tr, rowY, ITEM_ROW_H)
                 : AuroraFontRenderer.labelOverCaptionY(tr, rowY, ITEM_ROW_H);
-        ctx.text(tr, labelStr, textPadX, textTop, AuroraTheme.IOS_LABEL, false);
+        int step = AuroraFontRenderer.linePitch(tr);
+        if (rc.lines.size() > 1) textTop -= step / 2;
+        for (int line = 0; line < rc.lines.size(); line++) {
+            if (line > 0) textTop += step;
+            ctx.text(tr, rc.lines.get(line), textPadX, textTop, AuroraTheme.IOS_LABEL, false);
+        }
 
         if (!expanded) {
             AuroraConfig.ItemScaleData d = cfg.itemScales.get(idStr);
@@ -562,7 +577,7 @@ public class ItemScaleSetting extends FeatureSetting {
                 if (rc.scaleCaption == null || Double.compare(rc.lastScale, d.scale) != 0) {
                     rc.lastScale = d.scale;
                     rc.scaleCaption = AuroraFontRenderer.caption(
-                            String.format(java.util.Locale.ROOT, "Scale %.2f\u00d7", d.scale));
+                            "Scale " + Math.round(d.scale * 100) + "%");
                 }
                 ctx.text(tr, rc.scaleCaption,
                         textPadX, AuroraFontRenderer.captionUnder(tr, textTop), AuroraTheme.TEXT_SECONDARY, false);
@@ -585,7 +600,7 @@ public class ItemScaleSetting extends FeatureSetting {
         // hairline paints on the chevron box — where keyboard focus for
         // this row visually lives.
         com.aurora.client.ui.component.IconAction disclose = rowDiscloseAction(idStr);
-        disclose.syncChannels(x + 10, rowY, width - 50, ITEM_ROW_H, mouseX, mouseY);
+        disclose.syncChannels(x + 2, rowY, width - 26, ITEM_ROW_H, mouseX, mouseY);
         disclose.paintGlyph(ctx, tr, rightX - 38, rowY + (ITEM_ROW_H - 16) / 2, 16, 16);
     }
 
@@ -622,7 +637,7 @@ public class ItemScaleSetting extends FeatureSetting {
                     v -> {
                         AuroraConfig.ItemScaleData d = AuroraConfig.get().itemScales.get(id);
                         if (d != null) d.scale = (float) v;
-                    }, 0.1, 2.0, 0.05));
+                    }, 0.1, 2.0, 0.05).percent());
 
             list.add(SliderSetting.of("Translation X",
                     () -> {
@@ -696,12 +711,27 @@ public class ItemScaleSetting extends FeatureSetting {
         // outline are all drawn by EditBoxMixin (which fully replaces
         // the vanilla EditBox render on FeatureDetailScreen), so we
         // just position the field and let it render itself.
-        int searchW = width - 50; // one 6-unit gap before the "+"
-        searchField.setX(x + 12);
-        searchField.setY(y + 6);
+        int plusW = addWidth(width);
+        int searchW = width - 22 - plusW;
+        searchField.setX(x + 8);
+        searchField.setY(y + 5);
         searchField.setWidth(searchW);
+        if (FeatureSetting.getFocused() != this && searchField.isFocused()) searchField.setFocused(false);
         searchFrame = com.aurora.client.ui.component.GlassSurface.frame();
         searchField.extractRenderState(ctx, mouseX, mouseY, 0f);
+
+        // Keep the match next to its action even when the item list scrolls.
+        if (foundItem != null) {
+            int textX = x + 12;
+            if (!previewStack.isEmpty()) {
+                ItemSpriteRenderer.renderIcon(ctx, previewStack, textX, y + 30);
+                textX += ICON_SIZE + 5;
+            }
+            String match = canAddFoundItem() ? previewName : previewName + " (already added)";
+            ctx.text(tr, AuroraFontRenderer.ellipsize(tr, match, x + width - 12 - textX, 1),
+                    textX, AuroraFontRenderer.textY(tr, y + 30, ICON_SIZE),
+                    ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        }
 
         // Draw "+" add button — the raised control recipe on unified
         // screens (owner report 2026-11-17: the icon action's face was
@@ -713,42 +743,50 @@ public class ItemScaleSetting extends FeatureSetting {
         // (identical calls). C-4 rollout: the canonical hover (one
         // animator) drives the material face AND the glyph — the whole
         // action eases (was an immediate boolean).
-        int plusX = x + width - 32; // ends on the row's 8-unit control edge, like the switches below (was 36)
+        int plusX = x + width - 8 - plusW;
         int plusY = y + 5;
-        addAction.syncChannels(plusX, plusY, 24, 20, mouseX, mouseY);
+        addAction.syncChannels(plusX, plusY, plusW, 20, mouseX, mouseY);
         float plusT = addAction.hoverT();
         int plusBg = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND),
                 (int) (0x2E + (0x66 - 0x2E) * plusT));
         int plusBorder = AuroraAnim.lerpArgb(
                 AuroraTheme.BORDER_OFF, AuroraTheme.BORDER_ON_HOVER, plusT);
-        float plusR = Math.min(20 / 2f, AuroraTheme.RADIUS_SMALL);
+        float plusR = 10f;
         boolean plusGlass;
         if (glassPassFrame == GlassSurface.frame()) {
             plusGlass = passDrewPlus;
         } else {
-            plusGlass = GlassSurface.control(ctx, plusX, plusY, 24, 20, plusR);
+            plusGlass = GlassSurface.control(ctx, plusX, plusY, plusW, 20, plusR);
         }
         if (com.aurora.client.ui.component.MaterialSurface.unified()) {
-            addAction.paintFace(ctx, plusX, plusY, 24, 20, plusR);
+            addAction.paintFace(ctx, plusX, plusY, plusW, 20, plusR);
         } else if (!plusGlass) {
-            com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, plusX, plusY, 24, 20, plusR, plusBg);
-            com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx, plusX, plusY, 24, 20, plusR, 1, plusBorder);
+            com.aurora.client.ui.util.RenderUtil.drawRoundedRectAA(ctx, plusX, plusY, plusW, 20, plusR, plusBg);
+            com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx, plusX, plusY, plusW, 20, plusR, 1, plusBorder);
         }
-        addAction.paintGlyph(ctx, tr, plusX, plusY, 24, 20);
+        if (plusW == 20) {
+            addAction.paintGlyph(ctx, tr, plusX, plusY, 20, 20);
+        } else {
+            int ink = ThemeManager.color(canAddFoundItem() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_MUTED);
+            AuroraFontRenderer.drawCentered(ctx, tr, ADD_ITEM.getString(), plusX + plusW / 2,
+                    AuroraFontRenderer.textY(tr, plusY, 20), ink);
+            addAction.paintHairline(ctx, plusX, plusY, plusW, 20);
+        }
 
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button, int rowX, int rowY, int rowWidth) {
-        // The "+" button's own painted rect (24x20 at rowY+5), tested before the search field's
+        // The "+" button's own painted rect (at rowY+5), tested before the search field's
         // band: inside that band (rowY+6..+24) the button lost its top and bottom pixel rows.
         // Click on "+" button (C-4 rollout): routes through the semantic
         // action (exactly-once + the one click); the disabled gate IS
         // the can-add state, so a no-match or already-listed click falls
         // through to the legacy fallback and stays unconsumed exactly
         // as a no-match click always did.
-        int plusX = rowX + rowWidth - 32, plusY = rowY + 5;
-        if (mouseX >= plusX && mouseX < plusX + 24 && mouseY >= plusY && mouseY < plusY + 20) {
+        int plusW = addWidth(rowWidth);
+        int plusX = rowX + rowWidth - 8 - plusW, plusY = rowY + 5;
+        if (mouseX >= plusX && mouseX < plusX + plusW && mouseY >= plusY && mouseY < plusY + 20) {
             searchField.setFocused(false);
             addAction.pressPulse();
             if (addAction.clicked(mouseX, mouseY, button)) {
@@ -760,11 +798,11 @@ public class ItemScaleSetting extends FeatureSetting {
         }
 
         // Forward click to search bar — the field's EXACT painted rect
-        // ([rowY+6, rowY+24); the old [rowY+5, rowY+25) band was 2px taller
+        // ([rowY+5, rowY+25); the old click band was taller
         // than the painted field — C-8, half-open at both edges).
         if (mouseY >= searchField.getY() && mouseY < searchField.getY() + searchField.getHeight()) {
-            int searchW = rowWidth - 50;
-            if (mouseX >= rowX + 12 && mouseX < rowX + 12 + searchW) {
+            int searchW = rowWidth - 22 - plusW;
+            if (mouseX >= rowX + 8 && mouseX < rowX + 8 + searchW) {
                 searchField.setFocused(true);
                 requestFocus();
                 return true;
@@ -776,17 +814,14 @@ public class ItemScaleSetting extends FeatureSetting {
         }
 
         // Click on customized items list
-        int currentY = rowY + 32;
-        if (foundItem != null) {
-            currentY += 12;
-        }
+        int currentY = rowY + listTop();
 
         for (String idStr : orderedIds()) {
             boolean expanded = expandedStates.getOrDefault(idStr, false);
             int rowHeaderY = currentY;
 
             if (mouseY >= rowHeaderY && mouseY < rowHeaderY + ITEM_ROW_H) {
-                int rightX = rowX + rowWidth - 24;
+                int rightX = rowX + rowWidth - 8;
                 // Remove click (C-4 pilot A): routes through the semantic
                 // action — exactly-once activation + the one click — with the
                 // legacy direct path beside it for the pre-first-ask window
@@ -804,7 +839,7 @@ public class ItemScaleSetting extends FeatureSetting {
                 // stateful disclosure action — exactly-once toggle + the one
                 // click — with the shared toggle path beside it for the
                 // pre-first-ask window (the EnumSetting discipline).
-                if (mouseX >= rowX + 10 && mouseX < rightX - 16) {
+                if (mouseX >= rowX + 2 && mouseX < rightX - 16) {
                     com.aurora.client.ui.component.IconAction disclose = rowDiscloseActions.get(idStr);
                     if (disclose != null && disclose.clicked(mouseX, mouseY, button)) {
                         return true;
@@ -835,10 +870,7 @@ public class ItemScaleSetting extends FeatureSetting {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY, int rowX, int rowY, int rowWidth) {
-        int currentY = rowY + 32;
-        if (foundItem != null) {
-            currentY += 12;
-        }
+        int currentY = rowY + listTop();
 
         for (String idStr : orderedIds()) {
             boolean expanded = expandedStates.getOrDefault(idStr, false);

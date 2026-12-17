@@ -40,16 +40,15 @@ class SpxctraSimplificationContractTest {
         assertTrue(button.contains("withAlpha(fill, asField ? 255 :"));
         String material = read("ui/component/MaterialSurface.java");
         int field = material.indexOf("public static void field(");
-        String body = material.substring(field, material.indexOf("}\n", field));
-        // Owner depth pass 2026-11-17 supersedes the flat-field snippet: one raised recipe,
-        // still no full perimeter outline on neutral controls.
+        String body = material.substring(field, material.indexOf("\n    }", field));
+        assertTrue(body.contains("inspectorField(g, x, y, w, h, !disabled && hover > 0)"));
         assertTrue(body.contains("control(g,x,y,w,h,radius,false,disabled,false,hover,0)"));
     }
 
     @Test
     void repeatedRowsAndDestructiveActionsRestQuietly() throws Exception {
         String manager = read("screen/ManagerListScreen.java");
-        assertTrue(manager.contains("ThemeManager.color(ThemeToken.WINDOW_FILL),0,110,false)"), "rows carry no per-row border");
+        assertTrue(manager.contains("MaterialSurface.control(ctx, x, y, w, rowHeight(), MaterialSurface.CARD_RADIUS"), "rows use the shared inspector card");
         String button = read("ui/component/Button.java");
         int destructive = button.indexOf("if(destructive) {");
         assertTrue(button.substring(destructive, button.indexOf("}", destructive)).contains("edge=0;"),
@@ -63,7 +62,7 @@ class SpxctraSimplificationContractTest {
     void windowedScreensOwnTheOnlyCapture() throws Exception {
         for (String host : new String[]{"screen/ManagerListScreen.java", "screen/WaypointEditScreen.java",
                 "worldmap/screen/WorldMapScreen.java", "screen/ColorPickerScreen.java", "screen/MappingDataScreen.java",
-                "screen/ResourcePackBrowserScreen.java", "screen/AuroraScreen.java", "screen/FeatureDetailScreen.java"})
+                "screen/ResourcePackBrowserScreen.java", "screen/FeatureDetailScreen.java"})
             assertTrue(read(host).contains("public boolean parentGlassOnly() { return true; }"), host);
         // Owner rulings: the title keeps five independent cards; the HUD editor has no window.
         assertFalse(read("screen/AuroraTitleScreen.java").contains("parentGlassOnly"));
@@ -88,16 +87,10 @@ class SpxctraSimplificationContractTest {
         // rule: a selected/enabled peer's accent edge IS the treatment — no
         // second focus ring may overlap it. Unselected peers keep the 1px
         // hairline (keyboard position stays visible where selection isn't).
-        String main = read("screen/AuroraScreen.java");
-        assertFalse(main.contains("drawRoundedOutlineAA(g, catX - 2, catY - 2, TAB_W + 4, TAB_H + 4"),
-                "selected sidebar tab never takes a second ring");
-        assertFalse(main.contains("RenderUtil.drawRoundedOutlineAA(g, cx - 2, cy - 2"),
-                "enabled tile never takes a second ring");
-        int layout = main.indexOf("private void drawLayoutButton(");
-        assertFalse(main.substring(layout, main.indexOf("\n    }", layout)).contains("RenderUtil.drawRoundedOutlineAA(g, x - 2, y - 2"),
-                "layout peer never takes a second ring");
-        assertTrue(main.contains("if (control != null && control.isFocused() && !sel) {\n                drawNavFocus(g, catX, catY, ctrlRadius);"),
-                "unselected tabs keep a focus ring; the selected tab's edge is its only one");
+        String main = read("screen/SplitMenu.java");
+        assertTrue(main.contains("if (active || row.open.isFocused())"));
+        assertTrue(main.contains("row.open.isFocused() ? accent : MaterialSurface.inspectorSelectionBorder()"));
+        assertFalse(main.contains("RenderUtil.drawRoundedOutlineAA("));
     }
 
     @Test
