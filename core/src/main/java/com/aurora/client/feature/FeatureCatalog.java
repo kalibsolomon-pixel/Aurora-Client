@@ -283,6 +283,7 @@ public final class FeatureCatalog {
         setting("decoupled_input", "Decoupled Input");
         setting("tab_list", "Tab List");
         setting("nametags", "Nametags");
+        setting("text_editing", "Text Editing");
         setting("sound_volumes", "Per-Sound Volume");
         setting("streamer_mode", "Streamer Mode");
         setting("server_list", "Server List");
@@ -339,6 +340,7 @@ public final class FeatureCatalog {
         classify("decoupled_input", FairPlay.LOCAL_TIMING, "Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged.");
         classify("tab_list", FairPlay.COSMETIC, "Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity.");
         classify("nametags", FairPlay.COSMETIC, "Nametag scale, text shadow and background opacity, and your own nametag in third person.");
+        classify("text_editing", FairPlay.VANILLA_INFORMATION, "Adds optional Unicode navigation and undo and redo in single-line text fields, including chat drafts.");
         classify("sound_volumes", FairPlay.COSMETIC, "Lowers or mutes individual sounds (0–100% attenuation only); nothing is made louder than vanilla.");
         classify("streamer_mode", FairPlay.COSMETIC, "Masks your own name, skin, coordinates and server address on your screen, and can replace other players' names with labels. It hides information; it never adds any.", "streamerModeEnabled");
         classify("server_list", FairPlay.VANILLA_INFORMATION, "Reorders the Multiplayer server list by dragging, as vanilla's move buttons do.");
@@ -479,6 +481,8 @@ public final class FeatureCatalog {
         mixin("BrowserListMixin", "server and world selection cards", "custom_title").gates("customTitleScreen");
         mixin("AbstractButtonMixin", "Aurora styling on vanilla buttons", "custom_title").gates("customTitleScreen");
         mixin("EditBoxMixin", "Aurora styling on text fields", "custom_title").gates("customTitleScreen");
+        mixin("TextEditingMixin", "Unicode navigation and undo in text fields", "text_editing")
+                .gates("textEditingUnicode", "textEditingUndo").yieldsTo("modernui");
         mixin("ServerListDragReorderMixin", "drag-to-reorder in the server list", "server_list").gates("serverListDragReorder");
         mixin("SelectionListDragOffsetMixin", "moving server rows apart while one is dragged", "server_list").gates("serverListDragReorder");
         mixin("SoundVolumeMixin", "per-sound volume attenuation (0–100%)", "sound_volumes").gates("soundVolumesEnabled");
@@ -686,6 +690,7 @@ public final class FeatureCatalog {
         featureGates("tab_list", "tabListHideHeader", "tabListHideFooter", "tabListHideHeads",
                 "tabListHighlightSelf", "tabListCustomBackground");
         featureGates("nametags", "nametagStyleShowSelf", "nametagStyleTextShadow", "nametagStyleCustomBackground");
+        featureGates("text_editing", "textEditingUnicode", "textEditingUndo");
         featureGates("sound_volumes", "soundVolumesEnabled");
         featureGates("streamer_mode", "streamerModeEnabled");
         featureGates("server_list", "serverListDragReorder");

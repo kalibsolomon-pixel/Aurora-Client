@@ -2080,6 +2080,25 @@ public final class FeatureRegistry {
                 List.of(nametagShowSelf, nametagTextShadow, nametagCustomBg, nametagBgOpacity, nametagScale),
                 List.of("nametagStyle"))
                 .noSettingsToggle(true).pageGroup(true);
+        boolean modernUi = com.aurora.client.health.MixinHealth.stoodDown("TextEditingMixin");
+        addWithSettings("text_editing",
+                "Choose how single-line fields handle characters, words and editing shortcuts.",
+                () -> cfg.textEditingUnicode || cfg.textEditingUndo,
+                v -> { cfg.textEditingUnicode = v; cfg.textEditingUndo = v; },
+                List.of(new BooleanSetting("Unicode Navigation",
+                        () -> cfg.textEditingUnicode, v -> cfg.textEditingUnicode = v)
+                        .resetDefault("textEditingUnicode", () -> defaults.textEditingUnicode)
+                        .disabled(() -> modernUi)
+                        .description(modernUi ? "Modern UI handles text navigation."
+                                : "Move, select and delete whole emoji and accented letters. Ctrl+arrows follow word boundaries. Slash commands keep Minecraft's word shortcuts."),
+                        new BooleanSetting("Undo in Minecraft Fields",
+                                () -> cfg.textEditingUndo, v -> cfg.textEditingUndo = v)
+                                .resetDefault("textEditingUndo", () -> defaults.textEditingUndo)
+                                .disabled(() -> modernUi)
+                                .description(modernUi ? "Modern UI handles undo and redo."
+                                        : "Extend Aurora's Ctrl+Z and Ctrl+Y shortcuts to single-line fields like chat drafts and anvil names. Ctrl+Shift+Z also redoes.")),
+                List.of("textEditing"))
+                .noSettingsToggle(true).pageGroup(true);
         addWithSettings("sound_volumes",
                 "Lower or mute individual Minecraft sounds (0–100% attenuation only).",
                 () -> cfg.soundVolumesEnabled, v -> cfg.soundVolumesEnabled = v,

@@ -352,6 +352,12 @@ public class AuroraConfig {
     /** Typos a search word may carry and still match (0 = exact only, at most 3). */
     public int searchTypoTolerance = 2;
 
+    // General preferences, shared across profiles.
+    public boolean textEditingUnicode = false;
+    public boolean textEditingUndo = false;
+    public boolean startupChime = false;
+    public ArmorAlertSoundChoice startupChimeSound = ArmorAlertSoundChoice.PLING;
+
     // ---- Theme ----
     /** Master switch: false = fixed factory palette instead of the user's colors. */
     public boolean themeEnabled = true;
@@ -1687,6 +1693,7 @@ public class AuroraConfig {
         if (vanillaKeyModifiers == null) vanillaKeyModifiers = new HashMap<>();
         menuScale = com.aurora.client.ui.util.MenuScale.sanitize(menuScale);
         if (textSize == null) textSize = TextSize.DEFAULT;
+        if (startupChimeSound == null) startupChimeSound = ArmorAlertSoundChoice.PLING;
     }
 
     private static void snapshotLastGood(Path lastGood, AuroraConfig loaded) {
