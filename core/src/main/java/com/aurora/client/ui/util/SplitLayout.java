@@ -33,19 +33,13 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
         return Math.floorDiv(slot * height + slots / 2, slots);
     }
 
-    /** Use the spare height for breathing room after three controls can fit beneath the preview. */
-    public int rowGap() {
-        return Math.clamp((frame.height() - 314) / 5, 2, UiDensity.ROW_GAP);
-    }
-
-    public int groupGap() { return groupGap(rowGap()); }
-
-    public static int groupGap(int rowGap) {
-        return GAP - 2 * (UiDensity.ROW_GAP - rowGap);
+    /** Shorten the gaps between groups before disturbing the common control pitch. */
+    public int groupGap() {
+        return Math.clamp((frame.height() - 309) / 2, 6, GAP);
     }
 
     public int previewHeight() {
-        return Math.clamp(frame.height() - 296, 72, 136);
+        return Math.clamp(frame.height() - 296, 68, 136);
     }
 
     /**

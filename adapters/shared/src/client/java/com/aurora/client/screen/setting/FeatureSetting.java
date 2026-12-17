@@ -45,8 +45,10 @@ public abstract class FeatureSetting {
     }
     /** The collapsible section owning this row, or {@code null} when ungrouped. */
     public final SectionHeaderSetting section() { return section; }
+    /** A conditional section header must stay available even when the player folds its row. */
+    final boolean meetsVisibilityCondition() { return visibility.getAsBoolean(); }
     /** Visible when its own condition holds and its section (if any) is expanded. */
-    public final boolean isVisible() { return visibility.getAsBoolean() && (section == null || section.expanded()); }
+    public final boolean isVisible() { return meetsVisibilityCondition() && (section == null || section.expanded()); }
 
     /** The {@link PairSetting} this setting is a half of; null for a row of its own. */
     private FeatureSetting pairRow;

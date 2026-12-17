@@ -33,7 +33,7 @@ public final class MaterialSurface {
     }
 
     private static long inkGeneration = Long.MIN_VALUE;
-    private static int ink, thumb, selection, selectionBorder;
+    private static int ink, thumb, selection, selectionBorder, inactiveTrack;
 
     public static int inspectorSelectionBorder() {
         refreshInspectorColors();
@@ -43,6 +43,11 @@ public final class MaterialSurface {
     public static int inspectorSelection() {
         refreshInspectorColors();
         return selection;
+    }
+
+    public static int inspectorTrack() {
+        refreshInspectorColors();
+        return inactiveTrack | 0xff000000;
     }
 
     public static int inspectorThumb() {
@@ -62,6 +67,11 @@ public final class MaterialSurface {
             int marker = color(ThemeToken.ACCENT);
             int text = color(ThemeToken.ON_BACKGROUND);
             int background = AuroraAnim.lerpArgb(color(ThemeToken.MATERIAL_PANEL), text, .08f);
+            // Resolve once per theme. A zero-value slider still needs a visible travel range.
+            inactiveTrack = background;
+            for (int i = 1; i <= 20 && UnifiedPalette.contrast(inactiveTrack, background) < 3.25; i++) {
+                inactiveTrack = AuroraAnim.lerpArgb(background, text, i / 20f);
+            }
             ink = marker;
             for (int i = 1; i <= 10 && UnifiedPalette.contrast(ink, background) < 7; i++) {
                 ink = AuroraAnim.lerpArgb(marker, text, i / 10f);
@@ -69,10 +79,10 @@ public final class MaterialSurface {
             // A subdued accent should not make an active destination dimmer than its neighbors.
             if (UnifiedPalette.contrast(ink, background) < UnifiedPalette.contrast(text, background) * .8)
                 ink = text;
-            // For subdued accents use an edge instead of lifting the row into the switch's tonal range.
+            // Keep the selection keyline subtle and reserve the solid ring for focus.
             boolean subdued = UnifiedPalette.contrast(marker, background) < 3;
             selection = subdued ? ThemeManager.withAlpha(ink, 0x12) : selectedFill();
-            selectionBorder = subdued ? ThemeManager.withAlpha(ink, 0x56) : 0;
+            selectionBorder = ThemeManager.withAlpha(ink, subdued ? 0x48 : 0x36);
             int onAccent = color(ThemeToken.ON_ACCENT);
             int tinted = AuroraAnim.lerpArgb(onAccent, color(ThemeToken.MATERIAL_PANEL), .7f);
             thumb = UnifiedPalette.contrast(tinted, marker) >= 4.5 ? tinted : onAccent;
@@ -275,7 +285,7 @@ public final class MaterialSurface {
     /** Slider wells use the brighter +3 -> +7 recipe; accent fill remains the caller's. */
     public static void sliderTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,boolean disabled) {
         if (inspector() && !disabled) {
-            cached(g, x, y, w, h, radius, inspectorWell(), 0, 0, false);
+            cached(g, x, y, w, h, radius, inspectorTrack(), 0, 0, false);
             return;
         }
         depth(g,x,y,w,h,radius,ThemeManager.color(disabled ? ThemeToken.MATERIAL_PANEL : ThemeToken.MATERIAL_SUNKEN),
@@ -308,10 +318,6 @@ public final class MaterialSurface {
      */
     private static void disabledWell(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius) {
         RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),WELL_WASH_ALPHA));
-    }
-
-    private static int inspectorWell() {
-        return AuroraAnim.lerpArgb(color(ThemeToken.MATERIAL_PANEL), color(ThemeToken.ON_BACKGROUND), .24f) | 0xff000000;
     }
 
     /** OFF inset and the existing flat accent ON fill, with cached hover wash endpoints. */

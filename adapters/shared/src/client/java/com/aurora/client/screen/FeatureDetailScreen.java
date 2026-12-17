@@ -274,7 +274,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         layoutPopup = popup;
         int nextTop = top;
         rowsLayout.begin(null);
-        if (split != null) sidebar.content.begin(top);
+        if (split != null) sidebar.content.begin(top, split.groupGap());
         for (int index = 0; index < settings.size(); index++) {
             int rowHeight = rowHeights[index];
             if (rowHeight < 0) continue;
@@ -444,10 +444,9 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         return this;
     }
 
-    private boolean overPageArrow(double x, double y) {
+    private int pageArrowX() {
         var viewport = rowsLayout.viewport();
-        return y >= bodyBottom() && y < bodyBottom() + BODY_BOTTOM
-                && Math.abs(x - (viewport.x + viewport.width / 2.0)) <= 16;
+        return viewport.x + viewport.width / 2;
     }
 
     private void drawBodyFades(GuiGraphicsExtractor ctx, int x, int width, int top, int bottom,
@@ -457,7 +456,8 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 offset * scale, surface);
         // Leave complete rows untouched at rest.
         if (offset > 0 || restCut) {
-            ScrollFade.drawBottom(ctx, x, width, bottom, Math.max(1, Math.round(ScrollFade.BOTTOM_FADE_PX * scale)),
+            int depth = split == null ? ScrollFade.BOTTOM_FADE_PX : 12;
+            ScrollFade.drawBottom(ctx, x, width, bottom, Math.max(1, Math.round(depth * scale)),
                     (maxScroll - offset) * scale, surface);
         }
     }
@@ -505,7 +505,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 if (split != null) sidebar.init(this, split, font, this::addWidget);
             }
             LIST_W = compactFrame.width(); layoutHeader(); TOP_PAD = compactFrame.y() + bodyOffset();
-            ROW_GAP = split == null ? com.aurora.client.ui.util.UiDensity.ROW_GAP : split.rowGap();
+            ROW_GAP = com.aurora.client.ui.util.UiDensity.ROW_GAP;
             layoutFontKey = Long.MIN_VALUE;
             refreshLayout();
             // Collapse categories by default only when the fully expanded list would scroll.
@@ -1059,10 +1059,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 com.aurora.client.ui.component.ScrollbarChrome.draw(ctx, barX, thumb, scroll.isDragging(), ThemeToken.ON_BACKGROUND);
                 // When a group fits exactly, the fade alone cannot signal the next group.
                 if (split != null && maxScroll - scroll.current() > 1) {
-                    int arrow = overPageArrow(effMouseX, effMouseY) ? MaterialSurface.inspectorInk()
-                            : MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
-                    com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, font, IconCatalog.glyph("expand_more"),
-                            rowX + rowW / 2f, bodyBottom() + 5, 12, arrow);
+                    SplitMenu.pageArrow(ctx, font, pageArrowX(), bodyBottom(), effMouseX, effMouseY);
                 }
             }
         }
@@ -1162,8 +1159,8 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             syncResetButton();
         }
         if (split != null && button == InputConstants.MOUSE_BUTTON_LEFT) {
-            if (sidebar.beginDrag(mouseX, mouseY)) return true;
-            if (rowsLayout.maxScroll() - scroll.current() > 1 && overPageArrow(mouseX, mouseY)) {
+            if (sidebar.pageDown(mouseX, mouseY) || sidebar.beginDrag(mouseX, mouseY)) return true;
+            if (rowsLayout.maxScroll() - scroll.current() > 1 && SplitMenu.overPageArrow(pageArrowX(), bodyBottom(), mouseX, mouseY)) {
                 scroll.wheel(-1, rowsLayout.viewport().height * .8, rowsLayout.maxScroll());
                 return true;
             }

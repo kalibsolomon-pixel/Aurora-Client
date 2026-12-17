@@ -63,8 +63,23 @@ public class SectionHeaderSetting extends FeatureSetting {
     private int lastExpandedHeight;
     private final SemanticActionControl interactionControl;
 
+    private final FeatureSetting titledRow;
+
     public SectionHeaderSetting(String label) {
+        this(label, null);
+    }
+
+    /** Give a conditional editor a foldable title without losing its help or hiding the title on collapse. */
+    public SectionHeaderSetting(FeatureSetting editor) {
+        this(editor.label, editor);
+        visibleWhen(editor::meetsVisibilityCondition);
+    }
+
+    boolean titles(FeatureSetting row) { return titledRow == row; }
+
+    private SectionHeaderSetting(String label, FeatureSetting titledRow) {
         super(label);
+        this.titledRow = titledRow;
         SemanticAction action = SemanticAction.button(Component.literal(label),
                 () -> Component.literal(collapsed ? "Expand this section" : "Collapse this section"),
                 () -> Component.literal(collapsed ? "Collapsed" : "Expanded"),
@@ -224,8 +239,14 @@ public class SectionHeaderSetting extends FeatureSetting {
         int textY = AuroraFontRenderer.roleTextY(tr, top, h, AuroraFontRenderer.Role.HEADING);
         // The heading role in the caption colour: a sub-section reads as the same
         // family as the group headings above it, clearly distinct from setting rows.
-        ctx.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(tr, label, Math.max(0, width - LABEL_PAD - 24), AuroraFontRenderer.Role.HEADING), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING),
-                x + LABEL_PAD, textY, titleColor, false);
+        var role = AuroraFontRenderer.Role.HEADING;
+        var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(tr, label,
+                Math.max(0, width - LABEL_PAD - 24), role), role);
+        ctx.text(tr, title, x + LABEL_PAD, textY, titleColor, false);
+        if (titledRow != null && over) {
+            trackLabelHover(titledRow.tooltipKey(), titledRow::currentDescription, x + LABEL_PAD, textY,
+                    tr.width(title), tr.lineHeight, mouseX, mouseY, titledRow.isDisabled());
+        }
         // Trailing chevron (native-resolution icon): down = collapsed, up = expanded. Its visible
         // stroke ends on the rows' control edge, 8 px in.
         com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, tr,

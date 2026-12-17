@@ -37,7 +37,7 @@ final class InspectorPage {
     private static final int INSETS = LEFT_INSET + RIGHT_INSET;
     private static final int PAD = 5;
     private int leftEnd, rightEnd, columnBottom, origin;
-    private int previewEnd;
+    private int previewEnd, groupGap;
     private boolean paired;
 
     InspectorPage(FeatureMetadata feature) {
@@ -56,8 +56,11 @@ final class InspectorPage {
                     if (row instanceof SectionHeaderSetting && row.label.equals("Crosshair")) continue;
                     if (row instanceof SectionHeaderSetting) indicators = true;
                     if (indicators) tail.add(row);
-                    else if (row instanceof SegmentedSetting<?> || row instanceof PixelCanvasSetting) rows.add(row);
-                    else if (row.rowParts().getFirst() instanceof SliderSetting) dimensions.add(row);
+                    else if (row instanceof SegmentedSetting<?>) rows.add(row);
+                    else if (row instanceof PixelCanvasSetting) {
+                        rows.add(new SectionHeaderSetting(row));
+                        rows.add(row);
+                    } else if (row.rowParts().getFirst() instanceof SliderSetting) dimensions.add(row);
                     else appearance.add(row);
                 }
                 column(1, "Dimensions", dimensions);
@@ -182,7 +185,7 @@ final class InspectorPage {
 
     void resize(int width, int height) {
         paired = SplitLayout.columnWidth(width) - INSETS >= 200;
-        if (preview != null) preview.resize(height);
+        if (preview != null) preview.resize(width, height);
     }
 
     boolean fullWidthSliders() {
@@ -201,39 +204,42 @@ final class InspectorPage {
         return width(row, width) - (row == preview ? 0 : INSETS);
     }
 
-    private boolean selectorRow(FeatureSetting row) {
-        return preview != null && (row instanceof SegmentedSetting<?> || row instanceof KeybindSetting)
-                && row.section() == null;
+    private boolean standalone(FeatureSetting row) {
+        return preview != null && row.section() == null && (row instanceof SegmentedSetting<?>
+                || row instanceof KeybindSetting);
     }
 
     void paintGroups(GuiGraphicsExtractor g, ScreenLayout layout, double scroll) {
         for (int i = 0; i < layout.size(); i++) {
             var header = layout.at(i);
             var row = (FeatureSetting) header.key();
-            if (!(row instanceof SectionHeaderSetting) && !selectorRow(row)) continue;
+            if (!(row instanceof SectionHeaderSetting) && !standalone(row)) continue;
             var last = header;
-            while (i + 1 < layout.size() && !(layout.at(i + 1).key() instanceof SectionHeaderSetting))
+            while (row instanceof SectionHeaderSetting && i + 1 < layout.size()
+                    && !(layout.at(i + 1).key() instanceof SectionHeaderSetting))
                 last = layout.at(++i);
             int y = (int) header.y(scroll);
             int bottom = (int) (last.y(scroll) + last.height());
             boolean open = row instanceof SectionHeaderSetting section && section.expanded();
             if (open && side(row) != 0) bottom = Math.max(bottom, (int) (columnBottom - scroll));
-            if (bottom + PAD < layout.viewport().y || y - PAD >= layout.viewport().yEnd()) continue;
+            // Don't paint a sliver of empty border when the heading is still below the fold.
+            if (bottom + PAD < layout.viewport().y || y >= layout.viewport().yEnd() - 3) continue;
             int h = Math.min(bottom - y + 2 * PAD, layout.viewport().height + 12);
             // Keep the cached surface size stable when a group spans multiple viewports.
             int top = Math.max(y - PAD, Math.min(bottom + PAD - h, layout.viewport().y - 6));
             int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
             MaterialSurface.cached(g, header.x() - LEFT_INSET, top, header.width() + INSETS, h, 7,
                     ThemeManager.withAlpha(ink, 0x10), ThemeManager.withAlpha(ink, 0x14), 0, false);
-            if ((open || selectorRow(row)) && last != header) {
-                int rule = y + (int) header.height() + (selectorRow(row) ? 4 : 1);
+            if (open && last != header) {
+                int rule = y + (int) header.height() + 1;
                 g.fill((int) header.x() + 4, rule, (int) (header.x() + header.width()), rule + 1,
                         ThemeManager.withAlpha(ink, 0x18));
             }
         }
     }
 
-    void begin(int top) {
+    void begin(int top, int groupGap) {
+        this.groupGap = groupGap;
         origin = leftEnd = rightEnd = columnBottom = top;
         previewEnd = -1;
     }
@@ -247,10 +253,10 @@ final class InspectorPage {
             default -> Math.max(leftEnd, rightEnd);
         };
         boolean header = row instanceof SectionHeaderSetting;
-        if (header || selectorRow(row)) {
+        if (header || standalone(row)) {
             // A preview ends at its own edge. Groups also extend PAD below their last row.
             int previousPad = y == previewEnd ? 0 : PAD;
-            y += y == origin ? PAD : previousPad + PAD + SplitLayout.groupGap(gap) - gap;
+            y += y == origin ? PAD : previousPad + PAD + groupGap - gap;
         }
         int left = side == 2 ? x + width - w : x;
         int end = layout.stack(row, id, left + (row == preview ? 0 : LEFT_INSET), y, contentWidth(row, width), h, gap, true);

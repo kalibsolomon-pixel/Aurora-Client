@@ -369,6 +369,7 @@ public class SegmentedControl extends Widget {
     }
 
     private String[] glyphs;
+    private int[] glyphSizes;
     private int[] shapeEdges;
     private int shapeWidth;
     private long shapeStyle = Long.MIN_VALUE;
@@ -410,6 +411,12 @@ public class SegmentedControl extends Widget {
         if (names.length != options.length) throw new IllegalArgumentException("One icon per option");
         shapeEdges = new int[names.length + 1];
         shapeStyle = Long.MIN_VALUE;
+        // The plus has wider side bearings than the other symbols.
+        glyphSizes = java.util.Arrays.stream(names).mapToInt(name -> switch (name) {
+            case "add" -> 15;
+            case "radio_button_unchecked" -> 11;
+            default -> 12;
+        }).toArray();
         glyphs = java.util.Arrays.stream(names).map(name -> name.isEmpty() ? "" : com.aurora.client.screen.IconCatalog.glyph(name)).toArray(String[]::new);
     }
 
@@ -440,7 +447,7 @@ public class SegmentedControl extends Widget {
         if (icon) {
             float cx = sx + (sw - labelW - 4) / 2f;
             if (glyphs[i].isEmpty()) MaterialSurface.cached(g, cx - 2, y + trackH / 2 - 2, 4, 4, 2, color, 0, 0, false);
-            else com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g, font, glyphs[i], cx, y + trackH / 2, 12, color);
+            else com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g, font, glyphs[i], cx, y + trackH / 2, glyphSizes[i], color);
         }
         AuroraFontRenderer.drawCentered(g,font,fittedLabels[i],sx+sw/2f + (icon ? 8 : 0),
                 AuroraFontRenderer.textY(font, y, trackH),color);

@@ -58,6 +58,17 @@ final class SplitMenu {
     private SettingsPages.Page page;
     private boolean opened;
 
+    static boolean overPageArrow(int center, int bottom, double mx, double my) {
+        return Math.abs(mx - center) <= 16 && my >= bottom
+                && my < bottom + com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
+    }
+
+    static void pageArrow(GuiGraphicsExtractor g, Font font, int center, int bottom, int mx, int my) {
+        int ink = overPageArrow(center, bottom, mx, my) ? MaterialSurface.inspectorInk()
+                : MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
+        MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("expand_more"), center, bottom + 5, 16, ink);
+    }
+
     static Screen open() {
         var space = MenuScaleContext.resolveCurrent();
         if (!SplitLayout.fits(space.auroraWidth(), space.auroraHeight())) return new AuroraScreen();
@@ -171,9 +182,9 @@ final class SplitMenu {
             this.font = font;
             thumbOffset = -1;
             fitted.clear();
-            x = bounds.frame().x() + 9;
+            x = bounds.frame().x() + 12;
             y = bounds.frame().y();
-            width = bounds.sidebar() - 22;
+            width = bounds.sidebar() - 24;
             top = y + (content.settings ? 78 : 100);
             viewportHeight = bounds.sidebarHeight(top);
             count = SplitLayout.sidebarRows(viewportHeight);
@@ -182,10 +193,10 @@ final class SplitMenu {
             byId.clear();
             grid = action("Feature grid and list", () -> "", () -> show(new AuroraScreen()));
             grid.setAvailable(true);
-            grid.setBounds(x + width - 22, y + 9, 22, 22);
+            grid.setBounds(x + width - 20, y + 9, 22, 22);
             register.accept(grid);
             hud = action("HUD Editor", () -> "", () -> show(new HudEditorScreen()));
-            hud.setBounds(x + width - 46, y + 9, 22, 22);
+            hud.setBounds(x + width - 44, y + 9, 22, 22);
             hud.setAvailable(Minecraft.getInstance().level != null);
             register.accept(hud);
             for (int i = 0; i < TABS.length; i++) {
@@ -198,7 +209,10 @@ final class SplitMenu {
                     }
                 });
                 control.setAvailable(true);
-                control.setBounds(x + i * width / 3, y + 36, width / 3, 24);
+                // Center the strip over the entire pane. Give edge tabs room for their longer names.
+                int tabWidth = width + 4;
+                int left = i * tabWidth / TABS.length;
+                control.setBounds(x - 1 + left, y + 36, (i + 1) * tabWidth / TABS.length - left, 24);
                 tabs.add(control);
                 register.accept(control);
             }
@@ -378,6 +392,14 @@ final class SplitMenu {
             return top + (viewportHeight - thumbHeight()) * start() / (rows.size() - count);
         }
 
+        boolean pageDown(double mx, double my) {
+            if (content.settings || visibleEnd() >= rows.size()
+                    || !overPageArrow(x + width / 2, top + viewportHeight, mx, my)) return false;
+            first = Math.max(first + 1, visibleEnd() - 1);
+            position();
+            return true;
+        }
+
         boolean beginDrag(double mx, double my) {
             if (rows.size() <= count || mx < x + width || mx >= layout.detail().x()
                     || my < top || my >= top + viewportHeight) return false;
@@ -479,7 +501,7 @@ final class SplitMenu {
                     MaterialSurface.cached(g, x, ry + 1, width, h - 2, 8,
                             active ? MaterialSurface.inspectorSelection() : 0,
                             row.open.isFocused() ? accent : MaterialSurface.inspectorSelectionBorder(), 0, false);
-                if (active) MaterialSurface.cached(g, x + 1, ry + 6, 2, h - 12, 1, accent, 0, 0, false);
+                if (active) MaterialSurface.cached(g, x + 3, ry + 7, 2, h - 14, 1, accent, 0, 0, false);
                 MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, ry + h / 2, 13,
                         active || focused ? accent : muted);
                 drawName(g, row, active || focused ? accent : muted);
@@ -490,10 +512,12 @@ final class SplitMenu {
                     TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);
             }
             if (rows.size() > count) {
-                ScrollbarChrome.track(g, edge - 8, top, viewportHeight, ThemeToken.ON_BACKGROUND);
+                if (!content.settings && visibleEnd() < rows.size())
+                    pageArrow(g, font, x + width / 2, top + viewportHeight, mx, my);
+                ScrollbarChrome.track(g, edge - 7, top, viewportHeight, ThemeToken.ON_BACKGROUND);
                 var thumb = ScrollbarChrome.thumb(top, viewportHeight, thumbHeight(),
                         (double) start() / (rows.size() - count), MenuScaleContext.activeScale());
-                ScrollbarChrome.draw(g, edge - 8, thumb, thumbOffset >= 0, ThemeToken.ON_BACKGROUND);
+                ScrollbarChrome.draw(g, edge - 7, thumb, thumbOffset >= 0, ThemeToken.ON_BACKGROUND);
             }
         }
     }

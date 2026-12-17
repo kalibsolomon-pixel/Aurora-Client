@@ -31,7 +31,7 @@ class PixelCanvasLayoutTest {
     @Test void inspectorCentersTheControlsAndMakesRoomForDrawingInstructions() {
         var wide = PixelCanvasSetting.Layout.compute(20, 40, 484, 98, 98, 0, 14, false, true);
         assertTrue(wide.hasHintColumn());
-        assertEquals(wide.labelY() - wide.canvasY(), wide.canvasY() + 98 - wide.clearBtnY() - 18);
+        assertEquals(wide.sizeRowY() - wide.canvasY(), wide.canvasY() + 98 - wide.clearBtnY() - 18);
         assertEquals(30, wide.hintX() - (wide.defaultBtnX() + 58));
         assertTrue(wide.canvasX() - wide.hintX() >= 116);
         assertFalse(PixelCanvasSetting.Layout.compute(20, 40, 358, 98, 98, 0, 14, false, true).hasHintColumn());

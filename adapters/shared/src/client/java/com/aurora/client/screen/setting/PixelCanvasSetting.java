@@ -154,6 +154,11 @@ public class PixelCanvasSetting extends FeatureSetting {
 
         static Layout compute(int x, int y, int width, int canvasW, int canvasH,
                               int statusLines, int statusLinePitch, boolean hasWarn, boolean inspector) {
+            return compute(x, y, width, canvasW, canvasH, statusLines, statusLinePitch, hasWarn, inspector, false);
+        }
+
+        static Layout compute(int x, int y, int width, int canvasW, int canvasH,
+                              int statusLines, int statusLinePitch, boolean hasWarn, boolean inspector, boolean nested) {
             int contentLeft = x + LEFT_PAD;
             int contentRight = x + width - RIGHT_PAD;
             int contentW = Math.max(1, contentRight - contentLeft);
@@ -163,11 +168,12 @@ public class PixelCanvasSetting extends FeatureSetting {
             // Match the adjacent cards, including both ten-unit content insets.
             int column = com.aurora.client.ui.util.SplitLayout.columnWidth(contentW + 20) - 20;
             boolean hintColumn = inspector && column >= CONTROLS_W + 76 && column - canvasW >= 116;
-            int stack = LABEL_H + SIZE_ROW_H + CLEAR_BTN_H + 2 * ROW_GAP;
-            int inset = hintColumn ? Math.max(0, (canvasH - stack) / 2) : 0;
-            int top = y + TOP_PAD + (inspector ? 3 : 0);
-            int labelY = top + inset;
-            int sizeRowY = labelY + LABEL_H + ROW_GAP;
+            int labelY = y + TOP_PAD;
+            int top = inspector && nested ? y + 36 : labelY;
+            int gap = hintColumn ? 16 : ROW_GAP;
+            int stack = SIZE_ROW_H + CLEAR_BTN_H + gap;
+            int inset = inspector ? (hintColumn ? Math.max(0, (canvasH - stack) / 2) : 0) : LABEL_H + ROW_GAP;
+            int sizeRowY = top + inset;
             int fieldY = sizeRowY + (SIZE_ROW_H - FIELD_H) / 2;
             // On wide rows keep drawing instructions beside the grid, lined up with the actions.
             int controlsWidth = hintColumn ? column
@@ -178,7 +184,7 @@ public class PixelCanvasSetting extends FeatureSetting {
             int applyBtnX = hx + FIELD_W + BTN_GAP;
             int applyBtnY = sizeRowY + (SIZE_ROW_H - CLEAR_BTN_H) / 2;
 
-            int actionRowY = sizeRowY + SIZE_ROW_H + ROW_GAP;
+            int actionRowY = sizeRowY + SIZE_ROW_H + gap;
             int clearBtnX = wx;
             int clearBtnY = actionRowY;
             int defaultBtnX = wx + CLEAR_BTN_W + BTN_GAP;
@@ -212,7 +218,7 @@ public class PixelCanvasSetting extends FeatureSetting {
             }
 
             int warnPanelY = bodyBottom + 6;
-            int totalH = (bodyBottom - y) + BOT_PAD - (inspector ? 3 : 0) + (hasWarn ? WARN_PANEL_H + 6 : 0);
+            int totalH = (bodyBottom - y) + BOT_PAD + (hasWarn ? WARN_PANEL_H + 6 : 0);
             return new Layout(
                     sideBySide, hintColumn ? contentRight - column : -1, contentLeft, contentW,
                     labelY, labelMaxW,
@@ -394,16 +400,18 @@ public class PixelCanvasSetting extends FeatureSetting {
         int cw = getCanvasW();
         int ch = getCanvasH();
         boolean inspector = MaterialSurface.inspector();
+        // The reach editor still has a title inside Indicators. The main editor has its own header.
+        boolean nested = section() == null || !section().titles(this);
         boolean hasWarn = warnPending != null || benchPending != null;
         int pitch = tr != null ? com.aurora.client.ui.util.AuroraFontRenderer.linePitch(tr) : 11;
         // First pass finds status column width; status wraps within it (0..2 lines).
-        Layout probe = Layout.compute(x, y, width, cw, ch, 0, pitch, hasWarn, inspector);
+        Layout probe = Layout.compute(x, y, width, cw, ch, 0, pitch, hasWarn, inspector, nested);
         int lines = statusLinesFor(tr, probe.statusMaxW()).size();
         if (inspector && lines == 0 && probe.sideBySide() && !probe.hasHintColumn()) {
             lines = probe.wx() > probe.contentLeft() ? 1 : 2;
             pitch = lines == 1 ? 20 : 14;
         }
-        return lines == 0 ? probe : Layout.compute(x, y, width, cw, ch, lines, pitch, hasWarn, inspector);
+        return lines == 0 ? probe : Layout.compute(x, y, width, cw, ch, lines, pitch, hasWarn, inspector, nested);
     }
 
     private int getControlH() {
@@ -484,22 +492,21 @@ public class PixelCanvasSetting extends FeatureSetting {
 
         // Label (fitted within left column so it never collides with the canvas)
         if (MaterialSurface.inspector()) {
-            var role = AuroraFontRenderer.Role.HEADING;
-            var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(tr, label, lo.labelMaxW(), role), role);
-            int top = AuroraFontRenderer.roleTextY(tr, lo.labelY(), LABEL_H, role);
-            int color = disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : MaterialSurface.inspectorInk();
-            ctx.text(tr, title, lo.contentLeft(), top, color, false);
-            if (lo.hasHintColumn()) {
-                var drawing = AuroraFontRenderer.role("Drawing", role);
-                ctx.text(tr, drawing, lo.hintX(), top, color, false);
-                // A trailing rule marks a nested heading without the collapsible card chevron.
-                int rule = com.aurora.client.theme.ThemeManager.withAlpha(color, 0x40);
-                int mid = lo.labelY() + LABEL_H / 2;
-                ctx.fill(lo.contentLeft() + tr.width(title) + 6, mid, lo.wx() + CONTROLS_W, mid + 1, rule);
-                ctx.fill(lo.hintX() + tr.width(drawing) + 6, mid, lo.canvasX() - COL_GAP, mid + 1, rule);
+            int rule = com.aurora.client.theme.ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18);
+            if (section() == null || !section().titles(this)) {
+                var role = AuroraFontRenderer.Role.HEADING;
+                var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(tr, label, lo.labelMaxW(), role), role);
+                int top = AuroraFontRenderer.roleTextY(tr, lo.labelY(), LABEL_H, role);
+                int color = disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : MaterialSurface.inspectorInk();
+                ctx.text(tr, title, lo.contentLeft(), top, color, false);
+                ctx.fill(lo.contentLeft(), y + 25, lo.contentLeft() + lo.contentW(), y + 26, rule);
+                trackLabelHover(tooltipKey(), this::currentDescription, lo.contentLeft(), top, tr.width(title),
+                        tr.lineHeight, mouseX, mouseY, disabled);
             }
-            trackLabelHover(tooltipKey(), this::currentDescription, lo.contentLeft(), top, tr.width(title),
-                    tr.lineHeight, mouseX, mouseY, disabled);
+            if (lo.hasHintColumn()) {
+                int divider = (lo.wx() + CONTROLS_W + lo.hintX()) / 2;
+                ctx.fill(divider, lo.canvasY(), divider + 1, lo.canvasY() + lo.canvasH(), rule);
+            }
         } else {
             renderLabelWithTooltip(ctx, AuroraFontRenderer.ellipsize(tr, label, lo.labelMaxW(), 0), lo.contentLeft(),
                     AuroraFontRenderer.textY(tr, lo.labelY(), LABEL_H), AuroraTheme.TEXT_PRIMARY, mouseX, mouseY, disabled);
@@ -602,7 +609,14 @@ public class PixelCanvasSetting extends FeatureSetting {
                 } else texture.regenerate(key, pixels, dims.w, dims.h, cellPx, disabled);
                 rasterArray = pixels;
             }
+            // At fractional scale a texel boundary can land on a pixel center. Bias the sample
+            // slightly so interpolation error never breaks ties in opposite directions across a row.
+            if (inspector) {
+                ctx.pose().pushMatrix();
+                ctx.pose().translate(.03125f, .03125f);
+            }
             texture.blit(ctx, canvasX + CANVAS_PAD, canvasY + CANVAS_PAD, dims.w, dims.h, cellPx);
+            if (inspector) ctx.pose().popMatrix();
         }
 
         // ---- Warning panel (bench running / measured cost over threshold) ----

@@ -232,6 +232,7 @@ public class Slider extends Widget {
     }
 
     private int trackBase() {
+        if (!disabled && MaterialSurface.inspector()) return MaterialSurface.inspectorTrack();
         // The unfilled track shares the OFF switch's neutral (UI polish 2026-11-14): the raised
         // surface tone it used barely separated from the window.
         // A touch lighter than the OFF switch track: a 4 px line needs more contrast than a 12 px

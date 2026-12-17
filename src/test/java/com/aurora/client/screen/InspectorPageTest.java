@@ -27,7 +27,7 @@ class InspectorPageTest {
                 assertEquals(frame.x() + menu.sidebar(), menu.detail().x());
                 assertEquals(frame.width(), menu.sidebar() + menu.detail().width());
                 assertTrue(menu.detail().width() >= 330);
-                assertTrue(menu.previewHeight() >= 72);
+                assertTrue(menu.previewHeight() >= 68);
                 assertTrue(menu.previewHeight() <= frame.height() / 3);
             }
         }
@@ -49,6 +49,20 @@ class InspectorPageTest {
                 assertEquals(layout.frame().y() + layout.frame().height() - 12, top + edge);
             }
         }
+    }
+
+    @Test void pagingUsesOnlyTheGutterAndEachPanesOwnCenter() {
+        var layout = SplitLayout.resolve(566, 346);
+        int left = layout.frame().x() + layout.sidebar() / 2;
+        int right = layout.detail().x() + layout.detail().width() / 2;
+        int bottom = layout.frame().y() + layout.frame().height() - 12;
+        for (int center : new int[]{left, right}) {
+            assertTrue(SplitMenu.overPageArrow(center, bottom, center, bottom + 5));
+            assertFalse(SplitMenu.overPageArrow(center, bottom, center, bottom - 1));
+            assertFalse(SplitMenu.overPageArrow(center, bottom, center, bottom + 12));
+            assertFalse(SplitMenu.overPageArrow(center, bottom, center + 17, bottom + 5));
+        }
+        assertFalse(SplitMenu.overPageArrow(right, bottom, left, bottom + 5));
     }
 
     @Test void readoutAndTrackKeepTheirOwnHitRegionsAtBothColumnWidths() {
@@ -125,12 +139,39 @@ class InspectorPageTest {
         assertArrayEquals(new int[]{0, 30, 60, 90, 120, 150}, narrow);
     }
 
+    @Test void conditionalEditorHeaderStaysReachableWhenFoldedAndHidesWithTheEditor() {
+        var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var editor = new BooleanSetting("Custom Canvas", () -> false, ignored -> {}).visibleWhen(enabled::get);
+        var title = new SectionHeaderSetting(editor);
+        SectionHeaderSetting.bind(List.of(new SectionHeaderSetting("A"), new SectionHeaderSetting("B"),
+                title, editor), "inspector-editor-test");
+        assertTrue(title.isVisible());
+        assertFalse(editor.isVisible());
+        enabled.set(false);
+        assertFalse(title.isVisible());
+        title.expandByDefault();
+        assertFalse(editor.isVisible());
+        enabled.set(true);
+        assertTrue(title.isVisible() && editor.isVisible());
+    }
+
+    @Test void centeredSightHasClearanceBesideOrAboveTheControls() {
+        for (int width = 300; width <= 490; width++) {
+            for (int h = 68; h <= 136; h++) {
+                assertTrue(InspectorPreview.sightHeight(width, h, true) >= 100);
+                int height = InspectorPreview.sightHeight(width, h, false);
+                if (height < 100) assertTrue(width / 2 - 24 >= 136 + 7 + 3);
+                else assertTrue(height / 2 - 27 >= 23);
+            }
+        }
+    }
+
     @Test void normalZoomFrameStaysClearOfTheControlsAcrossZoomLevels() {
         var preview = new InspectorPreview(InspectorPreview.Mode.ZOOM);
-        for (int h = 72; h <= 136; h++) {
-            preview.resize(h);
+        for (int h = 68; h <= 136; h++) {
+            preview.resize(476, h);
             int height = preview.height();
-            if (h >= 110) assertEquals(h, height);
+            assertTrue(height >= Math.max(110, h) && height <= 156);
             for (double zoom = 1.5; zoom <= 25; zoom += .5) {
                 int field = (int) Math.round(height / zoom);
                 int top = InspectorPreview.zoomTop(height, field);
@@ -184,7 +225,7 @@ class InspectorPageTest {
         for (int width : new int[]{442, 441, 460, 330, 461}) {
             layout.begin(null);
             page.resize(width, 72);
-            page.begin(0);
+            page.begin(0, SplitLayout.GAP);
             int i = 0;
             for (var row : page.meta.settings) {
                 page.place(layout, row, "test/" + i++, 0, width, row == size ? 56 : 22, 4);
