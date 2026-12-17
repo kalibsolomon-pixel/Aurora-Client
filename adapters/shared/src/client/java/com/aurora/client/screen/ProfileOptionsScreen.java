@@ -439,7 +439,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         syncDeleteButton(); // the confirm timeout restores the label with no timer
-        float radius = AuroraTheme.RADIUS_LARGE;
+        float radius = MaterialSurface.WINDOW_RADIUS;
         float winP = windowMotion.progress(System.nanoTime(), AuroraConfig.get().reducedMotion);
         GlassSurface.beginGlassPass();
         boolean glassPosed = WindowPose.push(ctx, panelX + panelW / 2f, panelY + panelH / 2f, winP);
@@ -461,7 +461,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                 titleX, AuroraFontRenderer.roleTextY(this.font, panelY + UiDensity.HEADER_TOP, UiDensity.TOOL, AuroraFontRenderer.Role.TITLE), onBackground, false);
 
         // The icon in a well, its name under the Change icon button.
-        float small = AuroraTheme.RADIUS_SMALL;
+        float small = 5;
         MaterialSurface.selection(ctx, colX, iconRowY, iconWell, iconWell, small, false, 0);
         String icon = ProfileManager.getInstance().icon(name);
         MaterialIconRenderer.drawIcon(ctx, this.font, ProfileManagerScreen.profileGlyph(icon),

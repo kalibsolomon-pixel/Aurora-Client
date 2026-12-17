@@ -73,7 +73,10 @@ public final class MenuScaleContext {
             Window w = mc.getWindow();
             return MenuScale.identity(w.getWidth(), w.getHeight(), w.getGuiScale());
         }
-        return resolveCurrent();
+        var space = resolveCurrent();
+        if (!(screen instanceof ThemedScreen themed) || !themed.splitInspector()) return space;
+        Window window = Minecraft.getInstance().getWindow();
+        return SplitLayout.fit(space, window.getWidth(), window.getHeight(), isBitmapText());
     }
 
     /** Enters a menu-scaled pass on the render thread. Pair with {@link #exit()}. */

@@ -57,6 +57,9 @@ final class SplitMenu {
     private int first;
     private SettingsPages.Page page;
     private boolean opened;
+    private boolean arranging;
+    private boolean focusSearch;
+    private final Screen parent;
 
     static boolean overPageArrow(int center, int bottom, double mx, double my) {
         return Math.abs(mx - center) <= 16 && my >= bottom
@@ -69,29 +72,46 @@ final class SplitMenu {
         MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("expand_more"), center, bottom + 7, 16, ink);
     }
 
-    static Screen open() {
-        var space = MenuScaleContext.resolveCurrent();
-        if (!SplitLayout.fits(space.auroraWidth(), space.auroraHeight())) return new AuroraScreen();
-        var menu = new SplitMenu();
-        return menu.detail();
-    }
-
-    private SplitMenu() {
+    SplitMenu(Screen parent) {
+        this.parent = parent;
         for (var feature : FeatureRegistry.modules()) features.put(feature.id, feature);
         var modules = ModuleManager.getInstance().getModules();
         var builder = SearchIndex.<Module>builder();
-        for (var module : modules) AuroraScreen.addSearchEntry(builder, module, features.get(module.id));
+        for (var module : modules) addSearchEntry(builder, module, features.get(module.id));
         for (var p : pages) for (var entry : p.entries()) {
             destinations.put(entry.id, p);
-            AuroraScreen.addSearchEntry(builder, new Module(entry.id, entry.displayName, entry.description), entry);
+            addSearchEntry(builder, new Module(entry.id, entry.displayName, entry.description), entry);
         }
         index = builder.build();
         selected = features.containsKey("zoom") ? "zoom" : modules.getFirst().id;
     }
 
-    private FeatureDetailScreen detail() {
+    private static void addSearchEntry(SearchIndex.Builder<Module> builder, Module module, FeatureMetadata feature) {
+        List<String> labels = new ArrayList<>();
+        if (feature != null) for (var row : feature.settings) {
+            for (var part : row.rowParts()) labels.add(part.label);
+        }
+        builder.feature(module, module.name, module.description, labels);
+    }
+
+    Sidebar forFeature(FeatureMetadata feature) {
+        page = destinations.get(feature.id);
+        selected = feature.id.startsWith("particle.") ? "particles" : feature.id;
+        if (!features.containsKey(selected)) selected = "zoom";
+        opened = true;
+        return new Sidebar(page == null ? new InspectorPage(feature) : new InspectorPage(page));
+    }
+
+    Sidebar profileSidebar() { return new Sidebar(null); }
+
+    Screen settings(int index) {
+        page = pages.get(index);
+        return detail();
+    }
+
+    FeatureDetailScreen detail() {
         var content = page == null ? new InspectorPage(features.get(selected)) : new InspectorPage(page);
-        var screen = new FeatureDetailScreen(content.meta, new Sidebar(content), !opened);
+        var screen = new FeatureDetailScreen(parent, new Sidebar(content), !opened);
         opened = true;
         return screen;
     }
@@ -127,7 +147,24 @@ final class SplitMenu {
         private final List<SemanticActionControl> tabs = new ArrayList<>();
         private final Map<String, Row> byId = new HashMap<>();
         private final Map<String, String> via = new HashMap<>();
-        private SemanticActionControl grid, hud, mainSwitch;
+        private SemanticActionControl order, hud, mainSwitch;
+        private int held = -1, original = -1;
+        private long lastStep;
+        private final boolean profiles;
+        private int tabIndex() { return profiles ? 2 : content.settings ? 1 : 0; }
+
+        void arrange() {
+            arranging = !arranging;
+            first = 0;
+            query = "";
+            page = null;
+            if (!features.containsKey(selected)) selected = "zoom";
+            show(detail());
+        }
+
+        void initProfiles(SplitLayout bounds, Font font, Consumer<AbstractWidget> register) {
+            init(null, bounds, font, register);
+        }
         private ToggleSwitch mainTrack;
         private EditBox search;
         private SplitLayout layout;
@@ -153,7 +190,7 @@ final class SplitMenu {
             int left = x + 25, top = row.open.getY(), height = row.open.getHeight();
             List<Component> lines = fitted.get(row.label);
             if (lines == null) {
-                int room = row.open.getWidth() - 27;
+                int room = row.open.getWidth() - (arranging ? 50 : 27);
                 lines = font.width(row.label) <= room ? List.of()
                         : WordWrap.lines(row.label, room, 2, text -> AuroraFontRenderer.captionWidth(font, text))
                                 .stream().map(AuroraFontRenderer::caption).toList();
@@ -169,7 +206,10 @@ final class SplitMenu {
             }
         }
 
-        Sidebar(InspectorPage content) { this.content = content; }
+        Sidebar(InspectorPage content) {
+            this.content = content;
+            profiles = content == null;
+        }
 
         private SemanticActionControl action(String label, Supplier<String> state, Runnable run) {
             return new SemanticActionControl(SemanticAction.button(Component.literal(label), Component::empty,
@@ -185,25 +225,28 @@ final class SplitMenu {
             x = bounds.frame().x() + 12;
             y = bounds.frame().y();
             width = bounds.sidebar() - 24;
-            top = y + (content.settings ? 78 : 100);
+            top = y + (profiles || content.settings ? 78 : 100);
             viewportHeight = bounds.sidebarHeight(top);
             count = SplitLayout.sidebarRows(viewportHeight);
+            endDrag();
             rows.clear();
             tabs.clear();
             byId.clear();
-            grid = action("Feature grid and list", () -> "", () -> show(new AuroraScreen()));
-            grid.setAvailable(true);
-            grid.setBounds(x + width - 20, y + 9, 22, 22);
-            register.accept(grid);
+            order = action(arranging ? "Finish arranging" : "Arrange features", () -> "", this::arrange);
+            order.setAvailable(true);
+            order.setBounds(x + width - 20, y + 9, 22, 22);
+            register.accept(order);
             hud = action("HUD Editor", () -> "", () -> show(new HudEditorScreen()));
             hud.setBounds(x + width - 44, y + 9, 22, 22);
             hud.setAvailable(Minecraft.getInstance().level != null);
             register.accept(hud);
             for (int i = 0; i < TABS.length; i++) {
                 int tab = i;
-                var control = action(TABS[i], () -> tab == (content.settings ? 1 : 0) ? "Selected" : "", () -> {
-                    if (tab == 2) show(new ProfileManagerScreen(host));
-                    else if (content.settings != (tab == 1)) {
+                var control = action(TABS[i], () -> tab == tabIndex() ? "Selected" : "", () -> {
+                    if (tab == tabIndex()) return;
+                    arranging = false;
+                    if (tab == 2) show(new ProfileManagerScreen(host, profileSidebar()));
+                    else {
                         page = tab == 0 ? null : pages.get(1);
                         show(detail());
                     }
@@ -217,6 +260,7 @@ final class SplitMenu {
                 register.accept(control);
             }
             measureTabs();
+            if (profiles) return;
             if (content.settings) {
                 for (int i = 0; i < pages.size(); i++) {
                     var p = pages.get(i);
@@ -228,13 +272,19 @@ final class SplitMenu {
                 }
             } else {
                 var feature = content.meta;
-                mainSwitch = action("Toggle " + feature.displayName, () -> feature.isEnabled() ? "Enabled" : "Disabled", () -> {
-                    feature.setEnabled(!feature.isEnabled());
-                    AuroraConfig.save();
-                });
-                mainSwitch.setAvailable(true);
-                register.accept(mainSwitch);
-                mainTrack = new ToggleSwitch(feature::isEnabled, feature::setEnabled).capsule();
+                if (!feature.noSettingsToggle) {
+                    mainSwitch = action("Toggle " + feature.displayName, () -> feature.isEnabled() ? "Enabled" : "Disabled", () -> {
+                        feature.setEnabled(!feature.isEnabled());
+                        AuroraConfig.save();
+                    });
+                    mainSwitch.setAvailable(true);
+                    register.accept(mainSwitch);
+                    mainTrack = new ToggleSwitch(feature::isEnabled, feature::setEnabled).capsule();
+                }
+                if (arranging) {
+                    filter(register);
+                    return;
+                }
                 search = new EditBox(font, x, y + 67, width, 21, Component.literal("Search features and settings"));
                 search.setHint(Component.literal("Search features"));
                 search.setMaxLength(64);
@@ -243,7 +293,15 @@ final class SplitMenu {
                 search.setResponder(text -> { query = text; first = 0; filter(register); });
                 register.accept(search);
                 filter(register);
-                if (AuroraConfig.get().searchInstant) host.setFocused(search);
+                // A shortcut or a resize can put the current feature beyond the visible page.
+                if (query.isEmpty()) {
+                    int index = rows.indexOf(byId.get(selected));
+                    if (index >= 0 && (index < first || index >= visibleEnd())) {
+                        first = Math.max(0, index - count / 2);
+                    }
+                }
+                if (focusSearch || AuroraConfig.get().searchInstant) host.setFocused(search);
+                focusSearch = false;
             }
             position();
         }
@@ -256,7 +314,7 @@ final class SplitMenu {
             if (SearchMatcher.normalize(query).isEmpty()) {
                 var manager = ModuleManager.getInstance();
                 var ordered = manager.getModules();
-                if (manager.hasCustomOrder()) {
+                if (arranging || manager.hasCustomOrder()) {
                     for (Module m : ordered) add(m, register);
                 } else {
                     for (String name : List.of("Visuals", "HUD", "Rendering", "More")) {
@@ -285,10 +343,10 @@ final class SplitMenu {
 
         private void add(Module m, Consumer<AbstractWidget> register) {
             rows.add(byId.computeIfAbsent(m.id, id -> {
-                var open = action(m.name, () -> selected.equals(id) ? "Selected" : "", () -> inspect(m));
+                var open = action(m.name, () -> selected.equals(id) ? "Selected" : "", () -> { if (!arranging) inspect(m); });
                 register.accept(open);
-                if (destinations.containsKey(id))
-                    return new Row(m.name, IconCatalog.glyph("settings"), m, open, null, null);
+                if (arranging || destinations.containsKey(id))
+                    return new Row(m.name, arranging ? FeatureIcons.get(id) : IconCatalog.glyph("settings"), m, open, null, null);
                 var toggle = action("Toggle " + m.name, () -> m.isEnabled() ? "Enabled" : "Disabled", m::toggle);
                 register.accept(toggle);
                 return new Row(m.name, FeatureIcons.get(id), m, open, toggle,
@@ -299,7 +357,8 @@ final class SplitMenu {
         private void inspect(Module module) {
             String id = module.id;
             if ("pulsar".equals(id)) {
-                show(FeatureDetailScreen.destination(NativeUi.screen(Minecraft.getInstance()), features.get(id)));
+                var dashboard = new dev.phenomena.gui.screens.PhenomenaScreen(NativeUi.screen(Minecraft.getInstance()));
+                show(dashboard.showSetting(via.get(id)));
                 return;
             }
             page = destinations.get(id);
@@ -340,14 +399,38 @@ final class SplitMenu {
             }
         }
 
-        boolean navigate(FeatureDetailScreen host, int key) {
+        boolean navigate(FeatureDetailScreen host, net.minecraft.client.input.KeyEvent event) {
+            int key = event.key();
+            if (key == InputConstants.KEY_F && event.hasControlDownWithQuirk()
+                    && !com.aurora.client.screen.setting.FeatureSetting.hasActiveCapture()) {
+                if (search == null) {
+                    arranging = false;
+                    page = null;
+                    focusSearch = true;
+                    if (!features.containsKey(selected)) selected = "zoom";
+                    show(detail());
+                } else {
+                    host.setFocused(search);
+                    search.moveCursorToEnd(false);
+                    search.setHighlightPos(0);
+                }
+                return true;
+            }
+            if (key == InputConstants.KEY_ESCAPE && !query.isEmpty() && search != null) {
+                search.setValue("");
+                host.setFocused(search);
+                return true;
+            }
+            if (arranging && key == InputConstants.KEY_ESCAPE) {
+                if (held >= 0) {
+                    move(held, original);
+                    held = original = -1;
+                } else arrange();
+                return true;
+            }
             if (content.settings) return false;
             var current = host.getFocused();
-            if (current == search) {
-                if (key == InputConstants.KEY_ESCAPE && !query.isEmpty()) {
-                    search.setValue("");
-                    return true;
-                }
+            if (search != null && current == search) {
                 if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
                     for (var row : rows) if (row.module != null) {
                         inspect(row.module);
@@ -371,12 +454,13 @@ final class SplitMenu {
                 }
                 if (index == -1) return false;
             }
-            if (index == 0 && step == -1) {
+            if (search != null && index == 0 && step == -1) {
                 host.setFocused(search);
                 return true;
             }
             int next = Math.clamp(index + step, 0, rows.size() - 1);
             if (index == next || index < 0 && step < 0) return false;
+            if (arranging && (event.hasControlDownWithQuirk() || event.hasShiftDown())) move(index, next);
             int reveal = count > 1 && opensGroup(next) ? next + 1 : next;
             first = Math.clamp(first, Math.max(0, reveal - count + 1), next);
             position();
@@ -400,7 +484,22 @@ final class SplitMenu {
             return true;
         }
 
+        private void move(int from, int to) {
+            if (from == to) return;
+            if (held < 0) ModuleManager.getInstance().move(from, to, true);
+            rows.add(to, rows.remove(from));
+            position();
+        }
+
         boolean beginDrag(double mx, double my) {
+            if (arranging && mx >= x && mx < x + width) {
+                for (int i = start(); i < visibleEnd(); i++) {
+                    if (rows.get(i).open.isMouseOver(mx, my)) {
+                        held = original = i;
+                        return true;
+                    }
+                }
+            }
             if (rows.size() <= count || mx < x + width || mx >= layout.detail().x()
                     || my < top || my >= top + viewportHeight) return false;
             double offset = my - thumbY();
@@ -409,6 +508,19 @@ final class SplitMenu {
         }
 
         boolean drag(double my) {
+            if (held >= 0) {
+                long now = System.nanoTime();
+                if ((my < top || my >= top + viewportHeight) && now - lastStep > 100_000_000L) {
+                    first += my < top ? -1 : 1;
+                    lastStep = now;
+                    position();
+                }
+                int to = start();
+                while (to + 1 < visibleEnd() && my >= rows.get(to + 1).open.getY()) to++;
+                move(held, to);
+                held = to;
+                return true;
+            }
             if (thumbOffset < 0) return false;
             double progress = (my - top - thumbOffset) / (viewportHeight - thumbHeight());
             first = (int) Math.round(Math.clamp(progress, 0, 1) * (rows.size() - count));
@@ -416,7 +528,11 @@ final class SplitMenu {
             return true;
         }
 
-        void endDrag() { thumbOffset = -1; }
+        void endDrag() {
+            if (held >= 0 && held != original) ModuleManager.getInstance().move(original, held, true);
+            thumbOffset = -1;
+            held = original = -1;
+        }
 
         boolean scroll(double mx, double dy) {
             if (mx < layout.frame().x() || mx >= layout.detail().x()) return false;
@@ -463,13 +579,13 @@ final class SplitMenu {
             g.blit(RenderPipelines.GUI_TEXTURED, MARK, x + 2, y + 8, 0, 0, 24, 24, 256, 256, 256, 256, -1);
             g.text(font, AuroraFontRenderer.role("Aurora", AuroraFontRenderer.Role.TITLE), x + 30,
                     AuroraFontRenderer.roleTextY(font, y + 8, 24, AuroraFontRenderer.Role.TITLE), fg, false);
-            icon(g, "grid_view", grid, mx, my);
+            icon(g, arranging ? "check" : "reorder", order, mx, my);
             icon(g, "edit", hud, mx, my);
             // All three labels use the same type size. Preserve a gutter even at Largest.
             for (int i = 0; i < tabs.size(); i++) {
                 var tab = tabs.get(i);
                 int cx = tab.getX() + tab.getWidth() / 2;
-                boolean active = i == (content.settings ? 1 : 0);
+                boolean active = i == tabIndex();
                 int ink = active || tab.isFocused() || tab.isMouseOver(mx, my) ? accent : muted;
                 int half;
                 if (compactTabs[i] != null) {
@@ -481,6 +597,11 @@ final class SplitMenu {
                     half = font.width(TABS[i]) / 2;
                 }
                 if (active) g.fill(cx - half, y + 58, cx + half, y + 60, accent);
+            }
+            if (profiles) return;
+            if (arranging) {
+                g.text(font, AuroraFontRenderer.caption("Drag to reorder"), x + 6, y + 69, accent, false);
+                g.text(font, AuroraFontRenderer.caption("Ctrl + Up / Down"), x + 6, y + 82, muted, false);
             }
             if (search != null) search.extractRenderState(g, mx, my, delta);
             if (rows.isEmpty()) g.text(font, "No matches", x + 8, top + 6, muted, false);
@@ -498,7 +619,7 @@ final class SplitMenu {
                     MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, headingY + h / 2, 12, tint);
                     continue;
                 }
-                boolean active = content.settings ? pages.get(i) == page : selected.equals(row.module.id);
+                boolean active = arranging ? i == held : content.settings ? pages.get(i) == page : selected.equals(row.module.id);
                 if (active || row.open.isFocused())
                     MaterialSurface.cached(g, x, ry + 1, width, h - 2, 8,
                             active ? MaterialSurface.inspectorSelection() : 0,
@@ -507,10 +628,12 @@ final class SplitMenu {
                 MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, ry + h / 2, 13,
                         active || focused ? accent : muted);
                 drawName(g, row, active || focused ? accent : muted);
+                if (arranging) MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("drag_indicator"),
+                        x + width - 14, ry + h / 2, 13, active ? accent : muted);
                 if (row.toggle != null) {
                     row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, ry + (h - 14) / 2, 28, 14, mx, my);
                 }
-                if (row.open.isMouseOver(mx, my) && row.module != null)
+                if (!arranging && row.open.isMouseOver(mx, my) && row.module != null)
                     TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);
             }
             if (rows.size() > count) {

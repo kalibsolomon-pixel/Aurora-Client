@@ -260,7 +260,7 @@ public class ColorPickerScreen extends Screen implements ThemedScreen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         // Themed overlay dim (token-driven; dark in both modes by design).
-        var radius = AuroraTheme.RADIUS_LARGE;
+        var radius = MaterialSurface.WINDOW_RADIUS;
         com.aurora.client.ui.component.GlassSurface.beginGlassPass();
         if (pickerSupportable) com.aurora.client.ui.component.GlassSurface.container(ctx,panelX,panelY,panelW,panelH,radius);
         com.aurora.client.ui.component.GlassSurface.overlayDim(ctx,this.width,this.height);

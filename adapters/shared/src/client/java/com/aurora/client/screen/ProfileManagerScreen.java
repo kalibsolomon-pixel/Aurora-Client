@@ -10,7 +10,6 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.Button;
 import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.GlassEditBox;
-import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
 import com.aurora.client.ui.interaction.SemanticAction;
 import com.aurora.client.ui.interaction.SemanticActionControl;
@@ -20,7 +19,6 @@ import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.UiDensity;
 import com.aurora.client.util.AuroraKey;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -121,8 +119,6 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
      */
     private final SemanticActionControl createControl;
 
-    private boolean createRowGlassDrawn = false;
-
     /** Per-card hover ease (canonical 140 ms), keyed and reconciled like the controls. */
     private final Map<String, com.aurora.client.util.HoverAnim> cardHover = new HashMap<>();
 
@@ -148,8 +144,24 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     /** Card action width — shared by the glass and content passes so they never disagree. */
     private int btnW() { return cellWidth() - INSET * 2; }
 
+    private final SplitMenu.Sidebar sidebar;
+    private com.aurora.client.ui.util.SplitLayout split;
+
+    @Override public boolean parentGlassOnly() { return true; }
+    @Override public boolean splitInspector() { return true; }
+    @Override protected UiDensity.Rect frame() { return split.detail(); }
+    @Override protected UiDensity.Rect outerFrame() { return split.frame(); }
+    @Override protected void paintNavigation(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
+        sidebar.paint(ctx, mx, my, delta);
+    }
+
     public ProfileManagerScreen(Screen parent) {
+        this(parent, new SplitMenu(parent).profileSidebar());
+    }
+
+    ProfileManagerScreen(Screen parent, SplitMenu.Sidebar sidebar) {
         super(Component.literal("Profiles"), parent);
+        this.sidebar = sidebar;
         // Constructed directly (not via SemanticAction.button): this form's
         // keyboard commit belongs to the field's Enter, so the button is
         // focusable=false / keyboard-eligible=false — pointer-activated,
@@ -182,7 +194,9 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     @Override
     protected void init() {
+        split = com.aurora.client.ui.util.SplitLayout.resolve(width, height);
         super.init();
+        sidebar.initProfiles(split, font, this::addWidget);
         String query = searchField != null ? searchField.getValue() : "";
         boolean searchFocused = searchField != null && searchField.isFocused();
         searchField = new EditBox(this.font, 0, 0, 80, UiDensity.HEADER_BUTTON_H, Component.literal("Search profiles"));
@@ -209,44 +223,24 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         layoutHeaderIfNeeded();
     }
 
-    /** The second header row, under the title and Done: search, Separate controls, Open folder. */
-    private static final int TOOLS_ROW = UiDensity.HEADER_BUTTON_H + 8;
     @Override protected String headerTitle() { return "Profiles"; }
-    @Override protected int listTop() { return super.listTop() + TOOLS_ROW + 2; }
 
-    /**
-     * Tools row under the titled header, left to right: search (takes what is
-     * left, at least {@code SEARCH_MIN}), Separate controls, Open folder; the
-     * title and the base's Done share the row above. Narrow windows get the short labels; the long ones
-     * never truncate mid-word.
-     */
     private void layoutHeader() {
-        if (searchField == null) return;
-        // pad: Button keeps 20 px around its label (it ellipsizes past w - 20), plus 2 of air;
-        // the controls chip also reserves the settings switch's trailing slot.
-        final int gap = 12, searchMin = 64, pad = 22, iconPad = UiDensity.TOGGLE_W + 8;
-        int left = listX();
-        int right = windowX() + windowWidth() - UiDensity.scrollRightInset();
-        String chipLabel = "Separate controls", folderLabel = "Open folder";
-        int chipW = this.font.width(chipLabel) + pad + iconPad, folderW = this.font.width(folderLabel) + pad;
-        if (right - left - chipW - folderW - 2 * gap < searchMin) {
-            chipLabel = "Controls";
-            folderLabel = "Folder";
-            chipW = this.font.width(chipLabel) + pad + iconPad;
-            folderW = this.font.width(folderLabel) + pad;
-        }
-        int y = toolbarY() + TOOLS_ROW;
-        folderBtn.setMessage(Component.literal(folderLabel));
-        folderBtn.setX(right - folderW);
-        folderBtn.setY(y);
-        folderBtn.setWidth(folderW);
-        controlsChip.setMessage(Component.literal(chipLabel));
-        controlsChip.setX(right - folderW - gap - chipW);
-        controlsChip.setY(y);
-        controlsChip.setWidth(chipW);
+        int left = split.frame().x() + 12;
+        int width = split.sidebar() - 24;
+        int y = split.frame().y() + 67;
         searchField.setX(left);
         searchField.setY(y);
-        searchField.setWidth(Math.max(searchMin, right - folderW - chipW - 2 * gap - left));
+        searchField.setWidth(width);
+        controlsChip.setMessage(Component.literal(font.width("Separate controls") + UiDensity.TOGGLE_W + 30 <= width
+                ? "Separate controls" : "Controls"));
+        controlsChip.setX(left);
+        controlsChip.setY(y + 30);
+        controlsChip.setWidth(width);
+        folderBtn.theming(Button.Theming.GHOST);
+        folderBtn.setX(left);
+        folderBtn.setY(y + 60);
+        folderBtn.setWidth(width);
     }
 
     private void toggleSeparateControls() {
@@ -262,7 +256,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
      * the switch only paints.
      */
     private final com.aurora.client.ui.component.ToggleSwitch controlsSwitch =
-            new com.aurora.client.ui.component.ToggleSwitch(() -> AuroraConfig.get().profilesOwnControls, v -> {});
+            new com.aurora.client.ui.component.ToggleSwitch(() -> AuroraConfig.get().profilesOwnControls, v -> {}).capsule();
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
@@ -415,7 +409,6 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     @Override
     protected void onBeginRowGlassPass() {
-        createRowGlassDrawn = false;
         hoveredChip = null;
     }
 
@@ -425,24 +418,16 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     @Override
     protected void paintLeadingRowGlassPass(GuiGraphicsExtractor ctx, int x, int y, int w, int leadIndex) {
-        // Same template treatment as the profile cards. Availability follows
-        // the same clip-band rule as the row loop so a create card scrolled
-        // out of the clip can neither be keyed nor clicked while invisible.
         createControl.setAvailable(creatingNew && y + CARD_H > listClipTop() && y < listClipBottom());
-        paintTemplatedRowSurface(ctx, x, y,
-                () -> createRowGlassDrawn = renderRowSurface(ctx, x, y, w),
-                () -> {
-                    if (!creatingNew) return;
-                    Button cb = createBtn();
-                    int bx = x + INSET, by = y + LOWER_BTN_Y;
-                    cb.layout(bx, by, btnW(), BTN_H);
-                    createControl.setBounds(bx, by, btnW(), BTN_H);
-                    boolean enabled = createEnabled();
-                    cb.disabled(!enabled);
-                    cb.focused(createControl.isFocused() && enabled);
-                    cb.renderGlassPass(ctx, bx, by, btnW(), BTN_H);
-                },
-                () -> createRowGlassDrawn);
+        if (!creatingNew) return;
+        Button cb = createBtn();
+        int bx = x + INSET, by = y + LOWER_BTN_Y;
+        cb.layout(bx, by, btnW(), BTN_H);
+        createControl.setBounds(bx, by, btnW(), BTN_H);
+        boolean enabled = createEnabled();
+        cb.disabled(!enabled);
+        cb.focused(createControl.isFocused() && enabled);
+        cb.renderGlassPass(ctx, bx, by, btnW(), BTN_H);
     }
 
     @Override
@@ -453,13 +438,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     @Override
     protected void paintRowGlassPass(GuiGraphicsExtractor ctx, int x, int y, int w, String name) {
-        // Static shapes (rings + card tint) come from the shared row template
-        // (see ManagerListScreen); the card panel renders live below. The
-        // card's chip and glyph are opaque content, painted after the dim.
-        paintTemplatedRowSurface(ctx, x, y,
-                () -> rowGlassDrawn.put(name, renderRowSurface(ctx, x, y, w)),
-                () -> {},
-                () -> rowGlassDrawn.getOrDefault(name, false));
+        // Profile cards share the inspector's single glass frame and paint after the dim.
     }
 
     @Override
@@ -488,21 +467,11 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
                             int mouseX, int mouseY) {
         ProfileManager manager = ProfileManager.getInstance();
         boolean isActive = name.equals(active);
-        float radius = AuroraTheme.RADIUS_SMALL;
+        float radius = 5;
         boolean pointerIn = pointerIn(mouseX, mouseY, x, y, w, CARD_H);
         float hover = cardHover.computeIfAbsent(name, k -> com.aurora.client.util.HoverAnim.symmetric(140L))
                 .update(pointerIn && !isActive);
-
-        // The card surface was painted in the glass pass, under the dim — see
-        // paintRowGlassPass. Here: the selection role (the thin selected edge
-        // on the active card, a hover lift on the others), or the flat
-        // fallback for a card whose glass declined.
-        if (MaterialSurface.unified()) {
-            MaterialSurface.selection(ctx, x, y, w, CARD_H, radius, isActive, hover);
-        } else if (!rowGlassDrawn.getOrDefault(name, false)) {
-            if (isActive) MaterialSurface.selection(ctx, x, y, w, CARD_H, radius, true, 0);
-            else paintFlatRow(ctx, x, y, w);
-        }
+        profileCard(ctx, x, y, w, isActive, hover > 0);
 
         // Server auto-switch badge (top-left) when this profile binds one or more servers.
         List<String> boundServers = manager.servers(name);
@@ -543,7 +512,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
         // The profile's icon.
         MaterialIconRenderer.drawIcon(ctx, this.font, profileGlyph(manager.icon(name)), x + w / 2f, y + ICON_Y, ICON_EM,
-                ThemeManager.color(isActive ? ThemeToken.ACCENT : ThemeToken.ON_BACKGROUND));
+                isActive ? MaterialSurface.inspectorInk() : ThemeManager.color(ThemeToken.ON_BACKGROUND));
 
         // Name (or the inline editor over it).
         if (!editing(name)) {
@@ -559,8 +528,10 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         hotkey.updatePointer(mouseX, mouseY);
         boolean capturing = name.equals(capturingHotkey);
         boolean chipHot = pointerIn(mouseX, mouseY, chipX, chipY, chipW, BTN_H);
-        MaterialSurface.selection(ctx, chipX, chipY, chipW, BTN_H, radius, capturing || hotkey.isFocused(),
-                chipHot ? 1f : 0f);
+        MaterialSurface.cached(ctx, chipX, chipY, chipW, BTN_H, radius,
+                MaterialSurface.color(ThemeToken.MATERIAL_SUNKEN),
+                capturing || hotkey.isFocused() || chipHot ? MaterialSurface.inspectorInk()
+                        : MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG), 0, false);
         int binding = manager.hotkey(name);
         List<String> conflicts = !capturing && binding >= 0
                 ? com.aurora.client.util.KeybindConflictLookup.conflictsForProfile(name, binding)
@@ -750,24 +721,24 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         return renameEditorVisible();
     }
 
+    private static void profileCard(GuiGraphicsExtractor ctx, int x, int y, int w, boolean active, boolean hot) {
+        int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
+        MaterialSurface.cached(ctx, x, y, w, CARD_H, 7,
+                active ? MaterialSurface.inspectorSelection() : ThemeManager.withAlpha(ink, 0x10),
+                active ? MaterialSurface.inspectorInk() : ThemeManager.withAlpha(ink, hot ? 0x70 : 0x24), 0, false);
+    }
+
     private void renderCreateRow(GuiGraphicsExtractor ctx, int x, int y, int w,
                                   int mouseX, int mouseY) {
-        // A neutral card like the others; its surface was painted in the
-        // glass pass, so only the flat fallback and the hover lift draw here.
-        float radius = AuroraTheme.RADIUS_SMALL;
         boolean hot = !creatingNew && pointerIn(mouseX, mouseY, x, y, w, CARD_H);
-        if (MaterialSurface.unified()) {
-            MaterialSurface.selection(ctx, x, y, w, CARD_H, radius, false, hot ? 1f : 0f);
-        } else if (!createRowGlassDrawn) {
-            paintFlatRow(ctx, x, y, w);
-        }
+        profileCard(ctx, x, y, w, false, hot || creatingNew);
 
         // Center the plus and label as a group at rest. While editing, align
         // the plus and name field with the other profile cards.
         int ink = ThemeManager.color(hot || creatingNew ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_SECONDARY);
         int lift = creatingNew ? 0 : createCardCentreOffset(this.font.lineHeight);
         com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx, x + w / 2f - 11, y + lift + ICON_Y - 11, 22, 22,
-                AuroraTheme.RADIUS, 1.2f, ink);
+                ICON_EM / 2f, 1.2f, ink);
         MaterialIconRenderer.drawIcon(ctx, this.font, ADD_GLYPH, x + w / 2f, y + lift + ICON_Y, 16f, ink);
         if (!creatingNew) {
             AuroraFontRenderer.drawCentered(ctx, this.font, fitName("New profile"), x + w / 2, y + lift + NAME_Y, ink);
@@ -789,22 +760,6 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     static int createCardCentreOffset(int lineHeight) {
         int top = ICON_Y - 11, bottom = NAME_Y + lineHeight;
         return (CARD_H - (bottom - top)) / 2 - top;
-    }
-
-    /**
-     * Glass pass for one card surface: the soft glow (the card's drop
-     * shadow, so part of the surface) plus one DEPRESSED glass panel. Cards
-     * are this screen's containers, so they take the window treatment
-     * (depressed lighting, WINDOW_FILL tint) rather than the raised control
-     * treatment; selection is never carried here. Returns whether the glass
-     * drew (false = the content pass draws the flat card).
-     */
-    private boolean renderRowSurface(GuiGraphicsExtractor ctx, int x, int y, int w) {
-        if (MaterialSurface.unified()) return GlassSurface.card(ctx,x,y,w,CARD_H,
-                AuroraTheme.RADIUS_SMALL);
-        paintRowShadow(ctx, x, y, w);
-        return GlassSurface.container(ctx, x, y, w, CARD_H,
-                AuroraTheme.RADIUS_SMALL, BlurPanelRenderer.Priority.ROW);
     }
 
     // ------------------------------------------------------------------

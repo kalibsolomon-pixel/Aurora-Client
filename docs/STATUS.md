@@ -1,6 +1,6 @@
 # Aurora Client status
 
-Updated 2026-12-13. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-17. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
 ## Structure and integration
@@ -19,7 +19,11 @@ Updated 2026-12-13. See [ROADMAP](ROADMAP.md) for the order of work,
 - On the **World Map**, click a marker to edit it or Shift-click to start or stop navigation. Press **D** to center the visible destination in its saved dimension and **P** to follow the player again. **Go** accepts X Z or the X Y Z copied from Waypoints. Distances on the maps are horizontal and only shown within the player's dimension.
 - The **Minimap** gives your destination first choice of space when markers overlap at the edge. With **Waypoint Distance** enabled, up to four color-matched labels fit around the compass, player arrow and pins. Both maps keep nearby terrain first in the capture queue while a region loads.
 
-Feature card order since 2026-12-10 (`feat/feature-card-order`): Settings → Appearance → Feature Cards arranges the Features tab's cards by dragging, in list or grid view, and resets them. The order is one global `moduleCardOrder` (feature ids; excluded from profiles like `moduleGridView`); `ModuleManager` applies it through the core `CardOrder`, dropping removed ids and appending features added later. Verified in a 26.3 dev client (fresh world, 854×480 at GUI scale 2 and 1280×720 at GUI scale 2): grid and list drags with edge auto-scroll, card clicks not toggling while arranging, Done and Escape, Reset, and the saved order surviving a reopened screen.
+**Split menu** (2026-12-17). Features, Settings and Profiles now share the
+split inspector. The sidebar replaces the grid and list at every window size.
+Arrange Features keeps the existing global `moduleCardOrder`. Reset Feature
+Order restores the default groups. The HUD editor, map and nested settings
+open the inspector with a return path to the calling tool.
 
 Sprint & Sneak tracks the presses it supplies to both vanilla mappings. Turning off a toggle
 or disabling the feature releases those presses in Hold and Toggle modes. An existing vanilla

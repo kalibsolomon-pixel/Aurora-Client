@@ -205,7 +205,7 @@ public final class WaypointEditScreen extends Screen implements ThemedScreen {
         return super.keyPressed(event);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        int radius = AuroraTheme.RADIUS;
+        int radius = com.aurora.client.ui.component.MaterialSurface.WINDOW_RADIUS;
         com.aurora.client.ui.component.GlassSurface.window(g, left, top, panelWidth, frameHeight, radius, com.aurora.client.ui.component.MaterialSurface.frameInset(radius), width, height);
         int edge = com.aurora.client.ui.util.UiDensity.TITLE_X;
         int headerTop = frameHeight < 290 ? 8 : com.aurora.client.ui.util.UiDensity.HEADER_TOP;

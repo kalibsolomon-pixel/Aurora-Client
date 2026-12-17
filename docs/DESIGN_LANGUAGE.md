@@ -24,18 +24,25 @@ The terms **must**, **should**, and **may** are intentional:
 Aurora Design Language v1/v2 was deliberately limited to settings-screen layout. Version 3
 preserves that validated discipline and expands it into the complete interface standard.
 
-## Split feature inspector (2026-12-16)
+## Split feature inspector (2026-12-17)
 
-The split menu has its own composition and shape rules. They supersede the square
-chrome and slider placement rules below inside this window. Existing profiles keep
-their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
+Features, Settings and Profiles share the same split window. Its composition and
+shape rules supersede the older main-menu conventions below. Windowed tools
+like the color picker and screenshot manager share the rounded frame and
+control treatment while keeping their dedicated layouts. Existing profiles
+keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
 (`#122524` at 82% opacity).
 
-- Open the sidebar and detail pane together from 500 by 316 Aurora units. Keep
-  one shared frame. Stack paired groups when either column would have
-  less than 200 units for its controls and labels.
-  Smaller windows open the existing grid or list. The grid button also leads to
-  card arrangement at any size.
+- Keep the sidebar and detail pane together, including when opening a feature
+  from the HUD editor or a map. Stack paired groups when either column has less
+  than 200 units for controls and labels. If necessary, reduce the effective
+  scale to fit 500 by 316 Aurora units without changing the saved preference.
+  Use the same scale for drawing, scrolling and pointer input.
+- Choose the reorder icon or Settings → Appearance → Feature Order to arrange
+  features. Drag a row or use Ctrl or Shift with the arrow keys. Escape cancels
+  a drag. The checkmark or Escape leaves arrange mode. Reset Feature Order
+  restores the grouped sidebar. Profiles keeps its search and actions in the
+  sidebar and shows profile cards in the detail pane.
 - Underline the active tab. Use caption text for all tabs if any label would
   crowd its neighbor. Mark the active sidebar row with a short vertical line
   as well as its fill so a muted accent still shows the selection.
@@ -1513,19 +1520,8 @@ cards (including HUD editor Aurora Settings/Reset Positions) have no painted out
 primary/destructive actions and keyboard focus keep their established cues. Active
 feature cards/selected peers use a bright accent outline over their wash and halo.
 Search fields retain a neutral resting edge while typing, with the caret as focus cue.
-The global `moduleGridView` preference saves immediately and survives reopening,
-restart and profile switches (excluded from profile snapshots).
-The Features tab's card order is the user's own (`moduleCardOrder`, global the same way;
-2026-12-10). Settings → Appearance → Feature Cards → Arrange opens the tab in arrange mode:
-the search row becomes a secondary hint and a primary Done button, every card wears a drag
-handle where the settings chevron sits, a card click toggles nothing, and a press that moves
-lifts the card (Motion.DRAG_LIFT_SCALE and a cached soft-shadow raster, one blit a frame) while
-the others make room on `SPRING_PART` (the pack manager's and server list's reorder spring: a
-one-slot shift lands in about 260 ms, no visible overshoot), switching slot only when another is
-15% of the card's short side nearer, so a centre between two slots never flickers; an edge band
-scrolls. A grab starts from where the card is drawn, never jumping. The drop saves, and the card
-lands on `SPRING_DROP` (about 220 ms) on top of its neighbours while its lift relaxes. Shift+arrows move the focused card;
-Escape cancels a drag, then leaves the mode. Reset Card Order returns the catalog order.
+The split inspector supersedes the former grid and list. Existing
+`moduleCardOrder` values supply the sidebar order across profiles.
 Ordinary embedded controls still inherit their card; floating popups remain opaque.
 The renderer's bounded pool, priority degradation and screenshot/session/menu/resource
 guards remain authoritative. Capture count now follows visible standalone cards.

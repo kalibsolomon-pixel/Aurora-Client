@@ -50,14 +50,9 @@ class PhaseC8EdgeGeometryTest {
             assertTrue(s.contains("setFocused(false)"),
                     SourceTree.resolve(f).getFileName() + " must UNFOCUS the field (not close the screen)");
         }
-        // AuroraScreen's search (2026-11-12, owner-approved): Instant Search
-        // keeps the field focused, so Escape clears a non-empty query first
-        // and otherwise closes the screen; an unfocus-only step would make
-        // every close cost two presses.
-        String aurora = source(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/AuroraScreen.java");
-        assertTrue(aurora.contains("if (selectedCategory == 0 && searchField != null && !searchQuery.isEmpty()\n                && _kev.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {\n            searchField.setValue(\"\");"));
-        // The capture families' Escape semantics (clear-binding / cancel
-        // capture) are their own and must not be swept into this rule.
+        String sidebar = source(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/SplitMenu.java");
+        assertTrue(sidebar.contains("KEY_ESCAPE && !query.isEmpty()"));
+        assertTrue(sidebar.contains("search.setValue(\"\");"));
         String keybind = source(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/setting/KeybindSetting.java");
         assertTrue(keybind.contains("KEY_ESCAPE"), "Keybind keeps its clear-to-UNBOUND rule");
     }
@@ -159,11 +154,7 @@ class PhaseC8EdgeGeometryTest {
                 "FeatureDetailScreen publishes its fade-boundary clip");
         assertTrue(detail.contains("FeatureSetting.clearHostBand()"),
                 "FeatureDetailScreen clears the band on teardown");
-        String aurora = source(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/AuroraScreen.java");
-        assertTrue(aurora.contains("FeatureSetting.setHostBand(contentViewport())"),
-                "AuroraScreen publishes its C-1 content viewport");
-        assertTrue(aurora.contains("FeatureSetting.clearHostBand()"),
-                "AuroraScreen clears the band on removal");
+
     }
 
     // ---- ColorPicker short-window geometry (§20) — the layout math ----

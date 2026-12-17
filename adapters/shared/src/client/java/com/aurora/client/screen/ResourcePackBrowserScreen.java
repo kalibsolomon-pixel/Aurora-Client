@@ -788,7 +788,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // design (§9) and paints in the content phase through the above-dim
         // escape hatches.
         GlassSurface.beginGlassPass();
-        screenSpace(g, () -> GlassSurface.container(g,ox,oy,frameW,frameH,AuroraTheme.RADIUS_LARGE));
+        screenSpace(g, () -> GlassSurface.container(g,ox,oy,frameW,frameH,MaterialSurface.WINDOW_RADIUS));
         paintGlassPass(g, mouseX, mouseY);
 
         // ---- 2. Dim — this screen's original 0x55 strength of the OVERLAY_DIM ----
@@ -800,7 +800,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         float winP = windowMotion.progress(now, reduced);
         boolean winPosed = com.aurora.client.ui.component.WindowPose.push(g, frameW / 2f, frameH / 2f, winP);
         try {
-        MaterialSurface.parent(g,0,0,frameW,frameH,AuroraTheme.RADIUS_LARGE,MaterialSurface.frameInset(AuroraTheme.RADIUS_LARGE), winP);
+        MaterialSurface.parent(g,0,0,frameW,frameH,MaterialSurface.WINDOW_RADIUS,MaterialSurface.frameInset(MaterialSurface.WINDOW_RADIUS), winP);
 
         // ---- 3. Content ----
         // ---- Sidebar ----
@@ -1056,8 +1056,8 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         int panelX = SIDEBAR_PAD;
 
         // Sidebar panel: an embedded bevel frame inside the window.
-        MaterialSurface.embeddedFrame(g, panelX, panelY, panelW, panelH, AuroraTheme.RADIUS_LARGE,
-                MaterialSurface.windowCornerClearance(AuroraTheme.RADIUS_LARGE, 6, 6));
+        MaterialSurface.embeddedFrame(g, panelX, panelY, panelW, panelH, MaterialSurface.WINDOW_RADIUS,
+                MaterialSurface.windowCornerClearance(MaterialSurface.WINDOW_RADIUS, 6, 6));
 
         // Sidebar title. "Browse", not "Categories": the first section inside the
         // list is itself headed "Categories", and the duplicate read as a glitch.
@@ -1421,8 +1421,8 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // captures the already-dimmed screen as its backdrop, exactly as it
         // did before this screen migrated. On decline the flat fill + outline
         // return.
-        MaterialSurface.parent(g, modalX, modalY, modalW, modalH, AuroraTheme.RADIUS_LARGE,
-                MaterialSurface.windowCornerClearance(AuroraTheme.RADIUS_LARGE, 18, 18));
+        MaterialSurface.parent(g, modalX, modalY, modalW, modalH, MaterialSurface.WINDOW_RADIUS,
+                MaterialSurface.windowCornerClearance(MaterialSurface.WINDOW_RADIUS, 18, 18));
 
         if (detailProject != null) {
             // The modal's own buttons are component-driven surfaces that must

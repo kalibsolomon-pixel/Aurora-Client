@@ -105,7 +105,6 @@ class TextScopeSourceContractTest {
         // entering the window scope flips AURORA_ONLY to vanilla widths and shifts
         // hitboxes away from the rendered controls.
         for (String screen : List.of(
-                "screen/AuroraScreen.java",
                 "screen/FeatureDetailScreen.java",
                 "screen/ManagerListScreen.java")) {
             String src = SourceTree.read(screen);

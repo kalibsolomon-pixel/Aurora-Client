@@ -71,7 +71,7 @@ class MaterialSurfaceContractTest {
         assertFalse(material.substring(parent, material.indexOf("\n    }", finish)).contains("windowOutline()"));
         assertFalse(material.contains("windowBevelEnabled"));
         assertFalse(material.contains("backgroundOpacity()"));
-        for (String host : new String[]{"AuroraScreen", "FeatureDetailScreen", "ManagerListScreen", "IconPickerScreen",
+        for (String host : new String[]{"FeatureDetailScreen", "ManagerListScreen", "IconPickerScreen",
                 "ProfileOptionsScreen", "ColorPickerScreen", "ResourcePackBrowserScreen", "ScreenshotManagerScreen"}) {
             String code = SourceTree.read("screen/" + host + ".java");
             int dim = code.indexOf("GlassSurface.overlayDim(", code.indexOf("GlassSurface.beginGlassPass()"));
@@ -99,7 +99,7 @@ class MaterialSurfaceContractTest {
         String body = glass.substring(card, container);
         assertTrue(body.contains("screen.parentGlassOnly()) return false"));
         assertTrue(body.indexOf("return false") < body.indexOf("return paint"));
-        for (String host : new String[]{"AuroraScreen", "FeatureDetailScreen"}) {
+        for (String host : new String[]{"ProfileManagerScreen", "FeatureDetailScreen"}) {
             String source = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/" + host + ".java"));
             assertTrue(source.contains("boolean parentGlassOnly() { return true; }"));
         }

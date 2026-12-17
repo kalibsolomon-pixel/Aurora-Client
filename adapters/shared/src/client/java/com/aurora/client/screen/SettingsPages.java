@@ -12,11 +12,9 @@ import java.util.List;
  * rows that belong to a page rather than to a feature (split out of
  * {@link FeatureRegistry}, 2026-11-23).
  *
- * <p>The tab shows one page at a time, chosen from the row of sub-tabs at its
- * top. A page is a list of entries; each entry is a header (with the feature's
- * own switch for Theme and Custom Title) over its rows. Most entries are
- * Settings-tab catalog features (their health note replaces the summary line
- * while a mixin is down); the rest are {@link FeatureMetadata#pageGroup groups}
+ * <p>The sidebar selects one page. The inspector shows each entry as a section
+ * with any enable switch in its body. Most entries are Settings-tab catalog
+ * features. The rest are {@link FeatureMetadata#pageGroup groups}
  * of rows owned by Performance, or by no feature at all. Five pages since
  * 2026-12-06: General (keys, search, sound, server list, Streamer Mode),
  * Appearance, World &amp; HUD, Performance and Tools (screens and support).
@@ -25,7 +23,7 @@ import java.util.List;
 public final class SettingsPages {
 
     /**
-     * One page of the Settings tab, chosen from the sub-tabs at its top: a
+     * One page of the Settings tab, chosen in the sidebar: a
      * label and the entries it shows, in order. An entry is a Settings-tab
      * catalog feature or a {@link FeatureMetadata#pageGroup} of rows that
      * another feature owns.
@@ -113,20 +111,14 @@ public final class SettingsPages {
                 () -> cfg.reducedMotion, value -> { cfg.reducedMotion = value; AuroraConfig.save(); })
                 .resetDefault("reducedMotion", () -> defaults.reducedMotion)
                 .description("Skip overlay fades and make keyboard focus scrolling instant.");
-        // Feature Cards (owner, 2026-12-10): the Features tab's own card order, arranged in place.
-        FeatureSetting arrangeCards = FeatureRegistry.mappingAction("Arrange Feature Cards",
-                "Opens the Features tab with its cards ready to drag into your own order, in list or grid view. Your order is saved as you go and kept across profiles.",
+        FeatureSetting arrangeCards = FeatureRegistry.mappingAction("Arrange Features",
+                "Drag features in the sidebar or use Ctrl and the arrow keys. The order is shared across profiles.",
                 screen -> {
-                    if (screen instanceof AuroraScreen aurora) aurora.beginArrange();
-                    else {
-                        var grid = new AuroraScreen();
-                        com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(), grid);
-                        grid.beginArrange();
-                    }
+                    if (screen instanceof FeatureDetailScreen inspector) inspector.arrangeFeatures();
                 });
-        FeatureSetting resetCardOrder = ButtonSetting.semantic("Reset Card Order", "Reset",
+        FeatureSetting resetCardOrder = ButtonSetting.semantic("Reset Feature Order", "Reset",
                 () -> com.aurora.client.module.ModuleManager.getInstance().resetOrder())
-                .description("Puts the feature cards back in Aurora's default order.")
+                .description("Restores the default sidebar groups.")
                 .disabled(() -> !com.aurora.client.module.ModuleManager.getInstance().hasCustomOrder());
         PAGES.add(new Page("Appearance", List.of(
                 group("menu_scale", "Size", menuSize, textSize)
@@ -134,8 +126,8 @@ public final class SettingsPages {
                 entry("theme").pageSummary("The accent, window tint and glass of every Aurora screen."),
                 entry("text_fonts").pageSummary("The typeface and style of Aurora's text, and where it applies."),
                 entry("custom_title").pageSummary("Aurora's own title screen in place of the vanilla one."),
-                group("feature_cards", "Feature Cards", arrangeCards, resetCardOrder)
-                        .pageSummary("The order of the cards on the Features tab."),
+                group("feature_cards", "Feature Order", arrangeCards, resetCardOrder)
+                        .pageSummary("The order of features in the sidebar."),
                 group("interface_motion", "Motion", reducedMotion).pageSummary("Animation and motion preferences for Aurora's menus."))));
 
         List<FeatureMetadata> worldEntries = new ArrayList<>();

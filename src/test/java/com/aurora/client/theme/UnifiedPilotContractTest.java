@@ -47,10 +47,10 @@ class UnifiedPilotContractTest {
 
     @Test void everyProductionAuroraHostUsesTheApprovedMaterial() throws Exception {
         assertTrue(read("ui/component/ThemedScreen.java").contains("default boolean unifiedTheme() { return true; }"));
-        assertTrue(read("screen/AuroraScreen.java").contains("unifiedTheme() { return true; }"));
+        assertTrue(read("screen/FeatureDetailScreen.java").contains("splitInspector() { return true; }"));
         assertTrue(read("screen/FeatureDetailScreen.java").contains("unifiedTheme() { return true; }"));
         assertFalse(read("ui/component/MaterialSurface.java").contains("renderPanel("));
-        for(String host:new String[]{"screen/AuroraScreen.java","screen/FeatureDetailScreen.java"})
+        for(String host:new String[]{"screen/ManagerListScreen.java","screen/FeatureDetailScreen.java"})
             assertFalse(read(host).contains("MaterialSurface.disposeTemplates();"), "screen removal retains bounded shared templates");
     }
 

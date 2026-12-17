@@ -78,7 +78,7 @@ final class InspectorPage {
                 for (var row : feature.settings) if (row instanceof KeybindSetting) rows.add(row);
                 column(1, "Magnification", feature.settings.stream()
                         .filter(row -> !(row instanceof KeybindSetting)).toList());
-                column(2, "Zoom tips", List.of(
+                column(2, "Zoom Tips", List.of(
                         new Hint("mouse", "Scroll to adjust magnification.", "Scroll to zoom in or out."),
                         new Hint("center_focus_strong", "Aiming slows as you zoom in.", "Zoom slows your aim."),
                         new Hint("keyboard_return", "Release the key to reset the view.", "Release to reset the view.")));
@@ -89,7 +89,8 @@ final class InspectorPage {
             }
         }
         meta = new FeatureMetadata(feature.id, feature.displayName, feature.description,
-                feature.getEnabled, feature.setEnabled, rows).subtitle(feature.subtitle).resetWith(feature::reset);
+                feature.getEnabled, feature.setEnabled, rows).subtitle(feature.subtitle).resetWith(feature::reset)
+                .noSettingsToggle(feature.noSettingsToggle || feature.id.startsWith("particle."));
     }
 
     InspectorPage(SettingsPages.Page page) {
@@ -119,7 +120,7 @@ final class InspectorPage {
         }
         for (var entry : page.entries()) {
             if (preview != null && (entry.id.equals("theme") || entry.id.equals("settings_page.menu_scale"))) continue;
-            rows.add(new SectionHeaderSetting(entry.displayName));
+            rows.add(new SectionHeaderSetting(entry.displayName).description(entry.pageSummary));
             if (!entry.noSettingsToggle && !entry.pageGroup) {
                 rows.add(new BooleanSetting("Enabled", entry::isEnabled, entry::setEnabled));
             }
@@ -205,8 +206,10 @@ final class InspectorPage {
     }
 
     private boolean standalone(FeatureSetting row) {
-        return preview != null && row.section() == null && (row instanceof SegmentedSetting<?>
-                || row instanceof KeybindSetting);
+        // Give leading rows (including a lone setting) the same inset surface as Style.
+        // Pinned lists own their scrolling body and draw their own rows.
+        return row != preview && row.section() == null && !(row instanceof SectionHeaderSetting)
+                && row.fixedHeaderHeight() == 0;
     }
 
     void paintGroups(GuiGraphicsExtractor g, ScreenLayout layout, double scroll) {

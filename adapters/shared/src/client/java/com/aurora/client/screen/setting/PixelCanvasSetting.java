@@ -525,7 +525,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         // ---- Free-form resolution row: [W] × [H] [Apply] ----
         if (lo.wx() > lo.contentLeft()) {
             int text = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
-            ctx.text(tr, "Grid size", lo.contentLeft(), AuroraFontRenderer.textY(tr, lo.sizeRowY(), SIZE_ROW_H), text, false);
+            ctx.text(tr, "Grid Size", lo.contentLeft(), AuroraFontRenderer.textY(tr, lo.sizeRowY(), SIZE_ROW_H), text, false);
             ctx.text(tr, "Pattern", lo.contentLeft(), AuroraFontRenderer.textY(tr, lo.clearBtnY(), CLEAR_BTN_H), text, false);
         }
         widthField.setX(lo.wx());

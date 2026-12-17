@@ -25,11 +25,13 @@ public final class MaterialSurface {
     /** Local neutral tint over a parent material; not a second opacity control. */
     static final int EMBEDDED_ALPHA = 0x24;
 
-    /** Inspector controls share the menu's shape language, including nested settings. */
+    /** Windowed tools share the inspector chrome without taking on its two-pane layout. */
+    public static final int WINDOW_RADIUS = 10;
+
     public static boolean inspector() {
         Minecraft mc = Minecraft.getInstance();
         return mc != null && com.aurora.client.adapter.NativeUi.screen(mc) instanceof ThemedScreen screen
-                && screen.splitInspector();
+                && screen.parentGlassOnly();
     }
 
     private static long inkGeneration = Long.MIN_VALUE;
@@ -250,6 +252,14 @@ public final class MaterialSurface {
     /** Stable endpoint templates; transitions blend textures rather than issuing live face fills. */
     public static void control(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
                                boolean selected,boolean disabled,boolean primary,float hover,float press) {
+        if (inspector() && !primary) {
+            int ink = color(ThemeToken.ON_BACKGROUND);
+            cached(g, x, y, w, h, Math.max(radius, Math.min(6, h / 2)),
+                    selected ? inspectorSelection() : ThemeManager.withAlpha(ink, disabled ? 0x08 : 0x10),
+                    selected ? inspectorInk() : ThemeManager.withAlpha(ink, hover > 0 && !disabled ? 0x60 : 0x18),
+                    0, false);
+            return;
+        }
         int base=ThemeManager.color(disabled ? ThemeToken.MATERIAL_PANEL : primary ? ThemeToken.ACTION_STRONG : ThemeToken.MATERIAL_RAISED);
         int over=ThemeManager.color(primary ? ThemeToken.ACTION_HOVER : ThemeToken.MATERIAL_HOVER);
         int down=ThemeManager.color(primary ? ThemeToken.ACTION_PRESSED : ThemeToken.MATERIAL_PRESSED);
@@ -431,6 +441,10 @@ public final class MaterialSurface {
      */
     public static void field(GuiGraphicsExtractor g, float x, float y, float w, float h,
                              float radius, float hover, boolean disabled) {
+        if (inspector()) {
+            inspectorField(g, x, y, w, h, !disabled && hover > 0);
+            return;
+        }
         control(g,x,y,w,h,radius,false,disabled,false,hover,0);
     }
 

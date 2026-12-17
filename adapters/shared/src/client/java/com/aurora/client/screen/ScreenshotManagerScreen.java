@@ -731,7 +731,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         ScreenshotIO.pumpUploads();
         syncDeleteButton();
 
-        float radius = AuroraTheme.RADIUS_LARGE;
+        float radius = MaterialSurface.WINDOW_RADIUS;
         GlassSurface.beginGlassPass();
         GlassSurface.container(ctx, panelX, panelY, panelW, panelH, radius);
         GlassSurface.overlayDim(ctx, this.width, this.height);
@@ -793,7 +793,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int lastRow = (scrollOff + bodyH) / rowStride;
         int end = Math.min(filteredEntries.size(), (lastRow + 1) * cols);
         boolean gridFocused = this.getFocused() == null;
-        float small = AuroraTheme.RADIUS_SMALL;
+        float small = MaterialSurface.fieldRadius();
         com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, bodyX, bodyY, bodyX + bodyW, bodyY + bodyH);
         for (int i = firstRow * cols; i < end; i++) {
             int r = i / cols, c = i % cols;
@@ -838,7 +838,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
     }
 
     private void renderDetailPreview(GuiGraphicsExtractor ctx, int secondary, int muted) {
-        float small = AuroraTheme.RADIUS_SMALL;
+        float small = MaterialSurface.fieldRadius();
         RenderUtil.drawRoundedRectAA(ctx, bodyX, bodyY, bodyW, bodyH, small, ThemeManager.color(ThemeToken.SURFACE_INSET));
 
         ScreenshotIO.LoadedTexture tex = ScreenshotIO.preview(selected);

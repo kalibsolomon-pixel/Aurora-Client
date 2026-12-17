@@ -5,10 +5,14 @@ date: 2026-12-08
 
 # Aurora windows have their own scale, separate from Minecraft's GUI scale
 
-**Layout amendment, 2026-12-16.** The [split feature inspector](../DESIGN_LANGUAGE.md#split-feature-inspector-2026-12-16)
-supersedes the original choice of layout for windows with at least 500 by 316 Aurora units.
-The scale calculation and input coordinate system below still apply. The split frame caps at
-694 by 432 units. The original grid and list remain available in small windows and for arranging cards.
+**Layout amendment, 2026-12-17.** The [split feature inspector](../DESIGN_LANGUAGE.md#split-feature-inspector-2026-12-17)
+is the only feature menu, including when arranging the sidebar. Its frame caps at
+694 by 432 units. Features, Settings and Profiles share a minimum viewport of
+500 by 316 Aurora units. When normal sizing would leave less room, these panes
+may go below the configured minimum. Use the largest quarter step that fits
+(whole pixels for bitmap text), or the exact fit ratio below one device pixel per
+unit. Rendering and pointer input use the same transform. The saved preference
+and the size of the HUD stay unchanged.
 
 Every Aurora window is laid out in Minecraft's GUI units, so its size on screen follows the HUD scale a
 player chose. On a 1080p screen the 460×308 window covers 27% of the screen at GUI scale 2, 61% at GUI

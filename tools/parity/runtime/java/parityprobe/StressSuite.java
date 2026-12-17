@@ -155,11 +155,11 @@ public final class StressSuite {
             System.out.println("[stress-suite] smooth-camera absence + mixin health verified");
         });
 
-        // 1. Scale 2 (1080x720@2 -> 540x360 GUI): EXHAUSTIVE click-every-control on AuroraScreen,
+        // 1. Scale 2 (1080x720@2 -> 540x360 GUI): sidebar search and navigation,
         //    all 6 Settings pages, ALL 39 module detail screens + Reset verification, and all dedicated screens!
         enqueueScalePass(1080, 720, 2, "s2", true);
 
-        // 2. Scale 1 (1080x720@1 -> 1080x720 GUI): full AuroraScreen + all 6 Settings pages +
+        // 2. Scale 1 (1080x720@1 -> 1080x720 GUI): split inspector + all Settings pages +
         //    every module detail screen geometry & representative control click + all dedicated screens
         enqueueScalePass(1080, 720, 1, "s1", false);
 
@@ -193,133 +193,31 @@ public final class StressSuite {
         });
         enqueueWait(2);
 
-        // A. AuroraScreen Features tab (Grid & List + search + tile clicks)
-        enqueue(mc -> {
-            AuroraConfig.get().moduleGridView = true;
-            NativeUi.setScreen(mc, new AuroraScreen());
-        });
+        enqueue(mc -> NativeUi.setScreen(mc, AuroraScreen.create()));
         enqueueWait(10);
         enqueue(mc -> {
-            var screen = (AuroraScreen) NativeUi.screen(mc);
-            checkSemanticGeometry(screen, tag + ":AuroraScreen:grid");
-            grab(mc, "stress-" + tag + "-main-grid");
-
-            // Click List layout control via real mouse click
-            var layoutControls = (SemanticActionControl[]) getField(screen, "layoutControls");
-            clickControl(screen, layoutControls[0]);
-            if (AuroraConfig.get().moduleGridView) fail(tag + ": clicking List layout control did not switch moduleGridView=false");
-            controlsClicked++; controlsMutated++;
-        });
-        enqueueWait(2);
-        enqueue(mc -> {
-            var screen = (AuroraScreen) NativeUi.screen(mc);
-            checkSemanticGeometry(screen, tag + ":AuroraScreen:list");
-            grab(mc, "stress-" + tag + "-main-list");
-
-            // Click Grid layout control back
-            var layoutControls = (SemanticActionControl[]) getField(screen, "layoutControls");
-            clickControl(screen, layoutControls[1]);
-            if (!AuroraConfig.get().moduleGridView) fail(tag + ": clicking Grid layout control did not switch moduleGridView=true");
-            controlsClicked++; controlsMutated++;
-
-            // Search bar typing
-            var searchField = (EditBox) getField(screen, "searchField");
-            screen.setFocused(searchField);
-            searchField.setFocused(true);
-            for (char c : "zoom".toCharArray()) screen.charTyped(new CharacterEvent(c));
-        });
-        enqueueWait(2);
-        enqueue(mc -> {
-            var screen = (AuroraScreen) NativeUi.screen(mc);
-            @SuppressWarnings("unchecked")
-            var lastResults = (List<?>) getField(screen, "lastResults");
-            if (lastResults == null || lastResults.isEmpty()) fail(tag + ": search 'zoom' returned 0 results");
-            var searchField = (EditBox) getField(screen, "searchField");
-            searchField.setValue("crosshair thickness");
-        });
-        enqueueWait(2);
-        enqueue(mc -> {
-            var screen = (AuroraScreen) NativeUi.screen(mc);
-            var via = (Map<?, ?>) getField(screen, "resultVia");
+            var screen = (FeatureDetailScreen) NativeUi.screen(mc);
+            checkSemanticGeometry(screen, tag + ":Features");
+            grab(mc, "stress-" + tag + "-features");
+            var sidebar = getField(screen, "sidebar");
+            var search = (EditBox) getField(sidebar, "search");
+            screen.setFocused(search);
+            search.setValue("crosshair thickness");
+            var via = (Map<?, ?>) getField(sidebar, "via");
             if (!"Thickness".equals(via.get("crosshair"))) fail(tag + ": missing Crosshair Thickness link");
             screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+            if (!via.isEmpty() || !search.getValue().isEmpty()) fail(tag + ": search did not clear");
         });
-        enqueueWait(2);
-        enqueue(mc -> {
-            var screen = (AuroraScreen) NativeUi.screen(mc);
-            if (!((Map<?, ?>) getField(screen, "resultVia")).isEmpty()
-                    || !((Map<?, ?>) getField(screen, "resultSubtitle")).isEmpty()) {
-                fail(tag + ": cleared search kept setting links or captions");
-            }
-        });
-        enqueueWait(2);
-
-        // Click module tiles (all 39 on exhaustive, first 6 on fast scale passes)
-        enqueue(mc -> {
-            var screen = (AuroraScreen) NativeUi.screen(mc);
-            var modules = FeatureRegistry.modules();
-            int limit = exhaustiveControls ? modules.size() : Math.min(6, modules.size());
-            @SuppressWarnings("unchecked")
-            var tileControls = (Map<String, SemanticActionControl>) getField(screen, "tileControls");
-            var scrolls = (SmoothScroll[]) getField(screen, "scrolls");
-            for (int i = 0; i < limit; i++) {
-                final int idx = i;
-                enqueueFirstAfterBatch(tag, screen, modules.get(idx), tileControls, scrolls);
-            }
-        });
-        // Actually queue tile clicks cleanly before Settings pass using a helper:
-        enqueueModuleTileChecks(tag, exhaustiveControls);
-
-        // B. AuroraScreen Settings tab (ALL 6 sub-tabs!)
-        enqueue(mc -> {
-            var screen = new AuroraScreen();
-            NativeUi.setScreen(mc, screen);
-        });
-        enqueueWait(2);
-        enqueue(mc -> {
-            var screen = (AuroraScreen) NativeUi.screen(mc);
-            var tabControls = (SemanticActionControl[]) getField(screen, "tabControls");
-            clickControl(screen, tabControls[1]);
-            int cat = (int) getField(screen, "selectedCategory");
-            if (cat != 1) fail(tag + ": clicking Settings sidebar tab did not switch selectedCategory to 1 (got " + cat + ")");
-            controlsClicked++; controlsMutated++;
-        });
-        enqueueWait(2);
-
         var pages = FeatureRegistry.settingsPages();
         for (int pIdx = 0; pIdx < pages.size(); pIdx++) {
-            final int pageIndex = pIdx;
-            final String pageName = pages.get(pIdx).label();
+            int pageIndex = pIdx;
+            String pageName = pages.get(pageIndex).label();
+            enqueue(mc -> NativeUi.setScreen(mc, AuroraScreen.settings(pageIndex)));
+            enqueueWait(10);
             enqueue(mc -> {
-                var screen = (AuroraScreen) NativeUi.screen(mc);
-                var pageControls = (SemanticActionControl[]) getField(screen, "pageControls");
-                if (pageIndex < pageControls.length) {
-                    var ctrl = pageControls[pageIndex];
-                    var chrome = (ScreenLayout) getField(screen, "chromeLayout");
-                    var box = chrome.at(pageIndex + 3);
-                    var focBefore = FeatureSetting.getFocused();
-                    boolean capBefore = FeatureSetting.hasActiveCapture();
-                    clickControl(screen, ctrl);
-                    int sel = (int) getField(screen, "selectedPage");
-                    if (sel != pageIndex) {
-                        var boxAfter = chrome.at(pageIndex + 3);
-                        fail(tag + ": clicking Settings sub-tab '" + pageName + "' did not select page " + pageIndex
-                                + " (got " + sel + ", ctrl=[" + ctrl.getX() + "," + ctrl.getY() + "," + ctrl.getWidth() + "x" + ctrl.getHeight()
-                                + "], boxBefore=[" + box.x() + "," + box.top() + "," + box.width() + "x" + box.height()
-                                + "], boxAfter=[" + boxAfter.x() + "," + boxAfter.top() + "," + boxAfter.width() + "x" + boxAfter.height()
-                                + "], avail=" + ctrl.isAvailable() + ", cat=" + getField(screen, "selectedCategory")
-                                + ", focBefore=" + focBefore + ", capBefore=" + capBefore + ")");
-                    }
-                    controlsClicked++; controlsMutated++;
-                }
-            });
-            enqueueWait(2);
-            enqueue(mc -> {
-                var screen = (AuroraScreen) NativeUi.screen(mc);
+                var screen = (FeatureDetailScreen) NativeUi.screen(mc);
                 checkSemanticGeometry(screen, tag + ":Settings:" + pageName);
-                if (pageIndex == 0 || pageIndex == 4) {
-                    grab(mc, "stress-" + tag + "-settings-" + pageName.toLowerCase());
-                }
+                if (pageIndex == 0 || pageIndex == 4) grab(mc, "stress-" + tag + "-settings-" + pageIndex);
             });
 
             // Exercise rows on this Settings page!
@@ -356,65 +254,6 @@ public final class StressSuite {
         enqueueDedicatedScreens(tag);
     }
 
-    private static void enqueueFirstAfterBatch(String tag, AuroraScreen screen, FeatureMetadata meta,
-                                               Map<String, SemanticActionControl> tileControls, SmoothScroll[] scrolls) {
-        // no-op placeholder; handled synchronously in enqueueModuleTileChecks below
-    }
-
-    private static void enqueueModuleTileChecks(String tag, boolean exhaustive) {
-        var modules = FeatureRegistry.modules();
-        int limit = exhaustive ? modules.size() : Math.min(6, modules.size());
-        for (int i = 0; i < limit; i++) {
-            final FeatureMetadata meta = modules.get(i);
-            enqueue(mc -> {
-                if (!(NativeUi.screen(mc) instanceof AuroraScreen screen)) return;
-                // Scroll tile cleanly inside the content viewport using ScreenLayout
-                var layout = screen.contentLayout();
-                @SuppressWarnings("unchecked")
-                var arranged = (List<ScreenLayout.Box>) getField(layout, "arranged");
-                for (var box : arranged) {
-                    if (box.key() instanceof com.aurora.client.module.Module mod && mod.id.equals(meta.id)) {
-                        var scrolls = (SmoothScroll[]) getField(screen, "scrolls");
-                        double target = Math.max(0, box.top() - layout.viewport().y - 12);
-                        scrolls[0].set(Math.min(layout.maxScroll(), target));
-                        break;
-                    }
-                }
-            });
-            enqueueWait(2);
-            enqueue(mc -> {
-                if (!(NativeUi.screen(mc) instanceof AuroraScreen screen)) return;
-                @SuppressWarnings("unchecked")
-                var tileControls = (Map<String, SemanticActionControl>) getField(screen, "tileControls");
-                var ctrl = tileControls.get(meta.id);
-                if (ctrl == null || !ctrl.isAvailable()) {
-                    fail(tag + ": tile '" + meta.id + "' never became available in viewport");
-                    return;
-                }
-                // Click inside the visible viewport intersection of the tile
-                var vp = screen.contentLayout().viewport();
-                int cy1 = Math.max(vp.y + 4, ctrl.getY() + 4);
-                int cy2 = Math.min(vp.yEnd() - 4, ctrl.getBottom() - 4);
-                double cx = ctrl.getX() + ctrl.getWidth() / 2.0;
-                double cy = (cy1 + cy2) / 2.0;
-                boolean before = meta.isEnabled();
-                clickAt(screen, cx, cy);
-                boolean after = meta.isEnabled();
-                controlsClicked++;
-                if (after == before) {
-                    fail(tag + ": clicking module tile '" + meta.id + "' did not toggle enabled (" + before + ") at (" + cx + "," + cy + ")");
-                } else {
-                    controlsMutated++;
-                    // Click again to restore
-                    clickAt(screen, cx, cy);
-                    if (meta.isEnabled() != before) {
-                        fail(tag + ": second click on module tile '" + meta.id + "' did not restore (" + before + ")");
-                    }
-                }
-            });
-        }
-    }
-
     private static boolean shouldSampleSetting(FeatureSetting s) {
         if (s instanceof SectionHeaderSetting || s instanceof SectionFooterSetting
                 || s instanceof ThemePreviewSetting || s instanceof TextPreviewSetting
@@ -430,27 +269,20 @@ public final class StressSuite {
             return; // ButtonSettings open external screens or OS dialogs; tested separately
         }
         enqueue(mc -> {
-            if (!(NativeUi.screen(mc) instanceof AuroraScreen screen)) return;
+            if (!(NativeUi.screen(mc) instanceof FeatureDetailScreen screen)) return;
             if (!setting.isVisible()) return;
-            // Scroll setting into content viewport
-            var layout = screen.contentLayout();
-            var box = layout.bounds(setting);
-            if (box != null) {
-                var pageScrolls = (SmoothScroll[]) getField(screen, "pageScrolls");
-                double target = Math.max(0, box.top() - layout.viewport().y - 16);
-                pageScrolls[pageIndex].set(Math.min(layout.maxScroll(), target));
-            }
+            scrollDetailTo(screen, setting);
         });
         enqueueWait(1);
         enqueue(mc -> {
-            if (!(NativeUi.screen(mc) instanceof AuroraScreen screen)) return;
+            if (!(NativeUi.screen(mc) instanceof FeatureDetailScreen screen)) return;
             if (!setting.isVisible()) return;
             exerciseSetting(screen, tag + ":Settings:" + pageName + ":" + groupId, setting, false);
         });
         enqueueWait(1);
         enqueue(mc -> {
             // Dismiss any open popup (enum/color/keybind)
-            if (NativeUi.screen(mc) instanceof AuroraScreen screen) {
+            if (NativeUi.screen(mc) instanceof FeatureDetailScreen screen) {
                 FeatureSetting.cancelActiveCapture();
                 FeatureSetting focused = FeatureSetting.getFocused();
                 if (focused != null) focused.dismissPopup();

@@ -129,7 +129,7 @@ public final class Acceptance implements ClientModInitializer {
         actions.add(() -> { shot("06-world-map"); mc.setScreen(new WaypointManagerScreen(null)); });
         actions.add(() -> { shot("07-waypoints"); mc.setScreen(new ProfileManagerScreen(null)); });
         actions.add(() -> { shot("08-profiles"); mc.setScreen(new ColorPickerScreen(null,"Vulkan color",0xFF00FF00,value -> {})); });
-        actions.add(() -> { shot("09-color-picker"); mc.setScreen(new AuroraScreen()); });
+        actions.add(() -> { shot("09-color-picker"); mc.setScreen(AuroraScreen.create()); });
         actions.add(() -> shot("10-settings-grid"));
         for (var meta : Boolean.getBoolean("aurora.vulkan.quick") ? List.<FeatureMetadata>of() : FeatureRegistry.all()) {
             actions.add(() -> mc.setScreen(new FeatureDetailScreen(null,meta)));
@@ -159,12 +159,12 @@ public final class Acceptance implements ClientModInitializer {
         actions.add(() -> { shot("14-glass-depressed"); state("backdrop=STRIPES lighting=on radius=24 opacity=0.5 stress=100 ping=pool"); });
         actions.add(() -> { shot("15-glass-pool"); check("glass-not-disabled", !debug().contains("disabled")); check("portable-texture-pool-bounded",portableTextures()<=321); mc.setScreen(null); });
         actions.add(() -> { mc.reloadResourcePacks(); });
-        actions.add(() -> { check("reload-returned",mc.level!=null); mc.setScreen(new AuroraScreen()); });
+        actions.add(() -> { check("reload-returned",mc.level!=null); mc.setScreen(AuroraScreen.create()); });
         actions.add(() -> { shot("16-after-resource-reload"); mc.setScreen(null); });
         actions.add(() -> { BlurPanelRenderer.shutdown(); check("portable-textures-released",portableTextures()==0); });
-        actions.add(() -> { mc.setScreen(new AuroraScreen()); });
+        actions.add(() -> { mc.setScreen(AuroraScreen.create()); });
         actions.add(() -> { shot("17-after-glass-reset"); check("glass-reset-rendered",!debug().contains("disabled")); mc.setScreen(null); });
-        actions.add(() -> { mc.getWindow().setWindowed(1152,768); mc.options.guiScale().set(3); mc.resizeDisplay(); mc.setScreen(new AuroraScreen()); });
+        actions.add(() -> { mc.getWindow().setWindowed(1152,768); mc.options.guiScale().set(3); mc.resizeDisplay(); mc.setScreen(AuroraScreen.create()); });
         actions.add(() -> { shot("17b-resized-scale3"); check("resize-scale3",mc.getWindow().getGuiScale()==3); });
         actions.add(() -> { mc.getWindow().setWindowed(1280,720); mc.options.guiScale().set(2); mc.resizeDisplay(); mc.setScreen(null); });
         actions.add(() -> { check("resize-restored-scale2",mc.getWindow().getGuiScale()==2); });
