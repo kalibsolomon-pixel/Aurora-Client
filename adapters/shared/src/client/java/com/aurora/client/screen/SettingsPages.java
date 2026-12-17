@@ -64,10 +64,24 @@ public final class SettingsPages {
                 () -> SearchTolerance.of(cfg.searchTypoTolerance), v -> { cfg.searchTypoTolerance = v.ordinal(); AuroraConfig.save(); },
                 SearchTolerance::label).resetDefault(() -> SearchTolerance.of(defaults.searchTypoTolerance))
                 .description("Exact turns off typo matching. Longer words allow up to one typo at 4 letters, two at 7 and three at 10, up to your chosen limit.");
+        FeatureSetting startupChime = new BooleanSetting("Play Startup Chime",
+                () -> cfg.startupChime, v -> cfg.startupChime = v)
+                .resetDefault("startupChime", () -> defaults.startupChime)
+                .description("Play a sound once when the main menu is ready. Joining a world directly skips the chime.");
+        FeatureSetting chimeSound = new EnumSetting<>("Chime Sound", AuroraConfig.ArmorAlertSoundChoice.class,
+                () -> cfg.startupChimeSound, v -> cfg.startupChimeSound = v)
+                .resetDefault(() -> defaults.startupChimeSound)
+                .description("Choose the startup sound independently of your armor and potion alerts.");
+        FeatureSetting previewChime = ButtonSetting.semantic("Test Chime", "Preview",
+                () -> com.aurora.client.hud.AlertManager.playSound(cfg.startupChimeSound))
+                .description("Hear the selected chime now, even if the startup chime is off.");
         // General: what you set once and rarely revisit, keys first.
         PAGES.add(new Page("General", List.of(
                 group("aurora_keys", "Aurora Keys", hudEditorKey, keyPortability).pageSummary("Keys that open Aurora's own screens."),
                 group("search", "Search", searchInstant, searchTolerance).pageSummary("How the search bar finds features and settings."),
+                entry("text_editing").pageSummary("Keyboard and mouse editing in single-line fields, including chat."),
+                group("startup_chime", "Startup Chime", startupChime, chimeSound, previewChime)
+                        .pageSummary("A sound when the main menu is ready."),
                 entry("sound_volumes").pageSummary("Lower or mute individual Minecraft sounds."),
                 entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."),
                 entry("streamer_mode").pageSummary("Hides your name, skin, coordinates and server address on screen."))));

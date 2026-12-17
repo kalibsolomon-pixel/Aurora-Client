@@ -101,6 +101,7 @@ start off. Existing players keep their saved preferences.
 | Decoupled Input | Local timing | Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged. |
 | Tab List | Cosmetic | Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity. |
 | Nametags | Cosmetic | Nametag scale, text shadow and background opacity, and your own nametag in third person. |
+| Text Editing | Vanilla equivalent | Adds optional Unicode navigation and undo and redo in single-line text fields, including chat drafts. |
 | Per-Sound Volume | Cosmetic | Lowers or mutes individual sounds (0–100% attenuation only); nothing is made louder than vanilla. |
 | Streamer Mode | Cosmetic | Masks your own name, skin, coordinates and server address on your screen, and can replace other players' names with labels. It hides information; it never adds any. |
 | Server List | Vanilla equivalent | Reorders the Multiplayer server list by dragging, as vanilla's move buttons do. |
