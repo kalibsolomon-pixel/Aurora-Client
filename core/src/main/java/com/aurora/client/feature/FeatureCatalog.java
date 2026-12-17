@@ -353,6 +353,7 @@ public final class FeatureCatalog {
 
         // ---- Mixins, in aurora.mixins.json order ----
         mixin("WindowMixin", "nothing (kept empty for compatibility)");
+        mixin("TitlePanoramaMixin", "rotating Aurora title panoramas", "custom_title").gates("customTitleScreen");
         mixin("TitleScreenMixin", "the Aurora title screen", "custom_title").gates("customTitleScreen");
         mixin("InGameHudMixin", "hiding the vanilla crosshair under Aurora's", "crosshair").gates("crosshairEnabled");
         mixin("ScoreboardSidebarMixin", "replacing the vanilla scoreboard sidebar", "scoreboard").gates("scoreboardEnabled");

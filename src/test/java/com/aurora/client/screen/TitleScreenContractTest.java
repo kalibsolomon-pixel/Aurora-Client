@@ -94,6 +94,18 @@ class TitleScreenContractTest {
                 .contains("\"file\": \"aurora:poppins-bold.ttf\""));
     }
 
+    @Test void resourcePackPanoramaIsOptionalAndMotionAware() {
+        assertEquals(com.aurora.client.config.TitleBackdrop.ROTATION,
+                com.aurora.client.config.AuroraConfig.defaults().customTitleBackdrop);
+        String browser = SourceTree.read("screen/BrowserTheme.java");
+        assertTrue(SCREEN.contains("BrowserTheme.drawPanorama(ctx, this)"));
+        assertTrue(browser.contains("listScreen(screen) && drawPanorama(g, screen)"));
+        assertTrue(browser.contains("cfg.customTitleBackdrop == TitleBackdrop.GRADIENT"));
+        assertTrue(browser.contains("!cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0"));
+        assertTrue(browser.contains("NativeUi.titlePanorama(panorama, ctx, width, height, spin)"));
+        assertFalse(SCREEN.contains("composition.stack()"), "buttons float individually over the panorama");
+    }
+
     @Test void atmosphereAllocatesOnceAndHonoursReducedMotion() {
         String atmosphere = SourceTree.read("ui/util/MenuAtmosphere.java");
         int draw = atmosphere.indexOf("public void draw(");
@@ -104,7 +116,7 @@ class TitleScreenContractTest {
         assertTrue(atmosphere.contains("if (reducedMotion()) dt = 0;"));
         assertTrue(SCREEN.contains("atmosphere.draw(ctx, this.width, this.height);"));
         assertTrue(SCREEN.contains("atmosphere.dispose();"), "its textures go when the screen does");
-        assertFalse(SCREEN.contains("renderMenuPanorama"), "no panorama and no glass behind the menu");
+        assertFalse(SCREEN.contains("GlassSurface.renderMenuPanorama"), "the title does not need a glass capture");
         // Profiled 2026-11-12: the account name was re-fitted every frame.
         String fit = "AuroraFontRenderer.ellipsize(font, value";
         assertTrue(SCREEN.contains(fit) && SCREEN.indexOf(fit) == SCREEN.lastIndexOf(fit),

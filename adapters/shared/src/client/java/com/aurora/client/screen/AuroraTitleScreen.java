@@ -1,6 +1,7 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.ButtonWidget;
@@ -49,7 +50,7 @@ import java.util.function.Supplier;
  * mark and wordmark over Singleplayer, Multiplayer and Realms, with Settings
  * (Minecraft's options) and Mods (Mod Menu) side by side; the player model and
  * account card on the right; Aurora, Fullscreen and Quit at the top right;
- * an animated gradient behind it all ({@link MenuAtmosphere}).
+ * a shared panorama or {@link MenuAtmosphere} behind it all.
  *
  * <p>Geometry is {@link MenuComposition}'s. Nothing here talks to the network:
  * the skin comes through Minecraft's own skin lookup for the signed-in
@@ -206,6 +207,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
         ButtonWidget btn = ButtonWidget.semantic(bounds.x(), bounds.y(), bounds.width(), bounds.height(), label, description, onPress);
         // Singleplayer remains available even when the account is offline.
         btn.primary(index == 0);
+        btn.theming(com.aurora.client.ui.component.Button.Theming.MENU);
         btn.icon(com.aurora.client.screen.IconCatalog.glyph(icon));
         this.addRenderableWidget(btn);
         return btn;
@@ -243,21 +245,14 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        // No panorama and no blur: the atmosphere is the whole backdrop.
-        atmosphere.draw(ctx, this.width, this.height);
+        if (!BrowserTheme.drawPanorama(ctx, this)) {
+            atmosphere.draw(ctx, this.width, this.height);
+        }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         fitText();
-        var stack = composition.stack();
-        int pad = Math.min(8, Math.min(stack.x() - 2, stack.y() - 2));
-        if (pad > 0) {
-            MaterialSurface.cached(ctx, stack.x() - pad, stack.y() - pad,
-                    stack.width() + pad * 2, stack.height() + pad * 2, MaterialSurface.WINDOW_RADIUS,
-                    MaterialSurface.color(ThemeToken.MATERIAL_PANEL), MaterialSurface.color(ThemeToken.MATERIAL_BORDER),
-                    0, false);
-        }
         var mark = composition.logo();
         if (mark.width() > 0) AuroraBrand.draw(ctx, mark.x(), mark.y(), mark.width());
         var word = composition.wordmark();
@@ -265,7 +260,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
             int x = word.x() + (word.width() - wordmarkWidth) / 2;
             int color = ThemeManager.color(ThemeToken.MATERIAL_TEXT);
             for (int i = 0; i < wordmarkGlyphs.length; i++) {
-                ctx.text(this.font, wordmarkGlyphs[i], x, word.y(), color, false);
+                ctx.text(this.font, wordmarkGlyphs[i], x, word.y(), color, true);
                 x += wordmarkAdvances[i] + WORDMARK_TRACKING;
             }
         }
@@ -358,6 +353,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
 
     @Override
     public void removed() {
+        BrowserTheme.leaveTitle();
         super.removed();
         atmosphere.dispose();
     }
@@ -423,7 +419,10 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
             boolean hot = isHovered() || accountOpen;
             // Match the account chip to the neighboring circular actions.
             float hoverT = hover.update(hot ? 1 : 0, System.nanoTime(), com.aurora.client.config.AuroraConfig.get().reducedMotion);
-            MaterialSurface.control(g, x, y, w, h, r, false, false, false, hoverT, 0f);
+            MaterialSurface.cached(g, x, y, w, h, r,
+                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.MATERIAL_PANEL), 0xa0),
+                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), hoverT > 0 ? 0x98 : 0x44),
+                    0, false);
             if (isFocused() && minecraft.getLastInputType().isKeyboard()) RenderUtil.drawRoundedOutlineAA(g, x - 2, y - 2, w + 4, h + 4,
                     MaterialSurface.outsetRadius(r, 2), 1, MaterialSurface.color(ThemeToken.ACCENT));
             int face = chip ? 12 : 16;

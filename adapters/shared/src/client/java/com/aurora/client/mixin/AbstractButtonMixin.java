@@ -111,6 +111,7 @@ public abstract class AbstractButtonMixin {
             boolean account = aurora$isAccountSwitcher();
             if (aurora$painter == null) {
                 aurora$painter = new Button(account ? net.minecraft.network.chat.Component.empty() : self.getMessage(), () -> {});
+                if (BrowserTheme.listScreen(NativeUi.screen(Minecraft.getInstance()))) aurora$painter.theming(Button.Theming.MENU);
                 if (account) aurora$painter.icon(com.aurora.client.screen.IconCatalog.glyph("switch_account"));
             }
             if (account) aurora$alignToRow(self);
