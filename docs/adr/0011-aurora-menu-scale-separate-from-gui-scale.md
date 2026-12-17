@@ -5,6 +5,11 @@ date: 2026-12-08
 
 # Aurora windows have their own scale, separate from Minecraft's GUI scale
 
+**Layout amendment, 2026-12-16.** The [split feature inspector](../DESIGN_LANGUAGE.md#split-feature-inspector-2026-12-16)
+supersedes the original choice of layout for windows with at least 500 by 316 Aurora units.
+The scale calculation and input coordinate system below still apply. The split frame caps at
+694 by 432 units. The original grid and list remain available in small windows and for arranging cards.
+
 Every Aurora window is laid out in Minecraft's GUI units, so its size on screen follows the HUD scale a
 player chose. On a 1080p screen the 460×308 window covers 27% of the screen at GUI scale 2, 61% at GUI
 scale 3 and, shrunk and switched to the icon rail, 62% at Auto (4). Players who want a large HUD get a

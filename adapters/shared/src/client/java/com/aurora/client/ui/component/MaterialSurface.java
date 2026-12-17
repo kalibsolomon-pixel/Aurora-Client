@@ -25,6 +25,87 @@ public final class MaterialSurface {
     /** Local neutral tint over a parent material; not a second opacity control. */
     static final int EMBEDDED_ALPHA = 0x24;
 
+    /** Inspector controls share the menu's shape language, including nested settings. */
+    public static boolean inspector() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc != null && com.aurora.client.adapter.NativeUi.screen(mc) instanceof ThemedScreen screen
+                && screen.splitInspector();
+    }
+
+    private static long inkGeneration = Long.MIN_VALUE;
+    private static int ink, thumb, selection, selectionBorder, inactiveTrack;
+
+    public static int inspectorSelectionBorder() {
+        refreshInspectorColors();
+        return selectionBorder;
+    }
+
+    public static int inspectorSelection() {
+        refreshInspectorColors();
+        return selection;
+    }
+
+    public static int inspectorTrack() {
+        refreshInspectorColors();
+        return inactiveTrack | 0xff000000;
+    }
+
+    public static int inspectorThumb() {
+        refreshInspectorColors();
+        return thumb;
+    }
+
+    /** Markers need 3:1, but navigation and small headings need stronger contrast against the tinted section behind them. */
+    public static int inspectorInk() {
+        refreshInspectorColors();
+        return ink;
+    }
+
+    private static void refreshInspectorColors() {
+        long generation = ThemeManager.generation();
+        if (generation != inkGeneration) {
+            int marker = color(ThemeToken.ACCENT);
+            int text = color(ThemeToken.ON_BACKGROUND);
+            int background = AuroraAnim.lerpArgb(color(ThemeToken.MATERIAL_PANEL), text, .08f);
+            // Resolve once per theme. A zero-value slider still needs a visible travel range.
+            inactiveTrack = background;
+            for (int i = 1; i <= 20 && UnifiedPalette.contrast(inactiveTrack, background) < 3.25; i++) {
+                inactiveTrack = AuroraAnim.lerpArgb(background, text, i / 20f);
+            }
+            ink = marker;
+            for (int i = 1; i <= 10 && UnifiedPalette.contrast(ink, background) < 7; i++) {
+                ink = AuroraAnim.lerpArgb(marker, text, i / 10f);
+            }
+            // A subdued accent should not make an active destination dimmer than its neighbors.
+            if (UnifiedPalette.contrast(ink, background) < UnifiedPalette.contrast(text, background) * .8)
+                ink = text;
+            // Keep the selection keyline subtle and reserve the solid ring for focus.
+            boolean subdued = UnifiedPalette.contrast(marker, background) < 3;
+            selection = subdued ? ThemeManager.withAlpha(ink, 0x12) : selectedFill();
+            selectionBorder = ThemeManager.withAlpha(ink, subdued ? 0x48 : 0x36);
+            int onAccent = color(ThemeToken.ON_ACCENT);
+            int tinted = AuroraAnim.lerpArgb(onAccent, color(ThemeToken.MATERIAL_PANEL), .7f);
+            thumb = UnifiedPalette.contrast(tinted, marker) >= 4.5 ? tinted : onAccent;
+            inkGeneration = generation;
+        }
+    }
+
+    /** Shared outline and corner treatment for editable values, including key and color fields. */
+    public static float fieldRadius() {
+        return inspector() ? 4f : AuroraTheme.RADIUS_SMALL;
+    }
+
+    public static void inspectorField(GuiGraphicsExtractor g, float x, float y, float w, float h, boolean focused) {
+        inspectorField(g, x, y, w, h, fieldRadius(), focused);
+    }
+
+    public static void inspectorField(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                                      float radius, boolean focused) {
+        int border = focused ? ThemeManager.withAlpha(inspectorInk(), radius >= h / 2f ? 0x98 : 0xff)
+                : ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND), 0x38);
+        cached(g, x, y, w, h, radius, color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000, border, 0, false);
+    }
+
     /** Production screen context; includes the explicitly Aurora-styled vanilla selection screens. */
     public static boolean unified() {
         Minecraft mc = Minecraft.getInstance();
@@ -203,6 +284,10 @@ public final class MaterialSurface {
 
     /** Slider wells use the brighter +3 -> +7 recipe; accent fill remains the caller's. */
     public static void sliderTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,boolean disabled) {
+        if (inspector() && !disabled) {
+            cached(g, x, y, w, h, radius, inspectorTrack(), 0, 0, false);
+            return;
+        }
         depth(g,x,y,w,h,radius,ThemeManager.color(disabled ? ThemeToken.MATERIAL_PANEL : ThemeToken.MATERIAL_SUNKEN),
                 0,241,disabled ? Light.FLAT : Light.TRACK,1);
         if(disabled) disabledWell(g,x,y,w,h,radius);
@@ -238,7 +323,12 @@ public final class MaterialSurface {
     /** OFF inset and the existing flat accent ON fill, with cached hover wash endpoints. */
     public static void switchTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
                                    float on,float hover,boolean disabled) {
-        if(disabled || on<1) inset(g,x,y,w,h,radius,disabled);
+        if (inspector() && !disabled && on < 1) {
+            int face = color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000;
+            cached(g, x, y, w, h, radius, face,
+                    ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND), 0x6a), 0, false);
+        }
+        else if(disabled || on<1) inset(g,x,y,w,h,radius,disabled);
         if(disabled) {
             // A disabled ON switch keeps an accent residue, so its value still reads while inert.
             if(on>0) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
@@ -247,7 +337,7 @@ public final class MaterialSurface {
         }
         // The OFF well a step lighter than the glass it sits in, so its outline reads at GUI scale 2
         // without a stroke (council 2026-11-18: near-black on near-black left only the knob).
-        if(on<1) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
+        if(on<1 && !inspector()) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
                 ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),Math.round(WELL_WASH_ALPHA*(1-on))));
         // ON is the same recessed well filled with the accent (2026-11-17): a flat accent over
         // a dished OFF track read as two different materials.

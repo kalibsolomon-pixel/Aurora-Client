@@ -214,7 +214,7 @@ public class KeybindSetting extends FeatureSetting {
         glassPassFrame = GlassSurface.frame();
         int btnX = controlX(x, width, BTN_W);
         int btnY = controlY(y, CONTROL_H, BTN_H);
-        float glassR = Math.min(BTN_H / 2f, AuroraTheme.RADIUS_SMALL);
+        float glassR = Math.min(BTN_H / 2f, MaterialSurface.fieldRadius());
         passDrewPill = !disabled
                 && GlassSurface.control(ctx, btnX, btnY, BTN_W, BTN_H, glassR, listening);
     }
@@ -272,7 +272,7 @@ public class KeybindSetting extends FeatureSetting {
         // already on screen UNDER the dim and only its result matters
         // here; otherwise (legacy frame order) it is painted in place now
         // through the shared GlassSurface helper (identical calls).
-        float glassR = Math.min(BTN_H / 2f, AuroraTheme.RADIUS_SMALL);
+        float glassR = Math.min(BTN_H / 2f, MaterialSurface.fieldRadius());
         boolean glassOk;
         if (glassPassFrame == GlassSurface.frame()) {
             glassOk = passDrewPill;
@@ -281,13 +281,15 @@ public class KeybindSetting extends FeatureSetting {
         } else {
             glassOk = false;
         }
-        if (MaterialSurface.unified()) {
-            if (listening) MaterialSurface.selection(ctx,btnX,btnY,BTN_W,BTN_H,AuroraTheme.RADIUS_SMALL,true,0);
-            else MaterialSurface.field(ctx,btnX,btnY,BTN_W,BTN_H,AuroraTheme.RADIUS_SMALL,hT,disabled);
+        if (MaterialSurface.inspector()) {
+            MaterialSurface.inspectorField(ctx, btnX, btnY, BTN_W, BTN_H, listening);
+        } else if (MaterialSurface.unified()) {
+            if (listening) MaterialSurface.selection(ctx,btnX,btnY,BTN_W,BTN_H,MaterialSurface.fieldRadius(),true,0);
+            else MaterialSurface.field(ctx,btnX,btnY,BTN_W,BTN_H,MaterialSurface.fieldRadius(),hT,disabled);
         } else if (!glassOk) {
-            RenderUtil.drawSquircle(ctx, btnX, btnY, BTN_W, BTN_H, AuroraTheme.RADIUS_SMALL,
+            RenderUtil.drawSquircle(ctx, btnX, btnY, BTN_W, BTN_H, MaterialSurface.fieldRadius(),
                     listening ? AuroraTheme.IOS_BLUE_PRESSED : fillTint);
-            RenderUtil.drawSquircleOutline(ctx, btnX, btnY, BTN_W, BTN_H, AuroraTheme.RADIUS_SMALL, 1.0f,
+            RenderUtil.drawSquircleOutline(ctx, btnX, btnY, BTN_W, BTN_H, MaterialSurface.fieldRadius(), 1.0f,
                     listening ? AuroraTheme.IOS_BLUE : borderTint);
         }
 
@@ -296,11 +298,11 @@ public class KeybindSetting extends FeatureSetting {
         // same pill doubled the highlight (owner ruling 2026-10-30).
         if (focusedVisual && !listening) {
             RenderUtil.drawRoundedOutlineAA(ctx, btnX, btnY, BTN_W, BTN_H,
-                    AuroraTheme.RADIUS_SMALL, 1.0f,
+                    MaterialSurface.fieldRadius(), 1.0f,
                     ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0x99));
         } else if (hasWarning && !listening && !disabled) {
             RenderUtil.drawRoundedOutlineAA(ctx, btnX, btnY, BTN_W, BTN_H,
-                    AuroraTheme.RADIUS_SMALL, 1.0f,
+                    MaterialSurface.fieldRadius(), 1.0f,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.STATUS_WARNING), 0xCC));
         }
 

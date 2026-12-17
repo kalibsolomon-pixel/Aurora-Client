@@ -915,7 +915,7 @@ public final class ParityProbe implements ClientModInitializer {
             case "pause" -> NativeUi.setScreen(client, new net.minecraft.client.gui.screens.PauseScreen(true));
             case "layout" -> {
                 config.moduleGridView = args[1].equals("grid");
-                NativeUi.setScreen(client, AuroraScreen.create());
+                NativeUi.setScreen(client, new AuroraScreen());
             }
             // `theme-set <field> <json>` sets one ThemeDefinition field and reloads the theme.
             case "theme-set" -> {
@@ -1284,7 +1284,7 @@ public final class ParityProbe implements ClientModInitializer {
             case "menu" -> client.disconnect(new AuroraTitleScreen(), false);
             case "settings-page" -> {
                 // Opens the Settings tab on the named page, as a search result does.
-                var screen = AuroraScreen.create();
+                var screen = new AuroraScreen();
                 NativeUi.setScreen(client, screen);
                 int page = -1;
                 var pages = FeatureRegistry.settingsPages();
@@ -1299,7 +1299,7 @@ public final class ParityProbe implements ClientModInitializer {
             }
             // `settings-reveal <id>`: the Settings tab scrolled to that entry, as its search result opens it.
             case "settings-reveal" -> {
-                var screen = AuroraScreen.create();
+                var screen = new AuroraScreen();
                 NativeUi.setScreen(client, screen);
                 var feature = FeatureRegistry.settings().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
                 var open = AuroraScreen.class.getDeclaredMethod("openSettingsResult", com.aurora.client.module.Module.class);

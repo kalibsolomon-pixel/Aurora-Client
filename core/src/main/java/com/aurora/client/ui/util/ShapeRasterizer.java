@@ -146,13 +146,14 @@ public final class ShapeRasterizer {
             fillAARow(sink, leftX, rowY, rightX, color);
         }
 
-        // Body.
-        if (yCenterBottom > yCenterTop) {
-            fillRect(sink, px, yCenterTop, px + pWidth, yCenterBottom, color);
+        // The corner loops own whole raster rows. Re-rounding the geometric arc centres
+        // here could overpaint one of those rows and leave a stripe on translucent panels.
+        int bottomStart = Math.max(topRows, (int) Math.floor(pHeight - pRadius));
+        if (bottomStart > topRows) {
+            fillRect(sink, px, py + topRows, px + pWidth, py + bottomStart, color);
         }
 
-        // Bottom corners â€” AA rows.
-        int bottomStart = Math.max((int) Math.ceil(pRadius), (int) Math.floor(pHeight - pRadius));
+        // Bottom corners.
         for (int i = bottomStart; i < rows; i++) {
             float rowY = py + i;
             float dy = (rowY + 0.5f) - yCenterBottom;

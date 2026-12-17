@@ -10,6 +10,74 @@ import static org.junit.jupiter.api.Assertions.*;
  * pixel-canvas editor rows ({@link PixelCanvasSetting} + {@link CanvasTexture}).
  */
 class PixelCanvasLayoutTest {
+    @Test void drawAndEraseReachEveryEndpointInAllDirections() {
+        int width = 15, height = 9;
+        boolean[] pixels = new boolean[width * height];
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                assertTrue(PixelCanvasSetting.stroke(pixels, width, 7, 4, x, y, true));
+                assertTrue(pixels[4 * width + 7]);
+                assertTrue(pixels[y * width + x]);
+                int count = 0;
+                for (boolean pixel : pixels) if (pixel) count++;
+                assertEquals(Math.max(Math.abs(x - 7), Math.abs(y - 4)) + 1, count);
+                assertFalse(PixelCanvasSetting.stroke(pixels, width, 7, 4, x, y, true));
+                assertTrue(PixelCanvasSetting.stroke(pixels, width, 7, 4, x, y, false));
+                for (boolean pixel : pixels) assertFalse(pixel);
+            }
+        }
+    }
+
+    @Test void inspectorEnlargesTheGridWithoutPushingActionsOutOfThePane() {
+        assertEquals(8, PixelCanvasSetting.inspectorCellSize(488, 15, 15));
+        for (int width = 300; width <= 490; width++) {
+            for (int n = 1; n <= 128; n++) {
+                int cell = PixelCanvasSetting.inspectorCellSize(width, n, n);
+                assertTrue(cell >= 1 && cell <= CanvasTexture.MAX_CELL_PX);
+                int grid = cell * n + 8;
+                var row = PixelCanvasSetting.Layout.compute(0, 0, width, grid, grid, 0, 14, false, true);
+                assertTrue(row.sideBySide());
+                assertTrue(row.defaultBtnX() + 58 + 12 <= row.canvasX());
+            }
+        }
+    }
+
+    @Test void canvasActionsAndMouseGuideKeepTheirPitchDuringResizeFeedback() {
+        for (int h = 9; h <= 136; h++) {
+            var row = PixelCanvasSetting.Layout.compute(20, 40, 488, 128, h, 0, 14, false, true);
+            var feedback = PixelCanvasSetting.Layout.compute(20, 40, 488, 128, h, 2, 14, false, true);
+            assertEquals(row, feedback);
+            assertEquals(28, row.clearBtnY() - row.sizeRowY());
+            assertEquals(row.clearBtnY() + 28, row.instructionRuleY());
+            assertTrue(row.instructionY() + 28 + 18 <= 40 + row.totalH() - 6);
+        }
+    }
+
+    @Test void inspectorCentersTheControlsAndMakesRoomForDrawingInstructions() {
+        var wide = PixelCanvasSetting.Layout.compute(20, 40, 484, 98, 98, 0, 14, false, true);
+        assertTrue(wide.hasHintColumn());
+        assertEquals(wide.sizeRowY() - wide.canvasY(), wide.canvasY() + 98 - wide.clearBtnY() - 18);
+        assertEquals(30, wide.hintX() - (wide.defaultBtnX() + 58));
+        assertTrue(wide.canvasX() - wide.hintX() >= 116);
+        assertFalse(PixelCanvasSetting.Layout.compute(20, 40, 358, 98, 98, 0, 14, false, true).hasHintColumn());
+    }
+
+    @Test void inspectorKeepsLabelsOnTheCardInsetAndTheGridClearOfTheActions() {
+        for (int width : new int[]{280, 358, 484}) {
+            for (int grid : new int[]{20, 98, 136}) {
+                var layout = PixelCanvasSetting.Layout.compute(20, 40, width, grid, grid, 2, 14, false, true);
+                assertEquals(32, layout.contentLeft());
+                assertEquals(layout.wx(), layout.clearBtnX());
+                assertEquals(layout.defaultBtnX() + 58, layout.applyBtnX() + 46);
+                assertTrue(layout.canvasX() + grid <= 20 + width - 8);
+                if (layout.sideBySide()) {
+                    assertEquals(20 + width - 8, layout.canvasX() + grid);
+                    assertTrue(layout.applyBtnX() + 46 + 12 <= layout.canvasX());
+                    assertTrue(layout.statusX() + layout.statusMaxW() + 12 <= layout.canvasX());
+                } else assertTrue(layout.canvasY() > layout.clearBtnY() + 18);
+            }
+        }
+    }
 
     @Test
     void canvasScaleStaysCompactAcrossCommonGridSizes() {

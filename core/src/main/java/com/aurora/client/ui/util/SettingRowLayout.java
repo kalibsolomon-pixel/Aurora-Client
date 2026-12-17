@@ -32,6 +32,11 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
     /** {@code trackW}: a slider's track length ({@link #trackWidth}); other kinds ignore it. */
     public static SettingRowLayout measure(Kind kind, String text, int width, int lineHeight,
                                            TextMetrics measure, int trackW) {
+        return measure(kind, text, width, lineHeight, measure, trackW, UiDensity.SIMPLE_ROW);
+    }
+
+    public static SettingRowLayout measure(Kind kind, String text, int width, int lineHeight,
+                                           TextMetrics measure, int trackW, int minimumHeight) {
         int pad = 8, gap = 8;
         int controlW = switch (kind) {
             case BOOLEAN -> UiDensity.TOGGLE_W; case ENUM -> UiDensity.ENUM_W; case KEYBIND, BUTTON -> UiDensity.KEY_W;
@@ -43,7 +48,7 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
         };
         int labelW = Math.max(1, width - 2 * pad - controlW - gap);
         boolean inline = true;
-        int h = UiDensity.SIMPLE_ROW;
+        int h = minimumHeight;
         UiDensity.Rect value = new UiDensity.Rect(0, 0, 0, 0);
         if (kind == Kind.SECTION) labelW = Math.max(1, width - 16);
         // A colour row prints its value (#RRGGBB, or #RRGGBBAA) just before the swatch (2026-11-14).
@@ -55,7 +60,7 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
             // most of all for a slider with a handful of positions.
             inline = true;
             controlW = Math.max(1, Math.min(trackW, width - 2 * pad - 2 * KNOB_RESERVE - VALUE_W - 2 * gap));
-            h = UiDensity.INLINE_SLIDER;
+            h = Math.max(h, UiDensity.INLINE_SLIDER);
             int valueX = width - pad - KNOB_RESERVE - controlW - KNOB_RESERVE - gap - VALUE_W;
             labelW = Math.max(1, valueX - gap - pad);
             // A narrow row (the frame room of 2026-11-18) shortens the track, never below the short
@@ -80,6 +85,30 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
                 ? new UiDensity.Rect(width - pad - KNOB_RESERVE - controlW, h / 2 - 2, controlW, 4)
                 : new UiDensity.Rect(Math.max(pad, width - pad - controlW), (h - controlH) / 2, controlW, controlH);
         return new SettingRowLayout(h, List.copyOf(lines), label, control, value, inline);
+    }
+
+    /** Combine the reserved hex and swatch columns into a single, row-high color picker target. */
+    public SettingRowLayout colorField() {
+        int right = control.x() + control.width();
+        int width = control.width() + HEX_W + 8;
+        var field = new UiDensity.Rect(right - width, (height - UiDensity.FIELD_H) / 2, width, UiDensity.FIELD_H);
+        return new SettingRowLayout(height, lines, label, field, value, inline);
+    }
+
+    /** Keep the same track across neighboring rows and reserve space for the label and reset arrow. */
+    public static int inspectorTrackWidth(int width, int preferred) {
+        int available = width - 2 * 8 - 2 * KNOB_RESERVE - VALUE_W - 2 * 8 - 4;
+        // Full-width sliders can use the space after a caption-sized label column.
+        int limit = Math.max(width / 2, available - 132);
+        return Math.min(preferred, Math.max(36, Math.min(available - 78, limit)));
+    }
+
+    /** Swap the track and readout while reserving the same space for both knob endpoints. */
+    public SettingRowLayout trailingSliderValue() {
+        int right = control.x() + control.width() + KNOB_RESERVE;
+        var track = new UiDensity.Rect(value.x() + KNOB_RESERVE, control.y(), control.width(), control.height());
+        var readout = new UiDensity.Rect(right - value.width(), value.y(), value.width(), value.height());
+        return new SettingRowLayout(height, lines, label, track, readout, inline);
     }
 
     /** Reserve live status/credit content without changing control dimensions. */

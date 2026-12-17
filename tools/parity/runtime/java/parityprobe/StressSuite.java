@@ -196,7 +196,7 @@ public final class StressSuite {
         // A. AuroraScreen Features tab (Grid & List + search + tile clicks)
         enqueue(mc -> {
             AuroraConfig.get().moduleGridView = true;
-            NativeUi.setScreen(mc, AuroraScreen.create());
+            NativeUi.setScreen(mc, new AuroraScreen());
         });
         enqueueWait(10);
         enqueue(mc -> {
@@ -272,7 +272,7 @@ public final class StressSuite {
 
         // B. AuroraScreen Settings tab (ALL 6 sub-tabs!)
         enqueue(mc -> {
-            var screen = AuroraScreen.create();
+            var screen = new AuroraScreen();
             NativeUi.setScreen(mc, screen);
         });
         enqueueWait(2);

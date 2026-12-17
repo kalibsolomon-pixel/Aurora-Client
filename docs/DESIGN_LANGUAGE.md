@@ -24,6 +24,67 @@ The terms **must**, **should**, and **may** are intentional:
 Aurora Design Language v1/v2 was deliberately limited to settings-screen layout. Version 3
 preserves that validated discipline and expands it into the complete interface standard.
 
+## Split feature inspector (2026-12-16)
+
+The split menu has its own composition and shape rules. They supersede the square
+chrome and slider placement rules below inside this window. Existing profiles keep
+their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
+(`#122524` at 82% opacity).
+
+- Open the sidebar and detail pane together from 500 by 316 Aurora units. Keep
+  one shared frame. Stack paired groups when either column would have
+  less than 200 units for its controls and labels.
+  Smaller windows open the existing grid or list. The grid button also leads to
+  card arrangement at any size.
+- Underline the active tab. Use caption text for all tabs if any label would
+  crowd its neighbor. Mark the active sidebar row with a short vertical line
+  as well as its fill so a muted accent still shows the selection.
+  Align the sidebar and detail scroll tracks at the bottom. Use whole rows
+  and keep expanded headings with their first feature. For names that exceed
+  the column width, use the caption font and wrap at a word boundary.
+  A feature name opens its settings. Its separate switch changes the feature
+  without navigating. A custom card order replaces
+  the default collapsible groups. Search matches settings as well as features.
+  Enter opens the first match. Arrow keys and Page Up and Page Down move along
+  the sidebar, scrolling it independently.
+- Reserve capsule shapes for actions, switches and segmented choices. Use
+  smaller radii for recessed groups and numeric readouts. Keep the slider
+  thumb vertical with the value at the right. Crosshair size, thickness and
+  gap accept typed values.
+- Align the preview and card edges. Leave 10 units between groups and match
+  the bottom edges of expanded pairs. In short windows reduce the group gap
+  to 6 units and keep 4 units between rows, including stacked pairs.
+  A down arrow beneath each scrolling pane advances one page with a small
+  overlap. Hide each arrow when its pane reaches the bottom.
+- Leave 10 units on each side of the card's visible content. Keep the swatch
+  and hex code in a single clickable field. Give a slider more travel when
+  its card spans the pane. Leave room for the reset action beside the label.
+  Give Text Size a full row above Theme and Display. Align its track with
+  Style when the label fits alongside the choices. Keep the Zoom key and
+  its conflict warning together above the magnification controls. Pair
+  Magnification with Zoom tips and stack them in narrow layouts.
+- Crosshair and Appearance offer direct choices of Valley, Camp and Forest
+  from the active resource pack's panorama. Normal outlines the area that
+  Zoom will magnify as the player adjusts Zoom Level. Use a short borderless
+  caption to distinguish it from the scene controls. Give the shorter Zoom
+  page extra preview height on tall screens and keep the 1.5x outline clear
+  of the controls on small screens.
+  Center the crosshair in the scene. Leave eight units above the scene
+  controls, even on short screens, and reserve extra height for two sights.
+  Reduced Motion skips the crossfade. Appearance shows
+  a sample panel with an icon and switch, dropping its caption in short windows.
+- Give all five crosshair shapes the full row. Move the label above the choices
+  in narrow windows. Distribute spare width evenly around the measured labels
+  and show the icons as a set when all five fit. In paired cards, use the
+  space beside Gap to explain Vanilla Blending. Give Custom Canvas its own
+  collapsible card below Style. Keep Style in place while switching
+  shapes. Give the default grid 8-unit cells. Scale the cells down to keep the grid
+  beside the controls on narrow screens. Put drawing hints under the actions
+  or alongside small grids. Resize feedback takes the place of inline hints
+  without moving the controls. Restore the instructions on the next edit.
+  Keep all three digits visible when editing either dimension at Largest text size.
+  The same shapes are available for the reach indicator.
+
 ## 1. Design principles
 
 ### 1.1 One system, not a collection of screens

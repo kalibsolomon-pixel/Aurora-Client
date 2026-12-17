@@ -102,18 +102,20 @@ public final class MenuScaleContext {
      * Minecraft floors the transformed origin and size separately. At a fractional menu scale
      * that can trim almost two GUI units off a trailing control. Round the two edges outwards
      * instead, including the opening animation, and submit the result in GUI space once.
+     * @return the applied GUI-space bounds, or null when Minecraft owns the transformation
      */
-    public static void enableScissor(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1) {
+    public static ScreenRectangle enableScissor(GuiGraphicsExtractor graphics, int x0, int y0, int x1, int y1) {
         var pose = graphics.pose();
         if (currentSpace() == null || pose.m01() != 0 || pose.m10() != 0 || pose.m00() <= 0 || pose.m11() <= 0) {
             graphics.enableScissor(x0, y0, x1, y1);
-            return;
+            return null;
         }
         var clip = scissorBounds(pose, x0, y0, x1, y1);
         pose.pushMatrix();
         try {
             pose.identity();
             graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+            return clip;
         } finally {
             pose.popMatrix();
         }

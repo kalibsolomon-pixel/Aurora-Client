@@ -164,7 +164,9 @@ public class Slider extends Widget {
         // The well runs a knob radius past each end of the knob's travel (the row's KNOB_RESERVE),
         // so the track spans the control column like a dropdown and the knob never overhangs it.
         // Travel, value mapping and hit testing still use [x, x + w].
-        float wx = x - WELL_EXT, ww = w + 2 * WELL_EXT;
+        // The inspector's slim thumb needs no overhang. Its stops are the visible ends.
+        float extension = MaterialSurface.inspector() ? 0 : WELL_EXT;
+        float wx = x - extension, ww = w + 2 * extension;
         if (MaterialSurface.unified()) MaterialSurface.sliderTrack(g,wx,ty,ww,TRACK_H,trackRadius(),disabled);
         // Dragging keeps the hover channel alive outside the bounds — the
         // pointer owning an active manipulation must not lose feedback
@@ -190,7 +192,7 @@ public class Slider extends Widget {
         if (filledW > 0) {
             // A flat accent fill (owner decision 2026-11-14): the former AccentGradient showed only
             // its pale left end on short fills, so sliders read as different colours.
-            RenderUtil.drawRoundedRectAA(g, wx, ty, filledW + WELL_EXT, TRACK_H, trackRadius(), fill());
+            RenderUtil.drawRoundedRectAA(g, wx, ty, filledW + extension, TRACK_H, trackRadius(), fill());
         }
 
         // Knob — center stays exactly at the value coordinate; the canonical
@@ -216,7 +218,10 @@ public class Slider extends Widget {
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
         }
         // Baked shallow dome and down-right shadow; radius/size/value centre stay unchanged.
-        if (MaterialSurface.unified()) MaterialSurface.knob(g,knobX-knobR,knobY-knobR,knobR*2,
+        if (MaterialSurface.inspector()) {
+            MaterialSurface.cached(g, knobX - 1.5f, knobY - 7, 3, 14, 1,
+                    disabled ? knob() : MaterialSurface.inspectorInk(), 0, 0, false);
+        } else if (MaterialSurface.unified()) MaterialSurface.knob(g,knobX-knobR,knobY-knobR,knobR*2,
                 AuroraTheme.RADIUS,knob(),disabled);
         else RenderUtil.drawRoundedRectAA(g, knobX - knobR, knobY - knobR, knobR * 2f, knobR * 2f,
                 AuroraTheme.RADIUS, knob());
@@ -224,10 +229,12 @@ public class Slider extends Widget {
 
     /** Shared slider track radius. */
     private static float trackRadius() {
+        if (MaterialSurface.inspector()) return TRACK_H / 2f;
         return AuroraTheme.RADIUS;
     }
 
     private int trackBase() {
+        if (!disabled && MaterialSurface.inspector()) return MaterialSurface.inspectorTrack();
         // The unfilled track shares the OFF switch's neutral (UI polish 2026-11-14): the raised
         // surface tone it used barely separated from the window.
         // A touch lighter than the OFF switch track: a 4 px line needs more contrast than a 12 px
@@ -240,7 +247,7 @@ public class Slider extends Widget {
     private int fill() {
         // Disabled keeps its value readable: the accent at 20% instead of a fill that vanished
         // into the track (council 2026-11-18).
-        int accent = MaterialSurface.color(ThemeToken.ACCENT);
+        int accent = MaterialSurface.inspector() ? MaterialSurface.inspectorInk() : MaterialSurface.color(ThemeToken.ACCENT);
         return disabled ? ThemeManager.withAlpha(accent, Math.round((accent >>> 24) * .2f)) : accent;
     }
 

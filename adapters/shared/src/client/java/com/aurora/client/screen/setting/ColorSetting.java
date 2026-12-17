@@ -2,6 +2,7 @@ package com.aurora.client.screen.setting;
 
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.component.ColorSwatch;
+import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.Widget;
 import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
 import com.aurora.client.ui.interaction.SemanticAction;
@@ -153,6 +154,17 @@ public class ColorSetting extends FeatureSetting {
 
     public ColorSetting opaqueOnly() { opaque = true; return this; }
 
+    private boolean combinedField() { return compactRow != null && compactRow.control().width() > swatchW; }
+
+    private void layoutSwatch(int x, int y, int width) {
+        swatchX = controlX(x, width, swatchW);
+        swatchY = controlY(y, ROW_H_COLLAPSED, swatchH);
+        if (combinedField()) {
+            swatchX += compactRow.control().width() - swatchW - 1;
+            swatchY += (compactRow.control().height() - swatchH) / 2;
+        }
+    }
+
     @Override public int baseHeight() { return compactRow == null ? ROW_H_COLLAPSED : compactRow.height(); }
     @Override public int height() { return baseHeight(); }
 
@@ -167,17 +179,25 @@ public class ColorSetting extends FeatureSetting {
         if (compactRow != null) renderCompactLabel(ctx, x, y, mouseX, mouseY, AuroraTheme.TEXT_PRIMARY);
         else renderWrappedLabel(ctx, label, x + 12, AuroraFontRenderer.textY(tr, y, ROW_H_COLLAPSED), Math.max(0,width-(swatchW+38+hexW)), AuroraTheme.TEXT_PRIMARY, mouseX, mouseY, disabled);
 
-        swatchX = controlX(x, width, swatchW);
-        swatchY = controlY(y, ROW_H_COLLAPSED, swatchH);
+        layoutSwatch(x, y, width);
+        if (combinedField()) {
+            var box = compactRow.control();
+            boolean focus = interactionControl != null && interactionControl.isFocused();
+            MaterialSurface.inspectorField(ctx, x + box.x(), y + box.y(), box.width(), box.height(),
+                    expanded || focus || !disabled && compactControlContains(mouseX, mouseY, x, y));
+        }
         if (hex != null) {
             // A value is data: primary text, like slider values (council 2026-11-18).
             int secondary = com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND);
             int textY = compactRow != null ? AuroraFontRenderer.textY(tr, swatchY, swatchH) : AuroraFontRenderer.textY(tr, y, ROW_H_COLLAPSED);
-            ctx.text(tr, hex, swatchX - hexW, textY,
+            int hexX = combinedField() ? x + compactRow.control().x()
+                    + (compactRow.control().width() - swatchW - tr.width(hex)) / 2 : swatchX - hexW;
+            ctx.text(tr, hex, hexX, textY,
                     disabled ? AuroraTheme.TEXT_DIM : secondary, false);
         }
         swatch.disabled(disabled);
-        swatch.layout(swatchX, swatchY, swatchW, swatchH);
+        int pad = combinedField() ? 2 : 0;
+        swatch.layout(swatchX + pad, swatchY + pad, swatchW - 2 * pad, swatchH - 2 * pad);
         // Mirror the semantic control's geometry, pointer, and vanilla focus
         // into the swatch every frame (the BooleanSetting sync discipline).
         if (interactionControl != null) {
@@ -185,7 +205,7 @@ public class ColorSetting extends FeatureSetting {
             interactionControl.updatePointer(mouseX, mouseY);
             swatch.focusedVisual(interactionControl.isFocused());
         }
-        swatch.renderOverlay(ctx, swatchX, swatchY, swatchW, swatchH, mouseX, mouseY);
+        swatch.renderOverlay(ctx, swatchX + pad, swatchY + pad, swatchW - 2 * pad, swatchH - 2 * pad, mouseX, mouseY);
         
 
         // Hover halo around swatch â€â€  translucent white outer ring that brightens on hover.
@@ -230,7 +250,7 @@ public class ColorSetting extends FeatureSetting {
         boolean upward = editorY < swatchY;
         editorPivot = upward ? editorY + editorHeight : editorY;
         boolean posed = com.aurora.client.ui.component.OverlayPose.push(ctx, swatchX + swatchW, editorPivot, editorProgress);
-        float radius = AuroraTheme.RADIUS_SMALL;
+        float radius = MaterialSurface.inspector() ? 7 : AuroraTheme.RADIUS_SMALL;
         // Opaque floating face (glass rule 4: color-picker surfaces are always opaque so rows behind never bleed through).
         com.aurora.client.ui.component.MaterialSurface.tooltipFace(ctx, editorX, editorY, editorWidth, editorHeight,
                 radius, com.aurora.client.ui.component.MaterialSurface.windowCornerClearance(radius, PANEL_PAD, PANEL_PAD), editorProgress);
@@ -274,7 +294,7 @@ public class ColorSetting extends FeatureSetting {
         syncCompactControl(rowX, rowY);
         if (isDisabled()) return false;
         if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return false;
-        if (compactRow != null) { swatchX = controlX(rowX, rowWidth, swatchW); swatchY = controlY(rowY, ROW_H_COLLAPSED, swatchH); }
+        if (compactRow != null) layoutSwatch(rowX, rowY, rowWidth);
 
         if (compactRow != null ? compactControlContains(mouseX, mouseY, rowX, rowY) : (mouseX >= swatchX && mouseX < swatchX + swatchW
                 && mouseY >= swatchY && mouseY < swatchY + swatchH)) {
