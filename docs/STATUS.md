@@ -81,7 +81,9 @@ It measures the player's own action without waiting for damage confirmation. Mis
 the previous value alone. The reading and background fade together over the final 1.5 seconds
 of five and clear when the feature is disabled or the local player changes.
 
-Media Controls (`mediaControlsEnabled`, off by default, cosmetic) adds cross-platform desktop playback keybinds (Play/Pause, Next, Previous, Volume Up, Volume Down — dispatched asynchronously off the tick thread on Windows, macOS, and Linux) plus a Windows-first **Now Playing** HUD overlay (`NowPlayingModule`, polled off-thread via WinRT GSMTC only while enabled, zero background work when off).
+Media Controls remains off by default. Desktop playback shortcuts continue to use each platform's player controls. Local Music streams Ogg Vorbis, WAV and AIFF tracks from the game's `music` folder on a worker, with seek, volume and a Now Playing preview. Live Spectrum visualizes local playback or, with separate machine-only permission, the default Windows output mix. The Windows monitor stops when both the preview and HUD are hidden. [Settings and privacy details](SETTINGS_TREE.md).
+
+Appearance includes session-only borderless window modes and Transition Speed. Pack Tweaks can use camera-directed sampling in place of temporal blur. Short custom-font labels share bounded per-thread layout and width caches keyed by source, style, language, font and reload generation. The cache yields when the font lifecycle hook is unavailable. [Validation notes](reports/2026-12-17-media-and-motion.md).
 
 The Settings tab has six pages since 2026-11-23: Appearance, World & HUD, Performance, Audio & Keys, Privacy and Tools. Display Settings (`miscellaneous`) is no longer one catalog feature: Decoupled Input, Tab List, Nametags, Per-Sound Volume, Streamer Mode and Server List each have their own fair-play class, mixin bindings, reset and page entry, and a feature whose mixin is not working shows its warning in place of its page summary. Config fields, defaults and profiles are unchanged for the remaining features.
 

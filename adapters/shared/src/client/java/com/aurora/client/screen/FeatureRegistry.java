@@ -4,6 +4,7 @@ import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.PackTweaksSettings;
 import com.aurora.client.feature.FeatureCatalog;
+import com.aurora.client.media.MediaPlayback;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.screen.setting.*;
 import com.aurora.client.theme.ThemeMode;
@@ -177,7 +178,11 @@ public final class FeatureRegistry {
                                 () -> cfg.motionBlurStrength,
                                 v -> cfg.motionBlurStrength = v, 0.0, 0.85, 0.05).resetDefault(() -> defaults.motionBlurStrength)
                                 .valueFormatter(v -> v <= 0.001 ? "Off" : Math.round(v * 100.0) + "%")
-                                .description("Frame-rate-independent temporal motion blur applied to the world only — HUD and menus stay sharp. 0% turns it off with zero shader cost."),
+                                .description("Frame-rate-independent motion blur applied to the world only — HUD and menus stay sharp. 0% turns it off with zero shader cost."),
+                        new BooleanSetting("Directional Blur", () -> cfg.motionBlurDirectional, v -> cfg.motionBlurDirectional = v)
+                                .resetDefault(() -> defaults.motionBlurDirectional)
+                                .visibleWhen(() -> cfg.motionBlurStrength > .001)
+                                .description("Blur along camera turns using the current frame. Stops immediately when you stop turning, without trails from previous frames."),
                         SliderSetting.of("Colour Saturation",
                                 () -> cfg.colorSaturation,
                                 v -> cfg.colorSaturation = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.colorSaturation).percent()
@@ -1389,27 +1394,48 @@ public final class FeatureRegistry {
                 "Aurora's folder-aware resource pack manager and its Modrinth browser.",
                 () -> cfg.resourcepackFoldersEnabled, v -> cfg.resourcepackFoldersEnabled = v);
 
+        double[] pendingSeek = {-1};
+        FeatureSetting seekMusic = SliderSetting.of("Seek",
+                () -> pendingSeek[0] >= 0 ? pendingSeek[0] : Math.max(0, MediaPlayback.current().progress(System.currentTimeMillis())),
+                value -> pendingSeek[0] = value, 0, 1, .001).resetDefault(() -> 0).percent()
+                .onCommit(() -> {
+                    if (pendingSeek[0] >= 0) MediaPlayback.seek(pendingSeek[0]);
+                    pendingSeek[0] = -1;
+                }).description("Jump within the current local track. Drag and release to seek.")
+                .visibleWhen(() -> cfg.mediaLocalMusic)
+                .disabled(() -> !MediaPlayback.current().active());
         addWithSettings("media_controls",
-                "Control desktop music and media players directly from Minecraft using cross-platform keybinds, and optionally show a live Now Playing HUD overlay on Windows.",
+                "Control desktop playback or play songs from your music folder. Show the current track and a live spectrum on the HUD.",
                 () -> cfg.mediaControlsEnabled, v -> cfg.mediaControlsEnabled = v,
                 List.of(
                         new SectionHeaderSetting("Quick Controls"),
+                        new BooleanSetting("Local Music", () -> cfg.mediaLocalMusic, v -> cfg.mediaLocalMusic = v)
+                                .resetDefault(() -> defaults.mediaLocalMusic)
+                                .description("Use the game directory's music folder instead of desktop controls. Press Play to start in filename order. Turn off to stop."),
+                        ButtonSetting.semantic("Music Folder", "Open", MediaPlayback::openFolder)
+                                .description("Add Ogg Vorbis, WAV or AIFF songs here. Use Artist - Title as the filename to show both names.")
+                                .visibleWhen(() -> cfg.mediaLocalMusic),
+                        new MediaPreviewSetting().visibleWhen(() -> cfg.mediaLocalMusic || cfg.mediaNowPlayingHudEnabled),
+                        seekMusic,
+                        SliderSetting.ofInt("Local Volume", () -> cfg.mediaLocalVolume, v -> cfg.mediaLocalVolume = v, 0, 100)
+                                .resetDefault(() -> defaults.mediaLocalVolume).valueFormatter(v -> Math.round(v) + "%")
+                                .description("Adjust local music independently of the desktop volume.").visibleWhen(() -> cfg.mediaLocalMusic),
                         ButtonSetting.semantic("Play / Pause",
-                                () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.PLAY_PAUSE))
+                                () -> MediaPlayback.dispatch(com.aurora.client.media.MediaAction.PLAY_PAUSE))
                                 .icon("play_pause")
-                                .description("Toggles playback in your active desktop media player."),
+                                .description("Toggle playback in the selected player."),
                         ButtonSetting.semantic("Next Track",
-                                () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.NEXT))
+                                () -> MediaPlayback.dispatch(com.aurora.client.media.MediaAction.NEXT))
                                 .icon("skip_next")
                                 .description("Skips to the next track."),
                         ButtonSetting.semantic("Previous Track",
-                                () -> com.aurora.client.media.SystemMediaBridge.dispatch(com.aurora.client.media.MediaAction.PREVIOUS))
+                                () -> MediaPlayback.dispatch(com.aurora.client.media.MediaAction.PREVIOUS))
                                 .icon("skip_previous")
                                 .description("Returns to the previous track."),
                         new SectionHeaderSetting("Keybinds"),
                         new KeybindSetting("Play / Pause Key",
                                 () -> cfg.mediaPlayPauseKey, v -> cfg.mediaPlayPauseKey = v).resetDefault(() -> defaults.mediaPlayPauseKey).keyId("key.aurora.media_play_pause")
-                                .description("Toggles desktop media playback in-game."),
+                                .description("Toggles the selected player in-game."),
                         new KeybindSetting("Next Track Key",
                                 () -> cfg.mediaNextKey, v -> cfg.mediaNextKey = v).resetDefault(() -> defaults.mediaNextKey).keyId("key.aurora.media_next")
                                 .description("Skips to the next track."),
@@ -1418,14 +1444,24 @@ public final class FeatureRegistry {
                                 .description("Goes back to the previous track."),
                         new KeybindSetting("Volume Up Key",
                                 () -> cfg.mediaVolUpKey, v -> cfg.mediaVolUpKey = v).resetDefault(() -> defaults.mediaVolUpKey).keyId("key.aurora.media_vol_up")
-                                .description("Raises desktop media volume."),
+                                .description("Raises the selected player volume."),
                         new KeybindSetting("Volume Down Key",
                                 () -> cfg.mediaVolDownKey, v -> cfg.mediaVolDownKey = v).resetDefault(() -> defaults.mediaVolDownKey).keyId("key.aurora.media_vol_down")
-                                .description("Lowers desktop media volume."),
-                        new SectionHeaderSetting("Now Playing HUD (Windows)"),
+                                .description("Lowers the selected player volume."),
+                        new SectionHeaderSetting("Now Playing HUD"),
                         new BooleanSetting("Show Now Playing HUD",
                                 () -> cfg.mediaNowPlayingHudEnabled, v -> cfg.mediaNowPlayingHudEnabled = v).resetDefault(() -> defaults.mediaNowPlayingHudEnabled)
-                                .description("Displays the current track title, artist, and progress bar in a movable HUD overlay (Windows GSMTC)."),
+                                .description("Show local music on any platform or the active Windows media session."),
+                        new BooleanSetting("Live Spectrum", () -> cfg.mediaHudSpectrum, v -> cfg.mediaHudSpectrum = v)
+                                .resetDefault(() -> defaults.mediaHudSpectrum)
+                                .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
+                                .description("Show 16 live frequency bands for local music. Windows desktop playback also needs Desktop Audio below."),
+                        new BooleanSetting("Desktop Audio", () -> cfg.mediaDesktopSpectrum, v -> cfg.mediaDesktopSpectrum = v)
+                                .resetDefault(() -> defaults.mediaDesktopSpectrum)
+                                .visibleWhen(() -> com.aurora.client.media.SystemMediaBridge.isWindows() && !cfg.mediaLocalMusic
+                                        && cfg.mediaNowPlayingHudEnabled && cfg.mediaHudSpectrum)
+                                .valueLine(() -> "Includes calls and other apps")
+                                .description("Allow analysis of the full Windows output mix, including calls and other apps. No microphone, recording or upload. This permission stays on this computer."),
                         new BooleanSetting("Show Artist",
                                 () -> cfg.mediaHudShowArtist, v -> cfg.mediaHudShowArtist = v).resetDefault(() -> defaults.mediaHudShowArtist)
                                 .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)

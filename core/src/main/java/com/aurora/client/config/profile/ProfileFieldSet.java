@@ -58,6 +58,7 @@ public final class ProfileFieldSet {
             // must not itself change with the profile (2026-11-12).
             "profilesOwnControls",
             "vanillaKeyModifiers",
+            "mediaDesktopSpectrum",
             "searchInstant",
             "searchTypoTolerance",
             // Whether sprint is toggled on right now: runtime state remembered across

@@ -4,6 +4,8 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.HudAnchor;
 import com.aurora.client.hud.HudTextPainter;
 import com.aurora.client.media.MediaCoverTexture;
+import com.aurora.client.media.MediaPlayback;
+import com.aurora.client.media.SpectrumBars;
 import com.aurora.client.media.MediaTrackState;
 import com.aurora.client.media.SystemMediaBridge;
 import com.aurora.client.theme.HudText;
@@ -37,6 +39,18 @@ public class NowPlayingModule extends HudModule {
     private static final String ICON_PAUSE = "\uE034";
     private static final String ICON_MUSIC = "\uE405";
 
+    private final SpectrumBars bars = new SpectrumBars();
+    private static final MediaTrackState OUTPUT = new MediaTrackState(true, true,
+            "Desktop audio", "Windows output", "", 0, 0, 0);
+    private static boolean spectrumEnabled(AuroraConfig cfg) {
+        return cfg.mediaHudSpectrum && (cfg.mediaLocalMusic || MediaPlayback.wantsDesktop(cfg));
+    }
+    private static MediaTrackState track() {
+        var state = MediaPlayback.current();
+        return !state.active() && MediaPlayback.wantsDesktop(AuroraConfig.get())
+                && MediaPlayback.levels(System.nanoTime()) != 0 ? OUTPUT : state;
+    }
+
     private String cachedTitleIn;
     private String cachedTitleOut;
     private String cachedSubIn;
@@ -63,7 +77,7 @@ public class NowPlayingModule extends HudModule {
     }
 
     private MediaTrackState activeOrSample(boolean editing) {
-        MediaTrackState live = SystemMediaBridge.currentTrack();
+        MediaTrackState live = track();
         if (live.active()) return live;
         if (editing) return MediaTrackState.SAMPLE;
         return MediaTrackState.EMPTY;
@@ -81,6 +95,7 @@ public class NowPlayingModule extends HudModule {
         int h = 11; // Title line
         if (cfg.mediaHudShowArtist) h += 10;
         if (cfg.mediaHudShowProgress) h += 6;
+        if (spectrumEnabled(cfg)) h += 12;
         return Math.max(18, h + 2);
     }
 
@@ -89,7 +104,7 @@ public class NowPlayingModule extends HudModule {
         AuroraConfig cfg = AuroraConfig.get();
         Minecraft client = Minecraft.getInstance();
         boolean editing = client != null && com.aurora.client.adapter.NativeUi.screen(client) instanceof com.aurora.client.screen.HudEditorScreen;
-        if (!editing && !SystemMediaBridge.currentTrack().active() && cfg.mediaHudHideWhenIdle) {
+        if (!editing && !track().active() && cfg.mediaHudHideWhenIdle) {
             return 0f;
         }
         return 1f;
@@ -99,7 +114,7 @@ public class NowPlayingModule extends HudModule {
     public void render(GuiGraphicsExtractor ctx, Minecraft client, int screenW, int screenH) {
         if (!enabled || !isConfigEnabled()) return;
         boolean editing = client != null && com.aurora.client.adapter.NativeUi.screen(client) instanceof com.aurora.client.screen.HudEditorScreen;
-        if (!editing && !SystemMediaBridge.currentTrack().active() && AuroraConfig.get().mediaHudHideWhenIdle) {
+        if (!editing && !track().active() && AuroraConfig.get().mediaHudHideWhenIdle) {
             return;
         }
         super.render(ctx, client, screenW, screenH);
@@ -161,7 +176,7 @@ public class NowPlayingModule extends HudModule {
             int s = h - 2 * ART_PAD;
             int ax = x + ART_PAD, ay = y + ART_PAD;
             float glyphSize = Math.min(13f, s * 0.6f);
-            Identifier cover = MediaCoverTexture.forTrack(state);
+            Identifier cover = cfg.mediaLocalMusic ? null : MediaCoverTexture.forTrack(state);
             if (cover != null) {
                 int size = SystemMediaBridge.COVER_SIZE;
                 ctx.blit(RenderPipelines.GUI_TEXTURED, cover, ax, ay, 0f, 0f, s, s, size, size, size, size,
@@ -194,9 +209,14 @@ public class NowPlayingModule extends HudModule {
             curY += 10;
         }
 
+        if (spectrumEnabled(cfg)) {
+            bars.draw(ctx, textX, curY + 1, textMax, 10, accent);
+            curY += 12;
+        }
         if (cfg.mediaHudShowProgress) {
             long now = System.currentTimeMillis();
             float prog = state.progress(now);
+            if (prog < 0) return;
             // Under the text column when the cover takes the left edge.
             int barX = cfg.mediaHudShowArt ? textX : x + 2;
             int barW = Math.max(20, x + w - 2 - barX);

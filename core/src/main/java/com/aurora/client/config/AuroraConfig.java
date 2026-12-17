@@ -348,6 +348,12 @@ public class AuroraConfig {
     /** Focus the search field when the Aurora menu opens or its page changes. */
     public boolean searchInstant = true;
     public boolean reducedMotion = false;
+    public enum TransitionSpeed {
+        RELAXED(1.5), NORMAL(1), QUICK(0.65), INSTANT(0);
+        public final double durationScale;
+        TransitionSpeed(double scale) { durationScale = scale; }
+    }
+    public TransitionSpeed transitionSpeed = TransitionSpeed.NORMAL;
     /** Typos a search word may carry and still match (0 = exact only, at most 3). */
     public int searchTypoTolerance = 2;
 
@@ -565,6 +571,8 @@ public class AuroraConfig {
     public boolean perfGuiLayering = true;
     /** Text with no right-to-left characters skips the bidirectional reordering pass; its visual order is the same. */
     public boolean perfLeftToRightText = true;
+    /** Reuse short custom-font labels across measurement and drawing. */
+    public boolean perfTextLayoutCache = true;
 
     public boolean fixHeldItemSeams = true;
     public double heldItemInflation = 1.001; // 1.0 = no fix, 1.005 = strong fix
@@ -948,8 +956,9 @@ public class AuroraConfig {
     public double  lavaFogMultiplier = 8.0;
 
     // ---- Pack Tweaks additions: post-processing, local time/weather, custom skies, fire, hurt cam ----
-    /** Temporal motion blur strength (0.0 Off .. 0.85). Cosmetic. */
+    /** World motion blur strength (0.0 Off .. 0.85). Cosmetic. */
     public double motionBlurStrength = 0.0;
+    public boolean motionBlurDirectional = false;
     /** World colour saturation multiplier (0.0 grayscale .. 1.0 vanilla .. 2.0 vibrant). Cosmetic. */
     public double colorSaturation = 1.0;
 
@@ -1535,8 +1544,13 @@ public class AuroraConfig {
     // ---- Media Controls & Now Playing HUD ----
     /** Master toggle for cross-platform OS media control keybinds and Windows Now Playing HUD. */
     public boolean mediaControlsEnabled = false;
-    /** Displays the Now Playing HUD overlay (Windows GSMTC). */
+    /** Displays local music or the Windows media session on the HUD. */
     public boolean mediaNowPlayingHudEnabled = false;
+    public boolean mediaLocalMusic = false;
+    public int mediaLocalVolume = 35;
+    public boolean mediaHudSpectrum = false;
+    /** Machine permission. Imported profiles must never enable desktop loopback. */
+    public boolean mediaDesktopSpectrum = false;
     public boolean mediaHudShowArtist = true;
     public boolean mediaHudShowProgress = true;
     /** The track's cover art beside the title (Windows: whatever the player publishes). */

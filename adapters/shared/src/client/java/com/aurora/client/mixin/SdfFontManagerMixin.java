@@ -70,6 +70,7 @@ public abstract class SdfFontManagerMixin implements SdfFontSets.Lifecycle {
 
     @Inject(method = "updateOptions", at = @At("RETURN"), require = 1)
     private void aurora$refreshSdfOptions(Options options, CallbackInfo ci) {
+        com.aurora.client.ui.util.FontHook.invalidateLayouts();
         if (aurora$sdfSets != null && !MixinHealth.failed("FontManagerAccessor")) {
             aurora$refreshSdf(FontManagerAccessor.aurora$fontOptions(options));
         }
@@ -87,6 +88,7 @@ public abstract class SdfFontManagerMixin implements SdfFontSets.Lifecycle {
     private void aurora$closeSdf(CallbackInfo ci) { aurora$disposeSdf(); }
 
     @Unique private void aurora$disposeSdf() {
+        com.aurora.client.ui.util.FontHook.invalidateLayouts();
         aurora$resolvedSdf.clear();
         if (aurora$sdfSets == null) return;
         aurora$sdfSets.close();

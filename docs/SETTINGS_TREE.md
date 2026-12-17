@@ -116,6 +116,9 @@ Pushes distance fog back.
 Turning the card on enables totem and shield tweaks. Water and lava clarity, local time
 and local weather each require a separate choice. Turning the card off disables all its
 effects. Star Brightness also counts toward the card's on/off state.
+- *Post-Processing*
+  - **Motion Blur** controls world blur from off to 85%. The HUD stays sharp. `{motionBlurStrength}`
+  - **Directional Blur** appears above 0%. Enable it to blur only while turning the camera. It starts off, keeping the existing temporal effect. `{motionBlurDirectional}`
 - *Totem Particles*
   - **Resize Totem Particles** controls the particle size slider. It starts off. `{totemTweaksEnabled}`
   - **Totem Particle Size %**: slider 25–100 · 56% · size of the totem pop burst. `{totemParticleScale}`
@@ -465,6 +468,16 @@ Full-screen map of explored terrain.
   - **Waypoint Settings**: link to the Waypoints detail screen. `{link:waypoints}`
   - **Legacy Data Import**: opens "Mapping data": copy legacy terrain / copy legacy waypoints. `{screen:mappingData}`
 
+#### Media Controls (off) `{card:media_controls}`
+
+- **Local Music** switches the playback buttons and keybinds from desktop players to local tracks. It starts off. Turn it off to stop local playback. `{mediaLocalMusic}`
+  - **Music Folder** opens the game directory's `music` folder. Put mono or stereo Ogg Vorbis, WAV or AIFF files there. Name files `Artist - Title` to show both fields.
+  - **Play / Pause** loads the folder in filename order on first play. **Next Track**, **Previous Track** and **Seek** control playback. The preview shows the current song and elapsed time.
+  - **Local Volume** starts at 35% and leaves the system volume alone. `{mediaLocalVolume}`
+- **Show Now Playing HUD** shows local music or the current Windows media session. `{mediaNowPlayingHudEnabled}`
+  - **Live Spectrum** adds 16 frequency bars to the HUD and preview. It starts off. `{mediaHudSpectrum}`
+  - **Desktop Audio** appears on Windows with Local Music off and Live Spectrum on. It requires separate permission on this machine, off by default. The spectrum uses the full default playback mix, including games, calls and other apps. Aurora never opens the microphone, saves audio or sends samples anywhere. Closing the preview and hiding the HUD stops analysis. `{mediaDesktopSpectrum}`
+
 #### Resourcepack Browser: removed `{card:resourcepack_browser}`
 No longer a card (2026-12-07). The Modrinth browser opens only from the Resource Pack Manager's **Modrinth** footer button (Options → Resource Packs, or Settings → Tools → Resource Packs → Open Pack Manager…), and its switch was retired. The catalog keeps the id as the unlisted Resource Pack Manager.
 
@@ -503,6 +516,10 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
 
 #### Sub-tab: Appearance `{subtab:appearance}`
 
+- *Window* (this session)
+  - **Borderless Fullscreen** fills the current monitor. **Borderless Maximized** leaves the taskbar visible.
+  - **Windowed** restores the original position and size. Use it first to leave native fullscreen.
+
 - *Theme* `{card:theme}`
   - **Enabled**: toggle · on (off = fixed factory palette instead of your colors). `{themeEnabled}`
   - **Accent Color**: swatch grid + picker · indigo (#5C6BC0), the logo's family. `{theme.accent}`
@@ -521,6 +538,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
 - *Custom Title* `{card:custom_title}`
   - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
 - *Motion*
+  - **Transition Speed** adjusts window, page and timed control animations. Choose Relaxed, Normal (default), Quick or Instant. `{transitionSpeed}`
   - **Reduced Motion**: toggle · off · skips overlay fades and makes keyboard focus scrolling instant. `{reducedMotion}`
 
 #### Sub-tab: World & HUD `{subtab:world}`

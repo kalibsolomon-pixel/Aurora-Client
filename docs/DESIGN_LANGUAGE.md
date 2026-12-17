@@ -816,6 +816,11 @@ actions last) still applies.
 
 ## 9. Motion
 
+Appearance's **Transition Speed** scales window, page and timed control durations.
+Relaxed uses 150% of the baseline, Normal uses 100%, Quick uses 65% and Instant
+settles immediately. Reduced Motion takes precedence. Drag tracking and physics-based
+springs keep their own timing.
+
 Aurora resolves all motion durations, displacements, and spring parameters from a single core
 token registry (`com.aurora.client.ui.util.Motion`) so screens and controls never scatter raw
 timing literals:

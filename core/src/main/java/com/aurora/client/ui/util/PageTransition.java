@@ -26,11 +26,12 @@ public final class PageTransition {
 
     /** Eased progress in {@code [0, 1]}; always {@code 1f} at rest or under reduced motion. */
     public float progress(long nowNs, boolean reducedMotion) {
-        if (!active || reducedMotion) {
+        double scale = Motion.durationScale();
+        if (!active || reducedMotion || scale == 0) {
             active = false;
             return 1f;
         }
-        double durationNs = Motion.PAGE_MS * 1_000_000.0;
+        double durationNs = Motion.PAGE_MS * 1_000_000.0 * scale;
         double elapsed = (nowNs - startedNs) / durationNs;
         if (elapsed <= 0.0) return 0f;
         if (elapsed >= 1.0) {

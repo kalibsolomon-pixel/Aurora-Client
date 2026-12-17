@@ -264,7 +264,7 @@ public final class FeatureCatalog {
         module("vanilla_hud", "Vanilla HUD", "Move, scale or hide vanilla's boss bar, action bar, titles, subtitles, toasts and advancement pop-ups from the HUD editor.");
         module("world_map", "World Map", "A full-screen, pannable world map of your explored terrain.");
         module("chat", "Chat", "Compact duplicate messages, local timestamps, in-chat search, click-to-copy, player chat heads, chat peek keybind, and per-server chat history.");
-        module("media_controls", "Media Controls", "Control desktop media playback with in-game keybinds and show a Now Playing HUD overlay (Windows).");
+        module("media_controls", "Media Controls", "Play local music, control desktop players and show the current track and live spectrum on the HUD.");
         module("memory", "Memory", "Keeps the last few minutes of play so a key can save them as a clip to watch again.");
 
         module("pulsar", "Pulsar", "Review local combat recordings, compare them and export offline reports.");
@@ -335,7 +335,7 @@ public final class FeatureCatalog {
         classify("resourcepack_browser", FairPlay.COSMETIC, "Organizes resource packs into folders and downloads them from Modrinth.");
         classify("chat", FairPlay.VANILLA_INFORMATION, "Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets.", "chatEnabled");
         classify("memory", FairPlay.INFORMATION_ADVANTAGE, "Keeps the last minutes of what the server sent you and saves them as clips on your computer. Clips can be rewatched with a free camera, a view vanilla does not allow; watching one leaves the world you are in. It only reads incoming packets and never sends any.", "memoryEnabled");
-        classify("media_controls", FairPlay.COSMETIC, "Controls local desktop media playback and displays the currently playing track locally.");
+        classify("media_controls", FairPlay.COSMETIC, "Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio.");
         classify("decoupled_input", FairPlay.LOCAL_TIMING, "Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged.");
         classify("tab_list", FairPlay.COSMETIC, "Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity.");
         classify("nametags", FairPlay.COSMETIC, "Nametag scale, text shadow and background opacity, and your own nametag in third person.");
@@ -350,7 +350,7 @@ public final class FeatureCatalog {
         classify("smooth_fog", FairPlay.COSMETIC, "Replaces Minecraft's linear fog ramp with a smooth S-curve across the exact same fog start and end distances, removing harsh fog rings on distant terrain, sky, clouds and entities.");
 
         // ---- Mixins, in aurora.mixins.json order ----
-        mixin("WindowMixin", "nothing (kept empty for compatibility)");
+        mixin("WindowMixin", "restoring the window before native fullscreen");
         mixin("TitleScreenMixin", "the Aurora title screen", "custom_title").gates("customTitleScreen");
         mixin("InGameHudMixin", "hiding the vanilla crosshair under Aurora's", "crosshair").gates("crosshairEnabled");
         mixin("ScoreboardSidebarMixin", "replacing the vanilla scoreboard sidebar", "scoreboard").gates("scoreboardEnabled");
@@ -692,7 +692,7 @@ public final class FeatureCatalog {
                 "perfSoundListenerThrottle", "perfDebugEntryCache", "perfMergeTextDecorations",
                 "perfDeferAuroraFonts", "perfGuiItemBaking", "perfGuiGlintBaking", "perfGuiFlatFaces",
                 "perfGlDispatch", "perfFreeSpriteMipmaps", "perfGuiLayering", "perfLeftToRightText",
-                "perfMinimapRefreshCap");
+                "perfMinimapRefreshCap", "perfTextLayoutCache");
         featureGates("gradient_dither", "gradientDither");
         featureGates("smooth_fog", "smoothFog");
     }

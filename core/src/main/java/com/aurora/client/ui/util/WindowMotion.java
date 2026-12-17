@@ -32,6 +32,7 @@ public final class WindowMotion {
     private float linearFrom = 0f;
     /** Motion time since the transition began, advanced per sample. */
     private long elapsedNs;
+    private double durationScale = 1;
     private long lastSampleNs;
     /** False until the first sample after a transition began; that sample starts the clock. */
     private boolean clockStarted;
@@ -68,7 +69,7 @@ public final class WindowMotion {
      */
     public void beginClose(long nowNs, boolean reducedMotion, Runnable finishClose) {
         if (closing) return;
-        if (reducedMotion) {
+        if (reducedMotion || Motion.durationScale() == 0) {
             closing = true;
             open = false;
             from = 0f;
@@ -123,6 +124,7 @@ public final class WindowMotion {
     }
 
     private void restartClock() {
+        durationScale = Motion.durationScale();
         elapsedNs = 0L;
         clockStarted = false;
     }
@@ -144,7 +146,7 @@ public final class WindowMotion {
         if (reducedMotion || from == target) return target;
         if (!started) return from;
         long durationMs = open ? openMs : closeMs;
-        double durationNs = durationMs * 1_000_000.0 * Math.abs(target - from);
+        double durationNs = durationMs * 1_000_000.0 * durationScale * Math.abs(target - from);
         if (durationNs <= 0.0) return target;
         double elapsed = elapsedNs / durationNs;
         if (elapsed <= 0.0) return from;
@@ -161,7 +163,7 @@ public final class WindowMotion {
         if (reducedMotion || linearFrom == target) return target;
         if (!started) return linearFrom;
         long durationMs = open ? openMs : closeMs;
-        double durationNs = durationMs * 1_000_000.0 * Math.abs(target - linearFrom);
+        double durationNs = durationMs * 1_000_000.0 * durationScale * Math.abs(target - linearFrom);
         if (durationNs <= 0.0) return target;
         double elapsed = elapsedNs / durationNs;
         if (elapsed <= 0.0) return linearFrom;

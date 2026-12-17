@@ -130,6 +130,7 @@ public final class AuroraFontQuality {
     }
 
     private static void rescale() {
+        FontHook.invalidateLayouts();
         Minecraft mc = Minecraft.getInstance();
         if (!(mc instanceof MinecraftFontManagerAccessor minecraft)) return;
         FontManager manager = minecraft.aurora$fontManager();
