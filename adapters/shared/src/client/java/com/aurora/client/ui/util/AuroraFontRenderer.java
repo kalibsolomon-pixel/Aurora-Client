@@ -315,6 +315,19 @@ public class AuroraFontRenderer {
         if (key == cachedKey && cachedStyle != null) {
             return cachedStyle;
         }
+        var style = familyStyle(cfg, active, compact, sdf);
+        cachedStyle = style;
+        cachedKey = key;
+        return style;
+    }
+
+    public static Component familySample(String label, AuroraConfig.FontType family) {
+        var cfg = AuroraConfig.get();
+        return Component.literal(applyCase(label)).withStyle(familyStyle(cfg, family, compactUi(), useSdf(cfg)));
+    }
+
+    private static net.minecraft.network.chat.Style familyStyle(AuroraConfig cfg, AuroraConfig.FontType active,
+                                                                boolean compact, boolean sdf) {
         String family = familyPath(active);
         if (family == null) return null;
         AuroraConfig.TextWeight weight = cfg.textWeight == null ? AuroraConfig.TextWeight.MEDIUM : cfg.textWeight;
@@ -331,9 +344,7 @@ public class AuroraFontRenderer {
         // Families without an italic file slant through Minecraft's own italic.
         if (italic && !realItalic) style = style.withItalic(true);
         if (cfg.textUnderline) style = style.withUnderlined(true);
-        cachedStyle = style;
-        cachedKey = key;
-        return cachedStyle;
+        return style;
     }
 
     /**
@@ -378,9 +389,10 @@ public class AuroraFontRenderer {
             case JETBRAINS_MONO -> "jetbrains_mono";
             case ROBOTO -> "roboto";
             case POPPINS -> "poppins";
-            case OSWALD -> "oswald";
+            case DM_SANS -> "dm_sans";
+            case PUBLIC_SANS -> "public_sans";
             case NUNITO -> "nunito";
-            case QUICKSAND -> "quicksand";
+            case FIGTREE -> "figtree";
             case FIRA_SANS -> "fira_sans";
             case SANSSERIF -> null;
         };
@@ -388,7 +400,7 @@ public class AuroraFontRenderer {
 
     /** Whether a family ships real italic files (the others slant through Minecraft's italic). */
     public static boolean hasItalicFile(AuroraConfig.FontType font) {
-        return font != AuroraConfig.FontType.OSWALD && font != AuroraConfig.FontType.QUICKSAND;
+        return font != null && font.fileStem() != null;
     }
 
     /** The configured letter case applied to one codepoint. */

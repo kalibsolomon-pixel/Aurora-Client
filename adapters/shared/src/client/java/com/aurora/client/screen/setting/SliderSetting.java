@@ -396,6 +396,7 @@ public class SliderSetting extends FeatureSetting {
         if (valueField != null) return;
         Font font = Minecraft.getInstance().font;
         valueField = new EditBox(font, 0, 0, VALUE_FIELD_W, VALUE_FIELD_H, Component.literal(label));
+        if (valueField instanceof com.aurora.client.ui.component.GlassEditBox edit) edit.aurora$centerValue();
         valueField.setMaxLength(6);
         valueField.setBordered(false);
         valueField.setTextColor(MaterialSurface.color(ThemeToken.ON_BACKGROUND));

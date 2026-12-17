@@ -48,8 +48,8 @@ public final class AudioSpectrum {
         for (int k = 1; k < band.length; k++) {
             peak = Math.max(peak, re[k] * re[k] + im[k] * im[k]);
             if (k == band.length - 1 || band[k + 1] != band[k]) {
-                // -60 dB to full scale, with a 4 dB step.
-                int level = Math.clamp((int) Math.round(15 + 2.5 * Math.log10(peak / (N * N / 16.0))), 0, 15);
+                // Wider dynamic range for quiet desktop mixes, with 5 dB per step.
+                int level = Math.clamp((int) Math.round(16 + 2.0 * Math.log10(peak / (N * N / 16.0))), 0, 15);
                 if (peak > 0) packed |= (long) level << (4 * band[k]);
                 peak = 0;
             }

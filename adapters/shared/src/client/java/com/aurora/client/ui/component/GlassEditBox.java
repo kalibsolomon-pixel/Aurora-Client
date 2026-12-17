@@ -24,6 +24,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * during {@code render} exactly as before (the legacy, unguarded order).
  */
 public interface GlassEditBox {
+    /** Keep a short numeric value on the same centre as its readout while editing. */
+    void aurora$centerValue();
+
 
     /**
      * Paint this field's glass surface for the current frame (pre-dim).

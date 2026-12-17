@@ -144,14 +144,14 @@ final class HistoryPage implements PhenomenaScreen.Page {
       });
     }
     int free = screen.toolbarWidth() - outcome.getWidth() - sort.getWidth() - 8;
-    // Keep a useful search field and a count. Move the opponent menu below on narrow screens.
-    inlineOpponent = opponentMenu != null && free >= 224;
+    // The count sits beside the page title. Move the opponent menu below on narrow screens.
+    inlineOpponent = opponentMenu != null && free >= 160;
     if (inlineOpponent) {
-      int width = Math.clamp(opponentMenu.getWidth(), 80, Math.min(112, free - 144));
+      int width = Math.clamp(opponentMenu.getWidth(), 80, Math.min(112, free - 80));
       opponentMenu.setWidth(width);
       free -= width + 4;
     }
-    search.setWidth(Math.max(48, Math.min(180, free >= 140 ? free - 60 : free)));
+    search.setWidth(Math.max(48, free));
     search.setHint(Component.literal(search.getWidth() < 110 ? "Search" : "Search recordings"));
     return inlineOpponent ? List.of(search, opponentMenu, outcome, sort) : List.of(search, outcome, sort);
   }
@@ -240,22 +240,25 @@ final class HistoryPage implements PhenomenaScreen.Page {
         }).enabled(!PhenomenaClient.history.isEmpty()).tooltip("Filter by the best replay in Memory. Recording pauses do not count as footage.");
     var folders = s.dropdown("folders", () -> "Open folder", List.of("Recordings folder", "Exports folder"),
         () -> -1, i -> FightActions.openFolder(i == 0 ? SafePaths.Managed.FIGHTS : SafePaths.Managed.EXPORTS));
-    c.row(
-        new KButton(manual ? "End recording" : "Start recording", KButton.Style.PRIMARY, () -> {
-          if (manual) RecordingCommands.end();
-          else RecordingCommands.start();
-          s.rebuild();
-        }).enabled(manual || (com.aurora.client.config.AuroraConfig.get().pulsarEnabled
-            && PhenomenaClient.liveWorld())).content(),
-        folders.content(), footage.content());
+    var record = new KButton(manual ? "End recording" : "Start recording", KButton.Style.PRIMARY, () -> {
+      if (manual) RecordingCommands.end();
+      else RecordingCommands.start();
+      s.rebuild();
+    }).enabled(manual || (com.aurora.client.config.AuroraConfig.get().pulsarEnabled
+        && PhenomenaClient.liveWorld()));
+    int room = (c.width - 8) / 3;
+    if (record.preferredWidth(s.getFont()) + 16 <= room)
+      record.icon(com.aurora.client.screen.IconCatalog.glyph(manual ? "stop" : "radio_button_checked"));
+    if (folders.preferredWidth(s.getFont()) + 16 <= room)
+      folders.icon(com.aurora.client.screen.IconCatalog.glyph("folder_open"));
+    c.row(record.content(), folders.content(), footage.content());
   }
 
   private void list(Content c) {
     if (PhenomenaClient.history.isEmpty()) {
       replayOptions = null;
       recording(c);
-      c.heading("No recordings yet");
-      c.text(
+      c.guide("history", "No recordings yet",
           "Finished fights and manual sessions appear here, each with its reach, aim and jump"
               + " resets and an offline report.");
       return;
@@ -323,11 +326,10 @@ final class HistoryPage implements PhenomenaScreen.Page {
         : new KButton("Watch", () -> s.replay.watch(s)).enabled(playable)
             .tooltip(!has ? "Select a recording" : playable ? "Watch in Memory"
                 : s.replay.looking() ? "Looking for a replay…" : "No compatible replay");
-    c.row(
+    c.recordings(table, fights.size(), ROW_H,
         new KButton("Details", KButton.Style.PRIMARY, () -> open(s.state.selectedFight)).enabled(has).content(),
         replay.content(),
         reportButton(false), exportButton(), deleteButton());
-    c.recordings(table, fights.size(), ROW_H);
   }
 
   private void clearFilters() {

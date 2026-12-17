@@ -336,6 +336,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         widthField = new EditBox(font, 0, 0, FIELD_W, FIELD_H, Component.literal("W"));
         heightField = new EditBox(font, 0, 0, FIELD_W, FIELD_H, Component.literal("H"));
         for (EditBox f : new EditBox[]{widthField, heightField}) {
+            if (f instanceof com.aurora.client.ui.component.GlassEditBox edit) edit.aurora$centerValue();
             f.setMaxLength(3);
             f.setBordered(false);
             f.setTextColor(AuroraTheme.IOS_LABEL);

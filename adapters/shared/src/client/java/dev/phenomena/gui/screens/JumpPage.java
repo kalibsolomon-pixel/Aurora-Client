@@ -3,6 +3,7 @@ package dev.phenomena.gui.screens;
 import static dev.phenomena.analytics.Format.*;
 import static dev.phenomena.gui.screens.AnalysisSupport.*;
 
+import com.aurora.client.ui.util.AuroraFontRenderer;
 import dev.phenomena.analytics.*;
 import dev.phenomena.gui.components.*;
 import dev.phenomena.gui.components.Blocks.*;
@@ -24,6 +25,9 @@ final class JumpPage implements PhenomenaScreen.Page {
   }
 
   @Override
+  public String context() { return scopeCount(s); }
+
+  @Override
   public List<AbstractWidget> toolbar(PhenomenaScreen screen) {
     return scopeToolbar(screen);
   }
@@ -35,7 +39,7 @@ final class JumpPage implements PhenomenaScreen.Page {
     timelineNote(c, a);
     var j = a.jumps;
     if (j.attributed() == 0) {
-      c.heading("No hits linked to an opponent", coverage(a, s.state.scope));
+      c.heading("No hits linked to an opponent");
       c.text(j.unattributed() == 0
           ? "These timelines contain no incoming hits. Record a fight where you take damage from another player."
           : "These timelines contain damage from other sources. Jump timing only counts hits from the tracked opponent.");
@@ -45,7 +49,7 @@ final class JumpPage implements PhenomenaScreen.Page {
           new KButton("Open History", () -> s.selectTab(UiState.Tab.HISTORY)).content());
       return;
     }
-    c.heading("Jump timing", coverage(a, s.state.scope));
+    c.heading("Jump timing");
     if (j.judged() > 0) {
       c.stats(List.of(
           count("Same tick", j.same(), "jumped on impact", "The jump and hit happened in the same client tick."),
@@ -65,11 +69,21 @@ final class JumpPage implements PhenomenaScreen.Page {
       c.note("Same-tick jumps count toward the window. Client timing alone cannot confirm reduced knockback.");
     }
     var latest = j.latest();
-    c.heading("Latest with incoming hits", dateTime(latest.fight.startEpochMillis()));
-    c.actions(new KButton("Review recording", () -> {
+    String heading = "Latest with incoming hits";
+    String when = dateTime(latest.fight.startEpochMillis());
+    var review = new KButton("Review recording", () -> {
       s.state.openFight(latest.fight.id());
       s.rebuild();
-    }).content());
+    }).content();
+    var font = s.getFont();
+    int button = font.width(review.getMessage()) + 24;
+    String label = heading + " · " + when;
+    if (font.width(AuroraFontRenderer.role(label, AuroraFontRenderer.Role.HEADING)) + button + Content.TEXT_INSET + 8 <= c.width)
+      c.filteredHeading(label, review.size(button, c.rowH));
+    else {
+      c.heading(heading, when);
+      c.actions(review);
+    }
     hits(c, latest);
   }
 
@@ -99,7 +113,7 @@ final class JumpPage implements PhenomenaScreen.Page {
             measured ? new String[] {"Hit", "Offset", "Timing", "Movement", "Knockback"}
                 : new String[] {"Hit", "Offset", "Timing", "Movement"},
             measured ? new float[] {.8f, .8f, 1.5f, 1.3f, 1} : new float[] {.8f, .8f, 1.5f, 1.3f},
-            new boolean[] {true, true, false, false, true},
+            new boolean[] {false, false, false, false, true},
             rows));
   }
 

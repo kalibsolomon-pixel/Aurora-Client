@@ -22,11 +22,10 @@ class TextOptionsTest {
 
     @Test void everyFamilyHasEveryWeightAndItsItalics() throws Exception {
         for (AuroraConfig.FontType font : AuroraConfig.FontType.choices()) {
-            if (font.fileStem() == null) continue; // SansSerif: Minecraft's own font
+            assertNotNull(font.fileStem());
             String provider = font.fileStem().replace('-', '_');
-            boolean italics = font != AuroraConfig.FontType.OSWALD && font != AuroraConfig.FontType.QUICKSAND;
             for (AuroraConfig.TextWeight weight : AuroraConfig.TextWeight.values()) {
-                for (boolean italic : italics ? new boolean[]{false, true} : new boolean[]{false}) {
+                for (boolean italic : new boolean[]{false, true}) {
                     for (String ui : new String[]{"", "_ui", "_7", "_10", "_title", "_12", "_13"}) {
                         String id = provider + "_" + weight.suffix() + (italic ? "_italic" : "") + ui;
                         Path json = FONTS.resolve(id + ".json");
@@ -44,6 +43,19 @@ class TextOptionsTest {
         assertTrue(renderer.contains("family + \"_\" + weight.suffix() + (realItalic ? \"_italic\" : \"\") + sizeSuffix"),
                 "the renderer resolves the same ids tools/build_fonts.py writes");
         assertFalse(Files.exists(FONTS.resolve("inter-frozen-medium.ttf")), "the single-weight files are gone");
+    }
+
+    @Test void retiredFontsResolveToTheSameSelectableFamilyInProfilesAndConfig() {
+        for (String old : new String[]{"OSWALD", "QUICKSAND", "SANSSERIF"}) {
+            var json = "{\"activeFont\":\"" + old + "\",\"textItalic\":true}";
+            var migrated = JsonParser.parseString(TextStyleMigrator.migrateConfigJson(json, LOG)).getAsJsonObject();
+            Map<String, JsonElement> fields = new HashMap<>(Map.of("activeFont", new JsonPrimitive(old)));
+            TextStyleMigrator.migrateProfileFields(fields, LOG);
+            assertEquals(migrated.get("activeFont"), fields.get("activeFont"));
+            assertTrue(java.util.List.of(AuroraConfig.FontType.choices()).contains(
+                    AuroraConfig.FontType.valueOf(fields.get("activeFont").getAsString())));
+            assertTrue(migrated.get("textItalic").getAsBoolean());
+        }
     }
 
     @Test void interItalicBecomesInterWithItalicOn() {

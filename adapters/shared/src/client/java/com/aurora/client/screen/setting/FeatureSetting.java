@@ -743,6 +743,7 @@ public abstract class FeatureSetting {
         if (v != null && !v.isEmpty()) {
             // A caption (§4.1) whose ink starts where a body line at y would.
             Font font = Minecraft.getInstance().font;
+            if (compactRow != null) v = AuroraFontRenderer.ellipsizeCaption(font, v, compactRow.label().width());
             ctx.text(font, AuroraFontRenderer.caption(v), x, AuroraFontRenderer.captionY(font, y, -1),
                     com.aurora.client.util.AuroraTheme.TEXT_SECONDARY, false);
         }

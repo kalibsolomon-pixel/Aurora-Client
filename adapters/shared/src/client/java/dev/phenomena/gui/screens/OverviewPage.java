@@ -42,12 +42,12 @@ final class OverviewPage implements PhenomenaScreen.Page {
 
   @Override
   public String context() {
-    return PhenomenaClient.history.isEmpty() ? null : coverage(aggregate(s), s.state.scope);
+    return scopeCount(s);
   }
 
   @Override
   public List<AbstractWidget> toolbar(PhenomenaScreen screen) {
-    return PhenomenaClient.history.isEmpty() ? List.of() : scopeToolbar(screen);
+    return scopeToolbar(screen);
   }
 
   @Override
@@ -59,18 +59,18 @@ final class OverviewPage implements PhenomenaScreen.Page {
   public void build(Content c) {
     status(c);
     if (PhenomenaClient.history.isEmpty()) {
-      c.heading("No recordings yet");
-      c.text(
-          "Pulsar saves automatic fights with a win or loss. Use Start recording to keep a session"
-              + " regardless of the result. Recordings stay on this computer.");
-      c.heading("Watch your fights in Memory");
-      c.text("Turn on Memory before joining a world. Save an offered clip here or in chat,"
-          + " then open the replay from History.");
+      c.guide("sports_martial_arts", "Your first fight",
+          "Automatic capture saves fights with a win or loss. Start a manual recording to keep any session. "
+              + "Recordings stay on this computer.");
+      c.guide("movie", "Watch a replay",
+          "Turn on Memory before joining a world. Save a clip when prompted, then open it from History.");
       return;
     }
     var a = aggregate(s);
     s.replay.select(PhenomenaClient.history.getFirst());
+    c.space(2);
     ReplayRow.add(c, PhenomenaClient.history.getFirst(), true);
+    c.space(2);
     headline(c, a);
     results(c, a);
     trends(c, a);
@@ -82,7 +82,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
   private void status(Content c) {
     var font = Minecraft.getInstance().font;
     var built = s.capture.view();
-    int h = c.compact ? 29 : 40, pad = 8;
+    int h = 40, pad = 12;
     int buttonW = Math.min(c.width / 3, font.width(built.action().label) + 28);
     int textW = c.width - buttonW - 3 * pad - 10;
     int top = c.y();
@@ -106,7 +106,7 @@ final class OverviewPage implements PhenomenaScreen.Page {
       @Override
       public void render(net.minecraft.client.gui.GuiGraphicsExtractor g, int x, int y, int w, int h2, int mx, int my) {
         refresh();
-        com.aurora.client.ui.component.MaterialSurface.inset(g, x, y, c.width, h2, Theme.radius(), false);
+        Blocks.panel(g, x, y, c.width, h2);
         int mid = y + h2 / 2;
         Pixel.rounded(g, x + pad, mid - 9, 6, 6, 3, displayed.dot().getAsInt()); // centred on the title line
         int tx = x + pad + 10;
@@ -211,14 +211,14 @@ final class OverviewPage implements PhenomenaScreen.Page {
       c.stackBar(new StackBar(
           new String[] {"Wins", "Losses", "Draws", "Other"},
           new int[] {wins, losses, draws, a.fights - wins - losses - draws},
-          new int[] {Theme.SERIES_1, Theme.SERIES_2, Theme.SERIES_3, Theme.MUTED()}));
+          new int[] {Theme.OK(), Theme.ERROR(), Theme.SERIES_1, Theme.MUTED()}));
     }
   }
 
   private void trends(Content c, Aggregate a) {
     c.heading("Trends", "Click a point to open its recording");
     c.pair(c.chartHeight(Chart.TREND_HEADER) + Chart.TREND_HEADER, 150,
-        trend(s, a, TrendMetric.ACCURACY, Theme.SERIES_1),
+        trend(s, a, TrendMetric.ACCURACY, Theme.accent()),
         trend(s, a, TrendMetric.REACH, Theme.SERIES_3));
   }
 

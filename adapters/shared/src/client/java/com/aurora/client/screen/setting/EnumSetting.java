@@ -78,12 +78,8 @@ import java.util.function.Supplier;
  * outside-click dismissal keep their exact pre-pilot semantics (silent,
  * consumed).
  *
- * <p>Popup rows are deliberately NOT migrated: they are a selection-list
- * family (persistent accent text = committed value, immediate wash =
- * transient hover), classified for later Phase B review. Cache note: the
- * enum renders FULLY LIVE (no shape layer, constant fingerprint); expanded
- * state changes the row height, which is already an owning-screen cache
- * version input, so no fingerprint changes are needed.
+ * <p>One floating list with inset dividers and a gutter, with accent text
+ * for the selected option. Font choices preview their own typeface.
  */
 public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
     private static final int CONTROL_H = 28;
@@ -102,7 +98,8 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
     private Function<E, String> labelFn = null;
     private String[] cachedDisplayNames;
     private String[] cachedTriggerFit;
-    private String[] cachedOptionFit;
+    private Component[] samples;
+    private static final int GUTTER = 10;
     private long cachedFitStyleKey = Long.MIN_VALUE;
     private E lastTriggerVal;
     private long lastTriggerStyleKey = Long.MIN_VALUE;
@@ -208,7 +205,7 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         this.cachedName = null;
         this.cachedDisplayNames = null;
         this.cachedTriggerFit = null;
-        this.cachedOptionFit = null;
+        this.samples = null;
         this.lastTriggerVal = null;
         return this;
     }
@@ -223,20 +220,28 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         return s;
     }
 
-    private String cachedOptionLabel(Font tr, int idx) {
+    private Component cachedOptionLabel(Font tr, int idx) {
         long sk = AuroraFontRenderer.styleKey();
         if (sk != cachedFitStyleKey) {
             cachedFitStyleKey = sk;
             cachedTriggerFit = null;
-            cachedOptionFit = null;
+            samples = null;
         }
-        if (cachedOptionFit == null) cachedOptionFit = new String[values.length];
-        String s = cachedOptionFit[idx];
-        if (s == null) {
-            s = fit(tr, cachedDisplayName(idx), BTN_W - 10);
-            cachedOptionFit[idx] = s;
+        if (samples == null) samples = new Component[values.length];
+        if (samples[idx] == null) {
+            int limit = BTN_W - 2 * GUTTER;
+            String name = cachedDisplayName(idx);
+            if (values[idx] instanceof com.aurora.client.config.AuroraConfig.FontType family) {
+                var sample = AuroraFontRenderer.familySample(name, family);
+                if (tr.width(sample) > limit) {
+                    String fitted = com.aurora.client.ui.util.WordWrap.lines(name, limit, 1,
+                            line -> tr.width(AuroraFontRenderer.familySample(line, family))).getFirst();
+                    sample = AuroraFontRenderer.familySample(fitted, family);
+                }
+                samples[idx] = sample;
+            } else samples[idx] = Component.literal(fit(tr, name, limit));
         }
-        return s;
+        return samples[idx];
     }
 
     private String cachedTriggerLabel(Font tr, E current, int arrowReserve) {
@@ -245,7 +250,7 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         if (sk != cachedFitStyleKey) {
             cachedFitStyleKey = sk;
             cachedTriggerFit = null;
-            cachedOptionFit = null;
+            samples = null;
         }
         int idx = -1;
         for (int i = 0; i < values.length; i++) {
@@ -284,6 +289,9 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
     private void toggleExpanded() {
         setExpanded(!expanded);
         if (expanded) {
+            int selected = java.util.Arrays.asList(values).indexOf(getter.get());
+            int visible = visibleOptions();
+            scrollOffset = Math.clamp(selected - visible / 2, 0, values.length - visible);
             requestFocus();
         } else {
             releaseFocus();
@@ -511,22 +519,16 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
                 int actualIdx = scrollOffset + vIdx;
                 if (actualIdx >= 0 && actualIdx < values.length) {
                     E val = values[actualIdx];
-                    String optName = cachedOptionLabel(tr, actualIdx);
+                    Component optName = cachedOptionLabel(tr, actualIdx);
                     int optY = dropdownY + 2 + vIdx * OPT_H;
 
-                    boolean optHover = expanded && Widget.inBounds(mouseX, mouseY, btnX, optY, BTN_W, OPT_H);
-
-                    if (MaterialSurface.unified() && !posed) {
-                        MaterialSurface.selection(ctx,btnX+2,optY,BTN_W-4,OPT_H,
-                                MaterialSurface.fieldRadius(),val==current,optHover ? 1 : 0);
-                    }
-
+                    int rowWidth = BTN_W - (values.length > visibleCount ? GUTTER : 0);
+                    boolean optHover = expanded && Widget.inBounds(mouseX, mouseY, btnX, optY, rowWidth, OPT_H);
+                    if (vIdx > 0) ctx.fill(btnX + GUTTER, optY, btnX + BTN_W - GUTTER, optY + 1,
+                            AuroraAnim.scaleAlpha(MaterialSurface.color(ThemeToken.MATERIAL_BORDER), progress));
                     int optTextY = AuroraFontRenderer.textY(tr, optY, OPT_H);
-                    int optColor = optHover ? AuroraTheme.TEXT_PRIMARY : AuroraTheme.TEXT_SECONDARY;
-
-                    if (val == current) {
-                        optColor = MaterialSurface.unified() && !posed ? AuroraTheme.TEXT_PRIMARY : AuroraTheme.TEXT_ACCENT;
-                    }
+                    int optColor = val == current ? MaterialSurface.color(ThemeToken.ACCENT)
+                            : MaterialSurface.color(optHover ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_SECONDARY);
 
                     if (progress >= .015f) AuroraFontRenderer.drawCentered(ctx, tr, optName, btnX + BTN_W / 2, optTextY,
                             com.aurora.client.util.AuroraAnim.scaleAlpha(optColor, progress));
@@ -535,10 +537,10 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
 
             // Draw scrollbar if there are more than 5 options
             if (values.length > visibleCount) {
-                int scrollbarX = btnX + BTN_W - 4;
-                int scrollbarY = dropdownY + 2;
-                int scrollbarH = dropdownH - 4;
-                int thumbH = Math.max(1, (int) (scrollbarH * ((double) visibleCount / values.length)));
+                int scrollbarX = btnX + BTN_W - 6;
+                int scrollbarY = dropdownY + 5;
+                int scrollbarH = dropdownH - 10;
+                int thumbH = Math.max(6, (int) (scrollbarH * ((double) visibleCount / values.length)));
                 int thumbY = scrollbarY + (int) ((scrollbarH - thumbH) * ((double) scrollOffset / (values.length - visibleCount)));
                 ctx.fill(scrollbarX, thumbY, scrollbarX + 2, thumbY + thumbH,
                         ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), Math.round(0x66 * progress)));
@@ -588,6 +590,11 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
             mouseY = com.aurora.client.ui.util.OverlayMotion.unscale(mouseY, pivot, progress);
             boolean clickedDropdown = Widget.inBounds(mouseX, mouseY, btnX, dropdownY + 2, BTN_W, dropdownH - 4);
 
+            if (clickedDropdown && values.length > visibleCount && mouseX >= btnX + BTN_W - GUTTER) {
+                double fraction = (mouseY - dropdownY - 5) / (dropdownH - 10);
+                scrollOffset = Math.clamp((int) Math.round(fraction * (values.length - visibleCount)), 0, values.length - visibleCount);
+                return true;
+            }
             if (clickedDropdown) {
                 int clickedIndex = (int) ((mouseY - (dropdownY + 2)) / OPT_H);
                 if (clickedIndex >= 0 && clickedIndex < visibleCount) {

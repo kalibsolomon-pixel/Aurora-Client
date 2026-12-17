@@ -41,7 +41,7 @@ public abstract class Popup {
   // ---- dropdown ------------------------------------------------------------
 
   public static final class Dropdown extends Popup {
-    public static final int ROW = 13;
+    public static final int ROW = 17;
     private final List<String> options;
     private final IntConsumer pick;
     private final int current;
@@ -63,6 +63,7 @@ public abstract class Popup {
       w = Math.min(w, frame.w() - 16);
       int below = (frame.bottom() - anchor.bottom() - 11) / ROW, above = (anchor.y() - frame.y() - 11) / ROW;
       visible = Math.min(options.size(), Math.max(1, Math.max(below, above)));
+      if (options.size() > visible) w = Math.min(w + 11, frame.w() - 16);
       int h = visible * ROW + 2;
       int x = Math.max(frame.x() + 8, Math.min(anchor.x(), frame.right() - w - 8));
       int y = OverlayLayout.popupTop(anchor.bottom() + 1, anchor.y() - 1, h, frame.y() + 8, frame.bottom() - 8);
@@ -95,39 +96,29 @@ public abstract class Popup {
       var font = Minecraft.getInstance().font;
       float radius = Theme.radiusSmall();
       // A dropdown floats over text and graphs even at minimum window opacity.
-      MaterialSurface.floating(g, rect.x(), rect.y(), rect.w(), rect.h(), Math.round(radius), progress);
+      MaterialSurface.tooltipFace(g, rect.x(), rect.y(), rect.w(), rect.h(), radius, 2, progress);
+      int right = rect.right() - (options.size() > visible ? 11 : 0);
       for (int i = 0; i < visible; i++) {
         int idx = offset + i;
         int ry = rect.y() + 1 + i * ROW;
-        boolean hover = !closing && mx >= rect.x() && mx < rect.right() && my >= ry && my < ry + ROW;
+        boolean hover = !closing && mx >= rect.x() && mx < right && my >= ry && my < ry + ROW;
         if (hover && moved) highlighted = idx;
-        if (!posed && idx == highlighted && idx != current)
-          Pixel.rounded(
-              g, rect.x() + 2, ry + 1, rect.w() - 4, ROW - 2, Theme.radiusSmall(), Theme.SURFACE_HOVER());
-        if (!posed && idx == current) {
-          // The committed value: subtle accent wash plus one accent edge, like a selected tab.
-          Pixel.rounded(
-              g,
-              rect.x() + 2,
-              ry + 1,
-              rect.w() - 4,
-              ROW - 2,
-              Theme.radiusSmall(),
-              Theme.alpha(Theme.accent(), 0x28));
-          Pixel.rounded(g, rect.x() + 3, ry + 3, 1.5f, ROW - 6, .75f, Theme.accent());
-        }
+        if (i > 0) g.fill(rect.x() + 8, ry, right - 8, ry + 1,
+            AuroraAnim.scaleAlpha(Theme.BORDER_SOFT(), progress));
+        if (idx == highlighted && idx != current)
+          g.fill(rect.x() + 4, ry + 4, rect.x() + 5, ry + ROW - 3, AuroraAnim.scaleAlpha(Theme.TEXT(), progress));
         g.text(
             font,
-            KButton.fit(font, options.get(idx), rect.w() - 12),
+            KButton.fit(font, options.get(idx), right - rect.x() - 16),
             rect.x() + 8,
-            ry + 3,
-            AuroraAnim.scaleAlpha(idx == highlighted || idx == current ? Theme.TEXT() : Theme.MUTED(), progress),
+            com.aurora.client.ui.util.AuroraFontRenderer.textY(font, ry, ROW),
+            AuroraAnim.scaleAlpha(idx == current ? Theme.accent() : idx == highlighted ? Theme.TEXT() : Theme.MUTED(), progress),
             false);
       }
       if (options.size() > visible) {
-        int th = Math.max(6, rect.h() * visible / options.size());
-        int ty = rect.y() + (rect.h() - th) * offset / Math.max(1, options.size() - visible);
-        Pixel.rounded(g, rect.right() - 3, ty, 2, th, 0, AuroraAnim.scaleAlpha(Theme.BORDER(), progress));
+        int th = Math.max(6, (rect.h() - 10) * visible / options.size());
+        int ty = rect.y() + 5 + (rect.h() - 10 - th) * offset / Math.max(1, options.size() - visible);
+        Pixel.rounded(g, rect.right() - 6, ty, 2, th, 1, AuroraAnim.scaleAlpha(Theme.MUTED(), progress));
       }
       if (posed) g.pose().popMatrix();
     }
@@ -137,6 +128,7 @@ public abstract class Popup {
       x = OverlayMotion.unscale(x, rect.x(), progress);
       y = OverlayMotion.unscale(y, pivot, progress);
       if (!rect.contains(x, y)) return false;
+      if (options.size() > visible && x >= rect.right() - 11) return true;
       // Only the rows on screen: the list's last pixel row would otherwise pick the hidden next option.
       int row = (int) Math.floor((y - rect.y() - 1) / ROW);
       int i = offset + row;

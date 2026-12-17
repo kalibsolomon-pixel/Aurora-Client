@@ -619,10 +619,12 @@ public final class MaterialSurface {
         parent(g, x, y, w, h, radius, contentInset, visibility);
     }
 
-    /** Keep the window bevel and fade the whole hint as one opaque cached surface. */
+    /** Rounded floating surface with a single inset hairline and a soft shadow. */
     public static void tooltipFace(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius,
                                    float contentInset, float visibility) {
-        windowFinish(g, x, y, w, h, radius, contentInset, visibility, ThemeToken.MATERIAL_PANEL);
+        cached(g, x, y, w, h, Math.min(Math.min(w, h) * .5f, Math.max(5, radius)),
+                color(ThemeToken.MATERIAL_PANEL) | 0xff000000, color(ThemeToken.MATERIAL_BORDER),
+                120, true, visibility);
     }
 
     public static void floatingTooltip(GuiGraphicsExtractor g, int x, int y, int w, int h, int legacyRadius,

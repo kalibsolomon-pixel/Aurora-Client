@@ -41,7 +41,7 @@ public final class FightList extends AbstractWidget {
   private final int rowHeight;
   private int rowScroll;
   private int selectedIndex = -1;
-  private String[] selectedHeader;
+  private String selection;
   private static final String[] TITLES = {"Recording", "Result", "Duration", "Accuracy", "Reach"};
   private final int[] widths = new int[TITLES.length];
   private int columnsWidth = -1, columnsStyle, previewWidth;
@@ -132,7 +132,7 @@ public final class FightList extends AbstractWidget {
 
   // Pointer and keyboard navigation already know the row. Reuse it across focus and action updates.
   private int remember(int index) {
-    if (index != selectedIndex) selectedHeader = null;
+    if (index != selectedIndex) selection = null;
     return selectedIndex = index;
   }
 
@@ -143,13 +143,12 @@ public final class FightList extends AbstractWidget {
     return top + rowHeight <= HEADER || top >= height;
   }
 
-  private String[] header() {
-    if (!selectionHidden()) return TITLES;
-    if (selectedHeader == null) {
-      selectedHeader = TITLES.clone();
-      selectedHeader[0] = "Selected · " + cells(selectedIndex)[0];
-    }
-    return selectedHeader;
+  public String selectedDescription() {
+    int index = indexOf(selected.get());
+    if (index < 0) return "";
+    if (selection == null)
+      selection = "Selected · " + Format.historyTime(rows.get(index).startEpochMillis()) + " · " + cells(index)[0];
+    return selection;
   }
 
   public void scrollRows(int pixels) { rowScroll = pixels; }
@@ -234,11 +233,10 @@ public final class FightList extends AbstractWidget {
     // as a group; hairlines separate rows instead of alternating stripes.
     com.aurora.client.ui.component.MaterialSurface.inset(g, x, y, width, height, Theme.radiusSmall(), false);
     Pixel.fillLogical(g, x, y, x + width, y + HEADER - 1, Theme.SURFACE_2());
-    var headings = header();
-    drawCells(g, font, headings, y + 3, -1);
-    if (headings != TITLES && isHovered() && my >= y && my < y + HEADER)
+    drawCells(g, font, TITLES, y + 3, -1);
+    if (isHovered() && my >= y && my < y + HEADER && selectionHidden())
       com.aurora.client.ui.component.TooltipPresenter.offer(this, -1,
-          headings[0] + " · Click to return to this recording", x, y, width, HEADER);
+          selectedDescription() + " · Click to return to this recording", x, y, width, HEADER);
     Pixel.fillLogical(g, x, y + HEADER - 1, x + width, y + HEADER, Theme.BORDER_SOFT());
     if (rows.isEmpty()) {
       g.text(
@@ -258,9 +256,11 @@ public final class FightList extends AbstractWidget {
     for (int i = first; i <= last; i++) {
       var row = rows.get(i);
       int ry = rowOrigin() + i * rowHeight;
+      // Avoid a stray selection marker when only the first pixels enter the fade.
+      if (view != null && view.bottom() - ry < 5) break;
       boolean isSel = row.id().equals(sel);
       if (isSel) {
-        Pixel.rounded(g, x + 1, ry + 1, width - 2, rowHeight - 2, Theme.radiusSmall(), Theme.SURFACE_HOVER());
+        Pixel.rounded(g, x + 1, ry + 1, width - 2, rowHeight - 2, Theme.radiusSmall(), com.aurora.client.ui.component.MaterialSurface.inspectorSelection());
         Pixel.rounded(g, x + 1, ry + 2, 2, rowHeight - 4, Theme.radiusSmall(), Theme.accent());
       } else if (i == hovered)
         Pixel.rounded(g, x + 1, ry + 1, width - 2, rowHeight - 2, Theme.radiusSmall(), Theme.SURFACE_2());

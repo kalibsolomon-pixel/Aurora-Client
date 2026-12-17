@@ -19,7 +19,8 @@ public final class SpectrumBars {
             int left = x + i * width / heights.length;
             int right = x + (i + 1) * width / heights.length - 1;
             int h = Math.round(heights[i] * height);
-            if (h > 0 && right > left) g.fill(left, y + height - h, right, y + height, color);
+            if (right > left) g.fill(left, y + height - Math.max(1, h), right, y + height,
+                    h > 0 ? color : (color & 0x00ffffff) | 0x48000000);
         }
     }
 }

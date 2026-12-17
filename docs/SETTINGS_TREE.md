@@ -476,7 +476,11 @@ Full-screen map of explored terrain.
   - **Local Volume** starts at 35% and leaves the system volume alone. `{mediaLocalVolume}`
 - **Show Now Playing HUD** shows local music or the current Windows media session. `{mediaNowPlayingHudEnabled}`
   - **Live Spectrum** adds 16 frequency bars to the HUD and preview. It starts off. `{mediaHudSpectrum}`
-  - **Desktop Audio** appears on Windows with Local Music off and Live Spectrum on. It requires separate permission on this machine, off by default. The spectrum uses the full default playback mix, including games, calls and other apps. Aurora never opens the microphone, saves audio or sends samples anywhere. Closing the preview and hiding the HUD stops analysis. `{mediaDesktopSpectrum}`
+  - **Desktop Audio** appears on Windows with Local Music off and Live Spectrum on. It requires separate permission on this machine, off by default. The spectrum uses the full selected playback mix, including games, calls and other apps. Aurora never opens the microphone, saves audio or sends samples anywhere. Closing the preview and hiding the HUD stops analysis. `{mediaDesktopSpectrum}`
+
+  - **Next Output** switches playback devices for this session. Use the device Spotify plays through. Live Spectrum shows signal status while visible.
+
+In a world, Resource Packs blurs and dims the game behind the two pack lists. From the title screen the background stays opaque.
 
 #### Resourcepack Browser: removed `{card:resourcepack_browser}`
 No longer a card (2026-12-07). The Modrinth browser opens only from the Resource Pack Manager's **Modrinth** footer button (Options → Resource Packs, or Settings → Tools → Resource Packs → Open Pack Manager…), and its switch was retired. The catalog keeps the id as the unlisted Resource Pack Manager.
@@ -523,6 +527,8 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
 
 #### Sub-tab: Appearance `{subtab:appearance}`
 
+- *Feature Order*
+  - **Feature Categories** shows preset groups by default. Turn it off to keep a single list. Arranging a feature also selects the flat list. Switching back to categories keeps your order. `{moduleCategories}`
 - *Window* (this session)
   - **Borderless Fullscreen** fills the current monitor. **Borderless Maximized** leaves the taskbar visible.
   - **Windowed** restores the original position and size. Use it first to leave native fullscreen.
@@ -536,9 +542,9 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
     - **Blur Radius**: slider Off–10 px (GUI pixels, step 1 px) · 10 px (new installs; capped from 32) · how blurred the backdrop behind glass is. `{theme.blurRadius}`
 - *Text & Fonts* · no switch `{card:text_fonts}` · font, weight, modifiers and case apply wherever the Text Renderer does
   - **Text Renderer**: dropdown Off / Aurora UI Only / All Text · All Text · Aurora UI Only styles text on Aurora's own windows (Pulsar's dashboard included), never the in-game HUD or vanilla screens; All Text adds the HUD and every vanilla string. `{textRendererMode}`
-  - **Font**: dropdown Inter / JetBrains Mono / Roboto / Poppins / Oswald / Nunito / Quicksand / Fira Sans / SansSerif · Fira Sans. Inter Italic is now Inter with Italic on (migrated). `{activeFont}`
-  - **Weight**: dropdown Regular / Medium / SemiBold / Bold · Medium · real font files; Quicksand has one weight. `{textWeight}`
-  - **Modifiers**: toggles Italic · off, Underline · off · italic is the family's own where it has one (Oswald and Quicksand slant). `{textItalic}` `{textUnderline}`
+  - **Font** previews Inter, JetBrains Mono, Roboto, Poppins, DM Sans, Public Sans, Nunito, Figtree and Fira Sans (default) in their own typefaces. To use Minecraft text, switch Text Renderer off. `{activeFont}`
+  - **Weight** offers Regular, Medium (default), SemiBold and Bold. `{textWeight}`
+  - **Modifiers** adds native Italic and Underline, both off by default. `{textItalic}` `{textUnderline}`
   - **Case**: segmented Aa / AA / aa · Aa. `{textCase}`
   - **HUD Text Shadow**: segmented Off / Normal / Full · Normal (Off before 2026-11-14) · in-world HUD only (Normal = Minecraft's drop shadow, Full = outline); menus never shadow text. `{textHudShadow}`
   - **Preview**: one sample line in the current options, with the HUD shadow.

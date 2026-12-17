@@ -9,11 +9,6 @@ character ranges below and drops the layout and hinting tables: Minecraft's
 TTF provider draws one glyph at a time (no shaping) at size x oversample
 pixels, so neither affects what it renders.
 
-Quicksand is the exception: its license reserves the name "Quicksand", and
-an instanced or subset copy is a modified font that could not keep it, so
-Quicksand ships Google's file unmodified (its default weight) and all four of
-its weight providers point at it.
-
 Writes <stem>-<weight>[-italic].ttf and the provider JSONs
 <family>_<weight>[_italic][<size suffix>].json into the font folder, and deletes the
 pre-2026-11-12 single-weight files.
@@ -43,9 +38,10 @@ FAMILIES = [
     ("jetbrains_mono", "jetbrains-mono", "jetbrainsmono", "JetBrainsMono[wght].ttf", "JetBrainsMono-Italic[wght].ttf"),
     ("roboto", "roboto", "roboto", "Roboto[wdth,wght].ttf", "Roboto-Italic[wdth,wght].ttf"),
     ("poppins", "poppins", "poppins", "static:Poppins", "static:Poppins"),
-    ("oswald", "oswald", "oswald", "Oswald[wght].ttf", None),
+    ("dm_sans", "dm-sans", "dmsans", "DMSans[opsz,wght].ttf", "DMSans-Italic[opsz,wght].ttf"),
+    ("public_sans", "public-sans", "publicsans", "PublicSans[wght].ttf", "PublicSans-Italic[wght].ttf"),
     ("nunito", "nunito", "nunito", "Nunito[wght].ttf", "Nunito-Italic[wght].ttf"),
-    ("quicksand", "quicksand", "quicksand", "Quicksand[wght].ttf", None),
+    ("figtree", "figtree", "figtree", "Figtree[wght].ttf", "Figtree-Italic[wght].ttf"),
     ("fira_sans", "fira-sans", "firasans", "static:FiraSans", "static:FiraSans"),
 ]
 
@@ -60,9 +56,6 @@ RANGES = [(0x0020, 0x024F), (0x0250, 0x02FF), (0x0300, 0x036F), (0x0370, 0x03FF)
 # and Largest title (13) (ADR 0011).
 PROVIDER_SIZES = {"": 9.0, "_ui": 8.0, "_7": 7.0, "_10": 10.0, "_title": 11.0, "_12": 12.0, "_13": 13.0}
 OVERSAMPLE = 8.0
-
-# Shipped as the unmodified upstream file (Reserved Font Name; see the docstring).
-UNMODIFIED = {"quicksand": ("Quicksand[wght].ttf", "quicksand-variable.ttf")}
 
 OLD_FILES = ["inter-frozen-medium.ttf", "inter-frozen-medium-italic.ttf", "fira-sans-medium.ttf",
              "jetbrains-mono-medium.ttf", "poppins-medium.ttf", "roboto-variable.ttf",
@@ -116,6 +109,11 @@ def build(src_dir):
     from fontTools.varLib import instancer
     from fontTools import subset
 
+    for family in ("oswald", "quicksand"):
+        for weight in WEIGHTS:
+            for suffix in PROVIDER_SIZES:
+                (FONT_DIR / f"{family}_{weight}{suffix}.json").unlink(missing_ok=True)
+        (FONT_DIR / f"{family}-variable.ttf").unlink(missing_ok=True)
     for f in OLD_FILES:
         (FONT_DIR / f).unlink(missing_ok=True)
     for stem in OLD_JSON:
@@ -138,15 +136,6 @@ def build(src_dir):
     total = 0
 
     for provider, stem, folder, upright, italic in FAMILIES:
-        if provider in UNMODIFIED:
-            source, shipped = UNMODIFIED[provider]
-            (FONT_DIR / shipped).write_bytes((src_dir / folder / source).read_bytes())
-            total += (FONT_DIR / shipped).stat().st_size
-            for weight in WEIGHTS:
-                for suffix, size in PROVIDER_SIZES.items():
-                    write_provider(FONT_DIR / f"{provider}_{weight}{suffix}.json", shipped, size)
-            print(f"{shipped}: unmodified")
-            continue
         for src, is_italic in ((upright, False), (italic, True)):
             if src is None:
                 continue
@@ -193,13 +182,6 @@ def build(src_dir):
 def write_providers_only():
     count = 0
     for provider, stem, _folder, upright, italic in FAMILIES:
-        if provider in UNMODIFIED:
-            _, shipped = UNMODIFIED[provider]
-            for weight in WEIGHTS:
-                for suffix, size in PROVIDER_SIZES.items():
-                    write_provider(FONT_DIR / f"{provider}_{weight}{suffix}.json", shipped, size)
-                    count += 1
-            continue
         for src, is_italic in ((upright, False), (italic, True)):
             if src is None:
                 continue

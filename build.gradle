@@ -106,6 +106,21 @@ tasks.withType(ProcessResources).configureEach {
 	}
 }
 
+// Switching Minecraft versions can leave retired font files in the previous
+// line's output. ProcessResources copies the live set but Gradle only remembers
+// the last destination. Keep the dev classpath and packaged font set identical.
+tasks.named('processClientResources', ProcessResources) {
+    def roots = sourceSets.client.resources.srcDirs
+    doFirst {
+        def staleFonts = fileTree(destinationDir) {
+            include 'assets/aurora/font/*.ttf', 'assets/aurora/font/*.json'
+        }.matching {
+            exclude { entry -> roots.any { root -> new File(root, entry.path).isFile() } }
+        }
+        delete staleFonts
+    }
+}
+
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
 	it.options.encoding = 'UTF-8'

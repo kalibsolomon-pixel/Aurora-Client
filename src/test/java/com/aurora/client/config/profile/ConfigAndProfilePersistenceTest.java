@@ -37,6 +37,26 @@ class ConfigAndProfilePersistenceTest {
         assertEquals(6.0, AuroraConfig.get().zoomLevel, 1e-6);
     }
 
+    @Test void categoryChoicePreservesCustomOrderAcrossProfilesAndOldConfigs() throws Exception {
+        assertTrue(AuroraConfig.flushPending(5000));
+        Path path = temporary.resolve("aurora.json");
+        Files.writeString(path, "{\"moduleCardOrder\":[\"crosshair\",\"zoom\"]}");
+        AuroraConfig.load();
+        assertFalse(AuroraConfig.get().moduleCategories);
+        Files.writeString(path, "{\"moduleCategories\":true,\"moduleCardOrder\":[\"crosshair\",\"zoom\"]}");
+        AuroraConfig.load();
+        assertTrue(AuroraConfig.get().moduleCategories);
+        ProfileManager.getInstance().applyProfile(GSON.fromJson("""
+                {"name":"imported","fields":{"moduleCategories":false,"moduleCardOrder":["zoom"]}}
+                """, Profile.class));
+        assertTrue(AuroraConfig.get().moduleCategories);
+        assertEquals(java.util.List.of("crosshair", "zoom"), AuroraConfig.get().moduleCardOrder);
+        assertTrue(AuroraConfig.flushPending(5000));
+        Files.writeString(path, "{}");
+        AuroraConfig.load();
+        assertTrue(AuroraConfig.get().moduleCategories);
+    }
+
     @Test void importingMediaSettingsCannotGrantDesktopAudioPermission() {
         var manager = ProfileManager.getInstance();
         var before = manager.captureCurrent();

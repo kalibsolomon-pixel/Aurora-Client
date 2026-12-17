@@ -172,10 +172,12 @@ public class AuroraConfig {
     /** Retained for config compatibility. The split menu ignores the former layout choice. */
     public boolean moduleGridView = true;
     /**
-     * Sidebar order shared across profiles. An empty list restores the default groups.
+     * Sidebar order shared across profiles. An empty list restores catalog order.
      * Writers assign a new list: the card list rebuilds when this reference changes.
      */
     public List<String> moduleCardOrder = new ArrayList<>();
+    /** Group the saved order by category without discarding a custom arrangement. */
+    public boolean moduleCategories = true;
 
     public enum TextRendererMode {
         OFF("Off"),
@@ -207,9 +209,10 @@ public class AuroraConfig {
         // Removed: Source Han Sans CN (too thin), Montserrat (too thin), Raleway (too thin).
         ROBOTO("Roboto", "roboto"),
         POPPINS("Poppins", "poppins"),
-        OSWALD("Oswald", "oswald"),
+        DM_SANS("DM Sans", "dm-sans"),
+        PUBLIC_SANS("Public Sans", "public-sans"),
         NUNITO("Nunito", "nunito"),
-        QUICKSAND("Quicksand", "quicksand"),
+        FIGTREE("Figtree", "figtree"),
         FIRA_SANS("Fira Sans", "fira-sans"),
         SANSSERIF("SansSerif", null);
 
@@ -230,9 +233,9 @@ public class AuroraConfig {
             return fileStem;
         }
 
-        /** The families the Font picker offers: everything except the retired Inter Italic. */
+        /** The families the Font picker offers: legacy identifiers stay out of the list. */
         public static FontType[] choices() {
-            return java.util.Arrays.stream(values()).filter(f -> f != INTER_ITALIC).toArray(FontType[]::new);
+            return java.util.Arrays.stream(values()).filter(f -> f != INTER_ITALIC && f != SANSSERIF).toArray(FontType[]::new);
         }
     }
 
@@ -1682,6 +1685,10 @@ public class AuroraConfig {
             loaded.pulsarSettings = new dev.phenomena.config.Config();
         }
         loaded.normalizeCollections();
+        // Before the explicit choice, arranging a list automatically removed its headings.
+        if (loaded.moduleCardOrder != null && !loaded.moduleCardOrder.isEmpty()
+                && !com.google.gson.JsonParser.parseString(json).getAsJsonObject().has("moduleCategories"))
+            loaded.moduleCategories = false;
         if (loaded.theme == null) loaded.theme = ThemeDefinition.defaults();
         // VANILLA backgrounds are offered only where a vanilla
         // texture backs the module; fold everything else to SOLID.

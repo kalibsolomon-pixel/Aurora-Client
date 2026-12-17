@@ -3,6 +3,10 @@
 Updated 2026-12-17. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
+## Interface and media
+
+**December 17**. Appearance offers optional feature categories and previews each bundled font in its own face. Resource Packs keeps the world visible during play. The [Pulsar dashboard](PULSAR.md) shares Aurora's sidebar, controls and menu scale. Desktop spectrum analysis requires a separate local opt-in under Media Controls. On Windows, use Next Output if the player routes to a different audio device. See the [settings guide](SETTINGS_TREE.md).
+
 ## Structure and integration
 
 **World Map and Minimap terrain caches** (2026-12-13)

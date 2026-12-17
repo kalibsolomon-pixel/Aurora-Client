@@ -19,6 +19,12 @@ public class KButton extends ButtonWidget {
   private BooleanSupplier selected = () -> false;
   private boolean content, chevron;
   private String shown = "";
+  private String navigationIcon;
+
+  public KButton navigation(String name) {
+    navigationIcon = com.aurora.client.screen.IconCatalog.glyph(name);
+    return this;
+  }
   /** Trailing width a dropdown keeps for its chevron; the label centres in the rest of the face. */
   public static final int CHEVRON_SLOT = 12;
   private static final String EXPAND = com.aurora.client.screen.IconCatalog.glyph("expand_more");
@@ -68,12 +74,25 @@ public class KButton extends ButtonWidget {
     }
     boolean selected = isSelected();
     boolean focus = keyboardFocus(this);
+    if (navigationIcon != null) {
+      var font = Minecraft.getInstance().font;
+      int ink = selected || focus ? Theme.accent() : isHovered() ? Theme.TEXT() : Theme.MUTED();
+      if (selected || focus) com.aurora.client.ui.component.MaterialSurface.cached(g,
+          getX(), getY(), width, height, 6, selected
+              ? com.aurora.client.ui.component.MaterialSurface.inspectorSelection() : 0,
+          focus ? Theme.accent() : com.aurora.client.ui.component.MaterialSurface.inspectorSelectionBorder(), 0, false);
+      if (selected) Pixel.rounded(g, getX() + 3, getY() + 5, 2, height - 10, 1, Theme.accent());
+      com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g, font, navigationIcon,
+          getX() + 13, getY() + height / 2f, 11, ink);
+      g.text(font, fit(font, text, width - 30), getX() + 24, AuroraFontRenderer.textY(font, getY(), height), ink, false);
+      return;
+    }
     if (isHovered() && !selected)
       Pixel.rounded(g, getX(), getY(), width, height, Theme.radiusSmall(), Theme.SURFACE_2());
     if (focus) focusRing(g, getX(), getY(), width, height);
     var font = Minecraft.getInstance().font;
     Component fitted = Component.literal(fit(font, text, width - (style == Style.TAB ? TAB_PADDING : 8)));
-    int ink = active ? selected ? Theme.TEXT() : Theme.MUTED() : Theme.DIM();
+    int ink = active ? selected ? Theme.accent() : isHovered() ? Theme.TEXT() : Theme.MUTED() : Theme.DIM();
     int textX = getX() + (width - font.width(fitted)) / 2;
     g.text(font, fitted, textX, AuroraFontRenderer.textY(font, getY(), height), ink, false);
     // A selected tab or section keeps the body weight (a heavier label shifted every label as the

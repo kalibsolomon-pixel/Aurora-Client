@@ -10,7 +10,6 @@ import com.aurora.client.ui.util.OverlayLayout;
 import com.aurora.client.ui.util.WordWrap;
 import com.aurora.client.util.AuroraAnim;
 import com.aurora.client.util.HoverAnim;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -25,7 +24,7 @@ public final class TooltipPresenter {
     public static final long DWELL_MS = 500;
     public static final long FADE_MS = 200;
     private static final int MAX_TEXT_WIDTH = 220;
-    private static final int PAD_X = 6, PAD_Y = 4;
+    private static final int PAD_X = 9, PAD_Y = 6;
     private static HoverAnim fade = HoverAnim.symmetric(FADE_MS);
     private static Screen screen;
     private static Screen sourceScreen;
@@ -125,7 +124,7 @@ public final class TooltipPresenter {
         draw(graphics, left, top, width, height, reduced, Backing.WINDOW);
     }
 
-    /** Tooltips are opaque at rest. WINDOW keeps the shared window bevel. */
+    /** Tooltips are opaque at rest. WINDOW uses the same rounded surface as popup lists. */
     public enum Backing { WINDOW, FLOATING, TOOLBAR }
 
     public static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
@@ -233,7 +232,7 @@ public final class TooltipPresenter {
         if (position == OverlayLayout.NO_POSITION) return top + height;
         int x = OverlayLayout.x(position), y = OverlayLayout.y(position);
         graphics.nextStratum();
-        float radius = Math.min(AuroraTheme.RADIUS, Math.min(boxWidth, boxHeight) * .5f);
+        float radius = Math.min(7, Math.min(boxWidth, boxHeight) * .5f);
         if (backing == Backing.TOOLBAR)
             MaterialSurface.floating(graphics, x, y, boxWidth, boxHeight, MaterialSurface.FIELD_RADIUS, alpha);
         else if (backing == Backing.FLOATING)

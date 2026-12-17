@@ -46,7 +46,7 @@ class MaterialSurfaceContractTest {
         int start = material.indexOf("public static void tooltipFace(");
         assertTrue(start >= 0);
         assertTrue(material.substring(start, material.indexOf("\n    }", start))
-                .contains("contentInset, visibility, ThemeToken.MATERIAL_PANEL)"));
+                .contains("color(ThemeToken.MATERIAL_PANEL) | 0xff000000"));
         int waypoint = material.indexOf("public static void floatingTooltip(");
         assertTrue(waypoint >= 0 && material.substring(waypoint, material.indexOf("\n    }", waypoint))
                 .contains("tooltipFace("));
@@ -85,7 +85,9 @@ class MaterialSurfaceContractTest {
         assertFalse(code.contains("MaterialSurface.parent("));
         assertFalse(code.contains("GlassSurface."));
         assertFalse(code.contains("glassBackground(true)"));
-        assertTrue(code.contains("g.fill(0, 0, width, height, MaterialSurface.color(ThemeToken.MATERIAL_CANVAS))"));
+        assertTrue(code.contains("g.blurBeforeThisStratum()"));
+        assertTrue(code.contains("g.fill(0, 0, width, height, canvas)"));
+        assertTrue(code.contains("ThemeManager.withAlpha(canvas, 104)"));
         // Vanilla's 200 px column is the floor; columns grow with the screen (owner, 2026-12-07).
         assertTrue(code.contains("private static final int LIST_W = 200;"));
         assertTrue(code.contains("private static final int LIST_MAX_W = 320;"));

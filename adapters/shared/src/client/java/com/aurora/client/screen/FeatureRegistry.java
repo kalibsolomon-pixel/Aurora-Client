@@ -1469,13 +1469,18 @@ public final class FeatureRegistry {
                         new BooleanSetting("Live Spectrum", () -> cfg.mediaHudSpectrum, v -> cfg.mediaHudSpectrum = v)
                                 .resetDefault(() -> defaults.mediaHudSpectrum)
                                 .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
+                                .valueLine(MediaPlayback::spectrumStatus)
                                 .description("Show 16 live frequency bands for local music. Windows desktop playback also needs Desktop Audio below."),
                         new BooleanSetting("Desktop Audio", () -> cfg.mediaDesktopSpectrum, v -> cfg.mediaDesktopSpectrum = v)
                                 .resetDefault(() -> defaults.mediaDesktopSpectrum)
                                 .visibleWhen(() -> com.aurora.client.media.SystemMediaBridge.isWindows() && !cfg.mediaLocalMusic
                                         && cfg.mediaNowPlayingHudEnabled && cfg.mediaHudSpectrum)
-                                .valueLine(() -> "Includes calls and other apps")
+                                .valueLine(() -> cfg.mediaDesktopSpectrum ? MediaPlayback.outputLabel() : "Includes calls and other apps")
                                 .description("Allow analysis of the full Windows output mix, including calls and other apps. No microphone, recording or upload. This permission stays on this computer."),
+                        ButtonSetting.semantic("Next Output", "Switch", MediaPlayback::outputLabel, MediaPlayback::nextOutput)
+                                .description(() -> "Listening to " + MediaPlayback.outputLabel()
+                                        + ". Switch to the playback device used by Spotify or your browser for this session.")
+                                .visibleWhen(() -> MediaPlayback.wantsDesktop(cfg)),
                         new BooleanSetting("Show Artist",
                                 () -> cfg.mediaHudShowArtist, v -> cfg.mediaHudShowArtist = v).resetDefault(() -> defaults.mediaHudShowArtist)
                                 .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
@@ -1622,15 +1627,15 @@ public final class FeatureRegistry {
                                 () -> cfg.activeFont == AuroraConfig.FontType.INTER_ITALIC ? AuroraConfig.FontType.INTER : cfg.activeFont,
                                 v -> { cfg.activeFont = v; persistThemeChange(); }).resetDefault(() -> defaults.activeFont == AuroraConfig.FontType.INTER_ITALIC ? AuroraConfig.FontType.INTER : defaults.activeFont)
                                 .labels(AuroraConfig.FontType::getLabel)
-                                .description("The font family. SansSerif is Minecraft's own font, which the options below do not change."),
+                                .description("Each name previews its font. Use Text Renderer to switch back to Minecraft text."),
                         new EnumSetting<>("Weight", AuroraConfig.TextWeight.class,
                                 () -> cfg.textWeight, v -> { cfg.textWeight = v; persistThemeChange(); }).resetDefault(() -> defaults.textWeight)
                                 .labels(AuroraConfig.TextWeight::getLabel)
-                                .description("How heavy the letters are. Every weight is a real font file, not a smeared bold; Quicksand has one weight."),
+                                .description("Choose a weight from Regular to Bold."),
                         new ToggleGroupSetting("Modifiers", List.of(
                                 new ToggleGroupSetting.Toggle("Italic", () -> cfg.textItalic, v -> { cfg.textItalic = v; persistThemeChange(); }),
                                 new ToggleGroupSetting.Toggle("Underline", () -> cfg.textUnderline, v -> { cfg.textUnderline = v; persistThemeChange(); })))
-                                .description("Italic uses the family's own italic where it has one (Oswald and Quicksand slant instead)."),
+                                .description("Use the selected font's italic style."),
                         new SegmentedSetting<>("Case", AuroraConfig.TextCase.class,
                                 () -> cfg.textCase, v -> { cfg.textCase = v; persistThemeChange(); }, AuroraConfig.TextCase::getLabel).resetDefault(() -> defaults.textCase)
                                 .verbatimLabels()

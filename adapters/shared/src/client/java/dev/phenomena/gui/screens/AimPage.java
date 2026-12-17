@@ -25,6 +25,9 @@ final class AimPage implements PhenomenaScreen.Page {
   }
 
   @Override
+  public String context() { return scopeCount(s); }
+
+  @Override
   public List<AbstractWidget> toolbar(PhenomenaScreen screen) {
     return scopeToolbar(screen);
   }
@@ -39,7 +42,7 @@ final class AimPage implements PhenomenaScreen.Page {
   }
 
   private void accuracy(Content c, Aggregate a) {
-    c.heading("Accuracy", coverage(a, s.state.scope));
+    c.heading("Accuracy");
     c.stats(
         List.of(
             stat("accuracy", percent(a.accuracy()), a.hits + " / " + a.accuracyDenominator()),

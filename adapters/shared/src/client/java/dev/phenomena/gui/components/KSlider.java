@@ -86,9 +86,7 @@ public final class KSlider extends AbstractSliderButton {
       VALUE_W + GAP + 2 * KNOB_RESERVE + com.aurora.client.ui.util.SettingRowLayout.TRACK_W;
 
   private int trackWidth() {
-    int steps = step > 0 ? (int) Math.round((max - min) / step) : 0;
-    int cap = com.aurora.client.ui.util.SettingRowLayout.trackWidth(steps);
-    return Math.max(20, Math.min(cap, width - VALUE_W - GAP - 2 * KNOB_RESERVE));
+    return Math.max(20, width - VALUE_W - GAP - 2 * KNOB_RESERVE);
   }
 
   private int trackX() { return getRight() - KNOB_RESERVE - trackWidth(); }

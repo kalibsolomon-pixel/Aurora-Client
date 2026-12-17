@@ -23,7 +23,7 @@ public final class VariableFontAxis {
     private static final long TAG_WGHT = ('w' << 24) | ('g' << 16) | ('h' << 8) | 't';
 
     private static final String[] VARIABLE_STEMS = {
-            "inter-", "jetbrains-mono-", "roboto-", "oswald-", "nunito-"
+            "inter-", "jetbrains-mono-", "roboto-", "dm-sans-", "public-sans-", "figtree-", "nunito-"
     };
 
     private static final String[] WEIGHT_NAMES = { "regular", "medium", "semibold", "bold" };

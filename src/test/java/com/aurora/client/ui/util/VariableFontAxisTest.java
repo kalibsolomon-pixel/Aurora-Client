@@ -27,9 +27,9 @@ class VariableFontAxisTest {
                 VariableFontAxis.resolveResource(Identifier.fromNamespaceAndPath("aurora", "inter-bold-italic.ttf")));
         assertEquals(700, VariableFontAxis.weightFor(Identifier.fromNamespaceAndPath("aurora", "font/inter-bold-italic.ttf")));
 
-        assertEquals(Identifier.fromNamespaceAndPath("aurora", "font/oswald-variable.ttf"),
-                VariableFontAxis.resolveResource(Identifier.fromNamespaceAndPath("aurora", "font/oswald-semibold.ttf")));
-        assertEquals(600, VariableFontAxis.weightFor(Identifier.fromNamespaceAndPath("aurora", "oswald-semibold.ttf")));
+        assertEquals(Identifier.fromNamespaceAndPath("aurora", "font/public-sans-variable.ttf"),
+                VariableFontAxis.resolveResource(Identifier.fromNamespaceAndPath("aurora", "font/public-sans-semibold.ttf")));
+        assertEquals(600, VariableFontAxis.weightFor(Identifier.fromNamespaceAndPath("aurora", "public-sans-semibold.ttf")));
 
         // Static and reserved-name fonts stay untouched.
         Identifier fira = Identifier.fromNamespaceAndPath("aurora", "font/fira-sans-bold.ttf");

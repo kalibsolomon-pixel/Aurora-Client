@@ -5,6 +5,7 @@
   "customTitleScreen": true,
   "customTitleBackdrop": "ROTATION",
   "moduleGridView": true,
+  "moduleCategories": true,
   "textRendererMode": "ALL_TEXT",
   "activeFont": "FIRA_SANS",
   "textWeight": "MEDIUM",

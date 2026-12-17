@@ -29,7 +29,9 @@ compilers records its last Minecraft version in `build/active-adapter/`. On a
 version switch it rebuilds the selected class directory so retired classes from
 an earlier checkout cannot enter a JAR or JUnit discovery. A client-only build
 leaves the test compiler's record alone. Repeated builds on one line retain
-incremental compilation.
+incremental compilation. The client resources step also checks the selected
+output's font directory against the shared and version-specific sources. It
+removes retired font providers and typefaces before copying the current set.
 
 Shared Minecraft-facing code is still adapter code, compiled against each native
 classpath. It cannot move into the Minecraft-free core. Duplicate paths between

@@ -11,6 +11,36 @@ public final class MediaPlayback {
     private static volatile long retryAt;
     private static volatile boolean unavailable;
     private static volatile long lastDraw;
+    private static volatile java.util.List<WindowsLoopback.Output> outputs = java.util.List.of();
+    private static String selected = ""; // Session only. Never write Windows device IDs to profiles or logs.
+    private static String outputLabel = "Windows default";
+
+    public static String outputLabel() { return outputLabel; }
+
+    public static void nextOutput() {
+        var choices = outputs;
+        if (choices.isEmpty()) return;
+        int index = 0;
+        for (int i = 0; i < choices.size(); i++) {
+            if (choices.get(i).id().equals(selected)) index = (i + 1) % choices.size();
+        }
+        selected = choices.get(index).id();
+        outputLabel = choices.get(index).name();
+        stopMonitor();
+    }
+
+    public static String spectrumStatus() {
+        var cfg = AuroraConfig.get();
+        if (!cfg.mediaHudSpectrum) return "16 frequency bands";
+        if (cfg.mediaLocalMusic) return "Local music";
+        if (!SystemMediaBridge.isWindows()) return "Requires Local Music";
+        if (!cfg.mediaDesktopSpectrum) return "Enable Desktop Audio for Spotify";
+        if (!cfg.mediaControlsEnabled) return "Enable Media Controls";
+        long levels = levels(System.nanoTime());
+        if (unavailable) return "Output unavailable. Try Next Output.";
+        if (desktop == null) return "Connecting to Windows audio";
+        return levels == 0 ? "No signal. Check Next Output." : "Receiving desktop audio";
+    }
 
     // A hidden HUD, a closed preview or a stalled render loop must release the output device.
     private static boolean visible() {
@@ -82,9 +112,10 @@ public final class MediaPlayback {
             return;
         }
         if (monitor == null && (retryAt == 0 || System.nanoTime() >= retryAt)) {
+            String endpoint = selected;
             monitor = Thread.ofPlatform().daemon().name("Aurora output spectrum").unstarted(() -> {
                 try {
-                    WindowsLoopback.run(MediaPlayback::visible, fft -> {
+                    WindowsLoopback.run(MediaPlayback::visible, endpoint, list -> outputs = list, fft -> {
                         if (!Thread.currentThread().isInterrupted()) {
                             desktop = fft;
                             unavailable = false;
@@ -93,6 +124,8 @@ public final class MediaPlayback {
                 } catch (InterruptedException stopped) {
                     Thread.currentThread().interrupt();
                 } catch (RuntimeException | LinkageError e) {
+                    if (Thread.currentThread().isInterrupted()) return;
+                    if (!unavailable) com.aurora.client.AuroraClient.LOGGER.warn("Windows audio visualization unavailable", e);
                     unavailable = true;
                     retryAt = System.nanoTime() + 15_000_000_000L;
                 } finally {

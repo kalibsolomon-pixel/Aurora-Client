@@ -1092,7 +1092,16 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, MaterialSurface.color(ThemeToken.MATERIAL_CANVAS));
+        int canvas = MaterialSurface.color(ThemeToken.MATERIAL_CANVAS);
+        if (Minecraft.getInstance().level == null) {
+            g.fill(0, 0, width, height, canvas);
+        } else {
+            g.blurBeforeThisStratum();
+            g.fill(0, 0, width, height, ThemeManager.withAlpha(canvas, 104));
+            int rail = ThemeManager.withAlpha(canvas, 126);
+            g.fill(0, 0, width, headerH, rail);
+            g.fill(0, footerTop, width, height, rail);
+        }
         int border = MaterialSurface.color(ThemeToken.MATERIAL_BORDER);
         g.fill(0, headerH - 1, width, headerH, border);
         g.fill(0, footerTop, width, footerTop + 1, border);

@@ -129,14 +129,18 @@ public final class SettingsPages {
                 () -> cfg.transitionSpeed, v -> cfg.transitionSpeed = v).resetDefault(() -> defaults.transitionSpeed)
                 .disabled(() -> cfg.reducedMotion)
                 .description("Set the pace of windows, page slides and control transitions. Reduced Motion takes priority.");
+        FeatureSetting categories = new BooleanSetting("Feature Categories",
+                () -> cfg.moduleCategories, value -> cfg.moduleCategories = value)
+                .resetDefault(() -> defaults.moduleCategories)
+                .description("Group features by category. Turn off to use one list in your saved order.");
         FeatureSetting arrangeCards = FeatureRegistry.mappingAction("Arrange Features",
-                "Drag features in the sidebar or use Ctrl and the arrow keys. The order is shared across profiles.",
+                "Drag or use Ctrl and the arrow keys. Moving a feature switches to one list across profiles.",
                 screen -> {
                     if (screen instanceof FeatureDetailScreen inspector) inspector.arrangeFeatures();
                 });
         FeatureSetting resetCardOrder = ButtonSetting.semantic("Reset Feature Order", "Reset",
                 () -> com.aurora.client.module.ModuleManager.getInstance().resetOrder())
-                .description("Restores the default sidebar groups.")
+                .description("Restore the default order while keeping your choice of categories.")
                 .disabled(() -> !com.aurora.client.module.ModuleManager.getInstance().hasCustomOrder());
         java.util.function.BooleanSupplier nativeFullscreen =
                 () -> net.minecraft.client.Minecraft.getInstance().options.fullscreen().get();
@@ -155,7 +159,7 @@ public final class SettingsPages {
                 entry("theme").pageSummary("The accent, window tint and glass of every Aurora screen."),
                 entry("text_fonts").pageSummary("The typeface and style of Aurora's text, and where it applies."),
                 entry("custom_title").pageSummary("Aurora's own title screen in place of the vanilla one."),
-                group("feature_cards", "Feature Order", arrangeCards, resetCardOrder)
+                group("feature_cards", "Feature Order", categories, arrangeCards, resetCardOrder)
                         .pageSummary("The order of features in the sidebar."),
                 group("interface_motion", "Motion", reducedMotion, transitionSpeed).pageSummary("Animation and motion preferences for Aurora's menus."))));
 
