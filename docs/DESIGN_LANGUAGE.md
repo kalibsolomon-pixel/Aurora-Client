@@ -51,7 +51,9 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   smaller radii for recessed groups and numeric readouts. Keep the slider
   thumb vertical with the value at the right. Crosshair size, thickness and
   gap accept typed values.
-- Align the preview and card edges. Leave 10 units between groups and match
+- Align the active tab underline with the detail header divider and the
+  search field with the preview. Align the preview and card edges.
+  Leave 10 units between groups and match
   the bottom edges of expanded pairs. In short windows reduce the group gap
   to 6 units and keep 4 units between rows, including stacked pairs.
   A down arrow beneath each scrolling pane advances one page with a small
@@ -62,7 +64,7 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   Give Text Size a full row above Theme and Display. Align its track with
   Style when the label fits alongside the choices. Keep the Zoom key and
   its conflict warning together above the magnification controls. Pair
-  Magnification with Zoom tips and stack them in narrow layouts.
+  Magnification with Zoom Tips and stack them in narrow layouts.
 - Crosshair and Appearance offer direct choices of Valley, Camp and Forest
   from the active resource pack's panorama. Normal outlines the area that
   Zoom will magnify as the player adjusts Zoom Level. Use a short borderless
@@ -79,7 +81,9 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   space beside Gap to explain Vanilla Blending. Give Custom Canvas its own
   collapsible card below Style. Keep Style in place while switching
   shapes. Give the default grid 8-unit cells. Scale the cells down to keep the grid
-  beside the controls on narrow screens. Put drawing hints under the actions
+  beside the controls on narrow screens. Align the two dimension fields over
+  Clear and the Apply button over Default. Keep all three digits visible during
+  editing. Put drawing hints under the actions
   or alongside small grids. Resize feedback takes the place of inline hints
   without moving the controls. Restore the instructions on the next edit.
   The same shapes are available for the reach indicator.

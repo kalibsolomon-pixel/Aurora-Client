@@ -49,7 +49,7 @@ class PixelCanvasLayoutTest {
             assertEquals(row, feedback);
             assertEquals(28, row.clearBtnY() - row.sizeRowY());
             assertEquals(row.clearBtnY() + 28, row.instructionRuleY());
-            assertTrue(row.instructionY() + 28 + 18 <= 40 + row.totalH() - 6);
+            assertTrue(row.instructionY() + 2 * 14 <= 40 + row.totalH() - 6);
         }
     }
 
@@ -68,11 +68,14 @@ class PixelCanvasLayoutTest {
                 var layout = PixelCanvasSetting.Layout.compute(20, 40, width, grid, grid, 2, 14, false, true);
                 assertEquals(32, layout.contentLeft());
                 assertEquals(layout.wx(), layout.clearBtnX());
-                assertEquals(layout.defaultBtnX() + 58, layout.applyBtnX() + 46);
+                assertEquals(layout.defaultBtnX(), layout.applyBtnX());
+                assertEquals(58, layout.applyWidth());
+                assertEquals(24, layout.fieldWidth());
+                assertEquals(layout.wx() + 58, layout.hx() + layout.fieldWidth());
                 assertTrue(layout.canvasX() + grid <= 20 + width - 8);
                 if (layout.sideBySide()) {
                     assertEquals(20 + width - 8, layout.canvasX() + grid);
-                    assertTrue(layout.applyBtnX() + 46 + 12 <= layout.canvasX());
+                    assertTrue(layout.applyBtnX() + layout.applyWidth() + 12 <= layout.canvasX());
                     assertTrue(layout.statusX() + layout.statusMaxW() + 12 <= layout.canvasX());
                 } else assertTrue(layout.canvasY() > layout.clearBtnY() + 18);
             }

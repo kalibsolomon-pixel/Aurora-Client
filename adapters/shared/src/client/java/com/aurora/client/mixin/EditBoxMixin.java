@@ -99,7 +99,15 @@ public abstract class EditBoxMixin implements GlassEditBox {
     @Shadow private int textX;
 
     /** Aurora's text inset from the field's left edge (vanilla's bordered inset is 4). */
-    @Unique private static final int TEXT_LEFT = 8;
+    @Unique
+    private boolean aurora$compactInput() {
+        return ((EditBox) (Object) this).getWidth() <= 28 && MaterialSurface.inspector();
+    }
+
+    @Unique
+    private int aurora$textLeft() {
+        return aurora$compactInput() ? 2 : 8;
+    }
 
     /**
      * Search fields carry a trailing magnifier (2026-11-14) so an empty field reads as search,
@@ -113,24 +121,24 @@ public abstract class EditBoxMixin implements GlassEditBox {
     /** Right edge of Aurora's text window, relative to the field's left edge. */
     @Unique
     private int aurora$textRight() {
-        return ((EditBox) (Object) this).getWidth() - 4 - (aurora$search() ? 14 : 0);
+        return ((EditBox) (Object) this).getWidth() - (aurora$compactInput() ? 2 : 4) - (aurora$search() ? 14 : 0);
     }
 
     /**
      * Vanilla scrolls ({@code scrollTo}) and maps clicks to characters through its own text
-     * window: origin {@code x + 4}, width {@code getInnerWidth()}. Aurora draws from
-     * {@code x + 8} and stops before the search glyph, so on Aurora fields both follow
+     * window: origin {@code x + 4}, width {@code getInnerWidth()}. Aurora leaves a smaller inset
+     * for three-digit dimensions and stops before the search glyph. Both follow
      * Aurora's window; otherwise a long value scrolled its last characters under the clip
      * and clicks landed half a glyph off (2026-11-16).
      */
     @Inject(method = "getInnerWidth", at = @At("RETURN"), cancellable = true)
     private void aurora$innerWidth(CallbackInfoReturnable<Integer> cir) {
-        if (aurora$themedScreen(Minecraft.getInstance())) cir.setReturnValue(Math.max(1, aurora$textRight() - TEXT_LEFT));
+        if (aurora$themedScreen(Minecraft.getInstance())) cir.setReturnValue(Math.max(1, aurora$textRight() - aurora$textLeft()));
     }
 
     @Inject(method = "updateTextPosition", at = @At("TAIL"))
     private void aurora$textOrigin(CallbackInfo ci) {
-        if (aurora$themedScreen(Minecraft.getInstance())) textX = ((EditBox) (Object) this).getX() + TEXT_LEFT;
+        if (aurora$themedScreen(Minecraft.getInstance())) textX = ((EditBox) (Object) this).getX() + aurora$textLeft();
     }
 
     // Allocated only on input, never from the render path. KTextField inherits these hooks.
@@ -314,7 +322,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
         // --- 2. Text / hint rendering, vertically centered ---
         // A disabled field's value is muted like its row label (DESIGN_LANGUAGE section 8.6).
         int textCol = MaterialSurface.color(self.isActive() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_MUTED);
-        int innerX = (int) x + TEXT_LEFT;
+        int innerX = (int) x + aurora$textLeft();
         int innerRight = (int) x + aurora$textRight();
         if (search) {
             com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, font, com.aurora.client.screen.IconCatalog.glyph("search"),
@@ -372,7 +380,8 @@ public abstract class EditBoxMixin implements GlassEditBox {
             int caretY1 = textY - 1;
             int caretY2 = textY + font.lineHeight;
             // Clamp caret inside the box
-            caretX = Math.min(caretX, innerRight - 1);
+            caretX = aurora$compactInput() ? Math.clamp(caretX + 2, innerX, Math.max(innerX, innerRight - 1))
+                    : Math.min(caretX, innerRight - 1);
             ctx.fill(caretX, caretY1, caretX + 1, caretY2, textCol);
         }
 

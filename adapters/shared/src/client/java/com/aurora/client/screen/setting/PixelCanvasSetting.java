@@ -99,8 +99,10 @@ public class PixelCanvasSetting extends FeatureSetting {
     private static final int WARN_PANEL_H = 56;
 
     // Both control rows share the exact same total width (122 px):
+    //   Inspector: [24] + [10] + [24] lines up with Clear, followed by [6] + [Apply 58].
     //   Size row:   [FIELD_W 28] + [SEP_W 14] + [FIELD_W 28] + [BTN_GAP 6] + [APPLY_W 46] = 122
     //   Action row: [CLEAR_BTN_W 58] + [BTN_GAP 6] + [DEFAULT_W 58]                       = 122
+    private static final int GUIDE_WIDTH = 244;
     private static final int FIELD_W = 28;
     // The compact control height other rows use (UiDensity.FIELD_H; was 16).
     private static final int FIELD_H = com.aurora.client.ui.util.UiDensity.FIELD_H;
@@ -146,6 +148,9 @@ public class PixelCanvasSetting extends FeatureSetting {
             int totalH) {
 
         boolean hasHintColumn() { return hintX >= 0; }
+        int fieldWidth() { return applyBtnX - BTN_GAP - hx; }
+        int applyWidth() { return wx + CONTROLS_W - applyBtnX; }
+        boolean inlineGuide() { return !hasHintColumn() && statusMaxW >= GUIDE_WIDTH; }
         int instructionRuleY() { return clearBtnY + CLEAR_BTN_H + 10; }
         int instructionY() { return instructionRuleY() + 10; }
 
@@ -176,18 +181,20 @@ public class PixelCanvasSetting extends FeatureSetting {
             int gap = inspector ? 10 : ROW_GAP;
             int stack = SIZE_ROW_H + CLEAR_BTN_H + gap;
             int statusH = statusLines > 0 ? 5 + statusLines * statusLinePitch : 0;
-            // Reserve two rows and a divider for the mouse guide. Status messages
-            // replace the guide without moving the canvas or the action buttons.
-            if (inspector && sideBySide && !hintColumn) statusH = Math.max(statusH, 20 + 2 * SIZE_ROW_H + gap);
+            int controlsWidth = hintColumn ? column : pairedLabels ? available - 16 : CONTROLS_W;
+            // Reserve a stable slot for either the mouse guide or two lines of feedback.
+            if (inspector && sideBySide && !hintColumn)
+                statusH = Math.max(statusH, 20 + (controlsWidth >= GUIDE_WIDTH ? 2 * 14 : 2 * SIZE_ROW_H + gap));
             int inset = inspector ? Math.max(0, (canvasH - stack - statusH) / 2) : LABEL_H + ROW_GAP;
             int sizeRowY = top + (sideBySide || !inspector ? inset : 0);
             int fieldY = sizeRowY + (SIZE_ROW_H - FIELD_H) / 2;
-            // On wide rows keep drawing instructions beside the grid, lined up with the actions.
-            int controlsWidth = hintColumn ? column : pairedLabels ? available - 16 : CONTROLS_W;
+            // The two dimensions together line up with Clear, and Apply with Default.
             int wx = contentLeft + controlsWidth - CONTROLS_W;
-            int sepCenterX = wx + FIELD_W + SEP_W / 2;
-            int hx = wx + FIELD_W + SEP_W;
-            int applyBtnX = hx + FIELD_W + BTN_GAP;
+            int field = inspector ? 24 : FIELD_W;
+            int sep = inspector ? CLEAR_BTN_W - 2 * field : SEP_W;
+            int sepCenterX = wx + field + sep / 2;
+            int hx = wx + field + sep;
+            int applyBtnX = hx + field + BTN_GAP;
             int applyBtnY = sizeRowY + (SIZE_ROW_H - CLEAR_BTN_H) / 2;
 
             int actionRowY = sizeRowY + SIZE_ROW_H + gap;
@@ -293,7 +300,7 @@ public class PixelCanvasSetting extends FeatureSetting {
     // Free-form resolution input
     private final EditBox widthField;
     private final EditBox heightField;
-    private int applyBtnX, applyBtnY;
+    private int applyBtnX, applyBtnY, applyBtnW;
 
     /** Inline status line under the size row: validation errors and
      *  confirmations. {@code null} = nothing shown. */
@@ -369,8 +376,8 @@ public class PixelCanvasSetting extends FeatureSetting {
             return;
         }
         int x = field.getX(), y = field.getY();
-        MaterialSurface.inspectorField(g, x, y, FIELD_W, FIELD_H, field.isMouseOver(mx, my));
-        AuroraFontRenderer.drawCentered(g, font, field.getValue(), x + FIELD_W / 2,
+        MaterialSurface.inspectorField(g, x, y, field.getWidth(), FIELD_H, field.isMouseOver(mx, my));
+        AuroraFontRenderer.drawCentered(g, font, field.getValue(), x + field.getWidth() / 2,
                 AuroraFontRenderer.textY(font, y, FIELD_H), MaterialSurface.color(ThemeToken.ON_BACKGROUND));
     }
 
@@ -467,10 +474,10 @@ public class PixelCanvasSetting extends FeatureSetting {
         Layout lo = layoutFor(x, y, width, tr);
         widthField.setX(lo.wx());
         widthField.setY(lo.fieldY());
-        widthField.setWidth(FIELD_W);
+        widthField.setWidth(lo.fieldWidth());
         heightField.setX(lo.hx());
         heightField.setY(lo.fieldY());
-        heightField.setWidth(FIELD_W);
+        heightField.setWidth(lo.fieldWidth());
         if (widthField instanceof com.aurora.client.ui.component.GlassEditBox gw) gw.aurora$renderGlassPass(ctx);
         if (heightField instanceof com.aurora.client.ui.component.GlassEditBox gh) gh.aurora$renderGlassPass(ctx);
     }
@@ -489,6 +496,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         Layout lo = layoutFor(x, y, width, tr);
         sizeRowY = lo.sizeRowY();
         applyBtnX = lo.applyBtnX();
+        applyBtnW = lo.applyWidth();
         applyBtnY = lo.applyBtnY();
         clearBtnX = lo.clearBtnX();
         clearBtnY = lo.clearBtnY();
@@ -525,19 +533,19 @@ public class PixelCanvasSetting extends FeatureSetting {
         // ---- Free-form resolution row: [W] × [H] [Apply] ----
         if (lo.wx() > lo.contentLeft()) {
             int text = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
-            ctx.text(tr, "Grid size", lo.contentLeft(), AuroraFontRenderer.textY(tr, lo.sizeRowY(), SIZE_ROW_H), text, false);
+            ctx.text(tr, "Grid Size", lo.contentLeft(), AuroraFontRenderer.textY(tr, lo.sizeRowY(), SIZE_ROW_H), text, false);
             ctx.text(tr, "Pattern", lo.contentLeft(), AuroraFontRenderer.textY(tr, lo.clearBtnY(), CLEAR_BTN_H), text, false);
         }
         widthField.setX(lo.wx());
         widthField.setY(lo.fieldY());
-        widthField.setWidth(FIELD_W);
+        widthField.setWidth(lo.fieldWidth());
         int sepW = tr.width("×");
         ctx.text(tr, "×", lo.sepCenterX() - sepW / 2,
                 com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, lo.sizeRowY(), SIZE_ROW_H),
                 AuroraTheme.TEXT_SECONDARY, false);
         heightField.setX(lo.hx());
         heightField.setY(lo.fieldY());
-        heightField.setWidth(FIELD_W);
+        heightField.setWidth(lo.fieldWidth());
         drawApplyButton(ctx, tr, mouseX, mouseY, disabled);
 
         if (!disabled) {
@@ -586,7 +594,8 @@ public class PixelCanvasSetting extends FeatureSetting {
                     com.aurora.client.theme.ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18));
             int hintY = lo.instructionY();
             drawHint(ctx, tr, lo.contentLeft(), hintY, "edit", "Left-click to draw");
-            drawHint(ctx, tr, lo.contentLeft(), hintY + 28, "ink_eraser", "Right-click to erase");
+            int eraseX = lo.inlineGuide() ? lo.contentLeft() + lo.statusMaxW() / 2 : lo.contentLeft();
+            drawHint(ctx, tr, eraseX, lo.inlineGuide() ? hintY : hintY + 28, "ink_eraser", "Right-click to erase");
         }
 
         // ---- Canvas ----
@@ -666,17 +675,17 @@ public class PixelCanvasSetting extends FeatureSetting {
     }
 
     private void drawApplyButton(GuiGraphicsExtractor ctx, Font tr, int mouseX, int mouseY, boolean disabled) {
-        boolean hover = !disabled && Widget.inBounds(mouseX, mouseY, applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H);
+        boolean hover = !disabled && Widget.inBounds(mouseX, mouseY, applyBtnX, applyBtnY, applyBtnW, CLEAR_BTN_H);
         float t = applyHoverAnim.update(hover);
         int fill   = disabled ? 0x22FFFFFF : AuroraAnim.lerpArgb(AuroraTheme.PANEL_OFF, AuroraTheme.PANEL_OFF_HOVER, t);
         int border = disabled ? 0x33FFFFFF : AuroraAnim.lerpArgb(AuroraTheme.BORDER_OFF, AuroraTheme.BORDER_OFF_HOVER, t);
         int text   = disabled ? AuroraTheme.TEXT_DIM : AuroraAnim.lerpArgb(AuroraTheme.TEXT_SECONDARY, AuroraTheme.TEXT_PRIMARY, t);
-        drawFace(ctx, tr, applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H, "Apply", fill, border, text, t, disabled);
+        drawFace(ctx, tr, applyBtnX, applyBtnY, applyBtnW, CLEAR_BTN_H, "Apply", fill, border, text, t, disabled);
         if (applyControl == null) applyControl = createControl("Apply Resolution",
                 "Apply the entered canvas width and height.", this::onApplyClicked);
-        applyControl.setBounds(applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H);
+        applyControl.setBounds(applyBtnX, applyBtnY, applyBtnW, CLEAR_BTN_H);
         applyControl.updatePointer(mouseX, mouseY);
-        drawFocusHairline(ctx, applyControl, applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H, disabled);
+        drawFocusHairline(ctx, applyControl, applyBtnX, applyBtnY, applyBtnW, CLEAR_BTN_H, disabled);
     }
 
     private void drawDefaultButton(GuiGraphicsExtractor ctx, Font tr, int mouseX, int mouseY, boolean disabled) {
@@ -1030,8 +1039,8 @@ public class PixelCanvasSetting extends FeatureSetting {
 
         // Resolution fields.
         if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && mouseY >= sizeRowY && mouseY < sizeRowY + SIZE_ROW_H) {
-            boolean onW = mouseX >= widthField.getX() && mouseX < widthField.getX() + FIELD_W;
-            boolean onH = mouseX >= heightField.getX() && mouseX < heightField.getX() + FIELD_W;
+            boolean onW = mouseX >= widthField.getX() && mouseX < widthField.getX() + widthField.getWidth();
+            boolean onH = mouseX >= heightField.getX() && mouseX < heightField.getX() + heightField.getWidth();
             if (onW || onH) {
                 widthField.setFocused(onW);
                 heightField.setFocused(onH);
@@ -1041,7 +1050,7 @@ public class PixelCanvasSetting extends FeatureSetting {
             widthField.setFocused(false);
             heightField.setFocused(false);
 
-            if (Widget.inBounds(mouseX, mouseY, applyBtnX, applyBtnY, APPLY_W, CLEAR_BTN_H)) {
+            if (Widget.inBounds(mouseX, mouseY, applyBtnX, applyBtnY, applyBtnW, CLEAR_BTN_H)) {
                 // Semantic host owns activation (one activation click, enabled
                 // gate, narration); consume-but-inert on rejection.
                 if (applyControl != null && applyControl.isAvailable()) {
