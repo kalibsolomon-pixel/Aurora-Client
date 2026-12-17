@@ -291,7 +291,8 @@ public abstract class EditBoxMixin implements GlassEditBox {
             fillCol=MaterialSurface.color(ThemeToken.SURFACE_INSET);
             borderCol=MaterialSurface.color(ThemeToken.BORDER_HOVER);
         }
-        float radius = MaterialSurface.inspector() && aurora$search() ? h / 2 : MaterialSurface.fieldRadius();
+        boolean search = aurora$search();
+        float radius = MaterialSurface.inspector() && search ? h / 2 : MaterialSurface.fieldRadius();
         boolean opaqueInset = MaterialSurface.unified();
         boolean glassOk = !opaqueInset && (aurora$glassPassFrame == GlassSurface.frame()
                 ? aurora$glassPassDrew
@@ -315,7 +316,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
         int textCol = MaterialSurface.color(self.isActive() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_MUTED);
         int innerX = (int) x + TEXT_LEFT;
         int innerRight = (int) x + aurora$textRight();
-        if (aurora$search()) {
+        if (search) {
             com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, font, com.aurora.client.screen.IconCatalog.glyph("search"),
                     x + w - 10, y + h / 2f, 10, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY));
         }
@@ -330,7 +331,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
                 // Plain string: vanilla styles the hint component itself, and a per-character colour
                 // overrode this token, leaving the hint a dim fixed grey.
                 // Between secondary and muted, so an empty field never reads as holding a query.
-                ctx.text(font, hint.getString(), innerX, textY, com.aurora.client.util.AuroraAnim.lerpArgb(
+                ctx.text(font, hint.getString(), innerX + (search && focused && MaterialSurface.inspector() ? 2 : 0), textY, com.aurora.client.util.AuroraAnim.lerpArgb(
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), .5f), false);
             }

@@ -51,6 +51,8 @@ final class InspectorPreview extends FeatureSetting {
             case THEME -> "Theme preview";
         };
         boolean zoom = mode == Mode.ZOOM;
+        // The tent and hillside give Zoom recognizable edges at either magnification.
+        if (zoom) scene = previousScene = 1;
         choices = new SegmentedControl(zoom ? new String[]{"Normal", "Zoom"} : new String[]{"Valley", "Camp", "Forest"},
                 () -> zoom ? (original ? 0 : 1) : scene,
                 index -> {
@@ -72,7 +74,10 @@ final class InspectorPreview extends FeatureSetting {
     // Three short strips at each edge round the panorama without reading back its texture.
     private static final int[] CORNER = {4, 2, 1};
     private void scenery(GuiGraphicsExtractor g, int x, int y, int w, int index, double zoom, int alpha) {
-        int u = Math.max(1, (int) (1024 / zoom)), v = Math.max(1, u * height / w);
+        // Frame Camp on the hillside so a white sight does not vanish against the tent.
+        int u = Math.max(1, (int) ((index == 0 || mode == Mode.ZOOM ? 1024 : 720) / zoom));
+        int sourceX = mode == Mode.ZOOM || index == 0 ? 512 : 660;
+        int v = Math.max(1, u * height / w);
         float sourceY = Math.min(1024 - v, (index == 0 ? 600 : 512) - v / 2f);
         int tint = alpha << 24 | 0x00ffffff;
         for (int i = 0; i <= 2 * CORNER.length; i++) {
@@ -82,7 +87,7 @@ final class InspectorPreview extends FeatureSetting {
             int sw = Math.max(1, Math.round((w - 2 * pad) * (float) u / w));
             int sh = Math.max(1, Math.round(h * (float) v / height));
             g.blit(RenderPipelines.GUI_TEXTURED, SCENES[index], x + pad, y + start,
-                    (1024 - sw) / 2f, sourceY + start * (float) v / height,
+                    sourceX - sw / 2f, sourceY + start * (float) v / height,
                     w - 2 * pad, h, sw, sh, 1024, 1024, tint);
         }
     }
@@ -102,9 +107,9 @@ final class InspectorPreview extends FeatureSetting {
         if (mode == Mode.CROSSHAIR) {
             boolean dual = cfg.crosshairIndicatorEnabled;
             // Leave the bottom strip clear of both the badge and the scene choices.
-            int space = height - 35;
-            int center = Math.min(cy, y + height - 31 - Math.min(24, space / 2));
-            int extent = 2 * (y + height - 31 - center);
+            int space = height - 43;
+            int center = Math.min(cy, y + height - 35 - Math.min(24, space / 2));
+            int extent = 2 * (y + height - 35 - center);
             drawCross(g, cfg, false, dual ? cx - w / 6 : cx, center, extent);
             if (dual) drawCross(g, cfg, true, cx + w / 6, center, extent);
         } else if (mode == Mode.THEME) {
@@ -126,10 +131,10 @@ final class InspectorPreview extends FeatureSetting {
             shownZoom = zoom;
             previewLabel = mode == Mode.ZOOM ? label + "  " + zoom + "×" : label;
         }
-        int bw = mode == Mode.ZOOM ? 116 : 174;
+        int bw = mode == Mode.ZOOM ? 116 : w < 400 ? 156 : 174;
         int bx = left + w - bw - 7, by = y + height - 27;
         int labelWidth = font.width(previewLabel) + 30;
-        if (left + labelWidth + 14 <= bx && height >= 88) {
+        if (left + labelWidth + 14 <= bx && (mode != Mode.THEME || height >= 88)) {
             MaterialSurface.cached(g, left + 7, by, labelWidth, 20, 10, face, 0x33ffffff, 0, false);
             MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("visibility"),
                     left + 18, by + 10, 11, fg);

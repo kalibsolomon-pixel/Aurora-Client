@@ -10,6 +10,40 @@ import static org.junit.jupiter.api.Assertions.*;
  * pixel-canvas editor rows ({@link PixelCanvasSetting} + {@link CanvasTexture}).
  */
 class PixelCanvasLayoutTest {
+    @Test void drawAndEraseReachEveryEndpointInAllDirections() {
+        int width = 15, height = 9;
+        boolean[] pixels = new boolean[width * height];
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                assertTrue(PixelCanvasSetting.stroke(pixels, width, 7, 4, x, y, true));
+                assertTrue(pixels[4 * width + 7]);
+                assertTrue(pixels[y * width + x]);
+                int count = 0;
+                for (boolean pixel : pixels) if (pixel) count++;
+                assertEquals(Math.max(Math.abs(x - 7), Math.abs(y - 4)) + 1, count);
+                assertFalse(PixelCanvasSetting.stroke(pixels, width, 7, 4, x, y, true));
+                assertTrue(PixelCanvasSetting.stroke(pixels, width, 7, 4, x, y, false));
+                for (boolean pixel : pixels) assertFalse(pixel);
+            }
+        }
+    }
+
+    @Test void inspectorKeepsLabelsOnTheCardInsetAndTheGridClearOfTheActions() {
+        for (int width : new int[]{280, 358, 484}) {
+            for (int grid : new int[]{20, 98, 136}) {
+                var layout = PixelCanvasSetting.Layout.compute(20, 40, width, grid, grid, 2, 14, false, true);
+                assertEquals(32, layout.contentLeft());
+                assertEquals(layout.wx(), layout.clearBtnX());
+                assertEquals(layout.defaultBtnX() + 58, layout.applyBtnX() + 46);
+                assertTrue(layout.canvasX() + grid <= 20 + width - 8);
+                if (layout.sideBySide()) {
+                    assertEquals(20 + width - 8, layout.canvasX() + grid);
+                    assertTrue(layout.applyBtnX() + 46 + 12 <= layout.canvasX());
+                    assertTrue(layout.statusX() + layout.statusMaxW() + 12 <= layout.canvasX());
+                } else assertTrue(layout.canvasY() > layout.clearBtnY() + 18);
+            }
+        }
+    }
 
     @Test
     void canvasScaleStaysCompactAcrossCommonGridSizes() {

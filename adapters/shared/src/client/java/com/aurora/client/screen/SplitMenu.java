@@ -10,6 +10,7 @@ import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassEditBox;
 import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.ui.component.ScrollbarChrome;
 import com.aurora.client.ui.component.ToggleSwitch;
 import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
@@ -123,6 +124,17 @@ final class SplitMenu {
         private double thumbOffset = -1;
         private final Map<String, String> fitted = new HashMap<>();
         private int fitStyle;
+        private final Component[] compactTabs = new Component[TABS.length];
+
+        private void measureTabs() {
+            boolean small = false;
+            for (int i = 0; i < tabs.size(); i++)
+                small |= font.width(TABS[i]) > tabs.get(i).getWidth() - 8;
+            for (int i = 0; i < tabs.size(); i++) {
+                compactTabs[i] = small ? AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeRole(font,
+                        TABS[i], tabs.get(i).getWidth() - 5, AuroraFontRenderer.Role.CAPTION)) : null;
+            }
+        }
 
         private String fit(String text, int width) {
             String result = fitted.get(text);
@@ -176,6 +188,7 @@ final class SplitMenu {
                 tabs.add(control);
                 register.accept(control);
             }
+            measureTabs();
             if (content.settings) {
                 for (int i = 0; i < pages.size(); i++) {
                     var p = pages.get(i);
@@ -270,15 +283,27 @@ final class SplitMenu {
 
         private int start() { return content.settings ? 0 : first; }
 
+        private boolean opensGroup(int index) {
+            if (content.settings || index < 0 || index + 1 >= rows.size()) return false;
+            var row = rows.get(index);
+            return row.module == null && rows.get(index + 1).module != null && !collapsed.contains(row.label);
+        }
+
+        private int visibleEnd() {
+            int end = Math.min(rows.size(), start() + count);
+            return count > 1 && opensGroup(end - 1) ? end - 1 : end;
+        }
+
         private void position() {
             if (!content.settings) first = Math.clamp(first, 0, Math.max(0, rows.size() - count));
+            int end = visibleEnd();
             for (int i = 0; i < rows.size(); i++) {
                 Row row = rows.get(i);
                 int slot = i - start();
-                row.available(slot >= 0 && slot < count);
+                row.available(slot >= 0 && i < end);
                 int ry = top + slot * ROW;
-                row.open.setBounds(x, ry, width - (row.toggle == null ? 0 : 34), ROW);
-                if (row.toggle != null) row.toggle.setBounds(x + width - 34, ry, 34, ROW);
+                row.open.setBounds(x, ry, width - (row.toggle == null ? 0 : 36), ROW);
+                if (row.toggle != null) row.toggle.setBounds(x + width - 36, ry, 36, ROW);
             }
         }
 
@@ -319,7 +344,8 @@ final class SplitMenu {
             }
             int next = Math.clamp(index + step, 0, rows.size() - 1);
             if (index == next || index < 0 && step < 0) return false;
-            first = Math.clamp(first, Math.max(0, next - count + 1), next);
+            int reveal = count > 1 && opensGroup(next) ? next + 1 : next;
+            first = Math.clamp(first, Math.max(0, reveal - count + 1), next);
             position();
             var target = rows.get(next);
             boolean toggle = index >= 0 && rows.get(index).toggle == current && target.toggle != null;
@@ -387,6 +413,7 @@ final class SplitMenu {
             if (fitStyle != style) {
                 fitStyle = style;
                 fitted.clear();
+                measureTabs();
             }
             int fg = color(ThemeToken.ON_BACKGROUND), muted = color(ThemeToken.ON_BACKGROUND_SECONDARY);
             int accent = MaterialSurface.inspectorInk();
@@ -397,19 +424,26 @@ final class SplitMenu {
                     AuroraFontRenderer.roleTextY(font, y + 8, 24, AuroraFontRenderer.Role.TITLE), fg, false);
             icon(g, "grid_view", grid, mx, my);
             icon(g, "edit", hud, mx, my);
+            // All three labels use the same type size. Preserve a gutter even at Largest.
             for (int i = 0; i < tabs.size(); i++) {
                 var tab = tabs.get(i);
                 int cx = tab.getX() + tab.getWidth() / 2;
                 boolean active = i == (content.settings ? 1 : 0);
-                String text = fit(TABS[i], tab.getWidth() - 3);
-                AuroraFontRenderer.drawCentered(g, font, text, cx, AuroraFontRenderer.textY(font, y + 36, 24),
-                        active || tab.isFocused() || tab.isMouseOver(mx, my) ? accent : muted);
-                int half = font.width(text) / 2;
+                int ink = active || tab.isFocused() || tab.isMouseOver(mx, my) ? accent : muted;
+                int half;
+                if (compactTabs[i] != null) {
+                    var text = compactTabs[i];
+                    AuroraFontRenderer.drawCentered(g, font, text, cx, AuroraFontRenderer.captionTextY(font, y + 36, 24), ink);
+                    half = font.width(text) / 2;
+                } else {
+                    AuroraFontRenderer.drawCentered(g, font, TABS[i], cx, AuroraFontRenderer.textY(font, y + 36, 24), ink);
+                    half = font.width(TABS[i]) / 2;
+                }
                 if (active) g.fill(cx - half, y + 58, cx + half, y + 60, accent);
             }
             if (search != null) search.extractRenderState(g, mx, my, delta);
             if (rows.isEmpty()) g.text(font, "No matches", x + 8, top + 6, muted, false);
-            for (int i = start(); i < Math.min(start() + count, rows.size()); i++) {
+            for (int i = start(), end = visibleEnd(); i < end; i++) {
                 Row row = rows.get(i);
                 int ry = row.open.getY();
                 boolean focused = row.open.isFocused() || row.open.isMouseOver(mx, my);
@@ -418,26 +452,29 @@ final class SplitMenu {
                     g.text(font, AuroraFontRenderer.role(row.label, AuroraFontRenderer.Role.HEADING), x + 6,
                             AuroraFontRenderer.roleTextY(font, ry, ROW, AuroraFontRenderer.Role.HEADING), tint, false);
                     String icon = collapsed.contains(row.label) ? "expand_more" : "expand_less";
-                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 18, ry + ROW / 2, 12, tint);
+                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, ry + ROW / 2, 12, tint);
                     continue;
                 }
                 boolean active = content.settings ? pages.get(i) == page : selected.equals(row.module.id);
                 if (active || row.open.isFocused())
                     MaterialSurface.cached(g, x, ry + 1, width, ROW - 2, 8,
                             active ? MaterialSurface.selectedFill() : 0, row.open.isFocused() ? accent : 0, 0, false);
-                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 12, ry + ROW / 2, 13,
+                if (active) MaterialSurface.cached(g, x + 1, ry + 6, 2, ROW - 12, 1, accent, 0, 0, false);
+                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, ry + ROW / 2, 13,
                         active || focused ? accent : muted);
-                String title = fit(row.label, row.open.getWidth() - 25);
-                g.text(font, title, x + 23, AuroraFontRenderer.textY(font, ry, ROW), active || focused ? accent : fg, false);
+                String title = fit(row.label, row.open.getWidth() - 27);
+                g.text(font, title, x + 25, AuroraFontRenderer.textY(font, ry, ROW), active || focused ? accent : fg, false);
                 if (row.toggle != null) {
-                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 32, ry + 5, 28, 14, mx, my);
+                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, ry + 5, 28, 14, mx, my);
                 }
                 if (row.open.isMouseOver(mx, my) && row.module != null)
                     TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), ROW);
             }
             if (rows.size() > count) {
-                int ty = thumbY();
-                g.fill(edge - 5, ty, edge - 3, ty + thumbHeight(), muted);
+                ScrollbarChrome.track(g, edge - 6, top, count * ROW, ThemeToken.ON_BACKGROUND);
+                var thumb = ScrollbarChrome.thumb(top, count * ROW, thumbHeight(),
+                        (double) start() / (rows.size() - count), MenuScaleContext.activeScale());
+                ScrollbarChrome.draw(g, edge - 6, thumb, thumbOffset >= 0, ThemeToken.ON_BACKGROUND);
             }
         }
     }

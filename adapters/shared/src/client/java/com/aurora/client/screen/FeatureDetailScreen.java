@@ -1,6 +1,7 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.ui.util.MenuScaleContext;
+import com.aurora.client.util.ScrollFade;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.setting.FeatureSetting;
@@ -94,6 +95,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         int width = Math.max(1, LIST_W - 2 * com.aurora.client.ui.util.UiDensity.TITLE_X);
         var catalog = com.aurora.client.feature.FeatureCatalog.feature(meta.id);
         String summary = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
+        if (split != null && "zoom".equals(meta.id)) summary = "Hold the zoom key to look closer. Scroll to adjust magnification.";
         fullHeaderDescription = (meta.description != null && !meta.description.isBlank()) ? meta.description : summary;
         if (this.font == null || summary == null || summary.isBlank()) {
             descriptionLines = List.of();
@@ -198,6 +200,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             java.util.Arrays.fill(rowHeights, -1);
         }
         int track = compact() ? FeatureSetting.pageTrackWidth(settings) : 0;
+        if (split != null && "zoom".equals(meta.id)) track = 208;
         FeatureSetting pinned = null;
         int popup = 0;
         long nowNs = System.nanoTime();
@@ -438,6 +441,18 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         return this;
     }
 
+    private void drawBodyFades(GuiGraphicsExtractor ctx, int x, int width, int top, int bottom,
+                               float scale, double maxScroll, int surface) {
+        double offset = scroll.current();
+        ScrollFade.drawTop(ctx, x, width, top, Math.max(1, Math.round(ScrollFade.FADE_PX * scale)),
+                offset * scale, surface);
+        // Leave complete rows untouched at rest.
+        if (offset > 0 || restCut) {
+            ScrollFade.drawBottom(ctx, x, width, bottom, Math.max(1, Math.round(ScrollFade.BOTTOM_FADE_PX * scale)),
+                    (maxScroll - offset) * scale, surface);
+        }
+    }
+
     /** The reveal outline: accent, fading out over its last half. */
     private void paintReveal(GuiGraphicsExtractor ctx, int x, int y, int w, int h) {
         long age = System.currentTimeMillis() - revealStartMs;
@@ -549,7 +564,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         if (compact()) {
             int bw = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W, bh = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
             doneBtn.setWidth(bw); doneBtn.setHeight(bh);
-            doneBtn.setX(compactFrame.x() + LIST_W - bw - com.aurora.client.ui.util.UiDensity.FRAME_EDGE);
+            doneBtn.setX(compactFrame.x() + LIST_W - bw - (split == null ? ROW_LEFT : ROW_RIGHT));
             doneBtn.setY(compactFrame.y() + Math.round(com.aurora.client.ui.util.UiDensity.headerY(bh)));
             // Reset keeps Done's height and right-edge anchor but sizes to its current label, so the
             // ghost word sits beside Done (council 2026-11-18: a box sized for "Confirm reset" left
@@ -919,7 +934,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         if (drawBody) {
         if (split != null) sidebar.paint(ctx, effMouseX, effMouseY, delta);
         // Only the body scrolls; the frame and search header have fixed geometry.
-        MenuScaleContext.enableScissor(ctx, listX + ROW_LEFT, bodyTop(), listX + LIST_W - ROW_RIGHT, bodyBottom());
+        var bodyClip = MenuScaleContext.enableScissor(ctx, listX + ROW_LEFT, bodyTop(), listX + LIST_W - ROW_RIGHT, bodyBottom());
         float overscroll = scroll.overscrollOffset();
         if (overscroll != 0f) {
             ctx.pose().pushMatrix();
@@ -961,15 +976,25 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                         com.aurora.client.ui.util.UiDensity.detailTitleX(compactFrame),
                         AuroraFontRenderer.captionY(this.font, bodyTop() + 2, -1),
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
-            com.aurora.client.util.ScrollFade.drawTop(ctx, listX + ROW_LEFT, LIST_W - ROW_LEFT - ROW_RIGHT, bodyTop(),
-                    com.aurora.client.util.ScrollFade.FADE_PX, scroll.current(), fadeSurface);
-            // At rest the body usually ends on a row boundary (fitFrame): fade only rows cut by
-            // scrolling, or a tall row the rest edge runs through.
-            if (scroll.current() > 0 || restCut) com.aurora.client.util.ScrollFade.drawBottom(ctx, listX + ROW_LEFT, LIST_W - ROW_LEFT - ROW_RIGHT, bodyBottom(),
-                    com.aurora.client.util.ScrollFade.BOTTOM_FADE_PX, maxScroll - scroll.current(), fadeSurface);
+            if (split != null && bodyClip != null) {
+                // The scissor rounds outwards. Use those exact edges for the fade too, so a
+                // fractional menu scale cannot expose a bright row or column beyond the gradient.
+                var pose = ctx.pose();
+                float scaleY = pose.m11();
+                pose.pushMatrix();
+                try {
+                    pose.identity();
+                    drawBodyFades(ctx, bodyClip.left(), bodyClip.width(), bodyClip.top(), bodyClip.bottom(),
+                            scaleY, maxScroll, fadeSurface);
+                } finally {
+                    pose.popMatrix();
+                }
+            } else {
+                drawBodyFades(ctx, rowX, rowW, bodyTop(), bodyBottom(), 1f, maxScroll, fadeSurface);
+            }
         }
         if (compact()) {
-            int titleX = com.aurora.client.ui.util.UiDensity.detailTitleX(compactFrame);
+            int titleX = split == null ? com.aurora.client.ui.util.UiDensity.detailTitleX(compactFrame) : listX + ROW_LEFT;
             // Title role (§4.1): the feature name in the heavier cut, centred on the Reset/Done row;
             // its description sits beneath in secondary text, the health or credit line last.
             boolean titleSwitch = split != null && !sidebar.content.settings;

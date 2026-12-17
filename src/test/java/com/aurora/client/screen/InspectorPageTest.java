@@ -27,6 +27,7 @@ class InspectorPageTest {
                 assertEquals(frame.x() + menu.sidebar(), menu.detail().x());
                 assertEquals(frame.width(), menu.sidebar() + menu.detail().width());
                 assertTrue(menu.detail().width() >= 330);
+                assertTrue(menu.previewHeight() >= 92);
                 assertTrue(menu.previewHeight() <= frame.height() / 3);
             }
         }
@@ -67,6 +68,24 @@ class InspectorPageTest {
                     .withResetRoom("Thickness", 11, text -> text.length() * 6);
             assertEquals(List.of("Thickness"), row.lines());
             assertTrue(row.control().width() >= 36);
+        }
+    }
+
+    @Test void peerControlsShareARowCenterAndWideSlidersLeaveSpaceForCaptions() {
+        for (int width : new int[]{200, 238, 302, 482}) {
+            for (var kind : List.of(SettingRowLayout.Kind.COLOR, SettingRowLayout.Kind.BOOLEAN,
+                    SettingRowLayout.Kind.SLIDER)) {
+                var row = SettingRowLayout.measure(kind, "Color", width, 10, text -> text.length() * 6,
+                        SettingRowLayout.inspectorTrackWidth(width, SettingRowLayout.TRACK_W), 24);
+                assertEquals(24, row.height());
+                assertEquals(12, row.control().y() + row.control().height() / 2);
+            }
+            int track = SettingRowLayout.inspectorTrackWidth(width, 244);
+            var slider = SettingRowLayout.measure(SettingRowLayout.Kind.SLIDER, "Smoothness", width, 10,
+                    text -> text.length() * 5, track, 36).trailingSliderValue();
+            assertEquals(36, slider.value().height());
+            assertEquals(18, slider.control().y() + slider.control().height() / 2);
+            assertTrue(slider.label().width() >= 76);
         }
     }
 

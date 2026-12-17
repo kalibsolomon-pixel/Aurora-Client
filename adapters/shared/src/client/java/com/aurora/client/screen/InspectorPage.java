@@ -3,6 +3,7 @@ package com.aurora.client.screen;
 import com.aurora.client.screen.setting.BooleanSetting;
 import com.aurora.client.screen.setting.CrosshairPreviewSetting;
 import com.aurora.client.screen.setting.FeatureSetting;
+import com.aurora.client.screen.setting.KeybindSetting;
 import com.aurora.client.screen.setting.PixelCanvasSetting;
 import com.aurora.client.screen.setting.SectionHeaderSetting;
 import com.aurora.client.screen.setting.SegmentedSetting;
@@ -60,8 +61,9 @@ final class InspectorPage {
             case "zoom" -> {
                 preview = new InspectorPreview(InspectorPreview.Mode.ZOOM);
                 rows.add(preview);
-                rows.add(new SectionHeaderSetting("Controls"));
-                rows.addAll(feature.settings);
+                for (var row : feature.settings) if (row instanceof KeybindSetting) rows.add(row);
+                rows.add(new SectionHeaderSetting("Magnification"));
+                for (var row : feature.settings) if (!(row instanceof KeybindSetting)) rows.add(row);
             }
             default -> {
                 preview = null;
@@ -87,7 +89,12 @@ final class InspectorPage {
                         else theme.add(row);
                     }
                 }
-                if (entry.id.equals("settings_page.menu_scale")) display.addAll(entry.settings);
+                if (entry.id.equals("settings_page.menu_scale")) {
+                    for (var row : entry.settings) {
+                        if (row instanceof SegmentedSetting<?>) rows.add(row);
+                        else display.add(row);
+                    }
+                }
             }
             column(1, "Theme", theme);
             column(2, "Display", display);
@@ -146,15 +153,16 @@ final class InspectorPage {
         return width(row, width) - 2 * inset(row);
     }
 
-    private boolean shapeRow(FeatureSetting row) {
-        return preview != null && row instanceof SegmentedSetting<?> && row.section() == null;
+    private boolean selectorRow(FeatureSetting row) {
+        return preview != null && (row instanceof SegmentedSetting<?> || row instanceof KeybindSetting)
+                && row.section() == null;
     }
 
     void paintGroups(GuiGraphicsExtractor g, ScreenLayout layout, double scroll) {
         for (int i = 0; i < layout.size(); i++) {
             var header = layout.at(i);
             var row = (FeatureSetting) header.key();
-            if (!(row instanceof SectionHeaderSetting) && !shapeRow(row)) continue;
+            if (!(row instanceof SectionHeaderSetting) && !selectorRow(row)) continue;
             var last = header;
             while (i + 1 < layout.size() && !(layout.at(i + 1).key() instanceof SectionHeaderSetting))
                 last = layout.at(++i);
@@ -169,7 +177,7 @@ final class InspectorPage {
             int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
             MaterialSurface.cached(g, header.x() - INSET, top, header.width() + 2 * INSET, h, 7,
                     ThemeManager.withAlpha(ink, 0x10), ThemeManager.withAlpha(ink, 0x14), 0, false);
-            if (open && last != header) {
+            if ((open || selectorRow(row)) && last != header) {
                 int rule = y + (int) header.height() + 1;
                 g.fill((int) header.x() + 4, rule, (int) (header.x() + header.width()), rule + 1,
                         ThemeManager.withAlpha(ink, 0x18));
@@ -191,7 +199,7 @@ final class InspectorPage {
             default -> Math.max(leftEnd, rightEnd);
         };
         boolean header = row instanceof SectionHeaderSetting;
-        if (header || shapeRow(row)) {
+        if (header || selectorRow(row)) {
             // A preview ends at its own edge. Groups also extend PAD below their last row.
             int previousPad = y == previewEnd ? 0 : PAD;
             y += y == origin ? PAD : previousPad + PAD + SplitLayout.GAP - gap;

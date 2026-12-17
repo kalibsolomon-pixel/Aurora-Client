@@ -112,7 +112,7 @@ public abstract class FeatureSetting {
         boolean inspector = MaterialSurface.inspector();
         boolean trailing = inspector && this instanceof SliderSetting;
         long key = compactMeasurementKey() * 2 + (inspector ? 1 : 0);
-        int subH = (this instanceof BooleanSetting || this instanceof KeybindSetting) ? valueLineHeight(font) : 0;
+        int subH = (this instanceof BooleanSetting || this instanceof KeybindSetting || trailing) ? valueLineHeight(font) : 0;
         if (compactRow != null && compactWidth == width && compactFontKey == key && compactSubtitleH == subH) return;
         var kind = this instanceof BooleanSetting ? com.aurora.client.ui.util.SettingRowLayout.Kind.BOOLEAN
                 : this instanceof SliderSetting ? com.aurora.client.ui.util.SettingRowLayout.Kind.SLIDER
@@ -126,13 +126,19 @@ public abstract class FeatureSetting {
                 : com.aurora.client.ui.util.SettingRowLayout.TRACK_W;
         if (trailing) trackW = com.aurora.client.ui.util.SettingRowLayout.inspectorTrackWidth(width, trackW);
         int lineHeight = AuroraFontRenderer.bodyLineHeight(font);
-        compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, label, width, lineHeight, font::width, trackW);
+        int minimumHeight = inspector ? com.aurora.client.ui.util.UiDensity.INLINE_SLIDER
+                : com.aurora.client.ui.util.UiDensity.SIMPLE_ROW;
+        if (trailing && subH > 0) minimumHeight = Math.max(36, lineHeight + subH + 10);
+        String displayLabel = inspector && this instanceof ThemeOpacitySetting ? "Opacity" : label;
+        compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, displayLabel, width,
+                lineHeight, font::width, trackW, minimumHeight);
         if (trailing) compactRow = compactRow.trailingSliderValue();
         if (inspector && this instanceof ColorSetting) compactRow = compactRow.colorField();
-        if (subH > 0) compactRow = compactRow.withSubtitle(subH, lineHeight);
+        if (trailing && subH > 0) ((SliderSetting) this).fitHint(font, compactRow.label().width());
+        else if (subH > 0) compactRow = compactRow.withSubtitle(subH, lineHeight);
         // Keep both lines of an inspector label when a reset arrow appears beside it.
         measuredResetRoom = resetRoom || inspector && (trailing || this instanceof ColorSetting);
-        if (measuredResetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(label, lineHeight, font::width);
+        if (measuredResetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(displayLabel, lineHeight, font::width);
         compactWidth = width;
         compactFontKey = key;
         compactSubtitleH = subH;

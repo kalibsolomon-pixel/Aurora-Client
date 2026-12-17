@@ -36,7 +36,10 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   less than 200 units for its controls and labels.
   Smaller windows open the existing grid or list. The grid button also leads to
   card arrangement at any size.
-- Underline the active tab. A feature name opens its settings. Its separate
+- Underline the active tab. Use caption text for all tabs if any label would
+  crowd its neighbor. Mark the active sidebar row with a short vertical line
+  as well as its fill so a muted accent still shows the selection.
+  A feature name opens its settings. Its separate
   switch changes the feature without navigating. A custom card order replaces
   the default collapsible groups. Search matches settings as well as features.
   Enter opens the first match. Arrow keys and Page Up and Page Down move along
@@ -48,12 +51,17 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
 - Align the preview and card edges. Leave 10 units between groups and match
   the bottom edges of expanded pairs. Keep the swatch and hex code in a single
   clickable field. Shorten slider tracks to leave room for the reset action.
+  Give Text Size a full row above Theme and Display. Keep the Zoom key and
+  its conflict warning together above the magnification controls.
 - Crosshair and Appearance offer direct choices of Valley, Camp and Forest
   from the active resource pack's panorama. Zoom compares Normal and Zoom
   on the same scene. Reduced Motion skips the crossfade. Appearance shows
   a sample panel with an icon and switch, dropping its caption in short windows.
 - Give all five crosshair shapes the full row. Move the label above the choices
-  in narrow windows and keep the Custom pixel editor in the same group.
+  in narrow windows. Show the icons as a set when all five fit. Align Custom
+  Canvas with the card inset and anchor the grid to the right of the size
+  and pattern controls. Show drawing instructions below the controls until
+  a resize message takes their place.
   The same shapes are available for the reach indicator.
 
 ## 1. Design principles

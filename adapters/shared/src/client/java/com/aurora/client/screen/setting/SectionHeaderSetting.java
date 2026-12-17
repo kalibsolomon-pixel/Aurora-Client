@@ -219,11 +219,13 @@ public class SectionHeaderSetting extends FeatureSetting {
                 : MaterialSurface.color(ThemeToken.ON_BACKGROUND);
         if (MaterialSurface.inspector()) rest = MaterialSurface.inspectorInk();
         int color = AuroraAnim.lerpArgb(rest, MaterialSurface.color(ThemeToken.ON_BACKGROUND), emphasis * .6f);
+        // In the inspector the chevron carries emphasis, keeping peer titles the same color.
+        int titleColor = MaterialSurface.inspector() ? rest : color;
         int textY = AuroraFontRenderer.roleTextY(tr, top, h, AuroraFontRenderer.Role.HEADING);
         // The heading role in the caption colour: a sub-section reads as the same
         // family as the group headings above it, clearly distinct from setting rows.
         ctx.text(tr, com.aurora.client.ui.util.AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(tr, label, Math.max(0, width - LABEL_PAD - 24), AuroraFontRenderer.Role.HEADING), com.aurora.client.ui.util.AuroraFontRenderer.Role.HEADING),
-                x + LABEL_PAD, textY, color, false);
+                x + LABEL_PAD, textY, titleColor, false);
         // Trailing chevron (native-resolution icon): down = collapsed, up = expanded. Its visible
         // stroke ends on the rows' control edge, 8 px in.
         com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(ctx, tr,

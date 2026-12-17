@@ -56,6 +56,9 @@ public final class MaterialSurface {
             for (int i = 1; i <= 10 && UnifiedPalette.contrast(ink, background) < 7; i++) {
                 ink = AuroraAnim.lerpArgb(marker, text, i / 10f);
             }
+            // A subdued accent should not make an active destination dimmer than its neighbors.
+            if (UnifiedPalette.contrast(ink, background) < UnifiedPalette.contrast(text, background) * .8)
+                ink = text;
             int onAccent = color(ThemeToken.ON_ACCENT);
             int tinted = AuroraAnim.lerpArgb(onAccent, color(ThemeToken.MATERIAL_PANEL), .7f);
             thumb = UnifiedPalette.contrast(tinted, marker) >= 4.5 ? tinted : onAccent;
@@ -74,7 +77,8 @@ public final class MaterialSurface {
 
     public static void inspectorField(GuiGraphicsExtractor g, float x, float y, float w, float h,
                                       float radius, boolean focused) {
-        int border = focused ? inspectorInk() : ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND), 0x38);
+        int border = focused ? ThemeManager.withAlpha(inspectorInk(), radius >= h / 2f ? 0x98 : 0xff)
+                : ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND), 0x38);
         cached(g, x, y, w, h, radius, color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000, border, 0, false);
     }
 
@@ -256,6 +260,10 @@ public final class MaterialSurface {
 
     /** Slider wells use the brighter +3 -> +7 recipe; accent fill remains the caller's. */
     public static void sliderTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,boolean disabled) {
+        if (inspector() && !disabled) {
+            cached(g, x, y, w, h, radius, inspectorWell(), 0, 0, false);
+            return;
+        }
         depth(g,x,y,w,h,radius,ThemeManager.color(disabled ? ThemeToken.MATERIAL_PANEL : ThemeToken.MATERIAL_SUNKEN),
                 0,241,disabled ? Light.FLAT : Light.TRACK,1);
         if(disabled) disabledWell(g,x,y,w,h,radius);
@@ -288,10 +296,19 @@ public final class MaterialSurface {
         RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),WELL_WASH_ALPHA));
     }
 
+    private static int inspectorWell() {
+        return AuroraAnim.lerpArgb(color(ThemeToken.MATERIAL_PANEL), color(ThemeToken.ON_BACKGROUND), .24f) | 0xff000000;
+    }
+
     /** OFF inset and the existing flat accent ON fill, with cached hover wash endpoints. */
     public static void switchTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
                                    float on,float hover,boolean disabled) {
-        if(disabled || on<1) inset(g,x,y,w,h,radius,disabled);
+        if (inspector() && !disabled && on < 1) {
+            int face = color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000;
+            cached(g, x, y, w, h, radius, face,
+                    ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND), 0x6a), 0, false);
+        }
+        else if(disabled || on<1) inset(g,x,y,w,h,radius,disabled);
         if(disabled) {
             // A disabled ON switch keeps an accent residue, so its value still reads while inert.
             if(on>0) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
@@ -300,7 +317,7 @@ public final class MaterialSurface {
         }
         // The OFF well a step lighter than the glass it sits in, so its outline reads at GUI scale 2
         // without a stroke (council 2026-11-18: near-black on near-black left only the knob).
-        if(on<1) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
+        if(on<1 && !inspector()) RenderUtil.drawRoundedRectAA(g,x,y,w,h,radius,
                 ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND),Math.round(WELL_WASH_ALPHA*(1-on))));
         // ON is the same recessed well filled with the accent (2026-11-17): a flat accent over
         // a dished OFF track read as two different materials.

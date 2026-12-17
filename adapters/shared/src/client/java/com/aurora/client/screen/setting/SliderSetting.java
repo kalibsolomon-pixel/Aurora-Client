@@ -160,6 +160,32 @@ public class SliderSetting extends FeatureSetting {
     /** Runs {@code action} at commit points (mouse release, keyboard step, value edit, reset), never mid-drag. */
     public SliderSetting onCommit(Runnable action) { this.commitAction = action; return this; }
 
+    private String inspectorHint, shortHint;
+    private Component fittedHint;
+
+    public SliderSetting inspectorHint(String hint, String compact) {
+        shortHint = compact;
+        inspectorHint = hint;
+        return this;
+    }
+
+    @Override protected int valueLineHeight(Font font) {
+        return inspectorHint != null && MaterialSurface.inspector() ? AuroraFontRenderer.linePitch(font) : 0;
+    }
+
+    @Override protected void drawValueLine(GuiGraphicsExtractor ctx, int x, int y, boolean disabled) {
+        if (fittedHint == null || compactRow == null || !MaterialSurface.inspector()) return;
+        Font font = Minecraft.getInstance().font;
+        ctx.text(font, fittedHint, x, AuroraFontRenderer.captionY(font, y, -1),
+                MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+    }
+
+    void fitHint(Font font, int width) {
+        if (inspectorHint == null) return;
+        String hint = AuroraFontRenderer.captionWidth(font, inspectorHint) <= width ? inspectorHint : shortHint;
+        fittedHint = AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, hint, width));
+    }
+
     @Override public SliderSetting description(String desc) { super.description(desc); return this; }
     @Override public SliderSetting description(Supplier<String> desc) { super.description(desc); return this; }
 

@@ -13,7 +13,7 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
         int w = Math.min(694, width - 24);
         int h = Math.min(432, height - 24);
         return new SplitLayout(new UiDensity.Rect((width - w) / 2, (height - h) / 2, w, h),
-                Math.clamp(w / 4, 145, 180));
+                Math.min(w - 330, Math.clamp(w / 4, 160, 180)));
     }
 
     public UiDensity.Rect detail() {
@@ -21,7 +21,7 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
     }
 
     public int previewHeight() {
-        return Math.clamp(frame.height() - 302, 68, 130);
+        return Math.clamp(frame.height() - 296, 92, 136);
     }
 
     public static int columnWidth(int width) {

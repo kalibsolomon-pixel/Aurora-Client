@@ -137,9 +137,11 @@ public final class FeatureRegistry {
                                 .description("Hold to zoom in. Release to return to your normal view. Press Esc or Backspace while rebinding to clear the key."),
                         SliderSetting.of("Zoom Level",
                                 () -> cfg.zoomLevel, v -> cfg.zoomLevel = v, 1.5, 25.0, 0.5).resetDefault(() -> defaults.zoomLevel)
+                                .inspectorHint("Starting magnification", "Initial zoom")
                                 .description("Sets the starting magnification. Scroll while holding Zoom to adjust it until you release the key. Mouse movement slows as you zoom in. Your saved sensitivity stays the same."),
                         SliderSetting.of("Smoothness",
                                 () -> cfg.zoomSmoothness, v -> cfg.zoomSmoothness = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.zoomSmoothness)
+                                .inspectorHint("Higher values slow the transition", "Easing time")
                                 .description("Controls how long it takes to zoom in and out. Lower values switch views faster. Higher values ease into the new view more gradually.")
                 ));
 

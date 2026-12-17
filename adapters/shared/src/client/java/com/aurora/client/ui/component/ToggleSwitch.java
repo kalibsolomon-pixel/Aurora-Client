@@ -140,7 +140,10 @@ public class ToggleSwitch extends Widget {
         float knobT = Math.max(-0.04f, Math.min(1.04f, rawT));
         float d=h-2*KNOB_MARGIN+grow, tx=x+KNOB_MARGIN+(w-h)*knobT-grow/2f, ty=y+KNOB_MARGIN-grow/2f;
         int thumb=disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : MaterialSurface.KNOB_FACE;
-        if (rounded && !disabled) thumb = AuroraAnim.lerpArgb(thumb, MaterialSurface.inspectorThumb(), t);
+        if (rounded && !disabled) {
+            int off = AuroraAnim.lerpArgb(thumb, MaterialSurface.color(ThemeToken.MATERIAL_PANEL), .28f);
+            thumb = AuroraAnim.lerpArgb(off, MaterialSurface.inspectorThumb(), t);
+        }
         if(previewMode) RenderUtil.drawRoundedRectAA(g,tx,ty,d,d,AuroraTheme.RADIUS,thumb);
         else MaterialSurface.knob(g,tx,ty,d,rounded ? d/2 : AuroraTheme.RADIUS,thumb,disabled); // shared dome
     }

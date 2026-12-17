@@ -35,13 +35,18 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
     private boolean inline;
 
     @Override protected void measureCompactChildren(int width) {
-        inline = shapes && section() == null && width >= 410 && com.aurora.client.ui.component.MaterialSurface.inspector();
+        boolean textSize = values instanceof com.aurora.client.config.AuroraConfig.TextSize[];
+        inline = section() == null && (shapes && width >= 410 || textSize && width >= 275)
+                && com.aurora.client.ui.component.MaterialSurface.inspector();
     }
 
     @Override protected void clearCompactChildren() { inline = false; }
 
-    private int trackLeft() { return inline ? 72 : TRACK_PAD_LEFT; }
-    private int trackTop() { return inline ? 2 : 22; }
+    private int trackLeft() { return inline ? (shapes ? 72 : 94) : TRACK_PAD_LEFT; }
+    private int trackTop() { return inline ? 2 : stackedShapes() ? 17 : 22; }
+    private boolean stackedShapes() {
+        return shapes && !inline && com.aurora.client.ui.component.MaterialSurface.inspector();
+    }
     private int lastTrackX, lastTrackY, lastTrackW;
 
     /** Shared themed segmented control — owns the track + segment drawing/hit-testing. */
@@ -130,7 +135,7 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
         return control.interactionControls(label);
     }
 
-    @Override public int baseHeight() { return inline ? TRACK_H + 4 : CONTROL_H; }
+    @Override public int baseHeight() { return inline ? TRACK_H + 4 : stackedShapes() ? 39 : CONTROL_H; }
     @Override public int height() { return baseHeight() + descriptionHeight(lastWidth); }
 
     /**
@@ -170,7 +175,7 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
         lastWidth = width;
         Font tr = Minecraft.getInstance().font;
         boolean disabled = isDisabled();
-        int labelY = inline ? com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, y, baseHeight()) : y + 5;
+        int labelY = inline ? com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, y, baseHeight()) : y + (stackedShapes() ? 2 : 5);
         int labelWidth = inline ? trackLeft() - TRACK_PAD_LEFT - 4 : width - TRACK_PAD_LEFT - TRACK_PAD_RIGHT;
         renderWrappedLabel(ctx, label, x + TRACK_PAD_LEFT, labelY, Math.max(0, labelWidth),
                 AuroraTheme.IOS_LABEL, mouseX, mouseY, disabled);

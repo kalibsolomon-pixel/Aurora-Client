@@ -323,7 +323,7 @@ public class SegmentedControl extends Widget {
 
             if(MaterialSurface.unified()) {
                 if(toggledOn!=null) MaterialSurface.control(g,sx,y,sw,trackH,radius,isSelected,disabled,false,hoverT,0);
-                else if(!isSelected && !disabled) MaterialSurface.peerHover(g,sx+1,y+1,sw-2,trackH-2,Math.max(0,radius-1),hoverT);
+                else if(!isSelected && !disabled && !MaterialSurface.inspector()) MaterialSurface.peerHover(g,sx+1,y+1,sw-2,trackH-2,Math.max(0,radius-1),hoverT);
             } else if (!glassOk && isSelected) {
                 RenderUtil.drawRoundedRectAA(g, sx, y, sw, trackH, radius,
                         MaterialSurface.color(ThemeToken.ACCENT));
@@ -363,6 +363,7 @@ public class SegmentedControl extends Widget {
     }
 
     private String[] glyphs;
+    private int widestIconLabel;
 
     private boolean accentSegments() {
         return glyphs != null || MaterialSurface.inspector();
@@ -376,7 +377,15 @@ public class SegmentedControl extends Widget {
     /** Fit once per font/style and real segment width; centre the label independently of its check slot. */
     private void renderFittedLabel(GuiGraphicsExtractor g,Font font,int i,int sx,float y,int sw,boolean selected,int color) {
         long style=ThemeManager.generation()*65537L+AuroraFontRenderer.styleKey()*2L+(verbatimLabels ? 1 : 0);
-        if(fittedStyle!=style) { Arrays.fill(fittedBudgets,-1);fittedStyle=style; }
+        if(fittedStyle!=style) {
+            Arrays.fill(fittedBudgets,-1);
+            fittedStyle=style;
+            widestIconLabel = 0;
+            if (glyphs != null) for (String option : options) {
+                String label = verbatimLabels ? option : AuroraFontRenderer.applyCase(option);
+                widestIconLabel = Math.max(widestIconLabel, font.width(AuroraFontRenderer.verbatim(label)));
+            }
+        }
         int reserve=toggledOn!=null ? CHECK_EM+CHECK_GAP : 0;
         int budget=Math.max(0,sw-2*com.aurora.client.ui.util.TextAlignment.FACE_PAD-2*reserve);
         if(fittedBudgets[i]!=budget) {
@@ -392,7 +401,9 @@ public class SegmentedControl extends Widget {
         if(checked) com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g,font,CHECK,
                 sx+com.aurora.client.ui.util.TextAlignment.FACE_PAD+CHECK_EM/2f,
                 com.aurora.client.ui.util.TextAlignment.iconCenter(y,trackH),CHECK_EM,color);
-        boolean icon = glyphs != null && labelW + 16 <= budget;
+        // Show icons as a set or use centered text throughout a narrow selector.
+        boolean icon = glyphs != null && widestIconLabel + 16 <= (int) segWidth(w)
+                - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD - 2 * reserve;
         if (icon) {
             float cx = sx + (sw - labelW - 4) / 2f;
             if (glyphs[i].isEmpty()) MaterialSurface.cached(g, cx - 2, y + trackH / 2 - 2, 4, 4, 2, color, 0, 0, false);

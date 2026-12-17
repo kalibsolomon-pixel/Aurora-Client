@@ -218,7 +218,7 @@ public class Slider extends Widget {
         // Baked shallow dome and down-right shadow; radius/size/value centre stay unchanged.
         if (MaterialSurface.inspector()) {
             MaterialSurface.cached(g, knobX - 1.5f, knobY - 7, 3, 14, 1,
-                    disabled ? knob() : MaterialSurface.color(ThemeToken.ACCENT), 0, 0, false);
+                    disabled ? knob() : MaterialSurface.inspectorInk(), 0, 0, false);
         } else if (MaterialSurface.unified()) MaterialSurface.knob(g,knobX-knobR,knobY-knobR,knobR*2,
                 AuroraTheme.RADIUS,knob(),disabled);
         else RenderUtil.drawRoundedRectAA(g, knobX - knobR, knobY - knobR, knobR * 2f, knobR * 2f,
@@ -244,7 +244,7 @@ public class Slider extends Widget {
     private int fill() {
         // Disabled keeps its value readable: the accent at 20% instead of a fill that vanished
         // into the track (council 2026-11-18).
-        int accent = MaterialSurface.color(ThemeToken.ACCENT);
+        int accent = MaterialSurface.inspector() ? MaterialSurface.inspectorInk() : MaterialSurface.color(ThemeToken.ACCENT);
         return disabled ? ThemeManager.withAlpha(accent, Math.round((accent >>> 24) * .2f)) : accent;
     }
 
