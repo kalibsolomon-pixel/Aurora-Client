@@ -108,9 +108,9 @@ class DepthPassContractTest {
     }
 
     /** Owner report 2026-11-17: the pack browser's result cards are raised opaque cards. */
-    @Test void packBrowserResultCardsAreRaisedOpaqueCards() throws Exception {
+    @Test void packBrowserResultCardsUseInspectorSurface() throws Exception {
         String packs=read("screen/ResourcePackBrowserScreen.java");
-        assertTrue(packs.contains("MaterialSurface.control(g, x, y, cardW(), CARD_H, AuroraTheme.RADIUS, false, false, false, t, 0)"));
+        assertTrue(packs.contains("MaterialSurface.control(g, x, y, cardW(), CARD_H, MaterialSurface.CARD_RADIUS, false, false, false, t, 0)"));
         // The legacy flat/template path survives for non-unified screens.
         assertTrue(packs.contains("ensureCardTemplate(g).blitAt(g, x, y, cardW(), CARD_H)"));
     }

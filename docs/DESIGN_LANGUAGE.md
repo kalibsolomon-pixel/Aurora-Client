@@ -92,6 +92,27 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   Keep all three digits visible when editing either dimension at Largest text size.
   The same shapes are available for the reach indicator.
 
+### Title, browsers and editing tools
+
+These rules supersede the older square-corner and bevel treatments for these
+screens. Use a 10-unit outer frame, 7-unit cards, 4-unit field corners and
+capsule actions. Keep pixel grids, photographs and HUD measurement bounds
+accurate to their content.
+
+- Keep the title menu's atmospheric background, wordmark and account controls.
+  Group its actions on one surface. Singleplayer is the primary action.
+- With the custom title enabled, use the same backdrop for the server and world
+  browsers. Highlight the selected row, underline the active world creation tab,
+  and use the primary fill for Play, Join or Save when available. Keep Minecraft
+  in charge of keyboard focus, activation, narration and save and server data.
+- Keep HUD editing in the game's coordinate system. Round the resize handles,
+  label plates and lock and close badges. Show shortcuts in a separate card
+  that fades under the pointer. Keep Reset Positions outside the hotbar,
+  shortening the label when space is tight. Confirmation still takes two presses.
+- Use the inspector's field and row treatments in detail lists, color controls,
+  replay dialogs and resource packs. Keep both pack columns visible and mark
+  applied packs with the selection fill. Back the screen with the theme canvas.
+
 ## 1. Design principles
 
 ### 1.1 One system, not a collection of screens

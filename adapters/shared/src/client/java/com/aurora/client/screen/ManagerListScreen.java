@@ -22,7 +22,6 @@ import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.ScrollFade;
 import com.aurora.client.util.SmoothScroll;
 import com.aurora.client.util.AuroraTheme;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -769,11 +768,8 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
      * by the container surface on either screen.
      */
     protected void paintFlatRow(GuiGraphicsExtractor ctx, int x, int y, int w) {
-        float radius = AuroraTheme.RADIUS_SMALL;
-        // Rows separate by spacing and tone; the window already owns the one outline
-        // (Spxctra 2026-10-30: no repeated per-row border inside a bordered window).
-        MaterialSurface.cached(ctx,x,y,w,rowHeight(),radius,
-                ThemeManager.color(ThemeToken.WINDOW_FILL),0,110,false);
+        MaterialSurface.control(ctx, x, y, w, rowHeight(), MaterialSurface.CARD_RADIUS,
+                false, false, false, 0, 0);
     }
 
     /**
@@ -1239,7 +1235,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         // resolves through the theme (was a literal 4 that ignored Square
         // mode). The pack browser's toast already passes the same token.
         toast.render(ctx, this.font, this.width, this.height,
-                AuroraTheme.RADIUS_SMALL);
+                MaterialSurface.FIELD_RADIUS);
     }
 
     /** Persist screen state on close if the screen owns any (the Waypoint screen saves the config). */

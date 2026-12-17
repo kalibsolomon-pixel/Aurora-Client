@@ -13,6 +13,24 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InspectorPageTest {
+    @Test void pinnedListBodyClearsThePrecedingStandaloneCard() {
+        var defaults = SliderSetting.ofInt("Default Scale", () -> 1, value -> {}, 1, 5);
+        var list = new BooleanSetting("Results", () -> false, value -> {}) {
+            @Override public int fixedHeaderHeight() { return 32; }
+        };
+        var page = new InspectorPage(new FeatureMetadata("item_scale", "Item Scale", "",
+                () -> true, value -> {}, List.of(defaults, list)));
+        for (int gap : new int[]{6, 10}) {
+            var layout = new ScreenLayout();
+            layout.begin(null);
+            page.begin(0, gap);
+            page.place(layout, defaults, "scale", 0, 330, 24, 4);
+            page.place(layout, list, "items", 0, 330, 42, 4);
+            var first = layout.bounds(defaults);
+            assertEquals(gap, layout.bounds(list).top() - (first.top() + first.height() + 5));
+        }
+    }
+
     @Test void frameLeavesRoomForNavigationAndKeepsTheDetailInsideTheWindow() {
         assertFalse(SplitLayout.fits(499, 900));
         assertFalse(SplitLayout.fits(1500, 315));

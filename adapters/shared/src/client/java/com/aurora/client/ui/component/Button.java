@@ -176,10 +176,15 @@ public class Button extends Widget {
         }
         float py=y; // Card, blur mask, focus and label share one stationary geometry.
         int kind=(destructive ? 30 : primary ? 20 : asField ? 170 : ghost ? 190 : 130+10*look.ordinal())+(disabled ? 4 : hover==1 ? 1 : 0);
-        if(MaterialSurface.inspector() && !primary && !destructive) {
+        if(MaterialSurface.inspector() && destructive && !disabled) {
+            int warning = AuroraAnim.lerpArgb(ThemeManager.color(ThemeToken.STATUS_ERROR), 0xffffffff, .55f);
+            text = AuroraAnim.lerpArgb(warning, 0xffffffff, Math.max(hover, press));
+            int stroke = ThemeManager.withAlpha(warning, hover > 0 || press > 0 ? 0xcc : 0x70);
+            MaterialSurface.cached(g,x,py,w,h,r,0,stroke,0,false);
+        } else if(MaterialSurface.inspector() && (disabled || !primary)) {
             int stroke = ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND),
                     disabled ? 0x24 : hover > 0 || press > 0 ? 0x98 : 0x68);
-            MaterialSurface.cached(g,x,py,w,h,r,0,stroke,0,false);
+            MaterialSurface.cached(g,x,py,w,h,r,disabled && primary ? MaterialSurface.color(ThemeToken.MATERIAL_PANEL) : 0,stroke,0,false);
         } else if(MaterialSurface.inspector() && primary && !disabled && !destructive) {
             MaterialSurface.cached(g,x,py,w,h,r,MaterialSurface.color(ThemeToken.ACCENT),0,0,false);
             text=MaterialSurface.color(ThemeToken.ON_ACCENT);

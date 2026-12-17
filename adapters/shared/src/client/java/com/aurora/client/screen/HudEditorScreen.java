@@ -2,6 +2,7 @@ package com.aurora.client.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.HudAnchor;
@@ -13,7 +14,6 @@ import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.component.Widget;
 
-import com.aurora.client.util.AuroraTheme;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
@@ -57,25 +57,13 @@ import net.minecraft.network.chat.Component;
 public class HudEditorScreen extends Screen implements ThemedScreen {
 
     // ------------------------------------------------------------------
-    //  Status colors — token-driven (semantic status + neutral chrome),
-    //  resolved per draw so a theme/profile change mid-session recolors the
-    //  editor immediately with zero cached state. The two pure whites are
-    //  structural neutrals (badge glyph / resize handle — same convention as
-    //  every knob and thumb in the component framework).
-    // ------------------------------------------------------------------
+    // Resolve status colors at draw time so profile changes update the editor.
     private int outlineEnabled()  { return ThemeManager.color(ThemeToken.ON_OVERLAY); }
     private int outlineDisabled() { return ThemeManager.color(ThemeToken.SEMANTIC_ERROR); }
-    private int outlineDrag()     { return ThemeManager.color(ThemeToken.SEMANTIC_WARNING); }
+    private int outlineDrag()     { return MaterialSurface.inspectorInk(); }
     private int outlineLocked()   { return ThemeManager.color(ThemeToken.SECONDARY_ACCENT); }
-    /** X badge fill — semantic-error RGB at the original 0xC0 strength. */
-    private int xIconBg()         { return (0xC0 << 24) | (ThemeManager.color(ThemeToken.SEMANTIC_ERROR) & 0x00FFFFFF); }
-    private static final int X_ICON_FG = 0xFFFFFFFF;
-    private static final int CORNER_HANDLE = 0xFFFFFFFF;
-    /** Lock badge fill — inset-surface RGB at the original 0xC0 strength. */
-    private int lockIconBg()      { return (0xC0 << 24) | (ThemeManager.color(ThemeToken.SURFACE_INSET) & 0x00FFFFFF); }
-    private int lockIconFg()      { return ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY); }
-    /** Module label plate — overlay-dim RGB at the original 0xA0 strength. */
-    private int labelBg()         { return (0xE6 << 24) | (MaterialSurface.color(ThemeToken.SURFACE_VARIANT) & 0x00FFFFFF); }
+    private static final String CLOSE = IconCatalog.glyph("close");
+    private static final String LOCK = IconCatalog.glyph("lock");
 
     private static final int CORNER_HIT_RADIUS = 6;
     // C-8 halo ruling (recorded, deliberate): the ±6 corner squares and the
@@ -124,6 +112,13 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     private java.util.List<String> guideLines = java.util.List.of();
     private int guideWidth = -1;
     private int guideTextWidth;
+    private int columnWidth;
+    private static final String[] SHORTCUTS = {
+            "Drag to move", "Resize at corners",
+            "Right-click to hide", "Shift+right-click to lock",
+            "Shift+click for settings", "X badge: disable"
+    };
+    private static final String BYPASS = "Hold Alt to reach covered widgets";
     /** The instruction pill's visibility: fades out while the cursor is over it. */
     private final com.aurora.client.ui.util.TimedTransition guideFade =
             new com.aurora.client.ui.util.TimedTransition(com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE, 1);
@@ -136,7 +131,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
 
         // Owner corrections (2026-10-19): Aurora Settings sits over the
         // crosshair and Reset Positions is a compact corner action (bottom right). Both are the
-        // raised, bevelled control face every Aurora window uses (owner, 2026-11-18).
+        // drawn over live terrain, so the neutral action needs an opaque backing.
         settingsBtn = this.addRenderableWidget(ButtonWidget.semantic(
                 (this.width - w) / 2, (this.height - h) / 2, w, h,
                 Component.literal("Aurora Settings"),
@@ -147,7 +142,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
                     if (this.minecraft != null) {
                         com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, AuroraScreen.create());
                     }
-                }).glassBackground(true));
+                }).primary(true));
 
         int resetW = resetWidth();
         resetStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
@@ -155,22 +150,15 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         // Bottom-right corner (2026-11-18 council pass): the top-right corner is the default
         // Potion Effects anchor, whose editor frame ran through the button.
         resetBtn = ButtonWidget.semantic(
-                this.width - resetW - 8, this.height - resetH - 8, resetW, resetH,
-                Component.literal(resetConfirm.isArmed() ? "Confirm reset" : "Reset Positions"),
+                this.width - resetW - 8, resetY(resetW, resetH), resetW, resetH,
+                resetLabel(resetConfirm.isArmed()),
                 "Moves every HUD module back to its default anchor, offset and scale. Press again to confirm.",
-                this::resetPressed).glassBackground(true);
+                this::resetPressed);
         resetBtn.destructive(resetConfirm.isArmed());
         resetBtnArmed = resetConfirm.isArmed();
         this.addRenderableWidget(resetBtn);
 
-        // Phase C-4 pilot C: one icon action per HUD module's X badge —
-        // the canonical contract (Tab/Enter/Space, focus hairline, canonical
-        // hover, exactly one activation click) layered onto the existing
-        // raster badge, which keeps its hand-drawn status-overlay look
-        // (this screen's C-7 family ruling: plain fills, no radius in any
-        // mode — the hairline is square here for the same reason). Long-
-        // lived, keyed by the stable module id; registered after the two
-        // floating buttons so Tab reaches them in visual reading order.
+        // Keep the disable actions after the two buttons in keyboard traversal.
         HudModuleManager modules = AuroraClient.modules();
         if (modules != null) {
             for (HudModule m : modules.all()) {
@@ -222,18 +210,34 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             resetStyle = style;
             int w = resetWidth();
             resetBtn.setWidth(w);
+            resetBtn.setMessage(resetLabel(resetConfirm.isArmed()));
             resetBtn.setX(this.width - w - 8);
+            resetBtn.setY(resetY(w, resetBtn.getHeight()));
         }
         boolean armed = resetConfirm.isArmed();
         if (armed == resetBtnArmed) return;
         resetBtnArmed = armed;
-        resetBtn.setMessage(Component.literal(armed ? "Confirm reset" : "Reset Positions"));
+        resetBtn.setMessage(resetLabel(armed));
         resetBtn.destructive(armed);
+    }
+
+    private int resetY(int w, int h) {
+        // Lift the button above the hotbar when its right-hand margin is too narrow.
+        return height - h - (width / 2 - w < 104 ? 30 : 8);
+    }
+
+    private boolean shortReset;
+
+    private Component resetLabel(boolean armed) {
+        if (shortReset) return Component.literal(armed ? "Confirm" : "Reset");
+        return Component.literal(armed ? "Confirm reset" : "Reset Positions");
     }
 
     private int resetWidth() {
         // Reserve the painter's 20 px padding plus two pixels for rounding in either state.
         int text = Math.max(font.width("Reset Positions"), font.width("Confirm reset"));
+        shortReset = width / 2 - 104 < text + 22;
+        if (shortReset) text = Math.max(font.width("Reset"), font.width("Confirm"));
         return Math.min(120, text + 22);
     }
 
@@ -279,11 +283,16 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             drawOutlines(ctx, mouseX, mouseY);
         }
 
+        if (resetBtn.visible) {
+            MaterialSurface.cached(ctx, resetBtn.getX(), resetBtn.getY(), resetBtn.getWidth(),
+                    resetBtn.getHeight(), resetBtn.getHeight() / 2f,
+                    MaterialSurface.color(ThemeToken.MATERIAL_PANEL), 0, 0, false);
+        }
         super.extractRenderState(ctx, mouseX, mouseY, delta);
 
         // Post-reset confirmation (the manager screens' toast): 1.5 s, bottom-center.
         resetToast.render(ctx, this.font, this.width, this.height,
-                AuroraTheme.RADIUS_SMALL);
+                MaterialSurface.CARD_RADIUS);
 
         // Instructions: one compact floating pill above the hotbar instead of a
         // full-width line across the top that collided with corner modules.
@@ -292,43 +301,74 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         int hintWidth = Math.max(1, Math.min(this.width - 32, 420));
         if (hintWidth != guideWidth || com.aurora.client.ui.util.AuroraFontRenderer.styleKey() != guideStyle) {
             guideWidth = hintWidth; guideStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
-            // Wrap each group separately at word boundaries on small windows.
-            java.util.List<String> lines = new java.util.ArrayList<>();
-            for (String group : new String[]{
-                    "Drag to move  ·  Resize at corners",
-                    "Right-click: hide  ·  Shift+right-click: lock",
-                    "Shift+click: settings  ·  X badge: disable",
-                    "Hold Alt to reach covered widgets"})
-                lines.addAll(com.aurora.client.ui.util.WordWrap.lines(group, hintWidth - 16, 2, this.font::width));
-            guideLines = lines;
-            guideTextWidth = 0;
-            for (String line : lines) guideTextWidth = Math.max(guideTextWidth, this.font.width(line));
+            columnWidth = 0;
+            for (String shortcut : SHORTCUTS) columnWidth = Math.max(columnWidth, font.width(shortcut));
+            int table = columnWidth * 2 + 20;
+            if (table <= hintWidth - 20 && font.width(BYPASS) <= table) {
+                guideTextWidth = table;
+                guideLines = java.util.List.of();
+            } else {
+                // Keep complete words on small canvases or with wider fonts.
+                java.util.List<String> lines = new java.util.ArrayList<>();
+                for (int i = 0; i < SHORTCUTS.length; i += 2) {
+                    lines.addAll(com.aurora.client.ui.util.WordWrap.lines(
+                            SHORTCUTS[i] + "  ?  " + SHORTCUTS[i + 1], hintWidth - 20, 2, font::width));
+                }
+                lines.addAll(com.aurora.client.ui.util.WordWrap.lines(BYPASS, hintWidth - 20, 2, font::width));
+                guideLines = lines;
+                guideTextWidth = 0;
+                for (String line : lines) guideTextWidth = Math.max(guideTextWidth, font.width(line));
+            }
         }
-        int lineH = this.font.lineHeight + 2;
-        int pillH = guideLines.size() * lineH + 8;
-        int pillW = Math.min(hintWidth, guideTextWidth + 16);
+        boolean table = guideLines.isEmpty();
+        int lineH = this.font.lineHeight + (table ? 4 : 2);
+        int heading = this.height >= 265 ? lineH + 5 : 0;
+        int pillH = (table ? 4 : guideLines.size()) * lineH + 10 + heading;
+        int pillW = Math.min(hintWidth, guideTextWidth + 20);
         int pillX = (this.width - pillW) / 2;
         // Clear of the vanilla hotbar (22) and the armor readouts that sit above it (12), plus 8
         // of air (council 2026-11-18: the pill covered the readouts).
         int pillY = clearOfModules(pillX, this.height - 22 - 12 - 8 - pillH, pillW, pillH);
+        // Keep the reset target free even when there is no space beside the hotbar.
+        if (pillX + pillW + 4 > resetBtn.getX() && pillY + pillH + 4 > resetBtn.getY()) {
+            int above = resetBtn.getY() - pillH - 4;
+            pillY = above > settingsBtn.getY() + settingsBtn.getHeight() + 4
+                    ? above : Math.max(2, settingsBtn.getY() - pillH - 4);
+        }
         // Fades out quickly while the cursor is over it, so modules can be placed and
         // configured in the space it covers (owner, 2026-11-18).
         boolean over = mouseX >= pillX && mouseX < pillX + pillW && mouseY >= pillY && mouseY < pillY + pillH;
         float visibility = guideFade.update(over ? 0 : 1, System.nanoTime());
         if (visibility <= 0.01f) return;
-        // A container: the window frame bevel over the window tint, like tooltips.
-        float radius = Math.min(AuroraTheme.RADIUS_SMALL, Math.min(pillW, pillH) * .5f);
-        MaterialSurface.overlayFace(ctx, pillX, pillY, pillW, pillH, radius,
-                MaterialSurface.windowCornerClearance(radius, 8, 5), visibility);
-        // A near-opaque panel under the text: the window tint alone let snow, shield and grass
-        // change the legend's contrast from one word to the next.
-        MaterialSurface.panelBacking(ctx, pillX, pillY, pillW, pillH, radius, .85f * visibility);
+        MaterialSurface.cached(ctx, pillX, pillY, pillW, pillH, MaterialSurface.CARD_RADIUS,
+                MaterialSurface.color(ThemeToken.MATERIAL_PANEL), MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG),
+                0, false, visibility);
+        if (heading > 0 && visibility > .04f) {
+            String title = "HUD Editor";
+            ctx.text(font, title, (this.width - font.width(title)) / 2, pillY + 5,
+                    ThemeManager.withAlpha(MaterialSurface.inspectorInk(), Math.round(255 * visibility)), false);
+            ctx.fill(pillX + 8, pillY + heading, pillX + pillW - 8, pillY + heading + 1,
+                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), Math.round(32 * visibility)));
+        }
         // Primary text: the pill floats over bright terrain, where secondary grey washed out.
         int text = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
         int textAlpha = Math.round((text >>> 24) * visibility);
         // Below ~4 the font treats alpha as opaque; skip the text instead.
-        if (textAlpha >= 8) com.aurora.client.ui.util.RenderUtil.drawCenteredLines(this.font, ctx, guideLines,
-                (this.width - hintWidth) / 2, pillY + 5, hintWidth, ThemeManager.withAlpha(text, textAlpha));
+        if (textAlpha < 8) return;
+        int body = pillY + heading + 6;
+        if (table) {
+            for (int i = 0; i < SHORTCUTS.length; i++) {
+                int cx = pillX + 10 + columnWidth / 2 + i % 2 * (columnWidth + 20);
+                String shortcut = SHORTCUTS[i];
+                ctx.text(font, shortcut, cx - font.width(shortcut) / 2, body + i / 2 * lineH,
+                        ThemeManager.withAlpha(text, textAlpha), false);
+            }
+            ctx.text(font, BYPASS, (width - font.width(BYPASS)) / 2, body + 3 * lineH,
+                    ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), textAlpha), false);
+        } else {
+            com.aurora.client.ui.util.RenderUtil.drawCenteredLines(font, ctx, guideLines,
+                    (width - hintWidth) / 2, body, hintWidth, ThemeManager.withAlpha(text, textAlpha));
+        }
     }
 
     /**
@@ -505,7 +545,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
                 int nx = Math.max(6, Math.min(this.width - nameW - 6, x + (w - nameW) / 2));
                 int ny = y + (h - this.font.lineHeight) / 2 + 1;
                 // On the same plate as the hover label, so it reads over bright sky and snow.
-                ctx.fill(nx - 4, ny - 3, nx + nameW + 4, ny + this.font.lineHeight + 2, labelBg());
+                labelPlate(ctx, nx - 4, ny - 3, nameW + 8, this.font.lineHeight + 5);
                 ctx.text(this.font, name, nx, ny, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
             }
 
@@ -522,41 +562,35 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             if (labelY + labelH > this.height - 2) {
                 labelY = y - labelH - 3;
             }
-            ctx.fill(labelX, labelY, labelX + labelW, labelY + labelH, labelBg());
+            labelPlate(ctx, labelX, labelY, labelW, labelH);
             ctx.text(this.font, label, labelX + 4, labelY + 3, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
         }
     }
 
+    private static void labelPlate(GuiGraphicsExtractor ctx, int x, int y, int width, int height) {
+        MaterialSurface.cached(ctx, x, y, width, height, MaterialSurface.FIELD_RADIUS,
+                MaterialSurface.color(ThemeToken.MATERIAL_PANEL), MaterialSurface.color(ThemeToken.MATERIAL_BORDER), 0, false);
+    }
+
     private static void drawCornerHandle(GuiGraphicsExtractor ctx, int cx, int cy, float strength) {
-        // A dark 1px ring keeps the white handle legible over bright terrain/sky.
-        // 5 px light centre in a 1 px dark ring (council 2026-11-18: 4 px read as a speck).
-        ctx.fill(cx - 1, cy - 1, cx + 6, cy + 6, ThemeManager.withAlpha(0xFF000000, Math.round(0xB0 * strength)));
-        ctx.fill(cx, cy, cx + 5, cy + 5, ThemeManager.withAlpha(CORNER_HANDLE, Math.round((CORNER_HANDLE >>> 24) * strength)));
+        MaterialSurface.cached(ctx, cx - 1, cy - 1, 7, 7, 3.5f, MaterialSurface.inspectorInk(),
+                0xff101116, 0, false, strength);
     }
 
     private void drawXIcon(GuiGraphicsExtractor ctx, int x, int y, float hoverT) {
-        // Filled background square + diagonal cross "X" on top. C-4: the
-        // canonical hover eases the background's alpha (0xC0 → 0xF0) —
-        // pointer-only, symmetric 140 ms via the icon action.
-        ctx.fill(x, y, x + X_ICON_SIZE, y + X_ICON_SIZE,
-                ((int) (0xC0 + (0xF0 - 0xC0) * hoverT) << 24)
-                        | (xIconBg() & 0x00FFFFFF));
-        // Manual diagonal lines via 1-px fills.
-        for (int i = 1; i < X_ICON_SIZE - 1; i++) {
-            ctx.fill(x + i, y + i, x + i + 1, y + i + 1, X_ICON_FG);
-            ctx.fill(x + (X_ICON_SIZE - 1 - i), y + i, x + (X_ICON_SIZE - i), y + i + 1, X_ICON_FG);
-        }
+        int error = ThemeManager.color(ThemeToken.STATUS_ERROR);
+        int ink = com.aurora.client.util.AuroraAnim.lerpArgb(error, 0xffffffff, .45f + hoverT * .55f);
+        badge(ctx, x, y, X_ICON_SIZE, CLOSE, ink);
     }
 
     private void drawLockIcon(GuiGraphicsExtractor ctx, int x, int y) {
-        // Crude lock icon: filled body + shackle.
-        ctx.fill(x, y, x + LOCK_ICON_SIZE, y + LOCK_ICON_SIZE, lockIconBg());
-        // Body
-        ctx.fill(x + 2, y + 4, x + LOCK_ICON_SIZE - 2, y + LOCK_ICON_SIZE - 1, lockIconFg());
-        // Shackle (top arc, 2 px)
-        ctx.fill(x + 3, y + 1, x + LOCK_ICON_SIZE - 3, y + 2, lockIconFg());
-        ctx.fill(x + 2, y + 2, x + 3, y + 4, lockIconFg());
-        ctx.fill(x + LOCK_ICON_SIZE - 3, y + 2, x + LOCK_ICON_SIZE - 2, y + 4, lockIconFg());
+        badge(ctx, x, y, LOCK_ICON_SIZE, LOCK, MaterialSurface.inspectorInk());
+    }
+
+    private void badge(GuiGraphicsExtractor ctx, int x, int y, int size, String glyph, int ink) {
+        MaterialSurface.cached(ctx, x, y, size, size, size / 2f, MaterialSurface.color(ThemeToken.MATERIAL_PANEL),
+                0, 0, false);
+        MaterialIconRenderer.drawIcon(ctx, font, glyph, x + size / 2f, y + size / 2f, size, ink);
     }
 
     private static void outline(GuiGraphicsExtractor ctx, int x1, int y1, int x2, int y2, int color) {

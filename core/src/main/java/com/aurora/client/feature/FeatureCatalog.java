@@ -467,6 +467,10 @@ public final class FeatureCatalog {
         mixin("MinecraftFontManagerAccessor", "crisp Aurora fonts at every GUI scale", "text_fonts");
         mixin("ScreenshotMixin", "blurred glass (it cannot be paused safely during screenshots)");
         mixin("GuiRendererGlassMixin", "blurred glass (26.1 captures must run after the world is drawn)");
+        mixin("BrowserBackgroundMixin", "title backdrop on server and world screens", "custom_title").gates("customTitleScreen");
+        mixin("WorldDetailsMixin", "world description contrast", "custom_title").gates("customTitleScreen");
+        mixin("WorldTabMixin", "world creation tabs", "custom_title").gates("customTitleScreen");
+        mixin("BrowserListMixin", "server and world selection cards", "custom_title").gates("customTitleScreen");
         mixin("AbstractButtonMixin", "Aurora styling on vanilla buttons", "custom_title").gates("customTitleScreen");
         mixin("EditBoxMixin", "Aurora styling on text fields", "custom_title").gates("customTitleScreen");
         mixin("ServerListDragReorderMixin", "drag-to-reorder in the server list", "server_list").gates("serverListDragReorder");

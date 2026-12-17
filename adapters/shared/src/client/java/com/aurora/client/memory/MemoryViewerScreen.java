@@ -10,7 +10,6 @@ import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.component.TooltipPresenter;
-import com.aurora.client.util.AuroraTheme;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -651,7 +650,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
             onClose();
             return;
         }
-        int radius = AuroraTheme.RADIUS;
+        int radius = MaterialSurface.WINDOW_RADIUS;
         // The window's glass without its full-screen dim: only the panel's own area closes the pass.
         GlassSurface.beginGlassPass();
         GlassSurface.container(g, x, y, w, h, radius);
@@ -709,7 +708,7 @@ public final class MemoryViewerScreen extends Screen implements ThemedScreen {
         speedButton.active = timeButton.active = !s.loading;
 
         timeline.layout(x + PAD, timelineY(), w - 2 * PAD);
-        MaterialSurface.inset(g, timeline.x(), timeline.y() - 2, timeline.width(), TIMELINE_H + 4, AuroraTheme.RADIUS_SMALL, false);
+        MaterialSurface.inset(g, timeline.x(), timeline.y() - 2, timeline.width(), TIMELINE_H + 4, MaterialSurface.FIELD_RADIUS, false);
         timeline.render(g, font, s, y, width, mouseX, mouseY);
         super.extractRenderState(g, mouseX, mouseY, delta);
         timeline.renderOverlay(g, font, s, leaveY, y - LEAVE_GAP, labelLeft, labelRight);

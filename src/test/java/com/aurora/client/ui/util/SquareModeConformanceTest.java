@@ -45,13 +45,13 @@ class SquareModeConformanceTest {
     }
 
     @Test
-    void scrollbarThumbsUseSquareCorners() {
+    void scrollbarThumbsHaveRoundCaps() {
         String src = read(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/ui/component/ScrollbarChrome.java");
-        assertTrue(src.contains("AuroraTheme.RADIUS, color"),
+        assertTrue(src.contains("w / 2f, color"),
                 "the shared scrollbar thumb follows the theme");
         String browser = read(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/ResourcePackBrowserScreen.java");
-        assertTrue(browser.contains("AuroraTheme.RADIUS, col);"));
-        assertTrue(browser.contains("AuroraTheme.RADIUS, thumbCol);"));
+        assertTrue(browser.contains("trackW / 2f, col);"));
+        assertTrue(browser.contains("trackW / 2f, thumbCol);"));
         String host = read(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/SplitMenu.java");
         assertFalse(host.contains("MECHANICAL"), "the retired exemption is not documented as current");
     }
@@ -61,17 +61,17 @@ class SquareModeConformanceTest {
     // ------------------------------------------------------------------
 
     @Test
-    void managerToastUsesSquareCorners() {
+    void managerToastUsesFieldRadius() {
         String src = read(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/ManagerListScreen.java");
         assertTrue(src.contains("toast.render(ctx, this.font, this.width, this.height,\n"
-                        + "                AuroraTheme.RADIUS_SMALL);"),
+                        + "                MaterialSurface.FIELD_RADIUS);"),
                 "the manager toast is ordinary feedback chrome — tokenized");
         assertFalse(src.contains("this.height, 4)"),
                 "the toast literal 4 must not return");
         // The pack browser's toast already passed the token — both screens
         // now share one radius policy.
         String rpbs = read(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/ResourcePackBrowserScreen.java");
-        assertTrue(rpbs.contains("AuroraTheme.RADIUS_SMALL"),
+        assertTrue(rpbs.contains("MaterialSurface.FIELD_RADIUS"),
                 "the pack browser toast keeps its tokenized radius");
     }
 
@@ -80,16 +80,16 @@ class SquareModeConformanceTest {
     // ------------------------------------------------------------------
 
     @Test
-    void colorPickerPreviewAndStripsUseSquareCorners() {
+    void colorPickerPreviewAndStripsUseFieldRadius() {
         String src = read(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/ColorPickerScreen.java");
-        assertTrue(src.contains("Math.min(previewH / 2f, AuroraTheme.RADIUS_SMALL)"),
+        assertTrue(src.contains("Math.min(previewH / 2f, MaterialSurface.FIELD_RADIUS)"),
                 "the preview sample uses the ColorSwatch roundness pattern");
         assertFalse(src.contains("previewW, previewH, 4,"),
                 "the preview literal 4 must not return");
         assertEquals(0, countOf(src, ", 6, 1.0f, 0xFFFFFFFF);"), "no literal frame radius remains");
         assertEquals(3, countOf(src, ", radius, 1.0f, 0xFFFFFFFF);"), "pad/hue/alpha frames");
         assertEquals(3, countOf(src, "Cache.clipRounded(0, 0, "), "pad/hue/alpha clips");
-        assertTrue(src.contains("return AuroraTheme.RADIUS_SMALL;"));
+        assertTrue(src.contains("return MaterialSurface.FIELD_RADIUS;"));
     }
 
     @Test

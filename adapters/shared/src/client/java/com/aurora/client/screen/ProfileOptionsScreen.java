@@ -18,7 +18,6 @@ import com.aurora.client.ui.util.UiDensity;
 import com.aurora.client.ui.util.WindowMotion;
 import com.aurora.client.util.AuroraKey;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -498,7 +497,7 @@ public class ProfileOptionsScreen extends Screen implements ThemedScreen {
                 if (!hotkeyBtn.isFocused()) {
                     com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx,
                             hotkeyBtn.getX(), hotkeyBtn.getY(), hotkeyBtn.getWidth(), hotkeyBtn.getHeight(),
-                            AuroraTheme.RADIUS_SMALL, 1f, ThemeManager.withAlpha(warnCol, 0xCC));
+                            MaterialSurface.FIELD_RADIUS, 1f, ThemeManager.withAlpha(warnCol, 0xCC));
                 }
                 String summary = com.aurora.client.util.KeybindConflicts.summary(conflicts);
                 int msgX = colX + LABEL_W, msgY = hotkeyRowY + ROW_H + 2, msgW = colW - LABEL_W;

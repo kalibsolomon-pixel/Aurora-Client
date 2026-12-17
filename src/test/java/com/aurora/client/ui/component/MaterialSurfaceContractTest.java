@@ -85,7 +85,7 @@ class MaterialSurfaceContractTest {
         assertFalse(code.contains("MaterialSurface.parent("));
         assertFalse(code.contains("GlassSurface."));
         assertFalse(code.contains("glassBackground(true)"));
-        assertTrue(code.contains("super.extractBackground(g, mouseX, mouseY, delta);"));
+        assertTrue(code.contains("g.fill(0, 0, width, height, MaterialSurface.color(ThemeToken.MATERIAL_CANVAS))"));
         // Vanilla's 200 px column is the floor; columns grow with the screen (owner, 2026-12-07).
         assertTrue(code.contains("private static final int LIST_W = 200;"));
         assertTrue(code.contains("private static final int LIST_MAX_W = 320;"));

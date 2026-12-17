@@ -28,10 +28,12 @@ public final class MaterialSurface {
     /** Windowed tools share the inspector chrome without taking on its two-pane layout. */
     public static final int WINDOW_RADIUS = 10;
 
+    public static final int CARD_RADIUS = 7;
+    public static final int FIELD_RADIUS = 4;
+
+    /** Visual treatment is independent of menu scaling and the parent's glass pass. */
     public static boolean inspector() {
-        Minecraft mc = Minecraft.getInstance();
-        return mc != null && com.aurora.client.adapter.NativeUi.screen(mc) instanceof ThemedScreen screen
-                && screen.parentGlassOnly();
+        return unified();
     }
 
     private static long inkGeneration = Long.MIN_VALUE;
@@ -94,7 +96,7 @@ public final class MaterialSurface {
 
     /** Shared outline and corner treatment for editable values, including key and color fields. */
     public static float fieldRadius() {
-        return inspector() ? 4f : AuroraTheme.RADIUS_SMALL;
+        return inspector() ? FIELD_RADIUS : AuroraTheme.RADIUS_SMALL;
     }
 
     public static void inspectorField(GuiGraphicsExtractor g, float x, float y, float w, float h, boolean focused) {
@@ -112,9 +114,7 @@ public final class MaterialSurface {
     public static boolean unified() {
         Minecraft mc = Minecraft.getInstance();
         return mc != null && (com.aurora.client.adapter.NativeUi.screen(mc) instanceof ThemedScreen screen && screen.unifiedTheme()
-                || com.aurora.client.config.AuroraConfig.get().customTitleScreen &&
-                   (com.aurora.client.adapter.NativeUi.screen(mc) instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
-                    || com.aurora.client.adapter.NativeUi.screen(mc) instanceof net.minecraft.client.gui.screens.worldselection.SelectWorldScreen));
+                || com.aurora.client.screen.BrowserTheme.applies(com.aurora.client.adapter.NativeUi.screen(mc)));
     }
 
     /** Compatibility mapping for material-aware painters. */
@@ -458,6 +458,7 @@ public final class MaterialSurface {
     public static void beginFrame() {
         Minecraft mc=Minecraft.getInstance();
         if(mc==null) return;
+        com.aurora.client.screen.BrowserTheme.beginFrame(com.aurora.client.adapter.NativeUi.screen(mc));
         if(com.aurora.client.adapter.NativeUi.screen(mc)==null) {
             if(TEMPLATES.size()>0) disposeTemplates();
             return;
@@ -484,8 +485,8 @@ public final class MaterialSurface {
         cached(g,x,y,w,h,radius,fill,border,kind,shadow,1);
     }
 
-    private static void cached(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
-                               int fill,int border,int kind,boolean shadow,float opacity) {
+    public static void cached(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,
+                              int fill,int border,int kind,boolean shadow,float opacity) {
         cached(g,x,y,w,h,radius,fill,border,kind,shadow,opacity,Light.FLAT);
     }
 

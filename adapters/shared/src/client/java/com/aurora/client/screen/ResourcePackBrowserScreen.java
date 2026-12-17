@@ -537,15 +537,15 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 // The t == 0 colors of the live branch in renderCard — keep
                 // the two in lockstep (theme-projected statics; the version
                 // key's generation stamp re-rasterizes on any theme change).
-                RenderUtil.drawRoundedRectAA(g, 0, 0, cardW(), CARD_H, AuroraTheme.RADIUS,
+                RenderUtil.drawRoundedRectAA(g, 0, 0, cardW(), CARD_H, MaterialSurface.CARD_RADIUS,
                         AuroraTheme.IOS_SECONDARY_BG);
-                RenderUtil.drawRoundedOutlineAA(g, 0, 0, cardW(), CARD_H, AuroraTheme.RADIUS, 1.0f,
+                RenderUtil.drawRoundedOutlineAA(g, 0, 0, cardW(), CARD_H, MaterialSurface.CARD_RADIUS, 1.0f,
                         AuroraTheme.TILE_OUTLINE_OFF);
                 int tx = THUMB_PAD;
                 int ty = (CARD_H - THUMB_SIZE) / 2;
                 RenderUtil.drawRoundedRectAA(g, tx - 1, ty - 1, THUMB_SIZE + 2, THUMB_SIZE + 2,
-                        AuroraTheme.RADIUS_SMALL, ThemeManager.color(ThemeToken.SURFACE_INSET));
-                RenderUtil.drawRoundedOutlineAA(g, tx, ty, THUMB_SIZE, THUMB_SIZE, AuroraTheme.RADIUS_SMALL, 1.0f,
+                        MaterialSurface.FIELD_RADIUS, ThemeManager.color(ThemeToken.SURFACE_INSET));
+                RenderUtil.drawRoundedOutlineAA(g, tx, ty, THUMB_SIZE, THUMB_SIZE, MaterialSurface.FIELD_RADIUS, 1.0f,
                         AuroraAnim.scaleAlpha(AuroraTheme.TEXT_PRIMARY, 0.10f));
             } finally {
                 RenderUtil.endCapture(prev);
@@ -876,7 +876,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         super.extractRenderState(g, mouseX, mouseY, delta);
 
         // Toast
-        toast.render(g, this.font, frameW, frameH, AuroraTheme.RADIUS_SMALL);
+        toast.render(g, this.font, frameW, frameH, MaterialSurface.FIELD_RADIUS);
 
         // Detail modal (drawn last so it overlays everything).
         if (detailProject != null || detailOpenT > 0f) {
@@ -994,7 +994,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 control.setBounds(tabX, tabY, tabW, TAB_H);
                 control.setAvailable(visible && !modalInteractive());
                 if (visible) {
-                    float tabR = Math.min(TAB_H / 2f, AuroraTheme.RADIUS_SMALL);
+                    float tabR = Math.min(TAB_H / 2f, MaterialSurface.FIELD_RADIUS);
                     int fill = AuroraAnim.lerpArgb(
                             AuroraAnim.scaleAlpha(AuroraTheme.IOS_BLUE, 0.30f),
                             AuroraAnim.scaleAlpha(AuroraTheme.IOS_BLUE_HOVER, 0.40f), activeTabT);
@@ -1135,7 +1135,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 textCol = AuroraAnim.lerpArgb(AuroraTheme.TEXT_SECONDARY, AuroraTheme.TEXT_PRIMARY, t);
             }
 
-            float tabR = Math.min(TAB_H / 2f, AuroraTheme.RADIUS_SMALL);
+            float tabR = Math.min(TAB_H / 2f, MaterialSurface.FIELD_RADIUS);
             if (MaterialSurface.unified()) {
                 MaterialSurface.selection(g,tabX,tabY,tabW,TAB_H,tabR,isActive,t);
                 textCol = isActive ? AuroraTheme.TEXT_PRIMARY
@@ -1190,12 +1190,13 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             double thumbH = sidebarScroll.thumbHeight(trackH, sbMax, 24);
             int thumbY = trackTop + (int) ((trackH - thumbH) * sidebarScroll.ratio(sbMax));
             int trackX = sidebarTrackX();
+            int trackW = 3;
             boolean sHover = mouseX >= trackX - 2 && mouseX <= trackX + 5
                     && mouseY >= thumbY && mouseY <= thumbY + thumbH;
             int col = (sHover || sidebarScroll.isDragging()) ? AuroraAnim.scaleAlpha(AuroraTheme.TEXT_PRIMARY, 0.55f)
                     : AuroraAnim.scaleAlpha(AuroraTheme.TEXT_PRIMARY, 0.30f);
-            RenderUtil.drawRoundedRectAA(g, trackX, thumbY, 3, (int) thumbH,
-                    AuroraTheme.RADIUS, col);
+            RenderUtil.drawRoundedRectAA(g, trackX, thumbY, trackW, (int) thumbH,
+                    trackW / 2f, col);
         }
     }
 
@@ -1228,21 +1229,21 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         // cost. A hovered card (t > 0, animating or settled) paints the live
         // shapes for those frames — one card's worth, bounded.
         if (MaterialSurface.unified()) {
-            MaterialSurface.control(g, x, y, cardW(), CARD_H, AuroraTheme.RADIUS, false, false, false, t, 0);
+            MaterialSurface.control(g, x, y, cardW(), CARD_H, MaterialSurface.CARD_RADIUS, false, false, false, t, 0);
         } else if (t == 0f) {
             ensureCardTemplate(g).blitAt(g, x, y, cardW(), CARD_H);
         } else {
             int fill = AuroraAnim.lerpArgb(AuroraTheme.IOS_SECONDARY_BG, AuroraTheme.IOS_TERTIARY_BG, t);
-            RenderUtil.drawRoundedRectAA(g, x, y, cardW(), CARD_H, AuroraTheme.RADIUS, fill);
+            RenderUtil.drawRoundedRectAA(g, x, y, cardW(), CARD_H, MaterialSurface.CARD_RADIUS, fill);
             int outline = AuroraAnim.lerpArgb(AuroraTheme.TILE_OUTLINE_OFF, AuroraTheme.TILE_OUTLINE_ON, t);
-            RenderUtil.drawRoundedOutlineAA(g, x, y, cardW(), CARD_H, AuroraTheme.RADIUS, 1.0f, outline);
+            RenderUtil.drawRoundedOutlineAA(g, x, y, cardW(), CARD_H, MaterialSurface.CARD_RADIUS, 1.0f, outline);
 
             // Thumbnail inset (the frame outline below is hover-tinted).
             int tx = x + THUMB_PAD;
             int ty = y + (CARD_H - THUMB_SIZE) / 2;
             RenderUtil.drawRoundedRectAA(g, tx - 1, ty - 1, THUMB_SIZE + 2, THUMB_SIZE + 2,
-                    AuroraTheme.RADIUS_SMALL, ThemeManager.color(ThemeToken.SURFACE_INSET));
-            RenderUtil.drawRoundedOutlineAA(g, tx, ty, THUMB_SIZE, THUMB_SIZE, AuroraTheme.RADIUS_SMALL, 1.0f,
+                    MaterialSurface.FIELD_RADIUS, ThemeManager.color(ThemeToken.SURFACE_INSET));
+            RenderUtil.drawRoundedOutlineAA(g, tx, ty, THUMB_SIZE, THUMB_SIZE, MaterialSurface.FIELD_RADIUS, 1.0f,
                     AuroraAnim.scaleAlpha(AuroraTheme.TEXT_PRIMARY, 0.10f + 0.10f * t));
         }
 
@@ -1255,7 +1256,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
             PackIconCache.blitIcon(g, icon, tx, ty, THUMB_SIZE);
         } else {
             int bg = letterPlaceholderColor(p.title);
-            RenderUtil.drawRoundedRectAA(g, tx, ty, THUMB_SIZE, THUMB_SIZE, AuroraTheme.RADIUS_SMALL, bg);
+            RenderUtil.drawRoundedRectAA(g, tx, ty, THUMB_SIZE, THUMB_SIZE, MaterialSurface.FIELD_RADIUS, bg);
             String letter = (p.title == null || p.title.isEmpty()) ? "?"
                     : String.valueOf(Character.toUpperCase(p.title.charAt(0)));
             AuroraFontRenderer.drawCentered(g, this.font, Component.literal(letter),
@@ -1505,7 +1506,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
 
         // Large preview thumbnail (inset surface token — the old IOS_GRAY_6
         // static was never theme-projected).
-        RenderUtil.drawRoundedRectAA(g, mx + pad, my + pad, thumbSize, thumbSize, AuroraTheme.RADIUS_SMALL,
+        RenderUtil.drawRoundedRectAA(g, mx + pad, my + pad, thumbSize, thumbSize, MaterialSurface.FIELD_RADIUS,
                 ThemeManager.color(ThemeToken.SURFACE_INSET));
         PackIconCache.Entry icon = PackIconCache.getIfLoaded(p.iconUrl);
         if (icon != null) {
@@ -1513,7 +1514,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         } else {
             int bg = letterPlaceholderColor(p.title);
             RenderUtil.drawRoundedRectAA(g, mx + pad, my + pad, thumbSize, thumbSize,
-                    AuroraTheme.RADIUS_SMALL, bg);
+                    MaterialSurface.FIELD_RADIUS, bg);
             String letter = (p.title == null || p.title.isEmpty()) ? "?"
                     : String.valueOf(Character.toUpperCase(p.title.charAt(0)));
             AuroraFontRenderer.drawCentered(g, this.font, Component.literal(letter),
@@ -1902,7 +1903,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 ? AuroraAnim.scaleAlpha(AuroraTheme.TEXT_PRIMARY, 0.55f)
                 : AuroraAnim.scaleAlpha(AuroraTheme.TEXT_PRIMARY, 0.30f);
         RenderUtil.drawRoundedRectAA(g, trackX, thumbY, trackW, (int) thumbH,
-                AuroraTheme.RADIUS, thumbCol);
+                trackW / 2f, thumbCol);
     }
 
     @Override

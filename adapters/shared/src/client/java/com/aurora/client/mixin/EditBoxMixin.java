@@ -1,6 +1,5 @@
 package com.aurora.client.mixin;
 
-import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassEditBox;
@@ -13,7 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -88,11 +86,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
      */
     @Unique
     private static boolean aurora$themedScreen(Minecraft mc) {
-        if (!AuroraConfig.get().customTitleScreen) return false;
-        if (mc == null || com.aurora.client.adapter.NativeUi.screen(mc) == null) return false;
-        return com.aurora.client.adapter.NativeUi.screen(mc) instanceof JoinMultiplayerScreen
-                || com.aurora.client.adapter.NativeUi.screen(mc) instanceof SelectWorldScreen
-                || com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.ui.component.ThemedScreen;
+        return mc != null && MaterialSurface.unified();
     }
 
     /** Vanilla's drawn-text origin, rewritten below so clicks map to Aurora's text position. */
@@ -115,7 +109,9 @@ public abstract class EditBoxMixin implements GlassEditBox {
      */
     @Unique
     private boolean aurora$search() {
-        return MaterialSurface.unified() && hint != null && hint.getString().startsWith("Search");
+        return MaterialSurface.unified() && hint != null
+                && (com.aurora.client.adapter.NativeUi.screen(Minecraft.getInstance()) instanceof SelectWorldScreen
+                    || hint.getString().startsWith("Search"));
     }
 
     /** Right edge of Aurora's text window, relative to the field's left edge. */

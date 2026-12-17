@@ -82,10 +82,9 @@ class KeyboardNavAndConsistencyTest {
     @Test
     void packManagerAlignsTypeControlsAndFocusRingWhileKeepingVanillaLayout() throws IOException {
         String src = readShared("screen/ResourcePackManagerScreen.java");
-        // Keeps vanilla full-screen pack layout (background texture + separators).
-        assertTrue(src.contains("MENU_LIST_BACKGROUND"));
-        assertTrue(src.contains("Screen.HEADER_SEPARATOR"));
-        assertTrue(src.contains("Screen.FOOTER_SEPARATOR"));
+        assertTrue(src.contains("MaterialSurface.color(ThemeToken.MATERIAL_CANVAS)"));
+        assertTrue(src.contains("MaterialSurface.color(ThemeToken.MATERIAL_BORDER)"));
+        assertFalse(src.contains("MENU_LIST_BACKGROUND"));
 
         // Type hierarchy matches Settings window (TITLE / HEADING roles, non-shadowed).
         assertTrue(src.contains("AuroraFontRenderer.Role.TITLE"));

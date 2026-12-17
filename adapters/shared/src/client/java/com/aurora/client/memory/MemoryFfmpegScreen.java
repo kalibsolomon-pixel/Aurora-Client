@@ -159,7 +159,7 @@ public final class MemoryFfmpegScreen extends Screen implements ThemedScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        int radius = AuroraTheme.RADIUS;
+        int radius = MaterialSurface.WINDOW_RADIUS;
         int edge = UiDensity.TITLE_X;
         int left = x + edge;
         int inner = Math.max(1, w - 2 * edge);
