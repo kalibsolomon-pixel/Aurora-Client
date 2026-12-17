@@ -4,6 +4,7 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.CrosshairGeometry;
 import com.aurora.client.hud.CrosshairRenderer;
 import com.aurora.client.screen.setting.FeatureSetting;
+import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ToggleSwitch;
@@ -41,6 +42,7 @@ final class InspectorPreview extends FeatureSetting {
     private String previewLabel;
     private int height;
     private boolean original;
+    private boolean shownOriginal;
 
     InspectorPreview(Mode mode) {
         super("Preview");
@@ -51,8 +53,7 @@ final class InspectorPreview extends FeatureSetting {
             case THEME -> "Theme preview";
         };
         boolean zoom = mode == Mode.ZOOM;
-        // The tent and hillside give Zoom recognizable edges at either magnification.
-        if (zoom) scene = previousScene = 1;
+        original = previousOriginal = zoom;
         choices = new SegmentedControl(zoom ? new String[]{"Normal", "Zoom"} : new String[]{"Valley", "Camp", "Forest"},
                 () -> zoom ? (original ? 0 : 1) : scene,
                 index -> {
@@ -64,21 +65,45 @@ final class InspectorPreview extends FeatureSetting {
                 }).trackHeight(20).glassEnabled(false);
     }
 
-    void resize(int h) { height = h; }
+    void resize(int h) {
+        // Share the banner height except when the 1.5x outline needs more room above the controls.
+        height = mode == Mode.ZOOM ? Math.max(110, h) : h;
+    }
     @Override public int baseHeight() { return height; }
     @Override public int height() { return height; }
     @Override public List<SemanticActionControl> interactionControls() {
         return choices.interactionControls(label);
     }
 
+    /** Preserve a gutter above the scene controls even at the widest magnified field. */
+    static int zoomTop(int height, int fieldHeight) {
+        return Math.max(0, Math.min((height - fieldHeight) / 2, height - 32 - fieldHeight));
+    }
+
+    private int sightCenter() {
+        return Math.min(height / 2, height - 35 - Math.min(24, (height - 43) / 2));
+    }
+
     // Three short strips at each edge round the panorama without reading back its texture.
     private static final int[] CORNER = {4, 2, 1};
     private void scenery(GuiGraphicsExtractor g, int x, int y, int w, int index, double zoom, int alpha) {
         // Frame Camp on the hillside so a white sight does not vanish against the tent.
-        int u = Math.max(1, (int) ((index == 0 || mode == Mode.ZOOM ? 1024 : 720) / zoom));
-        int sourceX = mode == Mode.ZOOM || index == 0 ? 512 : 660;
-        int v = Math.max(1, u * height / w);
-        float sourceY = Math.min(1024 - v, (index == 0 ? 600 : 512) - v / 2f);
+        // Zoom around the river bend, keeping the point of interest fixed across magnifications.
+        boolean magnifier = mode == Mode.ZOOM;
+        int u = Math.max(1, (int) Math.round((index == 0 ? 1024 : 720) / zoom));
+        int sourceX = index == 0 ? 512 : 660;
+        int v = Math.max(1, Math.round(u * (float) height / w));
+        float sourceY;
+        if (magnifier) {
+            float normalHeight = 1024f * height / w;
+            int offset = zoom > 1 ? zoomTop(height, (int) Math.round(height / zoom)) : 0;
+            sourceY = 628 - normalHeight / 2 + offset * normalHeight / height;
+        } else {
+            // Keep compact white shapes over terrain when the sight moves up to clear the controls.
+            float anchor = mode == Mode.CROSSHAIR ? sightCenter() / (float) height : .5f;
+            sourceY = (index == 0 ? 600 : 512) - v * anchor;
+        }
+        sourceY = Math.clamp(sourceY, 0f, 1024f - v);
         int tint = alpha << 24 | 0x00ffffff;
         for (int i = 0; i <= 2 * CORNER.length; i++) {
             int start = i <= CORNER.length ? i : height - (2 * CORNER.length + 1 - i);
@@ -107,8 +132,7 @@ final class InspectorPreview extends FeatureSetting {
         if (mode == Mode.CROSSHAIR) {
             boolean dual = cfg.crosshairIndicatorEnabled;
             // Leave the bottom strip clear of both the badge and the scene choices.
-            int space = height - 43;
-            int center = Math.min(cy, y + height - 35 - Math.min(24, space / 2));
+            int center = y + sightCenter();
             int extent = 2 * (y + height - 35 - center);
             drawCross(g, cfg, false, dual ? cx - w / 6 : cx, center, extent);
             if (dual) drawCross(g, cfg, true, cx + w / 6, center, extent);
@@ -127,16 +151,25 @@ final class InspectorPreview extends FeatureSetting {
                     MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
             sample.renderOverlay(g, cx + 58, center - 7, 28, 14, -1, -1);
         }
-        if (zoom != shownZoom) {
-            shownZoom = zoom;
-            previewLabel = mode == Mode.ZOOM ? label + "  " + zoom + "×" : label;
+        if (mode == Mode.ZOOM && original) {
+            // Outline the crop seen in Zoom. A dark keyline keeps it legible on snow.
+            int fw = Math.max(2, (int) Math.round(w / cfg.zoomLevel));
+            int fh = Math.max(2, (int) Math.round(height / cfg.zoomLevel));
+            int fx = left + (w - fw) / 2, fy = y + zoomTop(height, fh);
+            MaterialSurface.cached(g, fx - 1, fy - 1, fw + 2, fh + 2, 3, 0, 0xb0000000, 0, false);
+            MaterialSurface.cached(g, fx, fy, fw, fh, 2, 0, MaterialSurface.inspectorInk(), 0, false);
+        }
+        if (cfg.zoomLevel != shownZoom || original != shownOriginal) {
+            shownZoom = cfg.zoomLevel;
+            shownOriginal = original;
+            previewLabel = mode == Mode.ZOOM ? (original ? "Zoom area" : label) + "  " + shownZoom + "×" : label;
         }
         int bw = mode == Mode.ZOOM ? 116 : w < 400 ? 156 : 174;
         int bx = left + w - bw - 7, by = y + height - 27;
         int labelWidth = font.width(previewLabel) + 30;
         if (left + labelWidth + 14 <= bx && (mode != Mode.THEME || height >= 88)) {
-            MaterialSurface.cached(g, left + 7, by, labelWidth, 20, 10, face, 0x33ffffff, 0, false);
-            MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("visibility"),
+            MaterialSurface.cached(g, left + 7, by + 1, labelWidth, 18, 4, ThemeManager.withAlpha(face, 0xe0), 0, 0, false);
+            MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(mode == Mode.ZOOM ? "zoom_in" : "visibility"),
                     left + 18, by + 10, 11, fg);
             g.text(font, previewLabel, left + 29, AuroraFontRenderer.textY(font, by, 20), fg, false);
         }

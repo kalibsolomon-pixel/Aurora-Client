@@ -178,7 +178,7 @@ public class Button extends Widget {
         int kind=(destructive ? 30 : primary ? 20 : asField ? 170 : ghost ? 190 : 130+10*look.ordinal())+(disabled ? 4 : hover==1 ? 1 : 0);
         if(MaterialSurface.inspector() && (primary || ghost) && !disabled && !destructive) {
             MaterialSurface.cached(g,x,py,w,h,r,primary ? MaterialSurface.color(ThemeToken.ACCENT) : fill,
-                    primary ? 0 : MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG), 0, false);
+                    primary ? 0 : ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x68), 0, false);
             if(primary) text=MaterialSurface.color(ThemeToken.ON_ACCENT);
         } else if(asField || primary) {
             MaterialSurface.controlColors(g,x,py,w,h,r,

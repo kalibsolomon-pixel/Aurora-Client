@@ -13,7 +13,10 @@ import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.layout.ScreenLayout;
+import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.SplitLayout;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
@@ -58,6 +61,11 @@ final class InspectorPage {
                     else appearance.add(row);
                 }
                 column(1, "Dimensions", dimensions);
+                if (dimensions.size() > 1 && !appearance.isEmpty()) {
+                    var strokes = dimensions.getLast();
+                    appearance.add(new Hint("invert_colors", "Blending inverts colors behind the crosshair.",
+                            "Blending inverts background colors.").visibleWhen(() -> paired && strokes.isVisible()));
+                }
                 column(2, "Appearance", appearance);
                 rows.addAll(tail);
             }
@@ -65,8 +73,12 @@ final class InspectorPage {
                 preview = new InspectorPreview(InspectorPreview.Mode.ZOOM);
                 rows.add(preview);
                 for (var row : feature.settings) if (row instanceof KeybindSetting) rows.add(row);
-                rows.add(new SectionHeaderSetting("Magnification"));
-                for (var row : feature.settings) if (!(row instanceof KeybindSetting)) rows.add(row);
+                column(1, "Magnification", feature.settings.stream()
+                        .filter(row -> !(row instanceof KeybindSetting)).toList());
+                column(2, "While zoomed", List.of(
+                        new Hint("mouse", "Scroll to adjust magnification.", "Scroll to zoom in or out."),
+                        new Hint("center_focus_strong", "Aiming slows as you zoom in.", "Zoom slows your aim."),
+                        new Hint("keyboard_return", "Release the key to reset the view.", "Release to reset the view.")));
             }
             default -> {
                 preview = null;
@@ -121,6 +133,37 @@ final class InspectorPage {
         meta = new FeatureMetadata("settings/" + page.label(), page.label(), summary, () -> true, v -> {}, rows);
     }
 
+    /** A passive icon and caption with a shorter alternative for large text. */
+    private static final class Hint extends FeatureSetting {
+        private final String icon, compact;
+        private long style = Long.MIN_VALUE;
+        private int room;
+        private net.minecraft.network.chat.Component text;
+
+        Hint(String icon, String label, String compact) {
+            super(label);
+            this.icon = IconCatalog.glyph(icon);
+            this.compact = compact;
+        }
+
+        @Override public int baseHeight() { return 24; }
+        @Override public boolean mouseClicked(double mx, double my, int button, int x, int y, int w) { return false; }
+
+        @Override public void render(GuiGraphicsExtractor g, int x, int y, int w, int mx, int my) {
+            var font = Minecraft.getInstance().font;
+            long key = compactMeasurementKey();
+            if (style != key || room != w) {
+                room = w;
+                style = key;
+                String message = AuroraFontRenderer.captionWidth(font, label) <= w - 36 ? label : compact;
+                text = AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, message, w - 36));
+            }
+            int muted = MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
+            MaterialIconRenderer.drawIcon(g, font, icon, x + 18, y + 12, 12, muted);
+            g.text(font, text, x + 28, AuroraFontRenderer.captionTextY(font, y, 24), muted, false);
+        }
+    }
+
     private void column(int side, String name, List<FeatureSetting> children) {
         var header = new SectionHeaderSetting(name);
         rows.add(header);
@@ -140,6 +183,10 @@ final class InspectorPage {
     void resize(int width, int height) {
         paired = SplitLayout.columnWidth(width) - INSETS >= 200;
         if (preview != null) preview.resize(height);
+    }
+
+    boolean fullWidthSliders() {
+        return preview != null && !paired;
     }
 
     private int side(FeatureSetting row) {
@@ -179,7 +226,7 @@ final class InspectorPage {
             MaterialSurface.cached(g, header.x() - LEFT_INSET, top, header.width() + INSETS, h, 7,
                     ThemeManager.withAlpha(ink, 0x10), ThemeManager.withAlpha(ink, 0x14), 0, false);
             if ((open || selectorRow(row)) && last != header) {
-                int rule = y + (int) header.height() + 1;
+                int rule = y + (int) header.height() + (selectorRow(row) ? 4 : 1);
                 g.fill((int) header.x() + 4, rule, (int) (header.x() + header.width()), rule + 1,
                         ThemeManager.withAlpha(ink, 0x18));
             }
@@ -203,7 +250,7 @@ final class InspectorPage {
         if (header || selectorRow(row)) {
             // A preview ends at its own edge. Groups also extend PAD below their last row.
             int previousPad = y == previewEnd ? 0 : PAD;
-            y += y == origin ? PAD : previousPad + PAD + SplitLayout.GAP - gap;
+            y += y == origin ? PAD : previousPad + PAD + SplitLayout.groupGap(gap) - gap;
         }
         int left = side == 2 ? x + width - w : x;
         int end = layout.stack(row, id, left + (row == preview ? 0 : LEFT_INSET), y, contentWidth(row, width), h, gap, true);

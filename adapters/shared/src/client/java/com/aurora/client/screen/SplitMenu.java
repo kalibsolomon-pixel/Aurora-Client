@@ -173,7 +173,7 @@ final class SplitMenu {
             fitted.clear();
             x = bounds.frame().x() + 9;
             y = bounds.frame().y();
-            width = bounds.sidebar() - 18;
+            width = bounds.sidebar() - 22;
             top = y + (content.settings ? 78 : 100);
             viewportHeight = bounds.sidebarHeight(top);
             count = SplitLayout.sidebarRows(viewportHeight);
@@ -477,11 +477,12 @@ final class SplitMenu {
                 boolean active = content.settings ? pages.get(i) == page : selected.equals(row.module.id);
                 if (active || row.open.isFocused())
                     MaterialSurface.cached(g, x, ry + 1, width, h - 2, 8,
-                            active ? MaterialSurface.selectedFill() : 0, row.open.isFocused() ? accent : 0, 0, false);
+                            active ? MaterialSurface.inspectorSelection() : 0,
+                            row.open.isFocused() ? accent : MaterialSurface.inspectorSelectionBorder(), 0, false);
                 if (active) MaterialSurface.cached(g, x + 1, ry + 6, 2, h - 12, 1, accent, 0, 0, false);
                 MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, ry + h / 2, 13,
                         active || focused ? accent : muted);
-                drawName(g, row, active || focused ? accent : fg);
+                drawName(g, row, active || focused ? accent : muted);
                 if (row.toggle != null) {
                     row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, ry + (h - 14) / 2, 28, 14, mx, my);
                 }
@@ -489,10 +490,10 @@ final class SplitMenu {
                     TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);
             }
             if (rows.size() > count) {
-                ScrollbarChrome.track(g, edge - 6, top, viewportHeight, ThemeToken.ON_BACKGROUND);
+                ScrollbarChrome.track(g, edge - 8, top, viewportHeight, ThemeToken.ON_BACKGROUND);
                 var thumb = ScrollbarChrome.thumb(top, viewportHeight, thumbHeight(),
                         (double) start() / (rows.size() - count), MenuScaleContext.activeScale());
-                ScrollbarChrome.draw(g, edge - 6, thumb, thumbOffset >= 0, ThemeToken.ON_BACKGROUND);
+                ScrollbarChrome.draw(g, edge - 8, thumb, thumbOffset >= 0, ThemeToken.ON_BACKGROUND);
             }
         }
     }

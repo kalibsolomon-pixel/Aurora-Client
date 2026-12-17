@@ -13,7 +13,7 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
         int w = Math.min(694, width - 24);
         int h = Math.min(432, height - 24);
         return new SplitLayout(new UiDensity.Rect((width - w) / 2, (height - h) / 2, w, h),
-                Math.min(w - 330, Math.clamp(w / 4, 160, 180)));
+                Math.min(w - 330, Math.clamp(w / 4, 160, 180) + 4));
     }
 
     public UiDensity.Rect detail() {
@@ -33,8 +33,33 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
         return Math.floorDiv(slot * height + slots / 2, slots);
     }
 
+    /** Use the spare height for breathing room after three controls can fit beneath the preview. */
+    public int rowGap() {
+        return Math.clamp((frame.height() - 314) / 5, 2, UiDensity.ROW_GAP);
+    }
+
+    public int groupGap() { return groupGap(rowGap()); }
+
+    public static int groupGap(int rowGap) {
+        return GAP - 2 * (UiDensity.ROW_GAP - rowGap);
+    }
+
     public int previewHeight() {
-        return Math.clamp(frame.height() - 296, 92, 136);
+        return Math.clamp(frame.height() - 296, 72, 136);
+    }
+
+    /**
+     * Convert cumulative text widths (starting at zero) to segment edges, including
+     * the gap after each option. Return the spare space per label for icons and padding.
+     */
+    public static int shapeEdges(int[] edges, int width, int gap) {
+        int n = edges.length - 1;
+        int space = width - gap * (n - 1) - edges[n];
+        for (int i = 1; i <= n; i++) {
+            if (space < 0) edges[i] = Math.round(width * (float) i / n);
+            else edges[i] += Math.round(space * (float) i / n) + gap * Math.min(i, n - 1);
+        }
+        return Math.max(0, space / n);
     }
 
     public static int columnWidth(int width) {

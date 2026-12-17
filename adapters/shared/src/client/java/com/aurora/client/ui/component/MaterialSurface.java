@@ -33,7 +33,17 @@ public final class MaterialSurface {
     }
 
     private static long inkGeneration = Long.MIN_VALUE;
-    private static int ink, thumb;
+    private static int ink, thumb, selection, selectionBorder;
+
+    public static int inspectorSelectionBorder() {
+        refreshInspectorColors();
+        return selectionBorder;
+    }
+
+    public static int inspectorSelection() {
+        refreshInspectorColors();
+        return selection;
+    }
 
     public static int inspectorThumb() {
         refreshInspectorColors();
@@ -59,6 +69,10 @@ public final class MaterialSurface {
             // A subdued accent should not make an active destination dimmer than its neighbors.
             if (UnifiedPalette.contrast(ink, background) < UnifiedPalette.contrast(text, background) * .8)
                 ink = text;
+            // For subdued accents use an edge instead of lifting the row into the switch's tonal range.
+            boolean subdued = UnifiedPalette.contrast(marker, background) < 3;
+            selection = subdued ? ThemeManager.withAlpha(ink, 0x12) : selectedFill();
+            selectionBorder = subdued ? ThemeManager.withAlpha(ink, 0x56) : 0;
             int onAccent = color(ThemeToken.ON_ACCENT);
             int tinted = AuroraAnim.lerpArgb(onAccent, color(ThemeToken.MATERIAL_PANEL), .7f);
             thumb = UnifiedPalette.contrast(tinted, marker) >= 4.5 ? tinted : onAccent;

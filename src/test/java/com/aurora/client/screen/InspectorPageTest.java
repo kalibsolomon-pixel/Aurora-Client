@@ -27,7 +27,7 @@ class InspectorPageTest {
                 assertEquals(frame.x() + menu.sidebar(), menu.detail().x());
                 assertEquals(frame.width(), menu.sidebar() + menu.detail().width());
                 assertTrue(menu.detail().width() >= 330);
-                assertTrue(menu.previewHeight() >= 92);
+                assertTrue(menu.previewHeight() >= 72);
                 assertTrue(menu.previewHeight() <= frame.height() / 3);
             }
         }
@@ -98,13 +98,68 @@ class InspectorPageTest {
                 assertEquals(24, row.height());
                 assertEquals(12, row.control().y() + row.control().height() / 2);
             }
-            int track = SettingRowLayout.inspectorTrackWidth(width, 244);
+            int track = SettingRowLayout.inspectorTrackWidth(width, 260);
+            if (width == 482) assertEquals(260, track);
             var slider = SettingRowLayout.measure(SettingRowLayout.Kind.SLIDER, "Smoothness", width, 10,
                     text -> text.length() * 5, track, 36).trailingSliderValue();
             assertEquals(36, slider.value().height());
             assertEquals(18, slider.control().y() + slider.control().height() / 2);
             assertTrue(slider.label().width() >= 76);
         }
+    }
+
+    @Test void shapeLabelsSharePaddingAndTheLastChoiceUsesTheWholeTrack() {
+        int[] labels = {0, 31, 50, 83, 121, 164};
+        for (int width = 172; width <= 480; width++) {
+            int[] edges = labels.clone();
+            int spare = SplitLayout.shapeEdges(edges, width, 2);
+            assertEquals(width, edges[5]);
+            for (int i = 1; i < edges.length; i++) {
+                int segment = edges[i] - edges[i - 1] - (i == 5 ? 0 : 2);
+                int padding = segment - (labels[i] - labels[i - 1]);
+                assertTrue(padding == spare || padding == spare + 1);
+            }
+        }
+        int[] narrow = labels.clone();
+        assertEquals(0, SplitLayout.shapeEdges(narrow, 150, 2));
+        assertArrayEquals(new int[]{0, 30, 60, 90, 120, 150}, narrow);
+    }
+
+    @Test void normalZoomFrameStaysClearOfTheControlsAcrossZoomLevels() {
+        var preview = new InspectorPreview(InspectorPreview.Mode.ZOOM);
+        for (int h = 72; h <= 136; h++) {
+            preview.resize(h);
+            int height = preview.height();
+            if (h >= 110) assertEquals(h, height);
+            for (double zoom = 1.5; zoom <= 25; zoom += .5) {
+                int field = (int) Math.round(height / zoom);
+                int top = InspectorPreview.zoomTop(height, field);
+                assertTrue(top >= 4);
+                assertTrue(top + field <= height - 32);
+                assertEquals(Math.min((height - field) / 2, height - 32 - field), top);
+            }
+        }
+    }
+
+    @Test void zoomKeepsItsOriginalSlidersTogetherAndStacksInstructionsWhenNarrow() {
+        var level = SliderSetting.of("Zoom Level", () -> 4, value -> {}, 1.5, 25, .5);
+        var smoothness = SliderSetting.of("Smoothness", () -> .2, value -> {}, 0, 2, .1);
+        var page = new InspectorPage(new FeatureMetadata("zoom", "Zoom", "",
+                () -> true, value -> {}, List.of(level, smoothness)));
+        SectionHeaderSetting.bind(page.meta.settings, "inspector-zoom-test");
+        page.expandColumns();
+        var guide = page.meta.settings.getLast();
+        assertSame(level.section(), smoothness.section());
+        assertNotSame(level.section(), guide.section());
+        assertTrue(level.isVisible() && guide.isVisible());
+        page.resize(476, 136);
+        assertFalse(page.fullWidthSliders());
+        assertEquals(SplitLayout.columnWidth(476), page.width(level, 476));
+        assertEquals(page.width(level, 476), page.width(guide, 476));
+        page.resize(330, 92);
+        assertTrue(page.fullWidthSliders());
+        assertEquals(330, page.width(level, 330));
+        assertEquals(330, page.width(guide, 330));
     }
 
     @Test void previewsHaveStableKeyboardChoices() {

@@ -98,7 +98,9 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
     /** Keep the same track across neighboring rows and reserve space for the label and reset arrow. */
     public static int inspectorTrackWidth(int width, int preferred) {
         int available = width - 2 * 8 - 2 * KNOB_RESERVE - VALUE_W - 2 * 8 - 4;
-        return Math.min(preferred, Math.max(36, Math.min(available - 78, width * 50 / 100)));
+        // Full-width sliders can use the space after a caption-sized label column.
+        int limit = Math.max(width / 2, available - 132);
+        return Math.min(preferred, Math.max(36, Math.min(available - 78, limit)));
     }
 
     /** Swap the track and readout while reserving the same space for both knob endpoints. */

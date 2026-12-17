@@ -13,6 +13,7 @@ import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.DampedSpring;
 import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.ui.util.SplitLayout;
 import com.aurora.client.ui.util.TimedTransition;
 import com.aurora.client.ui.util.CubicBezier;
 import com.aurora.client.util.AuroraAnim;
@@ -238,6 +239,8 @@ public class SegmentedControl extends Widget {
             }
         }
 
+        if (glyphs != null) measureShapeSegments(tr, Math.round(w));
+
         // Pick-one segments share one inset well with a spring-gliding selected pill.
         // Independent toggles remain separate raised chips.
         long now = System.nanoTime();
@@ -275,20 +278,22 @@ public class SegmentedControl extends Widget {
                 // bake/upload a fresh MaterialTemplates texture per frame.
                 float pillRadius = Math.max(0, radius - 1);
                 float pw = Math.max(2f, targetW);
-                if (accentSegments() && !disabled) {
-                    MaterialSurface.cached(g, px, y + 1, pw, trackH - 2, pillRadius,
-                            MaterialSurface.color(ThemeToken.ACCENT), 0, 0, false);
-                } else if (Math.abs(animW - pw) <= 0.5f) {
-                    MaterialSurface.control(g,px,y+1,pw,trackH-2,
-                            pillRadius, false, disabled, false, unifiedSelHover, 0);
-                } else {
+                boolean accent = accentSegments() && !disabled;
+                boolean scaling = (!accent || proportional) && Math.abs(animW - pw) > 0.5f;
+                if (scaling) {
                     g.pose().pushMatrix();
                     g.pose().translate(px, y + 1);
                     g.pose().scale(animW / pw, 1f);
-                    MaterialSurface.control(g, 0f, 0f, pw, trackH - 2,
-                            pillRadius, false, disabled, false, unifiedSelHover, 0);
-                    g.pose().popMatrix();
                 }
+                float pillX = scaling ? 0 : px, pillY = scaling ? 0 : y + 1;
+                if (accent) {
+                    MaterialSurface.cached(g, pillX, pillY, pw, trackH - 2, pillRadius,
+                            MaterialSurface.color(ThemeToken.ACCENT), 0, 0, false);
+                } else {
+                    MaterialSurface.control(g, pillX, pillY, pw, trackH - 2,
+                            pillRadius, false, disabled, false, unifiedSelHover, 0);
+                }
+                if (scaling) g.pose().popMatrix();
             }
         }
 
@@ -348,7 +353,8 @@ public class SegmentedControl extends Widget {
                     : isSelected ? MaterialSurface.color(MaterialSurface.unified() && !accentSegments() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_ACCENT)
                     : AuroraAnim.lerpArgb(
                             MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),
-                            MaterialSurface.color(ThemeToken.ON_BACKGROUND), hoverT);
+                            MaterialSurface.color(ThemeToken.ON_BACKGROUND),
+                            MaterialSurface.inspector() ? hoverT * .35f : hoverT);
 
             if(MaterialSurface.unified()) {
                 renderFittedLabel(g,tr,i,sx,y,sw,isSelected,color);
@@ -363,7 +369,38 @@ public class SegmentedControl extends Widget {
     }
 
     private String[] glyphs;
-    private int widestIconLabel;
+    private int[] shapeEdges;
+    private int shapeWidth;
+    private long shapeStyle = Long.MIN_VALUE;
+    private boolean drawShapeIcons, proportional;
+
+    // Share spare width equally around the measured icon/label pairs. Keep the same
+    // boundaries for the selection animation, pointer routing and keyboard focus.
+    private void measureShapeSegments(Font font, int width) {
+        boolean inspector = MaterialSurface.inspector();
+        long style = labelStyle();
+        if (style == shapeStyle && width == shapeWidth && inspector == proportional) return;
+        shapeStyle = style;
+        shapeWidth = width;
+        proportional = inspector;
+        int n = options.length;
+        int total = 0, widest = 0;
+        for (int i = 0; i < n; i++) {
+            String text = verbatimLabels ? options[i] : AuroraFontRenderer.applyCase(options[i]);
+            int labelWidth = font.width(AuroraFontRenderer.verbatim(text));
+            widest = Math.max(widest, labelWidth);
+            total += labelWidth;
+            shapeEdges[i + 1] = total;
+        }
+        int reserve = toggledOn == null ? 0 : CHECK_EM + CHECK_GAP;
+        drawShapeIcons = inspector
+                ? SplitLayout.shapeEdges(shapeEdges, width, (int) SEG_GAP) >= 16 + 12 + 2 * reserve
+                : widest + 16 <= (int) segWidth(width) - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD - 2 * reserve;
+    }
+
+    private long labelStyle() {
+        return ThemeManager.generation() * 65537L + AuroraFontRenderer.styleKey() * 2L + (verbatimLabels ? 1 : 0);
+    }
 
     private boolean accentSegments() {
         return glyphs != null || MaterialSurface.inspector();
@@ -371,20 +408,17 @@ public class SegmentedControl extends Widget {
 
     public void icons(String... names) {
         if (names.length != options.length) throw new IllegalArgumentException("One icon per option");
+        shapeEdges = new int[names.length + 1];
+        shapeStyle = Long.MIN_VALUE;
         glyphs = java.util.Arrays.stream(names).map(name -> name.isEmpty() ? "" : com.aurora.client.screen.IconCatalog.glyph(name)).toArray(String[]::new);
     }
 
     /** Fit once per font/style and real segment width; centre the label independently of its check slot. */
     private void renderFittedLabel(GuiGraphicsExtractor g,Font font,int i,int sx,float y,int sw,boolean selected,int color) {
-        long style=ThemeManager.generation()*65537L+AuroraFontRenderer.styleKey()*2L+(verbatimLabels ? 1 : 0);
+        long style = labelStyle();
         if(fittedStyle!=style) {
             Arrays.fill(fittedBudgets,-1);
             fittedStyle=style;
-            widestIconLabel = 0;
-            if (glyphs != null) for (String option : options) {
-                String label = verbatimLabels ? option : AuroraFontRenderer.applyCase(option);
-                widestIconLabel = Math.max(widestIconLabel, font.width(AuroraFontRenderer.verbatim(label)));
-            }
         }
         int reserve=toggledOn!=null ? CHECK_EM+CHECK_GAP : 0;
         int budget=Math.max(0,sw-2*com.aurora.client.ui.util.TextAlignment.FACE_PAD-2*reserve);
@@ -402,8 +436,7 @@ public class SegmentedControl extends Widget {
                 sx+com.aurora.client.ui.util.TextAlignment.FACE_PAD+CHECK_EM/2f,
                 com.aurora.client.ui.util.TextAlignment.iconCenter(y,trackH),CHECK_EM,color);
         // Show icons as a set or use centered text throughout a narrow selector.
-        boolean icon = glyphs != null && widestIconLabel + 16 <= (int) segWidth(w)
-                - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD - 2 * reserve;
+        boolean icon = glyphs != null && drawShapeIcons;
         if (icon) {
             float cx = sx + (sw - labelW - 4) / 2f;
             if (glyphs[i].isEmpty()) MaterialSurface.cached(g, cx - 2, y + trackH / 2 - 2, 4, 4, 2, color, 0, 0, false);
@@ -494,6 +527,7 @@ public class SegmentedControl extends Widget {
     }
 
     private int segStart(int i, float x, float w) {
+        if (proportional && Math.round(w) == shapeWidth) return Math.round(x) + shapeEdges[i];
         return Math.round(x + i * (segWidth(w) + SEG_GAP));
     }
 
@@ -503,6 +537,8 @@ public class SegmentedControl extends Widget {
 
     /** Width of segment {@code i} — the last absorbs integer-division slack. */
     private int segWidth(int i, float x, float w) {
+        if (proportional && Math.round(w) == shapeWidth)
+            return shapeEdges[i + 1] - shapeEdges[i] - (i == options.length - 1 ? 0 : (int) SEG_GAP);
         return i == options.length - 1
                 ? Math.round(x + w) - segStart(i, x, w)
                 : Math.round(segWidth(w));

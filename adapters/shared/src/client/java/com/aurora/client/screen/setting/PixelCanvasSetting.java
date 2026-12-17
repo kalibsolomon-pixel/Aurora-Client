@@ -117,6 +117,7 @@ public class PixelCanvasSetting extends FeatureSetting {
     /** Pure row geometry shared by renderGlassPass, render, height, and input. */
     record Layout(
             boolean sideBySide,
+            int hintX,
             int contentLeft,
             int contentW,
             int labelY,
@@ -144,6 +145,8 @@ public class PixelCanvasSetting extends FeatureSetting {
             int warnPanelW,
             int totalH) {
 
+        boolean hasHintColumn() { return hintX >= 0; }
+
         static Layout compute(int x, int y, int width, int canvasW, int canvasH,
                               int statusLines, int statusLinePitch, boolean hasWarn) {
             return compute(x, y, width, canvasW, canvasH, statusLines, statusLinePitch, hasWarn, false);
@@ -156,12 +159,19 @@ public class PixelCanvasSetting extends FeatureSetting {
             int contentW = Math.max(1, contentRight - contentLeft);
             boolean sideBySide = contentW >= CONTROLS_W + COL_GAP + canvasW;
 
-            int labelY = y + TOP_PAD;
+            int available = contentW - canvasW - COL_GAP;
+            // Match the adjacent cards, including both ten-unit content insets.
+            int column = com.aurora.client.ui.util.SplitLayout.columnWidth(contentW + 20) - 20;
+            boolean hintColumn = inspector && column >= CONTROLS_W + 76 && column - canvasW >= 116;
+            int stack = LABEL_H + SIZE_ROW_H + CLEAR_BTN_H + 2 * ROW_GAP;
+            int inset = hintColumn ? Math.max(0, (canvasH - stack) / 2) : 0;
+            int top = y + TOP_PAD + (inspector ? 3 : 0);
+            int labelY = top + inset;
             int sizeRowY = labelY + LABEL_H + ROW_GAP;
             int fieldY = sizeRowY + (SIZE_ROW_H - FIELD_H) / 2;
-            // Anchor the grid and its actions together. Two hint columns need a control width each.
-            int available = contentW - canvasW - COL_GAP;
-            int controlsWidth = inspector && available >= 2 * CONTROLS_W ? available : CONTROLS_W;
+            // On wide rows keep drawing instructions beside the grid, lined up with the actions.
+            int controlsWidth = hintColumn ? column
+                    : inspector && available >= 2 * CONTROLS_W ? available : CONTROLS_W;
             int wx = contentLeft + controlsWidth - CONTROLS_W;
             int sepCenterX = wx + FIELD_W + SEP_W / 2;
             int hx = wx + FIELD_W + SEP_W;
@@ -186,11 +196,11 @@ public class PixelCanvasSetting extends FeatureSetting {
                 statusX = contentLeft;
                 statusY = actionRowY + CLEAR_BTN_H + 5;
                 statusMaxW = leftColW;
-                int controlsH = (actionRowY + CLEAR_BTN_H - labelY) + statusH;
+                int controlsH = inset + stack + statusH;
                 int bodyH = Math.max(canvasH, controlsH);
                 canvasX = contentRight - canvasW;
-                canvasY = labelY + (bodyH - canvasH) / 2;
-                bodyBottom = labelY + bodyH;
+                canvasY = top + (bodyH - canvasH) / 2;
+                bodyBottom = top + bodyH;
             } else {
                 labelMaxW = contentW;
                 canvasX = contentLeft + Math.max(0, (contentW - canvasW) / 2);
@@ -202,9 +212,9 @@ public class PixelCanvasSetting extends FeatureSetting {
             }
 
             int warnPanelY = bodyBottom + 6;
-            int totalH = (bodyBottom - y) + BOT_PAD + (hasWarn ? WARN_PANEL_H + 6 : 0);
+            int totalH = (bodyBottom - y) + BOT_PAD - (inspector ? 3 : 0) + (hasWarn ? WARN_PANEL_H + 6 : 0);
             return new Layout(
-                    sideBySide, contentLeft, contentW,
+                    sideBySide, hintColumn ? contentRight - column : -1, contentLeft, contentW,
                     labelY, labelMaxW,
                     sizeRowY, wx, sepCenterX, hx, fieldY,
                     applyBtnX, applyBtnY,
@@ -353,8 +363,9 @@ public class PixelCanvasSetting extends FeatureSetting {
     }
 
     private static void drawHint(GuiGraphicsExtractor g, Font font, int x, int y, String icon, String text) {
-        if (font.width(text) > CONTROLS_W - 15) return;
-        MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + 5, y + 9, 12, MaterialSurface.inspectorInk());
+        if (font.width(text) > 96) text = icon.equals("edit") ? "Left-click draws" : "Right-click erases";
+        MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + 5, y + 9, 12,
+                MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY));
         g.text(font, text, x + 15, AuroraFontRenderer.textY(font, y, SIZE_ROW_H),
                 MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
     }
@@ -388,7 +399,7 @@ public class PixelCanvasSetting extends FeatureSetting {
         // First pass finds status column width; status wraps within it (0..2 lines).
         Layout probe = Layout.compute(x, y, width, cw, ch, 0, pitch, hasWarn, inspector);
         int lines = statusLinesFor(tr, probe.statusMaxW()).size();
-        if (inspector && lines == 0 && probe.sideBySide()) {
+        if (inspector && lines == 0 && probe.sideBySide() && !probe.hasHintColumn()) {
             lines = probe.wx() > probe.contentLeft() ? 1 : 2;
             pitch = lines == 1 ? 20 : 14;
         }
@@ -476,8 +487,17 @@ public class PixelCanvasSetting extends FeatureSetting {
             var role = AuroraFontRenderer.Role.HEADING;
             var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(tr, label, lo.labelMaxW(), role), role);
             int top = AuroraFontRenderer.roleTextY(tr, lo.labelY(), LABEL_H, role);
-            ctx.text(tr, title, lo.contentLeft(), top, disabled
-                    ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : MaterialSurface.inspectorInk(), false);
+            int color = disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : MaterialSurface.inspectorInk();
+            ctx.text(tr, title, lo.contentLeft(), top, color, false);
+            if (lo.hasHintColumn()) {
+                var drawing = AuroraFontRenderer.role("Drawing", role);
+                ctx.text(tr, drawing, lo.hintX(), top, color, false);
+                // A trailing rule marks a nested heading without the collapsible card chevron.
+                int rule = com.aurora.client.theme.ThemeManager.withAlpha(color, 0x40);
+                int mid = lo.labelY() + LABEL_H / 2;
+                ctx.fill(lo.contentLeft() + tr.width(title) + 6, mid, lo.wx() + CONTROLS_W, mid + 1, rule);
+                ctx.fill(lo.hintX() + tr.width(drawing) + 6, mid, lo.canvasX() - COL_GAP, mid + 1, rule);
+            }
             trackLabelHover(tooltipKey(), this::currentDescription, lo.contentLeft(), top, tr.width(title),
                     tr.lineHeight, mouseX, mouseY, disabled);
         } else {
@@ -537,8 +557,12 @@ public class PixelCanvasSetting extends FeatureSetting {
             }
         }
 
-        // A size change or validation error replaces the hints in the same space.
-        if (MaterialSurface.inspector() && lo.sideBySide() && statusLines.isEmpty()) {
+        // On smaller canvases the status line and instructions share a slot.
+        if (MaterialSurface.inspector() && lo.hasHintColumn()) {
+            int hx = lo.hintX();
+            drawHint(ctx, tr, hx, lo.sizeRowY(), "edit", "Left-click to draw");
+            drawHint(ctx, tr, hx, lo.clearBtnY(), "ink_eraser", "Right-click to erase");
+        } else if (MaterialSurface.inspector() && lo.sideBySide() && statusLines.isEmpty()) {
             boolean wide = lo.wx() > lo.contentLeft();
             int hintY = lo.statusY() + (wide ? 2 : 0);
             drawHint(ctx, tr, lo.contentLeft(), hintY, "edit", "Left-click to draw");

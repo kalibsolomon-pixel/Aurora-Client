@@ -52,20 +52,30 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   thumb vertical with the value at the right. Crosshair size, thickness and
   gap accept typed values.
 - Align the preview and card edges. Leave 10 units between groups and match
-  the bottom edges of expanded pairs. Leave 10 units on each side of the
-  card's visible content. Keep the swatch and hex code in a single
-  clickable field. Shorten slider tracks to leave room for the reset action.
+  the bottom edges of expanded pairs. In short windows reduce the gaps to
+  6 units between groups and 2 between rows. A down arrow below the scroll
+  area advances one page with a small overlap. Hide it at the bottom.
+- Leave 10 units on each side of the card's visible content. Keep the swatch
+  and hex code in a single clickable field. Give a slider more travel when
+  its card spans the pane. Leave room for the reset action beside the label.
   Give Text Size a full row above Theme and Display. Keep the Zoom key and
-  its conflict warning together above the magnification controls.
+  its conflict warning together above the magnification controls. Pair
+  Magnification with While zoomed and stack them in narrow layouts.
 - Crosshair and Appearance offer direct choices of Valley, Camp and Forest
-  from the active resource pack's panorama. Zoom compares Normal and Zoom
-  on the same scene. Reduced Motion skips the crossfade. Appearance shows
+  from the active resource pack's panorama. Normal outlines the area that
+  Zoom will magnify as the player adjusts Zoom Level. Use a short borderless
+  caption to distinguish it from the scene controls. Keep the same banner
+  height across pages where the outline clears the controls at 1.5x.
+  Reduced Motion skips the crossfade. Appearance shows
   a sample panel with an icon and switch, dropping its caption in short windows.
 - Give all five crosshair shapes the full row. Move the label above the choices
-  in narrow windows. Show the icons as a set when all five fit. Align Custom
-  Canvas with the card inset and anchor the grid to the right of the size
-  and pattern controls. Show drawing instructions below the controls until
-  a resize message takes their place.
+  in narrow windows. Distribute spare width evenly around the measured labels
+  and show the icons as a set when all five fit. In paired cards, use the
+  space beside Gap to explain Vanilla Blending. Align Custom Canvas and
+  Drawing with the paired cards. Anchor the grid to the right of the size
+  and pattern controls. Put drawing instructions beside the grid where they
+  fit. In narrower two-column layouts, place them below the controls until a
+  resize message takes their place.
   The same shapes are available for the reach indicator.
 
 ## 1. Design principles
