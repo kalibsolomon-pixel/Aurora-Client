@@ -1,5 +1,7 @@
 package com.aurora.client.ui.util;
 
+import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.health.MixinHealth;
 import net.minecraft.client.gui.Font;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
@@ -33,11 +35,49 @@ public final class FontHook {
 
     private static final class State {
         int measuring;
+        final Layout[] labels = new Layout[512];
         boolean skipNextSequenceSwap;
         final CustomFontCheck customFontCheck = new CustomFontCheck();
     }
 
     private static final ThreadLocal<State> STATE = ThreadLocal.withInitial(State::new);
+
+    // Cache only source layout, never positioned vertices, texture handles or mutable caller components.
+    // Each thread has a fixed number of slots. Changing case, raster scale or font replaces the style.
+    private static volatile long generation;
+    public static void invalidateLayouts() { generation++; }
+
+    private static final class Layout {
+        final Font font;
+        final Style style;
+        final String source;
+        final Language language = Language.getInstance();
+        final long version = generation;
+        final Component component;
+        final FormattedCharSequence sequence;
+        int width = -1;
+
+        Layout(Font font, Style style, String source) {
+            this.font = font;
+            this.style = style;
+            this.source = source;
+            String cased = AuroraFontRenderer.applyCase(source);
+            component = isFastLtrPlain(cased) ? null : Component.literal(cased).withStyle(style);
+            sequence = component == null ? FormattedCharSequence.forward(cased, style) : component.getVisualOrderText();
+        }
+    }
+
+    private static Layout lookup(State state, Font font, Style style, String text) {
+        // Without the font manager lifecycle hook we cannot guarantee invalidation on reload.
+        if (text.length() > 192 || !AuroraConfig.get().perfTextLayoutCache
+                || MixinHealth.stoodDown("SdfFontManagerMixin") || MixinHealth.failed("SdfFontManagerMixin")) return null;
+        int hash = text.hashCode();
+        int slot = (hash ^ (hash >>> 16)) & (state.labels.length - 1);
+        Layout hit = state.labels[slot];
+        if (hit != null && hit.font == font && hit.style == style && hit.version == generation
+                && hit.language == Language.getInstance() && hit.source.equals(text)) return hit;
+        return state.labels[slot] = new Layout(font, style, text);
+    }
 
     public static boolean sequenceHasCustomFont(FormattedCharSequence sequence) {
         CustomFontCheck check = STATE.get().customFontCheck;
@@ -76,11 +116,15 @@ public final class FontHook {
                                                       int color, boolean dropShadow, int light) {
         Style style = AuroraFontRenderer.getActiveStyle();
         if (style == null || text == null) return null;
-        String cased = AuroraFontRenderer.applyCase(text);
-        FormattedCharSequence seq = isFastLtrPlain(cased)
-                ? FormattedCharSequence.forward(cased, style)
-                : Component.literal(cased).withStyle(style).getVisualOrderText();
         State st = STATE.get();
+        Layout layout = lookup(st, self, style, text);
+        FormattedCharSequence seq;
+        if (layout != null) seq = layout.sequence;
+        else {
+            String cased = AuroraFontRenderer.applyCase(text);
+            seq = isFastLtrPlain(cased) ? FormattedCharSequence.forward(cased, style)
+                    : Component.literal(cased).withStyle(style).getVisualOrderText();
+        }
         boolean prev = st.skipNextSequenceSwap;
         st.skipNextSequenceSwap = true;
         try {
@@ -107,6 +151,18 @@ public final class FontHook {
         if (st.measuring > 0) return -1;
         Style style = AuroraFontRenderer.getActiveStyle();
         if (style == null) return -1;
+        Layout layout = lookup(st, self, style, text);
+        if (layout != null) {
+            if (layout.width >= 0) return layout.width;
+            st.measuring++;
+            try {
+                layout.width = layout.component == null ? Mth.ceil(self.getSplitter().stringWidth(layout.sequence))
+                        : self.width(layout.component);
+                return layout.width;
+            } finally {
+                st.measuring--;
+            }
+        }
         String cased = AuroraFontRenderer.applyCase(text);
         if (isFastLtrPlain(cased)) {
             return Mth.ceil(self.getSplitter().stringWidth(FormattedCharSequence.forward(cased, style)));

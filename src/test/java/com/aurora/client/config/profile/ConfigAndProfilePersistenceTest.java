@@ -37,6 +37,26 @@ class ConfigAndProfilePersistenceTest {
         assertEquals(6.0, AuroraConfig.get().zoomLevel, 1e-6);
     }
 
+    @Test void importingMediaSettingsCannotGrantDesktopAudioPermission() {
+        var manager = ProfileManager.getInstance();
+        var before = manager.captureCurrent();
+        boolean permission = AuroraConfig.get().mediaDesktopSpectrum;
+        try {
+            AuroraConfig.get().mediaDesktopSpectrum = false;
+            manager.applyProfile(GSON.fromJson("""
+                    {"name":"media","fields":{"mediaControlsEnabled":true,"mediaNowPlayingHudEnabled":true,
+                    "mediaHudSpectrum":true,"mediaDesktopSpectrum":true}}
+                    """, Profile.class));
+            assertTrue(AuroraConfig.get().mediaHudSpectrum);
+            assertFalse(AuroraConfig.get().mediaDesktopSpectrum);
+            AuroraConfig.get().mediaDesktopSpectrum = true;
+            assertFalse(manager.captureCurrent().fields.containsKey("mediaDesktopSpectrum"));
+        } finally {
+            AuroraConfig.get().mediaDesktopSpectrum = permission;
+            manager.applyProfile(before);
+        }
+    }
+
     @Test void profileApplyNormalizesNullCollections() {
         var manager = ProfileManager.getInstance();
         var before = manager.captureCurrent();

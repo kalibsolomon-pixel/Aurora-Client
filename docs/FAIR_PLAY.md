@@ -97,7 +97,7 @@ start off. Existing players keep their saved preferences.
 | Resource Pack Manager | Cosmetic | Organizes resource packs into folders and downloads them from Modrinth. |
 | Chat | Vanilla equivalent | Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets. |
 | Memory | Information advantage | Keeps the last minutes of what the server sent you and saves them as clips on your computer. Clips can be rewatched with a free camera, a view vanilla does not allow; watching one leaves the world you are in. It only reads incoming packets and never sends any. |
-| Media Controls | Cosmetic | Controls local desktop media playback and displays the currently playing track locally. |
+| Media Controls | Cosmetic | Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio. |
 | Decoupled Input | Local timing | Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged. |
 | Tab List | Cosmetic | Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity. |
 | Nametags | Cosmetic | Nametag scale, text shadow and background opacity, and your own nametag in third person. |

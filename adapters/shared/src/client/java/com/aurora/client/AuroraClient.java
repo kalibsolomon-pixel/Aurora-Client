@@ -83,6 +83,7 @@ public class AuroraClient implements ClientModInitializer {
         com.aurora.client.performance.EntityOcclusion.initialize();
 
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            com.aurora.client.media.MediaPlayback.shutdown();
             com.aurora.client.memory.MemoryExport.shutdown(client);
             com.aurora.client.hud.WorldGeometryBuffers.shutdown();
             com.aurora.client.ui.render.blur.BlurPanelRenderer.shutdown();

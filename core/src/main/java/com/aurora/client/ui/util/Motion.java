@@ -13,6 +13,12 @@ public final class Motion {
 
     private Motion() {}
 
+    /** Scale a UI duration once per leg. Reduced Motion always wins. */
+    public static double durationScale() {
+        var cfg = com.aurora.client.config.AuroraConfig.get();
+        return cfg.reducedMotion ? 0 : cfg.transitionSpeed == null ? 1 : cfg.transitionSpeed.durationScale;
+    }
+
     /** Canonical micro-interaction duration (hover enter/exit, compact state transitions). */
     public static final long MICRO_MS = 140L;
     /** Immediate accepted-input compression duration. */

@@ -19,7 +19,7 @@ keystrokes minimap worldMapShow resourcepackBrowser resourcepackFolders media me
 """.split())
 EXACT = set("""
 keybindVersion customTitleScreen customTitleBackdrop moduleGridView textRendererMode activeFont textWeight textItalic
-textUnderline textCase textHudShadow searchInstant searchTypoTolerance textEditingUnicode textEditingUndo startupChime startupChimeSound reducedMotion themeEnabled theme
+textUnderline textCase textHudShadow searchInstant searchTypoTolerance textEditingUnicode textEditingUndo startupChime startupChimeSound reducedMotion transitionSpeed themeEnabled theme
 showFps showCoords showTime hudColor pingHudEnabled pingHudBgMode pingHudBgColor nametagPingEnabled nametagTotemPopsEnabled
 hudEditorKey waypointDropKey waypointManagerKey waypointMaxVisible
 waypointWorldMarkerLimit waypointMaxDistance waypointsEnabled worldMapEnabled

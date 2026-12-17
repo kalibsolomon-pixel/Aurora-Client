@@ -1,25 +1,18 @@
 package com.aurora.client.mixin;
 
+import com.aurora.client.screen.WindowModes;
 import com.mojang.blaze3d.platform.Window;
+import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Historically attempted to scale {@code Window#getWidth/getHeight} down to
- * the FSR render ratio, on the assumption Minecraft would then render the
- * level at that lower resolution. In practice nothing in Minecraft's render
- * path consumes those values for the level framebuffer size (they only drive
- * GUI/HUD layout and input scaling), so this mixin produced no visible effect
- * and could distort the GUI.
- *
- * <p>It has been intentionally reduced to a no-op. Real low-resolution
- * capture for FSR 1 is performed by {@code RenderTargetMixin} redirecting
- * {@code RenderTarget.bindWrite} into Aurora's low-res FBO during
- * {@code GameRenderer#renderLevel}.
- *
- * <p>The empty class is kept so the mixin config entry remains valid; feel
- * free to remove both once {@code aurora.mixins.json} is updated.
- */
+/** Restore the user's regular bounds before vanilla saves them for F11. */
 @Mixin(Window.class)
 public class WindowMixin {
-    // intentionally empty — see class Javadoc.
+    @Inject(method = "updateFullscreenIfChanged", at = @At("HEAD"))
+    private void aurora$beforeFullscreen(CallbackInfo ci) {
+        if (WindowModes.active() && Minecraft.getInstance().options.fullscreen().get()) WindowModes.restore();
+    }
 }

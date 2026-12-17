@@ -68,6 +68,7 @@ public final class WorldPostEffectRenderer {
     private static boolean historyValid = false;
     private static ClientLevel lastLevel;
     private static long lastFrameNanos;
+    private static final com.aurora.client.util.CameraBlur cameraBlur = new com.aurora.client.util.CameraBlur();
     private static boolean failed;
 
     public static void applyIfNeeded() {
@@ -77,6 +78,7 @@ public final class WorldPostEffectRenderer {
             if (texA != null || texB != null) retireTextures();
             historyValid = false;
             lastFrameNanos = 0L;
+            cameraBlur.reset();
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -84,6 +86,7 @@ public final class WorldPostEffectRenderer {
             if (texA != null || texB != null) retireTextures();
             historyValid = false;
             lastFrameNanos = 0L;
+            cameraBlur.reset();
             lastLevel = null;
             return;
         }
@@ -97,20 +100,28 @@ public final class WorldPostEffectRenderer {
 
         if (mc.level != lastLevel) {
             lastLevel = mc.level;
+            cameraBlur.reset();
             historyValid = false;
         }
 
         try {
-            boolean needHistory = PackTweaksMath.clampMotionBlur(cfg.motionBlurStrength) > 0.001;
+            boolean blur = PackTweaksMath.clampMotionBlur(cfg.motionBlurStrength) > 0.001;
+            boolean needHistory = blur && !cfg.motionBlurDirectional;
+            if (!blur || needHistory || texW != main.width || texH != main.height) cameraBlur.reset();
+            if (blur && cfg.motionBlurDirectional) {
+                var camera = NativeUi.mainCamera(mc);
+                cameraBlur.update(camera.yRot(), camera.xRot(), camera.getFov(), dt, main.width, main.height, cfg.motionBlurStrength);
+            }
             ensureResources(main.width, main.height, needHistory);
             float blend = (needHistory && historyValid) ? PackTweaksMath.motionBlurBlend(cfg.motionBlurStrength, dt) : 0.0f;
             float sat = (float) PackTweaksMath.clampSaturation(cfg.colorSaturation);
 
             if (!needHistory) {
+                historyValid = false;
+                if (sat == 1f && cameraBlur.u == 0 && cameraBlur.v == 0) return;
                 // Pass 0 writes into viewA; bind main as dummy HistoryTexture (blend=0) to avoid Vulkan read/write hazard on viewA.
                 runPass(0, main.getColorTextureView(), main.getColorTextureView(), viewA, 0.0f, 1.0f);
                 runPass(1, viewA, viewA, main.getColorTextureView(), 0.0f, sat);
-                historyValid = false;
                 return;
             }
 
@@ -167,7 +178,8 @@ public final class WorldPostEffectRenderer {
                                         int slot, float blend, float saturation) {
         GpuBuffer buf = uniformRing[ringIndex][slot];
         paramScratch.clear();
-        paramScratch.putFloat(blend).putFloat(saturation).putFloat(0f).putFloat(0f).flip();
+        paramScratch.putFloat(blend).putFloat(saturation)
+                .putFloat(slot == 0 ? cameraBlur.u : 0f).putFloat(slot == 0 ? cameraBlur.v : 0f).flip();
         if (buf == null || buf.isClosed()) {
             buf = RenderSystem.getDevice().createBuffer(() -> "Aurora world post params",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, paramScratch);

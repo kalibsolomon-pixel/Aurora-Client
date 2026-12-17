@@ -125,6 +125,10 @@ public final class SettingsPages {
                 () -> cfg.reducedMotion, value -> { cfg.reducedMotion = value; AuroraConfig.save(); })
                 .resetDefault("reducedMotion", () -> defaults.reducedMotion)
                 .description("Skip overlay fades and make keyboard focus scrolling instant.");
+        FeatureSetting transitionSpeed = new EnumSetting<>("Transition Speed", AuroraConfig.TransitionSpeed.class,
+                () -> cfg.transitionSpeed, v -> cfg.transitionSpeed = v).resetDefault(() -> defaults.transitionSpeed)
+                .disabled(() -> cfg.reducedMotion)
+                .description("Set the pace of windows, page slides and control transitions. Reduced Motion takes priority.");
         FeatureSetting arrangeCards = FeatureRegistry.mappingAction("Arrange Features",
                 "Drag features in the sidebar or use Ctrl and the arrow keys. The order is shared across profiles.",
                 screen -> {
@@ -134,7 +138,18 @@ public final class SettingsPages {
                 () -> com.aurora.client.module.ModuleManager.getInstance().resetOrder())
                 .description("Restores the default sidebar groups.")
                 .disabled(() -> !com.aurora.client.module.ModuleManager.getInstance().hasCustomOrder());
+        java.util.function.BooleanSupplier nativeFullscreen =
+                () -> net.minecraft.client.Minecraft.getInstance().options.fullscreen().get();
+        FeatureSetting borderless = ButtonSetting.semantic("Borderless Fullscreen", "Apply", () -> WindowModes.borderless(false))
+                .description("Fill this monitor without changing its video mode. Choose Windowed first if Minecraft is in native fullscreen.")
+                .disabled(nativeFullscreen);
+        FeatureSetting maximized = ButtonSetting.semantic("Borderless Maximized", "Apply", () -> WindowModes.borderless(true))
+                .description("Fill the usable desktop on this monitor, leaving room for the taskbar. Choose Windowed first if in fullscreen.")
+                .disabled(nativeFullscreen);
+        FeatureSetting windowed = ButtonSetting.semantic("Windowed", "Restore", WindowModes::windowed)
+                .description("Leave fullscreen or restore the size and position from before the first borderless change.");
         PAGES.add(new Page("Appearance", List.of(
+                group("window", "Window", borderless, maximized, windowed).pageSummary("Borderless window sizes for this session."),
                 group("menu_scale", "Size", menuSize, textSize)
                         .pageSummary("The scale and text size of Aurora's windows, separate from Minecraft's GUI scale."),
                 entry("theme").pageSummary("The accent, window tint and glass of every Aurora screen."),
@@ -142,7 +157,7 @@ public final class SettingsPages {
                 entry("custom_title").pageSummary("Aurora's own title screen in place of the vanilla one."),
                 group("feature_cards", "Feature Order", arrangeCards, resetCardOrder)
                         .pageSummary("The order of features in the sidebar."),
-                group("interface_motion", "Motion", reducedMotion).pageSummary("Animation and motion preferences for Aurora's menus."))));
+                group("interface_motion", "Motion", reducedMotion, transitionSpeed).pageSummary("Animation and motion preferences for Aurora's menus."))));
 
         List<FeatureMetadata> worldEntries = new ArrayList<>();
         if (EphemeraOwnership.ownsWorldVisuals()) {

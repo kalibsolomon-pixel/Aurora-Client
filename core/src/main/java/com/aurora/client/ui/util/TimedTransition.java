@@ -22,7 +22,8 @@ public final class TimedTransition {
         return update(next, now, false);
     }
     public float update(double next, long now, boolean reduced) {
-        if (reduced) {
+        double scale = Motion.durationScale();
+        if (reduced || scale == 0) {
             initialized = true;
             start = target = next;
             started = now;
@@ -33,7 +34,7 @@ public final class TimedTransition {
         double current = value(now);
         if (next != target) {
             start = current; target = next; started = now;
-            legNs = Math.max(1, Math.round(durationNs * Math.abs(target - start)));
+            legNs = Math.max(1, Math.round(durationNs * scale * Math.abs(target - start)));
         }
         return (float)value(now);
     }
