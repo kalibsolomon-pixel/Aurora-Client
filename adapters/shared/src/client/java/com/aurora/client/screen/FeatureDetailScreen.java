@@ -194,7 +194,6 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         if (compact() && layoutFontKey != fontKey) {
             layoutHeader();
             TOP_PAD = compactFrame.y() + bodyOffset();
-            if (split != null) sidebar.alignHeader(TOP_PAD);
         }
         var settings = meta.settings;
         com.aurora.client.screen.setting.SectionHeaderSetting.markLeading(settings);

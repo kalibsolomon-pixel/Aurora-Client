@@ -177,15 +177,6 @@ final class SplitMenu {
                     null, SemanticActionControl.PointerRouting.WIDGET);
         }
 
-        private static final int TAB_HEIGHT = 22;
-
-        // Keep the list stationary when extra credit or health lines change the detail header.
-        void alignHeader(int bodyTop) {
-            int bottom = Math.clamp(bodyTop - layout.groupGap(), y + 53, y + 58);
-            for (var tab : tabs) tab.setBounds(tab.getX(), bottom - TAB_HEIGHT, tab.getWidth(), TAB_HEIGHT);
-            if (search != null) search.setY(bottom + layout.groupGap());
-        }
-
         void init(FeatureDetailScreen host, SplitLayout bounds, Font font, Consumer<AbstractWidget> register) {
             layout = bounds;
             this.font = font;
@@ -194,7 +185,7 @@ final class SplitMenu {
             x = bounds.frame().x() + 12;
             y = bounds.frame().y();
             width = bounds.sidebar() - 24;
-            top = y + (content.settings ? 66 : 100);
+            top = y + (content.settings ? 78 : 100);
             viewportHeight = bounds.sidebarHeight(top);
             count = SplitLayout.sidebarRows(viewportHeight);
             rows.clear();
@@ -221,7 +212,7 @@ final class SplitMenu {
                 // Center the strip over the entire pane. Give edge tabs room for their longer names.
                 int tabWidth = width + 4;
                 int left = i * tabWidth / TABS.length;
-                control.setBounds(x - 1 + left, y + 32, (i + 1) * tabWidth / TABS.length - left, TAB_HEIGHT);
+                control.setBounds(x - 1 + left, y + 36, (i + 1) * tabWidth / TABS.length - left, 24);
                 tabs.add(control);
                 register.accept(control);
             }
@@ -483,13 +474,13 @@ final class SplitMenu {
                 int half;
                 if (compactTabs[i] != null) {
                     var text = compactTabs[i];
-                    AuroraFontRenderer.drawCentered(g, font, text, cx, AuroraFontRenderer.captionTextY(font, tab.getY(), TAB_HEIGHT), ink);
+                    AuroraFontRenderer.drawCentered(g, font, text, cx, AuroraFontRenderer.captionTextY(font, y + 36, 24), ink);
                     half = font.width(text) / 2;
                 } else {
-                    AuroraFontRenderer.drawCentered(g, font, TABS[i], cx, AuroraFontRenderer.textY(font, tab.getY(), TAB_HEIGHT), ink);
+                    AuroraFontRenderer.drawCentered(g, font, TABS[i], cx, AuroraFontRenderer.textY(font, y + 36, 24), ink);
                     half = font.width(TABS[i]) / 2;
                 }
-                if (active) g.fill(cx - half, tab.getBottom() - 2, cx + half, tab.getBottom(), accent);
+                if (active) g.fill(cx - half, y + 58, cx + half, y + 60, accent);
             }
             if (search != null) search.extractRenderState(g, mx, my, delta);
             if (rows.isEmpty()) g.text(font, "No matches", x + 8, top + 6, muted, false);

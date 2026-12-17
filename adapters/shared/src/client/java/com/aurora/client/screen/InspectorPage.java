@@ -78,7 +78,7 @@ final class InspectorPage {
                 for (var row : feature.settings) if (row instanceof KeybindSetting) rows.add(row);
                 column(1, "Magnification", feature.settings.stream()
                         .filter(row -> !(row instanceof KeybindSetting)).toList());
-                column(2, "Zoom Tips", List.of(
+                column(2, "Zoom tips", List.of(
                         new Hint("mouse", "Scroll to adjust magnification.", "Scroll to zoom in or out."),
                         new Hint("center_focus_strong", "Aiming slows as you zoom in.", "Zoom slows your aim."),
                         new Hint("keyboard_return", "Release the key to reset the view.", "Release to reset the view.")));
