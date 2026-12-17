@@ -1754,10 +1754,12 @@ recipe, 18px section band between groups). These rules are now normative:
   cards. A right column holds the player model and the account card, centred in the
   space right of the buttons; below ~560 GUI px wide it becomes a chip in the top bar.
   The top-right icon row is Aurora, Fullscreen and Quit. Geometry is
-  `MenuComposition`. The backdrop is `MenuAtmosphere`: a cached theme gradient plus
+  `MenuComposition`. The default backdrop uses a cached theme gradient plus
   slow, faint light motes and haze bands — an owner-approved exception to the
-  no-ambient-effects default; it freezes when Screen Effects is 0. No panorama and no
-  glass on this screen. When the texture changes, each row shares its vertical colour
+  no-ambient-effects default; it freezes when Screen Effects is 0.
+  Custom Title also offers Use Panorama. Minecraft draws the active six-face panorama
+  under a dark tint and footer fade. Reduced Motion or zero Screen Effects holds the
+  angle on this screen. Neither backdrop uses glass. When the gradient changes, each row shares its vertical colour
   and mirrors the accent glow around the centre. Dither stays anchored to individual
   texture coordinates so the noise pattern remains continuous.
 - **Repeated rows rest quietly.** Manager rows separate by spacing and tone (no per-row
