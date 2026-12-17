@@ -12,6 +12,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ShapeRasterizerEdgeTest {
     private static final float GUI = 2f;
 
+    @Test void translucentGroupPaintsEachInteriorScanlineExactlyOnce() {
+        for (float scale : new float[]{1.25f, 1.5f, 1.75f, 2f, 2.25f}) {
+            for (int height : new int[]{31, 34, 115, 116}) {
+                int[] coverage = new int[(int) Math.ceil(height * scale)];
+                int center = Math.round(100 * scale);
+                ShapeRasterizer.drawRoundedRectAA((x, y, right, bottom, ink) -> {
+                    if (x <= center && center < right) {
+                        for (int i = y; i < bottom; i++) coverage[i]++;
+                    }
+                }, scale, 0, 0, 200, height, 7, 0x10ffffff);
+                for (int i = 0; i < coverage.length - 1; i++) {
+                    assertTrue(coverage[i] == 1, "height " + height + " scale " + scale + " row " + i);
+                }
+            }
+        }
+    }
+
     @Test void bottomRowsFollowTheArcAtFractionalDensities() {
         for (float density = 2f; density <= 4.01f; density += 0.05f)
             for (int[] size : new int[][]{{72, 16}, {22, 22}}) {

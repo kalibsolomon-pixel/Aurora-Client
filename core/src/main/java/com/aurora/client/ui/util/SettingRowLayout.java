@@ -82,6 +82,20 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
         return new SettingRowLayout(h, List.copyOf(lines), label, control, value, inline);
     }
 
+    /** Combine the reserved hex and swatch columns into a single, row-high color picker target. */
+    public SettingRowLayout colorField() {
+        int right = control.x() + control.width();
+        int width = control.width() + HEX_W + 8;
+        var field = new UiDensity.Rect(right - width, (height - UiDensity.FIELD_H) / 2, width, UiDensity.FIELD_H);
+        return new SettingRowLayout(height, lines, label, field, value, inline);
+    }
+
+    /** Keep the same track across neighboring rows and reserve space for the label and reset arrow. */
+    public static int inspectorTrackWidth(int width, int preferred) {
+        int available = width - 2 * 8 - 2 * KNOB_RESERVE - VALUE_W - 2 * 8 - 4;
+        return Math.min(preferred, Math.max(36, Math.min(available - 78, width * 38 / 100)));
+    }
+
     /** Swap the track and readout while reserving the same space for both knob endpoints. */
     public SettingRowLayout trailingSliderValue() {
         int right = control.x() + control.width() + KNOB_RESERVE;

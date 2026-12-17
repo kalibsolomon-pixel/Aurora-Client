@@ -291,13 +291,14 @@ public abstract class EditBoxMixin implements GlassEditBox {
             fillCol=MaterialSurface.color(ThemeToken.SURFACE_INSET);
             borderCol=MaterialSurface.color(ThemeToken.BORDER_HOVER);
         }
-        float radius = MaterialSurface.inspector() && aurora$search() ? h / 2 : AuroraTheme.RADIUS_SMALL;
+        float radius = MaterialSurface.inspector() && aurora$search() ? h / 2 : MaterialSurface.fieldRadius();
         boolean opaqueInset = MaterialSurface.unified();
         boolean glassOk = !opaqueInset && (aurora$glassPassFrame == GlassSurface.frame()
                 ? aurora$glassPassDrew
                 : GlassSurface.control(ctx, x, y, w, h, radius));
         if(opaqueInset) {
-            MaterialSurface.inset(ctx,x,y,w,h,radius,!self.isActive());
+            if (MaterialSurface.inspector()) MaterialSurface.inspectorField(ctx, x, y, w, h, radius, focused);
+            else MaterialSurface.inset(ctx,x,y,w,h,radius,!self.isActive());
         } else if (glassOk) {
             // Focus ring on glass — a translucent hairline that brightens
             // the rim without stacking a second surface.

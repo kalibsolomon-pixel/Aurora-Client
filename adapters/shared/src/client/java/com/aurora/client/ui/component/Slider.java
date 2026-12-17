@@ -227,6 +227,7 @@ public class Slider extends Widget {
 
     /** Shared slider track radius. */
     private static float trackRadius() {
+        if (MaterialSurface.inspector()) return TRACK_H / 2f;
         return AuroraTheme.RADIUS;
     }
 

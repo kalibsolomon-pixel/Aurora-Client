@@ -45,6 +45,40 @@ class InspectorPageTest {
         }
     }
 
+    @Test void colorAndHexHaveOneHitTargetWithoutTakingLabelSpace() {
+        for (int width : new int[]{200, 238, 320, 460}) {
+            var original = SettingRowLayout.measure(SettingRowLayout.Kind.COLOR, "Background Color",
+                    width, 11, label -> label.length() * 6);
+            var field = original.colorField();
+            assertEquals(original.label(), field.label());
+            assertEquals(width - 8, field.control().x() + field.control().width());
+            assertTrue(field.control().x() >= field.label().x() + field.label().width());
+            assertTrue(field.controlHit().contains(field.control().x() + 3, field.height() / 2));
+            assertTrue(field.controlHit().contains(width - 16, field.height() / 2));
+            assertFalse(field.controlHit().contains(width - 7, field.height() / 2));
+        }
+    }
+
+    @Test void pairedSliderKeepsTheResetArrowOnTheLabelLine() {
+        for (int width : new int[]{200, 205, 220, 238}) {
+            int track = SettingRowLayout.inspectorTrackWidth(width, SettingRowLayout.TRACK_W);
+            var row = SettingRowLayout.measure(SettingRowLayout.Kind.SLIDER, "Thickness", width, 11,
+                    text -> text.length() * 6, track).trailingSliderValue()
+                    .withResetRoom("Thickness", 11, text -> text.length() * 6);
+            assertEquals(List.of("Thickness"), row.lines());
+            assertTrue(row.control().width() >= 36);
+        }
+    }
+
+    @Test void previewsHaveStableKeyboardChoices() {
+        for (var mode : InspectorPreview.Mode.values()) {
+            var preview = new InspectorPreview(mode);
+            var choices = preview.interactionControls();
+            assertEquals(mode == InspectorPreview.Mode.ZOOM ? 2 : 3, choices.size());
+            assertSame(choices, preview.interactionControls());
+        }
+    }
+
     @Test void columnsReuseSettingsAndTheNextGroupClearsBothColumns() {
         var size = SliderSetting.ofInt("Size", () -> 2, value -> {}, 1, 20);
         var blend = new BooleanSetting("Vanilla Blending", () -> false, value -> {});
@@ -55,7 +89,7 @@ class InspectorPageTest {
         page.expandColumns();
         assertTrue(size.isVisible() && blend.isVisible());
         var layout = new ScreenLayout();
-        for (int width : new int[]{460, 330, 461}) {
+        for (int width : new int[]{442, 441, 460, 330, 461}) {
             layout.begin(null);
             page.resize(width, 72);
             page.begin(0);
@@ -63,9 +97,12 @@ class InspectorPageTest {
             for (var row : page.meta.settings) {
                 page.place(layout, row, "test/" + i++, 0, width, row == size ? 56 : 22, 4);
             }
+            var preview = layout.bounds(page.meta.settings.getFirst());
+            assertEquals(0, preview.x());
+            assertEquals(width, preview.width());
             var left = layout.bounds(size);
             var right = layout.bounds(blend);
-            if (width >= 410) {
+            if (width >= 442) {
                 assertEquals(left.top(), right.top());
                 assertTrue(left.x() + left.width() < right.x());
             } else {

@@ -210,7 +210,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 if (compact()) {
                     setting.pageTrack(track);
                     if (split == null) setting.measureCompact(settingW());
-                    else setting.measureCompact(sidebar.content.width(setting, settingW() - 2 * SETTING_PAD) + 2 * SETTING_PAD - 12);
+                    else setting.measureCompact(sidebar.content.contentWidth(setting, settingW() - 2 * SETTING_PAD) + 2 * SETTING_PAD);
                 }
                 boolean pin = pinned == null && setting.fixedHeaderHeight() > 0;
                 setting.pinHeader(pin);
@@ -974,15 +974,26 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             // its description sits beneath in secondary text, the health or credit line last.
             boolean titleSwitch = split != null && !sidebar.content.settings;
             int titleRight = resetBtn.visible ? resetBtn.getX() : doneBtn.getX();
+            float titleScale = split == null ? 1f : 1.16f;
+            int titleRoom = Math.max(0, titleRight - titleX - (titleSwitch ? 44 : 6));
             String breadcrumb = AuroraFontRenderer.ellipsizeRole(this.font, meta.displayName,
-                    Math.max(0, titleRight - titleX - (titleSwitch ? 44 : 6)), AuroraFontRenderer.Role.TITLE);
+                    (int) (titleRoom / titleScale), AuroraFontRenderer.Role.TITLE);
+            var titleText = AuroraFontRenderer.role(breadcrumb, AuroraFontRenderer.Role.TITLE);
+            int centerY = doneBtn.getY() + doneBtn.getHeight() / 2;
             if (titleSwitch) {
-                int end = titleX + this.font.width(AuroraFontRenderer.role(breadcrumb, AuroraFontRenderer.Role.TITLE));
-                sidebar.paintTitleSwitch(ctx, end + 6, doneBtn.getY() + doneBtn.getHeight() / 2, effMouseX, effMouseY);
+                int end = titleX + Math.round(this.font.width(titleText) * titleScale);
+                sidebar.paintTitleSwitch(ctx, end + 6, centerY, effMouseX, effMouseY);
             }
-            ctx.text(this.font, AuroraFontRenderer.role(breadcrumb, AuroraFontRenderer.Role.TITLE), titleX,
+            if (split != null) {
+                ctx.pose().pushMatrix();
+                ctx.pose().translate(titleX, centerY);
+                ctx.pose().scale(titleScale, titleScale);
+                ctx.pose().translate(-titleX, -centerY);
+            }
+            ctx.text(this.font, titleText, titleX,
                     AuroraFontRenderer.roleTextY(this.font, compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER_TOP, com.aurora.client.ui.util.UiDensity.TOOL, AuroraFontRenderer.Role.TITLE),
                     MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+            if (split != null) ctx.pose().popMatrix();
             int captionH = AuroraFontRenderer.captionLineHeight(this.font);
             int lineY = AuroraFontRenderer.captionTextY(this.font, compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER + 4,
                     captionH);
@@ -1004,8 +1015,8 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                         com.aurora.client.health.FeatureHealth.headlineFor(meta.id) != null
                                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
             }
-            int ruleY = compactFrame.y() + headerH + 5;
-            ctx.fill(titleX, ruleY, listX + LIST_W - ROW_RIGHT, ruleY + 1,
+            int ruleY = compactFrame.y() + headerH + (split == null ? 5 : 1);
+            ctx.fill(split == null ? titleX : listX + ROW_LEFT, ruleY, listX + LIST_W - ROW_RIGHT, ruleY + 1,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND), 0x18));
             if (maxScroll > 0) {
                 var thumb = com.aurora.client.ui.component.ScrollbarChrome.thumb(scroll, bodyTop(), bodyBottom() - bodyTop(), maxScroll, 24, com.aurora.client.ui.util.MenuScaleContext.activeScale());

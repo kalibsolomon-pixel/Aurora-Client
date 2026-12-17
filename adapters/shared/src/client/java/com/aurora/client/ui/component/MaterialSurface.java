@@ -33,22 +33,49 @@ public final class MaterialSurface {
     }
 
     private static long inkGeneration = Long.MIN_VALUE;
-    private static int ink;
+    private static int ink, thumb;
 
-    /** Markers need 3:1, but small labels need 4.5:1 against the tinted section behind them. */
+    public static int inspectorThumb() {
+        refreshInspectorColors();
+        return thumb;
+    }
+
+    /** Markers need 3:1, but navigation and small headings need stronger contrast against the tinted section behind them. */
     public static int inspectorInk() {
+        refreshInspectorColors();
+        return ink;
+    }
+
+    private static void refreshInspectorColors() {
         long generation = ThemeManager.generation();
         if (generation != inkGeneration) {
             int marker = color(ThemeToken.ACCENT);
             int text = color(ThemeToken.ON_BACKGROUND);
             int background = AuroraAnim.lerpArgb(color(ThemeToken.MATERIAL_PANEL), text, .08f);
             ink = marker;
-            for (int i = 1; i <= 10 && UnifiedPalette.contrast(ink, background) < 4.5; i++) {
+            for (int i = 1; i <= 10 && UnifiedPalette.contrast(ink, background) < 7; i++) {
                 ink = AuroraAnim.lerpArgb(marker, text, i / 10f);
             }
+            int onAccent = color(ThemeToken.ON_ACCENT);
+            int tinted = AuroraAnim.lerpArgb(onAccent, color(ThemeToken.MATERIAL_PANEL), .7f);
+            thumb = UnifiedPalette.contrast(tinted, marker) >= 4.5 ? tinted : onAccent;
             inkGeneration = generation;
         }
-        return ink;
+    }
+
+    /** Shared outline and corner treatment for editable values, including key and color fields. */
+    public static float fieldRadius() {
+        return inspector() ? 4f : AuroraTheme.RADIUS_SMALL;
+    }
+
+    public static void inspectorField(GuiGraphicsExtractor g, float x, float y, float w, float h, boolean focused) {
+        inspectorField(g, x, y, w, h, fieldRadius(), focused);
+    }
+
+    public static void inspectorField(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                                      float radius, boolean focused) {
+        int border = focused ? inspectorInk() : ThemeManager.withAlpha(color(ThemeToken.ON_BACKGROUND), 0x38);
+        cached(g, x, y, w, h, radius, color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000, border, 0, false);
     }
 
     /** Production screen context; includes the explicitly Aurora-styled vanilla selection screens. */

@@ -363,7 +363,7 @@ final class SplitMenu {
         void paintTitleSwitch(GuiGraphicsExtractor g, int left, int center, int mx, int my) {
             if (mainSwitch == null) return;
             mainSwitch.setBounds(left, center - 11, 32, 22);
-            mainTrack.focusedVisual(mainSwitch.isFocused()).renderOverlay(g, left + 3, center - 7, 26, 14, mx, my);
+            mainTrack.focusedVisual(mainSwitch.isFocused()).renderOverlay(g, left + 2, center - 7, 28, 14, mx, my);
         }
 
         boolean searching() { return search != null && search.isFocused(); }
@@ -396,7 +396,7 @@ final class SplitMenu {
             g.text(font, AuroraFontRenderer.role("Aurora", AuroraFontRenderer.Role.TITLE), x + 30,
                     AuroraFontRenderer.roleTextY(font, y + 8, 24, AuroraFontRenderer.Role.TITLE), fg, false);
             icon(g, "grid_view", grid, mx, my);
-            icon(g, "dashboard_customize", hud, mx, my);
+            icon(g, "edit", hud, mx, my);
             for (int i = 0; i < tabs.size(); i++) {
                 var tab = tabs.get(i);
                 int cx = tab.getX() + tab.getWidth() / 2;
@@ -414,10 +414,11 @@ final class SplitMenu {
                 int ry = row.open.getY();
                 boolean focused = row.open.isFocused() || row.open.isMouseOver(mx, my);
                 if (!content.settings && row.module == null) {
-                    int tint = focused ? accent : muted;
-                    g.text(font, row.label, x + 6, AuroraFontRenderer.textY(font, ry, ROW), tint, false);
+                    int tint = focused ? accent : color(ThemeToken.ON_BACKGROUND_SECONDARY);
+                    g.text(font, AuroraFontRenderer.role(row.label, AuroraFontRenderer.Role.HEADING), x + 6,
+                            AuroraFontRenderer.roleTextY(font, ry, ROW, AuroraFontRenderer.Role.HEADING), tint, false);
                     String icon = collapsed.contains(row.label) ? "expand_more" : "expand_less";
-                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 17, ry + ROW / 2, 12, tint);
+                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 18, ry + ROW / 2, 12, tint);
                     continue;
                 }
                 boolean active = content.settings ? pages.get(i) == page : selected.equals(row.module.id);
@@ -429,7 +430,7 @@ final class SplitMenu {
                 String title = fit(row.label, row.open.getWidth() - 25);
                 g.text(font, title, x + 23, AuroraFontRenderer.textY(font, ry, ROW), active || focused ? accent : fg, false);
                 if (row.toggle != null) {
-                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 28, ry + 6, 22, 12, mx, my);
+                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 32, ry + 5, 28, 14, mx, my);
                 }
                 if (row.open.isMouseOver(mx, my) && row.module != null)
                     TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), ROW);

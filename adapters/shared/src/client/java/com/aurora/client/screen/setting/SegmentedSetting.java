@@ -31,6 +31,17 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
     private final Function<E, String> labelFn;
 
     private int lastWidth = 240;
+    private boolean shapes;
+    private boolean inline;
+
+    @Override protected void measureCompactChildren(int width) {
+        inline = shapes && section() == null && width >= 410 && com.aurora.client.ui.component.MaterialSurface.inspector();
+    }
+
+    @Override protected void clearCompactChildren() { inline = false; }
+
+    private int trackLeft() { return inline ? 72 : TRACK_PAD_LEFT; }
+    private int trackTop() { return inline ? 2 : 22; }
     private int lastTrackX, lastTrackY, lastTrackW;
 
     /** Shared themed segmented control — owns the track + segment drawing/hit-testing. */
@@ -62,6 +73,7 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
     }
 
     public SegmentedSetting<E> shapeIcons() {
+        shapes = true;
         control.icons("add", "", "radio_button_unchecked", "crop_square", "draw");
         return this;
     }
@@ -118,8 +130,8 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
         return control.interactionControls(label);
     }
 
-    @Override public int baseHeight() { return CONTROL_H; }
-    @Override public int height() { return CONTROL_H + descriptionHeight(lastWidth); }
+    @Override public int baseHeight() { return inline ? TRACK_H + 4 : CONTROL_H; }
+    @Override public int height() { return baseHeight() + descriptionHeight(lastWidth); }
 
     /**
      * Pre-dim surface (§6 convention 6): drives the shared control's glass
@@ -131,9 +143,9 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
     public void renderGlassPass(GuiGraphicsExtractor ctx, int x, int y, int width) {
         if (!com.aurora.client.ui.component.GlassSurface.passOpen()) return; // legacy frame order
         control.glassEnabled(glass);
-        int trackW = Math.max(1, width - TRACK_PAD_LEFT - TRACK_PAD_RIGHT);
-        control.layout(x + TRACK_PAD_LEFT, y + 22, trackW, TRACK_H);
-        control.renderGlassPass(ctx, x + TRACK_PAD_LEFT, y + 22, trackW, TRACK_H);
+        int trackW = Math.max(1, width - trackLeft() - TRACK_PAD_RIGHT);
+        control.layout(x + trackLeft(), y + trackTop(), trackW, TRACK_H);
+        control.renderGlassPass(ctx, x + trackLeft(), y + trackTop(), trackW, TRACK_H);
     }
 
     @Override
@@ -145,9 +157,9 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
     @Override
     public void renderShapes(GuiGraphicsExtractor ctx, int x, int y, int width, int mouseX, int mouseY) {
         lastWidth = width;
-        lastTrackX = x + TRACK_PAD_LEFT;
-        lastTrackW = Math.max(1, width - TRACK_PAD_LEFT - TRACK_PAD_RIGHT);
-        lastTrackY = y + 22;
+        lastTrackX = x + trackLeft();
+        lastTrackW = Math.max(1, width - trackLeft() - TRACK_PAD_RIGHT);
+        lastTrackY = y + trackTop();
         control.glassEnabled(glass);
         control.layout(lastTrackX, lastTrackY, lastTrackW, TRACK_H);
         control.renderShapes(ctx, lastTrackX, lastTrackY, lastTrackW, TRACK_H);
@@ -158,11 +170,14 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
         lastWidth = width;
         Font tr = Minecraft.getInstance().font;
         boolean disabled = isDisabled();
-        renderWrappedLabel(ctx, label, x + TRACK_PAD_LEFT, y + 5, Math.max(0, width - TRACK_PAD_LEFT - TRACK_PAD_RIGHT), AuroraTheme.IOS_LABEL, mouseX, mouseY, disabled);
+        int labelY = inline ? com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, y, baseHeight()) : y + 5;
+        int labelWidth = inline ? trackLeft() - TRACK_PAD_LEFT - 4 : width - TRACK_PAD_LEFT - TRACK_PAD_RIGHT;
+        renderWrappedLabel(ctx, label, x + TRACK_PAD_LEFT, labelY, Math.max(0, labelWidth),
+                AuroraTheme.IOS_LABEL, mouseX, mouseY, disabled);
 
-        lastTrackX = x + TRACK_PAD_LEFT;
-        lastTrackW = Math.max(1, width - TRACK_PAD_LEFT - TRACK_PAD_RIGHT);
-        lastTrackY = y + 22;
+        lastTrackX = x + trackLeft();
+        lastTrackW = Math.max(1, width - trackLeft() - TRACK_PAD_RIGHT);
+        lastTrackY = y + trackTop();
         control.disabled(disabled);
         control.layout(lastTrackX, lastTrackY, lastTrackW, TRACK_H);
         control.renderOverlay(ctx, lastTrackX, lastTrackY, lastTrackW, TRACK_H, mouseX, mouseY);

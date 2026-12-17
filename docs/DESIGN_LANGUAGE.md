@@ -32,7 +32,8 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
 (`#122524` at 82% opacity).
 
 - Open the sidebar and detail pane together from 500 by 316 Aurora units. Keep
-  one shared frame. Stack paired groups below 410 units of available row width.
+  one shared frame. Stack paired groups when either column would have
+  less than 200 units for its controls and labels.
   Smaller windows open the existing grid or list. The grid button also leads to
   card arrangement at any size.
 - Underline the active tab. A feature name opens its settings. Its separate
@@ -44,11 +45,16 @@ their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   smaller radii for recessed groups and numeric readouts. Keep the slider
   thumb vertical with the value at the right. Crosshair size, thickness and
   gap accept typed values.
-- Crosshair and Zoom preview the current settings against resource pack
-  panorama textures. Appearance shows a sample panel and switch. The preview
-  button cycles scenery or compares zoom with normal magnification. The five
-  crosshair shapes also apply to the reach indicator. Custom reveals its pixel
-  editor.
+- Align the preview and card edges. Leave 10 units between groups and match
+  the bottom edges of expanded pairs. Keep the swatch and hex code in a single
+  clickable field. Shorten slider tracks to leave room for the reset action.
+- Crosshair and Appearance offer direct choices of Valley, Camp and Forest
+  from the active resource pack's panorama. Zoom compares Normal and Zoom
+  on the same scene. Reduced Motion skips the crossfade. Appearance shows
+  a sample panel with an icon and switch, dropping its caption in short windows.
+- Give all five crosshair shapes the full row. Move the label above the choices
+  in narrow windows and keep the Custom pixel editor in the same group.
+  The same shapes are available for the reach indicator.
 
 ## 1. Design principles
 

@@ -52,6 +52,7 @@ public abstract class FeatureSetting {
     private FeatureSetting pairRow;
     /** A paired half wraps its label beside room for the reset action ({@code SettingRowLayout.withResetRoom}). */
     private boolean resetRoom;
+    private boolean measuredResetRoom;
     private final List<FeatureSetting> selfParts = List.of(this);
     final void pairIn(FeatureSetting row) {
         if (pairRow != null) throw new IllegalStateException(label + " is already paired");
@@ -108,8 +109,9 @@ public abstract class FeatureSetting {
                 || this instanceof KeybindSetting || this instanceof ColorSetting || this instanceof ButtonSetting
                 || this instanceof SectionHeaderSetting)) return;
         Font font = Minecraft.getInstance().font;
-        boolean trailing = this instanceof SliderSetting && com.aurora.client.ui.component.MaterialSurface.inspector();
-        long key = compactMeasurementKey() * 2 + (trailing ? 1 : 0);
+        boolean inspector = MaterialSurface.inspector();
+        boolean trailing = inspector && this instanceof SliderSetting;
+        long key = compactMeasurementKey() * 2 + (inspector ? 1 : 0);
         int subH = (this instanceof BooleanSetting || this instanceof KeybindSetting) ? valueLineHeight(font) : 0;
         if (compactRow != null && compactWidth == width && compactFontKey == key && compactSubtitleH == subH) return;
         var kind = this instanceof BooleanSetting ? com.aurora.client.ui.util.SettingRowLayout.Kind.BOOLEAN
@@ -122,12 +124,15 @@ public abstract class FeatureSetting {
         int trackW = pageTrackW > 0 ? pageTrackW
                 : this instanceof SliderSetting ss ? com.aurora.client.ui.util.SettingRowLayout.trackWidth(ss.steps())
                 : com.aurora.client.ui.util.SettingRowLayout.TRACK_W;
-        if (trailing) trackW = Math.min(trackW, Math.max(56, width * 38 / 100));
+        if (trailing) trackW = com.aurora.client.ui.util.SettingRowLayout.inspectorTrackWidth(width, trackW);
         int lineHeight = AuroraFontRenderer.bodyLineHeight(font);
         compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, label, width, lineHeight, font::width, trackW);
         if (trailing) compactRow = compactRow.trailingSliderValue();
+        if (inspector && this instanceof ColorSetting) compactRow = compactRow.colorField();
         if (subH > 0) compactRow = compactRow.withSubtitle(subH, lineHeight);
-        if (resetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(label, lineHeight, font::width);
+        // Keep both lines of an inspector label when a reset arrow appears beside it.
+        measuredResetRoom = resetRoom || inspector && (trailing || this instanceof ColorSetting);
+        if (measuredResetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(label, lineHeight, font::width);
         compactWidth = width;
         compactFontKey = key;
         compactSubtitleH = subH;
@@ -162,7 +167,7 @@ public abstract class FeatureSetting {
                 com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND_MUTED),
                 com.aurora.client.ui.component.MaterialSurface.color(com.aurora.client.theme.ThemeToken.ON_BACKGROUND_SECONDARY), .5f);
         var box = compactRow.label();
-        if (showsReset() && !resetRoom) {
+        if (showsReset() && !measuredResetRoom) {
             renderResetLabel(ctx, label, x + box.x(), y + box.y(), box.width(),
                     box.height() - valueLineHeight(font), color, mouseX, mouseY, isDisabled());
             drawValueLine(ctx, x + box.x(), AuroraFontRenderer.blockY(font, y + box.y(), box.height(), 2) + AuroraFontRenderer.linePitch(font), isDisabled());
@@ -181,7 +186,7 @@ public abstract class FeatureSetting {
                 box.width(), textY - textTop + 2);
         else if (!isDisabled() && isSettingFocused()) TooltipPresenter.offerFocused(tooltipKey(), currentDescription(),
                 textX, textTop - 1, box.width(), textY - textTop + 2);
-        if (resetRoom && showsReset() && !compactRow.lines().isEmpty()) {
+        if (measuredResetRoom && showsReset() && !compactRow.lines().isEmpty()) {
             // The action follows the label's last line, in the room withResetRoom left it.
             ensureResetAction();
             int size = com.aurora.client.ui.util.SettingRowLayout.RESET_W;

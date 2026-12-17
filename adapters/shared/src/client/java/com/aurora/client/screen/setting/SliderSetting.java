@@ -288,9 +288,8 @@ public class SliderSetting extends FeatureSetting {
             var box = compactRow.value();
             int left = x + box.x();
             int top = y + (box.height() - VALUE_FIELD_H) / 2;
-            MaterialSurface.cached(ctx, left, top, box.width(), VALUE_FIELD_H, 4,
-                    MaterialSurface.color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000,
-                    focused ? valueColor : MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG), 0, false);
+            MaterialSurface.inspectorField(ctx, left, top, box.width(), VALUE_FIELD_H, focused);
+            if (focused) valueColor = MaterialSurface.inspectorInk();
             AuroraFontRenderer.drawCentered(ctx, tr, fittedValue, left + box.width() / 2,
                     AuroraFontRenderer.textY(tr, top, VALUE_FIELD_H), valueColor);
             return;

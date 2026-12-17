@@ -103,6 +103,11 @@ public final class CanvasTexture {
      */
     public void regenerate(long v, boolean[] pixels, int gridW, int gridH,
                            int cellPx, boolean disabled) {
+        regenerate(v, pixels, gridW, gridH, cellPx, disabled, CHECKER_LIGHT, CHECKER_DARK);
+    }
+
+    public void regenerate(long v, boolean[] pixels, int gridW, int gridH, int cellPx,
+                           boolean disabled, int light, int dark) {
         int texW = gridW * cellPx;
         int texH = gridH * cellPx;
         if (image == null || image.getWidth() != texW || image.getHeight() != texH) {
@@ -116,7 +121,7 @@ public final class CanvasTexture {
             }
             image = new NativeImage(NativeImage.Format.RGBA, texW, texH, false);
         }
-        rasterInto(image, pixels, gridW, gridH, cellPx, disabled);
+        rasterInto(image, pixels, gridW, gridH, cellPx, disabled, light, dark);
         if (tex == null) {
             createTexture(); // The image constructor uploads the initial pixels.
             if (tex == null) return;
@@ -194,6 +199,11 @@ public final class CanvasTexture {
      */
     public static void rasterInto(NativeImage img, boolean[] pixels, int gridW, int gridH,
                                   int cellPx, boolean disabled) {
+        rasterInto(img, pixels, gridW, gridH, cellPx, disabled, CHECKER_LIGHT, CHECKER_DARK);
+    }
+
+    private static void rasterInto(NativeImage img, boolean[] pixels, int gridW, int gridH, int cellPx,
+                                   boolean disabled, int light, int dark) {
         int texW = gridW * cellPx;
         int texH = gridH * cellPx;
         boolean borders = bordersVisible(cellPx);
@@ -206,7 +216,7 @@ public final class CanvasTexture {
                 int y0 = gy * cellPx;
 
                 // 1. checker background (opaque)
-                int bg = ((gx + gy) & 1) == 0 ? CHECKER_LIGHT : CHECKER_DARK;
+                int bg = ((gx + gy) & 1) == 0 ? light : dark;
                 if (disabled) bg = lerpHalfToBlack(bg);
                 fillRect(img, texW, texH, x0, y0, x0 + cellPx, y0 + cellPx, bg);
 

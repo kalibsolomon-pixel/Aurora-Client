@@ -2,6 +2,8 @@ package com.aurora.client.screen.setting;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.Widget;
+import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.CanvasTexture;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.util.AuroraAnim;
@@ -328,9 +330,16 @@ public class PixelCanvasSetting extends FeatureSetting {
                 widthGetter.getAsInt(), heightGetter.getAsInt());
     }
 
+    private static int editorCellSize(int width, int height) {
+        int cell = CanvasTexture.cellPxFor(width, height);
+        if (!MaterialSurface.inspector()) return cell;
+        // Leave room for the dimension controls below the grid. Preserve one pixel on large canvases.
+        return Math.min(cell, Math.max(1, 90 / Math.max(1, Math.max(width, height))));
+    }
+
     private int getCellPx() {
         GridDims d = currentDims();
-        return CanvasTexture.cellPxFor(d.w, d.h);
+        return editorCellSize(d.w, d.h);
     }
 
     private int getCanvasW() { return currentDims().w * getCellPx() + CANVAS_PAD * 2; }
@@ -482,12 +491,17 @@ public class PixelCanvasSetting extends FeatureSetting {
         }
 
         // ---- Canvas ----
-        AuroraShapes.panel(ctx, canvasX, canvasY, lo.canvasW(), lo.canvasH(), AuroraTheme.PANEL_INSET, 0);
-        AuroraShapes.outline(ctx, canvasX, canvasY, lo.canvasW(), lo.canvasH(), disabled ? 0x33FFFFFF : AuroraTheme.BORDER_OFF, 0);
+        boolean inspector = MaterialSurface.inspector();
+        if (inspector) {
+            MaterialSurface.inspectorField(ctx, canvasX, canvasY, lo.canvasW(), lo.canvasH(), false);
+        } else {
+            AuroraShapes.panel(ctx, canvasX, canvasY, lo.canvasW(), lo.canvasH(), AuroraTheme.PANEL_INSET, 0);
+            AuroraShapes.outline(ctx, canvasX, canvasY, lo.canvasW(), lo.canvasH(), disabled ? 0x33FFFFFF : AuroraTheme.BORDER_OFF, 0);
+        }
 
         boolean[] pixels = pixels();
         GridDims dims = currentDims();
-        int cellPx = CanvasTexture.cellPxFor(dims.w, dims.h);
+        int cellPx = editorCellSize(dims.w, dims.h);
 
         if (dims.matches(pixels)) {
             // Cached raster: ONE blit per frame; regenerate only when the
@@ -497,9 +511,15 @@ public class PixelCanvasSetting extends FeatureSetting {
                     ^ dims.h * 7919L
                     ^ cellPx * 104729L
                     ^ (disabled ? 0x55555555L : 0L)
-                    ^ editVersion * 1_000_000_007L;
+                    ^ editVersion * 1_000_000_007L
+                    ^ (inspector ? ~com.aurora.client.theme.ThemeManager.generation() : 0L);
             if (!texture.isCurrent(key)) {
-                texture.regenerate(key, pixels, dims.w, dims.h, cellPx, disabled);
+                if (inspector) {
+                    int panel = MaterialSurface.color(ThemeToken.MATERIAL_PANEL) | 0xff000000;
+                    int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
+                    texture.regenerate(key, pixels, dims.w, dims.h, cellPx, disabled,
+                            AuroraAnim.lerpArgb(panel, ink, .15f), AuroraAnim.lerpArgb(panel, ink, .06f));
+                } else texture.regenerate(key, pixels, dims.w, dims.h, cellPx, disabled);
                 rasterArray = pixels;
             }
             texture.blit(ctx, canvasX + CANVAS_PAD, canvasY + CANVAS_PAD, dims.w, dims.h, cellPx);
@@ -573,7 +593,7 @@ public class PixelCanvasSetting extends FeatureSetting {
                                    com.aurora.client.ui.interaction.SemanticActionControl control,
                                    int bx, int by, int bw, int bh, boolean disabled) {
         if (disabled || control == null || !control.isFocused()) return;
-        RenderUtil.drawRoundedOutlineAA(ctx, bx, by, bw, bh, AuroraTheme.RADIUS_SMALL, 1.0f,
+        RenderUtil.drawRoundedOutlineAA(ctx, bx, by, bw, bh, MaterialSurface.inspector() ? bh / 2f : AuroraTheme.RADIUS_SMALL, 1.0f,
                 com.aurora.client.theme.ThemeManager.withAlpha(
                         com.aurora.client.theme.ThemeManager.color(com.aurora.client.theme.ThemeToken.ACCENT), 0x99));
     }
@@ -625,7 +645,10 @@ public class PixelCanvasSetting extends FeatureSetting {
                                  int fill, int border, int text, float hover, boolean disabled) {
         int textY = com.aurora.client.ui.util.AuroraFontRenderer.textY(tr, by, bh);
         if (com.aurora.client.ui.component.MaterialSurface.unified()) {
-            com.aurora.client.ui.component.MaterialSurface.field(ctx, bx, by, bw, bh, AuroraTheme.RADIUS_SMALL, hover, disabled);
+            if (MaterialSurface.inspector()) {
+                MaterialSurface.cached(ctx, bx, by, bw, bh, bh / 2f, 0,
+                        hover > 0 && !disabled ? MaterialSurface.inspectorInk() : MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG), 0, false);
+            } else MaterialSurface.field(ctx, bx, by, bw, bh, AuroraTheme.RADIUS_SMALL, hover, disabled);
             int room = Math.max(0, bw - 2 * com.aurora.client.ui.util.TextAlignment.FACE_PAD);
             com.aurora.client.ui.util.AuroraFontRenderer.drawCentered(ctx, tr,
                     com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(tr, label, room, 1), bx + bw / 2f, textY, text);
@@ -701,7 +724,7 @@ public class PixelCanvasSetting extends FeatureSetting {
 
     private void startBenchmark(int w, int h) {
         if (benchPending != null) return; // one flight at a time
-        int cellPx = CanvasTexture.cellPxFor(w, h);
+        int cellPx = editorCellSize(w, h);
         benchPending = new int[]{w, h};
         status = null;
         long request;

@@ -21,7 +21,7 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
     }
 
     public int previewHeight() {
-        return Math.clamp(frame.height() - 294, 68, 138);
+        return Math.clamp(frame.height() - 302, 68, 130);
     }
 
     public static int columnWidth(int width) {
