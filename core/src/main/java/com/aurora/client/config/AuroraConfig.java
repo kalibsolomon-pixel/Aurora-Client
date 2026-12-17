@@ -168,7 +168,7 @@ public class AuroraConfig {
 
     // ---- General ----
     public boolean customTitleScreen = true;
-    public boolean customTitlePanorama = false;
+    public TitleBackdrop customTitleBackdrop = TitleBackdrop.ROTATION;
     /** Retained for config compatibility. The split menu ignores the former layout choice. */
     public boolean moduleGridView = true;
     /**
@@ -1658,6 +1658,7 @@ public class AuroraConfig {
         json = FireOverlayMigrator.migrateConfigJson(json, LOGGER);
         json = KeybindMigrator.migrateConfigJson(json, LOGGER);
         json = TextStyleMigrator.migrateConfigJson(json, LOGGER);
+        json = TitleBackdrop.migrateConfig(json);
         AuroraConfig loaded = GSON.fromJson(json, AuroraConfig.class);
         if (loaded == null) throw new com.google.gson.JsonParseException("Config is null");
         try {

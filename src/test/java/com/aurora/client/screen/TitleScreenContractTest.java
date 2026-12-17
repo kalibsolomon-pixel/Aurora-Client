@@ -95,8 +95,9 @@ class TitleScreenContractTest {
     }
 
     @Test void resourcePackPanoramaIsOptionalAndMotionAware() {
-        assertFalse(com.aurora.client.config.AuroraConfig.defaults().customTitlePanorama);
-        assertTrue(SCREEN.contains("if (cfg.customTitlePanorama)"));
+        assertEquals(com.aurora.client.config.TitleBackdrop.ROTATION,
+                com.aurora.client.config.AuroraConfig.defaults().customTitleBackdrop);
+        assertTrue(SCREEN.contains("cfg.customTitleBackdrop == TitleBackdrop.RESOURCE_PACK"));
         assertTrue(SCREEN.contains("!cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0"));
         assertTrue(SCREEN.contains("NativeUi.titlePanorama(panorama, ctx, width, height, spin)"));
     }
