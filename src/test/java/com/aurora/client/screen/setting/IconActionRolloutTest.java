@@ -236,8 +236,8 @@ class IconActionRolloutTest {
     void itemScaleAddAndDisclosuresUseThePrimitive() {
         String s = src(ITEM_SCALE);
         // Add: the EffectExpiry pilot B shape — one animator drives pill + glyph.
-        assertTrue(s.contains("addAction.syncChannels(plusX, plusY, 24, 20, mouseX, mouseY)"));
-        assertTrue(s.contains("addAction.paintGlyph(ctx, tr, plusX, plusY, 24, 20)"));
+        assertTrue(s.contains("addAction.syncChannels(plusX, plusY, plusW, 20, mouseX, mouseY)"));
+        assertTrue(s.contains("addAction.paintGlyph(ctx, tr, plusX, plusY, 20, 20)"));
         assertTrue(s.contains("addAction.clicked(mouseX, mouseY, button)"),
                 "pointer routes through the semantic action");
         assertTrue(s.contains("private boolean canAddFoundItem()"),

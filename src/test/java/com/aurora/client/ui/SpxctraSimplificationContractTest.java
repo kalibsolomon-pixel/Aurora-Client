@@ -48,7 +48,7 @@ class SpxctraSimplificationContractTest {
     @Test
     void repeatedRowsAndDestructiveActionsRestQuietly() throws Exception {
         String manager = read("screen/ManagerListScreen.java");
-        assertTrue(manager.contains("ThemeManager.color(ThemeToken.WINDOW_FILL),0,110,false)"), "rows carry no per-row border");
+        assertTrue(manager.contains("MaterialSurface.control(ctx, x, y, w, rowHeight(), MaterialSurface.CARD_RADIUS"), "rows use the shared inspector card");
         String button = read("ui/component/Button.java");
         int destructive = button.indexOf("if(destructive) {");
         assertTrue(button.substring(destructive, button.indexOf("}", destructive)).contains("edge=0;"),

@@ -12,6 +12,38 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ShapeRasterizerEdgeTest {
     private static final float GUI = 2f;
 
+    @Test void templateEdgesMirrorAtFractionalMenuScales() {
+        for (int quarter = 4; quarter <= 20; quarter++) {
+            float scale = quarter / 4f;
+            for (int[] size : new int[][]{{42, 18, 4}, {90, 20, 10}, {3, 14, 1}, {120, 34, 7}, {7, 7, 4}}) {
+                int w = size[0], h = size[1], r = size[2];
+                int start = Math.round(2 * scale);
+                int width = Math.round((w + 2) * scale) - start;
+                int height = Math.round((h + 2) * scale) - start;
+                for (boolean stroke : new boolean[]{true, false}) {
+                    int[][] pixels = new int[height][width];
+                    com.aurora.client.port.DrawSurface paint = (x, y, right, bottom, color) -> {
+                        assertTrue(x >= start && y >= start && right <= start + width && bottom <= start + height,
+                                "Span protrudes beyond the snapped bounds");
+                        for (int j = y; j < bottom; j++) for (int i = x; i < right; i++) {
+                            assertTrue(pixels[j - start][i - start] == 0, "Overlapping edge coverage");
+                            pixels[j - start][i - start] = color >>> 24;
+                        }
+                    };
+                    if (stroke) ShapeRasterizer.drawRoundedOutlineAA(paint, scale, 2, 2, w, h, r, 1, -1);
+                    else ShapeRasterizer.drawRoundedRectAA(paint, scale, 2, 2, w, h, r, -1);
+                    String message = w + "x" + h + " at " + scale + " stroke=" + stroke;
+                    for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+                        int a = pixels[y][x];
+                        assertTrue(a == pixels[height - y - 1][x] && a == pixels[y][width - x - 1], message);
+                        if (!stroke && x < width / 2) assertTrue(a <= pixels[y][x + 1], message);
+                    }
+                    assertTrue(pixels[0][width / 2] > 0, message);
+                }
+            }
+        }
+    }
+
     @Test void translucentGroupPaintsEachInteriorScanlineExactlyOnce() {
         for (float scale : new float[]{1.25f, 1.5f, 1.75f, 2f, 2.25f}) {
             for (int height : new int[]{31, 34, 115, 116}) {

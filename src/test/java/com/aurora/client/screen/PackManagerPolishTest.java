@@ -9,19 +9,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class PackManagerPolishTest {
     private static final String SCREEN = SourceTree.read("screen/ResourcePackManagerScreen.java");
 
-    @Test void onlyAppliedPacksAreRaised() {
+    @Test void onlyAppliedPacksHaveSelectionFill() {
         String selected = SCREEN.substring(SCREEN.indexOf("private void drawSelectedPackRow("));
         selected = selected.substring(0, selected.indexOf("private void ", 10));
-        assertTrue(selected.contains("MaterialSurface.module(ctx, x, y, w, ROW_H, r, true, hover ? 0.8f : 0f);"));
-        assertFalse(selected.contains("MaterialSurface.selection("));
+        assertTrue(selected.contains("MaterialSurface.selection(ctx, x, y, w, ROW_H, r, true, hover ? 0.8f : 0f);"));
+        assertFalse(selected.contains("MaterialSurface.module("));
         String available = SCREEN.substring(SCREEN.indexOf("private void drawAvailablePackRow("));
         available = available.substring(0, available.indexOf("private void ", 10));
-        assertTrue(available.contains("MaterialSurface.module(ctx, x, y, w, ROW_H, r, false, hover ? 0.8f : 0f);"),
+        assertTrue(available.contains("MaterialSurface.selection(ctx, x, y, w, ROW_H, r, false, hover ? 0.8f : 0f);"),
                 "available packs are flat like an OFF feature card (owner, 2026-12-09)");
-        assertFalse(available.contains("MaterialSurface.selection("));
+        assertFalse(available.contains("MaterialSurface.module("));
         String folder = SCREEN.substring(SCREEN.indexOf("private void drawFolderRow("));
         folder = folder.substring(0, folder.indexOf("private void ", 10));
-        assertTrue(folder.contains("MaterialSurface.module(ctx, x, y, w, FOLDER_ROW_H, r, false, hover ? 0.8f : 0f);"),
+        assertTrue(folder.contains("MaterialSurface.selection(ctx, x, y, w, FOLDER_ROW_H, r, false, hover ? 0.8f : 0f);"),
                 "folders are never applied, so they stay flat too");
     }
 

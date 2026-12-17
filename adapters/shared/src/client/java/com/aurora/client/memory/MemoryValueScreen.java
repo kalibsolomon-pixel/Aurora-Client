@@ -11,7 +11,6 @@ import com.aurora.client.ui.component.Slider;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.UiDensity;
-import com.aurora.client.util.AuroraTheme;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -176,7 +175,7 @@ abstract class MemoryValueScreen extends Screen implements ThemedScreen {
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {}
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        int radius = AuroraTheme.RADIUS;
+        int radius = MaterialSurface.WINDOW_RADIUS;
         GlassSurface.beginGlassPass();
         GlassSurface.container(g, x, y, w, h, radius);
         GlassSurface.overlayDimLayer(g, x, y, w, h, radius, 0);

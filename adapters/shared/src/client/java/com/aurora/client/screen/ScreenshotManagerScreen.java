@@ -19,7 +19,6 @@ import com.aurora.client.ui.util.FieldMessage;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.UiDensity;
-import com.aurora.client.util.AuroraTheme;
 import com.aurora.client.util.SmoothScroll;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -766,7 +765,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
             FieldMessage.draw(ctx, this.font, renameError, renameField.getX(),
                     renameField.getY() + renameField.getHeight(), renameField.getWidth());
         }
-        toast.render(ctx, this.font, this.width, this.height, Math.round(AuroraTheme.RADIUS_SMALL));
+        toast.render(ctx, this.font, this.width, this.height, Math.round(MaterialSurface.FIELD_RADIUS));
     }
 
     private void renderGrid(GuiGraphicsExtractor ctx, int mouseX, int mouseY, int onBg, int muted) {

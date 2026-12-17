@@ -22,7 +22,6 @@ import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.OverlayLayout;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.UiDensity;
-import com.aurora.client.util.AuroraTheme;
 import com.aurora.client.util.SmoothScroll;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
@@ -36,7 +35,6 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackCompatibility;
 import net.minecraft.server.packs.repository.PackRepository;
@@ -84,10 +82,6 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     private static final int SEARCH_W = 200;
     private static final int SEARCH_H = UiDensity.TOOL;
     private static final int BUTTON_GAP = 8;
-    private static final Identifier MENU_LIST_BACKGROUND =
-            Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
-    private static final Identifier INWORLD_MENU_LIST_BACKGROUND =
-            Identifier.withDefaultNamespace("textures/gui/inworld_menu_list_background.png");
     private static final int ACTION_BTN = 20;
     private static final int SCROLLBAR_W = UiDensity.SCROLLBAR_W;
     private static final int SCROLLBAR_GAP = UiDensity.SCROLLBAR_GAP;
@@ -1098,18 +1092,10 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        super.extractBackground(g, mouseX, mouseY, delta);
-        // Vanilla's list texture behind both lists, and its separators under the header and above the footer.
-        boolean inWorld = this.minecraft != null && this.minecraft.level != null;
-        Identifier list = inWorld ? INWORLD_MENU_LIST_BACKGROUND : MENU_LIST_BACKGROUND;
-        int bandH = footerTop - headerH;
-        if (bandH > 0) {
-            Screen.extractMenuBackgroundTexture(g, list, 0, headerH, 0f, 0f, this.width, bandH);
-        }
-        g.blit(RenderPipelines.GUI_TEXTURED, inWorld ? Screen.INWORLD_HEADER_SEPARATOR : Screen.HEADER_SEPARATOR,
-                0, headerH - 2, 0f, 0f, this.width, 2, 32, 2);
-        g.blit(RenderPipelines.GUI_TEXTURED, inWorld ? Screen.INWORLD_FOOTER_SEPARATOR : Screen.FOOTER_SEPARATOR,
-                0, footerTop, 0f, 0f, this.width, 2, 32, 2);
+        g.fill(0, 0, width, height, MaterialSurface.color(ThemeToken.MATERIAL_CANVAS));
+        int border = MaterialSurface.color(ThemeToken.MATERIAL_BORDER);
+        g.fill(0, headerH - 1, width, headerH, border);
+        g.fill(0, footerTop, width, footerTop + 1, border);
     }
 
     @Override
@@ -1147,7 +1133,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         super.extractRenderState(ctx, mouseX, mouseY, delta);
 
         // Toast notifications & icon-action tooltips
-        toast.render(ctx, this.font, this.width, this.height, Math.round(AuroraTheme.RADIUS_SMALL));
+        toast.render(ctx, this.font, this.width, this.height, Math.round(MaterialSurface.FIELD_RADIUS));
         com.aurora.client.ui.component.TooltipPresenter.draw(ctx, 0, 0, this.width, this.height);
         semanticHost.finishAvailabilitySweep();
     }
@@ -1202,10 +1188,10 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             boolean hovered = inBox(mouseX, mouseY, x, crumbY, w, crumbH);
             // Focus is carried by the canonical hairline, never by a tint fill (design language §8 / glass rule 9).
             if (hovered && !isLast) {
-                MaterialSurface.peerHover(ctx, x, crumbY, w, crumbH, AuroraTheme.RADIUS_SMALL, 1f);
+                MaterialSurface.peerHover(ctx, x, crumbY, w, crumbH, MaterialSurface.FIELD_RADIUS, 1f);
             }
             if (focused) {
-                RenderUtil.drawRoundedOutlineAA(ctx, x, crumbY, w, crumbH, AuroraTheme.RADIUS_SMALL, 1f,
+                RenderUtil.drawRoundedOutlineAA(ctx, x, crumbY, w, crumbH, MaterialSurface.FIELD_RADIUS, 1f,
                         ThemeManager.withAlpha(accent, 0x99));
             }
             ctx.text(this.font, rendered, x + 5, isLast ? headingY : textY,
@@ -1387,7 +1373,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             ctx.pose().scale(scale, scale);
             ctx.pose().translate(-cardW / 2f, -ROW_H / 2f);
             com.aurora.client.util.AuroraShapes.dropShadow(ctx, 0, Math.round(2 + 3 * lift), cardW, ROW_H,
-                    AuroraTheme.RADIUS_SMALL, Math.min(1f, .5f * lift));
+                    MaterialSurface.CARD_RADIUS, Math.min(1f, .5f * lift));
             drawSelectedPackRow(ctx, 0, 0, cardW, selectedEntries.get(index), null, true, -1, -1, onBg, secondary, accent);
         } finally {
             ctx.pose().popMatrix();
@@ -1397,10 +1383,10 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     private void drawFolderRow(GuiGraphicsExtractor ctx, int x, int y, int w,
                                String iconGlyph, String name, String countText,
                                boolean hover, boolean focused, int onBg, int secondary, int accent, boolean showChevron) {
-        float r = AuroraTheme.RADIUS_SMALL;
+        float r = MaterialSurface.CARD_RADIUS;
         // Flat like an OFF feature card; only applied packs are raised (owner, 2026-12-09).
         // Focus uses the canonical 1 px accent hairline only — never tinting the row surface.
-        MaterialSurface.module(ctx, x, y, w, FOLDER_ROW_H, r, false, hover ? 0.8f : 0f);
+        MaterialSurface.selection(ctx, x, y, w, FOLDER_ROW_H, r, false, hover ? 0.8f : 0f);
         if (focused) {
             RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, FOLDER_ROW_H, r, 1f,
                     ThemeManager.withAlpha(accent, 0x99));
@@ -1428,10 +1414,10 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
                                       PackFolderTree.PackItem item, PackSelectionModel.Entry entry,
                                       boolean hover, boolean focused, int onBg, int secondary, int accent,
                                       int mouseX, int mouseY) {
-        float r = AuroraTheme.RADIUS_SMALL;
+        float r = MaterialSurface.CARD_RADIUS;
         // Not applied, so it wears the OFF feature card's flat face (owner, 2026-12-09).
         // Focus uses the canonical 1 px accent hairline only — never tinting the row surface.
-        MaterialSurface.module(ctx, x, y, w, ROW_H, r, false, hover ? 0.8f : 0f);
+        MaterialSurface.selection(ctx, x, y, w, ROW_H, r, false, hover ? 0.8f : 0f);
         if (focused) {
             RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, ROW_H, r, 1f,
                     ThemeManager.withAlpha(accent, 0x99));
@@ -1462,7 +1448,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         offerFullText("pack-text:" + item.id(), item.title(), title, sub, fittedSub, textX, y, textMax, mouseX, mouseY);
 
         if (entry != null && entry.canSelect()) {
-            MaterialSurface.control(ctx, addX, addY, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL,
+            MaterialSurface.control(ctx, addX, addY, ACTION_BTN, ACTION_BTN, MaterialSurface.FIELD_RADIUS,
                     false, false, false, hover ? 1f : 0f, 0f);
             MaterialIconRenderer.drawIcon(ctx, this.font, ICON_ADD,
                     addX + ACTION_BTN / 2f, addY + ACTION_BTN / 2f, 12f, hover ? accent : onBg);
@@ -1485,9 +1471,9 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     private void drawSelectedPackRow(GuiGraphicsExtractor ctx, int x, int y, int w,
                                      PackSelectionModel.Entry entry, SelectedRowControls rowCtrls,
                                      boolean hover, int mouseX, int mouseY, int onBg, int secondary, int accent) {
-        float r = AuroraTheme.RADIUS_SMALL;
+        float r = MaterialSurface.CARD_RADIUS;
         // A selected pack is on, so it wears the enabled feature card's glazed face (owner, 2026-12-07).
-        MaterialSurface.module(ctx, x, y, w, ROW_H, r, true, hover ? 0.8f : 0f);
+        MaterialSurface.selection(ctx, x, y, w, ROW_H, r, true, hover ? 0.8f : 0f);
 
         int iconX = x + 6;
         int iconY = y + (ROW_H - ICON_SIZE) / 2;
@@ -1569,10 +1555,10 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
     private void drawMiniAction(GuiGraphicsExtractor ctx, int x, int y, String glyph,
                                 boolean hovered, boolean focused, int onBg, int activeColor) {
         // Unified raised cached face; hover lifts icon color, focus draws the canonical 1 px hairline (never tint).
-        MaterialSurface.control(ctx, x, y, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL,
+        MaterialSurface.control(ctx, x, y, ACTION_BTN, ACTION_BTN, MaterialSurface.FIELD_RADIUS,
                 false, false, false, hovered ? 1f : 0f, 0f);
         if (focused) {
-            RenderUtil.drawRoundedOutlineAA(ctx, x, y, ACTION_BTN, ACTION_BTN, AuroraTheme.RADIUS_SMALL, 1f,
+            RenderUtil.drawRoundedOutlineAA(ctx, x, y, ACTION_BTN, ACTION_BTN, MaterialSurface.FIELD_RADIUS, 1f,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
         }
         MaterialIconRenderer.drawIcon(ctx, this.font, glyph,
@@ -1586,7 +1572,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
             ctx.blit(RenderPipelines.GUI_TEXTURED, icon.textureId(),
                     x, y, 0f, 0f, size, size, size, size);
         } else {
-            RenderUtil.drawRoundedRectAA(ctx, x, y, size, size, AuroraTheme.RADIUS_SMALL,
+            RenderUtil.drawRoundedRectAA(ctx, x, y, size, size, MaterialSurface.FIELD_RADIUS,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.SURFACE_VARIANT), 170));
             MaterialIconRenderer.drawIcon(ctx, this.font, ICON_PACK,
                     x + size / 2f, y + size / 2f, 14f, secondary);

@@ -248,6 +248,7 @@ final class SplitMenu {
                     if (tab == 2) show(new ProfileManagerScreen(host, profileSidebar()));
                     else {
                         page = tab == 0 ? null : pages.get(1);
+                        focusSearch = tab == 0 && AuroraConfig.get().searchInstant;
                         show(detail());
                     }
                 });
@@ -300,7 +301,10 @@ final class SplitMenu {
                         first = Math.max(0, index - count / 2);
                     }
                 }
-                if (focusSearch || AuroraConfig.get().searchInstant) host.setFocused(search);
+                // Direct entry into the item editor routes typing to its pinned field via resumeSearch.
+                // Ctrl+F, a live sidebar query and an explicit return to Features still win.
+                boolean localSearch = "item_scale".equals(content.meta.id) && query.isEmpty();
+                if (focusSearch || (AuroraConfig.get().searchInstant && !localSearch)) host.setFocused(search);
                 focusSearch = false;
             }
             position();
@@ -410,6 +414,7 @@ final class SplitMenu {
                     if (!features.containsKey(selected)) selected = "zoom";
                     show(detail());
                 } else {
+                    com.aurora.client.screen.setting.FeatureSetting.clearFocus();
                     host.setFocused(search);
                     search.moveCursorToEnd(false);
                     search.setHighlightPos(0);
@@ -625,13 +630,14 @@ final class SplitMenu {
                             active ? MaterialSurface.inspectorSelection() : 0,
                             row.open.isFocused() ? accent : MaterialSurface.inspectorSelectionBorder(), 0, false);
                 if (active) MaterialSurface.cached(g, x + 3, ry + 7, 2, h - 14, 1, accent, 0, 0, false);
-                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, ry + h / 2, 13,
+                float centerY = ry + h / 2f;
+                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, centerY, 13,
                         active || focused ? accent : muted);
                 drawName(g, row, active || focused ? accent : muted);
                 if (arranging) MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("drag_indicator"),
-                        x + width - 14, ry + h / 2, 13, active ? accent : muted);
+                        x + width - 14, centerY, 13, active ? accent : muted);
                 if (row.toggle != null) {
-                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, ry + (h - 14) / 2, 28, 14, mx, my);
+                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, centerY - 7, 28, 14, mx, my);
                 }
                 if (!arranging && row.open.isMouseOver(mx, my) && row.module != null)
                     TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);

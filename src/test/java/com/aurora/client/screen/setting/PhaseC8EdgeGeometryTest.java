@@ -72,8 +72,9 @@ class PhaseC8EdgeGeometryTest {
                     SourceTree.resolve(f).getFileName() + " hit band must follow the actual painted field, including its pinned header");
             assertFalse(s.contains("mouseY >= rowY + 5 && mouseY < rowY + 25"),
                     SourceTree.resolve(f).getFileName() + " 2px-taller band must not return");
-            assertTrue(s.contains("setY(y + 6)") || s.contains("setY(y + 6);"),
-                    SourceTree.resolve(f).getFileName() + " paints its field at y+6 (the band's truth)");
+            int inset = f.endsWith("ItemScaleSetting.java") ? 5 : 6;
+            assertTrue(s.contains("setY(y + " + inset + ")"),
+                    SourceTree.resolve(f).getFileName() + " must center its field in the header");
         }
     }
 

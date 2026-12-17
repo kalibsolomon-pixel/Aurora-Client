@@ -31,7 +31,7 @@ class PhaseC8HudEditorTest {
     @Test
     void hintDescribesTheRealAffordanceAndNoPhantomKeyExists() {
         String src = source();
-        assertTrue(src.contains("X badge: disable"),
+        assertTrue(src.contains("Click X to disable feature"),
                 "the hint must describe the badge click (the truthful fix)");
         assertFalse(src.contains("|  X: disable"),
                 "the phantom X-KEY claim must not return");
@@ -44,6 +44,8 @@ class PhaseC8HudEditorTest {
         int kp = src.indexOf("public boolean keyPressed");
         assertTrue(kp >= 0, "the Escape-disarm handler exists");
         String handler = src.substring(kp, src.indexOf('}', src.indexOf("return super.keyPressed(_kev);", kp)) + 1);
+        assertTrue(handler.contains("KEY_H") && handler.contains("guideHidden = !guideHidden"),
+                "H toggles the guide without changing the HUD layout");
         assertTrue(handler.contains("KEY_ESCAPE") && handler.contains("resetConfirm.disarm()"),
                 "the one key handler only disarms an armed confirmation on Escape");
         assertTrue(handler.indexOf("KEY_ESCAPE") < handler.indexOf("return super.keyPressed(_kev);"),
@@ -74,9 +76,9 @@ class PhaseC8HudEditorTest {
     @Test
     void xBadgePixelsAndCornerHandlePixelsAreDisjointWithXFirst() {
         // The painted affordances (constants mirrored from the screen):
-        // X badge [w-11, w-2) x [2, 11); TR handle [w-2, w+2) x [-2, 2).
+        // X badge [w-11, w-2) x [2, 11); TR handle [w, w+6) x [-6, 0).
         int xLeft = -11, xRight = -2, xTop = 2, xBottom = 11;   // relative to (w, 0)
-        int hLeft = -2, hRight = 2, hTop = -2, hBottom = 2;
+        int hLeft = 0, hRight = 6, hTop = -6, hBottom = 0;
         boolean overlap = xLeft < hRight && hLeft < xRight && xTop < hBottom && hTop < xBottom;
         assertFalse(overlap, "the X badge and the TR corner handle paint disjoint pixels");
 

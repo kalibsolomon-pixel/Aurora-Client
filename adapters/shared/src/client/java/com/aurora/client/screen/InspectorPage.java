@@ -231,7 +231,7 @@ final class InspectorPage {
             // Keep the cached surface size stable when a group spans multiple viewports.
             int top = Math.max(y - PAD, Math.min(bottom + PAD - h, layout.viewport().y - 6));
             int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
-            MaterialSurface.cached(g, header.x() - LEFT_INSET, top, header.width() + INSETS, h, 7,
+            MaterialSurface.cached(g, header.x() - LEFT_INSET, top, header.width() + INSETS, h, MaterialSurface.CARD_RADIUS,
                     ThemeManager.withAlpha(ink, 0x10), ThemeManager.withAlpha(ink, 0x14), 0, false);
             if (open && last != header) {
                 int rule = y + (int) header.height() + 1;
@@ -256,7 +256,11 @@ final class InspectorPage {
             default -> Math.max(leftEnd, rightEnd);
         };
         boolean header = row instanceof SectionHeaderSetting;
-        if (header || standalone(row)) {
+        if (row.fixedHeaderHeight() > 0 && y != origin) {
+            // The search bar is pinned above the viewport. Leave room for the
+            // preceding standalone card's lower inset before the first result.
+            y += PAD + groupGap - gap;
+        } else if (header || standalone(row)) {
             // A preview ends at its own edge. Groups also extend PAD below their last row.
             int previousPad = y == previewEnd ? 0 : PAD;
             y += y == origin ? PAD : previousPad + PAD + groupGap - gap;

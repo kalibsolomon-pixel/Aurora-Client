@@ -63,7 +63,7 @@ public class EffectRowSetting extends FeatureSetting {
         boolean rowHover = Widget.inBounds(mouseX, mouseY, x + 10, y, width - 20, ROW_H);
         if (com.aurora.client.ui.component.MaterialSurface.unified()) {
             com.aurora.client.ui.component.MaterialSurface.control(ctx, x + 10, y, width - 20, ROW_H,
-                    AuroraTheme.RADIUS_SMALL, false, false, false, rowHover ? 1f : 0f, 0);
+                    com.aurora.client.ui.component.MaterialSurface.CARD_RADIUS, false, false, false, rowHover ? 1f : 0f, 0);
         } else {
             AuroraShapes.panel(ctx, x + 10, y, width - 20, ROW_H,
                     ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x1A),

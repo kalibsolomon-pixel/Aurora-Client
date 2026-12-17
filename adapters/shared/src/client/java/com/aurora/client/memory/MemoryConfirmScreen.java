@@ -10,7 +10,6 @@ import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.UiDensity;
-import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -117,7 +116,7 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        int radius = AuroraTheme.RADIUS;
+        int radius = MaterialSurface.WINDOW_RADIUS;
         int edge = UiDensity.TITLE_X;
         GlassSurface.window(g, x, y, w, h, radius, MaterialSurface.frameInset(radius), width, height);
         g.text(font, AuroraFontRenderer.role(title.getString(), AuroraFontRenderer.Role.TITLE), x + edge,
@@ -126,7 +125,7 @@ public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
         int top = y + UiDensity.HEADER + 6;
         int left = x + UiDensity.FRAME_EDGE;
         int inner = w - 2 * UiDensity.FRAME_EDGE;
-        MaterialSurface.inset(g, left, top, inner, 34, AuroraTheme.RADIUS_SMALL, false);
+        MaterialSurface.inset(g, left, top, inner, 34, MaterialSurface.FIELD_RADIUS, false);
         g.text(font, AuroraFontRenderer.ellipsize(font, clipLabel(), inner - 16, 0), left + 8, top + 6,
                 ThemeManager.color(ThemeToken.ON_SURFACE), false);
         g.text(font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, start, inner - 16)),

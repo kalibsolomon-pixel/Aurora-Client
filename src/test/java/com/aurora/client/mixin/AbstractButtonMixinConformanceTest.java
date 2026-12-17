@@ -42,8 +42,8 @@ class AbstractButtonMixinConformanceTest {
         assertTrue(s.contains("if (!AuroraConfig.get().customTitleScreen) return false;"),
                 "the customTitleScreen gate is preserved verbatim");
         String screen = "com.aurora.client.adapter.NativeUi.screen(mc)";
-        assertTrue(s.contains("JoinMultiplayerScreen || " + screen + " instanceof SelectWorldScreen"),
-                "the two-screen gate is preserved");
+        assertTrue(s.contains("BrowserTheme.applies(" + screen + ")"),
+                "only server and world workflows may opt in");
         assertTrue(s.contains("getClass() == net.minecraft.client.gui.components.Button.Plain.class"),
                 "exact Button.Plain match (ImageButton & future subclasses stay vanilla)");
         // The painter cancels ONLY the widget render (renderWidget before 26.1,

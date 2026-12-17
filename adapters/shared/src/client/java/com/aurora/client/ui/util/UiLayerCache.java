@@ -621,6 +621,26 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         blitAt(g, 0, 0, logicalW, logicalH);
     }
 
+    /** Draw the whole template at its physical resolution, with an already snapped origin. */
+    public void blitPixels(GuiGraphicsExtractor g, int x, int y, int tint) {
+        float inv = 1f / MenuScaleContext.activeScale();
+        g.pose().pushMatrix();
+        try {
+            g.pose().scale(inv, inv);
+            g.pose().translate(x, y);
+            blitSlice(g, 0, w, tint);
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
+    /** Draw columns [start, end) at the same offset in a device-pixel pose. */
+    public void blitSlice(GuiGraphicsExtractor g, int start, int end, int tint) {
+        if (tex == null || start >= end || h <= 0) return;
+        int width = end - start;
+        g.blit(RenderPipelines.GUI_TEXTURED, texId, start, 0, (float) start, 0f, width, h, width, h, w, h, tint);
+    }
+
     /**
      * Positional variant of {@link #blit}: one textured draw of the captured
      * buffer's full content at {@code (x, y)}, sized {@code logicalW × logicalH}
@@ -652,11 +672,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         // device pixels and draw 1:1 at the template's texel dimensions so point sampling never
         // drops 1-pixel borders or steps animated motion by whole GUI units.
         if (exactDevice && (fractionalPos || s != Math.round(s))) {
-            g.pose().pushMatrix();
-            g.pose().translate(Math.round(x * s) / s, Math.round(y * s) / s);
-            g.pose().scale(1f / s, 1f / s);
-            g.blit(RenderPipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f, w, h, w, h, w, h, tint);
-            g.pose().popMatrix();
+            blitPixels(g, Math.round(x * s), Math.round(y * s), tint);
             return;
         }
         if (fractionalPos) {

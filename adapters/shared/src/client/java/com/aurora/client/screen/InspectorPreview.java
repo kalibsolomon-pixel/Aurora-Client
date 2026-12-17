@@ -13,6 +13,8 @@ import com.aurora.client.ui.interaction.SemanticActionControl;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.CubicBezier;
 import com.aurora.client.ui.util.MaterialIconRenderer;
+import com.aurora.client.ui.util.MenuScaleContext;
+import com.aurora.client.ui.util.ShapeRasterizer;
 import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.TimedTransition;
 import net.minecraft.client.Minecraft;
@@ -20,6 +22,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Sample resource-pack scenery, never a readback of the player's world. */
@@ -93,8 +96,28 @@ final class InspectorPreview extends FeatureSetting {
         return Math.max(0, Math.min((height - fieldHeight) / 2, height - 32 - fieldHeight));
     }
 
-    // Three short strips at each edge round the panorama without reading back its texture.
-    private static final int[] CORNER = {4, 2, 1};
+    private static final int PREVIEW_RADIUS = MaterialSurface.CARD_RADIUS;
+    // Sub-texel UV units keep a thin strip at high zoom from sampling a whole source row.
+    private static final int UV = 1024;
+
+    // Reuse the same antialiased silhouette as the frame, including partial edge pixels.
+    // Geometry changes on resize, never on a scene switch, zoom or cross-fade.
+    private record Strip(int x, int y, int w, int h, int opacity) {}
+    private final ArrayList<Strip> strips = new ArrayList<>();
+    private int clipWidth, clipHeight;
+    private float clipRadius;
+
+    private void updateClip(int width, int height, float radius) {
+        if (width == clipWidth && height == clipHeight && radius == clipRadius) return;
+        clipWidth = width;
+        clipHeight = height;
+        clipRadius = radius;
+        strips.clear();
+        ShapeRasterizer.drawRoundedRectAA((l, t, r, b, color) ->
+                strips.add(new Strip(l, t, r - l, b - t, color >>> 24)),
+                1, 0, 0, width, height, radius, -1);
+    }
+
     private void scenery(GuiGraphicsExtractor g, int x, int y, int w, int index, double zoom, int alpha) {
         // Frame Camp on the hillside so a white sight does not vanish against the tent.
         // Zoom around the river bend, keeping the point of interest fixed across magnifications.
@@ -112,16 +135,25 @@ final class InspectorPreview extends FeatureSetting {
             sourceY = (index == 0 ? 600 : 512) - v * .5f;
         }
         sourceY = Math.clamp(sourceY, 0f, 1024f - v);
-        int tint = alpha << 24 | 0x00ffffff;
-        for (int i = 0; i <= 2 * CORNER.length; i++) {
-            int start = i <= CORNER.length ? i : height - (2 * CORNER.length + 1 - i);
-            int pad = i == CORNER.length ? 0 : CORNER[Math.min(i, 2 * CORNER.length - i)];
-            int h = i == CORNER.length ? height - 2 * CORNER.length : 1;
-            int sw = Math.max(1, Math.round((w - 2 * pad) * (float) u / w));
-            int sh = Math.max(1, Math.round(h * (float) v / height));
-            g.blit(RenderPipelines.GUI_TEXTURED, SCENES[index], x + pad, y + start,
-                    sourceX - sw / 2f, sourceY + start * (float) v / height,
-                    w - 2 * pad, h, sw, sh, 1024, 1024, tint);
+        if (alpha <= 0) return;
+        float scale = MenuScaleContext.activeScale();
+        int pw = Math.round(w * scale), ph = Math.round(height * scale);
+        updateClip(pw, ph, PREVIEW_RADIUS * scale);
+        float du = u * (float) UV / pw, dv = v * (float) UV / ph;
+        g.pose().pushMatrix();
+        try {
+            g.pose().scale(1f / scale, 1f / scale);
+            g.pose().translate(Math.round(x * scale), Math.round(y * scale));
+            for (int i = 0; i < strips.size(); i++) {
+                Strip strip = strips.get(i);
+                int tint = ((alpha * strip.opacity + 127) / 255 << 24) | 0xffffff;
+                g.blit(RenderPipelines.GUI_TEXTURED, SCENES[index], strip.x, strip.y,
+                        (sourceX - u * .5f) * UV + strip.x * du, sourceY * UV + strip.y * dv,
+                        strip.w, strip.h, Math.round(strip.w * du), Math.round(strip.h * dv),
+                        1024 * UV, 1024 * UV, tint);
+            }
+        } finally {
+            g.pose().popMatrix();
         }
     }
 
@@ -136,7 +168,7 @@ final class InspectorPreview extends FeatureSetting {
         if (opacity < 255) scenery(g, left, y, w, previousScene,
                 mode == Mode.ZOOM && !previousOriginal ? cfg.zoomLevel : 1, 255);
         scenery(g, left, y, w, scene, zoom, opacity);
-        MaterialSurface.cached(g, left, y, w, height, 7, 0, 0x33ffffff, 0, false);
+        MaterialSurface.cached(g, left, y, w, height, PREVIEW_RADIUS, 0, 0x33ffffff, 0, false);
         int fg = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
         int face = MaterialSurface.color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000;
         if (mode == Mode.CROSSHAIR) {

@@ -58,6 +58,15 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   smaller radii for recessed groups and numeric readouts. Keep the slider
   thumb vertical with the value at the right. Crosshair size, thickness and
   gap accept typed values.
+- Round a control's face and its padding separately in physical pixels.
+  Mirror corner coverage across both axes and use one stroke width on all
+  four edges. Clip preview images to the same curve as their frames.
+  Split the slider track under its thumb and give the thumb equal overhang
+  above and below the track. Draw the canvas grid at the active resolution.
+- Snap the entire switch to one physical pixel grid. Derive the knob diameter
+  from the pill height minus two equal insets. Keep the knob concentric with
+  either end cap at rest, including while focused, and clamp spring travel
+  to those centers. Use the same geometry for previews and native menus.
 - Align the preview and card edges. Leave 10 units between groups and match
   the bottom edges of expanded pairs. In short windows reduce the group gap
   to 6 units and keep 4 units between rows, including stacked pairs.
@@ -91,6 +100,38 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   without moving the controls. Restore the instructions on the next edit.
   Keep all three digits visible when editing either dimension at Largest text size.
   The same shapes are available for the reach indicator.
+
+### Title, browsers and editing tools
+
+These rules supersede the older square-corner and bevel treatments for these
+screens. Use a 10-unit outer frame, 7-unit cards, 4-unit field corners and
+capsule actions. Keep pixel grids, photographs and HUD measurement bounds
+accurate to their content.
+
+- Keep the title menu's atmospheric background, wordmark and account controls.
+  Group its actions on one surface. Singleplayer is the primary action.
+- With the custom title enabled, use the same backdrop for the server and world
+  browsers. Highlight the selected row, underline the active world creation tab,
+  and use the primary fill for Play, Join or Save when available. Keep Minecraft
+  in charge of keyboard focus, activation, narration and save and server data.
+  Match the list panel to the action grid. When the server list is empty, offer
+  Add Server as the primary action and keep LAN discovery visible.
+- Keep HUD editing in the game's coordinate system. Round the resize handles,
+  label plates and lock and close badges. Show shortcuts in a separate card
+  that fades under the pointer. Press H to hide or restore the guide for the
+  current editing session. Keep Reset Positions outside the hotbar,
+  shortening the label when space is tight. Confirmation still takes two presses.
+  If Potion has no visible effects, preview one sample row in the editor only.
+- Use the inspector's field and row treatments in detail lists, color controls,
+  replay dialogs and resource packs. Keep both pack columns visible and mark
+  applied packs with the selection fill. Back the screen with the theme canvas.
+  Use percentages for both hand defaults and individual Item Scale overrides.
+  In Item Scale, typing searches for an item to add. Ctrl+F targets the
+  sidebar. Keep Add Item pinned with its search field while scrolling and
+  fall back to the plus icon when the label would crowd the field.
+  Preview the waypoint color in its ARGB field and use a switch for map
+  visibility. Label X, Y and Z individually and accept a pasted coordinate
+  triple in any axis field. Keep edits in the draft until the player saves.
 
 ## 1. Design principles
 

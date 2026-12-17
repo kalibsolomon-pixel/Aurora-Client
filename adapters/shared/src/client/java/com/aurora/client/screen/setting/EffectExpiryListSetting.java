@@ -342,7 +342,7 @@ public class EffectExpiryListSetting extends FeatureSetting {
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
         int plusX = x + width - 36;
         int plusY = y + 5;
-        float plusR = Math.min(20 / 2f, AuroraTheme.RADIUS_SMALL);
+        float plusR = com.aurora.client.ui.component.MaterialSurface.CARD_RADIUS;
         passDrewPlus = GlassSurface.control(ctx, plusX, plusY, 24, 20, plusR);
     }
 
@@ -412,7 +412,7 @@ public class EffectExpiryListSetting extends FeatureSetting {
         int plusBg = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND),
                 (int) (0x2E + (0x66 - 0x2E) * plusT));
         int plusBorder = AuroraAnim.lerpArgb(AuroraTheme.BORDER_OFF, AuroraTheme.BORDER_ON_HOVER, plusT);
-        float plusR = Math.min(20 / 2f, AuroraTheme.RADIUS_SMALL);
+        float plusR = com.aurora.client.ui.component.MaterialSurface.CARD_RADIUS;
         boolean plusGlass;
         if (glassPassFrame == GlassSurface.frame()) {
             plusGlass = passDrewPlus;

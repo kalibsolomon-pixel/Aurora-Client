@@ -24,6 +24,15 @@ class WaypointFormTest {
         assertEquals(0xFFAABBCC, draft.color);
     }
 
+    @Test void splitFieldsReportTheOffendingAxisAndAcceptPastedTriples() {
+        assertArrayEquals(new String[]{"48", "71", "-24"}, WaypointForm.splitCoordinates(" 48, 71\t-24 "));
+        assertNull(WaypointForm.axisError(0, " -30000000 "));
+        assertNull(WaypointForm.axisError(1, "2048"));
+        assertTrue(WaypointForm.axisError(0, "30 40").startsWith("X "));
+        assertTrue(WaypointForm.axisError(1, "-2049").startsWith("Y "));
+        assertTrue(WaypointForm.axisError(2, "").startsWith("Z "));
+    }
+
     @Test void acceptsPastedCoordinatesAndKeepsWaypointIdentity() {
         var draft = new Waypoint();
         String id = draft.id;
