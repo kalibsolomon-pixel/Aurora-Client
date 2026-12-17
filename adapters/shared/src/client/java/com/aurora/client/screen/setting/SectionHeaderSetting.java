@@ -139,6 +139,14 @@ public class SectionHeaderSetting extends FeatureSetting {
         return any;
     }
 
+    /** Start paired columns open, respecting an explicit collapse from a previous visit. */
+    public void expandByDefault() {
+        if (defaulted) {
+            collapsed = false;
+            expandAnim.snap(1, System.nanoTime());
+        }
+    }
+
     /** Search scrolls once on the first frame, so its target needs the final row heights now. */
     public void expandForReveal() {
         if (collapsed) toggle();
@@ -170,7 +178,7 @@ public class SectionHeaderSetting extends FeatureSetting {
         return p <= 0f ? 0 : Math.round(lastExpandedHeight * p);
     }
 
-    private int gapAbove() { return leading ? 0 : SECTION_GAP_ABOVE; }
+    private int gapAbove() { return leading || MaterialSurface.inspector() ? 0 : SECTION_GAP_ABOVE; }
 
     @Override public int baseHeight() { return gapAbove() + (compactRow == null ? ROW_H : compactRow.height()); }
     @Override public int height()     { return baseHeight(); }
@@ -209,6 +217,7 @@ public class SectionHeaderSetting extends FeatureSetting {
                 : collapsed ? AuroraAnim.lerpArgb(MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND), .4f)
                 : MaterialSurface.color(ThemeToken.ON_BACKGROUND);
+        if (MaterialSurface.inspector()) rest = MaterialSurface.inspectorInk();
         int color = AuroraAnim.lerpArgb(rest, MaterialSurface.color(ThemeToken.ON_BACKGROUND), emphasis * .6f);
         int textY = AuroraFontRenderer.roleTextY(tr, top, h, AuroraFontRenderer.Role.HEADING);
         // The heading role in the caption colour: a sub-section reads as the same

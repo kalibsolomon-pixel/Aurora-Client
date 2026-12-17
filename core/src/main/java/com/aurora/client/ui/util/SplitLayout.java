@@ -1,0 +1,30 @@
+package com.aurora.client.ui.util;
+
+/** Split menu geometry in Aurora units. Painting, focus and pointer routing use the same boxes. */
+public record SplitLayout(UiDensity.Rect frame, int sidebar) {
+    public static final int GAP = 10;
+    public static final int ROW = 24;
+
+    public static boolean fits(int width, int height) {
+        return width >= 500 && height >= 316;
+    }
+
+    public static SplitLayout resolve(int width, int height) {
+        int w = Math.min(694, width - 24);
+        int h = Math.min(432, height - 24);
+        return new SplitLayout(new UiDensity.Rect((width - w) / 2, (height - h) / 2, w, h),
+                Math.clamp(w / 4, 145, 180));
+    }
+
+    public UiDensity.Rect detail() {
+        return new UiDensity.Rect(frame.x() + sidebar, frame.y(), frame.width() - sidebar, frame.height());
+    }
+
+    public int previewHeight() {
+        return Math.clamp(frame.height() - 294, 68, 138);
+    }
+
+    public static int columnWidth(int width) {
+        return (width - GAP) / 2;
+    }
+}

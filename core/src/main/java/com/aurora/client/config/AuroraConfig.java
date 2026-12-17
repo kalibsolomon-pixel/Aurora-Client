@@ -362,7 +362,15 @@ public class AuroraConfig {
      * values are migrated on load by
      * {@link com.aurora.client.theme.ThemeMigrator}.
      */
-    public ThemeDefinition theme = ThemeDefinition.defaults();
+    public ThemeDefinition theme = clientTheme();
+
+    private static ThemeDefinition clientTheme() {
+        var theme = ThemeDefinition.defaults();
+        theme.accent = 0xFF8DEECD;
+        theme.background = 0xFF122524;
+        theme.backgroundOpacity = 0.82;
+        return theme;
+    }
 
     /**
      * Self-healing accessor for the theme definition. Never returns null:

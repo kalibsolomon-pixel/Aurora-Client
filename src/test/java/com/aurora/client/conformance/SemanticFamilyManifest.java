@@ -163,6 +163,10 @@ public final class SemanticFamilyManifest {
                     List.of(SRC + "ui/component/TooltipPresenter.java"),
                     "The ONE production tooltip: 1500 ms dwell + the deliberate supplemental "
                             + "symmetric 200 ms fade (not the 140 ms control-hover duration)."),
+            new Family("inspector", Hover.IMMEDIATE_SANCTIONED, Press.NONE_BY_DESIGN,
+                    Sound.SEMANTIC_ACTION, Keyboard.ENTER_SPACE, true, true, true, true,
+                    List.of(SRC + "screen/SplitMenu.java", SRC + "screen/InspectorPreview.java"),
+                    "Separate actions for inspection, toggling and scene comparison. Only visible rows accept input."),
             new Family("navigation-tabs", Hover.CANONICAL_140, Press.NONE_BY_DESIGN,
                     Sound.BEHAVIOR_PLAY_ON_CHANGE, Keyboard.ENTER_SPACE, true, true, false, true,
                     List.of(SRC + "screen/ResourcePackBrowserScreen.java",

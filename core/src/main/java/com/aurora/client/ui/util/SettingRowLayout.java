@@ -82,6 +82,14 @@ public record SettingRowLayout(int height, List<String> lines, UiDensity.Rect la
         return new SettingRowLayout(h, List.copyOf(lines), label, control, value, inline);
     }
 
+    /** Swap the track and readout while reserving the same space for both knob endpoints. */
+    public SettingRowLayout trailingSliderValue() {
+        int right = control.x() + control.width() + KNOB_RESERVE;
+        var track = new UiDensity.Rect(value.x() + KNOB_RESERVE, control.y(), control.width(), control.height());
+        var readout = new UiDensity.Rect(right - value.width(), value.y(), value.width(), value.height());
+        return new SettingRowLayout(height, lines, label, track, readout, inline);
+    }
+
     /** Reserve live status/credit content without changing control dimensions. */
     public SettingRowLayout withSubtitle(int subtitleHeight, int lineHeight) {
         if (subtitleHeight <= 0) return this;

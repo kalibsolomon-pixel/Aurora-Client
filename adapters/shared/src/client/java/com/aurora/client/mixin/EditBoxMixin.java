@@ -291,7 +291,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
             fillCol=MaterialSurface.color(ThemeToken.SURFACE_INSET);
             borderCol=MaterialSurface.color(ThemeToken.BORDER_HOVER);
         }
-        float radius = AuroraTheme.RADIUS_SMALL;
+        float radius = MaterialSurface.inspector() && aurora$search() ? h / 2 : AuroraTheme.RADIUS_SMALL;
         boolean opaqueInset = MaterialSurface.unified();
         boolean glassOk = !opaqueInset && (aurora$glassPassFrame == GlassSurface.frame()
                 ? aurora$glassPassDrew

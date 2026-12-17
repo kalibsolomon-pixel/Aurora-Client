@@ -98,6 +98,13 @@ public class ToggleSwitch extends Widget {
     private boolean pilotPrimed;
 
     /** Pack switch recipe: solid accent, cached domed thumb, square track, spring glide. */
+    private boolean capsule;
+
+    public ToggleSwitch capsule() {
+        capsule = true;
+        return this;
+    }
+
     private void renderUnified(GuiGraphicsExtractor g,float x,float y,float w,float h,int mx,int my) {
         long now=System.nanoTime(); boolean on=getter.getAsBoolean();
         boolean reduced = AuroraConfig.get().reducedMotion;
@@ -118,7 +125,8 @@ public class ToggleSwitch extends Widget {
         from=AuroraAnim.lerpArgb(from,wash,.08f*hover);
         to=AuroraAnim.lerpArgb(to,wash,.08f*hover);
         if(disabled) { from=AuroraAnim.lerpArgb(inactive,active,.35f*t); to=from; }
-        float r=AuroraTheme.RADIUS;
+        boolean rounded = capsule || MaterialSurface.inspector();
+        float r=rounded ? h/2 : AuroraTheme.RADIUS;
         if(previewMode) RenderUtil.drawRoundedRectGradientAA(g,x,y,w,h,r,from,to,true);
         else MaterialSurface.switchTrack(g,x,y,w,h,r,t,hover,disabled);
         // No outlines in either state (owner ruling 2026-11-12 for ON; the filled OFF track
@@ -132,8 +140,9 @@ public class ToggleSwitch extends Widget {
         float knobT = Math.max(-0.04f, Math.min(1.04f, rawT));
         float d=h-2*KNOB_MARGIN+grow, tx=x+KNOB_MARGIN+(w-h)*knobT-grow/2f, ty=y+KNOB_MARGIN-grow/2f;
         int thumb=disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : MaterialSurface.KNOB_FACE;
+        if (rounded && !disabled) thumb = AuroraAnim.lerpArgb(thumb, MaterialSurface.color(ThemeToken.ON_ACCENT), t);
         if(previewMode) RenderUtil.drawRoundedRectAA(g,tx,ty,d,d,AuroraTheme.RADIUS,thumb);
-        else MaterialSurface.knob(g,tx,ty,d,AuroraTheme.RADIUS,thumb,disabled); // shared dome
+        else MaterialSurface.knob(g,tx,ty,d,rounded ? d/2 : AuroraTheme.RADIUS,thumb,disabled); // shared dome
     }
 
     /** §8.3 symmetric hover — 140 ms enter, 140 ms exit, continuous reversal. */

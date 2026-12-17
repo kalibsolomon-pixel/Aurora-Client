@@ -25,6 +25,32 @@ public final class MaterialSurface {
     /** Local neutral tint over a parent material; not a second opacity control. */
     static final int EMBEDDED_ALPHA = 0x24;
 
+    /** Inspector controls share the menu's shape language, including nested settings. */
+    public static boolean inspector() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc != null && com.aurora.client.adapter.NativeUi.screen(mc) instanceof ThemedScreen screen
+                && screen.splitInspector();
+    }
+
+    private static long inkGeneration = Long.MIN_VALUE;
+    private static int ink;
+
+    /** Markers need 3:1, but small labels need 4.5:1 against the tinted section behind them. */
+    public static int inspectorInk() {
+        long generation = ThemeManager.generation();
+        if (generation != inkGeneration) {
+            int marker = color(ThemeToken.ACCENT);
+            int text = color(ThemeToken.ON_BACKGROUND);
+            int background = AuroraAnim.lerpArgb(color(ThemeToken.MATERIAL_PANEL), text, .08f);
+            ink = marker;
+            for (int i = 1; i <= 10 && UnifiedPalette.contrast(ink, background) < 4.5; i++) {
+                ink = AuroraAnim.lerpArgb(marker, text, i / 10f);
+            }
+            inkGeneration = generation;
+        }
+        return ink;
+    }
+
     /** Production screen context; includes the explicitly Aurora-styled vanilla selection screens. */
     public static boolean unified() {
         Minecraft mc = Minecraft.getInstance();

@@ -1177,7 +1177,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
 
     /** Single canonical entry point (the pre-migration screen is gone). */
     public static Screen create() {
-        return new AuroraScreen();
+        return SplitMenu.open();
     }
 
     /** Token color with an alpha override — restores the pre-migration translucency, mode-aware. */
@@ -2552,7 +2552,7 @@ public class AuroraScreen extends Screen implements ThemedScreen, LayoutScreen {
         return searchIndex;
     }
 
-    private static void addSearchEntry(SearchIndex.Builder<Module> builder, Module m, FeatureMetadata fm) {
+    static void addSearchEntry(SearchIndex.Builder<Module> builder, Module m, FeatureMetadata fm) {
         List<String> labels = new ArrayList<>();
         if (fm != null) {
             for (FeatureSetting setting : fm.settings) for (FeatureSetting part : setting.rowParts()) {

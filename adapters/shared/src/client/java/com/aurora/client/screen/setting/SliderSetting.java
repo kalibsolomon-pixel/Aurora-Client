@@ -76,6 +76,7 @@ public class SliderSetting extends FeatureSetting {
     private double cachedValue;
     private String cachedStr;
     private int cachedStrW;
+    private String fittedValue;
     private int cachedStyle;
 
     /**
@@ -251,6 +252,8 @@ public class SliderSetting extends FeatureSetting {
         int style = AuroraFontRenderer.styleKey();
         if (cachedStrW < 0 || style != cachedStyle) {
             cachedStrW = tr.width(text);
+            fittedValue = AuroraFontRenderer.ellipsize(tr, text,
+                    com.aurora.client.ui.util.SettingRowLayout.VALUE_W - 4, 0);
             cachedStyle = style;
         }
 
@@ -281,6 +284,17 @@ public class SliderSetting extends FeatureSetting {
         boolean focused = (!disabled && FeatureSetting.getFocused() == this);
         int valueColor = disabled ? com.aurora.client.util.AuroraAnim.lerpArgb(MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED),
                 MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), .5f) : (focused ? MaterialSurface.color(ThemeToken.ACCENT) : MaterialSurface.color(ThemeToken.ON_BACKGROUND)); // a value is data: primary text (council 2026-11-18)
+        if (compactRow != null && MaterialSurface.inspector()) {
+            var box = compactRow.value();
+            int left = x + box.x();
+            int top = y + (box.height() - VALUE_FIELD_H) / 2;
+            MaterialSurface.cached(ctx, left, top, box.width(), VALUE_FIELD_H, 4,
+                    MaterialSurface.color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000,
+                    focused ? valueColor : MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG), 0, false);
+            AuroraFontRenderer.drawCentered(ctx, tr, fittedValue, left + box.width() / 2,
+                    AuroraFontRenderer.textY(tr, top, VALUE_FIELD_H), valueColor);
+            return;
+        }
         ctx.text(tr, text, lastReadoutRight - cachedStrW, AuroraFontRenderer.textY(tr, y, compactRow == null ? 20 : compactRow.value().height()), valueColor, false);
     }
 
@@ -382,7 +396,7 @@ public class SliderSetting extends FeatureSetting {
         // so opening the editor doesn't visibly jump the value's position.
         valueField.setX(compactRow == null ? x + width - 14 - VALUE_FIELD_W : x + compactRow.value().x());
         valueField.setY(compactRow == null ? y + 2 : y + (compactRow.value().height() - VALUE_FIELD_H) / 2);
-        valueField.setWidth(VALUE_FIELD_W);
+        valueField.setWidth(compactRow != null && MaterialSurface.inspector() ? compactRow.value().width() : VALUE_FIELD_W);
     }
 
     /** Opens the in-place value editor (the readout's click handler). */
@@ -460,7 +474,7 @@ public class SliderSetting extends FeatureSetting {
         if (editingValue && valueField != null) {
             // Inside the field: keep editing. Elsewhere in the row: commit and
             // let the click do its normal job (e.g. start a slider drag).
-            boolean inField = mouseX >= valueField.getX() && mouseX < valueField.getX() + VALUE_FIELD_W
+            boolean inField = mouseX >= valueField.getX() && mouseX < valueField.getX() + valueField.getWidth()
                     && mouseY >= valueField.getY() && mouseY < valueField.getY() + VALUE_FIELD_H;
             if (inField) {
                 valueField.setFocused(true);

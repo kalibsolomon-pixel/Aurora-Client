@@ -24,6 +24,32 @@ The terms **must**, **should**, and **may** are intentional:
 Aurora Design Language v1/v2 was deliberately limited to settings-screen layout. Version 3
 preserves that validated discipline and expands it into the complete interface standard.
 
+## Split feature inspector (2026-12-16)
+
+The split menu has its own composition and shape rules. They supersede the square
+chrome and slider placement rules below inside this window. Existing profiles keep
+their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
+(`#122524` at 82% opacity).
+
+- Open the sidebar and detail pane together from 500 by 316 Aurora units. Keep
+  one shared frame. Stack paired groups below 410 units of available row width.
+  Smaller windows open the existing grid or list. The grid button also leads to
+  card arrangement at any size.
+- Underline the active tab. A feature name opens its settings. Its separate
+  switch changes the feature without navigating. A custom card order replaces
+  the default collapsible groups. Search matches settings as well as features.
+  Enter opens the first match. Arrow keys and Page Up and Page Down move along
+  the sidebar, scrolling it independently.
+- Reserve capsule shapes for actions, switches and segmented choices. Use
+  smaller radii for recessed groups and numeric readouts. Keep the slider
+  thumb vertical with the value at the right. Crosshair size, thickness and
+  gap accept typed values.
+- Crosshair and Zoom preview the current settings against resource pack
+  panorama textures. Appearance shows a sample panel and switch. The preview
+  button cycles scenery or compares zoom with normal magnification. The five
+  crosshair shapes also apply to the reach indicator. Custom reveals its pixel
+  editor.
+
 ## 1. Design principles
 
 ### 1.1 One system, not a collection of screens

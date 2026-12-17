@@ -61,6 +61,11 @@ public class SegmentedSetting<E extends Enum<E>> extends FeatureSetting {
                 i -> setter.accept(values[i]));
     }
 
+    public SegmentedSetting<E> shapeIcons() {
+        control.icons("add", "", "radio_button_unchecked", "crop_square", "draw");
+        return this;
+    }
+
     private int indexOf(E v) {
         for (int i = 0; i < values.length; i++) if (values[i] == v) return i;
         return 0;

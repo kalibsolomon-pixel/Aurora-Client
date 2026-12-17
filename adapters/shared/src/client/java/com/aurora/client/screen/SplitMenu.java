@@ -1,0 +1,443 @@
+package com.aurora.client.screen;
+
+import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.module.Module;
+import com.aurora.client.module.ModuleManager;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.aurora.client.search.SearchIndex;
+import com.aurora.client.search.SearchMatcher;
+import com.aurora.client.theme.ThemeToken;
+import com.aurora.client.ui.component.GlassEditBox;
+import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.ui.component.ToggleSwitch;
+import com.aurora.client.ui.component.TooltipPresenter;
+import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
+import com.aurora.client.ui.interaction.SemanticAction;
+import com.aurora.client.ui.interaction.SemanticActionControl;
+import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.MaterialIconRenderer;
+import com.aurora.client.ui.util.MenuScaleContext;
+import com.aurora.client.ui.util.SplitLayout;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import static com.aurora.client.ui.util.SplitLayout.ROW;
+
+/** One navigation session. Only the detail host changes when a different feature is inspected. */
+final class SplitMenu {
+    private static final Identifier MARK = Identifier.fromNamespaceAndPath("aurora", "textures/ui/aurora_mark.png");
+    private static final String[] TABS = {"Features", "Settings", "Profiles"};
+    private static final String[] PAGE_ICONS = {"tune", "palette", "map", "speed", "extension"};
+    private final Map<String, FeatureMetadata> features = new HashMap<>();
+    private final List<SettingsPages.Page> pages = FeatureRegistry.settingsPages();
+    private final Map<String, SettingsPages.Page> destinations = new HashMap<>();
+    private final SearchIndex<Module> index;
+    private final Set<String> collapsed = new HashSet<>();
+    private String query = "";
+    private String selected;
+    private int first;
+    private SettingsPages.Page page;
+    private boolean opened;
+
+    static Screen open() {
+        var space = MenuScaleContext.resolveCurrent();
+        if (!SplitLayout.fits(space.auroraWidth(), space.auroraHeight())) return new AuroraScreen();
+        var menu = new SplitMenu();
+        return menu.detail();
+    }
+
+    private SplitMenu() {
+        for (var feature : FeatureRegistry.modules()) features.put(feature.id, feature);
+        var modules = ModuleManager.getInstance().getModules();
+        var builder = SearchIndex.<Module>builder();
+        for (var module : modules) AuroraScreen.addSearchEntry(builder, module, features.get(module.id));
+        for (var p : pages) for (var entry : p.entries()) {
+            destinations.put(entry.id, p);
+            AuroraScreen.addSearchEntry(builder, new Module(entry.id, entry.displayName, entry.description), entry);
+        }
+        index = builder.build();
+        selected = features.containsKey("zoom") ? "zoom" : modules.getFirst().id;
+    }
+
+    private FeatureDetailScreen detail() {
+        var content = page == null ? new InspectorPage(features.get(selected)) : new InspectorPage(page);
+        var screen = new FeatureDetailScreen(content.meta, new Sidebar(content), !opened);
+        opened = true;
+        return screen;
+    }
+
+    private static void show(Screen screen) {
+        NativeUi.setScreen(Minecraft.getInstance(), screen);
+    }
+
+    // Keep the custom card order flat. Without one, group by use and include new modules in More.
+    private static String group(String id) {
+        return switch (id) {
+            case "zoom", "crosshair", "full_bright", "free_look", "block_overlay", "no_fog" -> "Visuals";
+            case "pack_tweaks", "glint_color", "hit_color", "hitbox", "particles", "item_scale",
+                    "item_physics", "held_item_seams", "animations" -> "Rendering";
+            case "keystrokes", "armor_hud", "minimap", "cps", "inventory_hud", "scoreboard", "vanilla_hud",
+                    "ping", "tab_ping", "totem_pop", "info_module", "player_health", "saturation_bar",
+                    "potion_hud", "reach_display", "alerts" -> "HUD";
+            default -> "More";
+        };
+    }
+
+    private record Row(String label, String glyph, Module module, SemanticActionControl open,
+                       SemanticActionControl toggle, ToggleSwitch slider) {
+        void available(boolean value) {
+            open.setAvailable(value);
+            if (toggle != null) toggle.setAvailable(value);
+        }
+    }
+
+    final class Sidebar {
+        final InspectorPage content;
+        private final List<Row> rows = new ArrayList<>();
+        private final List<SemanticActionControl> tabs = new ArrayList<>();
+        private final Map<String, Row> byId = new HashMap<>();
+        private final Map<String, String> via = new HashMap<>();
+        private SemanticActionControl grid, hud, mainSwitch;
+        private ToggleSwitch mainTrack;
+        private EditBox search;
+        private SplitLayout layout;
+        private int x, y, width, top, count;
+        private Font font;
+        private double thumbOffset = -1;
+        private final Map<String, String> fitted = new HashMap<>();
+        private int fitStyle;
+
+        private String fit(String text, int width) {
+            String result = fitted.get(text);
+            if (result == null) {
+                result = AuroraFontRenderer.ellipsize(font, text, width, 0);
+                fitted.put(text, result);
+            }
+            return result;
+        }
+
+        Sidebar(InspectorPage content) { this.content = content; }
+
+        private SemanticActionControl action(String label, Supplier<String> state, Runnable run) {
+            return new SemanticActionControl(SemanticAction.button(Component.literal(label), Component::empty,
+                    () -> Component.literal(state.get()), () -> true, run), MinecraftSemanticFeedback.INSTANCE,
+                    null, SemanticActionControl.PointerRouting.WIDGET);
+        }
+
+        void init(FeatureDetailScreen host, SplitLayout bounds, Font font, Consumer<AbstractWidget> register) {
+            layout = bounds;
+            this.font = font;
+            thumbOffset = -1;
+            fitted.clear();
+            x = bounds.frame().x() + 9;
+            y = bounds.frame().y();
+            width = bounds.sidebar() - 18;
+            top = y + (content.settings ? 78 : 100);
+            count = Math.max(1, (y + bounds.frame().height() - 9 - top) / ROW);
+            rows.clear();
+            tabs.clear();
+            byId.clear();
+            grid = action("Feature grid and list", () -> "", () -> show(new AuroraScreen()));
+            grid.setAvailable(true);
+            grid.setBounds(x + width - 22, y + 9, 22, 22);
+            register.accept(grid);
+            hud = action("HUD Editor", () -> "", () -> show(new HudEditorScreen()));
+            hud.setBounds(x + width - 46, y + 9, 22, 22);
+            hud.setAvailable(Minecraft.getInstance().level != null);
+            register.accept(hud);
+            for (int i = 0; i < TABS.length; i++) {
+                int tab = i;
+                var control = action(TABS[i], () -> tab == (content.settings ? 1 : 0) ? "Selected" : "", () -> {
+                    if (tab == 2) show(new ProfileManagerScreen(host));
+                    else if (content.settings != (tab == 1)) {
+                        page = tab == 0 ? null : pages.get(1);
+                        show(detail());
+                    }
+                });
+                control.setAvailable(true);
+                control.setBounds(x + i * width / 3, y + 36, width / 3, 24);
+                tabs.add(control);
+                register.accept(control);
+            }
+            if (content.settings) {
+                for (int i = 0; i < pages.size(); i++) {
+                    var p = pages.get(i);
+                    var open = action(p.label(), () -> p == page ? "Selected" : "", () -> {
+                        if (p != page) { page = p; show(detail()); }
+                    });
+                    rows.add(new Row(p.label(), IconCatalog.glyph(PAGE_ICONS[i]), null, open, null, null));
+                    register.accept(open);
+                }
+            } else {
+                var feature = content.meta;
+                mainSwitch = action("Toggle " + feature.displayName, () -> feature.isEnabled() ? "Enabled" : "Disabled", () -> {
+                    feature.setEnabled(!feature.isEnabled());
+                    AuroraConfig.save();
+                });
+                mainSwitch.setAvailable(true);
+                register.accept(mainSwitch);
+                mainTrack = new ToggleSwitch(feature::isEnabled, feature::setEnabled).capsule();
+                search = new EditBox(font, x, y + 67, width, 21, Component.literal("Search features and settings"));
+                search.setHint(Component.literal("Search features"));
+                search.setMaxLength(64);
+                search.setBordered(false);
+                search.setValue(query);
+                search.setResponder(text -> { query = text; first = 0; filter(register); });
+                register.accept(search);
+                filter(register);
+                if (AuroraConfig.get().searchInstant) host.setFocused(search);
+            }
+            position();
+        }
+
+        private void filter(Consumer<AbstractWidget> register) {
+            for (Row row : rows) row.available(false);
+            rows.clear();
+            endDrag();
+            via.clear();
+            if (SearchMatcher.normalize(query).isEmpty()) {
+                var manager = ModuleManager.getInstance();
+                var ordered = manager.getModules();
+                if (manager.hasCustomOrder()) {
+                    for (Module m : ordered) add(m, register);
+                } else {
+                    for (String name : List.of("Visuals", "HUD", "Rendering", "More")) {
+                        rows.add(byId.computeIfAbsent("group/" + name, key -> {
+                            var open = action(name, () -> collapsed.contains(name) ? "Collapsed" : "Expanded", () -> {
+                                if (!collapsed.add(name)) collapsed.remove(name);
+                                filter(register);
+                            });
+                            register.accept(open);
+                            return new Row(name, "", null, open, null, null);
+                        }));
+                        if (collapsed.contains(name)) continue;
+                        for (Module m : ordered) {
+                            if (group(m.id).equals(name)) add(m, register);
+                        }
+                    }
+                }
+            } else {
+                for (var hit : index.search(query, SearchMatcher.configuredTolerance())) {
+                    add(hit.value(), register);
+                    if (hit.via() != null) via.put(hit.value().id, hit.via());
+                }
+            }
+            position();
+        }
+
+        private void add(Module m, Consumer<AbstractWidget> register) {
+            rows.add(byId.computeIfAbsent(m.id, id -> {
+                var open = action(m.name, () -> selected.equals(id) ? "Selected" : "", () -> inspect(m));
+                register.accept(open);
+                if (destinations.containsKey(id))
+                    return new Row(m.name, IconCatalog.glyph("settings"), m, open, null, null);
+                var toggle = action("Toggle " + m.name, () -> m.isEnabled() ? "Enabled" : "Disabled", m::toggle);
+                register.accept(toggle);
+                return new Row(m.name, FeatureIcons.get(id), m, open, toggle,
+                        new ToggleSwitch(m::isEnabled, m::setEnabled).capsule());
+            }));
+        }
+
+        private void inspect(Module module) {
+            String id = module.id;
+            if ("pulsar".equals(id)) {
+                show(FeatureDetailScreen.destination(NativeUi.screen(Minecraft.getInstance()), features.get(id)));
+                return;
+            }
+            page = destinations.get(id);
+            if (page == null) selected = id;
+            var screen = detail();
+            screen.revealMatch(via.get(id), page == null ? null : module.name);
+            show(screen);
+        }
+
+        private int start() { return content.settings ? 0 : first; }
+
+        private void position() {
+            if (!content.settings) first = Math.clamp(first, 0, Math.max(0, rows.size() - count));
+            for (int i = 0; i < rows.size(); i++) {
+                Row row = rows.get(i);
+                int slot = i - start();
+                row.available(slot >= 0 && slot < count);
+                int ry = top + slot * ROW;
+                row.open.setBounds(x, ry, width - (row.toggle == null ? 0 : 34), ROW);
+                if (row.toggle != null) row.toggle.setBounds(x + width - 34, ry, 34, ROW);
+            }
+        }
+
+        boolean navigate(FeatureDetailScreen host, int key) {
+            if (content.settings) return false;
+            var current = host.getFocused();
+            if (current == search) {
+                if (key == InputConstants.KEY_ESCAPE && !query.isEmpty()) {
+                    search.setValue("");
+                    return true;
+                }
+                if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
+                    for (var row : rows) if (row.module != null) {
+                        inspect(row.module);
+                        break;
+                    }
+                    return true;
+                }
+            }
+            int step = switch (key) {
+                case InputConstants.KEY_DOWN -> 1;
+                case InputConstants.KEY_UP -> -1;
+                case InputConstants.KEY_PAGEDOWN -> count;
+                case InputConstants.KEY_PAGEUP -> -count;
+                default -> 0;
+            };
+            if (step == 0 || rows.isEmpty() || current == null) return false;
+            int index = -1;
+            if (current != search) {
+                for (int i = 0; i < rows.size(); i++) {
+                    if (rows.get(i).open == current || rows.get(i).toggle == current) { index = i; break; }
+                }
+                if (index == -1) return false;
+            }
+            if (index == 0 && step == -1) {
+                host.setFocused(search);
+                return true;
+            }
+            int next = Math.clamp(index + step, 0, rows.size() - 1);
+            if (index == next || index < 0 && step < 0) return false;
+            first = Math.clamp(first, Math.max(0, next - count + 1), next);
+            position();
+            var target = rows.get(next);
+            boolean toggle = index >= 0 && rows.get(index).toggle == current && target.toggle != null;
+            host.setFocused(toggle ? target.toggle : target.open);
+            return true;
+        }
+
+        private int thumbHeight() { return Math.max(14, count * ROW * count / rows.size()); }
+
+        private int thumbY() {
+            return top + (count * ROW - thumbHeight()) * start() / (rows.size() - count);
+        }
+
+        boolean beginDrag(double mx, double my) {
+            if (rows.size() <= count || mx < x + width || mx >= layout.detail().x()
+                    || my < top || my >= top + count * ROW) return false;
+            double offset = my - thumbY();
+            thumbOffset = offset >= 0 && offset < thumbHeight() ? offset : thumbHeight() / 2.0;
+            return drag(my);
+        }
+
+        boolean drag(double my) {
+            if (thumbOffset < 0) return false;
+            double progress = (my - top - thumbOffset) / (count * ROW - thumbHeight());
+            first = (int) Math.round(Math.clamp(progress, 0, 1) * (rows.size() - count));
+            position();
+            return true;
+        }
+
+        void endDrag() { thumbOffset = -1; }
+
+        boolean scroll(double mx, double dy) {
+            if (mx < layout.frame().x() || mx >= layout.detail().x()) return false;
+            if (!content.settings && dy != 0) {
+                first -= (int) Math.copySign(Math.ceil(Math.abs(dy) * 2), dy);
+                position();
+            }
+            return true;
+        }
+
+        void paintTitleSwitch(GuiGraphicsExtractor g, int left, int center, int mx, int my) {
+            if (mainSwitch == null) return;
+            mainSwitch.setBounds(left, center - 11, 32, 22);
+            mainTrack.focusedVisual(mainSwitch.isFocused()).renderOverlay(g, left + 3, center - 7, 26, 14, mx, my);
+        }
+
+        boolean searching() { return search != null && search.isFocused(); }
+
+        void glass(GuiGraphicsExtractor g) {
+            if (search instanceof GlassEditBox box) box.aurora$renderGlassPass(g);
+        }
+
+        private int color(ThemeToken token) { return MaterialSurface.color(token); }
+
+        private void icon(GuiGraphicsExtractor g, String name, SemanticActionControl button, int mx, int my) {
+            if (!button.isAvailable()) return;
+            MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(name), button.getX() + 11, button.getY() + 11,
+                    13, color(button.isFocused() || button.isMouseOver(mx, my) ? ThemeToken.ACCENT : ThemeToken.ON_BACKGROUND_SECONDARY));
+            if (button.isMouseOver(mx, my)) TooltipPresenter.offer(button, button.getMessage().getString(),
+                    button.getX(), button.getY(), 22, 22);
+        }
+
+        void paint(GuiGraphicsExtractor g, int mx, int my, float delta) {
+            int style = AuroraFontRenderer.styleKey();
+            if (fitStyle != style) {
+                fitStyle = style;
+                fitted.clear();
+            }
+            int fg = color(ThemeToken.ON_BACKGROUND), muted = color(ThemeToken.ON_BACKGROUND_SECONDARY);
+            int accent = MaterialSurface.inspectorInk();
+            int edge = layout.detail().x();
+            g.fill(edge - 1, y + 7, edge, y + layout.frame().height() - 7, color(ThemeToken.MATERIAL_BORDER_STRONG));
+            g.blit(RenderPipelines.GUI_TEXTURED, MARK, x + 2, y + 8, 0, 0, 24, 24, 256, 256, 256, 256, -1);
+            g.text(font, AuroraFontRenderer.role("Aurora", AuroraFontRenderer.Role.TITLE), x + 30,
+                    AuroraFontRenderer.roleTextY(font, y + 8, 24, AuroraFontRenderer.Role.TITLE), fg, false);
+            icon(g, "grid_view", grid, mx, my);
+            icon(g, "dashboard_customize", hud, mx, my);
+            for (int i = 0; i < tabs.size(); i++) {
+                var tab = tabs.get(i);
+                int cx = tab.getX() + tab.getWidth() / 2;
+                boolean active = i == (content.settings ? 1 : 0);
+                String text = fit(TABS[i], tab.getWidth() - 3);
+                AuroraFontRenderer.drawCentered(g, font, text, cx, AuroraFontRenderer.textY(font, y + 36, 24),
+                        active || tab.isFocused() || tab.isMouseOver(mx, my) ? accent : muted);
+                int half = font.width(text) / 2;
+                if (active) g.fill(cx - half, y + 58, cx + half, y + 60, accent);
+            }
+            if (search != null) search.extractRenderState(g, mx, my, delta);
+            if (rows.isEmpty()) g.text(font, "No matches", x + 8, top + 6, muted, false);
+            for (int i = start(); i < Math.min(start() + count, rows.size()); i++) {
+                Row row = rows.get(i);
+                int ry = row.open.getY();
+                boolean focused = row.open.isFocused() || row.open.isMouseOver(mx, my);
+                if (!content.settings && row.module == null) {
+                    int tint = focused ? accent : muted;
+                    g.text(font, row.label, x + 6, AuroraFontRenderer.textY(font, ry, ROW), tint, false);
+                    String icon = collapsed.contains(row.label) ? "expand_more" : "expand_less";
+                    MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 17, ry + ROW / 2, 12, tint);
+                    continue;
+                }
+                boolean active = content.settings ? pages.get(i) == page : selected.equals(row.module.id);
+                if (active || row.open.isFocused())
+                    MaterialSurface.cached(g, x, ry + 1, width, ROW - 2, 8,
+                            active ? MaterialSurface.selectedFill() : 0, row.open.isFocused() ? accent : 0, 0, false);
+                MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 12, ry + ROW / 2, 13,
+                        active || focused ? accent : muted);
+                String title = fit(row.label, row.open.getWidth() - 25);
+                g.text(font, title, x + 23, AuroraFontRenderer.textY(font, ry, ROW), active || focused ? accent : fg, false);
+                if (row.toggle != null) {
+                    row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 28, ry + 6, 22, 12, mx, my);
+                }
+                if (row.open.isMouseOver(mx, my) && row.module != null)
+                    TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), ROW);
+            }
+            if (rows.size() > count) {
+                int ty = thumbY();
+                g.fill(edge - 5, ty, edge - 3, ty + thumbHeight(), muted);
+            }
+        }
+    }
+}

@@ -216,7 +216,10 @@ public class Slider extends Widget {
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ACCENT), 0x99));
         }
         // Baked shallow dome and down-right shadow; radius/size/value centre stay unchanged.
-        if (MaterialSurface.unified()) MaterialSurface.knob(g,knobX-knobR,knobY-knobR,knobR*2,
+        if (MaterialSurface.inspector()) {
+            MaterialSurface.cached(g, knobX - 1.5f, knobY - 7, 3, 14, 1,
+                    disabled ? knob() : MaterialSurface.color(ThemeToken.ACCENT), 0, 0, false);
+        } else if (MaterialSurface.unified()) MaterialSurface.knob(g,knobX-knobR,knobY-knobR,knobR*2,
                 AuroraTheme.RADIUS,knob(),disabled);
         else RenderUtil.drawRoundedRectAA(g, knobX - knobR, knobY - knobR, knobR * 2f, knobR * 2f,
                 AuroraTheme.RADIUS, knob());

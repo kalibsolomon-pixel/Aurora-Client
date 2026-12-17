@@ -108,7 +108,8 @@ public abstract class FeatureSetting {
                 || this instanceof KeybindSetting || this instanceof ColorSetting || this instanceof ButtonSetting
                 || this instanceof SectionHeaderSetting)) return;
         Font font = Minecraft.getInstance().font;
-        long key = compactMeasurementKey();
+        boolean trailing = this instanceof SliderSetting && com.aurora.client.ui.component.MaterialSurface.inspector();
+        long key = compactMeasurementKey() * 2 + (trailing ? 1 : 0);
         int subH = (this instanceof BooleanSetting || this instanceof KeybindSetting) ? valueLineHeight(font) : 0;
         if (compactRow != null && compactWidth == width && compactFontKey == key && compactSubtitleH == subH) return;
         var kind = this instanceof BooleanSetting ? com.aurora.client.ui.util.SettingRowLayout.Kind.BOOLEAN
@@ -121,8 +122,10 @@ public abstract class FeatureSetting {
         int trackW = pageTrackW > 0 ? pageTrackW
                 : this instanceof SliderSetting ss ? com.aurora.client.ui.util.SettingRowLayout.trackWidth(ss.steps())
                 : com.aurora.client.ui.util.SettingRowLayout.TRACK_W;
+        if (trailing) trackW = Math.min(trackW, Math.max(56, width * 38 / 100));
         int lineHeight = AuroraFontRenderer.bodyLineHeight(font);
         compactRow = com.aurora.client.ui.util.SettingRowLayout.measure(kind, label, width, lineHeight, font::width, trackW);
+        if (trailing) compactRow = compactRow.trailingSliderValue();
         if (subH > 0) compactRow = compactRow.withSubtitle(subH, lineHeight);
         if (resetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(label, lineHeight, font::width);
         compactWidth = width;

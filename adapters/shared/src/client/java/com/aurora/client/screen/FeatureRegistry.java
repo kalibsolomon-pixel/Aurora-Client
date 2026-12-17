@@ -599,16 +599,17 @@ public final class FeatureRegistry {
                         // so the page holds the same settings in fewer rows.
                         new SectionHeaderSetting("Crosshair"),
                         new CrosshairPreviewSetting(),
-                        new EnumSetting<>("Style", AuroraConfig.CrosshairStyle.class,
-                                () -> cfg.crosshairStyle, v -> cfg.crosshairStyle = v).resetDefault(() -> defaults.crosshairStyle)
+                        new SegmentedSetting<>("Style", AuroraConfig.CrosshairStyle.class,
+                                () -> cfg.crosshairStyle, v -> { cfg.crosshairStyle = v; AuroraConfig.save(); })
+                                .resetDefault(() -> defaults.crosshairStyle).shapeIcons()
                                 .description("Choose Cross, Dot, Circle or Square. Custom opens a pixel canvas below."),
-                        SliderSetting.ofInt("Size", () -> cfg.crosshairSize, v -> cfg.crosshairSize = v, 1, 20).resetDefault(() -> defaults.crosshairSize)
+                        SliderSetting.ofInt("Size", () -> cfg.crosshairSize, v -> cfg.crosshairSize = v, 1, 20).resetDefault(() -> defaults.crosshairSize).editableValue()
                                 .description("Adjust the arm length of a cross, the size of a dot or outline, or the scale of your custom canvas."),
                         new PairSetting(
-                                SliderSetting.ofInt("Thickness", () -> cfg.crosshairThickness, v -> cfg.crosshairThickness = v, 1, 6).resetDefault(() -> defaults.crosshairThickness)
+                                SliderSetting.ofInt("Thickness", () -> cfg.crosshairThickness, v -> cfg.crosshairThickness = v, 1, 6).resetDefault(() -> defaults.crosshairThickness).editableValue()
                                         .description("Stroke width of preset shapes. Custom canvases use their painted pixels.")
                                         .visibleWhen(() -> cfg.crosshairStyle != AuroraConfig.CrosshairStyle.CUSTOM),
-                                SliderSetting.ofInt("Gap", () -> cfg.crosshairGap, v -> cfg.crosshairGap = v, 0, 10).resetDefault(() -> defaults.crosshairGap)
+                                SliderSetting.ofInt("Gap", () -> cfg.crosshairGap, v -> cfg.crosshairGap = v, 0, 10).resetDefault(() -> defaults.crosshairGap).editableValue()
                                         .description("Center opening for dots and crosses; breaks the sides of circles and squares.")
                                         .visibleWhen(() -> cfg.crosshairStyle != AuroraConfig.CrosshairStyle.CUSTOM)),
                         new PairSetting(
@@ -642,8 +643,9 @@ public final class FeatureRegistry {
                                         () -> cfg.crosshairIndicatorColor, v -> cfg.crosshairIndicatorColor = v).resetDefault(() -> defaults.crosshairIndicatorColor)
                                         .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
                                         .description("Crosshair tint used when a target is within melee reach.")),
-                        new EnumSetting<>("Indicator Style", AuroraConfig.CrosshairStyle.class,
-                                () -> cfg.crosshairIndicatorStyle, v -> cfg.crosshairIndicatorStyle = v).resetDefault(() -> defaults.crosshairIndicatorStyle)
+                        new SegmentedSetting<>("Indicator Style", AuroraConfig.CrosshairStyle.class,
+                                () -> cfg.crosshairIndicatorStyle, v -> { cfg.crosshairIndicatorStyle = v; AuroraConfig.save(); })
+                                .resetDefault(() -> defaults.crosshairIndicatorStyle).shapeIcons()
                                 .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
                                 .description("Crosshair shape used while a target is within melee reach."),
                         SliderSetting.ofInt("Indicator Size",

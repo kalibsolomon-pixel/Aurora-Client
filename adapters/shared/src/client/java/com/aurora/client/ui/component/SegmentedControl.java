@@ -171,7 +171,7 @@ public class SegmentedControl extends Widget {
     @Override
     public void renderShapes(GuiGraphicsExtractor g, float x, float y, float w, float h) {
         if (MaterialSurface.unified() || glassEnabled) return; // segments are live glass; track base suppressed
-        float radius = Math.min(trackH / 2f, AuroraTheme.RADIUS_SMALL);
+        float radius = accentSegments() ? trackH / 2f : Math.min(trackH / 2f, AuroraTheme.RADIUS_SMALL);
         RenderUtil.drawRoundedRectAA(g, x, y, w, trackH, radius,
                 MaterialSurface.color(ThemeToken.SURFACE_VARIANT));
     }
@@ -186,7 +186,7 @@ public class SegmentedControl extends Widget {
         glassPassFrame = GlassSurface.frame();
         passDrewSegments = false;
         if (MaterialSurface.unified() || !glassEnabled) return;
-        float radius = Math.min(trackH / 2f, AuroraTheme.RADIUS_SMALL);
+        float radius = accentSegments() ? trackH / 2f : Math.min(trackH / 2f, AuroraTheme.RADIUS_SMALL);
         passDrewSegments = true;
         for (int i = 0; i < options.length; i++) {
             int sx = segStart(i, x, w);
@@ -203,7 +203,7 @@ public class SegmentedControl extends Widget {
         Font tr = Minecraft.getInstance().font;
         if (tr == null) return;
 
-        float radius = Math.min(trackH / 2f, AuroraTheme.RADIUS_SMALL);
+        float radius = accentSegments() ? trackH / 2f : Math.min(trackH / 2f, AuroraTheme.RADIUS_SMALL);
 
         // Glass pilot path: every segment is a live raised-glass panel with
         // the tint carrying the selection state. Hover feedback stays in the
@@ -275,7 +275,10 @@ public class SegmentedControl extends Widget {
                 // bake/upload a fresh MaterialTemplates texture per frame.
                 float pillRadius = Math.max(0, radius - 1);
                 float pw = Math.max(2f, targetW);
-                if (Math.abs(animW - pw) <= 0.5f) {
+                if (accentSegments() && !disabled) {
+                    MaterialSurface.cached(g, px, y + 1, pw, trackH - 2, pillRadius,
+                            MaterialSurface.color(ThemeToken.ACCENT), 0, 0, false);
+                } else if (Math.abs(animW - pw) <= 0.5f) {
                     MaterialSurface.control(g,px,y+1,pw,trackH-2,
                             pillRadius, false, disabled, false, unifiedSelHover, 0);
                 } else {
@@ -342,7 +345,7 @@ public class SegmentedControl extends Widget {
             }
 
             int color = disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED)
-                    : isSelected ? MaterialSurface.color(MaterialSurface.unified() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_ACCENT)
+                    : isSelected ? MaterialSurface.color(MaterialSurface.unified() && !accentSegments() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_ACCENT)
                     : AuroraAnim.lerpArgb(
                             MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),
                             MaterialSurface.color(ThemeToken.ON_BACKGROUND), hoverT);
@@ -357,6 +360,17 @@ public class SegmentedControl extends Widget {
                         AuroraFontRenderer.textY(tr, y, trackH), color);
             }
         }
+    }
+
+    private String[] glyphs;
+
+    private boolean accentSegments() {
+        return glyphs != null || MaterialSurface.inspector();
+    }
+
+    public void icons(String... names) {
+        if (names.length != options.length) throw new IllegalArgumentException("One icon per option");
+        glyphs = java.util.Arrays.stream(names).map(name -> name.isEmpty() ? "" : com.aurora.client.screen.IconCatalog.glyph(name)).toArray(String[]::new);
     }
 
     /** Fit once per font/style and real segment width; centre the label independently of its check slot. */
@@ -378,7 +392,13 @@ public class SegmentedControl extends Widget {
         if(checked) com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g,font,CHECK,
                 sx+com.aurora.client.ui.util.TextAlignment.FACE_PAD+CHECK_EM/2f,
                 com.aurora.client.ui.util.TextAlignment.iconCenter(y,trackH),CHECK_EM,color);
-        AuroraFontRenderer.drawCentered(g,font,fittedLabels[i],(sx+sw/2f),
+        boolean icon = glyphs != null && labelW + 16 <= budget;
+        if (icon) {
+            float cx = sx + (sw - labelW - 4) / 2f;
+            if (glyphs[i].isEmpty()) MaterialSurface.cached(g, cx - 2, y + trackH / 2 - 2, 4, 4, 2, color, 0, 0, false);
+            else com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g, font, glyphs[i], cx, y + trackH / 2, 12, color);
+        }
+        AuroraFontRenderer.drawCentered(g,font,fittedLabels[i],sx+sw/2f + (icon ? 8 : 0),
                 AuroraFontRenderer.textY(font, y, trackH),color);
     }
 

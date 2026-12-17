@@ -116,7 +116,14 @@ public final class SettingsPages {
         // Feature Cards (owner, 2026-12-10): the Features tab's own card order, arranged in place.
         FeatureSetting arrangeCards = FeatureRegistry.mappingAction("Arrange Feature Cards",
                 "Opens the Features tab with its cards ready to drag into your own order, in list or grid view. Your order is saved as you go and kept across profiles.",
-                screen -> { if (screen instanceof AuroraScreen aurora) aurora.beginArrange(); });
+                screen -> {
+                    if (screen instanceof AuroraScreen aurora) aurora.beginArrange();
+                    else {
+                        var grid = new AuroraScreen();
+                        com.aurora.client.adapter.NativeUi.setScreen(net.minecraft.client.Minecraft.getInstance(), grid);
+                        grid.beginArrange();
+                    }
+                });
         FeatureSetting resetCardOrder = ButtonSetting.semantic("Reset Card Order", "Reset",
                 () -> com.aurora.client.module.ModuleManager.getInstance().resetOrder())
                 .description("Puts the feature cards back in Aurora's default order.")

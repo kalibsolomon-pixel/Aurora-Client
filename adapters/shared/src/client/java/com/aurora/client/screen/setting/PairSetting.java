@@ -95,7 +95,7 @@ public class PairSetting extends FeatureSetting {
         if (width != decidedWidth || key != decidedKey) {
             decidedWidth = width;
             decidedKey = key;
-            stacked = false;
+            stacked = width < 264 && com.aurora.client.ui.component.MaterialSurface.inspector();
             for (FeatureSetting part : parts) {
                 part.pageTrack(SettingRowLayout.SHORT_TRACK_W);
                 part.measureCompact(half(width));

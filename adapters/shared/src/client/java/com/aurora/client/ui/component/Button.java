@@ -129,7 +129,7 @@ public class Button extends Widget {
         float hover = pilotHover.update(!disabled && inBounds(mx,my,x,y,w,h) ? 1 : 0, now, reduced);
         boolean pulse = pressDownStartMs >= 0 && System.currentTimeMillis() - pressDownStartMs < Motion.PRESS_MS;
         float press = Math.max(0f, Math.min(1f, pilotPress.update(!disabled && (pointerHeld || pulse) ? 1f : 0f, now, reduced)));
-        float r=AuroraTheme.RADIUS_SMALL;
+        float r=MaterialSurface.inspector() ? h/2 : AuroraTheme.RADIUS_SMALL;
         if(glassPassFrame != GlassSurface.frame() && unifiedNeedsGlass()) {
             GlassSurface.beginAboveDim();
             try { GlassSurface.card(g,x,y,w,h,r); } finally { GlassSurface.endAboveDim(); }
@@ -176,7 +176,11 @@ public class Button extends Widget {
         }
         float py=y; // Card, blur mask, focus and label share one stationary geometry.
         int kind=(destructive ? 30 : primary ? 20 : asField ? 170 : ghost ? 190 : 130+10*look.ordinal())+(disabled ? 4 : hover==1 ? 1 : 0);
-        if(asField || primary) {
+        if(MaterialSurface.inspector() && (primary || ghost) && !disabled && !destructive) {
+            MaterialSurface.cached(g,x,py,w,h,r,primary ? MaterialSurface.color(ThemeToken.ACCENT) : fill,
+                    primary ? 0 : MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG), 0, false);
+            if(primary) text=MaterialSurface.color(ThemeToken.ON_ACCENT);
+        } else if(asField || primary) {
             MaterialSurface.controlColors(g,x,py,w,h,r,
                     disabled ? ThemeManager.color(ThemeToken.MATERIAL_PANEL) : restFill,over,down,
                     false,disabled,primary,hover,press,destructive ? 300 : primary ? 320 : 340);
