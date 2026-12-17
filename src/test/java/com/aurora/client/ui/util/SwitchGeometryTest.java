@@ -5,6 +5,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SwitchGeometryTest {
+    @Test void verticalSliderGripsMatchHorizontalCapsules() {
+        for (int quarter = 4; quarter <= 20; quarter++) {
+            float scale = quarter / 4f;
+            int w = Math.round(3 * scale);
+            int h = Math.round(4 * scale) + 2 * Math.round(5 * scale);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                assertEquals(SwitchGeometry.mask(h, w, y, x), SwitchGeometry.mask(w, h, x, y));
+            }
+            assertEquals(-1, SwitchGeometry.mask(w, h, 0, h / 2));
+        }
+    }
+
     @Test void concentricAtBothStopsIncludingOddHeightsAndSpringOvershoot() {
         for (int quarter = 4; quarter <= 20; quarter++) {
             float scale = quarter / 4f;

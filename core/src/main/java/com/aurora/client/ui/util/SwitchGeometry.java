@@ -16,9 +16,10 @@ public final class SwitchGeometry {
 
     /** Symmetric coverage sampled at pixel centers. Equal dimensions give the thumb disk. */
     public static int mask(int width, int height, int x, int y) {
-        double dx = Math.max(0, Math.abs(x + .5 - width * .5) - (width - height) * .5);
-        double dy = y + .5 - height * .5;
-        double coverage = Math.clamp(height * .5 + .5 - Math.hypot(dx, dy), 0, 1);
+        double radius = Math.min(width, height) * .5;
+        double dx = Math.max(0, Math.abs(x + .5 - width * .5) - (width * .5 - radius));
+        double dy = Math.max(0, Math.abs(y + .5 - height * .5) - (height * .5 - radius));
+        double coverage = Math.clamp(radius + .5 - Math.hypot(dx, dy), 0, 1);
         return ((int) Math.round(255 * coverage) << 24) | 0xffffff;
     }
 }

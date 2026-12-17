@@ -5,6 +5,7 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.SwitchGeometry;
+import com.aurora.client.ui.util.UiLayerCache;
 import com.aurora.client.util.AuroraAnim;
 import com.aurora.client.util.AuroraShapes;
 import com.aurora.client.util.AuroraTheme;
@@ -296,10 +297,6 @@ public final class MaterialSurface {
 
     /** Slider wells use the brighter +3 -> +7 recipe; accent fill remains the caller's. */
     public static void sliderTrack(GuiGraphicsExtractor g,float x,float y,float w,float h,float radius,boolean disabled) {
-        if (inspector() && !disabled) {
-            cached(g, x, y, w, h, radius, inspectorTrack(), 0, 0, false);
-            return;
-        }
         depth(g,x,y,w,h,radius,ThemeManager.color(disabled ? ThemeToken.MATERIAL_PANEL : ThemeToken.MATERIAL_SUNKEN),
                 0,241,disabled ? Light.FLAT : Light.TRACK,1);
         if(disabled) disabledWell(g,x,y,w,h,radius);
@@ -364,8 +361,36 @@ public final class MaterialSurface {
         }
     }
 
-    // A single neutral template per physical size. Sliding and recoloring never invalidate it.
+    /** Two slices of one mask keep the fill and well on exactly the same scanlines. */
+    static void inspectorSlider(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                                float progress, int fill, int grip, boolean disabled) {
+        float scale = MenuScaleContext.activeScale();
+        int width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale));
+        int gripWidth = Math.min(width, Math.max(1, Math.round(3 * scale)));
+        int overhang = Math.round(5 * scale);
+        int left = Math.round((width - gripWidth) * progress);
+        int split = left + gripWidth / 2;
+        int well = disabled ? color(ThemeToken.MATERIAL_PANEL) | 0xff000000 : inspectorTrack();
+        if (disabled) fill = AuroraAnim.lerpArgb(well, fill | 0xff000000, (fill >>> 24) / 255f);
+        g.pose().pushMatrix();
+        try {
+            g.pose().scale(1f / scale, 1f / scale);
+            g.pose().translate(Math.round(x * scale), Math.round((y + h * .5f) * scale - height * .5f));
+            var mask = capsuleMask(width, height);
+            mask.blitSlice(g, 0, split, fill);
+            mask.blitSlice(g, split, width, well);
+            capsule(g, left, -overhang, gripWidth, height + 2 * overhang, grip);
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
     private static void capsule(GuiGraphicsExtractor g, int x, int y, int width, int height, int tint) {
+        capsuleMask(width, height).blitAt(g, x, y, width, height, tint | 0xff000000);
+    }
+
+    // A single neutral template per physical size. Sliding and recoloring never invalidate it.
+    private static UiLayerCache capsuleMask(int width, int height) {
         long version = ThemeManager.generation();
         var mask = TEMPLATES.get(version, width, height, width, height, height * .5f, 395, false, -1, 0);
         if (!mask.isCurrent(version)) {
@@ -373,7 +398,7 @@ public final class MaterialSurface {
             mask.writeArgb((ix, iy) -> SwitchGeometry.mask(width, height, ix, iy));
             mask.commit(version);
         }
-        mask.blitAt(g, x, y, width, height, tint | 0xff000000);
+        return mask;
     }
 
     /**
@@ -517,14 +542,18 @@ public final class MaterialSurface {
         int scaleKey = com.aurora.client.ui.util.MenuScaleContext.activeScaleKey();
         // No accent halos (Spxctra simplification, 2026-10-30): selection is the wash and
         // one accent edge; a primary action is its strong fill. Glow added no information.
-        int pad=shadow ? 10 : light==Light.LIFT ? 14 : light.elevation>0 ? (light==Light.MODULE_SHADOW ? 5 : 3) : 2;
-        int width=Math.round(w), height=Math.round(h), round=Math.round(radius);
-        int devW = Math.max(1, Math.round((width + pad * 2) * scale));
-        int devH = Math.max(1, Math.round((height + pad * 2) * scale));
+        // Padding has its own rounding. It must never steal a texel from one edge of the face.
+        int margin = shadow ? 10 : light == Light.LIFT ? 14 : light.elevation > 0 ? (light == Light.MODULE_SHADOW ? 5 : 3) : 2;
+        int padding = Math.round(margin * scale);
+        int faceW = Math.max(1, Math.round(w * scale)), faceH = Math.max(1, Math.round(h * scale));
+        int devW = faceW + 2 * padding, devH = faceH + 2 * padding;
         kind += light.ordinal()*1024;
         long version=((ThemeManager.generation()*65537L+scaleKey)*31+fill)*31+border;
         var cache=TEMPLATES.get(version,devW,devH,w,h,radius,kind,shadow,fill,border);
         if(!cache.isCurrent(version)) {
+            float pad = padding / scale;
+            w = faceW / scale;
+            h = faceH / scale;
             cache.ensureSize(devW,devH); cache.clear();
             var previous=RenderUtil.beginCapture(cache.sink());
             try {
@@ -534,9 +563,9 @@ public final class MaterialSurface {
                     RenderUtil.drawRoundedRectAA(g,pad,pad,w,h,radius,fill);
                     // Preserve pre-pass owner-themed cards and tooltips; window bodies stay flat.
                     if(shadow && kind!=120 && light==Light.FLAT)
-                        cache.shadeVertical(Math.round(pad*scale),Math.round(pad*scale),Math.round(width*scale),Math.round(height*scale),3);
+                        cache.shadeVertical(padding,padding,faceW,faceH,3);
                     if (light != Light.FLAT)
-                        cache.lightFace(Math.round(pad*scale),Math.round(pad*scale),w*scale,h*scale,radius*scale,scale,
+                        cache.lightFace(padding,padding,faceW,faceH,radius*scale,scale,
                                 light.top,light.bottom,light.profile,light.glaze());
                 }
 
@@ -552,7 +581,7 @@ public final class MaterialSurface {
             } finally { RenderUtil.endCapture(previous); }
             cache.commit(version);
         }
-        cache.blitAt(g,x-pad,y-pad,width+pad*2,height+pad*2,
+        cache.blitPixels(g, Math.round(x * scale) - padding, Math.round(y * scale) - padding,
                 (Math.round(opacity*255)<<24)|0xffffff);
     }
 

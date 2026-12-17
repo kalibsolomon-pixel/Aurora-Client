@@ -5,6 +5,7 @@ import com.aurora.client.ui.component.Widget;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.CanvasTexture;
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.screen.IconCatalog;
@@ -606,9 +607,11 @@ public class PixelCanvasSetting extends FeatureSetting {
             // Cached raster: ONE blit per frame; regenerate only when the
             // pixels, dims, cell scale or disabled state changed.
             if (pixels != rasterArray) editVersion++; // external swap (profile/reset)
+            float scale = inspector ? MenuScaleContext.activeScale() : 1f;
             long key = dims.w * 1_000_003L * 31L
                     ^ dims.h * 7919L
                     ^ cellPx * 104729L
+                    ^ ((long) Float.floatToIntBits(scale) << 32)
                     ^ (disabled ? 0x55555555L : 0L)
                     ^ editVersion * 1_000_000_007L
                     ^ (inspector ? ~com.aurora.client.theme.ThemeManager.generation() : 0L);
@@ -616,19 +619,12 @@ public class PixelCanvasSetting extends FeatureSetting {
                 if (inspector) {
                     int panel = MaterialSurface.color(ThemeToken.MATERIAL_PANEL) | 0xff000000;
                     int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
-                    texture.regenerate(key, pixels, dims.w, dims.h, cellPx, disabled,
+                    texture.regenerate(key, pixels, dims.w, dims.h, cellPx, disabled, scale,
                             AuroraAnim.lerpArgb(panel, ink, .15f), AuroraAnim.lerpArgb(panel, ink, .06f));
                 } else texture.regenerate(key, pixels, dims.w, dims.h, cellPx, disabled);
                 rasterArray = pixels;
             }
-            // At fractional scale a texel boundary can land on a pixel center. Bias the sample
-            // slightly so interpolation error never breaks ties in opposite directions across a row.
-            if (inspector) {
-                ctx.pose().pushMatrix();
-                ctx.pose().translate(.03125f, .03125f);
-            }
             texture.blit(ctx, canvasX + CANVAS_PAD, canvasY + CANVAS_PAD, dims.w, dims.h, cellPx);
-            if (inspector) ctx.pose().popMatrix();
         }
 
         // ---- Warning panel (bench running / measured cost over threshold) ----

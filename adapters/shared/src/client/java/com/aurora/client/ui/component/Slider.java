@@ -167,7 +167,8 @@ public class Slider extends Widget {
         // The inspector's slim thumb needs no overhang. Its stops are the visible ends.
         float extension = MaterialSurface.inspector() ? 0 : WELL_EXT;
         float wx = x - extension, ww = w + 2 * extension;
-        if (MaterialSurface.unified()) MaterialSurface.sliderTrack(g,wx,ty,ww,TRACK_H,trackRadius(),disabled);
+        if (MaterialSurface.unified() && !MaterialSurface.inspector())
+            MaterialSurface.sliderTrack(g,wx,ty,ww,TRACK_H,trackRadius(),disabled);
         // Dragging keeps the hover channel alive outside the bounds — the
         // pointer owning an active manipulation must not lose feedback
         // because it crossed a geometry edge (pre-existing, deliberate).
@@ -189,7 +190,7 @@ public class Slider extends Widget {
             t = Math.max(0f, Math.min(1f, valueSpring.update(targetT, now, false)));
         }
         float filledW = w * t;
-        if (filledW > 0) {
+        if (!MaterialSurface.inspector() && filledW > 0) {
             // A flat accent fill (owner decision 2026-11-14): the former AccentGradient showed only
             // its pale left end on short fills, so sliders read as different colours.
             RenderUtil.drawRoundedRectAA(g, wx, ty, filledW + extension, TRACK_H, trackRadius(), fill());
@@ -219,8 +220,8 @@ public class Slider extends Widget {
         }
         // Baked shallow dome and down-right shadow; radius/size/value centre stay unchanged.
         if (MaterialSurface.inspector()) {
-            MaterialSurface.cached(g, knobX - 1.5f, knobY - 7, 3, 14, 1,
-                    disabled ? knob() : MaterialSurface.inspectorInk(), 0, 0, false);
+            MaterialSurface.inspectorSlider(g, x, ty, w, TRACK_H, t, fill(),
+                    disabled ? knob() : MaterialSurface.inspectorInk(), disabled);
         } else if (MaterialSurface.unified()) MaterialSurface.knob(g,knobX-knobR,knobY-knobR,knobR*2,
                 AuroraTheme.RADIUS,knob(),disabled);
         else RenderUtil.drawRoundedRectAA(g, knobX - knobR, knobY - knobR, knobR * 2f, knobR * 2f,

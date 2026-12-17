@@ -58,6 +58,11 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   smaller radii for recessed groups and numeric readouts. Keep the slider
   thumb vertical with the value at the right. Crosshair size, thickness and
   gap accept typed values.
+- Round a control's face and its padding separately in physical pixels.
+  Mirror corner coverage across both axes and use one stroke width on all
+  four edges. Clip preview images to the same curve as their frames.
+  Split the slider track under its thumb and give the thumb equal overhang
+  above and below the track. Draw the canvas grid at the active resolution.
 - Snap the entire switch to one physical pixel grid. Derive the knob diameter
   from the pill height minus two equal insets. Keep the knob concentric with
   either end cap at rest, including while focused, and clamp spring travel
