@@ -64,6 +64,7 @@ public final class FeatureIcons {
         ICONS.put("decoupled_input",       "\uE323"); // mouse
         ICONS.put("tab_list",              "\uE241"); // format_list_bulleted
         ICONS.put("nametags",              "\uE893"); // label
+        ICONS.put("text_editing",          "\uE312"); // keyboard
         ICONS.put("sound_volumes",         "\uE050"); // volume_up
         ICONS.put("streamer_mode",         "\uE8F5"); // visibility_off
         ICONS.put("server_list",           "\uE8D5"); // swap_vert

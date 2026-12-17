@@ -60,6 +60,10 @@ public final class ProfileFieldSet {
             "vanillaKeyModifiers",
             "searchInstant",
             "searchTypoTolerance",
+            "textEditingUnicode",
+            "textEditingUndo",
+            "startupChime",
+            "startupChimeSound",
             // Whether sprint is toggled on right now: runtime state remembered across
             // restarts, which a profile switch must neither save nor turn off.
             "sprintToggledAurora",

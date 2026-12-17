@@ -144,9 +144,13 @@ public final class AlertManager {
 
     /** Shared preview used by the "Test Sound" button in the Alerts UI. */
     public static void playPreview() {
+        playSound(AuroraConfig.get().armorAlertSoundChoice);
+    }
+
+    public static void playSound(AuroraConfig.ArmorAlertSoundChoice choice) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) return;
-        SoundEvent ev = soundForChoice(AuroraConfig.get().armorAlertSoundChoice);
+        SoundEvent ev = soundForChoice(choice);
         if (ev != null) mc.getSoundManager().play(
                 net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(ev, 1.0f));
     }

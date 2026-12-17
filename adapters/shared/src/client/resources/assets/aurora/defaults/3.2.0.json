@@ -14,6 +14,10 @@
   "searchInstant": true,
   "reducedMotion": false,
   "searchTypoTolerance": 2,
+  "textEditingUnicode": false,
+  "textEditingUndo": false,
+  "startupChime": false,
+  "startupChimeSound": "PLING",
   "themeEnabled": true,
   "theme": {
     "mode": "DARK",

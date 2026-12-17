@@ -1181,9 +1181,13 @@ Non-unified screens keep the raised-glass / flat-fill contract.
   a one-second pause. Deletions, selection replacements and pastes are separate steps.
   Undo restores text, caret and selection and updates the existing value responder.
   Programmatic `setValue` starts fresh history; responder sanitization during user input
-  belongs to that input's edit. Vanilla continues to own word movement/deletion, selection,
-  Home/End and clipboard handling; word movement uses spaces and ordinary movement uses
-  code points, without adding grapheme-aware navigation.
+  belongs to that input's edit. Settings > General > Text Editing can extend these
+  shortcuts to Minecraft's single-line fields, including chat drafts.
+- **Unicode Navigation** is a separate opt-in setting for single-line fields. Arrows,
+  selection and deletion respect extended grapheme clusters. Word jumps and double-click
+  selection use Unicode word boundaries, with Minecraft's original word handling for
+  slash commands. Minecraft still handles Home/End, clipboard operations, validation
+  and length limits. Modern UI takes over editing when installed.
 - **Sound:** ordinary typing remains Minecraft/system behavior; commit/rejection may follow
   semantic sound policy without per-character custom sounds.
 

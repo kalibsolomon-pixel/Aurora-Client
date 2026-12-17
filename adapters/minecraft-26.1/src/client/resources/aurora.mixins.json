@@ -102,6 +102,7 @@
     "WorldTabMixin",
     "WorldDetailsMixin",
     "EditBoxMixin",
+    "TextEditingMixin",
     "SelectionListDragOffsetMixin",
     "ServerListDragReorderMixin",
     "SoundVolumeMixin",

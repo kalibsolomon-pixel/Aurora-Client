@@ -241,6 +241,7 @@ class FeatureCatalogTest {
         assertEquals(39, FeatureCatalog.featuresOn(FeatureCatalog.Tab.MODULES).size());
         // Gradient Dithering and Smooth Fog joined the Display page (2026-11-20/21); Display Settings
         // split into its features (2026-11-23), and frame_pacing + interface were removed.
-        assertEquals(13, FeatureCatalog.featuresOn(FeatureCatalog.Tab.SETTINGS).size());
+        // Text Editing adds independent input controls on General.
+        assertEquals(14, FeatureCatalog.featuresOn(FeatureCatalog.Tab.SETTINGS).size());
     }
 }

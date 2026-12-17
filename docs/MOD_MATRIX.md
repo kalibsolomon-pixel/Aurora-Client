@@ -28,6 +28,12 @@ when the owning mod is absent.
 The [GUI, text and map measurements](reports/2026-11-20-gui-text-map.md) record
 the mod combinations and backends exercised.
 
+## Text editing
+
+Modern UI (`modernui`) handles undo, redo and Unicode navigation when installed.
+Aurora skips its editing hooks and disables the two Text Editing controls for
+that session. Themed field rendering remains independent.
+
 ## Text rendering
 
 Modern UI and Caxton replace text rendering, so Aurora's SDF text stands down
