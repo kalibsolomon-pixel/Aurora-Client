@@ -168,6 +168,7 @@ public class AuroraConfig {
 
     // ---- General ----
     public boolean customTitleScreen = true;
+    public boolean customTitlePanorama = false;
     /** Retained for config compatibility. The split menu ignores the former layout choice. */
     public boolean moduleGridView = true;
     /**

@@ -1375,12 +1375,16 @@ public final class FeatureRegistry {
                 List.of("fixHeldItemSeams", "heldItemInflation"));
 
         addWithSettings("custom_title",
-                "Replaces Minecraft's default main menu with Aurora's title screen — your logo, buttons, player model and account over a softly animated gradient — and themes the buttons and search field on the world-select and multiplayer screens, including In-Game Account Switcher's account button when that mod is installed. Purely cosmetic; turn it off to restore the vanilla look on all of them. The main menu changes the next time you return to it; the other screens change at once.",
+                "Replaces Minecraft's default main menu with Aurora's title screen — your logo, buttons, player model and account over a softly animated gradient or a panorama — and themes the buttons and search field on the world-select and multiplayer screens, including In-Game Account Switcher's account button when that mod is installed. Purely cosmetic; turn it off to restore the vanilla look on all of them. The main menu changes the next time you return to it; the other screens change at once.",
                 () -> cfg.customTitleScreen, v -> cfg.customTitleScreen = v,
                 List.of(new BooleanSetting("Enabled", () -> cfg.customTitleScreen, v -> cfg.customTitleScreen = v)
                         .resetDefault("customTitleScreen", () -> defaults.customTitleScreen)
-                        .description("Aurora's title screen and themed world-select and multiplayer screens. The main menu changes the next time you return to it.")),
-                List.of("customTitleScreen"))
+                        .description("Aurora's title screen and themed world-select and multiplayer screens. The main menu changes the next time you return to it."),
+                        new BooleanSetting("Use Panorama", () -> cfg.customTitlePanorama, v -> cfg.customTitlePanorama = v)
+                                .resetDefault("customTitlePanorama", () -> defaults.customTitlePanorama)
+                                .description("Show the active resource pack's panorama behind Aurora's menu. Without a replacement, Minecraft's panorama appears. Reduced Motion stops rotation.")
+                                .disabled(() -> !cfg.customTitleScreen)),
+                List.of("customTitle"))
                 .noSettingsToggle(true).pageGroup(true);
 
         // Unlisted (2026-12-07): the manager opens from Options -> Resource Packs and Settings -> Tools,

@@ -520,6 +520,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **Preview**: one sample line in the current options, with the HUD shadow.
 - *Custom Title* `{card:custom_title}`
   - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
+  - **Use Panorama** (off by default) shows the active resource pack panorama behind Aurora’s buttons. With no replacement it uses Minecraft’s panorama. Minecraft’s Panorama Scroll Speed controls rotation. Reduced Motion or zero Screen Effects stops it. `{customTitlePanorama}`
 - *Motion*
   - **Reduced Motion**: toggle · off · skips overlay fades and makes keyboard focus scrolling instant. `{reducedMotion}`
 
