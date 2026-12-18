@@ -57,6 +57,31 @@ class ConfigAndProfilePersistenceTest {
         assertTrue(AuroraConfig.get().moduleCategories);
     }
 
+    @Test void legacyHudBackgroundsAreNormalizedOnLoadAndProfileApply() throws Exception {
+        assertTrue(AuroraConfig.flushPending(5000));
+        String fields = """
+                {"scoreboardBackground":"VANILLA","inventoryHudBgMode":"VANILLA","mediaHudBgMode":"VANILLA",
+                 "armorHudBgMode":"VANILLA","potionBgMode":"VANILLA","scoreboardBgColor":123456}
+                """;
+        Files.writeString(temporary.resolve("aurora.json"), fields);
+        AuroraConfig.load();
+        assertHudBackgrounds();
+        ProfileManager.getInstance().applyProfile(GSON.fromJson("""
+                {"name":"legacy","fields":%s}
+                """.formatted(fields), Profile.class));
+        assertHudBackgrounds();
+    }
+
+    private static void assertHudBackgrounds() {
+        AuroraConfig cfg = AuroraConfig.get();
+        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.scoreboardBackground);
+        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.inventoryHudBgMode);
+        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.mediaHudBgMode);
+        assertEquals(AuroraConfig.HudBackground.VANILLA, cfg.armorHudBgMode);
+        assertEquals(AuroraConfig.HudBackground.VANILLA, cfg.potionBgMode);
+        assertEquals(123456, cfg.scoreboardBgColor);
+    }
+
     @Test void hudEditorGuideChoiceSurvivesReloadsAndProfileChanges() throws Exception {
         assertTrue(AuroraConfig.flushPending(5000));
         Files.writeString(temporary.resolve("aurora.json"), "{}");

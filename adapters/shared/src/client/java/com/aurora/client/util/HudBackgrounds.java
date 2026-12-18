@@ -8,13 +8,6 @@ import net.minecraft.resources.Identifier;
 /** HUD backdrops resolved through Minecraft's resource-pack GUI atlas. */
 public final class HudBackgrounds {
     private HudBackgrounds() {}
-    public static final int SLOT_SIZE = 22;
-    /** Native slot interior is 16px; reserve another pixel around each icon edge. */
-    public static int iconSlotSize(int iconSize) {
-        int size = (int) Math.ceil((iconSize + 2) * SLOT_SIZE / 16.0);
-        return (size + 1) & ~1; // even dimensions keep the icon centered on whole pixels
-    }
-    private static final Identifier OFFHAND = Identifier.withDefaultNamespace("hud/hotbar_offhand_left");
     /** The vanilla hotbar texture: 182×22, slot cells on a 20 px pitch starting at x=1. */
     private static final Identifier HOTBAR = Identifier.withDefaultNamespace("hud/hotbar");
     private static final int HOTBAR_SPRITE_W = 182;
@@ -67,20 +60,8 @@ public final class HudBackgrounds {
         if (mode == null || alpha <= 0.001f) return;
         switch (mode) {
             case SOLID -> ctx.fill(x - 3, y - 3, x + w + 3, y + h + 3, scaleAlpha(color, alpha));
-            case VANILLA -> slot(ctx, x - 3, y - 3, w + 6, h + 6, alpha);
-            default -> {}
+            case NONE, VANILLA -> {} // Armor and Potion draw their own vanilla sprites.
         }
-    }
-
-    /** Crop the 22x22 offhand slot, excluding its unused hotbar attachment margin. */
-    public static void slot(GuiGraphicsExtractor ctx, int x, int y, int width, int height, float alpha) {
-        if (width <= 0 || height <= 0 || alpha <= 0.001f) return;
-        ctx.pose().pushMatrix();
-        ctx.pose().translate(x, y);
-        ctx.pose().scale(width / 22.0f, height / 22.0f);
-        ctx.blitSprite(NativePipelines.GUI_TEXTURED, OFFHAND, 29, 24, 0, 1,
-                0, 0, 22, 22, scaleAlpha(0xFFFFFFFF, alpha));
-        ctx.pose().popMatrix();
     }
 
     private static int scaleAlpha(int argb, float scale) {

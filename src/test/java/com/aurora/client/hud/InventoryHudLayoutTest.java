@@ -16,18 +16,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class InventoryHudLayoutTest {
 
     @Test
-    void fixedGridDimensionsMatchVanillaInventoryPanel() {
-        // 9x3 main inventory: 162x54 grid, plus 7px vanilla panel border on each edge = 176x68.
-        assertEquals(162, InventoryHudLayout.width(false, 0, false));
-        assertEquals(54, InventoryHudLayout.height(false, 0, false, false));
-        assertEquals(176, InventoryHudLayout.width(false, 0, true));
-        assertEquals(68, InventoryHudLayout.height(false, 0, false, true));
-
-        // With hotbar: adds 4px gap + 18px row = 76 grid / 90 vanilla panel.
-        assertEquals(162, InventoryHudLayout.width(false, 27, false));
-        assertEquals(76, InventoryHudLayout.height(false, 27, true, false));
-        assertEquals(176, InventoryHudLayout.width(false, 27, true));
-        assertEquals(90, InventoryHudLayout.height(false, 27, true, true));
+    void fixedGridDimensionsIncludeOptionalHotbarGap() {
+        assertEquals(162, InventoryHudLayout.gridWidth(false, 0));
+        assertEquals(54, InventoryHudLayout.gridHeight(false, 0, false));
+        assertEquals(162, InventoryHudLayout.gridWidth(false, 27));
+        assertEquals(76, InventoryHudLayout.gridHeight(false, 27, true));
     }
 
     @Test
@@ -35,29 +28,25 @@ class InventoryHudLayoutTest {
         // Empty keeps a single 1x1 cell so the HUD editor frame stays visible and draggable.
         assertEquals(1, InventoryHudLayout.compactCols(0));
         assertEquals(1, InventoryHudLayout.compactRows(0));
-        assertEquals(18, InventoryHudLayout.width(true, 0, false));
-        assertEquals(18, InventoryHudLayout.height(true, 0, false, false));
-        assertEquals(32, InventoryHudLayout.width(true, 0, true));
-        assertEquals(32, InventoryHudLayout.height(true, 0, false, true));
+        assertEquals(18, InventoryHudLayout.gridWidth(true, 0));
+        assertEquals(18, InventoryHudLayout.gridHeight(true, 0, false));
 
         // 5 items -> single row of 5
         assertEquals(5, InventoryHudLayout.compactCols(5));
         assertEquals(1, InventoryHudLayout.compactRows(5));
-        assertEquals(90, InventoryHudLayout.width(true, 5, false));
-        assertEquals(18, InventoryHudLayout.height(true, 5, false, false));
+        assertEquals(90, InventoryHudLayout.gridWidth(true, 5));
+        assertEquals(18, InventoryHudLayout.gridHeight(true, 5, false));
 
         // 10 items -> 9 cols x 2 rows
         assertEquals(9, InventoryHudLayout.compactCols(10));
         assertEquals(2, InventoryHudLayout.compactRows(10));
-        assertEquals(162, InventoryHudLayout.width(true, 10, false));
-        assertEquals(36, InventoryHudLayout.height(true, 10, false, false));
-        assertEquals(176, InventoryHudLayout.width(true, 10, true));
-        assertEquals(50, InventoryHudLayout.height(true, 10, false, true));
+        assertEquals(162, InventoryHudLayout.gridWidth(true, 10));
+        assertEquals(36, InventoryHudLayout.gridHeight(true, 10, false));
 
         // 36 items -> 9 cols x 4 rows (no hotbar gap in compact packing)
         assertEquals(9, InventoryHudLayout.compactCols(36));
         assertEquals(4, InventoryHudLayout.compactRows(36));
-        assertEquals(72, InventoryHudLayout.height(true, 36, true, false));
+        assertEquals(72, InventoryHudLayout.gridHeight(true, 36, true));
     }
 
     @Test
@@ -79,33 +68,21 @@ class InventoryHudLayoutTest {
     }
 
     @Test
-    void slotCoordinatesRespectVanillaBorderAndHotbarGap() {
-        assertEquals(0, InventoryHudLayout.fixedSlotX(0, false));
-        assertEquals(0, InventoryHudLayout.fixedSlotY(0, false));
-        assertEquals(7, InventoryHudLayout.fixedSlotX(0, true));
-        assertEquals(7, InventoryHudLayout.fixedSlotY(0, true));
-
-        // Second row, column 4
-        assertEquals(7 + 4 * 18, InventoryHudLayout.fixedSlotX(13, true));
-        assertEquals(7 + 18, InventoryHudLayout.fixedSlotY(13, true));
-
-        // Hotbar row (display index 27..35) sits 4px below the 3rd main row
-        assertEquals(7, InventoryHudLayout.fixedSlotX(27, true));
-        assertEquals(7 + 54 + 4, InventoryHudLayout.fixedSlotY(27, true));
-        assertEquals(54 + 4, InventoryHudLayout.fixedSlotY(27, false));
-
-        // Compact packing coordinates
-        assertEquals(7, InventoryHudLayout.compactSlotX(0, true));
-        assertEquals(7, InventoryHudLayout.compactSlotY(0, true));
-        assertEquals(7 + 18, InventoryHudLayout.compactSlotX(10, true));
-        assertEquals(7 + 18, InventoryHudLayout.compactSlotY(10, true));
+    void onlyFixedSlotsLeaveAGapBeforeTheHotbar() {
+        assertEquals(0, InventoryHudLayout.slotX(0));
+        assertEquals(0, InventoryHudLayout.fixedSlotY(0));
+        assertEquals(4 * 18, InventoryHudLayout.slotX(13));
+        assertEquals(18, InventoryHudLayout.fixedSlotY(13));
+        assertEquals(0, InventoryHudLayout.slotX(27));
+        assertEquals(54 + 4, InventoryHudLayout.fixedSlotY(27));
+        assertEquals(54, InventoryHudLayout.compactSlotY(27));
     }
 
     @Test
     void defaultsAndCatalogAreOffAndVanillaInformation() {
         AuroraConfig cfg = new AuroraConfig();
         assertFalse(cfg.inventoryHudEnabled);
-        assertEquals(AuroraConfig.HudBackground.VANILLA, cfg.inventoryHudBgMode);
+        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.inventoryHudBgMode);
         assertEquals(0x80000000, cfg.inventoryHudBgColor);
         assertTrue(cfg.inventoryHudShowCounts);
         assertFalse(cfg.inventoryHudShowHotbar);

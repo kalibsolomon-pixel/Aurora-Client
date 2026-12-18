@@ -1,43 +1,42 @@
 package com.aurora.client.config;
 
+import com.aurora.client.SourceTree;
 import org.junit.jupiter.api.Test;
+
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * VANILLA folding ({@code HudBackgroundPolicy}): allowed fields pass
- * through, every other {@code *BgMode} field reads VANILLA as SOLID,
- * non-VANILLA values and other fields are untouched, and the pass is
- * idempotent. Uses a fresh instance so nothing touches the singleton.
- */
 class HudBackgroundPolicyTest {
+    private static final Set<String> VANILLA_FIELDS = Set.of("armorHudBgMode", "potionBgMode");
 
     @Test
-    void vanillaSurvivesOnTheBackedModules() {
-        AuroraConfig cfg = new AuroraConfig();
-        cfg.armorHudBgMode = AuroraConfig.HudBackground.VANILLA;
-        cfg.potionBgMode = AuroraConfig.HudBackground.VANILLA;
-        HudBackgroundPolicy.normalize(cfg);
-        assertEquals(AuroraConfig.HudBackground.VANILLA, cfg.armorHudBgMode);
-        assertEquals(AuroraConfig.HudBackground.VANILLA, cfg.potionBgMode);
+    void onlyArmorAndPotionOfferTheFullDropdown() {
+        String registry = SourceTree.read("screen/FeatureRegistry.java");
+        var fullDropdowns = Pattern.compile("AuroraConfig\\.HudBackground\\.class,\\s*\\(\\) -> cfg\\.(\\w+)")
+                .matcher(registry).results().map(match -> match.group(1)).collect(Collectors.toSet());
+        assertEquals(VANILLA_FIELDS, fullDropdowns);
     }
 
     @Test
-    void vanillaFoldsToSolidEverywhereElse() {
-        AuroraConfig cfg = new AuroraConfig();
-        cfg.infoBgMode = AuroraConfig.HudBackground.VANILLA;
-        cfg.cpsBgMode = AuroraConfig.HudBackground.VANILLA;
-        cfg.reachBgMode = AuroraConfig.HudBackground.VANILLA;
-        cfg.totemPopBgMode = AuroraConfig.HudBackground.VANILLA;
-        cfg.keystrokesBgMode = AuroraConfig.HudBackground.VANILLA;
-        cfg.sprintHudBgMode = AuroraConfig.HudBackground.VANILLA;
-        HudBackgroundPolicy.normalize(cfg);
-        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.infoBgMode);
-        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.cpsBgMode);
-        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.reachBgMode);
-        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.totemPopBgMode);
-        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.keystrokesBgMode);
-        assertEquals(AuroraConfig.HudBackground.SOLID, cfg.sprintHudBgMode);
+    void defaultsAndLegacyValuesRespectThePolicyForEveryBackground() throws IllegalAccessException {
+        AuroraConfig defaults = AuroraConfig.defaults();
+        AuroraConfig legacy = new AuroraConfig();
+        for (var field : AuroraConfig.class.getFields()) {
+            if (field.getType() == AuroraConfig.HudBackground.class) {
+                field.set(legacy, AuroraConfig.HudBackground.VANILLA);
+            }
+        }
+        HudBackgroundPolicy.normalize(legacy);
+        for (var field : AuroraConfig.class.getFields()) {
+            if (field.getType() != AuroraConfig.HudBackground.class) continue;
+            boolean vanilla = VANILLA_FIELDS.contains(field.getName());
+            assertEquals(vanilla, field.get(defaults) == AuroraConfig.HudBackground.VANILLA, field.getName());
+            assertEquals(vanilla ? AuroraConfig.HudBackground.VANILLA : AuroraConfig.HudBackground.SOLID,
+                    field.get(legacy), field.getName());
+        }
     }
 
     @Test
