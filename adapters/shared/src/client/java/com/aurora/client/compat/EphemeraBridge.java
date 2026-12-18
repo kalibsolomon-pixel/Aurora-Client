@@ -81,6 +81,7 @@ public final class EphemeraBridge {
     private static volatile boolean lineConnected;
 
     private static volatile Map<String, Object> settingsMap;
+    private static volatile Runnable deferTextCache;
 
     private static MethodHandle constantFalse(MethodType type) {
         return MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, type.parameterArray());
@@ -92,6 +93,9 @@ public final class EphemeraBridge {
                 ObjectShare share = FabricLoader.getInstance().getObjectShare();
                 share.whenAvailable(SHARE_FAST_WRITE, (key, value) -> onFastWriteAvailable(value));
                 share.whenAvailable(SHARE_SETTINGS, (key, value) -> onSettingsAvailable(value));
+                share.whenAvailable("ephemera:defer_text_cache", (key, value) -> {
+                    if (value instanceof Runnable defer) deferTextCache = defer;
+                });
             } catch (Throwable t) {
                 AuroraClient.LOGGER.warn("[Ephemera] Failed to subscribe to ObjectShare bridge: {}", t.toString());
             }
@@ -248,6 +252,18 @@ public final class EphemeraBridge {
             LINE_SITE.setTarget(FALSE_LINE);
             MutableCallSite.syncAll(new MutableCallSite[]{SDF_GLYPH_SITE, SDF_BOX_SITE, LINE_SITE});
             AuroraClient.LOGGER.warn("[Ephemera] Disabling direct fast-write bridge after {} failure: {}", op, t.toString());
+        }
+    }
+
+    /** Skip new prepared-text entries for the rest of this frame. Existing hits stay usable. */
+    public static void deferTextCache() {
+        Runnable defer = deferTextCache;
+        if (defer == null) return;
+        try {
+            defer.run();
+        } catch (RuntimeException | LinkageError failure) {
+            deferTextCache = null;
+            AuroraClient.LOGGER.warn("[Ephemera] Disabling text cache deferral", failure);
         }
     }
 
