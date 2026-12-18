@@ -17,6 +17,32 @@ class UiLayerCacheLightingTest {
         var cache=new UiLayerCache();cache.ensureSize(w,h);cache.clear();return cache;
     }
 
+    @Test void smallAuroraMarksKeepWhiteInteriorsAndPartialEdgeCoverage() throws Exception {
+        // 14-unit title button at 2x, 24-unit sidebar at 1.5x and 2.25x, title at 3x.
+        for (int size : new int[]{28, 36, 54, 168}) {
+            var source = AuroraBrand.sourceFor(size);
+            var layer = cache(size, size);
+            try (var stream = getClass().getResourceAsStream("/assets/aurora/" + source.getPath());
+                 var mark = NativeImage.read(stream)) {
+                assertTrue(mark.getWidth() >= 2 * size);
+                layer.writeResized(mark);
+                int edges = 0, solid = 0;
+                var image = pixels(layer);
+                assertEquals(0, image.getPixel(0, 0) >>> 24);
+                for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+                    int pixel = image.getPixel(x, y);
+                    int alpha = pixel >>> 24;
+                    if (alpha > 32 && alpha < 224) edges++;
+                    if (pixel == 0xffffffff) solid++;
+                }
+                assertTrue(edges > size, "smooth diagonals and wave at " + size);
+                assertTrue(solid > size * size / 8, "solid white interior at " + size);
+            } finally {
+                layer.dispose();
+            }
+        }
+    }
+
     @Test void hslRasterUsesArgbAndClipsToFaceBounds() throws Exception {
         var cache=cache(8,8);
         try {

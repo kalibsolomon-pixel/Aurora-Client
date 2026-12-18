@@ -127,6 +127,8 @@ class OwnerMenuGeometryTest {
         assertTrue(menu.contains("bounds.width(), bounds.height(), label"));
         assertTrue(menu.contains("mark.x(), mark.y(), mark.width()"));
         String brand = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/ui/util/AuroraBrand.java"));
+        assertTrue(SourceTree.read("screen/SplitMenu.java").contains("AuroraBrand.draw("));
+        assertTrue(SourceTree.read("ui/component/IconButton.java").contains("AuroraBrand.draw("));
         assertTrue(brand.contains("NativePipelines.GUI_TEXTURED"));
         assertFalse(brand.contains("ThemeManager"));
         assertFalse(brand.contains("GlassSurface"));

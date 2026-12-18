@@ -172,6 +172,11 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         }
     }
 
+    /** Filter a source image down to the template's physical dimensions before upload. */
+    void writeResized(NativeImage source) {
+        source.resizeSubRectTo(0, 0, source.getWidth(), source.getHeight(), image);
+    }
+
     /** Clear the buffer to transparent — call before a capture pass. */
     public void clear() {
         if (image != null) {

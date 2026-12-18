@@ -18,6 +18,7 @@ import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.ui.interaction.MinecraftSemanticFeedback;
 import com.aurora.client.ui.interaction.SemanticAction;
 import com.aurora.client.ui.interaction.SemanticActionControl;
+import com.aurora.client.ui.util.AuroraBrand;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.MenuScaleContext;
@@ -29,9 +30,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,7 +45,6 @@ import static com.aurora.client.ui.util.SplitLayout.ROW;
 
 /** One navigation session. Only the detail host changes when a different feature is inspected. */
 final class SplitMenu {
-    private static final Identifier MARK = Identifier.fromNamespaceAndPath("aurora", "textures/ui/aurora_mark.png");
     private static final String[] TABS = {"Features", "Settings", "Profiles"};
     private static final String[] PAGE_ICONS = {"tune", "palette", "map", "speed", "extension"};
     private final Map<String, FeatureMetadata> features = new HashMap<>();
@@ -598,7 +596,7 @@ final class SplitMenu {
             int accent = MaterialSurface.inspectorInk();
             int edge = layout.detail().x();
             g.fill(edge - 1, y + 7, edge, y + layout.frame().height() - 7, color(ThemeToken.MATERIAL_BORDER_STRONG));
-            g.blit(NativePipelines.GUI_TEXTURED, MARK, x + 2, y + 8, 0, 0, 24, 24, 256, 256, 256, 256, -1);
+            AuroraBrand.draw(g, x + 2, y + 8, 24);
             g.text(font, AuroraFontRenderer.role("Aurora", AuroraFontRenderer.Role.TITLE), x + 30,
                     AuroraFontRenderer.roleTextY(font, y + 8, 24, AuroraFontRenderer.Role.TITLE), fg, false);
             icon(g, arranging ? "check" : "reorder", order, mx, my);

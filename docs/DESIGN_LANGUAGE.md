@@ -233,7 +233,9 @@ not outlaw literals for represented data or renderer internals. A literal is una
 when it silently creates a second accent, text hierarchy, or status vocabulary.
 
 The Aurora mark is a white A with a wave-shaped crossbar. Keep it untinted.
-The shared `branding/aurora.svg` is the source for the title screen and mod icon.
+Use the shared logo renderer for the title, settings button and sidebar.
+It filters the mark to the final device-pixel size, including fractional menu scales.
+The shared `branding/aurora.svg` supplies the mark and mod icon.
 Run `python tools/gen_aurora_brand.py` to regenerate both.
 
 ### 3.2 Accent
