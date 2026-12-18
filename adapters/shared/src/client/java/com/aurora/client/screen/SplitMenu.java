@@ -48,9 +48,11 @@ final class SplitMenu {
     private static final String[] TABS = {"Features", "Settings", "Profiles"};
     private static final String[] PAGE_ICONS = {"tune", "palette", "map", "speed", "extension"};
     private final Map<String, FeatureMetadata> features = new HashMap<>();
-    private final List<SettingsPages.Page> pages = FeatureRegistry.settingsPages();
+    private final List<SettingsPages.Page> pages = List.copyOf(FeatureRegistry.settingsPages());
     private final Map<String, SettingsPages.Page> destinations = new HashMap<>();
-    private final SearchIndex<Module> index;
+    // One client-thread snapshot. Never retain a screen, its controls or navigation state.
+    private record CatalogSearch(List<Module> modules, List<SettingsPages.Page> pages, SearchIndex<Module> index) {}
+    private static CatalogSearch cachedSearch;
     private final Set<String> collapsed = new HashSet<>();
     private String query = "";
     private String selected;
@@ -75,15 +77,22 @@ final class SplitMenu {
     SplitMenu(Screen parent) {
         this.parent = parent;
         for (var feature : FeatureRegistry.modules()) features.put(feature.id, feature);
+        for (var p : pages) for (var entry : p.entries()) destinations.put(entry.id, p);
+        selected = features.containsKey("zoom") ? "zoom" : ModuleManager.getInstance().getModules().getFirst().id;
+    }
+
+    private SearchIndex<Module> searchIndex() {
+        // Reordering replaces the module list. Ephemera can replace a page after startup.
         var modules = ModuleManager.getInstance().getModules();
+        if (cachedSearch != null && cachedSearch.modules == modules && cachedSearch.pages.equals(pages))
+            return cachedSearch.index;
         var builder = SearchIndex.<Module>builder();
         for (var module : modules) addSearchEntry(builder, module, features.get(module.id));
         for (var p : pages) for (var entry : p.entries()) {
-            destinations.put(entry.id, p);
             addSearchEntry(builder, new Module(entry.id, entry.displayName, entry.description), entry);
         }
-        index = builder.build();
-        selected = features.containsKey("zoom") ? "zoom" : modules.getFirst().id;
+        cachedSearch = new CatalogSearch(modules, pages, builder.build());
+        return cachedSearch.index;
     }
 
     private static void addSearchEntry(SearchIndex.Builder<Module> builder, Module module, FeatureMetadata feature) {
@@ -173,14 +182,18 @@ final class SplitMenu {
         private final Map<String, List<Component>> fitted = new HashMap<>();
         private int fitStyle;
         private final Component[] compactTabs = new Component[TABS.length];
+        private final int[] tabWidths = new int[TABS.length];
 
         private void measureTabs() {
             boolean small = false;
-            for (int i = 0; i < tabs.size(); i++)
-                small |= font.width(TABS[i]) > tabs.get(i).getWidth() - 17;
+            for (int i = 0; i < tabs.size(); i++) {
+                tabWidths[i] = font.width(TABS[i]);
+                small |= tabWidths[i] > tabs.get(i).getWidth() - 17;
+            }
             for (int i = 0; i < tabs.size(); i++) {
                 compactTabs[i] = small ? AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeRole(font,
                         TABS[i], tabs.get(i).getWidth() - 5, AuroraFontRenderer.Role.CAPTION)) : null;
+                if (small) tabWidths[i] = font.width(compactTabs[i]);
             }
         }
 
@@ -261,6 +274,7 @@ final class SplitMenu {
                 tabs.add(control);
                 register.accept(control);
             }
+            fitStyle = AuroraFontRenderer.styleKey();
             measureTabs();
             if (profiles) return;
             if (content.settings) {
@@ -338,7 +352,7 @@ final class SplitMenu {
                     }
                 }
             } else {
-                for (var hit : index.search(query, SearchMatcher.configuredTolerance())) {
+                for (var hit : searchIndex().search(query, SearchMatcher.configuredTolerance())) {
                     add(hit.value(), register);
                     if (hit.via() != null) via.put(hit.value().id, hit.via());
                 }
@@ -593,14 +607,12 @@ final class SplitMenu {
                 int cx = tab.getX() + tab.getWidth() / 2;
                 boolean active = i == tabIndex();
                 int ink = active || tab.isFocused() || tab.isMouseOver(mx, my) ? accent : muted;
-                int half;
+                int half = tabWidths[i] / 2;
                 if (compactTabs[i] != null) {
                     var text = compactTabs[i];
                     AuroraFontRenderer.drawCentered(g, font, text, cx, AuroraFontRenderer.captionTextY(font, y + 36, 24), ink);
-                    half = font.width(text) / 2;
                 } else {
                     AuroraFontRenderer.drawCentered(g, font, TABS[i], cx, AuroraFontRenderer.textY(font, y + 36, 24), ink);
-                    half = font.width(TABS[i]) / 2;
                 }
                 if (active) g.fill(cx - half, y + 58, cx + half, y + 60, accent);
             }

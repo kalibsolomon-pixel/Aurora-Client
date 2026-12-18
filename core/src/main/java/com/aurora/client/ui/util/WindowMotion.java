@@ -3,9 +3,9 @@ package com.aurora.client.ui.util;
 /**
  * Window open/close motion state machine (design language §9).
  *
- * <p>Windows enter over {@link Motion#WINDOW_OPEN_MS} (180 ms, ease-out,
+ * <p>Windows enter over {@link Motion#WINDOW_OPEN_MS} (150 ms, ease-out,
  * {@link Motion#WINDOW_SCALE_FROM} → 1.0 + fade) and close over
- * {@link Motion#WINDOW_CLOSE_MS} (120 ms, ease-in, 1.0 → 0.96 + fade).
+ * {@link Motion#WINDOW_CLOSE_MS} (100 ms, ease-in, 1.0 → 0.96 + fade).
  * Glass stays at its native screen rectangle and never scales; only the
  * window chrome and content pose animate while {@code progress < 1f}.
  *

@@ -46,10 +46,14 @@ public final class SettingsPages {
         return PAGES;
     }
 
+    static void clear() {
+        PAGES.clear();
+        ephemeraSettingsAttached = false;
+    }
+
     /** Builds the pages once, after the registry has registered every Settings-tab feature. */
-    static void build(FeatureRows shared) {
+    static void build(FeatureRows shared, AuroraConfig defaults) {
         AuroraConfig cfg = AuroraConfig.get();
-        AuroraConfig defaults = AuroraConfig.defaults();
 
         FeatureSetting hudEditorKey = new KeybindSetting("HUD Editor Key",
                 () -> cfg.hudEditorKey, v -> cfg.hudEditorKey = v).resetDefault(() -> defaults.hudEditorKey).keyId("key.aurora.hud_editor")

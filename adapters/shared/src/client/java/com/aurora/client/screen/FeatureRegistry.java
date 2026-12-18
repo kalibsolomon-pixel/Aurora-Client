@@ -47,6 +47,21 @@ public final class FeatureRegistry {
 
     private FeatureRegistry() {}
 
+    /** Prepare the shared rows during resource loading, while the client is still on its loading screen. */
+    public static void prepareMenus() {
+        if (initialized) return;
+        try {
+            init();
+        } catch (RuntimeException | LinkageError failure) {
+            // An optional integration may not be ready yet. Retry normally on first use.
+            MODULES.clear();
+            SETTINGS.clear();
+            SettingsPages.clear();
+            initialized = false;
+            com.aurora.client.AuroraClient.LOGGER.warn("Deferring Aurora menu setup until first use", failure);
+        }
+    }
+
     public static List<FeatureMetadata> modules() {
         if (!initialized) init();
         return MODULES;
@@ -2202,7 +2217,7 @@ public final class FeatureRegistry {
                 .noSettingsToggle(true).pageGroup(true);
 
         // The Settings tab's pages, built from the features registered above.
-        SettingsPages.build(new SettingsPages.FeatureRows(debugEntryCache, minimapRefreshCap));
+        SettingsPages.build(new SettingsPages.FeatureRows(debugEntryCache, minimapRefreshCap), defaults);
 
     }
 
