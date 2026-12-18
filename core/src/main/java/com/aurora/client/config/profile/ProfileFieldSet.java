@@ -47,6 +47,7 @@ public final class ProfileFieldSet {
      * </ul>
      */
     public static final Set<String> EXCLUDED = Set.of(
+            "resourcepackAutoUpdate", // Network consent belongs to the installation.
             "activeProfile",
             "moduleGridView",
             "moduleCardOrder",

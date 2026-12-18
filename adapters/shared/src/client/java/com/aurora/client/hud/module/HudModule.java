@@ -161,10 +161,13 @@ public abstract class HudModule {
         return g.start(anchor.applyX(screenW, rw) + offsetX, rw, sw, screenW);
     }
 
+    /** Modules may avoid a collision at their factory location without rewriting saved offsets. */
+    protected int anchoredY(int screenH, int height) { return anchor.applyY(screenH, height) + offsetY; }
+
     /** Screen y of the module's box, {@code sh} tall (scaled). */
     public final int screenY(int screenH, int sh) {
         HudGrowth g = growthY();
-        if (g == HudGrowth.ANCHORED) return anchor.applyY(screenH, sh) + offsetY;
+        if (g == HudGrowth.ANCHORED) return anchoredY(screenH, sh);
         int rh = Math.round(referenceHeight() * scale);
         return g.start(anchor.applyY(screenH, rh) + offsetY, rh, sh, screenH);
     }

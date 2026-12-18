@@ -24,7 +24,7 @@ showFps showCoords showTime hudColor pingHudEnabled pingHudBgMode pingHudBgColor
 hudEditorKey waypointDropKey waypointManagerKey waypointMaxVisible
 waypointWorldMarkerLimit waypointMaxDistance waypointsEnabled worldMapEnabled
 worldMapKey damageTiltEnabled damageTiltStrength smoothFovEnabled smoothFovSpeed
-hotbarBounceEnabled serverListDragReorder moduleLayouts hitregEnabled resourcepackBackgroundReload
+hotbarBounceEnabled serverListDragReorder moduleLayouts hitregEnabled resourcepackBackgroundReload resourcepackRestore
 """.split())
 
 def export(source: Path, target: Path):

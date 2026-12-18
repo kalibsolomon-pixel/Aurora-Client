@@ -11,7 +11,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TitleScenesTest {
     @Test void everyVisitHasACompleteSquareCube() throws Exception {
-        assertEquals(List.of("polar_ocean", "frozen_inlet", "cherry_grove", "violet_mesa"), TitleScenes.ORDER);
+        assertEquals(List.of("polar_ocean", "frozen_inlet", "cherry_grove", "violet_mesa",
+            "starlit_shore", "alpine_ridge", "rose_savanna", "coral_dunes"), TitleScenes.ORDER);
         for (String scene : TitleScenes.ORDER) {
             for (int face = 0; face < 6; face++) {
                 String path = "/assets/aurora/panoramas/" + scene + "/" + face + ".jpg";

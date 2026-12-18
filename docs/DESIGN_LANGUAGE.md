@@ -1778,9 +1778,12 @@ recipe, 18px section band between groups). These rules are now normative:
   slow, faint light motes and haze bands — an owner-approved exception to the
   no-ambient-effects default; it freezes when Screen Effects is 0.
   The default Aurora backdrop advances once per main menu visit, starting with Polar
-  Ocean each launch. The other three scenes are Frozen Inlet, Cherry Grove and Violet
-  Mesa. Existing Use Panorama choices map to Resource Pack (on) or Gradient (off).
-  All four scenes were captured in Minecraft 26.1.2 with Iris using seed 37618274.
+  Ocean each launch. Frozen Inlet, Cherry Grove, Violet Mesa, Starlit Shore, Alpine
+  Ridge, Rose Savanna and Coral Dunes follow. Existing Use Panorama choices map to
+  Resource Pack (on) or Gradient (off).
+  The first four scenes were captured in Minecraft 26.1.2 with Iris using seed 37618274.
+  The [four additional views](reports/2026-12-18-panorama-captures.md) use the same game
+  version with both render and simulation distance set to 32 chunks.
   Each uses six 1152 by 1152 views with a 90-degree field of view and fixed lighting.
   The ocean and inlet used [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined/version/fokAwHpM)
   with a custom aurora. Cherry Grove used [Photon](https://modrinth.com/shader/photon-shader/version/BnGklH5y)

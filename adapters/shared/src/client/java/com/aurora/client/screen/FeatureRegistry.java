@@ -807,6 +807,12 @@ public final class FeatureRegistry {
                         new BooleanSetting("Show Frame Time",
                                 () -> cfg.infoShowFrameTime, v -> cfg.infoShowFrameTime = v).resetDefault("infoShowFrameTime", () -> defaults.infoShowFrameTime)
                                 .description("Average milliseconds per frame, derived from the FPS counter. Lower is smoother; watch for spikes that indicate stutter even when average FPS looks fine."),
+                        new BooleanSetting("Show CPU", () -> cfg.infoShowCpu, v -> cfg.infoShowCpu = v)
+                                .resetDefault("infoShowCpu", () -> defaults.infoShowCpu)
+                                .description("Minecraft process time across all logical processors."),
+                        new BooleanSetting("Show GPU", () -> cfg.infoShowGpu, v -> cfg.infoShowGpu = v)
+                                .resetDefault("infoShowGpu", () -> defaults.infoShowGpu)
+                                .description("GPU render time as a share of frame time. Uses Minecraft's frame timer."),
                         new BooleanSetting("Show Memory",
                                 () -> cfg.infoShowMemory, v -> cfg.infoShowMemory = v).resetDefault("infoShowMemory", () -> defaults.infoShowMemory)
                                 .description("JVM heap usage as a percentage and used/max in MB. A steadily climbing figure that never drops can hint at a memory leak; frequent jumps to 100% cause GC lag spikes."),
@@ -1804,6 +1810,18 @@ public final class FeatureRegistry {
                                 .description("Backwards Walk: players' bodies turn toward the way they walk, backwards too, with the head turning further, as in 1.8. It applies to every player you see, you included. Sneak: your own crouch keeps 1.8's taller silhouette, in third person and in your inventory. Only how models are drawn on your screen changes; hitboxes and movement are vanilla."),
 
                         new SectionHeaderSetting(externalPoses ? "Third Person (Not Enough Animations)" : "Third Person"),
+                        new BooleanSetting("Sprinting", () -> cfg.animSprint, v -> cfg.animSprint = v)
+                                .resetDefault("animSprint", () -> defaults.animSprint)
+                                .description("Match arm swings and longer strides to running speed.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Swimming", () -> cfg.animSwim, v -> cfg.animSwim = v)
+                                .resetDefault("animSwim", () -> defaults.animSwim)
+                                .description("Alternate sweeping strokes with a flutter kick.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Elytra Gliding", () -> cfg.animGlide, v -> cfg.animGlide = v)
+                                .resetDefault("animGlide", () -> defaults.animGlide)
+                                .description("Shift the arms into turns and ease the legs back during flight.")
+                                .disabled(() -> externalPoses),
                         new BooleanSetting("Bow & Crossbow", () -> cfg.animArchery, v -> cfg.animArchery = v)
                                 .resetDefault("animArchery", () -> defaults.animArchery)
                                 .description("Draw a bow toward the cheek and pull a crossbow back as it charges.")

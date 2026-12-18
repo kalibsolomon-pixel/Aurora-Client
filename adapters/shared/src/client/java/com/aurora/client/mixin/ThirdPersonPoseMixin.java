@@ -33,7 +33,7 @@ public abstract class ThirdPersonPoseMixin {
     @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("TAIL"))
     private void aurora$pose(HumanoidRenderState state, CallbackInfo ci) {
         if (!(state instanceof AvatarRenderState player) || player.isSpectator || player.deathTime > 0
-                || player.isFallFlying || player.isAutoSpinAttack || player.pose == Pose.SLEEPING) return;
+                || player.isAutoSpinAttack || player.pose == Pose.SLEEPING) return;
         AuroraConfig cfg = AuroraConfig.get();
         ActionPose motion = player instanceof PlayerMotion source ? source.aurora$motion() : null;
         if (motion != null && motion.sample) {
@@ -41,6 +41,11 @@ public abstract class ThirdPersonPoseMixin {
             return;
         }
         if (!cfg.smoothAnimationsEnabled) return;
+        if (player.isFallFlying || (player.pose == Pose.SWIMMING && player.isInWater)) {
+            if (motion != null && motion.weight > 0 && (motion.action == ActionPose.Action.GLIDE
+                    || motion.action == ActionPose.Action.SWIM)) aurora$applyAction(motion, player, cfg);
+            return;
+        }
         if (player.pose == Pose.SWIMMING) {
             if (!cfg.animCrawl || player.isInWater || player.isPassenger) return;
             float blend = PlayerPose.ease(player.swimAmount);
@@ -117,6 +122,34 @@ public abstract class ThirdPersonPoseMixin {
                 aurora$arm(rightArm, -2.25f - step * 0.62f, 0, 0.12f, w);
                 leftLeg.xRot = PlayerPose.blend(leftLeg.xRot, -0.5f - step * 0.46f, w);
                 rightLeg.xRot = PlayerPose.blend(rightLeg.xRot, -0.5f + step * 0.46f, w);
+            }
+            case SPRINT -> {
+                if (!motion.sample && !cfg.animSprint) return;
+                float stride = (float) Math.cos(motion.phase);
+                float swing = w * PlayerPose.ease(motion.otherPhase * 1.8f);
+                aurora$arm(leftArm, stride * 1.12f - 0.12f, 0.13f, -0.14f, swing);
+                aurora$arm(rightArm, -stride * 1.12f - 0.12f, -0.13f, 0.14f, swing);
+                leftLeg.xRot = PlayerPose.blend(leftLeg.xRot, -stride * 1.20f, swing);
+                rightLeg.xRot = PlayerPose.blend(rightLeg.xRot, stride * 1.20f, swing);
+            }
+            case SWIM -> {
+                if (!motion.sample && !cfg.animSwim) return;
+                float kick = (float) Math.sin(2 * motion.phase) * 0.34f;
+                float stroke = (float) Math.sin(motion.phase);
+                float pull = (float) Math.cos(motion.phase) * 0.55f;
+                aurora$arm(leftArm, -1.65f + stroke * 1.35f, 0, -0.63f + pull, w);
+                aurora$arm(rightArm, -1.65f - stroke * 1.35f, 0, 0.63f + pull, w);
+                leftLeg.xRot = PlayerPose.blend(leftLeg.xRot, kick, w);
+                rightLeg.xRot = PlayerPose.blend(rightLeg.xRot, -kick, w);
+            }
+            case GLIDE -> {
+                if (!motion.sample && !cfg.animGlide) return;
+                float drift = 0.055f * (float) Math.sin(motion.phase);
+                float bank = Math.clamp(head.yRot, -1f, 1f) * 0.16f;
+                aurora$arm(leftArm, 0.11f, 0, -0.28f + bank + drift, w);
+                aurora$arm(rightArm, 0.11f, 0, 0.28f + bank - drift, w);
+                leftLeg.xRot = PlayerPose.blend(leftLeg.xRot, 0.14f + drift, w);
+                rightLeg.xRot = PlayerPose.blend(rightLeg.xRot, 0.14f - drift, w);
             }
             case IDLE -> { }
         }

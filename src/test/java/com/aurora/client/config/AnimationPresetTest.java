@@ -14,7 +14,7 @@ class AnimationPresetTest {
             preset.apply(config, false);
             assertEquals(preset, AnimationPreset.current(config, false));
             assertEquals(preset == IMMERSIVE, config.animArchery && config.animMapReading
-                    && config.animRowing && config.animLadder);
+                    && config.animRowing && config.animLadder && config.animGlide && config.animSprint && config.animSwim);
             assertEquals(preset == CLASSIC_PVP, config.animClassicSneak);
             assertEquals(preset == CLASSIC_PVP, config.swingStyle == AuroraConfig.SwingStyle.LEGACY_1_8);
             assertFalse(config.perfDebugEntryCache);
@@ -27,6 +27,7 @@ class AnimationPresetTest {
         AuroraConfig config = new AuroraConfig();
         config.animRowing = config.animCrawl = true;
         IMMERSIVE.apply(config, true);
+        assertFalse(config.animGlide || config.animSprint || config.animSwim);
         assertFalse(config.animArchery || config.animMapReading || config.animLadder || config.animConsumePose);
         assertEquals(IMMERSIVE, AnimationPreset.current(config, true));
         assertEquals(CUSTOM, AnimationPreset.current(config, false));

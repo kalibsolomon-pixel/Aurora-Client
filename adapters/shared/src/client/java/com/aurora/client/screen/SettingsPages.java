@@ -3,6 +3,8 @@ package com.aurora.client.screen;
 import com.aurora.client.compat.EphemeraOwnership;
 import com.aurora.client.compat.EphemeraBridge;
 import com.aurora.client.diagnostics.OptimizationOwners;
+import com.aurora.client.diagnostics.HardwareMonitor;
+import com.aurora.client.modrinth.PackUpdater;
 import com.aurora.client.health.MixinHealth;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.setting.*;
@@ -184,6 +186,16 @@ public final class SettingsPages {
         PAGES.add(new Page("World & HUD", List.copyOf(worldEntries)));
 
         PAGES.add(new Page("Performance", List.of(
+                group("hardware", "Hardware Intelligence",
+                        StatusRow.summary("CPU (game process)", HardwareMonitor::liveCpu),
+                        StatusRow.summary("GPU frame time", HardwareMonitor::liveGpu),
+                        StatusRow.summary("Java heap", HardwareMonitor::memory),
+                        ButtonSetting.semantic("10-second gameplay test", "Measure", HardwareMonitor::measure)
+                                .description("Closes this menu. Play for ten seconds, then return here to see your results."),
+                        new StatusRow("Last test", HardwareMonitor::result),
+                        new StatusRow("Expected in similar play", () -> HardwareMonitor.advice().forecast()),
+                        new StatusRow("Observation", () -> HardwareMonitor.advice().cause()),
+                        new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion())),
                 compatibility(), optimizationOwners(cfg),
                 entry("decoupled_input").pageSummary("Applies mouse movement at the very start of each frame."),
                 group("debug_screen", "Debug Screen", MixinHealth.stoodDown("DebugScreenEntryCacheMixin")
@@ -224,7 +236,20 @@ public final class SettingsPages {
         // Tools: screens Aurora adds, and the diagnostics report.
         PAGES.add(new Page("Tools", List.of(
                 group("screenshots", "Screenshots", openScreenshots).pageSummary("Browse, crop and redact screenshots."),
-                group("resource_packs", "Resource Packs", resourcepackFolders, backgroundReload, openPackManager)
+                group("resource_packs", "Resource Packs", resourcepackFolders, backgroundReload,
+                        new BooleanSetting("Restore Packs on Failure", () -> cfg.resourcepackRestore, v -> cfg.resourcepackRestore = v)
+                                .resetDefault("resourcepackRestore", () -> defaults.resourcepackRestore)
+                                .description("After a failed reload, try the last working pack order once.")
+                                .disabled(() -> MixinHealth.failed("PackRecoveryMixin")),
+                        new StatusRow("Update checks", () -> "Sends ZIP hashes to Modrinth"),
+                        new BooleanSetting("Automatic Pack Updates", () -> cfg.resourcepackAutoUpdate, v -> cfg.resourcepackAutoUpdate = v)
+                                .resetDefault("resourcepackAutoUpdate", () -> false)
+                                .description("Check at startup for newer compatible releases of installed Modrinth packs.")
+                                .disabled(() -> MixinHealth.failed("PackRecoveryMixin")),
+                        ButtonSetting.semantic("Update Packs Now", "Update", () -> PackUpdater.check(false))
+                                .description("Check installed ZIPs on Modrinth and install newer compatible releases once.")
+                                .disabled(() -> MixinHealth.failed("PackRecoveryMixin")),
+                        new StatusRow("Pack updates", PackUpdater::status), openPackManager)
                         .pageSummary("Organize resource packs into folders, with search and load order."),
                 group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)
                         .pageSummary("Collects a diagnostics report to attach to bug reports."))));

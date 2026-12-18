@@ -881,6 +881,10 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
             if (done != null) commitCapture(capturingHotkey, done);
             return true;
         }
+        if (key == InputConstants.KEY_K && _kev.hasControlDownWithQuirk()) {
+            com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, SplitMenu.globalSearch(this));
+            return true;
+        }
         // C-8: the create editor follows the base rename contract — a field
         // scrolled out of the clip band is SUSPENDED (no keys routed), not
         // cancelled; scrolling back restores typing with focus and value.

@@ -403,11 +403,11 @@ public final class FeatureCatalog {
         mixin("HandEquipMixin", "skipping equip dips and slot-only re-equip", "animations").gates("animNoUseDip", "animNoCooldownDip");
         mixin("RetroBodyTurnMixin", "retro backwards walking", "animations").gates("animRetroBackwardsWalk");
         mixin("AvatarMotionStateMixin", "player motion snapshots", "animations")
-                .gates("animArchery", "animMapReading", "animRowing", "animLadder").yieldsTo("notenoughanimations");
+                .gates("animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide").yieldsTo("notenoughanimations");
         mixin("AvatarMotionMixin", "player motion sampling", "animations")
-                .gates("animArchery", "animMapReading", "animRowing", "animLadder").yieldsTo("notenoughanimations");
+                .gates("animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide").yieldsTo("notenoughanimations");
         mixin("ThirdPersonPoseMixin", "third-person item use, movement and crawling", "animations")
-                .gates("animConsumePose", "animShieldTracking", "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder").yieldsTo("notenoughanimations");
+                .gates("animConsumePose", "animShieldTracking", "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide").yieldsTo("notenoughanimations");
         mixin("ThirdPersonDrinkMixin", "tipping drinks in third person", "animations")
                 .gates("animConsumePose").yieldsTo("notenoughanimations");
         mixin("ClassicSneakPoseMixin", "the classic sneak pose", "animations").gates("animClassicSneak");
@@ -514,6 +514,9 @@ public final class FeatureCatalog {
         mixin("KeyMappingGlobalMatchMixin", "Ctrl, Shift and Alt combos on screenshot, fullscreen and global shortcuts");
         mixin("KeyBindsScreenComboMixin", "Ctrl, Shift and Alt combos in the Controls screen");
         mixin("KeyBindsListEntryConflictMixin", "keybind conflict warnings for Aurora and profile hotkeys in Controls");
+        mixin("PackRecoveryMixin", "resource pack recovery", "resourcepack_browser")
+                .gates("resourcepackRestore", "resourcepackAutoUpdate");
+        mixin("HardwareTimerMixin", "GPU frame timing", "info_module").gates("infoShowGpu");
         mixin("BackgroundReloadMixin", "background resource pack reloads", "resourcepack_browser")
                 .gates("resourcepackBackgroundReload").yieldsTo("rrls");
         mixin("FolderRepositorySourceMixin", "discovering resource packs inside subfolders", "resourcepack_browser")
@@ -667,7 +670,7 @@ public final class FeatureCatalog {
         featureGates("better_hitreg", "hitregEnabled");
         featureGates("hit_color", "hitColorEnabled", "hitColorTintArmor", "hitColorTintArmorTrims");
         featureGates("glint_color", "glintColorEnabled", "glintColorAlternative");
-        featureGates("info_module", "infoEnabled");
+        featureGates("info_module", "infoEnabled", "infoShowCpu", "infoShowGpu");
         featureGates("cps", "cpsEnabled");
         featureGates("armor_hud", "armorHudEnabled");
         featureGates("inventory_hud", "inventoryHudEnabled");
@@ -683,14 +686,14 @@ public final class FeatureCatalog {
         featureGates("held_item_seams", "fixHeldItemSeams");
         featureGates("animations", "smoothAnimationsEnabled", "damageTiltEnabled", "animBlockHitSwing",
                 "animNoUseDip", "animNoCooldownDip", "animRetroBackwardsWalk", "animClassicSneak",
-                "animConsumePose", "animShieldTracking", "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder",
+                "animConsumePose", "animShieldTracking", "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide",
                 "hotbarBounceEnabled", "idleSwayEnabled");
         featureGates("keystrokes", "keystrokesEnabled");
         featureGates("minimap", "minimapEnabled");
         featureGates("scoreboard", "scoreboardEnabled");
         featureGates("vanilla_hud", "vanillaHudEnabled");
         featureGates("world_map", "worldMapEnabled");
-        featureGates("resourcepack_browser", "resourcepackFoldersEnabled", "resourcepackBackgroundReload");
+        featureGates("resourcepack_browser", "resourcepackFoldersEnabled", "resourcepackBackgroundReload", "resourcepackAutoUpdate", "resourcepackRestore");
         featureGates("chat", "chatEnabled");
         featureGates("media_controls", "mediaControlsEnabled", "mediaNowPlayingHudEnabled");
         featureGates("memory", "memoryEnabled");

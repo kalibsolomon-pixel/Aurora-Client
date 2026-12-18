@@ -108,6 +108,37 @@ class ProfileMetadataAndControlsTest {
         assertFalse(manager.hotkeys().containsKey(b));
     }
 
+    @Test void onlyExplicitLocalBooleansEnableAutomaticChecks() {
+        var old = GSON.fromJson(com.aurora.client.config.ResourcePackMigrator.migrateConfig("""
+                {"resourcepackAutoUpdate":"true"}
+                """), AuroraConfig.class);
+        assertTrue(old.resourcepackRestore);
+        assertFalse(old.resourcepackAutoUpdate);
+        var explicit = GSON.fromJson(com.aurora.client.config.ResourcePackMigrator.migrateConfig("""
+                {"resourcepackAutoUpdate":true,"resourcepackRestore":false}
+                """), AuroraConfig.class);
+        assertFalse(explicit.resourcepackRestore);
+        assertTrue(explicit.resourcepackAutoUpdate);
+    }
+
+    @Test void importedProfilesCannotAuthorizeModrinthUpdates() {
+        var manager = ProfileManager.getInstance();
+        var live = AuroraConfig.get();
+        var profile = GSON.fromJson("""
+                {"name":"packs","fields":{"resourcepackAutoUpdate":true}}
+                """, Profile.class);
+        boolean before = live.resourcepackAutoUpdate;
+        try {
+            live.resourcepackAutoUpdate = false;
+            manager.applyProfile(profile);
+            assertFalse(live.resourcepackAutoUpdate);
+            live.resourcepackAutoUpdate = true;
+            assertFalse(manager.captureCurrent().fields.containsKey("resourcepackAutoUpdate"));
+        } finally {
+            live.resourcepackAutoUpdate = before;
+        }
+    }
+
     @Test void separateControlsDecidesWhetherBindingsFollowTheProfile() {
         var manager = ProfileManager.getInstance();
         var live = AuroraConfig.get();

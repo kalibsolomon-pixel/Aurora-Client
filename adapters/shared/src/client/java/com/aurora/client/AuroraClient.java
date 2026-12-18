@@ -72,6 +72,9 @@ public class AuroraClient implements ClientModInitializer {
         });
         com.aurora.client.config.profile.ServerProfileSwitcher.register();
         com.aurora.client.resourcepack.BackgroundReload.register();
+        com.aurora.client.screen.AuroraScreen.registerSearch();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
+                Timed.endTick(com.aurora.client.modrinth.PackUpdater::tick));
         com.aurora.client.ui.component.RecoveryToastOverlay.register();
         com.aurora.client.ui.component.CrashNoticeOverlay.register();
 

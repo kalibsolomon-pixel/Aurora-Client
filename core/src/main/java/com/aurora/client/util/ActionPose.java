@@ -2,7 +2,7 @@ package com.aurora.client.util;
 
 /** Time in client ticks. Only angles and animation phases cross into the model pass. */
 public final class ActionPose {
-    public enum Action { IDLE, BOW, CROSSBOW, MAP, ROW, LADDER }
+    public enum Action { IDLE, BOW, CROSSBOW, MAP, ROW, LADDER, SPRINT, SWIM, GLIDE }
 
     public Action action = Action.IDLE;
     public boolean left, twoHands;

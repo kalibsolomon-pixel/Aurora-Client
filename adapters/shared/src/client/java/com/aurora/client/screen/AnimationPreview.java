@@ -29,6 +29,7 @@ import java.util.List;
 /** An isolated avatar. Preview controls never use an item or change the live player's pose. */
 final class AnimationPreview extends FeatureSetting {
     private static final Vector3f CENTER = new Vector3f(0, 0.92f, 0);
+    private static final Vector3f PRONE = new Vector3f();
     private static final Quaternionf FACING = new Quaternionf().rotateZ((float) Math.PI);
     private Action action = Action.BOW;
     private boolean sample = true;
@@ -40,13 +41,17 @@ final class AnimationPreview extends FeatureSetting {
     AnimationPreview() { super("Player preview"); }
 
     FeatureSetting selector() {
-        return new EnumSetting<>("Preview Action", new Action[]{Action.BOW, Action.CROSSBOW, Action.MAP, Action.ROW, Action.LADDER},
+        return new EnumSetting<>("Preview Action", new Action[]{Action.BOW, Action.CROSSBOW, Action.MAP, Action.ROW, Action.LADDER,
+                Action.SPRINT, Action.SWIM, Action.GLIDE},
                 () -> action, next -> action = next).labels(a -> switch (a) {
             case BOW -> "Bow draw";
             case CROSSBOW -> "Crossbow";
             case MAP -> "Read map";
             case ROW -> "Row boat";
             case LADDER -> "Climb ladder";
+            case SPRINT -> "Sprint";
+            case SWIM -> "Swim";
+            case GLIDE -> "Glide";
             default -> "Idle";
         });
     }
@@ -75,12 +80,26 @@ final class AnimationPreview extends FeatureSetting {
         var avatar = new AvatarRenderState();
         avatar.skin = mc.player == null || StreamerMode.hideOwnSkin() ? DefaultPlayerSkin.getDefaultSkin() : mc.player.getSkin();
         avatar.pose = Pose.STANDING;
-        avatar.bodyRot = yaw;
+        boolean prone = action == Action.SWIM || action == Action.GLIDE;
+        avatar.bodyRot = prone ? yaw + 34 : yaw;
         avatar.showHat = avatar.showJacket = avatar.showLeftSleeve = avatar.showRightSleeve = true;
         avatar.showLeftPants = avatar.showRightPants = true;
         avatar.isPassenger = action == Action.ROW;
         float time = AuroraConfig.get().reducedMotion ? 16 : (System.nanoTime() % 2_000_000_000L) / 50_000_000f;
         float phase = time * 0.31415927f;
+        if (action == Action.SPRINT) {
+            avatar.walkAnimationPos = phase / 0.6662f;
+            avatar.walkAnimationSpeed = 0.85f;
+        } else if (action == Action.SWIM) {
+            avatar.pose = Pose.SWIMMING;
+            avatar.isInWater = true;
+            avatar.swimAmount = 1;
+        } else if (action == Action.GLIDE) {
+            avatar.pose = Pose.FALL_FLYING;
+            avatar.isFallFlying = true;
+            avatar.fallFlyingTimeInTicks = 20;
+            phase *= 0.5f;
+        }
         avatar.ageInTicks = time;
         avatar.maxCrossbowChargeDuration = 25;
         if (action == Action.BOW || action == Action.CROSSBOW) {
@@ -105,8 +124,11 @@ final class AnimationPreview extends FeatureSetting {
         if (avatar instanceof PlayerMotion carrier) {
             var motion = carrier.aurora$ensureMotion();
             motion.sample = sample;
-            motion.update(action, time, false, true, phase, phase, true);
+            motion.update(action, time, false, true, phase, action == Action.SPRINT ? 0.85f : phase, true);
         }
-        g.entity(avatar, rect.height() * 0.49f, CENTER, FACING, null, rect.left(), rect.top(), rect.right(), rect.bottom());
+        // The native renderer rotates a horizontal player about the feet.
+        int offset = prone ? Math.round(rect.height() * 0.45f * (float) Math.sin(Math.toRadians(180 - avatar.bodyRot))) : 0;
+        g.entity(avatar, rect.height() * 0.49f, prone ? PRONE : CENTER, FACING, null,
+                rect.left() - offset, rect.top(), rect.right() - offset, rect.bottom());
     }
 }

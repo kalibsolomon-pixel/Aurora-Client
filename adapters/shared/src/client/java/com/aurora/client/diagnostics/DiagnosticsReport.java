@@ -105,6 +105,7 @@ public final class DiagnosticsReport {
     /** Once per client tick. */
     public static void tick(Minecraft mc) {
         FrameBenchmark.tick();
+        HardwareMonitor.tick(mc);
         if (!LOG_ONCE || logged >= LOG_RUNS || FrameBenchmark.running()) return;
         // A level exists while ReceivingLevelScreen is still loading. Measuring
         // there consumes warm-up runs before the workload is actually available.
@@ -141,7 +142,7 @@ public final class DiagnosticsReport {
     private static String format(DiagnosticsText.Environment env, FabricLoader loader, FrameBenchmark.Stats stats) {
         return DiagnosticsText.format(env, mods(loader), stats, RecentErrors.lines(), KeybindPortabilityReport.warnings(false))
                 + scrub(OptimizationOwners.report(com.aurora.client.config.AuroraConfig.get())
-                + com.aurora.client.compat.EphemeraBridge.settingsReport());
+                + com.aurora.client.compat.EphemeraBridge.settingsReport() + HardwareMonitor.report());
     }
 
     private static String scrub(String text) {

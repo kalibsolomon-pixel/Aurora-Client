@@ -751,6 +751,7 @@ public class ProfileManager {
             com.aurora.client.config.KeybindMigrator.migrateProfileFields(p.fields, LOGGER);
             com.aurora.client.config.TextStyleMigrator.migrateProfileFields(p.fields, LOGGER);
             com.aurora.client.config.TitleBackdrop.migrate(p.fields);
+            com.aurora.client.config.ResourcePackMigrator.migrateProfile(p.fields);
             migrateEffectExpiry(p);
         }
         // 1. Reset all profile-scoped fields to factory defaults so any
