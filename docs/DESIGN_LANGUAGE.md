@@ -1791,7 +1791,8 @@ recipe, 18px section band between groups). These rules are now normative:
   scene and camera through nested screens. Each screen keeps its own blur and tint.
   In a world or on a server, settings keep the live world behind them.
   The world and server lists and their forms, including Add Server, Edit Server
-  and Direct Connection, keep the title camera and selected backdrop. They dim
+  and Direct Connection, keep the title camera and selected backdrop. Server forms
+  opened directly load the current panorama without advancing the rotation. They dim
   it behind the headings and controls and draw form panels over it. A single translucent
   panel separates rows with inset rules. When only LAN scanning is visible, the panel
   shrinks around the prompt. Create New World and Add Server yield primary emphasis

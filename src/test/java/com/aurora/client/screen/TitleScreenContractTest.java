@@ -107,6 +107,11 @@ class TitleScreenContractTest {
 
     @Test void browserFormsShareTheListBackdropAndKeepTheirPanels() {
         String browser = SourceTree.read("screen/BrowserTheme.java");
+        assertTrue(browser.contains("return screen instanceof ManageServerScreen || screen instanceof DirectJoinServerScreen;"));
+        assertTrue(browser.contains("if (scenes == null && !title && !listScreen(screen) && !serverForm(screen)) return false;"),
+                "server forms can load a panorama without a previous title or list frame");
+        assertTrue(browser.contains("boolean advance = title && enteringTitle;"),
+                "opening a form must preserve the current scene");
         String background = browser.substring(browser.indexOf("public static void background("),
                 browser.indexOf("public static boolean drawWorldTab("));
         assertTrue(background.contains("if (!drawPanorama(g, screen)) drawAtmosphere(g, screen);"),
