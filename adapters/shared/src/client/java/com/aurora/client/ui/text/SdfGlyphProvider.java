@@ -17,6 +17,9 @@ import java.io.IOException;
 final class SdfGlyphProvider implements GlyphProvider {
     private final GlyphProvider raster;
     private final SdfFace face;
+    // Direct mapped, scoped to this provider's lifetime. Deferred frames may still hold an
+    // instance after replacement, so only reuse immutable, exactly matching draws.
+    private final SdfInstance[] recent = new SdfInstance[512];
     private final CodepointMap<UnbakedGlyph> glyphs = new CodepointMap<>(UnbakedGlyph[]::new, UnbakedGlyph[][]::new);
 
     SdfGlyphProvider(GlyphProvider raster, SdfFace face) {
@@ -103,8 +106,16 @@ final class SdfGlyphProvider implements GlyphProvider {
             if (SdfTextSupport.drawing() && NativeSdfText.pipelineAvailable()) {
                 if (!attempted) prepareCell();
                 if (quad != null) {
-                    return NativeSdfText.glyph(cell, penX, penY, color, shadowColor, style, info.getAdvance(style.isBold()),
+                    int hash = 31 * (31 * codePoint + Float.floatToIntBits(penX)) + Float.floatToIntBits(penY);
+                    int slot = (hash * 0x9e3779b9) >>> 23;
+                    SdfInstance cached = recent[slot];
+                    if (cached != null && cached.matches(bounds, penX, penY, color, shadowColor, style, boldOffset, shadowOffset))
+                        return cached;
+                    var glyph = NativeSdfText.glyph(cell, penX, penY, color, shadowColor, style, info.getAdvance(style.isBold()),
                             boldOffset, shadowOffset, bounds, quad);
+                    if (glyph instanceof SdfInstance instance && style.getHoverEvent() == null && style.getClickEvent() == null)
+                        recent[slot] = instance;
+                    return glyph;
                 }
             }
             return rasterGlyph().createGlyph(penX, penY, color, shadowColor, style, boldOffset, shadowOffset);

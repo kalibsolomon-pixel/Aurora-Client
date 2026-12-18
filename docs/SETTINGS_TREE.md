@@ -42,7 +42,8 @@ These run without a setting of their own, or are part of how Aurora works rather
 
 ### 3.1 HUD Editor (Right Shift, in game) `{hudEditorKey}`
 
-- **Drag a module**: move it. `{hud:drag}`
+- **Drag a module** to move it. `{hud:drag}`
+- In Settings > World & HUD > HUD Editor, **Alignment Guides** marks nearby edges and centers on the screen and other visible modules. **Snapping** aligns a module within three GUI pixels of a match. Hold Shift after starting a drag to move freely. Both options start off and stay with this installation. `{hudEditorAlignmentGuides}` `{hudEditorSnapping}`
 - **Drag a corner**: resize it (scale). `{hud:resize}`
 - **Shift + left-click**: open that module's Aurora settings. `{hud:openSettings}`
 - **Right-click**: hide or show the module in the editor. `{hud:visibility}`
@@ -396,7 +397,7 @@ These controls change only how the game looks. The factory settings match **Vani
 - **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds idle sway and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
 
 - *Hands & Held Items*
-  - **Swing Curve**: dropdown Linear / Sine / Smoothstep / Quartic / Quintic / Cubic Out / Quartic Out · Linear. `{swingAnimationCurve}`
+  - **Swing Curve** defaults to Linear. Quick Strike accelerates early and eases back to rest. Heavy Strike builds up to a late strike. Sine, Smoothstep, Quartic, Quintic, Cubic Out and Quartic Out are also available. Curves affect first-person visuals only. `{swingAnimationCurve}`
   - **Hand Sway**: slider 0–100% · 100%. View-lag sway kept when turning. `{animHandSway}`
   - **Idle Sway**: toggle · off. `{idleSwayEnabled}`
   - **Idle Sway Curve**: dropdown Sine Breath / Lissajous / Smoothstep Drift / Double Sine / Pendulum / Circular · Sine Breath. `{idleSwayCurve}`
@@ -498,7 +499,7 @@ Full-screen map of explored terrain.
 In a world, Resource Packs blurs and dims the game behind the two pack lists. From the title screen the background stays opaque.
 
 #### Resourcepack Browser: removed `{card:resourcepack_browser}`
-No longer a card (2026-12-07). The Modrinth browser opens only from the Resource Pack Manager's **Modrinth** footer button (Options → Resource Packs, or Settings → Tools → Resource Packs → Open Pack Manager…), and its switch was retired. The catalog keeps the id as the unlisted Resource Pack Manager.
+No longer a card (2026-12-07). The Modrinth browser opens from global search or the Resource Pack Manager's **Modrinth** footer button (Options → Resource Packs, or Settings → Tools → Resource Packs → Open Pack Manager…), and its switch was retired. The catalog keeps the id as the unlisted Resource Pack Manager.
 
 The Modrinth browser uses the same window and sidebar dimensions as Settings. Filter by category on the left and search above the results on the right. Each pack has its own row with an Install button. Select the rest of the row to see its details.
 
@@ -526,7 +527,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **HUD Editor Key**: key · Right Shift. Also in vanilla Controls. `{hudEditorKey}`
   - >> Optional later: a read-only list of every Aurora keybind with links to its feature (section 5). `{new}`
 - *Search*
-  - **Ctrl+K** opens global search in Aurora menus. Find features, individual controls, settings pages and profiles. Choose a control to jump to it.
+  - **Ctrl+K** opens global search in Aurora menus. Find features, individual controls, settings pages and profiles. Choose a control to jump to it. Search for the Resource Pack Manager, Modrinth Pack Browser, Screenshot Manager, Profile Manager, Waypoint Manager or Memory Library to open it directly. In a world, search waypoints by name, group, dimension or description. Select a waypoint to edit it. Escape returns to the search.
   - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
   - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · maximum typos per search word. Words of 1–3 letters allow none, 4–6 allow one, 7–9 allow two and 10 or more allow three, up to the chosen limit. Global. `{searchTypoTolerance}`
 - *Text Editing* `{card:text_editing}`
@@ -592,7 +593,10 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
 
 Frame pacing, frame rate limiting and low-latency rendering were removed from Aurora on 2026-11-23 (handled by Ephemera).
 
-- *Hardware Intelligence* shows game CPU usage, GPU frame time and Java heap use. Choose **Measure** in a world and play with the game focused for ten seconds. After a two-second warmup, Aurora measures eight seconds of frame times. It reports average FPS and 1% lows, checks recent one-second samples against earlier ones and suggests one change to try. The estimate applies only to similar play at the same settings. Unstable or interrupted runs do not produce a prediction. Measurements stay local.
+- *Hardware Intelligence* shows game CPU usage, GPU frame time and Java heap use.
+  - **Performance Target** compares the last measurement with Quality (60 FPS), Balanced (120 FPS, default), Competitive (240 FPS) or Custom (30 to 1,000 FPS). The goal stays on this machine. Changing it reevaluates the last test without changing Minecraft settings or frame pacing. `{perfTarget}` `{perfCustomFps}`
+  - Choose **Measure** in a world and play with the game focused for ten seconds. After a two-second warmup, Aurora measures eight seconds of frame times. It reports average FPS and 1% lows, checks recent one-second samples against earlier ones and suggests one change to try. The estimate applies only to similar play at the same settings. Unstable, interrupted or temporarily throttled runs do not produce a prediction. Measurements stay local.
+  - **FPS goal** reports a sustained result when average FPS is within 2% of the goal or higher and the 95th percentile frame time is no more than 5% over budget. **Likely limit** considers the configured cap, sustained client-thread, process, GPU and heap load, frame stability and VSync. Missing counters provide no evidence. Try the suggested setting and measure again in the same scene.
 - *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features. **Copy Performance Report** measures five seconds of frames and copies a local report with optimization ownership, engine health and settings.
 - *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
 - *Ephemera Engine* and the groups below it appear when Ephemera shares settings. Switches update Ephemera directly. Restart labels and requirements appear beside the affected options.

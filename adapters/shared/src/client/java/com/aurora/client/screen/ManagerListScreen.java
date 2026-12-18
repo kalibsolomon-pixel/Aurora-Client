@@ -114,6 +114,7 @@ public abstract class ManagerListScreen<T> extends NativeGui.ScreenBase implemen
     /** The window owns the one backdrop capture; child buttons/rows use cached faces
      *  (a per-button blur tinted each control by whatever sat behind it). */
     @Override public boolean parentGlassOnly() { return true; }
+    @Override public boolean splitInspector() { return true; }
 
     protected final Screen parent;
 
@@ -379,8 +380,17 @@ public abstract class ManagerListScreen<T> extends NativeGui.ScreenBase implemen
     // the list's column edges.
     /** Header band height: matches the main window's header + body gap. */
     protected static final int HEADER_H = com.aurora.client.ui.util.UiDensity.HEADER + com.aurora.client.ui.util.UiDensity.HEADER_BODY_GAP;
-    /** Uniform window (compact pass, 2026-10-30): the same frame as every Aurora window. */
-    protected com.aurora.client.ui.util.UiDensity.Rect frame() { return com.aurora.client.ui.util.UiDensity.window(this.width, this.height); }
+    // Managers use the full settings frame. Geometry is queried repeatedly for each visible row.
+    private int frameWidth, frameHeight;
+    private com.aurora.client.ui.util.UiDensity.Rect cachedFrame;
+    protected com.aurora.client.ui.util.UiDensity.Rect frame() {
+        if (cachedFrame == null || frameWidth != width || frameHeight != height) {
+            frameWidth = width;
+            frameHeight = height;
+            cachedFrame = com.aurora.client.ui.util.SplitLayout.resolve(width, height).frame();
+        }
+        return cachedFrame;
+    }
     protected com.aurora.client.ui.util.UiDensity.Rect outerFrame() { return frame(); }
     protected void paintNavigation(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {}
     protected int windowHeight() { return frame().height(); }

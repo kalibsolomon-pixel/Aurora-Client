@@ -180,6 +180,8 @@ public class AuroraConfig {
     public boolean moduleCategories = true;
     /** H in the HUD Editor toggles this viewing preference across profiles and restarts. */
     public boolean hudEditorGuideHidden = false;
+    public boolean hudEditorAlignmentGuides = false;
+    public boolean hudEditorSnapping = false;
 
     public enum TextRendererMode {
         OFF("Off"),
@@ -499,6 +501,8 @@ public class AuroraConfig {
         QUINTIC,
         CUBIC_OUT,
         QUARTIC_OUT,
+        QUICK_STRIKE,
+        HEAVY_STRIKE,
         /** @deprecated use QUINTIC. Kept for save-compat. */
         @Deprecated
         CUBIC_HERMITE
@@ -554,6 +558,17 @@ public class AuroraConfig {
      * (render/SmoothFog). Stands down while an Iris shader pack draws the world.
      */
     public boolean smoothFog = false;
+
+    // Advisory only. Never set a limiter or change the game's options.
+    public enum PerformanceTarget {
+        QUALITY(60), BALANCED(120), COMPETITIVE(240), CUSTOM(0);
+
+        private final int fps;
+        PerformanceTarget(int fps) { this.fps = fps; }
+        public int fps(int custom) { return fps == 0 ? Math.clamp(custom, 30, 1000) : fps; }
+    }
+    public PerformanceTarget perfTarget = PerformanceTarget.BALANCED;
+    public int perfCustomFps = 144;
 
     // ---- Performance (ADR 0009) ----
     // Client optimizations Aurora owns. Every field is named perf*, so

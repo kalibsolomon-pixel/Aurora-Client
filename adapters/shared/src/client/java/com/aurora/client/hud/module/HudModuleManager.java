@@ -20,6 +20,7 @@ import java.util.Map;
 public class HudModuleManager {
     private final CallbackFailures failures = new CallbackFailures();
     private final Map<String, HudModule> modules = new LinkedHashMap<>();
+    private final Collection<HudModule> view = Collections.unmodifiableCollection(modules.values());
     private HudModule[] ordered = new HudModule[0];
 
     public void register(HudModule m) {
@@ -55,7 +56,7 @@ public class HudModuleManager {
      * render loop calls this every frame — each frame's ArrayList copy
      * was visible GC pressure when the editor is open.
      */
-    public Collection<HudModule> all() { return Collections.unmodifiableCollection(modules.values()); }
+    public Collection<HudModule> all() { return view; }
 
     public void renderAll(GuiGraphicsExtractor ctx) {
         Minecraft client = Minecraft.getInstance();

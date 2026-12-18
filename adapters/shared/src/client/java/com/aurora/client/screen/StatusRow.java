@@ -15,6 +15,7 @@ final class StatusRow extends FeatureSetting {
     private String last, fittedLabel, fittedValue, tooltip;
     private int lastWidth, valueWidth;
     private long style;
+    private boolean stacked;
     StatusRow(String label, Supplier<String> value) {
         super(label);
         this.value = value;
@@ -49,15 +50,20 @@ final class StatusRow extends FeatureSetting {
             lastWidth = w;
             style = key;
             last = current;
-            int room = Math.max(0, w - 30);
-            fittedValue = AuroraFontRenderer.ellipsize(font, current, Math.max(room / 2, room - font.width(label)), 0);
+            // Match the inspector's horizontal inset on both sides. Narrow readings
+            // get the full row on a second baseline before resorting to ellipses.
+            int room = Math.max(0, w - 34);
+            stacked = font.width(label) + font.width(current) > room && 2 * font.lineHeight <= baseHeight();
+            if (stacked) room = Math.max(0, w - 24);
+            fittedValue = AuroraFontRenderer.ellipsize(font, current, stacked ? room : Math.max(room / 2, room - font.width(label)), 0);
             valueWidth = font.width(fittedValue);
-            fittedLabel = AuroraFontRenderer.ellipsize(font, label, Math.max(0, room - valueWidth), 0);
+            fittedLabel = AuroraFontRenderer.ellipsize(font, label, stacked ? room : Math.max(0, room - valueWidth), 0);
             tooltip = fittedLabel.equals(label) && fittedValue.equals(current) ? null : label + "  " + current;
         }
-        int yText = AuroraFontRenderer.textY(font, y, baseHeight());
+        int band = stacked ? baseHeight() / 2 : baseHeight();
+        int yText = AuroraFontRenderer.textY(font, y, band);
         g.text(font, fittedLabel, x + 12, yText, MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
-        g.text(font, fittedValue, x + w - 8 - valueWidth, yText, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        g.text(font, fittedValue, x + w - 12 - valueWidth, stacked ? yText + band : yText, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
         if (tooltip != null) hoverTooltip(this, tooltip, x, y, w, baseHeight(), mx, my);
     }
 }

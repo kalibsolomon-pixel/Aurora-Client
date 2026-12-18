@@ -23,6 +23,13 @@ public final class AnimationCurves {
 
     private AnimationCurves() {}
 
+    // Integral of 20t(1-t)^3. Speed peaks a quarter of the way through the swing.
+    private static float strike(float t) {
+        if (t <= 0.5f) return t * t * (10f + t * (-20f + t * (15f - 4f * t)));
+        float u = 1f - t;
+        return 1f - u * u * u * u * (1f + 4f * t);
+    }
+
     /** Apply the configured swing curve. */
     public static float applySwing(float t) {
         AuroraConfig cfg = AuroraConfig.get();
@@ -42,6 +49,10 @@ public final class AnimationCurves {
             case QUINTIC, CUBIC_HERMITE -> smootherstep(t);
             case CUBIC_OUT -> cubicOut(t);
             case QUARTIC_OUT -> quarticOut(t);
+            // Asymmetric beta easing. Both finish at rest without overshoot.
+            // Evaluate near the closest endpoint to avoid cancellation on the return.
+            case QUICK_STRIKE -> strike(t);
+            case HEAVY_STRIKE -> 1f - strike(1f - t);
         };
     }
 

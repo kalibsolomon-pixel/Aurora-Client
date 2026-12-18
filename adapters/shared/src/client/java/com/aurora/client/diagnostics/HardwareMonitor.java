@@ -37,10 +37,30 @@ public final class HardwareMonitor {
         return trial != null || (c.infoEnabled && c.infoShowGpu)
                 || (visibleUntil != 0 && System.nanoTime() < visibleUntil);
     }
-    public static HardwareAdvice advice() { return advice; }
+    private static Trial completed;
+    private static int evaluatedTarget;
+    private static String goal;
+
+    private static void evaluate() {
+        AuroraConfig cfg = AuroraConfig.get();
+        var preset = cfg.perfTarget == null ? AuroraConfig.PerformanceTarget.BALANCED : cfg.perfTarget;
+        int target = preset.fps(cfg.perfCustomFps);
+        if (goal != null && target == evaluatedTarget) return;
+        evaluatedTarget = target;
+        Trial run = completed;
+        goal = HardwareAdvice.goal(run == null ? null : run.stats, target);
+        if (run != null) {
+            advice = HardwareAdvice.analyze(run.stats, run.fps, run.gpu, run.cpu, run.heap, run.thread,
+                    run.limit >= Options.UNLIMITED_FRAMERATE_CUTOFF ? 0 : run.limit, run.vsync,
+                    target, run.renderDistance, run.simulationDistance);
+        }
+    }
+
+    public static String targetResult() { evaluate(); return goal; }
+    public static HardwareAdvice advice() { evaluate(); return advice; }
     public static String result() { return trial == null ? result : "Measuring"; }
     public static String report() {
-        return "\nHardware test (last run)\n" + result() + "\nSame scene: " + advice.forecast()
+        return "\nHardware test (last run)\n" + result() + "\nTarget: " + targetResult() + "\nSame scene: " + advice.forecast()
                 + "\n" + advice.cause() + " - " + advice.suggestion() + "\n";
     }
 
@@ -51,6 +71,8 @@ public final class HardwareMonitor {
             return;
         }
         NativeUi.setScreen(mc, null);
+        completed = null;
+        goal = null;
         trial = new Trial(mc);
         advice = new HardwareAdvice("Measuring", "Test running", "Keep playing with the game focused");
         FrameBenchmark.calibrate(trial.fps, HardwareMonitor::finish);
@@ -64,13 +86,29 @@ public final class HardwareMonitor {
 
     private static final class Trial {
         final int[] fps = new int[8];
-        final double[] cpu = new double[16], gpu = new double[16], heap = new double[16];
+        double[] cpu = new double[16], gpu = new double[16], heap = new double[16], thread = new double[16];
+        final java.lang.management.ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+        final int renderDistance, simulationDistance;
+        FrameBenchmark.Stats stats;
+        long lastWall, lastThread = -1;
+
+        double threadLoad(long now) {
+            if (!threads.isCurrentThreadCpuTimeSupported() || !threads.isThreadCpuTimeEnabled()) return -1;
+            long nanos = threads.getCurrentThreadCpuTime();
+            double load = lastThread >= 0 && nanos >= lastThread && now > lastWall
+                    ? Math.min(100, 100.0 * (nanos - lastThread) / (now - lastWall)) : -1;
+            lastWall = now;
+            lastThread = nanos;
+            return load;
+        }
         final long start = System.nanoTime();
         final int width, height, limit;
         final boolean vsync;
         int count;
-        boolean interrupted;
+        boolean interrupted, throttled;
         Trial(Minecraft mc) {
+            renderDistance = mc.options.renderDistance().get();
+            simulationDistance = mc.hasSingleplayerServer() ? mc.options.simulationDistance().get() : 0;
             width = mc.getWindow().getWidth();
             height = mc.getWindow().getHeight();
             limit = mc.options.framerateLimit().get();
@@ -88,6 +126,10 @@ public final class HardwareMonitor {
                 || BackgroundReload.inProgress() || !mc.isWindowActive() || mc.getWindow().getWidth() != run.width
                 || mc.getWindow().getHeight() != run.height || mc.options.enableVsync().get() != run.vsync
                 || mc.options.framerateLimit().get() != run.limit)) run.interrupted = true;
+        // Minecraft may apply an idle cap even in a focused world. Never treat
+        // those frames as representative of the hardware or the configured limit.
+        if (run != null && now - run.start >= 2_000_000_000L
+                && mc.getFramerateLimitTracker().getFramerateLimit() < run.limit) run.throttled = true;
         if (now < next) return;
         next = now + 500_000_000L;
         long nanos = ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os
@@ -100,9 +142,11 @@ public final class HardwareMonitor {
         double render = mc.getGpuUtilization();
         cpu = usage < 0 ? "Unavailable" : Math.round(usage) + "%";
         gpu = !Double.isFinite(render) || render <= 0 ? "Unavailable" : render > 100 ? "100%+" : Math.round(render) + "%";
+        double threadLoad = run == null ? -1 : run.threadLoad(now);
         if (run != null && run.count < run.cpu.length && now - run.start >= 2_000_000_000L) {
             int i = run.count++;
             run.cpu[i] = usage;
+            run.thread[i] = threadLoad;
             run.gpu[i] = render;
             run.heap[i] = (rt.totalMemory() - rt.freeMemory()) * 100.0 / rt.maxMemory();
         }
@@ -117,9 +161,20 @@ public final class HardwareMonitor {
             advice = new HardwareAdvice("Unavailable", "Test interrupted", "Keep the game focused and menus closed");
             return;
         }
-        advice = HardwareAdvice.analyze(stats, run.fps, Arrays.copyOf(run.gpu, n),
-                Arrays.copyOf(run.cpu, n), Arrays.copyOf(run.heap, n),
-                run.limit >= Options.UNLIMITED_FRAMERATE_CUTOFF ? 0 : run.limit, run.vsync);
+        if (run.throttled) {
+            result = "Temporary FPS limit";
+            advice = new HardwareAdvice("Unavailable", "Frame rate throttled", "Retest while moving");
+            notifyPlayer("Temporary FPS limit. Retest while moving.");
+            return;
+        }
+        run.stats = stats;
+        run.cpu = Arrays.copyOf(run.cpu, n);
+        run.gpu = Arrays.copyOf(run.gpu, n);
+        run.heap = Arrays.copyOf(run.heap, n);
+        run.thread = Arrays.copyOf(run.thread, n);
+        completed = run;
+        goal = null;
+        evaluate();
         result = Math.round(stats.averageFps()) + " FPS average, " + Math.round(stats.onePercentLowFps()) + " FPS 1% low";
         notifyPlayer("Results in Settings > Performance");
     }

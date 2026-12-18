@@ -45,6 +45,7 @@ import java.util.concurrent.CompletableFuture;
  */
 public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements ThemedScreen {
     @Override public boolean parentGlassOnly() { return true; }
+    @Override public boolean splitInspector() { return true; }
 
     private static final int CARD_GAP = 8;
     private static final int CARD_MIN_W = 132;
@@ -125,7 +126,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
         previewW = previewH = 0;
         draggingEdit = false;
         draftMask = null;
-        var frame = UiDensity.window(this.width, this.height);
+        var frame = com.aurora.client.ui.util.SplitLayout.resolve(width, height).frame();
         panelX = frame.x();
         panelY = frame.y();
         panelW = frame.width();

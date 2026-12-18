@@ -13,6 +13,18 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class SdfVertexTest {
+    @Test void reuseRequiresTheSameBakedPairAndAllDrawParameters() {
+        var cell = new SdfAtlas.Cell(null, 2, 3, 42, 48, 1024, 1024);
+        var bounds = new SdfGlyphProvider.Bounds(0, 0, 6, 8);
+        var glyph = (SdfInstance) NativeSdfText.glyph(cell, 1, 2, 3, 4, Style.EMPTY, 5, 6, 7, bounds, bounds);
+        org.junit.jupiter.api.Assertions.assertTrue(glyph.matches(bounds, 1, 2, 3, 4, Style.EMPTY, 6, 7));
+        org.junit.jupiter.api.Assertions.assertFalse(glyph.matches(new SdfGlyphProvider.Bounds(0, 0, 6, 8),
+                1, 2, 3, 4, Style.EMPTY, 6, 7));
+        org.junit.jupiter.api.Assertions.assertFalse(glyph.matches(bounds, 1, 2, 3, 4, Style.EMPTY.withBold(true), 6, 7));
+        org.junit.jupiter.api.Assertions.assertFalse(glyph.matches(bounds, 1, 2, 3, 0, Style.EMPTY, 6, 7));
+        org.junit.jupiter.api.Assertions.assertFalse(glyph.matches(bounds, 1, 2, 3, 4, Style.EMPTY, 6, 8));
+    }
+
     @Test void glyphCornersMatchTheNativeTransformIncludingDepth() {
         var cell = new SdfAtlas.Cell(null, 2, 3, 42, 48, 1024, 1024);
         var bounds = new SdfGlyphProvider.Bounds(0, 0, 6, 8);

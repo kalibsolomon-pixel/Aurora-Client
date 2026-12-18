@@ -455,8 +455,10 @@ one screen.
 ### 5.4 Menu size and text size
 
 Aurora windows have their own scale, separate from Minecraft's GUI scale (ADR 0011, owner
-decision 2026-12-08). The layout does not change with it: the 460×308 window, 80×80 feature
-tiles and sidebar keep their size in Aurora units.
+decision 2026-12-08). Settings, Profiles, the Modrinth browser, Screenshots, Waypoints
+and the Memory Library share a centered frame up to 694 by 432 Aurora units. Keep
+12 units of space at each screen edge. Standalone pickers and editors retain the
+compact frame. Resource Packs uses the full viewport.
 
 - **Two kinds of units.** Windowed Aurora screens (`ThemedScreen.parentGlassOnly()`) and
   everything they draw (glass, content, tooltips, dropdowns, pickers, focus rings) use Aurora
@@ -630,12 +632,9 @@ content. Callers pass `MaterialSurface.frameInset(radius)` as the band cap. Head
 toolbars sit on one row from 16 to 36 px (`UiDensity.HEADER_TOP` to `UiDensity.HEADER`,
 20 px tall), and the body starts `UiDensity.HEADER_BODY_GAP` = 8 px below it.
 If the Settings tabs cannot fit beside the title even with reduced gaps, they take a row
-above the scrolling body when there is room. Tab widths follow the measured names. The uniform
-window is 460×308 px so the main content well holds a 4×3 card grid and an exact 8-row list
-with zero resting clip (beside the icon rail, the sidebar since 2026-12-09, the well is 396×252
-px and the four columns widen to 94×80 cards; beside the old labelled sidebar it was 338×252 with
-exact 80×80 cards), while Settings sub-tabs, detail screens
-and the Profiles tools row breathe cleanly. A scrolling column ends 20 px from the right edge:
+above the scrolling body when there is room. Tab widths follow the measured names. Use `SplitLayout.resolve` for the full manager frame and `UiDensity.window`
+for compact dialogs. Align the status value and label insets. If the two collide, put
+the value on the next baseline when the row has room. A scrolling column ends 20 px from the right edge:
 the 3 px scrollbar, its 5 px gap and the 12 px frame room. Free text in a window's own column
 (window titles) starts at `UiDensity.TITLE_X` = 16 px, where labels inside full-width rows
 start, so a title and the rows under it share one column. Small dialogs share the same frame

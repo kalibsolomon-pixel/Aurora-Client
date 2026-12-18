@@ -1732,13 +1732,15 @@ public final class FeatureRegistry {
                                 () -> cfg.swingAnimationCurve,
                                 v -> cfg.swingAnimationCurve = v).resetDefault(() -> defaults.swingAnimationCurve)
                                 .valueDescriptions(c -> switch (c) {
-                                    case LINEAR -> "Vanilla — no easing. Constant arm velocity. Feels limp.";
-                                    case SINE -> "Gentlest easing. Even acceleration in and out. Smooth but not punchy.";
-                                    case SMOOTHSTEP -> "Cubic ease-in-out (3t²−2t³). Subtle smoothing on both ends.";
-                                    case QUARTIC -> "Quartic ease-in-out. Holds endpoints flatter than cubic. Slightly weighty feel.";
-                                    case QUINTIC, CUBIC_HERMITE -> "Quintic ease-in-out (Perlin's smootherstep). Heaviest pendulum feel — flat acceleration at endpoints.";
-                                    case CUBIC_OUT -> "Cubic ease-out. Fast windup, slow follow-through. Combat-snappy.";
-                                    case QUARTIC_OUT -> "Quartic ease-out. Very snappy windup, long follow-through. The most 'punchy' curve. Recommended for swings.";
+                                    case LINEAR -> "Vanilla swing timing.";
+                                    case QUICK_STRIKE -> "Accelerate into an early strike, then ease back to rest.";
+                                    case HEAVY_STRIKE -> "Build up slowly, then accelerate into a late strike.";
+                                    case SINE -> "Gentle acceleration and a smooth return.";
+                                    case SMOOTHSTEP -> "Soften both ends of the swing.";
+                                    case QUARTIC -> "Concentrate the movement in the middle.";
+                                    case QUINTIC, CUBIC_HERMITE -> "A gradual start and finish with a fast middle.";
+                                    case CUBIC_OUT -> "Fast start with a longer follow-through.";
+                                    case QUARTIC_OUT -> "Immediate strike with a very slow finish.";
                                 }),
                         SliderSetting.of("Hand Sway",
                                 () -> cfg.animHandSway,

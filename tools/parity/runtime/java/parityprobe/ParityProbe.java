@@ -808,8 +808,10 @@ public final class ParityProbe implements ClientModInitializer {
                 var event = new net.minecraft.client.input.MouseButtonEvent(
                         Double.parseDouble(args[1]), Double.parseDouble(args[2]),
                         new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
-                NativeUi.screen(client).mouseClicked(event, false);
-                NativeUi.screen(client).mouseReleased(event);
+                var pressed = NativeUi.screen(client);
+                pressed.mouseClicked(event, false);
+                // Measure closes the menu immediately. Never release into another screen.
+                if (NativeUi.screen(client) == pressed) pressed.mouseReleased(event);
             }
             // `mouse-down x y` / `mouse-drag x y` / `mouse-up x y` (GUI px): one left press, drag
             // step or release through the open screen, with the GUI pointer parked there too.

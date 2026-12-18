@@ -62,7 +62,10 @@ class SplitMenuTest {
         String constructor = menu.substring(menu.indexOf("SplitMenu(Screen parent)"), menu.indexOf("private SearchIndex<Module> searchIndex()"));
         assertFalse(constructor.contains("searchIndex()"));
         assertFalse(constructor.contains("builder()"));
-        assertTrue(menu.contains("searchIndex().search(query, SearchMatcher.configuredTolerance())"));
+        assertTrue(menu.contains("int tolerance = SearchMatcher.configuredTolerance()"));
+        assertTrue(menu.contains("searchIndex().search(query, tolerance)"));
+        assertTrue(menu.contains("places.search(query, tolerance)"));
+        assertTrue(menu.contains("placesRevision != feature.revision() || !scope.equals(placesScope)"));
         assertTrue(menu.contains("List.copyOf(FeatureRegistry.settingsPages())"));
         assertTrue(menu.contains("cachedSearch.modules == modules && cachedSearch.pages.equals(pages)"));
     }
@@ -73,7 +76,7 @@ class SplitMenuTest {
         assertTrue(menu.contains("screen.revealMatch(via.get(id)"));
         assertTrue(menu.contains("new ProfileOptionsScreen("));
         String add = menu.substring(menu.indexOf("private void add(Module"), menu.indexOf("m::toggle"));
-        for (String prefix : java.util.List.of("profile/", "page/", "control/"))
+        for (String prefix : java.util.List.of("profile/", "page/", "control/", "waypoint/", "manager/"))
             assertTrue(add.contains(prefix), prefix);
     }
 

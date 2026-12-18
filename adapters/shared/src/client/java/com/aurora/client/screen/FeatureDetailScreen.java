@@ -82,6 +82,8 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private int headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     private List<String> descriptionLines = List.of();
     private String fullHeaderDescription;
+    private Component titleText, summaryText;
+    private int fittedTitleRoom = -1, fittedTitleStyle, titleWidth, summaryWidth;
     private String headerLine;
     private boolean quarantinedHeader;
     private int quarantineBtnW;
@@ -102,6 +104,8 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             descriptionLines = List.of();
         } else {
             descriptionLines = List.of(AuroraFontRenderer.ellipsizeCaption(this.font, summary, width));
+            summaryText = AuroraFontRenderer.caption(descriptionLines.getFirst());
+            summaryWidth = this.font.width(summaryText);
         }
         quarantinedHeader = com.aurora.client.health.CrashQuarantine.isQuarantined(meta.id);
         quarantineBtnW = (quarantinedHeader && this.font != null)
@@ -842,12 +846,18 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             int titleRight = NativeGui.visible(resetBtn) ? resetBtn.getX() : doneBtn.getX();
             float titleScale = 1.16f;
             int titleRoom = Math.max(0, titleRight - titleX - (titleSwitch ? 44 : 6));
-            String breadcrumb = AuroraFontRenderer.ellipsizeRole(this.font, meta.displayName,
-                    (int) (titleRoom / titleScale), AuroraFontRenderer.Role.TITLE);
-            var titleText = AuroraFontRenderer.role(breadcrumb, AuroraFontRenderer.Role.TITLE);
+            int style = AuroraFontRenderer.styleKey();
+            if (titleRoom != fittedTitleRoom || fittedTitleStyle != style) {
+                fittedTitleRoom = titleRoom;
+                fittedTitleStyle = style;
+                String breadcrumb = AuroraFontRenderer.ellipsizeRole(this.font, meta.displayName,
+                        (int) (titleRoom / titleScale), AuroraFontRenderer.Role.TITLE);
+                titleText = AuroraFontRenderer.role(breadcrumb, AuroraFontRenderer.Role.TITLE);
+                titleWidth = Math.round(this.font.width(titleText) * titleScale);
+            }
             int centerY = doneBtn.getY() + doneBtn.getHeight() / 2;
             if (titleSwitch) {
-                int end = titleX + Math.round(this.font.width(titleText) * titleScale);
+                int end = titleX + titleWidth;
                 sidebar.paintTitleSwitch(ctx, end + 6, centerY, effMouseX, effMouseY);
             }
             ctx.pose().pushMatrix();
@@ -862,8 +872,8 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             int lineY = AuroraFontRenderer.captionTextY(this.font, compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER + 4,
                     captionH);
             for (String line : descriptionLines) {
-                ctx.text(this.font, AuroraFontRenderer.caption(line), titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
-                int lineW = AuroraFontRenderer.captionWidth(this.font, line);
+                ctx.text(this.font, summaryText, titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+                int lineW = summaryWidth;
                 if (fullHeaderDescription != null && !fullHeaderDescription.isBlank() && !line.equals(fullHeaderDescription)
                         && com.aurora.client.ui.component.TooltipPresenter.hit(titleX, lineY - 1, lineW, captionH + 2, effMouseX, effMouseY)) {
                     com.aurora.client.ui.component.TooltipPresenter.offer(meta, fullHeaderDescription,

@@ -4,6 +4,7 @@ import com.aurora.client.adapter.NativeGui;
 
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.feature.impl.WaypointFeature;
 import com.aurora.client.module.Module;
 import com.aurora.client.module.ModuleManager;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -53,6 +54,10 @@ final class SplitMenu {
     // One client-thread snapshot. Never retain a screen, its controls or navigation state.
     private record CatalogSearch(List<Module> modules, List<SettingsPages.Page> pages, SearchIndex<Module> index) {}
     private static CatalogSearch cachedSearch;
+    // Saved places belong to this menu and world only. Never keep them in the static catalog.
+    private SearchIndex<Module> places;
+    private long placesRevision;
+    private String placesScope;
     private static List<String> indexedProfiles = List.of();
 
     static Screen globalSearch(Screen parent) {
@@ -103,6 +108,12 @@ final class SplitMenu {
         for (var p : pages) {
             builder.entry(new Module("page/" + p.label(), p.label(), "Settings")).field("Settings " + p.label(), 3, null);
         }
+        manager(builder, "packs", "Resource Pack Manager", "packs");
+        manager(builder, "browse", "Modrinth Pack Browser", "download resource packs");
+        manager(builder, "waypoints", "Waypoint Manager", "saved places");
+        manager(builder, "screenshots", "Screenshot Manager", "screenshots");
+        manager(builder, "profiles", "Profile Manager", "profiles");
+        manager(builder, "memory", "Memory Library", "recordings clips");
         for (String name : profiles) {
             builder.entry(new Module("profile/" + name, "Profile / " + name, "Profile options"))
                     .field("Profile " + name, 3, null).field(name, 3, null);
@@ -110,6 +121,47 @@ final class SplitMenu {
         indexedProfiles = List.copyOf(profiles);
         cachedSearch = new CatalogSearch(modules, pages, builder.build());
         return cachedSearch.index;
+    }
+
+    private static void manager(SearchIndex.Builder<Module> builder, String id, String name, String alias) {
+        builder.entry(new Module("manager/" + id, name, "Open " + name))
+                .field(name, 5, null).field("Open " + name, 5, null).field(alias, 3, null);
+    }
+
+    private List<SearchIndex.Hit<Module>> results() {
+        int tolerance = SearchMatcher.configuredTolerance();
+        var general = searchIndex().search(query, tolerance);
+        var feature = WaypointFeature.get();
+        if (feature == null || Minecraft.getInstance().level == null) return general;
+        String scope = WaypointFeature.scopeKey();
+        if (scope == null) return general;
+        var points = feature.currentWorldWaypoints();
+        if (points.isEmpty()) return general;
+        if (places == null || placesRevision != feature.revision() || !scope.equals(placesScope)) {
+            var builder = SearchIndex.<Module>builder();
+            for (var point : points) {
+                if (point == null || point.id == null) continue;
+                String dimension = point.dimension.replace("minecraft:", "").replace('_', ' ');
+                String detail = point.group.isBlank() ? dimension : point.group + " / " + dimension;
+                builder.entry(new Module("waypoint/" + point.id, point.name + " / " + detail, "Edit " + point.name))
+                        .field(point.name, 5, null).field("Waypoint " + point.name + " " + detail, 3, null)
+                        .field(point.description, 1, null);
+            }
+            places = builder.build();
+            placesRevision = feature.revision();
+            placesScope = scope;
+        }
+        var matches = places.search(query, tolerance);
+        if (matches.isEmpty()) return general;
+        // Both lists are already ranked. Keep exact names first without sorting all hits again.
+        var merged = new ArrayList<SearchIndex.Hit<Module>>(general.size() + matches.size());
+        int j = 0;
+        for (var hit : general) {
+            while (j < matches.size() && matches.get(j).score() > hit.score()) merged.add(matches.get(j++));
+            merged.add(hit);
+        }
+        while (j < matches.size()) merged.add(matches.get(j++));
+        return merged;
     }
 
     private static void addSearchEntry(SearchIndex.Builder<Module> builder, Module module, FeatureMetadata feature) {
@@ -202,7 +254,7 @@ final class SplitMenu {
         private int x, y, width, top, count, viewportHeight;
         private Font font;
         private double thumbOffset = -1;
-        private final Map<String, List<Component>> fitted = new HashMap<>();
+        private final Map<Row, List<Component>> fitted = new java.util.IdentityHashMap<>();
         private int fitStyle;
         private final Component[] compactTabs = new Component[TABS.length];
         private final int[] tabWidths = new int[TABS.length];
@@ -223,13 +275,13 @@ final class SplitMenu {
         // Keep short names in the body font. Measure longer ones once per font and layout.
         private void drawName(GuiGraphicsExtractor g, Row row, int color) {
             int left = x + 25, top = row.open.getY(), height = row.open.getHeight();
-            List<Component> lines = fitted.get(row.label);
+            List<Component> lines = fitted.get(row);
             if (lines == null) {
-                int room = row.open.getWidth() - (arranging ? 50 : 27);
+                int room = Math.max(1, row.open.getWidth() - (arranging ? 50 : 31));
                 lines = font.width(row.label) <= room ? List.of()
                         : WordWrap.lines(row.label, room, 2, text -> AuroraFontRenderer.captionWidth(font, text))
                                 .stream().map(AuroraFontRenderer::caption).toList();
-                fitted.put(row.label, lines);
+                fitted.put(row, lines);
             }
             if (lines.isEmpty()) {
                 g.text(font, row.label, left, AuroraFontRenderer.textY(font, top, height), color, false);
@@ -375,7 +427,7 @@ final class SplitMenu {
                     }
                 }
             } else {
-                for (var hit : searchIndex().search(query, SearchMatcher.configuredTolerance())) {
+                for (var hit : results()) {
                     add(hit.value(), register);
                     if (hit.via() != null) via.put(hit.value().id, hit.via());
                 }
@@ -387,6 +439,9 @@ final class SplitMenu {
             rows.add(byId.computeIfAbsent(m.id, id -> {
                 var open = action(m.name, () -> selected.equals(id) ? "Selected" : "", () -> { if (!arranging) inspect(m); });
                 register.accept(open);
+                if (id.startsWith("manager/") || id.startsWith("waypoint/"))
+                    return new Row(m.name, IconCatalog.glyph(id.startsWith("waypoint/") ? "location_on" : "folder_open"),
+                            m, open, null, null);
                 if (id.startsWith("control/") || id.startsWith("profile/") || id.startsWith("page/"))
                     return new Row(m.name, IconCatalog.glyph(id.startsWith("profile/") ? "person" : "settings"), m, open, null, null);
                 if (arranging || destinations.containsKey(id))
@@ -400,6 +455,31 @@ final class SplitMenu {
 
         private void inspect(Module module) {
             String id = module.id;
+            Screen origin = NativeUi.screen(Minecraft.getInstance());
+            if (id.startsWith("manager/")) {
+                show(switch (id.substring(8)) {
+                    case "packs" -> ResourcePackManagerScreen.open(origin);
+                    case "browse" -> new ResourcePackBrowserScreen(origin);
+                    case "waypoints" -> new WaypointManagerScreen(origin);
+                    case "screenshots" -> new ScreenshotManagerScreen(origin);
+                    case "profiles" -> new ProfileManagerScreen(origin);
+                    case "memory" -> new com.aurora.client.memory.MemoryLibraryScreen(origin);
+                    default -> throw new IllegalArgumentException(id);
+                });
+                return;
+            }
+            if (id.startsWith("waypoint/")) {
+                var feature = WaypointFeature.get();
+                if (feature == null || !java.util.Objects.equals(placesScope, WaypointFeature.scopeKey())) return;
+                String key = id.substring(9);
+                for (var point : feature.currentWorldWaypoints()) {
+                    if (point != null && key.equals(point.id)) {
+                        show(new WaypointEditScreen(origin, point, false));
+                        break;
+                    }
+                }
+                return;
+            }
             if (id.startsWith("profile/")) {
                 show(new ProfileOptionsScreen(NativeUi.screen(Minecraft.getInstance()), id.substring(8)));
                 return;
