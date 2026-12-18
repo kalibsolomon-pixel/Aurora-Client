@@ -300,7 +300,7 @@ Your armor — and optionally your hands — and its durability. Slots are alway
 - **Horizontal Layout**: toggle · on. `{armorHorizontal}`
 - **Show Main Hand**: toggle · off · the main hand in the strip when it holds something. `{armorHudShowMainHand}`
 - **Show Off Hand**: toggle · off · the off hand in the strip when it holds something. `{armorHudShowOffHand}`
-- **Background**: dropdown None / Solid / Vanilla · Vanilla (one hotbar-strip graphic; VANILLA is offered only here and on Potion HUD). `{armorHudBgMode}`
+- **Background**: dropdown None / Solid / Vanilla · Vanilla. The Vanilla strip sits behind the items only. Durability numbers use the HUD text shadow without a separate background. `{armorHudBgMode}`
 - **Background Color (when Solid)**: color · black, 50%. `{armorHudBgColor}`
 
 #### Reach Display · off `{card:reach_display}`
