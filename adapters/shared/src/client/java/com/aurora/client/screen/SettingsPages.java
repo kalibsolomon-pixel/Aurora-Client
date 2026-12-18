@@ -1,6 +1,9 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.compat.EphemeraOwnership;
+import com.aurora.client.compat.EphemeraBridge;
+import com.aurora.client.diagnostics.OptimizationOwners;
+import com.aurora.client.health.MixinHealth;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.setting.*;
 
@@ -181,8 +184,10 @@ public final class SettingsPages {
         PAGES.add(new Page("World & HUD", List.copyOf(worldEntries)));
 
         PAGES.add(new Page("Performance", List.of(
+                compatibility(), optimizationOwners(cfg),
                 entry("decoupled_input").pageSummary("Applies mouse movement at the very start of each frame."),
-                group("debug_screen", "Debug Screen", shared.debugEntryCache()).pageSummary("Makes the F3 screen cheaper to draw."),
+                group("debug_screen", "Debug Screen", MixinHealth.stoodDown("DebugScreenEntryCacheMixin")
+                        ? new StatusRow("F3 updates", () -> "Managed by Ephemera") : shared.debugEntryCache()).pageSummary("Makes the F3 screen cheaper to draw."),
                 group("maps", "Maps", shared.minimapRefreshCap()).pageSummary("Limits how often the minimap redraws its terrain."))));
 
         FeatureSetting openScreenshots = FeatureRegistry.mappingAction("Open Screenshot Manager",
@@ -193,12 +198,14 @@ public final class SettingsPages {
                 () -> cfg.resourcepackFoldersEnabled, v -> { cfg.resourcepackFoldersEnabled = v; AuroraConfig.save(); })
                 .resetDefault("resourcepackFoldersEnabled", () -> defaults.resourcepackFoldersEnabled)
                 .description("Discovers resource packs inside subfolders of resourcepacks/ and opens Aurora's folder-aware manager in Options → Resource Packs.");
-        boolean externalReload = com.aurora.client.health.MixinHealth.stoodDown("BackgroundReloadMixin");
-        FeatureSetting backgroundReload = new BooleanSetting(externalReload ? "Handled by RRLS" : "Background Reloads",
+        boolean externalReload = MixinHealth.stoodDown("BackgroundReloadMixin");
+        String reloadLabel = externalReload ? "Background Reloads (RRLS)"
+                : MixinHealth.failed("BackgroundReloadMixin") ? "Background Reloads (failed to load)" : "Background Reloads";
+        FeatureSetting backgroundReload = new BooleanSetting(reloadLabel,
                 () -> cfg.resourcepackBackgroundReload, v -> { cfg.resourcepackBackgroundReload = v; AuroraConfig.save(); })
                 .resetDefault("resourcepackBackgroundReload", () -> defaults.resourcepackBackgroundReload)
                 .description("Keep playing or using menus while resource packs reload. Startup and error recovery still show the loading screen.")
-                .disabled(() -> externalReload || com.aurora.client.health.MixinHealth.failed("BackgroundReloadMixin"));
+                .disabled(() -> externalReload || MixinHealth.failed("BackgroundReloadMixin"));
         FeatureSetting openPackManager = ButtonSetting.semantic("Open Pack Manager…",
                 () -> {
                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -239,38 +246,83 @@ public final class SettingsPages {
                 .pageGroup(true);
     }
 
+    private static FeatureMetadata compatibility() {
+        List<FeatureSetting> rows = new ArrayList<>();
+        rows.add(new StatusRow("Ephemera", () -> !EphemeraBridge.isLoaded() ? "Not installed"
+                : EphemeraBridge.hasSettings() ? "Connected" : "Settings unavailable"));
+        rows.add(StatusRow.summary("Renderer", () -> EphemeraBridge.hasSettings()
+                ? EphemeraBridge.statusSummary() : com.aurora.client.adapter.NativeUi.gpuBackend()));
+        var overlaps = OptimizationOwners.overlaps(MixinHealth.standDowns());
+        if (overlaps.isEmpty()) rows.add(new StatusRow("Other overlapping mods", () -> "None detected"));
+        for (var match : overlaps) rows.add(new StatusRow(match.area(), match::mod));
+        if (EphemeraBridge.isLoaded() && MixinHealth.stoodDown("BackgroundReloadMixin")
+                && net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
+                        .map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("26.3")).orElse(false)) {
+            rows.add(new StatusRow("RRLS and Ephemera", () -> "May disable GUI caching"));
+            rows.add(new StatusRow("Alternative", () -> "Use Background Reloads without RRLS"));
+        }
+        rows.add(ButtonSetting.semantic("Copy Performance Report", "Copy",
+                com.aurora.client.diagnostics.DiagnosticsReport::runAndCopy)
+                .description("Measure frame times for five seconds and copy a local report with both engines' settings and health."));
+        return group("compatibility", "Compatibility", rows.toArray(FeatureSetting[]::new))
+                .pageSummary("See which installed mods handle overlapping features.");
+    }
+
+    private static FeatureMetadata optimizationOwners(AuroraConfig cfg) {
+        List<FeatureSetting> rows = new ArrayList<>();
+        for (var entry : OptimizationOwners.ALL) {
+            rows.add(new StatusRow(entry.label(), new java.util.function.Supplier<>() {
+                long generation = -1;
+                String owner;
+                public String get() {
+                    if (generation != MixinHealth.generation()) {
+                        generation = MixinHealth.generation();
+                        owner = OptimizationOwners.owner(entry.gate());
+                    }
+                    return !"Aurora".equals(owner) ? owner
+                            : entry.enabled().test(cfg) ? "Aurora" : "Aurora (off)";
+                }
+            }));
+        }
+        return group("optimization_owners", "Optimization Owners", rows.toArray(FeatureSetting[]::new))
+                .pageSummary("The mod responsible for each optimization. Other mods keep their own switches.");
+    }
+
     private static void attachEphemeraSettings() {
         ephemeraSettingsAttached = true;
-        List<FeatureSetting> rows = new ArrayList<>();
-        rows.add(ButtonSetting.semantic("Open Ephemera Settings", () ->
-                com.aurora.client.compat.EphemeraBridge.openConfigScreen(
+        List<FeatureMetadata> groups = new ArrayList<>();
+        groups.add(group("ephemera_engine", "Ephemera Engine",
+                StatusRow.summary("Engine health", EphemeraBridge::healthSummary),
+                ButtonSetting.semantic("Open Ephemera Settings", () -> EphemeraBridge.openConfigScreen(
                         com.aurora.client.adapter.NativeUi.screen(net.minecraft.client.Minecraft.getInstance())))
-                .description(com.aurora.client.compat.EphemeraBridge::statusSummary));
-        String currentCategory = null;
-        for (com.aurora.client.compat.EphemeraBridge.OptionInfo opt : com.aurora.client.compat.EphemeraBridge.options()) {
-            String cat = opt.category();
-            if (cat != null && !cat.isEmpty() && !cat.equals(currentCategory)) {
-                rows.add(new SectionHeaderSetting(cat));
-                currentCategory = cat;
-            }
+                        .description(EphemeraBridge::statusSummary)));
+        var categories = new java.util.LinkedHashMap<String, List<FeatureSetting>>();
+        for (var opt : EphemeraBridge.options()) {
+            String category = opt.category().isBlank() ? "General" : opt.category();
+            var rows = categories.computeIfAbsent(category, ignored -> new ArrayList<>());
             String key = opt.key();
-            String desc = opt.requiresRestart()
-                    ? opt.description() + " (Requires restart.)"
-                    : opt.description();
-            rows.add(new BooleanSetting(opt.label(),
-                    () -> com.aurora.client.compat.EphemeraBridge.getBoolean(key),
-                    v -> com.aurora.client.compat.EphemeraBridge.setBoolean(key, v))
+            boolean vulkanOnly = key.equals("terrainVulkanMeshShaders") && !EphemeraBridge.backend().equals("VULKAN");
+            boolean terrain = key.startsWith("terrain") && !key.equals("terrainEngineEnabled");
+            java.util.function.BooleanSupplier needsTerrain = () -> terrain && !EphemeraBridge.getBoolean("terrainEngineEnabled");
+            String label = opt.label() + (opt.requiresRestart() ? " (restart)" : "");
+            rows.add(new BooleanSetting(label, () -> EphemeraBridge.getBoolean(key),
+                    value -> EphemeraBridge.setBoolean(key, value))
                     .resetDefault(opt::defaultValue)
-                    .description(desc));
+                    .description(() -> vulkanOnly ? "Requires Vulkan." : needsTerrain.getAsBoolean()
+                            ? "Enable the terrain engine first." : opt.description())
+                    .disabled(() -> vulkanOnly || needsTerrain.getAsBoolean()));
+            if (vulkanOnly) rows.add(new StatusRow("Mesh shaders", () -> "Requires Vulkan"));
+            if (key.equals("terrainEngineEnabled"))
+                rows.add(new StatusRow("Terrain options", () -> "Enable the terrain engine first")
+                        .visibleWhen(needsTerrain));
         }
-        FeatureMetadata ephemeraGroup = group("ephemera_engine", "Ephemera Engine",
-                rows.toArray(FeatureSetting[]::new))
-                .pageSummary("Hardware-accelerated terrain, culling, and visuals provided by Ephemera.");
+        categories.forEach((category, rows) -> groups.add(group("ephemera_" + category.toLowerCase(java.util.Locale.ROOT),
+                "Ephemera \u00b7 " + category, rows.toArray(FeatureSetting[]::new))));
         for (int i = 0; i < PAGES.size(); i++) {
             Page page = PAGES.get(i);
             if ("Performance".equals(page.label())) {
                 List<FeatureMetadata> entries = new ArrayList<>(page.entries());
-                entries.add(ephemeraGroup);
+                entries.addAll(groups);
                 PAGES.set(i, new Page(page.label(), List.copyOf(entries)));
                 return;
             }

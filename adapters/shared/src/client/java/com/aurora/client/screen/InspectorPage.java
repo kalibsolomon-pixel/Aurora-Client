@@ -43,6 +43,21 @@ final class InspectorPage {
     InspectorPage(FeatureMetadata feature) {
         settings = false;
         switch (feature.id) {
+            case "animations" -> {
+                preview = null;
+                if (com.aurora.client.health.MixinHealth.stoodDown("ThirdPersonPoseMixin")) {
+                    rows.add(new StatusRow("Player poses", () -> "Managed by Not Enough Animations"));
+                } else if (com.aurora.client.health.MixinHealth.failed("ThirdPersonPoseMixin")
+                        || com.aurora.client.health.MixinHealth.failed("AvatarMotionStateMixin")
+                        || com.aurora.client.health.MixinHealth.failed("AvatarMotionMixin")) {
+                    rows.add(new StatusRow("Player preview", () -> "Pose support failed to load"));
+                } else {
+                    AnimationPreview model = new AnimationPreview();
+                    rows.add(model);
+                    rows.add(model.selector());
+                }
+                rows.addAll(feature.settings);
+            }
             case "crosshair" -> {
                 preview = new InspectorPreview(InspectorPreview.Mode.CROSSHAIR);
                 rows.add(preview);
@@ -130,7 +145,7 @@ final class InspectorPage {
             case "General" -> "Customize keyboard shortcuts, search and sound.";
             case "Appearance" -> "Adjust the menu size, colors, text and glass.";
             case "World & HUD" -> "Choose how the world, player list and nametags look.";
-            case "Performance" -> "Fine-tune input, the debug screen and map updates.";
+            case "Performance" -> "Check compatibility, review optimizations and tune performance.";
             case "Tools" -> "Manage screenshots, resource packs and diagnostics.";
             default -> "";
         };

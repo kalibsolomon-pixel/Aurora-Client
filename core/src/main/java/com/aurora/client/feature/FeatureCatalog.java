@@ -257,7 +257,7 @@ public final class FeatureCatalog {
         module("particles", "Particles", "Per-particle control over every vanilla particle type — hide ones you find distracting and resize the rest.");
         module("item_scale", "Item Scale", "Resize, rotate and position individual items.");
         module("held_item_seams", "Held Item Seam Fix", "Hides the hairline seams that can appear between the faces of your first-person held items at certain camera angles.");
-        module("animations", "Animations", "Swing curves, hand sway, compact eating, classic block poses, equip dips, view bob, 1.8-style damage tilt, retro backwards walking and sneak poses, idle held-item sway and third-person eating, drinking, blocking and crawling.");
+        module("animations", "Animations", "Adjust player poses, hand movement, item use and camera motion.");
         module("keystrokes", "Keystrokes", "Displays your WASD, mouse, jump, and sneak keys as a HUD overlay that lights up in real time as you press them.");
         module("minimap", "Minimap", "A top-down map of the world around you, shown as a HUD overlay. Renders terrain, waypoints, and nearby entities as colored dots.");
         module("scoreboard", "Scoreboard HUD", "Replaces the vanilla scoreboard sidebar with a HUD module you can move, resize and restyle. Off in a fresh install, so existing installs keep vanilla's sidebar.");
@@ -327,7 +327,7 @@ public final class FeatureCatalog {
         classify("particles", FairPlay.COSMETIC, "Hides, resizes or recolors particle types on your screen.");
         classify("item_scale", FairPlay.COSMETIC, "Changes the size and position of the item in your hand.");
         classify("held_item_seams", FairPlay.COSMETIC, "Hides texture seams on the item in your hand.");
-        classify("animations", FairPlay.COSMETIC, "Changes how your own hands, items, camera bob and damage tilt are drawn, your own sneaking pose and the way player models walk backwards, eat, drink, block and crawl. Use timing, attacks and what is sent to the server are unchanged.");
+        classify("animations", FairPlay.COSMETIC, "Changes how your own hands, items, camera bob and damage tilt are drawn, your own sneaking pose and the way player models walk backwards, eat, drink, block, shoot, read maps, row, climb and crawl. Use timing, attacks and what is sent to the server are unchanged.");
         classify("keystrokes", FairPlay.VANILLA_INFORMATION, "Shows your own key and mouse presses.");
         classify("minimap", FairPlay.VANILLA_INFORMATION, "A map of terrain your client has loaded, with your waypoints and dots for nearby mobs. Dots for other players are an information advantage and ship off.", "minimapShowPlayers");
         classify("scoreboard", FairPlay.VANILLA_INFORMATION, "Replaces the vanilla scoreboard sidebar with a movable, resizable module that shows the same rows and scores as vanilla. Off in a fresh install.", "scoreboardEnabled");
@@ -402,8 +402,12 @@ public final class FeatureCatalog {
         mixin("HandMotionMixin", "hand sway, compact eating and classic block poses", "animations").gates("animBlockHitSwing");
         mixin("HandEquipMixin", "skipping equip dips and slot-only re-equip", "animations").gates("animNoUseDip", "animNoCooldownDip");
         mixin("RetroBodyTurnMixin", "retro backwards walking", "animations").gates("animRetroBackwardsWalk");
-        mixin("ThirdPersonPoseMixin", "eating, drinking, shield tracking and crawling", "animations")
-                .gates("animConsumePose", "animShieldTracking", "animCrawl").yieldsTo("notenoughanimations");
+        mixin("AvatarMotionStateMixin", "player motion snapshots", "animations")
+                .gates("animArchery", "animMapReading", "animRowing", "animLadder").yieldsTo("notenoughanimations");
+        mixin("AvatarMotionMixin", "player motion sampling", "animations")
+                .gates("animArchery", "animMapReading", "animRowing", "animLadder").yieldsTo("notenoughanimations");
+        mixin("ThirdPersonPoseMixin", "third-person item use, movement and crawling", "animations")
+                .gates("animConsumePose", "animShieldTracking", "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder").yieldsTo("notenoughanimations");
         mixin("ThirdPersonDrinkMixin", "tipping drinks in third person", "animations")
                 .gates("animConsumePose").yieldsTo("notenoughanimations");
         mixin("ClassicSneakPoseMixin", "the classic sneak pose", "animations").gates("animClassicSneak");
@@ -679,7 +683,7 @@ public final class FeatureCatalog {
         featureGates("held_item_seams", "fixHeldItemSeams");
         featureGates("animations", "smoothAnimationsEnabled", "damageTiltEnabled", "animBlockHitSwing",
                 "animNoUseDip", "animNoCooldownDip", "animRetroBackwardsWalk", "animClassicSneak",
-                "animConsumePose", "animShieldTracking", "animCrawl",
+                "animConsumePose", "animShieldTracking", "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder",
                 "hotbarBounceEnabled", "idleSwayEnabled");
         featureGates("keystrokes", "keystrokesEnabled");
         featureGates("minimap", "minimapEnabled");

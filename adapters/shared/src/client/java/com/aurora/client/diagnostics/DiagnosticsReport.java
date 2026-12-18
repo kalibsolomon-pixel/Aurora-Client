@@ -139,7 +139,9 @@ public final class DiagnosticsReport {
     }
 
     private static String format(DiagnosticsText.Environment env, FabricLoader loader, FrameBenchmark.Stats stats) {
-        return DiagnosticsText.format(env, mods(loader), stats, RecentErrors.lines(), KeybindPortabilityReport.warnings(false));
+        return DiagnosticsText.format(env, mods(loader), stats, RecentErrors.lines(), KeybindPortabilityReport.warnings(false))
+                + scrub(OptimizationOwners.report(com.aurora.client.config.AuroraConfig.get())
+                + com.aurora.client.compat.EphemeraBridge.settingsReport());
     }
 
     private static String scrub(String text) {

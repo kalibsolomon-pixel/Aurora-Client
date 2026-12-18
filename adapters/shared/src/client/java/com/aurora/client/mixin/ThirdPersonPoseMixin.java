@@ -3,6 +3,9 @@ package com.aurora.client.mixin;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.util.PlayerPose;
+import com.aurora.client.util.PlayerMotion;
+import com.aurora.client.util.ActionPose;
+import org.spongepowered.asm.mixin.Unique;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -32,6 +35,11 @@ public abstract class ThirdPersonPoseMixin {
         if (!(state instanceof AvatarRenderState player) || player.isSpectator || player.deathTime > 0
                 || player.isFallFlying || player.isAutoSpinAttack || player.pose == Pose.SLEEPING) return;
         AuroraConfig cfg = AuroraConfig.get();
+        ActionPose motion = player instanceof PlayerMotion source ? source.aurora$motion() : null;
+        if (motion != null && motion.sample) {
+            aurora$applyAction(motion, player, cfg);
+            return;
+        }
         if (!cfg.smoothAnimationsEnabled) return;
         if (player.pose == Pose.SWIMMING) {
             if (!cfg.animCrawl || player.isInWater || player.isPassenger) return;
@@ -48,6 +56,7 @@ public abstract class ThirdPersonPoseMixin {
             leftArm.zRot = PlayerPose.blend(leftArm.zRot, -0.16f, blend);
             return;
         }
+        if (motion != null && motion.weight > 0) aurora$applyAction(motion, player, cfg);
         if (!player.isUsingItem || (!cfg.animConsumePose && !cfg.animShieldTracking)) return;
         HumanoidArm side = player.useItemHand == InteractionHand.MAIN_HAND ? player.mainArm : player.mainArm.getOpposite();
         ModelPart arm = side == HumanoidArm.RIGHT ? rightArm : leftArm;
@@ -65,5 +74,64 @@ public abstract class ThirdPersonPoseMixin {
             arm.yRot = PlayerPose.blend(arm.yRot, yaw * 0.65f - sign * 0.46f, lift);
             arm.zRot = PlayerPose.blend(arm.zRot, -sign * 0.08f, lift);
         }
+    }
+
+    @Unique
+    private void aurora$applyAction(ActionPose motion, AvatarRenderState player, AuroraConfig cfg) {
+        float w = PlayerPose.ease(motion.weight);
+        ModelPart hand = motion.left ? leftArm : rightArm;
+        ModelPart free = motion.left ? rightArm : leftArm;
+        float sign = motion.left ? -1 : 1;
+        float yaw = Math.clamp(head.yRot, -1.1f, 1.1f);
+        switch (motion.action) {
+            case BOW -> {
+                if (!motion.sample && !cfg.animArchery) return;
+                float draw = PlayerPose.ease(motion.phase / 20);
+                float aim = -1.57f + head.xRot;
+                aurora$arm(hand, aim + 0.30f * (1 - draw), yaw - sign * 0.12f, sign * 0.06f, w);
+                aurora$arm(free, aim + 0.22f * (1 - draw), yaw + sign * (0.68f - 0.42f * draw),
+                        -sign * 0.28f * draw, w);
+            }
+            case CROSSBOW -> {
+                if (!motion.sample && !cfg.animArchery) return;
+                float pull = PlayerPose.ease(motion.phase / Math.max(1, player.maxCrossbowChargeDuration));
+                aurora$arm(hand, -1.03f - 0.21f * pull, -sign * 0.62f, 0, w);
+                aurora$arm(free, -1.02f - pull * 0.55f, sign * (0.42f + 0.43f * pull), -sign * 0.16f, w);
+            }
+            case MAP -> {
+                if (!motion.sample && !cfg.animMapReading) return;
+                head.xRot = PlayerPose.blend(head.xRot, 0.43f + head.xRot * 0.45f, w);
+                float pitch = -1.25f + head.xRot * 0.5f;
+                aurora$arm(hand, pitch, yaw * 0.45f - sign * 0.38f, sign * 0.08f, w);
+                if (motion.twoHands) aurora$arm(free, pitch, yaw * 0.45f + sign * 0.38f, -sign * 0.08f, w);
+            }
+            case ROW -> {
+                if (!motion.sample && !cfg.animRowing) return;
+                aurora$row(leftArm, -1, motion.phase, w);
+                aurora$row(rightArm, 1, motion.otherPhase, w);
+            }
+            case LADDER -> {
+                if (!motion.sample && !cfg.animLadder) return;
+                float step = (float) Math.sin(motion.phase);
+                aurora$arm(leftArm, -2.25f + step * 0.62f, 0, -0.12f, w);
+                aurora$arm(rightArm, -2.25f - step * 0.62f, 0, 0.12f, w);
+                leftLeg.xRot = PlayerPose.blend(leftLeg.xRot, -0.5f - step * 0.46f, w);
+                rightLeg.xRot = PlayerPose.blend(rightLeg.xRot, -0.5f + step * 0.46f, w);
+            }
+            case IDLE -> { }
+        }
+    }
+
+    @Unique
+    private static void aurora$row(ModelPart arm, int side, float time, float w) {
+        aurora$arm(arm, -1.05f + 0.42f * (float) Math.cos(time),
+                side * (0.22f + 0.25f * (float) Math.sin(time)), side * 0.31f, w);
+    }
+
+    @Unique
+    private static void aurora$arm(ModelPart arm, float pitch, float yaw, float roll, float w) {
+        arm.xRot = PlayerPose.blend(arm.xRot, pitch, w);
+        arm.yRot = PlayerPose.blend(arm.yRot, yaw, w);
+        arm.zRot = PlayerPose.blend(arm.zRot, roll, w);
     }
 }

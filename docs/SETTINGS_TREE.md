@@ -389,7 +389,11 @@ Hides hairline seams on held items.
 - **Fix Strength**: slider 0–50 (thousandths) · 1. `{heldItemInflation}`
 
 #### Animations · on `{card:animations}`
-All four sections change only how the game looks. Each option defaults to vanilla.
+These controls change only how the game looks. The factory settings match **Vanilla**.
+
+- **Player preview** shows an isolated model. Move the pointer across it to turn the model. Choose a bow, crossbow, map, boat or ladder action and compare **Current** settings with the full **Preview** pose. In a world the model can also show held items. Previewing never changes a setting.
+- **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds idle sway and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
+
 - *Hands & Held Items*
   - **Swing Curve**: dropdown Linear / Sine / Smoothstep / Quartic / Quintic / Cubic Out / Quartic Out · Linear. `{swingAnimationCurve}`
   - **Hand Sway**: slider 0–100% · 100%. View-lag sway kept when turning. `{animHandSway}`
@@ -408,7 +412,11 @@ All four sections change only how the game looks. Each option defaults to vanill
   - **Classic Damage Tilt**: toggle · off · the hurt roll always rolls one way, as in 1.8. `{damageTiltEnabled}`
   - **Damage Tilt Strength**: slider 0–100% · 100%; disabled while Classic Damage Tilt is off. `{damageTiltStrength}`
   - **Player Models**: toggle group 1.8 Backwards Walk (every player) / 1.8 Sneak (your own model) · both off. `{animRetroBackwardsWalk}` `{animClassicSneak}`
-- *Third Person* (handled by Not Enough Animations when installed)
+- *Third Person* (handled by Not Enough Animations when installed, which also hides the preview)
+  - **Bow & Crossbow** · off. Track draw and charge progress in either hand. `{animArchery}`
+  - **Map Reading** · off. Hold a map with both hands when the other hand is empty. `{animMapReading}`
+  - **Boat Rowing** · off. The driver follows the two paddles independently. `{animRowing}`
+  - **Ladder Climbing** · off. Move hands and feet with vertical travel. `{animLadder}`
   - **Eating & Drinking** · off. Players raise food to their mouths or tip their heads back to drink with either hand. `{animConsumePose}`
   - **Shield Tracking** · off. Raised shields follow the player's gaze farther to the side. The blocking angle stays the same. `{animShieldTracking}`
   - **Crawling** · off. Alternate arms and legs on dry land. Swimming in water stays the same. `{animCrawl}`
@@ -581,13 +589,16 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
 
 Frame pacing, frame rate limiting and low-latency rendering were removed from Aurora on 2026-11-23 (handled by Ephemera).
 
+- *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features. **Copy Performance Report** measures five seconds of frames and copies a local report with optimization ownership, engine health and settings.
+- *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
+- *Ephemera Engine* and the groups below it appear when Ephemera shares settings. Switches update Ephemera directly. Restart labels and requirements appear beside the affected options.
 - *Decoupled Input* `{card:decoupled_input}`
   - **Enabled**: toggle · off · applies mouse movement at the top of each frame. `{inputSamplingDecoupled}`
 
 Machine settings below (ADR 0009): kept out of profiles and out of the defaults resource.
 
 - *Debug Screen*
-  - **Update F3 at Tick Rate**: toggle · on. `{perfDebugEntryCache}`
+  - **Update F3 at Tick Rate**: toggle · on. Shows the owner when Ephemera manages F3. `{perfDebugEntryCache}`
 - *Maps*
   - **Cap Minimap Redraws**: toggle · on. `{perfMinimapRefreshCap}`
 
