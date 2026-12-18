@@ -232,7 +232,37 @@ public final class ModrinthApi {
         }, IO_EXECUTOR);
     }
 
-    private static InputStream openDownload(String url) throws IOException, InterruptedException {
+    /** Worker-only lookup. Compare publication times to avoid downgrading a newer installed beta. */
+    static Optional<ModrinthVersion> updateFor(String hash) throws IOException, InterruptedException {
+        var installed = HTTP.send(newRequest(BASE_URL + "/version_file/" + hash + "?algorithm=sha512").GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        if (installed.statusCode() == 404) return Optional.empty();
+        if (installed.statusCode() != 200) throw new IOException("Modrinth lookup HTTP " + installed.statusCode());
+        var current = JsonParser.parseString(installed.body()).getAsJsonObject();
+        var primary = extractVersion(current);
+        String project = optString(current, "project_id");
+        if (!project.matches("[a-zA-Z0-9]+") || primary == null || !hash.equalsIgnoreCase(primary.sha512))
+            return Optional.empty();
+        var published = java.time.Instant.parse(optString(current, "date_published"));
+        String url = BASE_URL + "/project/" + project + "/version?game_versions=%5B%22"
+                + resolveMinecraftVersion() + "%22%5D&loaders=%5B%22minecraft%22%5D";
+        var resp = HTTP.send(newRequest(url).GET().build(), HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() != 200) throw new IOException("Modrinth versions HTTP " + resp.statusCode());
+        ModrinthVersion newest = null;
+        for (JsonElement item : JsonParser.parseString(resp.body()).getAsJsonArray()) {
+            var v = item.getAsJsonObject();
+            if (!"release".equals(optString(v, "version_type")) || !project.equals(optString(v, "project_id"))) continue;
+            var date = java.time.Instant.parse(optString(v, "date_published"));
+            var candidate = extractVersion(v);
+            if (date.isAfter(published) && candidate != null && candidate.downloadUrl.startsWith("https://cdn.modrinth.com/")) {
+                newest = candidate;
+                published = date;
+            }
+        }
+        return Optional.ofNullable(newest);
+    }
+
+    static InputStream openDownload(String url) throws IOException, InterruptedException {
         var response = HTTP.send(newRequest(url).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() / 100 == 2) return response.body();
         try (var ignored = response.body()) {

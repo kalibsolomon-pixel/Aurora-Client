@@ -67,6 +67,16 @@ class SplitMenuTest {
         assertTrue(menu.contains("cachedSearch.modules == modules && cachedSearch.pages.equals(pages)"));
     }
 
+    @Test void globalSearchRoutesControlsPagesAndProfilesBeforeFeatureToggles() {
+        String menu = SourceTree.read("screen/SplitMenu.java");
+        assertTrue(menu.contains("indexedProfiles.equals(profiles)"));
+        assertTrue(menu.contains("screen.revealMatch(via.get(id)"));
+        assertTrue(menu.contains("new ProfileOptionsScreen("));
+        String add = menu.substring(menu.indexOf("private void add(Module"), menu.indexOf("m::toggle"));
+        for (String prefix : java.util.List.of("profile/", "page/", "control/"))
+            assertTrue(add.contains(prefix), prefix);
+    }
+
     @Test void sidebarReusesControlsAndSeparatesNavigationFromToggling() {
         String menu = SourceTree.read("screen/SplitMenu.java");
         assertTrue(menu.contains("byId.computeIfAbsent(m.id"));

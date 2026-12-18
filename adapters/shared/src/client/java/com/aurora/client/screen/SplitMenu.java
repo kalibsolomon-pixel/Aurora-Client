@@ -53,6 +53,13 @@ final class SplitMenu {
     // One client-thread snapshot. Never retain a screen, its controls or navigation state.
     private record CatalogSearch(List<Module> modules, List<SettingsPages.Page> pages, SearchIndex<Module> index) {}
     private static CatalogSearch cachedSearch;
+    private static List<String> indexedProfiles = List.of();
+
+    static Screen globalSearch(Screen parent) {
+        var menu = new SplitMenu(parent);
+        menu.focusSearch = true;
+        return menu.detail();
+    }
     private final Set<String> collapsed = new HashSet<>();
     private String query = "";
     private String selected;
@@ -84,13 +91,23 @@ final class SplitMenu {
     private SearchIndex<Module> searchIndex() {
         // Reordering replaces the module list. Ephemera can replace a page after startup.
         var modules = ModuleManager.getInstance().getModules();
-        if (cachedSearch != null && cachedSearch.modules == modules && cachedSearch.pages.equals(pages))
+        var profiles = com.aurora.client.config.profile.ProfileManager.getInstance().listProfileNames();
+        if (cachedSearch != null && cachedSearch.modules == modules && cachedSearch.pages.equals(pages)
+                && indexedProfiles.equals(profiles))
             return cachedSearch.index;
         var builder = SearchIndex.<Module>builder();
         for (var module : modules) addSearchEntry(builder, module, features.get(module.id));
         for (var p : pages) for (var entry : p.entries()) {
             addSearchEntry(builder, new Module(entry.id, entry.displayName, entry.description), entry);
         }
+        for (var p : pages) {
+            builder.entry(new Module("page/" + p.label(), p.label(), "Settings")).field("Settings " + p.label(), 3, null);
+        }
+        for (String name : profiles) {
+            builder.entry(new Module("profile/" + name, "Profile / " + name, "Profile options"))
+                    .field("Profile " + name, 3, null).field(name, 3, null);
+        }
+        indexedProfiles = List.copyOf(profiles);
         cachedSearch = new CatalogSearch(modules, pages, builder.build());
         return cachedSearch.index;
     }
@@ -100,7 +117,13 @@ final class SplitMenu {
         if (feature != null) for (var row : feature.settings) {
             for (var part : row.rowParts()) labels.add(part.label);
         }
-        builder.feature(module, module.name, module.description, labels);
+        builder.feature(module, module.name, module.description, List.of());
+        int index = 0;
+        for (String label : new java.util.LinkedHashSet<>(labels)) {
+            if (label == null || label.isBlank() || label.equals(module.name)) continue;
+            Module control = new Module("control/" + module.id + "/" + index++, label + " / " + module.name, module.name);
+            builder.entry(control).field(label, 3, label).field(module.name + " " + label, 2, label);
+        }
     }
 
     Sidebar forFeature(FeatureMetadata feature) {
@@ -302,7 +325,7 @@ final class SplitMenu {
                     return;
                 }
                 search = new EditBox(font, x, y + 67, width, 21, Component.literal("Search features and settings"));
-                search.setHint(Component.literal("Search features"));
+                search.setHint(Component.literal("Search all   Ctrl+K"));
                 search.setMaxLength(64);
                 search.setBordered(false);
                 search.setValue(query);
@@ -364,6 +387,8 @@ final class SplitMenu {
             rows.add(byId.computeIfAbsent(m.id, id -> {
                 var open = action(m.name, () -> selected.equals(id) ? "Selected" : "", () -> { if (!arranging) inspect(m); });
                 register.accept(open);
+                if (id.startsWith("control/") || id.startsWith("profile/") || id.startsWith("page/"))
+                    return new Row(m.name, IconCatalog.glyph(id.startsWith("profile/") ? "person" : "settings"), m, open, null, null);
                 if (arranging || destinations.containsKey(id))
                     return new Row(m.name, arranging ? FeatureIcons.get(id) : IconCatalog.glyph("settings"), m, open, null, null);
                 var toggle = action("Toggle " + m.name, () -> m.isEnabled() ? "Enabled" : "Disabled", m::toggle);
@@ -375,15 +400,29 @@ final class SplitMenu {
 
         private void inspect(Module module) {
             String id = module.id;
-            if ("pulsar".equals(id)) {
+            if (id.startsWith("profile/")) {
+                show(new ProfileOptionsScreen(NativeUi.screen(Minecraft.getInstance()), id.substring(8)));
+                return;
+            }
+            if (id.startsWith("page/")) {
+                for (var p : pages) if (p.label().equals(id.substring(5))) {
+                    page = p;
+                    show(detail());
+                    return;
+                }
+                return;
+            }
+            boolean control = id.startsWith("control/");
+            String target = control ? id.substring(8, id.lastIndexOf('/')) : id;
+            if ("pulsar".equals(target)) {
                 var dashboard = new dev.phenomena.gui.screens.PhenomenaScreen(NativeUi.screen(Minecraft.getInstance()));
                 show(dashboard.showSetting(via.get(id)));
                 return;
             }
-            page = destinations.get(id);
-            if (page == null) selected = id;
+            page = destinations.get(target);
+            if (page == null) selected = target;
             var screen = detail();
-            screen.revealMatch(via.get(id), page == null ? null : module.name);
+            screen.revealMatch(via.get(id), page == null ? null : control ? module.description : module.name);
             show(screen);
         }
 
@@ -420,7 +459,7 @@ final class SplitMenu {
 
         boolean navigate(FeatureDetailScreen host, net.minecraft.client.input.KeyEvent event) {
             int key = event.key();
-            if (key == InputConstants.KEY_F && event.hasControlDownWithQuirk()
+            if ((key == InputConstants.KEY_F || key == InputConstants.KEY_K) && event.hasControlDownWithQuirk()
                     && !com.aurora.client.screen.setting.FeatureSetting.hasActiveCapture()) {
                 if (search == null) {
                     arranging = false;

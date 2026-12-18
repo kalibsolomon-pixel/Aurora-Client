@@ -38,6 +38,35 @@ class PackDownloadTest {
         return new ModrinthVersion("Sample", "1", "release", "", "Sample.zip", bytes.length, hash);
     }
 
+    @Test void sameNameUpdatePreservesOrderAndCanRollBackOrCommit() throws Exception {
+        byte[] original = zip("pack.mcmeta", 1), newer = zip("pack.mcmeta", 2);
+        var path = Files.write(directory.resolve("Sample.zip"), original);
+        var hash = PackUpdate.fingerprint(path);
+        var backups = directory.resolve("backups");
+        for (boolean accept : List.of(false, true)) {
+            var update = PackUpdate.stage(path, hash, version(newer), () -> new ByteArrayInputStream(newer));
+            assertNotNull(update);
+            assertNotEquals(path, update.replacement());
+            assertArrayEquals(original, Files.readAllBytes(path));
+            assertEquals(List.of("vanilla", update.nextId(), "file/top.zip"),
+                    PackUpdate.substitute(List.of("vanilla", "file/Sample.zip", "file/top.zip"), List.of(update)));
+            update.finish(backups, accept);
+            assertEquals(accept, Files.exists(update.replacement()));
+            assertEquals(!accept, Files.exists(path));
+            assertArrayEquals(original, Files.readAllBytes(accept ? backups.resolve(hash + ".zip") : path));
+        }
+    }
+
+    @Test void rollbackNeverDeletesAnEditedDownload() throws Exception {
+        byte[] newer = zip("pack.mcmeta", 2), edited = zip("pack.mcmeta", 3);
+        var path = Files.write(directory.resolve("Old.zip"), zip("pack.mcmeta", 1));
+        var update = PackUpdate.stage(path, PackUpdate.fingerprint(path), version(newer), () -> new ByteArrayInputStream(newer));
+        Files.write(update.replacement(), edited);
+        update.finish(directory.resolve("backups"), false);
+        assertArrayEquals(edited, Files.readAllBytes(update.replacement()));
+        assertTrue(Files.exists(path));
+    }
+
     private void assertFiles(String... names) throws IOException {
         try (var files = Files.list(directory)) {
             assertEquals(List.of(names), files.map(p -> p.getFileName().toString()).sorted().toList());

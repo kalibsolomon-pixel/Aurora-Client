@@ -33,7 +33,8 @@ public abstract class AvatarMotionMixin {
         AuroraConfig cfg = AuroraConfig.get();
         if (!(state instanceof PlayerMotion carrier)) return;
         if (carrier.aurora$motion() != null) carrier.aurora$motion().weight = 0;
-        if (!cfg.smoothAnimationsEnabled || !(cfg.animArchery || cfg.animMapReading || cfg.animRowing || cfg.animLadder)) return;
+        if (!cfg.smoothAnimationsEnabled || !(cfg.animArchery || cfg.animMapReading || cfg.animRowing || cfg.animLadder
+                || cfg.animSprint || cfg.animSwim || cfg.animGlide)) return;
         Action target = Action.IDLE;
         float phase = 0, other = 0;
         boolean left = false, both = false;
@@ -45,6 +46,12 @@ public abstract class AvatarMotionMixin {
             if (use == ItemUseAnimation.BOW) target = Action.BOW;
             if (use == ItemUseAnimation.CROSSBOW) target = Action.CROSSBOW;
             phase = state.ticksUsingItem;
+        } else if (!busy && cfg.animGlide && state.isFallFlying) {
+            target = Action.GLIDE;
+            phase = state.ageInTicks * 0.12f;
+        } else if (!busy && cfg.animSwim && state.isInWater && avatar.isSwimming()) {
+            target = Action.SWIM;
+            phase = state.ageInTicks * 0.32f;
         } else if (!busy && cfg.animRowing && avatar.getVehicle() instanceof AbstractBoat boat
                 && boat.getControllingPassenger() == avatar && (boat.getPaddleState(0) || boat.getPaddleState(1))) {
             target = Action.ROW;
@@ -61,6 +68,11 @@ public abstract class AvatarMotionMixin {
             left = state.leftHandItemStack.getItem() == Items.FILLED_MAP && (state.rightHandItemStack.getItem() != Items.FILLED_MAP
                     || state.mainArm == HumanoidArm.LEFT);
             both = (left ? state.rightHandItemStack : state.leftHandItemStack).isEmpty();
+        } else if (!busy && cfg.animSprint && avatar.isSprinting() && !state.isPassenger
+                && !state.isInWater && !state.isFallFlying && !avatar.isCrouching()) {
+            target = Action.SPRINT;
+            phase = state.walkAnimationPos * 0.6662f;
+            other = state.walkAnimationSpeed;
         }
         ActionPose motion = aurora$history.get(avatar);
         if (motion == null && target == Action.IDLE) return;

@@ -100,8 +100,12 @@ class TitleScreenContractTest {
         String browser = SourceTree.read("screen/BrowserTheme.java");
         assertTrue(SCREEN.contains("BrowserTheme.drawPanorama(ctx, this)"));
         assertTrue(browser.contains("cfg.customTitleBackdrop == TitleBackdrop.GRADIENT"));
-        assertTrue(browser.contains("!cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0"));
-        assertTrue(browser.contains("NativeUi.titlePanorama(panorama, ctx, width, height, spin)"));
+        assertTrue(browser.contains("!AuroraConfig.get().reducedMotion && minecraft.options.screenEffectScale().get() > 0.0"));
+        assertTrue(browser.contains("NativeUi.titlePanorama(minecraft, ctx, screen.width, screen.height, shouldSpin(minecraft))"));
+        assertFalse(browser.contains("new Panorama("));
+        String nativeUi = SourceTree.read("adapter/NativeUi.java");
+        assertTrue(nativeUi.contains("gameRenderer.getPanorama().extractRenderState")
+                || nativeUi.contains("renderer.panorama().extractRenderState"));
         assertFalse(SCREEN.contains("composition.stack()"), "buttons float individually over the panorama");
     }
 
@@ -127,12 +131,12 @@ class TitleScreenContractTest {
         }
         String request = browser.substring(browser.indexOf("public static boolean menuPanorama("),
                 browser.indexOf("static boolean drawPanorama("));
-        assertFalse(request.contains("if (scenes == null"), "a direct join or form can be the first panorama request");
         assertTrue(request.contains("!canShowPanorama(screen)"), "drawing follows the same level gate as retirement");
-        assertTrue(request.contains("boolean advance = title && advanceOnReturn;"));
-        assertTrue(request.contains("if (advance || scenes == null)"));
-        assertTrue(request.contains("if (title) advanceOnReturn = false;"));
-        assertTrue(browser.contains("private static boolean advanceOnReturn;"), "first title keeps Polar Ocean");
+        assertTrue(request.contains("if (!sceneReady(minecraft))"), "a direct join can prepare the first texture");
+        assertTrue(browser.contains("new TitleScenes(minecraft.getTextureManager(), SESSION_SCENE)"));
+        assertTrue(browser.contains("static final String SESSION_SCENE"));
+        assertFalse(SCREEN.contains("BrowserTheme.leaveTitle()"));
+        assertFalse(browser.contains("advanceOnReturn"));
     }
 
     @Test void nestedSettingsShareTheMenuPanoramaWithoutBrowserStyling() {

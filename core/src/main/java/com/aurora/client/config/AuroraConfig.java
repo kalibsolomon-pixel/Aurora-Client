@@ -455,6 +455,9 @@ public class AuroraConfig {
     public boolean animArchery = false;
     public boolean animMapReading = false;
     public boolean animRowing = false;
+    public boolean animSprint = false;
+    public boolean animSwim = false;
+    public boolean animGlide = false;
     public boolean animLadder = false;
 
     public enum EatStyle { VANILLA, COMPACT }
@@ -657,6 +660,8 @@ public class AuroraConfig {
     /** "Frame: 6.9 ms" — average frame time derived from the FPS counter. */
     public boolean infoShowFrameTime    = false;
     /** "Mem: 38% (780/2048 MB)" — JVM heap usage. */
+    public boolean infoShowCpu = false;
+    public boolean infoShowGpu = false;
     public boolean infoShowMemory       = false;
     /** "Ping: 45 ms" — latency to the current server (multiplayer only). */
     public boolean infoShowPing         = false;
@@ -1559,6 +1564,8 @@ public class AuroraConfig {
      * Resource Pack Manager in Options → Resource Packs.
      */
     public boolean resourcepackFoldersEnabled = true;
+    public boolean resourcepackAutoUpdate = false;
+    public boolean resourcepackRestore = true;
     public boolean resourcepackBackgroundReload = false;
 
     // ---- Media Controls & Now Playing HUD ----
@@ -1675,7 +1682,7 @@ public class AuroraConfig {
         json = KeybindMigrator.migrateConfigJson(json, LOGGER);
         json = TextStyleMigrator.migrateConfigJson(json, LOGGER);
         json = TitleBackdrop.migrateConfig(json);
-        AuroraConfig loaded = GSON.fromJson(json, AuroraConfig.class);
+        AuroraConfig loaded = GSON.fromJson(ResourcePackMigrator.migrateConfig(json), AuroraConfig.class);
         if (loaded == null) throw new com.google.gson.JsonParseException("Config is null");
         try {
             if (loaded.pulsarSettings == null) loaded.pulsarSettings = new dev.phenomena.config.Config();

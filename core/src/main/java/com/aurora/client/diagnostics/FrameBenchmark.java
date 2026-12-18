@@ -74,14 +74,16 @@ public final class FrameBenchmark {
 
     /** Loaded by start(), so idle frames never reserve the sample buffers. */
     private static final class Samples {
-        static final long[] INTERVALS = new long[CAPACITY];
-        static final long[] AURORA = new long[CAPACITY];
+        static long[] INTERVALS = new long[CAPACITY];
+        static long[] AURORA = new long[CAPACITY];
+        static int limit = CAPACITY;
         static int count;
     }
 
     private static long warmupUntil, endAt, lastFrame, lastAurora, fillsAtStart, glassAtStart;
     private static LongSupplier fillCounter, glassCounter;
     private static Consumer<Stats> callback;
+    private static int[] calibrationWindows;
 
     /** True while a run is in progress. */
     public static boolean running() { return active; }
@@ -99,6 +101,23 @@ public final class FrameBenchmark {
     public static boolean start(double warmupSeconds, double measureSeconds,
                                 LongSupplier fills, LongSupplier glass, Consumer<Stats> onDone) {
         if (active) return false;
+        return startWithCapacity(warmupSeconds, measureSeconds, fills, glass, onDone, CAPACITY);
+    }
+
+    /** Longer hardware calibration also covers clients rendering above 2,000 fps. */
+    public static boolean calibrate(int[] fps, Consumer<Stats> onDone) {
+        if (active) return false;
+        calibrationWindows = fps;
+        return startWithCapacity(2, 8, null, null, onDone, 65_536);
+    }
+
+    private static boolean startWithCapacity(double warmupSeconds, double measureSeconds, LongSupplier fills,
+                                             LongSupplier glass, Consumer<Stats> onDone, int limit) {
+        if (Samples.INTERVALS.length < limit) {
+            Samples.INTERVALS = new long[limit];
+            Samples.AURORA = new long[limit];
+        }
+        Samples.limit = limit;
         Samples.count = 0;
         long now = System.nanoTime();
         lastFrame = 0;
@@ -128,7 +147,7 @@ public final class FrameBenchmark {
         Samples.AURORA[Samples.count++] = aurora - lastAurora;
         lastFrame = now;
         lastAurora = aurora;
-        if (now >= endAt || Samples.count == CAPACITY) finish();
+        if (now >= endAt || Samples.count == Samples.limit) finish();
     }
 
     /**
@@ -143,8 +162,25 @@ public final class FrameBenchmark {
         return counter == null ? 0 : counter.getAsLong();
     }
 
+    // Count actual frame completions before the percentile calculation sorts the samples.
+    // A stall spanning whole seconds must leave empty windows in the series.
+    static void countWindows(long[] intervals, int count, int[] windows) {
+        Arrays.fill(windows, 0);
+        long elapsed = 0;
+        for (int i = 0; i < count; i++) {
+            elapsed += intervals[i];
+            int second = (int) ((elapsed - 1) / 1_000_000_000L);
+            if (second >= windows.length) break;
+            windows[second]++;
+        }
+    }
+
     private static void finish() {
         active = false;
+        if (calibrationWindows != null) {
+            countWindows(Samples.INTERVALS, Samples.count, calibrationWindows);
+            calibrationWindows = null;
+        }
         Stats stats = Stats.summarizeInPlace(Samples.INTERVALS, Samples.AURORA, Samples.count,
                 read(fillCounter) - fillsAtStart, read(glassCounter) - glassAtStart);
         Consumer<Stats> done = callback;

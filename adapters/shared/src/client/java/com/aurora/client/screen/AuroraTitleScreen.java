@@ -355,7 +355,6 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
 
     @Override
     public void removed() {
-        BrowserTheme.leaveTitle();
         super.removed();
         atmosphere.dispose();
     }

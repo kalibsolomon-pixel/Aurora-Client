@@ -1777,10 +1777,13 @@ recipe, 18px section band between groups). These rules are now normative:
   `MenuComposition`. The Gradient option uses a cached theme gradient plus
   slow, faint light motes and haze bands — an owner-approved exception to the
   no-ambient-effects default; it freezes when Screen Effects is 0.
-  The default Aurora backdrop advances once per main menu visit, starting with Polar
-  Ocean each launch. The other three scenes are Frozen Inlet, Cherry Grove and Violet
-  Mesa. Existing Use Panorama choices map to Resource Pack (on) or Gradient (off).
-  All four scenes were captured in Minecraft 26.1.2 with Iris using seed 37618274.
+  The default Aurora backdrop selects one of eight captures at random per client launch.
+  The selected scene stays fixed across menu visits and world changes. Minecraft's
+  panorama camera controls the angle and speed. Existing Use Panorama choices map to
+  Resource Pack (on) or Gradient (off).
+  The first four scenes were captured in Minecraft 26.1.2 with Iris using seed 37618274.
+  The [four additional views](reports/2026-12-18-panorama-captures.md) use the same game
+  version with both render and simulation distance set to 32 chunks.
   Each uses six 1152 by 1152 views with a 90-degree field of view and fixed lighting.
   The ocean and inlet used [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined/version/fokAwHpM)
   with a custom aurora. Cherry Grove used [Photon](https://modrinth.com/shader/photon-shader/version/BnGklH5y)
@@ -1795,7 +1798,7 @@ recipe, 18px section band between groups). These rules are now normative:
   and Direct Connection, keep the title camera and selected backdrop. Joining a
   server, loading terrain and disconnecting keep the scene, even if Minecraft
   has already attached the world. Nether and End portal backgrounds stay native.
-  Menus opened directly can load the current scene without advancing the rotation.
+  Menus opened directly use the same session scene, even before the first title visit.
   Forms dim it behind the headings and controls and draw panels over it. A single translucent
   panel separates rows with inset rules. When only LAN scanning is visible, the panel
   shrinks around the prompt. Create New World and Add Server yield primary emphasis

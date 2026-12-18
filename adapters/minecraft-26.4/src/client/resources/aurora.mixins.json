@@ -131,6 +131,8 @@
     "KeyBindsListEntryConflictMixin",
     "FolderRepositorySourceMixin",
     "PackSelectionScreenMixin",
+    "PackRecoveryMixin",
+    "HardwareTimerMixin",
     "BackgroundReloadMixin",
     "LevelLoadTrackerMixin",
     "OcclusionFrameMixin",

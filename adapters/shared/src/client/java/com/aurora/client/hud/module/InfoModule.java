@@ -1,6 +1,9 @@
 package com.aurora.client.hud.module;
 
+import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.diagnostics.HardwareMonitor;
+import com.aurora.client.hud.HudAnchor;
 import com.aurora.client.feature.impl.ClickTrackerFeature;
 import com.aurora.client.util.CachedValue;
 import com.aurora.client.util.WorldScope;
@@ -118,6 +121,8 @@ public class InfoModule extends HudModule {
             int tenths = fps > 0 ? (int) Math.round(10_000.0 / fps) : 0;
             lines.add("Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
         }
+        if (cfg.infoShowCpu) lines.add("CPU: " + HardwareMonitor.cpu());
+        if (cfg.infoShowGpu) lines.add("GPU frame: " + HardwareMonitor.gpu());
         if (cfg.infoShowMemory) {
             Runtime rt = Runtime.getRuntime();
             long max = rt.maxMemory();
@@ -192,6 +197,19 @@ public class InfoModule extends HudModule {
     private static String shortId(Identifier id) {
         if (id == null) return "?";
         return "minecraft".equals(id.getNamespace()) ? id.getPath() : id.toString();
+    }
+
+    @Override protected int anchoredY(int screenH, int height) {
+        int y = super.anchoredY(screenH, height);
+        var cfg = AuroraConfig.get();
+        if (anchor != HudAnchor.TOP_LEFT || offsetX != 4 || offsetY != 4
+                || !(cfg.infoShowCpu || cfg.infoShowGpu || cfg.infoShowMemory)) return y;
+        var manager = AuroraClient.modules();
+        var keys = manager == null ? null : manager.get(KeystrokesModule.ID);
+        if (keys == null || !keys.enabled || !keys.isConfigEnabled() || keys.anchor != HudAnchor.TOP_LEFT
+                || keys.offsetX >= offsetX + getScaledWidth() || keys.offsetY >= y + height) return y;
+        int below = keys.offsetY + keys.getScaledHeight() + 4;
+        return below > y && below + height <= screenH ? below : y;
     }
 
     @Override public boolean showsNothing() { return lines().isEmpty(); }

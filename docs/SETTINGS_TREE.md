@@ -268,6 +268,7 @@ Corner readout of FPS, coordinates and more.
 - *Performance*
   - **Show FPS**: toggle · on. `{showFps}`
   - **Show Frame Time**: toggle · off. `{infoShowFrameTime}`
+  - **Show CPU** and **Show GPU** are off by default. CPU is the game process share of available logical processors. GPU shows how much of each frame Minecraft spends on the GPU. Unsupported timers show Unavailable. At the original top-left position the hardware rows move below Keystrokes if both would overlap. You can move the panel in the HUD Editor. `{infoShowCpu}` `{infoShowGpu}`
   - **Show Memory**: toggle · off. `{infoShowMemory}`
   - **Show Ping**: toggle · off. `{infoShowPing}`
   - **Show CPS**: toggle · off. `{infoShowCps}`
@@ -413,6 +414,7 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Damage Tilt Strength**: slider 0–100% · 100%; disabled while Classic Damage Tilt is off. `{damageTiltStrength}`
   - **Player Models**: toggle group 1.8 Backwards Walk (every player) / 1.8 Sneak (your own model) · both off. `{animRetroBackwardsWalk}` `{animClassicSneak}`
 - *Third Person* (handled by Not Enough Animations when installed, which also hides the preview)
+  - **Sprinting**, **Swimming** and **Elytra Gliding** are off by default. Try the Immersive preset or enable them individually. `{animSprint}` `{animSwim}` `{animGlide}`
   - **Bow & Crossbow** · off. Track draw and charge progress in either hand. `{animArchery}`
   - **Map Reading** · off. Hold a map with both hands when the other hand is empty. `{animMapReading}`
   - **Boat Rowing** · off. The driver follows the two paddles independently. `{animRowing}`
@@ -524,6 +526,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **HUD Editor Key**: key · Right Shift. Also in vanilla Controls. `{hudEditorKey}`
   - >> Optional later: a read-only list of every Aurora keybind with links to its feature (section 5). `{new}`
 - *Search*
+  - **Ctrl+K** opens global search in Aurora menus. Find features, individual controls, settings pages and profiles. Choose a control to jump to it.
   - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
   - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · maximum typos per search word. Words of 1–3 letters allow none, 4–6 allow one, 7–9 allow two and 10 or more allow three, up to the chosen limit. Global. `{searchTypoTolerance}`
 - *Text Editing* `{card:text_editing}`
@@ -565,7 +568,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **Preview**: one sample line in the current options, with the HUD shadow.
 - *Custom Title* `{card:custom_title}`
   - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
-  - **Backdrop** offers Aurora (default), Resource Pack and Gradient. Aurora cycles through Polar Ocean, Frozen Inlet, Cherry Grove and Violet Mesa on successive visits to the main menu. Singleplayer, Multiplayer and settings opened from the main menu keep the same Aurora scene and camera as you browse. The same scene stays behind connection messages, terrain loading and disconnects. Settings opened while playing keep the world behind them. Returning to the main menu advances the scene. Resource Pack uses the active pack or Minecraft’s own panorama. Reduced Motion or zero Screen Effects stops panning. `{customTitleBackdrop}`
+  - **Backdrop** offers Aurora (default), Resource Pack and Gradient. Aurora picks one scene at random per Minecraft launch from Polar Ocean, Frozen Inlet, Cherry Grove, Violet Mesa, Starlit Shore, Alpine Ridge, Rose Savanna and Coral Dunes. Minecraft's panorama camera continues across the main menu, world and server lists, settings and connection screens. Backing out or disconnecting keeps the same scenery. Settings opened while playing keep the world behind them. Resource Pack uses the active pack or Minecraft’s own panorama. Reduced Motion or zero Screen Effects stops panning. `{customTitleBackdrop}`
 - *Motion*
   - **Transition Speed** adjusts window, page and timed control animations. Choose Relaxed, Normal (default), Quick or Instant. `{transitionSpeed}`
   - **Reduced Motion**: toggle · off · skips overlay fades and makes keyboard focus scrolling instant. `{reducedMotion}`
@@ -589,6 +592,7 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
 
 Frame pacing, frame rate limiting and low-latency rendering were removed from Aurora on 2026-11-23 (handled by Ephemera).
 
+- *Hardware Intelligence* shows game CPU usage, GPU frame time and Java heap use. Choose **Measure** in a world and play with the game focused for ten seconds. After a two-second warmup, Aurora measures eight seconds of frame times. It reports average FPS and 1% lows, checks recent one-second samples against earlier ones and suggests one change to try. The estimate applies only to similar play at the same settings. Unstable or interrupted runs do not produce a prediction. Measurements stay local.
 - *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features. **Copy Performance Report** measures five seconds of frames and copies a local report with optimization ownership, engine health and settings.
 - *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
 - *Ephemera Engine* and the groups below it appear when Ephemera shares settings. Switches update Ephemera directly. Restart labels and requirements appear beside the affected options.
@@ -608,6 +612,8 @@ Machine settings below (ADR 0009): kept out of profiles and out of the defaults 
   - **Open Screenshot Manager**: link · browse, search, rename, copy, crop and delete screenshots. `{action:openScreenshots}`
 - *Resource Packs*
   - **Resource Pack Folders**: toggle · on; **Open Pack Manager…**: button. `{resourcepackFoldersEnabled}`
+  - **Restore Packs on Failure** is on by default. After Minecraft clears a failed selection, Aurora retries the available packs from the last successful load in this session once, in order. A second failure leaves Minecraft's fallback in place. `{resourcepackRestore}`
+  - **Automatic Pack Updates** is off by default and local to this installation. Turn it on to check once at startup or use **Update Packs Now** for a single check. Checks send SHA-512 hashes of top-level resource pack ZIPs up to 512 MiB to Modrinth. Aurora checks for newer compatible releases and verifies downloads. It keeps active originals until the new selection loads and archives replaced ZIPs under `config/aurora-pack-backups`. Failed updates keep the originals. `{resourcepackAutoUpdate}`
   - **Background Reloads** · off. Keep playing or using menus while resource packs reload. A thin bar at the top shows progress. Startup and error recovery keep the loading screen. RRLS takes over when installed. `{resourcepackBackgroundReload}`
 - *Support*
   - **Copy Diagnostics**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`

@@ -27,13 +27,19 @@ import java.util.function.Consumer;
 public final class NativeUi {
     private NativeUi() {}
 
-    /** Use a screen-owned spin angle so Reduced Motion never changes other menus. */
-    public static void titlePanorama(net.minecraft.client.renderer.Panorama panorama,
-                                     net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+    /** Share Minecraft's panorama angle across title, browser and vanilla screens. */
+    public static void titlePanorama(Minecraft minecraft, net.minecraft.client.gui.GuiGraphicsExtractor graphics,
                                      int width, int height, boolean spin) {
-        if (spin) panorama.startSpin();
-        else panorama.holdSpin();
-        panorama.extractRenderState(graphics, width, height);
+        var renderer = minecraft.gameRenderer;
+        var options = renderer.gameRenderState().optionsRenderState;
+        // Pause just this extraction without overriding vanilla's own holdSpin/startSpin state.
+        double speed = options.panoramaSpeed;
+        if (!spin) options.panoramaSpeed = 0;
+        try {
+            renderer.panorama().extractRenderState(graphics, width, height);
+        } finally {
+            if (!spin) options.panoramaSpeed = speed;
+        }
     }
 
     public static boolean swinging(net.minecraft.client.renderer.entity.state.AvatarRenderState player) {
