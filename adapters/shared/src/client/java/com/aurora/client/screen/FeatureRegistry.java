@@ -1708,12 +1708,11 @@ public final class FeatureRegistry {
                                 .description("How strongly the backdrop behind Aurora's glass windows and controls is blurred, in GUI pixels. Off shows the tint alone. Drag previews the change live; release saves it.")
                 )).noSettingsToggle(true);
 
-        // Three categories, each covering several animations (owner, 2026-11-18): the hands
-        // and held items, using and switching items, and the camera and your own avatar.
         // Small choices are segmented rows and related switches share a row, so Swing Curve
         // and Idle Sway Curve stay the only dropdowns.
+        boolean externalPoses = com.aurora.client.health.MixinHealth.stoodDown("ThirdPersonPoseMixin");
         addWithSettings("animations",
-                "Animation & movement polish: swing curves, hand sway, idle held-item sway, compact eating and drinking, a classic block pose, equip dips, view bob, 1.8-style damage tilt, and 1.8 walking and sneaking poses. Everything here is visual: item use, attacks and movement stay vanilla.",
+                "Animation & movement polish: swing curves, hand sway, idle held-item sway, compact eating and drinking, a classic block pose, equip dips, view bob, 1.8-style damage tilt, 1.8 walking and sneaking, and third-person player poses. Everything here is visual: item use, attacks and movement stay vanilla.",
                 () -> cfg.smoothAnimationsEnabled, v -> cfg.smoothAnimationsEnabled = v,
                 List.of(
                         new SectionHeaderSetting("Hands & Held Items"),
@@ -1797,7 +1796,21 @@ public final class FeatureRegistry {
                         new ToggleGroupSetting("Player Models", List.of(
                                 new ToggleGroupSetting.Toggle("1.8 Backwards Walk", () -> cfg.animRetroBackwardsWalk, v -> { cfg.animRetroBackwardsWalk = v; AuroraConfig.save(); }),
                                 new ToggleGroupSetting.Toggle("1.8 Sneak", () -> cfg.animClassicSneak, v -> { cfg.animClassicSneak = v; AuroraConfig.save(); })))
-                                .description("Backwards Walk: players' bodies turn toward the way they walk, backwards too, with the head turning further, as in 1.8. It applies to every player you see, you included. Sneak: your own crouch keeps 1.8's taller silhouette, in third person and in your inventory. Only how models are drawn on your screen changes; hitboxes and movement are vanilla.")
+                                .description("Backwards Walk: players' bodies turn toward the way they walk, backwards too, with the head turning further, as in 1.8. It applies to every player you see, you included. Sneak: your own crouch keeps 1.8's taller silhouette, in third person and in your inventory. Only how models are drawn on your screen changes; hitboxes and movement are vanilla."),
+
+                        new SectionHeaderSetting(externalPoses ? "Third Person (Not Enough Animations)" : "Third Person"),
+                        new BooleanSetting("Eating & Drinking", () -> cfg.animConsumePose, v -> cfg.animConsumePose = v)
+                                .resetDefault("animConsumePose", () -> defaults.animConsumePose)
+                                .description("Raise food to the mouth for each bite and tilt the head back when drinking.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Shield Tracking", () -> cfg.animShieldTracking, v -> cfg.animShieldTracking = v)
+                                .resetDefault("animShieldTracking", () -> defaults.animShieldTracking)
+                                .description("Turn a raised shield with the player's gaze. The blocking angle stays vanilla.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Crawling", () -> cfg.animCrawl, v -> cfg.animCrawl = v)
+                                .resetDefault("animCrawl", () -> defaults.animCrawl)
+                                .description("Crawl on land with alternating arms and legs. Keep the swimming stroke in water.")
+                                .disabled(() -> externalPoses)
                 ),
                 java.util.List.of(
                         "smoothAnimations", "swingAnimationCurve", "swingStyle", "anim",

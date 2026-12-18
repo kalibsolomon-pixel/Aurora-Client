@@ -88,13 +88,13 @@ start off. Existing players keep their saved preferences.
 | Particles | Cosmetic | Hides, resizes or recolors particle types on your screen. |
 | Item Scale | Cosmetic | Changes the size and position of the item in your hand. |
 | Held Item Seam Fix | Cosmetic | Hides texture seams on the item in your hand. |
-| Animations | Cosmetic | Changes how your own hands, items, camera bob and damage tilt are drawn, players' backwards-walking pose and your own sneaking pose. Use timing, attacks and what is sent to the server are unchanged. |
+| Animations | Cosmetic | Changes how your own hands, items, camera bob and damage tilt are drawn, your own sneaking pose and the way player models walk backwards, eat, drink, block and crawl. Use timing, attacks and what is sent to the server are unchanged. |
 | Keystrokes | Vanilla equivalent | Shows your own key and mouse presses. |
 | Minimap | Vanilla equivalent | A map of terrain your client has loaded, with your waypoints and dots for nearby mobs. Dots for other players are an information advantage and ship off. |
 | Scoreboard HUD | Vanilla equivalent | Replaces the vanilla scoreboard sidebar with a movable, resizable module that shows the same rows and scores as vanilla. Off in a fresh install. |
 | Vanilla HUD | Vanilla equivalent | Moves, scales or hides vanilla's boss bar, action bar, titles, subtitles, toasts and advancement pop-ups without adding new information. Off in a fresh install. |
 | World Map | Vanilla equivalent | A full-screen map of terrain you have already visited. |
-| Resource Pack Manager | Cosmetic | Organizes resource packs into folders and downloads them from Modrinth. |
+| Resource Pack Manager | Cosmetic | Organizes resource packs, downloads them from Modrinth and optionally keeps the interface usable during reloads. |
 | Chat | Vanilla equivalent | Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets. |
 | Memory | Information advantage | Keeps the last minutes of what the server sent you and saves them as clips on your computer. Clips can be rewatched with a free camera, a view vanilla does not allow; watching one leaves the world you are in. It only reads incoming packets and never sends any. |
 | Media Controls | Cosmetic | Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio. |

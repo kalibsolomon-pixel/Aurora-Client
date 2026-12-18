@@ -836,6 +836,18 @@ public final class ParityProbe implements ClientModInitializer {
                     throw new AssertionError("Inactivity FPS option was not restored");
             }
             case "stop" -> { UiCacheBenchmark.cancel(); ShapeBenchmark.cancel(); restoreFpsOptions(client); client.stop(); }
+            case "background-reload" -> {
+                if (!config.resourcepackBackgroundReload || NativeUi.overlay(client) != null)
+                    throw new IllegalStateException("Enable Background Reloads and wait for the current overlay to close");
+                var first = client.reloadResourcePacks();
+                if (NativeUi.overlay(client) != null || !com.aurora.client.resourcepack.BackgroundReload.inProgress())
+                    throw new AssertionError("Reload still blocks the client");
+                var next = client.reloadResourcePacks();
+                if (first == next || next != client.reloadResourcePacks())
+                    throw new AssertionError("Repeated requests did not share one queued reload");
+                java.util.concurrent.CompletableFuture.allOf(first, next).thenRun(() ->
+                        System.out.println("[parity-probe] background-reload finished both reloads"));
+            }
             // The reload F3+T starts; the log line marks when every listener, the Shader Loader included, has applied.
             case "reload-resources" -> client.reloadResourcePacks()
                     .thenRun(() -> System.out.println("[parity-probe] reload-resources finished"));

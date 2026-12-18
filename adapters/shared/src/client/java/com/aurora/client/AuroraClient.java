@@ -71,6 +71,7 @@ public class AuroraClient implements ClientModInitializer {
             else task.run();
         });
         com.aurora.client.config.profile.ServerProfileSwitcher.register();
+        com.aurora.client.resourcepack.BackgroundReload.register();
         com.aurora.client.ui.component.RecoveryToastOverlay.register();
         com.aurora.client.ui.component.CrashNoticeOverlay.register();
 

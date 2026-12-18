@@ -449,6 +449,9 @@ public class AuroraConfig {
     public boolean animRetroBackwardsWalk = false;
     /** Your own avatar crouches with 1.8's taller pose. */
     public boolean animClassicSneak = false;
+    public boolean animConsumePose = false;
+    public boolean animShieldTracking = false;
+    public boolean animCrawl = false;
 
     public enum EatStyle { VANILLA, COMPACT }
     public enum BlockStyle { VANILLA, CLASSIC }
@@ -1552,6 +1555,7 @@ public class AuroraConfig {
      * Resource Pack Manager in Options → Resource Packs.
      */
     public boolean resourcepackFoldersEnabled = true;
+    public boolean resourcepackBackgroundReload = false;
 
     // ---- Media Controls & Now Playing HUD ----
     /** Master toggle for cross-platform OS media control keybinds and Windows Now Playing HUD. */

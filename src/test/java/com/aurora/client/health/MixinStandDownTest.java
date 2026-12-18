@@ -26,6 +26,18 @@ class MixinStandDownTest {
         FeatureHealth.resetForTests();
     }
 
+    @Test void backgroundReloadAndPlayerPosesYieldOnlyToTheirRespectiveMods() {
+        var reload = FeatureCatalog.mixin("BackgroundReloadMixin");
+        var poses = FeatureCatalog.mixin("ThirdPersonPoseMixin");
+        assertNull(reload.standDownReason(Set.of("ephemera", "notenoughanimations")::contains, capability -> true));
+        assertNull(poses.standDownReason(Set.of("ephemera", "rrls")::contains, capability -> true));
+        var together = Set.of("ephemera", "rrls", "notenoughanimations");
+        assertEquals("handled by rrls", reload.standDownReason(together::contains));
+        assertEquals("handled by notenoughanimations", poses.standDownReason(together::contains));
+        assertEquals("handled by notenoughanimations",
+                FeatureCatalog.mixin("ThirdPersonDrinkMixin").standDownReason(together::contains));
+    }
+
     @Test void aBindingStandsDownForTheModItYieldsToAndWithoutTheModItPatches() {
         var vanilla = new FeatureCatalog.MixinBinding("X", "x", List.of(), List.of(), List.of("sodium", "embeddium"), "", "");
         assertNull(vanilla.standDownReason(Set.of()::contains));

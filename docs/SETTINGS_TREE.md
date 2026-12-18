@@ -389,7 +389,7 @@ Hides hairline seams on held items.
 - **Fix Strength**: slider 0–50 (thousandths) · 1. `{heldItemInflation}`
 
 #### Animations · on `{card:animations}`
-Three categories (2026-11-19 regroup): hands and held items, using and switching items, camera and player models. Every option is visual and its default is vanilla.
+All four sections change only how the game looks. Each option defaults to vanilla.
 - *Hands & Held Items*
   - **Swing Curve**: dropdown Linear / Sine / Smoothstep / Quartic / Quintic / Cubic Out / Quartic Out · Linear. `{swingAnimationCurve}`
   - **Hand Sway**: slider 0–100% · 100%. View-lag sway kept when turning. `{animHandSway}`
@@ -408,6 +408,10 @@ Three categories (2026-11-19 regroup): hands and held items, using and switching
   - **Classic Damage Tilt**: toggle · off · the hurt roll always rolls one way, as in 1.8. `{damageTiltEnabled}`
   - **Damage Tilt Strength**: slider 0–100% · 100%; disabled while Classic Damage Tilt is off. `{damageTiltStrength}`
   - **Player Models**: toggle group 1.8 Backwards Walk (every player) / 1.8 Sneak (your own model) · both off. `{animRetroBackwardsWalk}` `{animClassicSneak}`
+- *Third Person* (handled by Not Enough Animations when installed)
+  - **Eating & Drinking** · off. Players raise food to their mouths or tip their heads back to drink with either hand. `{animConsumePose}`
+  - **Shield Tracking** · off. Raised shields follow the player's gaze farther to the side. The blocking angle stays the same. `{animShieldTracking}`
+  - **Crawling** · off. Alternate arms and legs on dry land. Swimming in water stays the same. `{animCrawl}`
 
 #### Keystrokes · on `{card:keystrokes}`
 Shows your key and mouse presses.
@@ -591,6 +595,7 @@ Machine settings below (ADR 0009): kept out of profiles and out of the defaults 
   - **Open Screenshot Manager**: link · browse, search, rename, copy, crop and delete screenshots. `{action:openScreenshots}`
 - *Resource Packs*
   - **Resource Pack Folders**: toggle · on; **Open Pack Manager…**: button. `{resourcepackFoldersEnabled}`
+  - **Background Reloads** · off. Keep playing or using menus while resource packs reload. A thin bar at the top shows progress. Startup and error recovery keep the loading screen. RRLS takes over when installed. `{resourcepackBackgroundReload}`
 - *Support*
   - **Copy Diagnostics**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`
   - >> Optional later: an "About" line (version, Minecraft line). `{new}`
