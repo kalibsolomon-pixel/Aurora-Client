@@ -1789,8 +1789,9 @@ recipe, 18px section band between groups). These rules are now normative:
   angle. Minecraft and Aurora settings opened from the main menu share the Aurora
   scene and camera through nested screens. Each screen keeps its own blur and tint.
   In a world or on a server, settings keep the live world behind them.
-  The world and server lists keep the title camera and
-  backdrop, with extra dimming behind the headings and controls. A single translucent
+  The world and server lists and their forms, including Add Server, Edit Server
+  and Direct Connection, keep the title camera and selected backdrop. They dim
+  it behind the headings and controls and draw form panels over it. A single translucent
   panel separates rows with inset rules. When only LAN scanning is visible, the panel
   shrinks around the prompt. Create New World and Add Server yield primary emphasis
   to Play and Join when a row is selected. The title screen uses no glass. When the gradient changes, each row shares its vertical colour

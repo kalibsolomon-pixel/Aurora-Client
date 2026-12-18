@@ -99,11 +99,21 @@ class TitleScreenContractTest {
                 com.aurora.client.config.AuroraConfig.defaults().customTitleBackdrop);
         String browser = SourceTree.read("screen/BrowserTheme.java");
         assertTrue(SCREEN.contains("BrowserTheme.drawPanorama(ctx, this)"));
-        assertTrue(browser.contains("listScreen(screen) && drawPanorama(g, screen)"));
         assertTrue(browser.contains("cfg.customTitleBackdrop == TitleBackdrop.GRADIENT"));
         assertTrue(browser.contains("!cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0"));
         assertTrue(browser.contains("NativeUi.titlePanorama(panorama, ctx, width, height, spin)"));
         assertFalse(SCREEN.contains("composition.stack()"), "buttons float individually over the panorama");
+    }
+
+    @Test void browserFormsShareTheListBackdropAndKeepTheirPanels() {
+        String browser = SourceTree.read("screen/BrowserTheme.java");
+        String background = browser.substring(browser.indexOf("public static void background("),
+                browser.indexOf("public static boolean drawWorldTab("));
+        assertTrue(background.contains("if (!drawPanorama(g, screen)) drawAtmosphere(g, screen);"),
+                "all themed browser screens should try the selected backdrop before the gradient");
+        assertFalse(background.contains("listScreen(screen)"), "Add Server and Direct Connection are not lists");
+        assertTrue(background.indexOf("MaterialSurface.cached(") > background.indexOf("drawPanorama("));
+        assertFalse(background.contains("return;"), "a drawn panorama must not skip the form panel and divider");
     }
 
     @Test void nestedSettingsShareTheMenuPanoramaWithoutBrowserStyling() {
