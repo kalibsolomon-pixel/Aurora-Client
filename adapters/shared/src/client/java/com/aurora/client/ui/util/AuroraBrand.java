@@ -6,7 +6,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
- * Supplied ribbon SVG, rasterized offline into power-of-two tiers with linear
+ * White Aurora monogram, rasterized offline into power-of-two tiers with linear
  * filtering (.mcmeta) and RGB edge-bleed by tools/prepare_brand.py. No theme
  * tint or effect pass.
  */

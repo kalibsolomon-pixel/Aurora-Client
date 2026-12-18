@@ -231,10 +231,14 @@ UI chrome must use semantic theme tokens rather than screen-local literal colors
 not outlaw literals for represented data or renderer internals. A literal is unacceptable
 when it silently creates a second accent, text hierarchy, or status vocabulary.
 
+The Aurora mark is a white A with a wave-shaped crossbar. Keep it untinted.
+The shared `branding/aurora.svg` is the source for the title screen and mod icon.
+Run `python tools/gen_aurora_brand.py` to regenerate both.
+
 ### 3.2 Accent
 
 **Factory palette (owner decisions, 2026-11-14):** new installs start with the Indigo accent
-preset (#5C6BC0), the family of the ribbon logo, on the stock graphite Background Color
+preset (#5C6BC0) on the stock graphite Background Color
 (#16171D). Earlier factory values (green #43A047 on purple #22163A) read as two palettes next
 to the logo and tinted every neutral purple. Saved colours are never rewritten.
 
