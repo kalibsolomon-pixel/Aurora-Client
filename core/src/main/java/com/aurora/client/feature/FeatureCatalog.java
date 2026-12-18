@@ -257,7 +257,7 @@ public final class FeatureCatalog {
         module("particles", "Particles", "Per-particle control over every vanilla particle type — hide ones you find distracting and resize the rest.");
         module("item_scale", "Item Scale", "Resize, rotate and position individual items.");
         module("held_item_seams", "Held Item Seam Fix", "Hides the hairline seams that can appear between the faces of your first-person held items at certain camera angles.");
-        module("animations", "Animations", "Swing curves, hand sway, compact eating, classic block poses, equip dips, view bob, 1.8-style damage tilt, retro backwards walking and sneak poses, and idle held-item sway.");
+        module("animations", "Animations", "Swing curves, hand sway, compact eating, classic block poses, equip dips, view bob, 1.8-style damage tilt, retro backwards walking and sneak poses, idle held-item sway and third-person eating, drinking, blocking and crawling.");
         module("keystrokes", "Keystrokes", "Displays your WASD, mouse, jump, and sneak keys as a HUD overlay that lights up in real time as you press them.");
         module("minimap", "Minimap", "A top-down map of the world around you, shown as a HUD overlay. Renders terrain, waypoints, and nearby entities as colored dots.");
         module("scoreboard", "Scoreboard HUD", "Replaces the vanilla scoreboard sidebar with a HUD module you can move, resize and restyle. Off in a fresh install, so existing installs keep vanilla's sidebar.");
@@ -327,13 +327,13 @@ public final class FeatureCatalog {
         classify("particles", FairPlay.COSMETIC, "Hides, resizes or recolors particle types on your screen.");
         classify("item_scale", FairPlay.COSMETIC, "Changes the size and position of the item in your hand.");
         classify("held_item_seams", FairPlay.COSMETIC, "Hides texture seams on the item in your hand.");
-        classify("animations", FairPlay.COSMETIC, "Changes how your own hands, items, camera bob and damage tilt are drawn, players' backwards-walking pose and your own sneaking pose. Use timing, attacks and what is sent to the server are unchanged.");
+        classify("animations", FairPlay.COSMETIC, "Changes how your own hands, items, camera bob and damage tilt are drawn, your own sneaking pose and the way player models walk backwards, eat, drink, block and crawl. Use timing, attacks and what is sent to the server are unchanged.");
         classify("keystrokes", FairPlay.VANILLA_INFORMATION, "Shows your own key and mouse presses.");
         classify("minimap", FairPlay.VANILLA_INFORMATION, "A map of terrain your client has loaded, with your waypoints and dots for nearby mobs. Dots for other players are an information advantage and ship off.", "minimapShowPlayers");
         classify("scoreboard", FairPlay.VANILLA_INFORMATION, "Replaces the vanilla scoreboard sidebar with a movable, resizable module that shows the same rows and scores as vanilla. Off in a fresh install.", "scoreboardEnabled");
         classify("vanilla_hud", FairPlay.VANILLA_INFORMATION, "Moves, scales or hides vanilla's boss bar, action bar, titles, subtitles, toasts and advancement pop-ups without adding new information. Off in a fresh install.", "vanillaHudEnabled");
         classify("world_map", FairPlay.VANILLA_INFORMATION, "A full-screen map of terrain you have already visited.");
-        classify("resourcepack_browser", FairPlay.COSMETIC, "Organizes resource packs into folders and downloads them from Modrinth.");
+        classify("resourcepack_browser", FairPlay.COSMETIC, "Organizes resource packs, downloads them from Modrinth and optionally keeps the interface usable during reloads.");
         classify("chat", FairPlay.VANILLA_INFORMATION, "Reformats incoming chat locally (compacting duplicates, adding local timestamps and online player heads, searching, copying, peeking, and keeping longer per-server history). Off in a fresh install; never sends messages or packets.", "chatEnabled");
         classify("memory", FairPlay.INFORMATION_ADVANTAGE, "Keeps the last minutes of what the server sent you and saves them as clips on your computer. Clips can be rewatched with a free camera, a view vanilla does not allow; watching one leaves the world you are in. It only reads incoming packets and never sends any.", "memoryEnabled");
         classify("media_controls", FairPlay.COSMETIC, "Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio.");
@@ -402,6 +402,10 @@ public final class FeatureCatalog {
         mixin("HandMotionMixin", "hand sway, compact eating and classic block poses", "animations").gates("animBlockHitSwing");
         mixin("HandEquipMixin", "skipping equip dips and slot-only re-equip", "animations").gates("animNoUseDip", "animNoCooldownDip");
         mixin("RetroBodyTurnMixin", "retro backwards walking", "animations").gates("animRetroBackwardsWalk");
+        mixin("ThirdPersonPoseMixin", "eating, drinking, shield tracking and crawling", "animations")
+                .gates("animConsumePose", "animShieldTracking", "animCrawl").yieldsTo("notenoughanimations");
+        mixin("ThirdPersonDrinkMixin", "tipping drinks in third person", "animations")
+                .gates("animConsumePose").yieldsTo("notenoughanimations");
         mixin("ClassicSneakPoseMixin", "the classic sneak pose", "animations").gates("animClassicSneak");
         mixin("HotbarItemBounceMixin", "the hotbar item bounce", "animations").gates("hotbarBounceEnabled");
         mixin("PlayerEntityRendererMixin", "ping, totem pops and Streamer Mode nametag masking", "ping", "totem_pop", "streamer_mode")
@@ -506,6 +510,8 @@ public final class FeatureCatalog {
         mixin("KeyMappingGlobalMatchMixin", "Ctrl, Shift and Alt combos on screenshot, fullscreen and global shortcuts");
         mixin("KeyBindsScreenComboMixin", "Ctrl, Shift and Alt combos in the Controls screen");
         mixin("KeyBindsListEntryConflictMixin", "keybind conflict warnings for Aurora and profile hotkeys in Controls");
+        mixin("BackgroundReloadMixin", "background resource pack reloads", "resourcepack_browser")
+                .gates("resourcepackBackgroundReload").yieldsTo("rrls");
         mixin("FolderRepositorySourceMixin", "discovering resource packs inside subfolders", "resourcepack_browser")
                 .gates("resourcepackFoldersEnabled");
         mixin("PackSelectionScreenMixin", "folder-aware resource pack manager in Options", "resourcepack_browser")
@@ -673,13 +679,14 @@ public final class FeatureCatalog {
         featureGates("held_item_seams", "fixHeldItemSeams");
         featureGates("animations", "smoothAnimationsEnabled", "damageTiltEnabled", "animBlockHitSwing",
                 "animNoUseDip", "animNoCooldownDip", "animRetroBackwardsWalk", "animClassicSneak",
+                "animConsumePose", "animShieldTracking", "animCrawl",
                 "hotbarBounceEnabled", "idleSwayEnabled");
         featureGates("keystrokes", "keystrokesEnabled");
         featureGates("minimap", "minimapEnabled");
         featureGates("scoreboard", "scoreboardEnabled");
         featureGates("vanilla_hud", "vanillaHudEnabled");
         featureGates("world_map", "worldMapEnabled");
-        featureGates("resourcepack_browser", "resourcepackFoldersEnabled");
+        featureGates("resourcepack_browser", "resourcepackFoldersEnabled", "resourcepackBackgroundReload");
         featureGates("chat", "chatEnabled");
         featureGates("media_controls", "mediaControlsEnabled", "mediaNowPlayingHudEnabled");
         featureGates("memory", "memoryEnabled");

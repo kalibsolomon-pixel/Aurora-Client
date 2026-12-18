@@ -36,6 +36,10 @@ public final class NativeUi {
         panorama.extractRenderState(graphics, width, height);
     }
 
+    public static boolean swinging(net.minecraft.client.renderer.entity.state.AvatarRenderState player) {
+        return player.swingAnimation > 0;
+    }
+
     public static Screen screen(Minecraft client) { return client.gui.screen(); }
     public static void setScreen(Minecraft client, Screen screen) { client.gui.setScreen(screen); }
     public static net.minecraft.client.gui.screens.Overlay overlay(Minecraft client) { return client.gui.overlay(); }

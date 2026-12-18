@@ -62,6 +62,22 @@ draw that comes first no longer turns SDF text (or shader-drawn shapes) off for 
 the apply still does
 ([report](reports/2026-11-20-sdf-immediatelyfast.md#rrls-sdf-text-and-the-first-shader-apply)).
 
+### Background Reloads and third-person animations
+
+Aurora's optional **Background Reloads** keeps menus and gameplay available during subsequent
+pack reloads. Minecraft still prepares and applies the resources, so large packs can still cause
+brief pauses. Startup and recovery use the normal overlay. Ephemera can shorten its fade.
+With [RRLS](https://github.com/dima-dencep/rrls) installed, Aurora leaves reloads to RRLS.
+
+On 26.3, RRLS 5.2.8 makes the GUI item drawing method public. Ephemera 1.11.0 expects
+a private method and skips its item drawing optimization. Reloads still complete. Using
+Aurora's Background Reloads without RRLS avoids that conflict.
+
+[Not Enough Animations](https://github.com/tr7zw/NotEnoughAnimations) takes precedence over
+the **Third Person** section of Animations. The other animation controls remain available.
+Both integrations keep the saved settings so they work again when the other mod is removed.
+Aurora implements these behaviors independently and bundles no code or assets from either mod.
+
 ## World shader stand-downs
 
 Gradient Dithering and Smooth Fog patch world shaders, so both step aside where

@@ -193,6 +193,12 @@ public final class SettingsPages {
                 () -> cfg.resourcepackFoldersEnabled, v -> { cfg.resourcepackFoldersEnabled = v; AuroraConfig.save(); })
                 .resetDefault("resourcepackFoldersEnabled", () -> defaults.resourcepackFoldersEnabled)
                 .description("Discovers resource packs inside subfolders of resourcepacks/ and opens Aurora's folder-aware manager in Options → Resource Packs.");
+        boolean externalReload = com.aurora.client.health.MixinHealth.stoodDown("BackgroundReloadMixin");
+        FeatureSetting backgroundReload = new BooleanSetting(externalReload ? "Handled by RRLS" : "Background Reloads",
+                () -> cfg.resourcepackBackgroundReload, v -> { cfg.resourcepackBackgroundReload = v; AuroraConfig.save(); })
+                .resetDefault("resourcepackBackgroundReload", () -> defaults.resourcepackBackgroundReload)
+                .description("Keep playing or using menus while resource packs reload. Startup and error recovery still show the loading screen.")
+                .disabled(() -> externalReload || com.aurora.client.health.MixinHealth.failed("BackgroundReloadMixin"));
         FeatureSetting openPackManager = ButtonSetting.semantic("Open Pack Manager…",
                 () -> {
                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -211,7 +217,7 @@ public final class SettingsPages {
         // Tools: screens Aurora adds, and the diagnostics report.
         PAGES.add(new Page("Tools", List.of(
                 group("screenshots", "Screenshots", openScreenshots).pageSummary("Browse, crop and redact screenshots."),
-                group("resource_packs", "Resource Packs", resourcepackFolders, openPackManager)
+                group("resource_packs", "Resource Packs", resourcepackFolders, backgroundReload, openPackManager)
                         .pageSummary("Organize resource packs into folders, with search and load order."),
                 group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)
                         .pageSummary("Collects a diagnostics report to attach to bug reports."))));
