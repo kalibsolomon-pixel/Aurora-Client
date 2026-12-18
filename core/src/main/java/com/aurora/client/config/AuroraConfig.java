@@ -178,6 +178,8 @@ public class AuroraConfig {
     public List<String> moduleCardOrder = new ArrayList<>();
     /** Group the saved order by category without discarding a custom arrangement. */
     public boolean moduleCategories = true;
+    /** H in the HUD Editor toggles this viewing preference across profiles and restarts. */
+    public boolean hudEditorGuideHidden = false;
 
     public enum TextRendererMode {
         OFF("Off"),

@@ -120,8 +120,9 @@ accurate to their content.
   Add Server as the primary action and keep LAN discovery visible.
 - Keep HUD editing in the game's coordinate system. Round the resize handles,
   label plates and lock and close badges. Show shortcuts in a separate card
-  that fades under the pointer. Press H to hide or restore the guide for the
-  current editing session. Keep Reset Positions outside the hotbar,
+  that fades under the pointer. The guide starts visible. Press H in the HUD
+  Editor to hide or restore it. Aurora remembers this choice across profiles
+  and restarts. Keep Reset Positions outside the hotbar,
   shortening the label when space is tight. Confirmation still takes two presses.
   If Potion has no visible effects, preview one sample row in the editor only.
 - Use the inspector's field and row treatments in detail lists, color controls,
