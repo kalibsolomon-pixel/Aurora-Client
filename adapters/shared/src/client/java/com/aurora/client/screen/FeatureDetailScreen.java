@@ -798,17 +798,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             }
         }
 
-        if (compact()) for (FeatureSetting setting : meta.settings) {
-            if (!setting.isVisible()) continue;
-            for (FeatureSetting part : setting.rowParts()) {
-                if (!part.isVisible()) continue;
-                if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
-                    row.renderFloatingOverlay(ctx, effMouseX, effMouseY);
-                if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
-            }
-        }
         if (overscroll != 0f) ctx.pose().popMatrix();
-        ctx.disableScissor();
         if (compact()) {
             // Rows fade into the window tint at both clip edges while more content lies beyond.
             int fadeSurface = MaterialSurface.color(ThemeToken.WINDOW_FILL);
@@ -834,6 +824,16 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                 drawBodyFades(ctx, rowX, rowW, bodyTop(), bodyBottom(), 1f, maxScroll, fadeSurface);
             }
         }
+        if (compact()) for (FeatureSetting setting : meta.settings) {
+            if (!setting.isVisible()) continue;
+            for (FeatureSetting part : setting.rowParts()) {
+                if (!part.isVisible()) continue;
+                if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
+                    row.renderFloatingOverlay(ctx, effMouseX, effMouseY);
+                if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
+            }
+        }
+        ctx.disableScissor();
         if (compact()) {
             int titleX = listX + ROW_LEFT;
             // Title role (§4.1): the feature name in the heavier cut, centred on the Reset/Done row;
