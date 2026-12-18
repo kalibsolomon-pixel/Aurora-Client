@@ -8,6 +8,7 @@ import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.HudAnchor;
+import com.aurora.client.hud.HudAlignment;
 import com.aurora.client.hud.module.HudModule;
 import com.aurora.client.hud.module.HudModuleManager;
 import com.aurora.client.theme.ThemeManager;
@@ -284,6 +285,12 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         if (mgr != null) {
             applyDrag(mouseX, mouseY);
             mgr.renderAll(ctx);
+            if (drawAlignment) {
+                int ink = ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0xb0);
+                int x = horizontal.line(), y = vertical.line();
+                if (x >= 0) ctx.fill(x, 0, x + 1, height, ink);
+                if (y >= 0) ctx.fill(0, y, width, y + 1, ink);
+            }
             drawOutlines(ctx, mouseX, mouseY);
         }
 
@@ -422,8 +429,13 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         super.removed();
     }
 
+    private final HudAlignment horizontal = new HudAlignment(), vertical = new HudAlignment();
+    private int grabX, grabY;
+    private boolean drawAlignment, moved;
+
     /** Apply the active drag (move or resize) using current MouseHandler position. */
     private void applyDrag(int mouseX, int mouseY) {
+        drawAlignment = false;
         if (active == null) return;
         switch (dragMode) {
             case MOVE -> {
@@ -432,10 +444,25 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                 newX = Math.max(0, Math.min(this.width  - dragW, newX));
                 newY = Math.max(0, Math.min(this.height - dragH, newY));
 
-                // Snap-to-edge / snap-to-grid behaviour intentionally
-                // removed — modules now follow the cursor pixel-for-
-                // pixel for fully manual placement.
-
+                var cfg = AuroraConfig.get();
+                moved |= mouseX != grabX || mouseY != grabY;
+                boolean snap = cfg.hudEditorSnapping && !minecraft.hasShiftDown();
+                drawAlignment = moved && cfg.hudEditorAlignmentGuides;
+                if (moved && (snap || drawAlignment)) {
+                    horizontal.reset(newX, dragW, width);
+                    vertical.reset(newY, dragH, height);
+                    for (HudModule other : AuroraClient.modules().all()) {
+                        if (other == active || !other.enabled || !other.isConfigEnabled()) continue;
+                        int w = other.getScaledWidth(), h = other.getScaledHeight();
+                        if (w <= 0 || h <= 0) continue;
+                        horizontal.include(other.screenX(width, w), w);
+                        vertical.include(other.screenY(height, h), h);
+                    }
+                    if (snap) {
+                        newX = horizontal.snapped();
+                        newY = vertical.snapped();
+                    }
+                }
                 active.moveTo(newX, newY, dragW, dragH, this.width, this.height);
             }
             case RESIZE -> {
@@ -718,6 +745,9 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             // Otherwise — a body drag (move).
             active = hit;
             dragMode = DragMode.MOVE;
+            moved = false;
+            grabX = mx;
+            grabY = my;
             dragW = sw;
             dragH = sh;
             dragOffsetX = mx - x;
@@ -733,10 +763,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && active != null) {
             // Mouse-up can arrive after the last draw or even before the first drag frame.
             applyDrag((int) mouseX, (int) mouseY);
-            // Snap-on-release intentionally removed — the module's
-            // raw drag position is preserved as-is. The anchor is
-            // re-resolved (without a grid snap) so the relative offset
-            // remains consistent under future window-size changes.
+            // Save the previewed position relative to its nearest anchor.
             if (dragMode == DragMode.MOVE) reanchorWithoutSnap(active);
             active = null;
             dragMode = DragMode.NONE;

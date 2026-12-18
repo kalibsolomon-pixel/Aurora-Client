@@ -53,6 +53,7 @@ public final class ProfileFieldSet {
             "moduleCardOrder",
             "moduleCategories",
             "hudEditorGuideHidden",
+            "hudEditorAlignmentGuides", "hudEditorSnapping",
             "playtimeTotalMs",
             "playtimePerWorld",
             "migratedHitregProperties",

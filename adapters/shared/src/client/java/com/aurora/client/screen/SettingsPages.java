@@ -173,6 +173,13 @@ public final class SettingsPages {
                 group("interface_motion", "Motion", reducedMotion, transitionSpeed).pageSummary("Animation and motion preferences for Aurora's menus."))));
 
         List<FeatureMetadata> worldEntries = new ArrayList<>();
+        worldEntries.add(group("hud_alignment", "HUD Editor",
+                new BooleanSetting("Alignment Guides", () -> cfg.hudEditorAlignmentGuides,
+                        v -> cfg.hudEditorAlignmentGuides = v).resetDefault(() -> false)
+                        .description("Show matching screen and module edges and centers as you drag."),
+                new BooleanSetting("Snapping", () -> cfg.hudEditorSnapping,
+                        v -> cfg.hudEditorSnapping = v).resetDefault(() -> false)
+                        .description("Align nearby edges and centers when moving a module. Hold Shift for free placement.")));
         if (EphemeraOwnership.ownsWorldVisuals()) {
             worldEntries.add(group("world_visuals", "World Visuals", FeatureRegistry.mappingAction("Open Ephemera Settings",
                     "Adjust Gradient Dithering and Smooth Fog in Ephemera's Visuals tab.",
@@ -187,6 +194,15 @@ public final class SettingsPages {
 
         PAGES.add(new Page("Performance", List.of(
                 group("hardware", "Hardware Intelligence",
+                        new EnumSetting<>("Performance Target", AuroraConfig.PerformanceTarget.class,
+                                () -> cfg.perfTarget, v -> cfg.perfTarget = v)
+                                .resetDefault(() -> defaults.perfTarget)
+                                .description("Compare gameplay against an FPS goal. This leaves the game's frame limit unchanged."),
+                        SliderSetting.ofInt("Custom FPS", () -> cfg.perfCustomFps, v -> cfg.perfCustomFps = v, 30, 1000)
+                                .resetDefault(() -> defaults.perfCustomFps)
+                                .description("Choose the frame rate you want to sustain.")
+                                .visibleWhen(() -> cfg.perfTarget == AuroraConfig.PerformanceTarget.CUSTOM),
+                        new StatusRow("FPS goal", HardwareMonitor::targetResult),
                         StatusRow.summary("CPU (game process)", HardwareMonitor::liveCpu),
                         StatusRow.summary("GPU frame time", HardwareMonitor::liveGpu),
                         StatusRow.summary("Java heap", HardwareMonitor::memory),
@@ -194,7 +210,7 @@ public final class SettingsPages {
                                 .description("Closes this menu. Play for ten seconds, then return here to see your results."),
                         new StatusRow("Last test", HardwareMonitor::result),
                         new StatusRow("Expected in similar play", () -> HardwareMonitor.advice().forecast()),
-                        new StatusRow("Observation", () -> HardwareMonitor.advice().cause()),
+                        new StatusRow("Likely limit", () -> HardwareMonitor.advice().cause()),
                         new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion())),
                 compatibility(), optimizationOwners(cfg),
                 entry("decoupled_input").pageSummary("Applies mouse movement at the very start of each frame."),

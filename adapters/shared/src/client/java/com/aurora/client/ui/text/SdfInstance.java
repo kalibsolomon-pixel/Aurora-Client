@@ -40,6 +40,13 @@ abstract class SdfInstance implements TextRenderable.Styled {
         this.quadBottom = quad.bottom();
     }
 
+    // The bounds are unique to the baked pair, which owns a fixed atlas cell and advance.
+    final boolean matches(SdfGlyphProvider.Bounds source, float x, float y, int ink, int shadow,
+                          Style requested, float boldShift, float shadowShift) {
+        return bounds == source && penX == x && penY == y && color == ink && shadowColor == shadow
+                && boldOffset == boldShift && shadowOffset == shadowShift && style.equals(requested);
+    }
+
     @Override public Style style() { return style; }
     @Override public float activeRight() { return penX + advance; }
     @Override public float left() {

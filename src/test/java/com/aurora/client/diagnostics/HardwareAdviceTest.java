@@ -35,6 +35,27 @@ class HardwareAdviceTest {
         assertEquals("98 to 100 FPS", capped.forecast());
     }
 
+    @Test void targetUsesSlowFramesAndSeparatesClientThreadFromWholeProcess() {
+        long[] frames = new long[800];
+        Arrays.fill(frames, 10_000_000L);
+        var steady = FrameBenchmark.Stats.of(frames, null, frames.length, 0, 0);
+        assertEquals("Sustained 100 FPS", HardwareAdvice.goal(steady, 100));
+        assertEquals("Below 120 FPS", HardwareAdvice.goal(steady, 120));
+        Arrays.fill(frames, 0, 64, 18_000_000L);
+        assertEquals("90 FPS with dips", HardwareAdvice.goal(FrameBenchmark.Stats.of(frames, null, 800, 0, 0), 90));
+        int[] fps = {100,100,100,100,100,100,100,100};
+        var thread = HardwareAdvice.analyze(steady, fps, samples(45), samples(8), samples(40), samples(92),
+                0, false, 144, 16, 0);
+        assertEquals("Client thread busy", thread.cause());
+        assertTrue(thread.suggestion().contains("14 chunks"));
+        assertEquals("GPU and client thread busy", HardwareAdvice.analyze(steady, fps, samples(95), samples(8),
+                samples(40), samples(92), 0, false, 144, 16, 0).cause());
+        assertEquals("Keep your current settings", HardwareAdvice.analyze(steady, fps, samples(95), samples(8),
+                samples(40), samples(92), 0, false, 60, 16, 0).suggestion());
+        assertTrue(HardwareAdvice.analyze(steady, fps, samples(95), samples(8), samples(40), samples(92),
+                100, false, 144, 16, 0).suggestion().contains("Raise Max Framerate"));
+    }
+
     @Test void declinesForecastWhenHeldOutWindowsDivergeOrFramesAreMissing() {
         assertEquals("Variable workload", run(95, 40, 30, 0, 85).forecast());
         assertEquals("Insufficient data", HardwareAdvice.analyze(null, new int[0],
