@@ -11,7 +11,6 @@ The original SVG stays bundled; no runtime SVG library or rendering pass is need
 
 from io import BytesIO
 from pathlib import Path
-import re
 
 from PIL import Image
 import resvg_py
@@ -25,14 +24,6 @@ MCMETA = '{\n  "texture": {\n    "blur": true,\n    "clamp": true\n  }\n}\n'
 
 def tier_filename(size: int) -> str:
     return "aurora_mark.png" if size == 256 else f"aurora_mark_{size}.png"
-
-
-def square_svg(svg_text: str) -> str:
-    """Centre the 640x512 ribbon inside a 640x640 viewBox for sub-pixel alignment across tiers."""
-    updated, count = re.subn(r'viewBox="0 0 640 512"', 'viewBox="0 -64 640 640"', svg_text, count=1)
-    if count != 1:
-        raise ValueError("Expected viewBox=\"0 0 640 512\" in aurora.svg")
-    return updated
 
 
 def bleed_edge_rgb(image: Image.Image, passes: int = 3) -> Image.Image:
@@ -75,7 +66,7 @@ def bleed_edge_rgb(image: Image.Image, passes: int = 3) -> Image.Image:
 
 
 def main():
-    svg_text = square_svg((ROOT / "branding/aurora.svg").read_text(encoding="utf-8"))
+    svg_text = (ROOT / "branding/aurora.svg").read_text(encoding="utf-8")
     for size in TIERS:
         raster = Image.open(BytesIO(resvg_py.svg_to_bytes(
             svg_string=svg_text, width=size, height=size))).convert("RGBA")
