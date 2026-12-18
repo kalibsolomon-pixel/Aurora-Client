@@ -1,6 +1,7 @@
 package com.aurora.client.mixin;
 
 import com.aurora.client.adapter.NativeGui;
+import com.aurora.client.screen.IasTheme;
 
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -66,6 +67,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
     @Shadow private int highlightPos;
     /** Placeholder hint text shown when the field is empty. */
     @Shadow private Component hint;
+    @Shadow private int textColor;
 
     /**
      * Glass-pass bookkeeping (same scheme as {@code Button}): the frame in
@@ -84,8 +86,9 @@ public abstract class EditBoxMixin implements GlassEditBox {
      * text-field implementation.
      */
     @Unique
-    private static boolean aurora$themedScreen(Minecraft mc) {
-        return mc != null && MaterialSurface.unified();
+    private boolean aurora$themedScreen(Minecraft mc) {
+        return mc != null && MaterialSurface.unified()
+                && !com.aurora.client.screen.AuroraAccountSwitcherApi.isPopupField(this);
     }
 
     /** Vanilla's drawn-text origin, rewritten below so clicks map to Aurora's text position. */
@@ -213,6 +216,8 @@ public abstract class EditBoxMixin implements GlassEditBox {
         // --- 2. Text / hint rendering, vertically centered ---
         // A disabled field's value is muted like its row label (DESIGN_LANGUAGE section 8.6).
         int textCol = MaterialSurface.color(self.isActive() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_MUTED);
+        // IAS colors its position expressions to signal invalid input.
+        if (self.isActive() && IasTheme.active() && IasTheme.key(self.getMessage()).startsWith("ias.config.")) textCol = textColor;
         int innerX = (int) x + aurora$textLeft();
         int innerRight = (int) x + aurora$textRight();
         boolean centered = aurora$numeric && MaterialSurface.inspector() && displayPos == 0

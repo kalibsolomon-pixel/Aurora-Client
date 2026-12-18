@@ -181,7 +181,7 @@ public final class ListStateView {
     }
 
     /** Calm 8-dot circular spinner; stays static under Reduced Motion. */
-    private static void drawSpinner(GuiGraphicsExtractor ctx, int cx, int cy) {
+    public static void drawSpinner(GuiGraphicsExtractor ctx, int cx, int cy) {
         float angleDeg = AuroraConfig.get().reducedMotion
                 ? 0f
                 : (float) ((System.nanoTime() / 1_000_000.0) * 0.24 % 360.0);

@@ -19,6 +19,11 @@ public final class AuroraAccountSwitcherApi {
 
     private AuroraAccountSwitcherApi() {}
 
+    /** These fields may be masked. Never substitute raw text or retain undo snapshots. */
+    public static boolean isPopupField(Object field) {
+        return field.getClass().getName().equals("ru.vidtu.ias.screen.PopupBox");
+    }
+
     /** Whether IAS is installed and its account screen can be found. */
     public static boolean available() {
         if (!FabricLoader.getInstance().isModLoaded("ias")) return false;

@@ -222,7 +222,7 @@ public class AuroraFontRenderer {
     private static boolean lastScreenIsAurora;
 
     static boolean isAuroraWindow(net.minecraft.client.gui.screens.Screen screen) {
-        if (screen instanceof com.aurora.client.ui.component.ThemedScreen) return true;
+        if (screen instanceof com.aurora.client.ui.component.ThemedScreen themed) return themed.unifiedTheme();
         Class<?> cls = screen.getClass();
         if (cls == lastScreenClass) return lastScreenIsAurora;
         boolean aurora = cls.getName().startsWith("com.aurora.client.");

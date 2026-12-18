@@ -488,6 +488,11 @@ public final class FeatureCatalog {
         mixin("WorldFooterMixin", "world creation divider", "custom_title").gates("customTitleScreen");
         mixin("WorldFormMixin", "world creation layout", "custom_title").gates("customTitleScreen");
         mixin("BrowserListMixin", "server and world selection cards", "custom_title").gates("customTitleScreen");
+        // Optional window styling checks its own health so an IAS change cannot disable the title screen.
+        mixin("IasScreenMixin", "In-Game Account Switcher windows").requires("ias");
+        mixin("IasEntryMixin", "In-Game Account Switcher rows").requires("ias");
+        mixin("IasSkinMixin", "In-Game Account Switcher skin preview").requires("ias");
+        mixin("IasFieldMixin", "In-Game Account Switcher field surrounds").requires("ias");
         mixin("AbstractButtonMixin", "Aurora styling on vanilla buttons", "custom_title").gates("customTitleScreen");
         mixin("EditBoxMixin", "Aurora styling on text fields", "custom_title").gates("customTitleScreen");
         mixin("TextEditingMixin", "Unicode navigation and undo in text fields", "text_editing")

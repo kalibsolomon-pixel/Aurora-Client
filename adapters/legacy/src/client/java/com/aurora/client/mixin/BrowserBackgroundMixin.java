@@ -1,6 +1,7 @@
 package com.aurora.client.mixin;
 
 import com.aurora.client.screen.BrowserTheme;
+import com.aurora.client.screen.IasTheme;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +20,11 @@ public abstract class BrowserBackgroundMixin {
     @Inject(method = "extractBackground", at = @At("HEAD"), cancellable = true)
     private void aurora$background(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         Screen screen = (Screen) (Object) this;
+        if (IasTheme.active(screen)) {
+            com.aurora.client.ui.component.GlassSurface.renderMenuPanorama(screen, g, delta);
+            ci.cancel();
+            return;
+        }
         if (!BrowserTheme.applies(screen)) return;
         BrowserTheme.background(g, screen);
         ci.cancel();

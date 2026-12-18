@@ -11,6 +11,8 @@ In disposable Java 25 clients, each new version loaded a copy of a single-player
 
 ## Interface and media
 
+With **Custom Title Screen** enabled, In-Game Account Switcher (IAS) 9.0.8 for Fabric on Minecraft 26.1.2, 26.2 and 26.3 uses Aurora's theme and menu size for the account list, dialogs and settings. IAS still handles sign-in, password masking and account storage. Aurora skips the styling on unrecognized IAS builds. IAS remains optional.
+
 **December 17**. Appearance offers optional feature categories and previews each bundled font in its own face. Resource Packs keeps the world visible during play. The [Pulsar dashboard](PULSAR.md) shares Aurora's sidebar, controls and menu scale. Desktop spectrum analysis requires a separate local opt-in under Media Controls. On Windows, use Next Output if the player routes to a different audio device. See the [settings guide](SETTINGS_TREE.md).
 
 ## Structure and integration

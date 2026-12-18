@@ -48,6 +48,21 @@ class MixinStandDownTest {
         assertNull(patch.standDownReason(Set.of("sodium")::contains));
     }
 
+    @Test void accountStylingOnlyTargetsKnownOptionalScreens() {
+        for (String hook : List.of("IasScreenMixin", "IasEntryMixin", "IasSkinMixin", "IasFieldMixin")) {
+            var binding = FeatureCatalog.mixin(hook);
+            assertEquals("only patches ias, which is not installed", binding.standDownReason(id -> false));
+            assertNull(binding.standDownReason("ias"::equals));
+            assertTrue(binding.gates().isEmpty(), "An IAS problem must not disable the custom title screen");
+        }
+        for (String line : List.of("26.1.2", "26.2", "26.3")) {
+            assertTrue(AuroraMixinPlugin.supportsIasScreens("9.0.8+" + line + "-fabric"));
+        }
+        assertFalse(AuroraMixinPlugin.supportsIasScreens("9.0.9+26.3-fabric"));
+        assertFalse(AuroraMixinPlugin.supportsIasScreens("9.0.8+26.4-fabric"));
+        assertFalse(AuroraMixinPlugin.supportsIasScreens("9.0.8"));
+    }
+
     @Test void aStoodDownMixinBlocksNoGateAndReportsNoIssue() {
         MixinHealth.noteStoodDown("FontManagerDeferredMixin", "handled by somemod");
         assertTrue(MixinHealth.stoodDown("FontManagerDeferredMixin"));

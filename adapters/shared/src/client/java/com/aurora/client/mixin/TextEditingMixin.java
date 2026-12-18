@@ -28,7 +28,7 @@ public abstract class TextEditingMixin {
 
     @Inject(method = "getCursorPos", at = @At("HEAD"), cancellable = true)
     private void aurora$moveCharacter(int amount, CallbackInfoReturnable<Integer> cir) {
-        if (AuroraConfig.get().textEditingUnicode) {
+        if (aurora$unicode()) {
             cir.setReturnValue(TextNavigation.move(getValue(), cursorPos, amount));
         }
     }
@@ -37,19 +37,19 @@ public abstract class TextEditingMixin {
     // an interior index. Keep both ends aligned before vanilla scrolls or calls responders.
     @ModifyVariable(method = {"setCursorPosition", "setHighlightPos"}, at = @At("HEAD"), argsOnly = true)
     private int aurora$alignCaret(int position) {
-        return AuroraConfig.get().textEditingUnicode ? TextNavigation.snap(getValue(), position) : position;
+        return aurora$unicode() ? TextNavigation.snap(getValue(), position) : position;
     }
 
     @Inject(method = "getWordPosition(I)I", at = @At("HEAD"), cancellable = true)
     private void aurora$moveWord(int amount, CallbackInfoReturnable<Integer> cir) {
-        if (AuroraConfig.get().textEditingUnicode && !getValue().startsWith("/")) {
+        if (aurora$unicode() && !getValue().startsWith("/")) {
             cir.setReturnValue(TextNavigation.word(getValue(), cursorPos, amount));
         }
     }
 
     @Inject(method = "selectWord", at = @At("HEAD"), cancellable = true)
     private void aurora$selectWord(MouseButtonEvent event, CallbackInfo ci) {
-        if (!AuroraConfig.get().textEditingUnicode || getValue().startsWith("/")) return;
+        if (!aurora$unicode() || getValue().startsWith("/")) return;
         var range = TextNavigation.selection(getValue(), findClickedPositionInText(event));
         EditBox self = (EditBox) (Object) this;
         self.moveCursorTo(range.start(), false);
@@ -71,9 +71,15 @@ public abstract class TextEditingMixin {
     }
 
     @Unique
+    private boolean aurora$unicode() {
+        return AuroraConfig.get().textEditingUnicode && !com.aurora.client.screen.AuroraAccountSwitcherApi.isPopupField(this);
+    }
+
+    @Unique
     private boolean aurora$canEdit() {
         EditBox self = (EditBox) (Object) this;
-        return self.isVisible() && self.canConsumeInput()
+        return !com.aurora.client.screen.AuroraAccountSwitcherApi.isPopupField(self)
+                && self.isVisible() && self.canConsumeInput()
                 && (MaterialSurface.unified() || AuroraConfig.get().textEditingUndo);
     }
 

@@ -62,9 +62,22 @@ public final class AuroraMixinPlugin implements IMixinConfigPlugin {
         var binding = com.aurora.client.feature.FeatureCatalog.mixin(name);
         String reason = binding == null ? null
                 : binding.standDownReason(FabricLoader.getInstance()::isModLoaded, EphemeraOwnership::has);
+        if (reason == null && binding != null && "ias".equals(binding.requires())) {
+            String version = FabricLoader.getInstance().getModContainer("ias").orElseThrow()
+                    .getMetadata().getVersion().getFriendlyString();
+            if (!supportsIasScreens(version)) reason = "unrecognized IAS screen version " + version;
+        }
         if (reason == null) return true;
         MixinHealth.noteStoodDown(name, reason);
         return false;
+    }
+
+    // IAS has no widget layout API. Only target the releases whose screen structure we know.
+    static boolean supportsIasScreens(String version) {
+        return switch (version) {
+            case "9.0.8+26.1.2-fabric", "9.0.8+26.2-fabric", "9.0.8+26.3-fabric" -> true;
+            default -> false;
+        };
     }
 
     @Override
