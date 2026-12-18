@@ -108,10 +108,6 @@ class TitleScreenContractTest {
     @Test void browserFormsShareTheListBackdropAndKeepTheirPanels() {
         String browser = SourceTree.read("screen/BrowserTheme.java");
         assertTrue(browser.contains("return screen instanceof ManageServerScreen || screen instanceof DirectJoinServerScreen;"));
-        assertTrue(browser.contains("if (scenes == null && !title && !listScreen(screen) && !serverForm(screen)) return false;"),
-                "server forms can load a panorama without a previous title or list frame");
-        assertTrue(browser.contains("boolean advance = title && enteringTitle;"),
-                "opening a form must preserve the current scene");
         String background = browser.substring(browser.indexOf("public static void background("),
                 browser.indexOf("public static boolean drawWorldTab("));
         assertTrue(background.contains("if (!drawPanorama(g, screen)) drawAtmosphere(g, screen);"),
@@ -119,6 +115,24 @@ class TitleScreenContractTest {
         assertFalse(background.contains("listScreen(screen)"), "Add Server and Direct Connection are not lists");
         assertTrue(background.indexOf("MaterialSurface.cached(") > background.indexOf("drawPanorama("));
         assertFalse(background.contains("return;"), "a drawn panorama must not skip the form panel and divider");
+    }
+
+    @Test void joiningAndLoadingCanStartOrKeepASceneWithoutAdvancingTheTitle() {
+        String browser = SourceTree.read("screen/BrowserTheme.java");
+        String gate = browser.substring(browser.indexOf("private static boolean canShowPanorama("),
+                browser.indexOf("private static boolean useAuroraScene("));
+        assertTrue(gate.contains("screen != null && (Minecraft.getInstance().level == null"));
+        for (String screen : new String[]{"ConnectScreen", "DisconnectedScreen", "LevelLoadingScreen", "GenericMessageScreen"}) {
+            assertTrue(gate.contains("screen instanceof " + screen), screen);
+        }
+        String request = browser.substring(browser.indexOf("public static boolean menuPanorama("),
+                browser.indexOf("static boolean drawPanorama("));
+        assertFalse(request.contains("if (scenes == null"), "a direct join or form can be the first panorama request");
+        assertTrue(request.contains("!canShowPanorama(screen)"), "drawing follows the same level gate as retirement");
+        assertTrue(request.contains("boolean advance = title && advanceOnReturn;"));
+        assertTrue(request.contains("if (advance || scenes == null)"));
+        assertTrue(request.contains("if (title) advanceOnReturn = false;"));
+        assertTrue(browser.contains("private static boolean advanceOnReturn;"), "first title keeps Polar Ocean");
     }
 
     @Test void nestedSettingsShareTheMenuPanoramaWithoutBrowserStyling() {
@@ -134,7 +148,7 @@ class TitleScreenContractTest {
         String gate = browser.substring(browser.indexOf("private static boolean useAuroraScene("),
                 browser.indexOf("public static Identifier panoramaTexture("));
         assertFalse(gate.contains("instanceof"), "nested menus need no screen allowlist");
-        assertTrue(gate.contains("screen != null && Minecraft.getInstance().level == null"));
+        assertTrue(gate.contains("canShowPanorama(screen)"));
         assertTrue(gate.contains("cfg.customTitleScreen && cfg.customTitleBackdrop == TitleBackdrop.ROTATION"));
     }
 

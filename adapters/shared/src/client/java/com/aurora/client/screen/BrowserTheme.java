@@ -16,6 +16,8 @@ import net.minecraft.client.gui.components.TabButton;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DirectJoinServerScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.ManageServerScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -47,7 +49,8 @@ public final class BrowserTheme {
     private static boolean flatLabels;
     private static final Panorama panorama = new Panorama();
     private static TitleScenes scenes, previous;
-    private static boolean enteringTitle = true;
+    // A connection can show Polar Ocean before the first visit to the title.
+    private static boolean advanceOnReturn;
 
     public static boolean listScreen(Screen screen) {
         return screen instanceof SelectWorldScreen || screen instanceof JoinMultiplayerScreen;
@@ -58,7 +61,7 @@ public final class BrowserTheme {
     }
 
     static void leaveTitle() {
-        enteringTitle = true;
+        advanceOnReturn = true;
     }
 
     private static void retirePrevious() {
@@ -68,10 +71,17 @@ public final class BrowserTheme {
         }
     }
 
+    // Minecraft can attach the level before the join screens finish. These screens
+    // still draw menu backgrounds. Portal transitions never request a panorama.
+    private static boolean canShowPanorama(Screen screen) {
+        return screen != null && (Minecraft.getInstance().level == null
+                || screen instanceof ConnectScreen || screen instanceof DisconnectedScreen
+                || screen instanceof LevelLoadingScreen || screen instanceof GenericMessageScreen);
+    }
+
     private static boolean useAuroraScene(Screen screen) {
         var cfg = AuroraConfig.get();
-        return screen != null && Minecraft.getInstance().level == null
-                && cfg.customTitleScreen && cfg.customTitleBackdrop == TitleBackdrop.ROTATION;
+        return canShowPanorama(screen) && cfg.customTitleScreen && cfg.customTitleBackdrop == TitleBackdrop.ROTATION;
     }
 
     public static Identifier panoramaTexture(Screen screen, Identifier fallback) {
@@ -81,8 +91,7 @@ public final class BrowserTheme {
 
     /** Keep the title camera wherever Minecraft requests a panorama. The caller owns blur and tint. */
     public static boolean menuPanorama(GuiGraphicsExtractor ctx, Screen screen) {
-        // Only inherit a scene. Startup and quick play must not start a title visit.
-        if (scenes == null || !useAuroraScene(screen)) return false;
+        if (!useAuroraScene(screen)) return false;
         if (!extractPanorama(ctx, screen)) drawAtmosphere(ctx, screen);
         return true;
     }
@@ -90,20 +99,18 @@ public final class BrowserTheme {
     private static boolean extractPanorama(GuiGraphicsExtractor ctx, Screen screen) {
         var cfg = AuroraConfig.get();
         Minecraft minecraft = Minecraft.getInstance();
-        if (cfg.customTitleBackdrop == TitleBackdrop.GRADIENT || minecraft.level != null) return false;
+        if (cfg.customTitleBackdrop == TitleBackdrop.GRADIENT || !canShowPanorama(screen)) return false;
         boolean title = screen instanceof AuroraTitleScreen;
         if (cfg.customTitleBackdrop == TitleBackdrop.ROTATION) {
-            // A server form can open before the title, or after its scene was retired.
-            // Restore the current selection without advancing it. Quick Play still skips loading.
-            if (scenes == null && !title && !listScreen(screen) && !serverForm(screen)) return false;
-            boolean advance = title && enteringTitle;
+            // Any menu requesting a panorama can restore the current selection.
+            boolean advance = title && advanceOnReturn;
             if (advance || scenes == null) {
                 // Keep the last scene visible while the next title visit decodes.
                 retirePrevious();
                 previous = scenes;
                 scenes = new TitleScenes(minecraft.getTextureManager(), advance);
             }
-            if (title) enteringTitle = false;
+            if (title) advanceOnReturn = false;
             if (scenes.ready()) retirePrevious();
             else if (previous == null || !previous.uploaded()) return false;
         }
