@@ -89,6 +89,8 @@ public final class BrowserTheme {
         if (cfg.customTitleBackdrop == TitleBackdrop.GRADIENT || minecraft.level != null) return false;
         boolean title = screen instanceof AuroraTitleScreen;
         if (cfg.customTitleBackdrop == TitleBackdrop.ROTATION) {
+            // Dialogs inherit a scene. Quick Play can connect before the title ever opens.
+            if (scenes == null && !title && !listScreen(screen)) return false;
             boolean advance = title && enteringTitle;
             if (advance || scenes == null) {
                 // Keep the last scene visible while the next title visit decodes.
@@ -139,8 +141,7 @@ public final class BrowserTheme {
     }
 
     public static void background(GuiGraphicsExtractor g, Screen screen) {
-        if (listScreen(screen) && drawPanorama(g, screen)) return;
-        drawAtmosphere(g, screen);
+        if (!drawPanorama(g, screen)) drawAtmosphere(g, screen);
         if (screen instanceof CreateWorldScreen) {
             for (var child : screen.children()) {
                 if (child instanceof net.minecraft.client.gui.components.CycleButton<?> button
