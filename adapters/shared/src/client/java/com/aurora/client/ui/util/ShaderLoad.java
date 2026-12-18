@@ -20,6 +20,7 @@ public final class ShaderLoad {
     public static void markApplied() {
         applied = true;
         NativeShapeRenderer.invalidatePipeline();
+        AuroraBrand.invalidate();
         com.aurora.client.hud.WorldLineRenderer.invalidateShaders();
     }
 
