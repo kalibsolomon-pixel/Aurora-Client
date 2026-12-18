@@ -2,6 +2,14 @@
 
 ADR 0004 promises a tested set of popular mods. This file records what was booted with Aurora and what happened. Rerun it for every Minecraft version Aurora is ported to, before release.
 
+## 3.14.1 verification
+
+On December 18, 2026, all 24 [required combinations](releases/evidence/3.14.1-parity.json) passed on Windows 11, Java 25 and a Radeon RX 9070 XT. Each used factory Aurora settings in a disposable single-player world with 12-chunk render distance, VSync on and a 120 FPS limit. After two warm-ups per combination, all 96 measured reports passed the CPU, fill and glass limits (0 fills, 0 glass captures). The highest mean was 0.107 ms per frame and the highest p95 was 0.214 ms.
+
+All five versions ran OpenGL alone, with the performance stack and with Sodium and Iris. Minecraft 26.2 through 26.4.1 also ran native Vulkan alone and with the performance stack. The 26.4.1 stack omits Mod Menu and Placeholder API pending a compatible dependency pair.
+
+On 26.1.2, the separate VulkanMod run logged the same two invalid `terrain_earlyZ` paths and missing Normal vertex element seen in 3.13.6 and 3.14.0. It completed all six reports and exited normally. No Aurora health failures or Aurora warnings were reported. These offline runs do not exercise Realms, authenticated multiplayer or shader packs.
+
 ## 3.14.0 verification
 
 On December 18, 2026, all 24 [required combinations](releases/evidence/3.14.0-parity.json) passed on Windows 11, Java 25 and a Radeon RX 9070 XT. Each used factory Aurora settings in a disposable single-player world with 12-chunk render distance, VSync on and a 120 FPS limit. After two warm-ups per combination, all 96 measured reports passed the CPU, fill and glass limits. The highest mean was 0.099 ms per frame and the highest p95 was 0.249 ms.
