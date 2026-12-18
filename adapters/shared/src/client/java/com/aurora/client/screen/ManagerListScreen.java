@@ -675,7 +675,7 @@ public abstract class ManagerListScreen<T> extends NativeGui.ScreenBase implemen
 
         paintTail(ctx, mouseX, mouseY, delta, rows, listX);
         semanticHost.finishAvailabilitySweep();
-        com.aurora.client.ui.component.TooltipPresenter.draw(ctx, outer.x(), outer.y(), outer.width(), outer.height());
+        com.aurora.client.ui.component.TooltipPresenter.drawInPanes(ctx, outer.x(), outer.y(), outer.width(), outer.height(), windowX());
         } finally {
             if (winPosed) ctx.pose().popMatrix();
         }

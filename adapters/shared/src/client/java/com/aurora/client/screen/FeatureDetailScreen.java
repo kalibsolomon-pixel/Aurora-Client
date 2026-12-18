@@ -864,7 +864,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             for (String line : descriptionLines) {
                 ctx.text(this.font, AuroraFontRenderer.caption(line), titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
                 int lineW = AuroraFontRenderer.captionWidth(this.font, line);
-                if (fullHeaderDescription != null && !fullHeaderDescription.isBlank()
+                if (fullHeaderDescription != null && !fullHeaderDescription.isBlank() && !line.equals(fullHeaderDescription)
                         && com.aurora.client.ui.component.TooltipPresenter.hit(titleX, lineY - 1, lineW, captionH + 2, effMouseX, effMouseY)) {
                     com.aurora.client.ui.component.TooltipPresenter.offer(meta, fullHeaderDescription,
                             titleX, lineY - 1, lineW, captionH + 2);
@@ -916,8 +916,8 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         // Children: Done button.
         super.extractRenderState(ctx, effMouseX, effMouseY, delta);
 
-        // Label-hover description tooltip floats above the rows.
-        FeatureSetting.drawPendingTooltip(ctx, frameX, windowY, frameW, windowH);
+        com.aurora.client.ui.component.TooltipPresenter.drawInPanes(ctx, frameX, windowY, frameW, windowH,
+                frameX + split.sidebar());
         } finally {
             if (winPosed) ctx.pose().popMatrix();
         }

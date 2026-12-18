@@ -25,14 +25,14 @@ import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Sample resource-pack scenery, never a readback of the player's world. */
+/** Stable preview scenery from Aurora's captures, independent of the active resource pack. */
 final class InspectorPreview extends FeatureSetting {
     enum Mode { ZOOM, CROSSHAIR, THEME }
 
     private static final Identifier[] SCENES = {
-        Identifier.withDefaultNamespace("textures/gui/title/background/panorama_3.png"),
-        Identifier.withDefaultNamespace("textures/gui/title/background/panorama_1.png"),
-        Identifier.withDefaultNamespace("textures/gui/title/background/panorama_2.png")
+        Identifier.fromNamespaceAndPath("aurora", "textures/preview/polar_ocean.png"),
+        Identifier.fromNamespaceAndPath("aurora", "textures/preview/cherry_grove.png"),
+        Identifier.fromNamespaceAndPath("aurora", "textures/preview/violet_mesa.png")
     };
     private final Mode mode;
     private final String label;
@@ -57,7 +57,7 @@ final class InspectorPreview extends FeatureSetting {
         };
         boolean zoom = mode == Mode.ZOOM;
         original = previousOriginal = zoom;
-        choices = new SegmentedControl(zoom ? new String[]{"Normal", "Zoom"} : new String[]{"Valley", "Camp", "Forest"},
+        choices = new SegmentedControl(zoom ? new String[]{"Normal", "Zoom"} : new String[]{"Ocean", "Grove", "Mesa"},
                 () -> zoom ? (original ? 0 : 1) : scene,
                 index -> {
                     previousScene = scene;
@@ -119,22 +119,12 @@ final class InspectorPreview extends FeatureSetting {
     }
 
     private void scenery(GuiGraphicsExtractor g, int x, int y, int w, int index, double zoom, int alpha) {
-        // Frame Camp on the hillside so a white sight does not vanish against the tent.
-        // Zoom around the river bend, keeping the point of interest fixed across magnifications.
+        // Cover the frame without stretching. Keep Zoom's crop aligned with the Normal outline.
         int height = height();
-        boolean magnifier = mode == Mode.ZOOM;
-        int u = Math.max(1, (int) Math.round((index == 0 ? 1024 : 720) / zoom));
-        int sourceX = index == 0 ? 512 : 660;
-        int v = Math.max(1, Math.round(u * (float) height / w));
-        float sourceY;
-        if (magnifier) {
-            float normalHeight = 1024f * height / w;
-            int offset = zoom > 1 ? zoomTop(height, (int) Math.round(height / zoom)) : 0;
-            sourceY = 628 - normalHeight / 2 + offset * normalHeight / height;
-        } else {
-            sourceY = (index == 0 ? 600 : 512) - v * .5f;
-        }
-        sourceY = Math.clamp(sourceY, 0f, 1024f - v);
+        float units = Math.min(1152f / w, 576f / height);
+        float u = w * units / (float) zoom, v = height * units / (float) zoom;
+        int offset = zoom > 1 ? zoomTop(height, (int) Math.round(height / zoom)) : 0;
+        float sourceY = (576 - height * units) / 2 + offset * units;
         if (alpha <= 0) return;
         float scale = MenuScaleContext.activeScale();
         int pw = Math.round(w * scale), ph = Math.round(height * scale);
@@ -148,9 +138,9 @@ final class InspectorPreview extends FeatureSetting {
                 Strip strip = strips.get(i);
                 int tint = ((alpha * strip.opacity + 127) / 255 << 24) | 0xffffff;
                 g.blit(NativePipelines.GUI_TEXTURED, SCENES[index], strip.x, strip.y,
-                        (sourceX - u * .5f) * UV + strip.x * du, sourceY * UV + strip.y * dv,
+                        (1152 - u) * .5f * UV + strip.x * du, sourceY * UV + strip.y * dv,
                         strip.w, strip.h, Math.round(strip.w * du), Math.round(strip.h * dv),
-                        1024 * UV, 1024 * UV, tint);
+                        1152 * UV, 576 * UV, tint);
             }
         } finally {
             g.pose().popMatrix();

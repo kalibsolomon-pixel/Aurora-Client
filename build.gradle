@@ -110,10 +110,30 @@ tasks.withType(ProcessResources).configureEach {
 	}
 }
 
+// The GUI texture loader requires PNG. Reuse the horizon of each Aurora capture
+// without decoding JPEGs or allocating dynamic textures on the render thread.
+def previewScenes = ['polar_ocean', 'cherry_grove', 'violet_mesa']
+def previewFaces = new File(sharedAdapterRoot, 'src/client/resources/assets/aurora/panoramas')
+def previewOutput = layout.buildDirectory.dir('generated/previewScenes')
+def generatePreviewScenes = tasks.register('generatePreviewScenes') {
+    inputs.files(previewScenes.collect { new File(previewFaces, "$it/0.jpg") })
+    outputs.dir(previewOutput)
+    doLast {
+        def textures = new File(previewOutput.get().asFile, 'assets/aurora/textures/preview')
+        textures.mkdirs()
+        previewScenes.each { scene ->
+            def face = javax.imageio.ImageIO.read(new File(previewFaces, "$scene/0.jpg"))
+            def horizon = face.getSubimage(0, 288, 1152, 576)
+            javax.imageio.ImageIO.write(horizon, 'png', new File(textures, scene + ".png"))
+        }
+    }
+}
+
 // Switching Minecraft versions can leave retired font files in the previous
 // line's output. ProcessResources copies the live set but Gradle only remembers
 // the last destination. Keep the dev classpath and packaged font set identical.
 tasks.named('processClientResources', ProcessResources) {
+    from(generatePreviewScenes)
     def roots = sourceSets.client.resources.srcDirs
     doFirst {
         def staleFonts = fileTree(destinationDir) {

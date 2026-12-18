@@ -25,6 +25,20 @@ class TitleScenesTest {
         }
     }
 
+    @Test void previewChoicesShowDifferentAuroraHorizons() throws Exception {
+        var horizons = new java.util.HashSet<Integer>();
+        for (String scene : List.of("polar_ocean", "cherry_grove", "violet_mesa")) {
+            String path = "/assets/aurora/textures/preview/" + scene + ".png";
+            try (var input = getClass().getResourceAsStream(path)) {
+                assertNotNull(input, path);
+                var image = ImageIO.read(input);
+                assertEquals(1152, image.getWidth(), path);
+                assertEquals(576, image.getHeight(), path);
+                assertTrue(horizons.add(java.util.Arrays.hashCode(image.getRGB(0, 288, 1152, 1, null, 0, 1152))), path);
+            }
+        }
+    }
+
     @Test void oldChoicesSurviveConfigLoadAndProfileApplication() {
         for (boolean pack : new boolean[]{false, true}) {
             var json = "{\"customTitlePanorama\":" + pack + "}";

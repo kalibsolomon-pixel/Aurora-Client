@@ -155,7 +155,7 @@ class PhaseC8ClipCouplingTest {
     @Test
     void packGridClickWalkIsCulledAndBandClamped() {
         String src = source(PACKS);
-        assertTrue(src.contains("forEachVisibleCard(list, cols, gridLeft, gridBottom,"),
+        assertTrue(src.contains("forEachVisibleCard(list, gridLeft, gridBottom,"),
                 "the click walk must iterate the SAME culling walk the render uses");
         assertTrue(src.contains("gridBand.contains(mouseX, mouseY)"),
                 "every card hit must additionally require the pointer inside the grid band");

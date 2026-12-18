@@ -5,18 +5,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OverlayLayoutTest {
+    @Test void wideRowsStayInTheirColumnAtANonzeroWindowOrigin() {
+        assertAt(370, 139, OverlayLayout.tooltip(100, 50, 700, 450, 280, 105, 400, 30, 220, 22));
+        assertAt(280, 139, OverlayLayout.tooltip(100, 50, 700, 450, 280, 105, 220, 30, 220, 22));
+    }
+
     @Test void toolbarHintsStayUnderTheirTriggerAndClearTheScreenEdge() {
-        assertAt(60, 34, OverlayLayout.toolbarTooltip(0, 0, 200, 150, 80, 20, 20, 10, 60, 30));
-        assertAt(132, 34, OverlayLayout.toolbarTooltip(0, 0, 200, 150, 165, 20, 20, 10, 60, 30));
-        assertAt(74, 28, OverlayLayout.toolbarTooltip(0, 0, 150, 80, 30, 28, 40, 30, 60, 32));
-        assertEquals(OverlayLayout.NO_POSITION, OverlayLayout.toolbarTooltip(0, 0, 100, 80, 8, 28, 84, 30, 60, 32));
+        assertAt(60, 34, OverlayLayout.tooltip(0, 0, 200, 150, 80, 20, 20, 10, 60, 30));
+        assertAt(132, 34, OverlayLayout.tooltip(0, 0, 200, 150, 165, 20, 20, 10, 60, 30));
+        assertAt(74, 28, OverlayLayout.tooltip(0, 0, 150, 80, 30, 28, 40, 30, 60, 32));
+        assertEquals(OverlayLayout.NO_POSITION, OverlayLayout.tooltip(0, 0, 100, 80, 8, 28, 84, 30, 60, 32));
     }
 
     @Test
-    void tooltipPrefersBelowRightAndFlipsOnEachAxis() {
-        assertAt(44, 34, OverlayLayout.tooltip(0, 0, 200, 150, 20, 20, 20, 10, 60, 30));
-        assertAt(101, 34, OverlayLayout.tooltip(0, 0, 200, 150, 165, 20, 20, 10, 60, 30));
-        assertAt(101, 96, OverlayLayout.tooltip(0, 0, 200, 150, 165, 130, 20, 10, 60, 30));
+    void tooltipCentersOnItsSourceAndFlipsAboveAtTheBottom() {
+        assertAt(8, 34, OverlayLayout.tooltip(0, 0, 200, 150, 20, 20, 20, 10, 60, 30));
+        assertAt(132, 34, OverlayLayout.tooltip(0, 0, 200, 150, 165, 20, 20, 10, 60, 30));
+        assertAt(132, 96, OverlayLayout.tooltip(0, 0, 200, 150, 165, 130, 20, 10, 60, 30));
     }
 
     @Test

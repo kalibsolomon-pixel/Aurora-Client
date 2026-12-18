@@ -210,7 +210,7 @@ public class BooleanSetting extends FeatureSetting {
                 // Each wrapped line of the label text is a dwell region for
                 // the description tooltip — hover the label itself, no badge.
                 // The description supplier is only evaluated while hovered.
-                trackLabelHover(key, this::currentDescription, lineX, textY,
+                trackLabelHover(key, this::labelHint, lineX, textY,
                         tr.width(line), tr.lineHeight, mouseX, mouseY, disabled);
                 textY += AuroraFontRenderer.linePitch(tr);
             }
