@@ -27,7 +27,7 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
-/** Opt in only the vanilla server and world flows reached from the title menu. */
+/** Share the menu panorama, with extra styling only for the server and world flows. */
 public final class BrowserTheme {
     private BrowserTheme() {}
 
@@ -64,13 +64,26 @@ public final class BrowserTheme {
         }
     }
 
+    private static boolean useAuroraScene(Screen screen) {
+        var cfg = AuroraConfig.get();
+        return screen != null && Minecraft.getInstance().level == null
+                && cfg.customTitleScreen && cfg.customTitleBackdrop == TitleBackdrop.ROTATION;
+    }
+
     public static Identifier panoramaTexture(Screen screen, Identifier fallback) {
-        if (scenes == null || !(screen instanceof AuroraTitleScreen || listScreen(screen))) return fallback;
+        if (scenes == null || !useAuroraScene(screen)) return fallback;
         return scenes.textureOr(previous == null ? fallback : previous.textureOr(fallback));
     }
 
-    // Use one camera for the title and both browsers, including a return from a nested dialog.
-    static boolean drawPanorama(GuiGraphicsExtractor ctx, Screen screen) {
+    /** Keep the title camera wherever Minecraft requests a panorama. The caller owns blur and tint. */
+    public static boolean menuPanorama(GuiGraphicsExtractor ctx, Screen screen) {
+        // Only inherit a scene. Startup and quick play must not start a title visit.
+        if (scenes == null || !useAuroraScene(screen)) return false;
+        if (!extractPanorama(ctx, screen)) drawAtmosphere(ctx, screen);
+        return true;
+    }
+
+    private static boolean extractPanorama(GuiGraphicsExtractor ctx, Screen screen) {
         var cfg = AuroraConfig.get();
         Minecraft minecraft = Minecraft.getInstance();
         if (cfg.customTitleBackdrop == TitleBackdrop.GRADIENT || minecraft.level != null) return false;
@@ -78,7 +91,7 @@ public final class BrowserTheme {
         if (cfg.customTitleBackdrop == TitleBackdrop.ROTATION) {
             boolean advance = title && enteringTitle;
             if (advance || scenes == null) {
-                // Bridge the asynchronous decode with the last scene on a browser return.
+                // Keep the last scene visible while the next title visit decodes.
                 retirePrevious();
                 previous = scenes;
                 scenes = new TitleScenes(minecraft.getTextureManager(), advance);
@@ -90,6 +103,13 @@ public final class BrowserTheme {
         int width = screen.width, height = screen.height;
         boolean spin = !cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0;
         NativeUi.titlePanorama(panorama, ctx, width, height, spin);
+        return true;
+    }
+
+    static boolean drawPanorama(GuiGraphicsExtractor ctx, Screen screen) {
+        if (!extractPanorama(ctx, screen)) return false;
+        boolean title = screen instanceof AuroraTitleScreen;
+        int width = screen.width, height = screen.height;
         ctx.fill(0, 0, width, height, title ? 0x38040919 : 0x66040919);
         ctx.fillGradient(0, 0, width, title ? 54 : 62, 0x78040919, 0x00040919);
         ctx.fillGradient(0, height - (title ? 44 : 88), width, height, 0x00040919, 0x99040919);
@@ -102,23 +122,25 @@ public final class BrowserTheme {
 
     public static void beginFrame(Screen screen) {
         flatLabels = applies(screen);
-        boolean menu = flatLabels || screen instanceof AuroraTitleScreen;
-        if (scenes != null && (!menu
-                || Minecraft.getInstance().level != null || AuroraConfig.get().customTitleBackdrop != TitleBackdrop.ROTATION)) {
+        if (scenes != null && !useAuroraScene(screen)) {
             retirePrevious();
             scenes.dispose();
             scenes = null;
         }
-        if (backdrop != null && !flatLabels) {
+        if (backdrop != null && !flatLabels && (scenes == null || scenes.uploaded())) {
             backdrop.dispose();
             backdrop = null;
         }
     }
 
-    public static void background(GuiGraphicsExtractor g, Screen screen) {
-        if (listScreen(screen) && drawPanorama(g, screen)) return;
+    private static void drawAtmosphere(GuiGraphicsExtractor g, Screen screen) {
         if (backdrop == null) backdrop = new MenuAtmosphere();
         backdrop.draw(g, screen.width, screen.height);
+    }
+
+    public static void background(GuiGraphicsExtractor g, Screen screen) {
+        if (listScreen(screen) && drawPanorama(g, screen)) return;
+        drawAtmosphere(g, screen);
         if (screen instanceof CreateWorldScreen) {
             for (var child : screen.children()) {
                 if (child instanceof net.minecraft.client.gui.components.CycleButton<?> button

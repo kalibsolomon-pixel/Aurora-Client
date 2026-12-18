@@ -1773,7 +1773,10 @@ recipe, 18px section band between groups). These rules are now normative:
   with violet lights. Only the captured views ship with Aurora.
   Minecraft draws the selected six-face panorama
   under a dark tint and footer fade. Reduced Motion or zero Screen Effects holds the
-  angle on all three screens. The world and server lists keep the title camera and
+  angle. Minecraft and Aurora settings opened from the main menu share the Aurora
+  scene and camera through nested screens. Each screen keeps its own blur and tint.
+  In a world or on a server, settings keep the live world behind them.
+  The world and server lists keep the title camera and
   backdrop, with extra dimming behind the headings and controls. A single translucent
   panel separates rows with inset rules. When only LAN scanning is visible, the panel
   shrinks around the prompt. Create New World and Add Server yield primary emphasis
