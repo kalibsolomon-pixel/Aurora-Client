@@ -604,6 +604,12 @@ public class AuroraConfig {
     public boolean perfMinimapRefreshCap = true;
     /** Prepare unused Aurora font faces on first text lookup instead of every reload. */
     public boolean perfDeferAuroraFonts = true;
+    /** Skip unnecessary coverage samples in cutout sprite mipmaps. */
+    public boolean perfFastMipmaps = true;
+    /** Reuse unchanged vanilla Unifont glyph tables across resource pack reloads. */
+    public boolean perfUnihexCache = true;
+    /** Reuse built-in model, blockstate and item definitions across resource pack reloads. */
+    public boolean perfModelLoadCache = true;
     /** GUI layers index their elements' bounds, and GUI elements sort on unboxed keys: the same layers and order, found faster. */
     public boolean perfGuiLayering = true;
     /** Text with no right-to-left characters skips the bidirectional reordering pass; its visual order is the same. */

@@ -968,6 +968,7 @@ public final class ParityProbe implements ClientModInitializer {
                     config.streamerModeEnabled = original;
                 }
             }
+            case "mipmap-check" -> MipmapCheck.run(config);
             case "font-state" -> {
                 var access = (com.aurora.client.mixin.MinecraftFontManagerAccessor) client;
                 var fonts = (com.aurora.client.mixin.FontManagerAccessor) access.aurora$fontManager();

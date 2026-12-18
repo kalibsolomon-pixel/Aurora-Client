@@ -51,6 +51,7 @@ lookup must wait, not fail.
 | `blur` / `blur-radius 9` | Open the native blur harness / set the screen theme blur radius |
 | `gui-scale 2` | Change GUI scale through the version's native resize entry point |
 | `font-state` / `font-check` | Count deferred sets / compare metrics across all Aurora font IDs |
+| `mipmap-check` | Compare every pixel at each cutout mip level with Fast mipmaps on and off, including nonzero alpha biases |
 | `info-privacy` | In a world with FPS, all four location rows and Hide Coordinates enabled, check that changing Streamer Mode and Hide Coordinates updates the cached rows within one tick |
 | `font-first-use aurora:inter_medium_ui` | Time one actual font-width lookup |
 | `font-specimen` | Render fallback, bold/italic, decorations and obfuscation samples |

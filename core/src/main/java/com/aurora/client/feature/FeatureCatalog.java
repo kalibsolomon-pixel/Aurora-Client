@@ -556,6 +556,16 @@ public final class FeatureCatalog {
                 .gates("perfDeferAuroraFonts");
         mixin("FontSetDeferredMixin", "preparing unused Aurora fonts on first use", "performance")
                 .gates("perfDeferAuroraFonts");
+        mixin("MipmapGeneratorFastMixin", "faster sprite mipmap generation", "performance")
+                .gates("perfFastMipmaps").yieldsTo("ephemera");
+        mixin("UnihexProviderCacheMixin", "reusing unchanged vanilla Unifont tables across reloads", "performance")
+                .gates("perfUnihexCache").yieldsTo("modernfix", "modernui", "caxton", "ephemera");
+        mixin("ModelLoadCacheMixin", "reusing unchanged vanilla unbaked models across reloads", "performance")
+                .gates("perfModelLoadCache").yieldsTo("modernfix", "ephemera");
+        mixin("BlockStateLoadCacheMixin", "reusing unchanged vanilla blockstate definitions across reloads", "performance")
+                .gates("perfModelLoadCache").yieldsTo("modernfix", "ephemera");
+        mixin("ClientItemLoadCacheMixin", "reusing unchanged vanilla item definitions across reloads", "performance")
+                .gates("perfModelLoadCache").yieldsTo("modernfix", "ephemera");
         // Updated Ephemera owns both sprite and glint redraw cadence. ImmediatelyFast's
         // batch_animated_item_updates moves animated items
         // into its own atlas subclass and redraws them in one batch; keeping
@@ -716,7 +726,9 @@ public final class FeatureCatalog {
         featureGates("server_list", "serverListDragReorder");
         featureGates("performance", "perfSkipLevelLoadDelay", "perfEntityOcclusion", "perfNoProfileWait",
                 "perfSoundListenerThrottle", "perfDebugEntryCache", "perfMergeTextDecorations",
-                "perfDeferAuroraFonts", "perfGuiItemBaking", "perfGuiGlintBaking", "perfGuiFlatFaces",
+                "perfDeferAuroraFonts", "perfFastMipmaps",
+                "perfUnihexCache", "perfModelLoadCache",
+                "perfGuiItemBaking", "perfGuiGlintBaking", "perfGuiFlatFaces",
                 "perfGlDispatch", "perfFreeSpriteMipmaps", "perfGuiLayering", "perfLeftToRightText",
                 "perfMinimapRefreshCap", "perfTextLayoutCache");
         featureGates("gradient_dither", "gradientDither");
