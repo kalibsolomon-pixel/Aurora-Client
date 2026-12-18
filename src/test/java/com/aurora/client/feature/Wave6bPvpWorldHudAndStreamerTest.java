@@ -57,7 +57,7 @@ class Wave6bPvpWorldHudAndStreamerTest {
 
     @Test
     void memoryReplayIsolationAndUnifiedWorldOverlayAreWired() throws IOException {
-        for (String line : List.of("26.1", "26.2", "26.3")) {
+        for (String line : List.of("26.1", "26.2", "26.3", "26.4")) {
             String localTime = Files.readString(Path.of("adapters/minecraft-" + line
                     + "/src/client/java/com/aurora/client/mixin/LocalTimeMixin.java")).replace("\r\n", "\n");
             assertTrue(localTime.contains("MemoryViewer.watching()"), line + ": LocalTimeMixin must yield to MemoryViewer");
@@ -96,7 +96,7 @@ class Wave6bPvpWorldHudAndStreamerTest {
         String held = SourceTree.read("feature/impl/HeldItemTweaks.java");
         assertTrue(held.contains("HumanoidArm arm = (mainArm != null)"));
 
-        for (String line : List.of("26.1", "26.2", "26.3")) {
+        for (String line : List.of("26.1", "26.2", "26.3", "26.4")) {
             String handMotion = Files.readString(Path.of("adapters/minecraft-" + line
                     + "/src/client/java/com/aurora/client/mixin/HandMotionMixin.java")).replace("\r\n", "\n");
             assertTrue(handMotion.contains("AnimationCurves.applySwing(attack)"), line + ": block-hit swing must use curve");
@@ -139,7 +139,7 @@ class Wave6bPvpWorldHudAndStreamerTest {
 
     @Test
     void pipelinesCacheKeepAndWorldPostUsesThreeFrameRetirementOnEveryLine() throws IOException {
-        for (String line : List.of("26.1", "26.2", "26.3")) {
+        for (String line : List.of("26.1", "26.2", "26.3", "26.4")) {
             Path adapter = Path.of("adapters/minecraft-" + line + "/src/client/java/com/aurora/client/render");
             String dither = Files.readString(adapter.resolve("GradientDitherPipelines.java")).replace("\r\n", "\n");
             assertTrue(dither.contains("if (twin == KEEP) {\n            lastIn = pipeline;\n            lastOut = pipeline;\n        }"), line);

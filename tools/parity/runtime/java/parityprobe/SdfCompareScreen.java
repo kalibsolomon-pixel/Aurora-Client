@@ -3,7 +3,7 @@ package parityprobe;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.HudTextPainter;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
+import com.aurora.client.adapter.NativeGui;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -14,7 +14,7 @@ import java.util.Locale;
 
 import static java.lang.Math.max;
 
-final class SdfCompareScreen extends Screen {
+final class SdfCompareScreen extends NativeGui.ScreenBase {
     private static final float[] SCALES = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f};
     private static final List<Sample> SAMPLES = List.of(
             new Sample("9px regular", "Mixed Case: {!?;:,} 50% #42", "", false),

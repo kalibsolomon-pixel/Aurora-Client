@@ -84,7 +84,7 @@ public final class CrashNoticeOverlay {
             if (!(screen instanceof AuroraTitleScreen) && !(screen instanceof TitleScreen)) return;
             focusedIndex = 0;
 
-            ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, tickDelta) ->
+            com.aurora.client.adapter.NativeGui.afterExtract(screen, (s, graphics, mouseX, mouseY, tickDelta) ->
                     render(client, s, graphics, mouseX, mouseY));
 
             ScreenMouseEvents.allowMouseClick(screen).register((s, event) ->

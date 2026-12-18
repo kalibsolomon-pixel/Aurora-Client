@@ -9,7 +9,8 @@ classpath. See [ADR 0003](adr/0003-core-ports-adapter-layering.md).
 | `ports/src/main/java` | `DrawSurface`, `TextMetrics`, `ClockPort`, `InputPort`, `WorldPort` |
 | `core/src/main/java` | Config/profile persistence and migration; feature/fair-play catalog; theme/layout/shape coverage; health and diagnostics policies; frame pacing; movement cadence; key edges; world identity |
 | `adapters/shared/src/client` | Common Minecraft-facing feature registration, screens, settings, widgets and stable hooks; shared defaults, fonts and textures |
-| `adapters/minecraft-26.1`, `minecraft-26.2`, `minecraft-26.3` | Version-owned rendering, mixins, input and Fabric bindings; native manifests and shaders |
+| `adapters/legacy/src/client` | Common bindings for the pre-26.4 client API on 26.1.2, 26.2 and 26.3 |
+| `adapters/minecraft-26.1`, `minecraft-26.2`, `minecraft-26.3`, `minecraft-26.4` (also 26.4.1) | Version-owned rendering, mixins, input and Fabric bindings; native manifests and shaders |
 | `src/test/java` | Behavior and source-contract tests across all three layers |
 | `adapters/minecraft-*/src/test/java` | Native shader and narration fixtures used by the common test suite |
 
@@ -40,7 +41,7 @@ shared and selected sources/resources fail the build; there is no override order
 ## Native bindings
 
 `NativePorts.install()` runs first in the client initializer. It binds the native
-SDL clock on 26.3 or GLFW clock on older lines, key polling and current-world identity. The clock must use
+SDL clock on 26.3+ or GLFW clock on older lines, key polling and current-world identity. The clock must use
 the same epoch as vanilla's frame deadlines and must not change during play.
 Input and world queries run on the client thread. No Minecraft object crosses
 these interfaces or is retained by core.

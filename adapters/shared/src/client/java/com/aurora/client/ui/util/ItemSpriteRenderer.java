@@ -3,7 +3,7 @@ package com.aurora.client.ui.util;
 import com.aurora.client.mixin.ItemStackRenderStateAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -68,7 +68,7 @@ public final class ItemSpriteRenderer {
 
         // Blit the sprite straight from its atlas — pixel-aligned at any GUI
         // scale, no model pass, no lighting (the effect-icon path).
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, size, size);
+        g.blitSprite(NativePipelines.GUI_TEXTURED, sprite, x, y, size, size);
     }
 
     /** Convenience overload for the standard 16px list icon. */

@@ -3,7 +3,7 @@ package com.aurora.client.util;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +57,7 @@ class GuiLayeringTest {
             var indexed = new GuiAreaList<GuiElementRenderState>();
             var plain = new ArrayList<GuiElementRenderState>();
             for (int i = random.nextInt(0, 40); i > 0; i--) {
-                var e = element(RenderPipelines.GUI, null, null, random.nextInt(8) == 0 ? null : rect(random, small), i);
+                var e = element(NativePipelines.GUI, null, null, random.nextInt(8) == 0 ? null : rect(random, small), i);
                 indexed.add(e);
                 plain.add(e);
             }
@@ -73,9 +73,9 @@ class GuiLayeringTest {
         var list = new GuiAreaList<GuiElementRenderState>();
         for (int i = 0; i < 40; i++) {
             // A missing bound takes a list slot but no rectangle slot.
-            list.add(element(RenderPipelines.GUI, null, null, null, -i));
+            list.add(element(NativePipelines.GUI, null, null, null, -i));
             int x = -100_000 + i * 6_000;
-            list.add(element(RenderPipelines.GUI, null, null, new ScreenRectangle(x, 2, 5, 5), i));
+            list.add(element(NativePipelines.GUI, null, null, new ScreenRectangle(x, 2, 5, 5), i));
             for (int j = 0; j <= i; j++) {
                 int left = -100_000 + j * 6_000;
                 assertTrue(list.intersects(new ScreenRectangle(left, 2, 1, 1)));
@@ -85,7 +85,7 @@ class GuiLayeringTest {
         @SuppressWarnings("unchecked") var copy = (GuiAreaList<GuiElementRenderState>) list.clone();
         copy.clear();
         for (int i = 0; i < 40; i++) {
-            copy.add(element(RenderPipelines.GUI, null, null, new ScreenRectangle(i, 10, 1, 1), i));
+            copy.add(element(NativePipelines.GUI, null, null, new ScreenRectangle(i, 10, 1, 1), i));
         }
         for (int i = 0; i < 40; i++) {
             assertTrue(list.intersects(new ScreenRectangle(-100_000 + i * 6_000, 2, 1, 1)));
@@ -100,7 +100,7 @@ class GuiLayeringTest {
     }
 
     @Test void onlyAppendingKeepsTheIndex() {
-        var e = element(RenderPipelines.GUI, null, null, new ScreenRectangle(0, 0, 10, 10), 0);
+        var e = element(NativePipelines.GUI, null, null, new ScreenRectangle(0, 0, 10, 10), 0);
         var list = new GuiAreaList<GuiElementRenderState>();
         list.add(e);
         list.sort(Comparator.comparingInt(IDS::get));
@@ -123,7 +123,7 @@ class GuiLayeringTest {
         list.add(e);
         @SuppressWarnings("unchecked") var copy = (GuiAreaList<GuiElementRenderState>) list.clone();
         copy.clear();
-        copy.add(element(RenderPipelines.GUI, null, null, new ScreenRectangle(100, 100, 5, 5), 1));
+        copy.add(element(NativePipelines.GUI, null, null, new ScreenRectangle(100, 100, 5, 5), 1));
         assertTrue(list.indexed());
         assertTrue(list.intersects(new ScreenRectangle(0, 0, 10, 10)), "a copy's changes stay out of the original");
         assertFalse(list.intersects(new ScreenRectangle(100, 100, 5, 5)));
@@ -134,8 +134,8 @@ class GuiLayeringTest {
         var field = GuiRenderer.class.getDeclaredField("ELEMENT_SORT_COMPARATOR");
         field.setAccessible(true);
         @SuppressWarnings("unchecked") var vanilla = (Comparator<GuiElementRenderState>) field.get(null);
-        Object[] pipelines = {RenderPipelines.GUI, RenderPipelines.GUI_TEXTURED, RenderPipelines.GUI_TEXT,
-                RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA};
+        Object[] pipelines = {NativePipelines.GUI, NativePipelines.GUI_TEXTURED, NativePipelines.GUI_TEXT,
+                NativePipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA};
         TextureSetup none = TextureSetup.noTexture();
         TextureSetup[] textures = {null, none, new TextureSetup(null, null, null, null, null, null)};
         ScreenRectangle shared = new ScreenRectangle(5, 5, 40, 40);

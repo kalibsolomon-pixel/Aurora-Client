@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.util.MaterialIconRenderer;
@@ -54,7 +56,7 @@ import net.minecraft.network.chat.Component;
  * badges, label plates) is editor CONTENT — status semantics carried by the
  * semantic tokens — and stays opaque exactly where it is.
  */
-public class HudEditorScreen extends Screen implements ThemedScreen {
+public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScreen {
 
     // ------------------------------------------------------------------
     // Resolve status colors at draw time so profile changes update the editor.
@@ -263,7 +265,8 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
     }
 
     private void showControls(boolean visible) {
-        settingsBtn.visible = resetBtn.visible = visible;
+        NativeGui.visible(settingsBtn, visible);
+        NativeGui.visible(resetBtn, visible);
         if (!visible && (getFocused() == settingsBtn || getFocused() == resetBtn)) setFocused(null);
     }
 
@@ -284,7 +287,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             drawOutlines(ctx, mouseX, mouseY);
         }
 
-        if (resetBtn.visible) {
+        if (NativeGui.visible(resetBtn)) {
             MaterialSurface.cached(ctx, resetBtn.getX(), resetBtn.getY(), resetBtn.getWidth(),
                     resetBtn.getHeight(), resetBtn.getHeight() / 2f,
                     MaterialSurface.color(ThemeToken.MATERIAL_PANEL), 0, 0, false);
@@ -298,7 +301,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
         // Instructions: one compact floating pill above the hotbar instead of a
         // full-width line across the top that collided with corner modules.
         // Hidden while a drag is in progress so it never covers the target.
-        if (!settingsBtn.visible || guideHidden) return;
+        if (!NativeGui.visible(settingsBtn) || guideHidden) return;
         int hintWidth = Math.max(1, Math.min(this.width - 32, 420));
         if (hintWidth != guideWidth || com.aurora.client.ui.util.AuroraFontRenderer.styleKey() != guideStyle) {
             guideWidth = hintWidth; guideStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
@@ -499,7 +502,7 @@ public class HudEditorScreen extends Screen implements ThemedScreen {
             int x = m.screenX(this.width, w);
             int y = m.screenY(this.height, h);
 
-            com.aurora.client.ui.component.IconAction action = m.enabled && settingsBtn.visible ? xAction(m) : null;
+            com.aurora.client.ui.component.IconAction action = m.enabled && NativeGui.visible(settingsBtn) ? xAction(m) : null;
             boolean emphasized = m == hoveredModule || m == active || (action != null && action.isFocused());
             int color = (m == active) ? outlineDrag()
                     : m.locked ? outlineLocked()

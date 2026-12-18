@@ -120,7 +120,7 @@ class InventoryHudLayoutTest {
 
     @Test
     void everyMinecraftAdapterRegistersInventoryModule() throws Exception {
-        for (String adapter : List.of("adapters/minecraft-26.1", "adapters/minecraft-26.2", "adapters/minecraft-26.3")) {
+        for (String adapter : List.of("adapters/minecraft-26.1", "adapters/minecraft-26.2", "adapters/minecraft-26.3", "adapters/minecraft-26.4")) {
             String src = Files.readString(SourceTree.resolve(
                     adapter + "/src/client/java/com/aurora/client/AuroraClient.java"));
             assertTrue(src.contains("new InventoryModule()"),

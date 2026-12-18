@@ -3,7 +3,7 @@ package com.aurora.client.media;
 import com.aurora.client.AuroraClient;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 import java.util.concurrent.ExecutorService;
@@ -86,7 +86,7 @@ public final class MediaCoverTexture {
             uploadedSerial = ready.serial();
             if (texture == null) {
                 texture = new DynamicTexture(() -> "aurora_now_playing_cover", SIZE, SIZE, false);
-                Minecraft.getInstance().getTextureManager().register(ID, texture);
+                texture.register(Minecraft.getInstance().getTextureManager(), ID);
             }
             texture.getPixels().copyFrom(image);
             texture.upload();

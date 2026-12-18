@@ -309,10 +309,8 @@ class ChatSuiteTest {
 
     @Test
     void chatSearchFiltersDisplayOnlyAndAttachesMetadataToAcceptedMessage() throws Exception {
-        String screenSrc = Files.readString(Path.of(
-                "adapters/shared/src/client/java/com/aurora/client/mixin/ChatScreenSuiteMixin.java"));
-        String compSrc = Files.readString(Path.of(
-                "adapters/shared/src/client/java/com/aurora/client/mixin/ChatComponentSuiteMixin.java"));
+        String screenSrc = com.aurora.client.SourceTree.read("mixin/ChatScreenSuiteMixin.java");
+        String compSrc = com.aurora.client.SourceTree.read("mixin/ChatComponentSuiteMixin.java");
 
         assertFalse(screenSrc.contains("setVisibleMessageFilter"),
                 "Chat search must not overwrite vanilla visibleMessageFilter");

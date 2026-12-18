@@ -9,5 +9,11 @@ def adapter_root():
     minecraft = os.environ.get('AURORA_MINECRAFT', properties['minecraft_version'])
     return ROOT / "adapters" / versions[minecraft]['adapter']
 def client_path(relative):
-    native = adapter_root() / "src/client" / relative
-    return native if native.exists() else ROOT / 'adapters/shared/src/client' / relative
+    adapter = adapter_root()
+    native = adapter / "src/client" / relative
+    if native.exists():
+        return native
+    legacy = ROOT / 'adapters/legacy/src/client' / relative
+    if adapter.name in ('minecraft-26.1', 'minecraft-26.2', 'minecraft-26.3') and legacy.exists():
+        return legacy
+    return ROOT / 'adapters/shared/src/client' / relative

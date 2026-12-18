@@ -16,6 +16,8 @@ ext.minecraft_version = selectedMinecraft
 ext.fabric_api_version = nativeVersion.fabricApi
 def adapterRoot = file("adapters/${nativeVersion.adapter}")
 def sharedAdapterRoot = file('adapters/shared')
+// The pre-26.4 client API is shared by the first three native adapters.
+def legacyApi = nativeVersion.adapter in ['minecraft-26.1', 'minecraft-26.2', 'minecraft-26.3']
 layout.buildDirectory = file("build/minecraft-${selectedMinecraft}")
 sourceSets.test.java.srcDir(new File(adapterRoot, 'src/test/java'))
 
@@ -45,6 +47,7 @@ loom {
 	splitEnvironmentSourceSets()
 	sourceSets.client.java.setSrcDirs([new File(sharedAdapterRoot, 'src/client/java'), new File(adapterRoot, 'src/client/java')])
 	sourceSets.client.resources.setSrcDirs([new File(sharedAdapterRoot, 'src/client/resources'), new File(adapterRoot, 'src/client/resources')])
+	if (legacyApi) sourceSets.client.java.srcDir('adapters/legacy/src/client/java')
 	enableTransitiveAccessWideners = true
 
 	runConfigs.configureEach {
@@ -99,10 +102,11 @@ tasks.named("test") {
 tasks.withType(ProcessResources).configureEach {
 	def version = project.version
 	inputs.property "version", version
+	inputs.property "minecraft", selectedMinecraft
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 
 	filesMatching("fabric.mod.json") {
-		expand "version": version
+		expand "version": version, "minecraft": selectedMinecraft
 	}
 }
 
@@ -173,10 +177,15 @@ tasks.named('check') { dependsOn 'verifyLayering' }
 tasks.register('verifyAdapterOwnership') {
 	doLast {
 		['java', 'resources'].each { kind ->
-			def shared = new File(sharedAdapterRoot, "src/client/${kind}")
-			fileTree(new File(adapterRoot, "src/client/${kind}")).files.each { nativeFile ->
-				def relative = new File(adapterRoot, "src/client/${kind}").toPath().relativize(nativeFile.toPath())
-				if (new File(shared, relative.toString()).isFile()) throw new GradleException("Duplicate adapter source/resource: ${relative}")
+			def roots = [sharedAdapterRoot, adapterRoot]
+			if (legacyApi && kind == 'java') roots.add(file('adapters/legacy'))
+			def seen = new HashSet<>()
+			roots.each { root ->
+				def dir = new File(root, "src/client/${kind}")
+				fileTree(dir).files.each { source ->
+					def relative = dir.toPath().relativize(source.toPath())
+					if (!seen.add(relative)) throw new GradleException("Duplicate adapter source/resource: ${relative}")
+				}
 			}
 		}
 	}

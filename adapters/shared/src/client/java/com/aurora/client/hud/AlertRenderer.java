@@ -59,7 +59,7 @@ public final class AlertRenderer {
             int iconY = y + (boxH - iconSize) / 2;
             if (alert.iconSprite != null) {
                 int spriteTint = (textAlpha << 24) | 0x00FFFFFF;
-                ctx.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+                ctx.blitSprite(com.aurora.client.adapter.NativePipelines.GUI_TEXTURED,
                         alert.iconSprite, contentX + (iconSize - 18) / 2,
                         iconY + (iconSize - 18) / 2, 18, 18, spriteTint);
             } else ctx.item(alert.iconStack,

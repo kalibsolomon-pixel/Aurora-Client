@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SdfAtlasPageSizeSourceContractTest {
     @Test void cellsCarryTheirPagesTextureSize() {
         String insert = SourceTree.read("ui/text/NativeSdfText.java");
-        assertTrue(insert.contains("GpuTexture texture = page.getTexture();"), insert);
+        assertTrue(insert.contains(SourceTree.ADAPTER.endsWith("26.4")
+                ? "GpuTexture texture = ((Page) page).view.texture();" : "GpuTexture texture = page.getTexture();"), insert);
         assertTrue(insert.contains("texture.getWidth(0), texture.getHeight(0));"), insert);
     }
 

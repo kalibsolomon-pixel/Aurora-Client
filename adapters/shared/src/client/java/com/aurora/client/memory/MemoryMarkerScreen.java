@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -22,7 +24,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /** Several flags in one file match the search. Only build buttons for the current page. */
-final class MemoryMarkerScreen extends Screen implements ThemedScreen, MemoryViewer.ReviewSource {
+final class MemoryMarkerScreen extends NativeGui.ScreenBase implements ThemedScreen, MemoryViewer.ReviewSource {
     private static final int TOP = UiDensity.HEADER + 24;
     private static final int STEP = UiDensity.HEADER_BUTTON_H + 4;
     private static final int EDGE = UiDensity.FRAME_EDGE;

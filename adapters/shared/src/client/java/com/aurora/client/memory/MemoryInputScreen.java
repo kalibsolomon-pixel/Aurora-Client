@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -18,7 +20,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /** Lower-edge input shared by marker naming and precise timeline navigation. */
-final class MemoryInputScreen extends Screen implements ThemedScreen {
+final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private final MemoryViewerScreen parent;
     private final MemoryViewer.Session session;
     record MarkerName(String title, String initial, java.util.function.BiPredicate<MemoryEdits, String> rename) {

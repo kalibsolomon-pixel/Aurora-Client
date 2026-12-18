@@ -113,10 +113,10 @@ class SemanticControlHostTest {
         hidden.setFocused(true);
 
         assertFalse(disabled.activateFromPointer(5, 5, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT));
-        assertTrue(disabled.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)),
+        assertTrue(disabled.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)),
                 "a targeted disabled selection is consumed");
         assertFalse(hidden.activateFromPointer(5, 5, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT));
-        assertFalse(hidden.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
+        assertFalse(hidden.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
         assertEquals(0, calls.get());
     }
 

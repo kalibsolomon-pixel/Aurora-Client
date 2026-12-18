@@ -152,7 +152,7 @@ public final class AlertManager {
         if (mc == null) return;
         SoundEvent ev = soundForChoice(choice);
         if (ev != null) mc.getSoundManager().play(
-                net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(ev, 1.0f));
+                com.aurora.client.adapter.NativeGui.alert(ev));
     }
 
     private static SoundEvent soundForChoice(AuroraConfig.ArmorAlertSoundChoice c) {

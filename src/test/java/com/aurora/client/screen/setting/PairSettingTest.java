@@ -64,7 +64,7 @@ class PairSettingTest {
         SemanticActionControl rightReset = right.controlsWithReset().getLast();
         rightReset.setAvailable(true);
         rightReset.setFocused(true);
-        assertTrue(pair.resetKeyPressed(rightReset, new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+        assertTrue(pair.resetKeyPressed(rightReset, com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)));
         assertEquals(2, size.get());
         assertFalse(on.get(), "the other half keeps its value");
         assertFalse(right.isModified());

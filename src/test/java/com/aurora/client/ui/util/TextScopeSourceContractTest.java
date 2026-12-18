@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TextScopeSourceContractTest {
 
     private static final List<String> ADAPTERS = List.of(
-            "adapters/minecraft-26.1", "adapters/minecraft-26.2", "adapters/minecraft-26.3");
+            "adapters/minecraft-26.1", "adapters/minecraft-26.2", "adapters/minecraft-26.3", "adapters/minecraft-26.4");
 
     private static String read(Path path) {
         try {
@@ -32,8 +32,8 @@ class TextScopeSourceContractTest {
     @Test void theWindowScopeMixinIsRegisteredBoundAndFailSoft() {
         String mixin = SourceTree.read("mixin/ScreenTextScopeMixin.java");
         assertTrue(mixin.contains("@Mixin(Screen.class)"), "the scope wraps the screen extraction");
-        assertTrue(mixin.contains("extractRenderStateWithTooltipAndSubtitles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
-                "the one public final entry point all three lines call");
+        assertTrue(mixin.contains("extractRenderStateWithTooltipAndSubtitles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;" + (SourceTree.ADAPTER.endsWith("26.4") ? "" : "IIF") + ")V"),
+                "the public final entry point for this line");
         assertTrue(mixin.contains("at = @At(\"HEAD\")") && mixin.contains("at = @At(\"RETURN\")"),
                 "the scope opens at HEAD and closes at RETURN");
         assertTrue(mixin.contains("require = 0"), "a missed injection is reported, never fatal (ADR 0004)");
@@ -92,8 +92,7 @@ class TextScopeSourceContractTest {
     }
 
     @Test void windowSetupAndResizeMeasureInsideTheScope() throws Exception {
-        String mixin = java.nio.file.Files.readString(java.nio.file.Path.of(
-                "adapters/shared/src/client/java/com/aurora/client/mixin/ScreenTextScopeMixin.java"));
+        String mixin = com.aurora.client.SourceTree.read("mixin/ScreenTextScopeMixin.java");
         // Text measured in init/resize must use the same style as the window's drawing.
         org.junit.jupiter.api.Assertions.assertTrue(mixin.contains("method = {\"init(II)V\", \"resize(II)V\"}, at = @At(\"HEAD\")"));
         org.junit.jupiter.api.Assertions.assertTrue(mixin.contains("method = {\"init(II)V\", \"resize(II)V\"}, at = @At(\"RETURN\")"));

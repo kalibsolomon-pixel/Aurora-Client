@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.FeatureIcons;
@@ -239,7 +241,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
                     if (scanning) return;
                     reload(true);
                 }));
-        retry.visible = false;
+        NativeGui.visible(retry, false);
         updateProblemLabel();
         // Dragging a window edge used to queue a directory scan for every intermediate size.
         if (scanOnOpen) {
@@ -422,14 +424,14 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     protected void paintHeaderGlassPass(GuiGraphicsExtractor ctx) {
         layoutHeaderIfNeeded();
         boolean tools = toolsShown();
-        retry.visible = scanProblem != null;
-        retry.active = retry.visible && !scanning;
-        if (retry.visible) {
+        NativeGui.visible(retry, scanProblem != null);
+        retry.active = NativeGui.visible(retry) && !scanning;
+        if (NativeGui.visible(retry)) {
             retry.setX(listX() + listWidth() - retry.getWidth());
             retry.setY(sortY + (tools ? 2 * TOOLS_ROW : 0));
             retry.renderGlassPass(ctx);
         }
-        searchField.visible = tools;
+        NativeGui.visible(searchField, tools);
         searchField.active = tools;
         for (SemanticActionControl control : sortControls) control.setAvailable(tools);
         for (var control : filterControls) control.setAvailable(tools);
@@ -768,7 +770,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
     }
 
     private boolean searching() {
-        return searchField != null && searchField.visible && searchField.isFocused();
+        return searchField != null && NativeGui.visible(searchField) && searchField.isFocused();
     }
 
     private int viewportHeight() { return Math.max(1, listClipBottom() - listTop()); }
@@ -925,7 +927,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
             sortControl.renderShapes(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H);
             sortControl.renderOverlay(ctx, sortX, sortY, sortW, UiDensity.HEADER_BUTTON_H, mouseX, mouseY);
         }
-        if (retry.visible && problemLabel != null) {
+        if (NativeGui.visible(retry) && problemLabel != null) {
             ctx.text(font, AuroraFontRenderer.caption(scanning ? "Checking files…" : problemLabel), listX + 4,
                     AuroraFontRenderer.captionY(font, retry.getY() + 6, -1),
                     ThemeManager.color(ThemeToken.ON_SURFACE), false);

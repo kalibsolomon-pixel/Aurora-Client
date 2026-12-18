@@ -1,5 +1,7 @@
 package com.aurora.client.screen.setting;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.search.SearchQueryCache;
 import com.aurora.client.util.AuroraTheme;
@@ -240,7 +242,7 @@ public abstract class SearchListSetting<T extends FeatureSetting> extends Featur
         searchField.setY(y + 6);
         searchField.setWidth(searchW);
         searchFrame = com.aurora.client.ui.component.GlassSurface.frame();
-        searchField.extractRenderState(ctx, mouseX, mouseY, 0f);
+        NativeGui.render(searchField, ctx, mouseX, mouseY, 0f);
 
     }
 

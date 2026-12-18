@@ -101,7 +101,8 @@ class DragReorderTest {
         assertTrue(packs.contains("if (packDrag.hides(i)) continue;"));
         String servers = SourceTree.read("mixin/ServerListDragReorderMixin.java");
         assertTrue(servers.contains("private final DragReorder aurora$drag = new DragReorder();"));
-        assertTrue(servers.contains("entry.extractContent(ctx, -1, -1, false, delta);"), "the card is the real row");
+        assertTrue(servers.contains(com.aurora.client.SourceTree.ADAPTER.endsWith("26.4")
+                ? "ctx.extractWithoutMouse(() -> entry.extractContent(ctx, false));" : "entry.extractContent(ctx, -1, -1, false, delta);"), "the card is the real row");
         assertFalse(servers.contains("aurora$lineY"), "the gap opens by parting rows, not an insertion line");
         String rows = SourceTree.read("mixin/SelectionListDragOffsetMixin.java");
         assertTrue(rows.contains("if (ListDragHook.hides(index)) { ci.cancel(); return; }"));

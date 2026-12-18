@@ -7,7 +7,7 @@ import com.aurora.client.hud.InventoryHudLayout;
 import com.aurora.client.screen.HudEditorScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -268,19 +268,19 @@ public final class InventoryModule extends HudModule {
                                      boolean compact, int itemCount, boolean showHotbar) {
         if (!compact) {
             // Top 7px beveled panel cap from vanilla inventory.png
-            ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+            ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                     x, y, 0f, 0f, VANILLA_PANEL_W, InventoryHudLayout.VANILLA_BORDER, TEX_W, TEX_H);
             if (showHotbar) {
                 // Main 3x9 grid + 4px gap + 1x9 hotbar + 7px bottom cap in one blit
-                ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+                ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                         x, y + InventoryHudLayout.VANILLA_BORDER,
                         0f, VANILLA_MAIN_V, VANILLA_PANEL_W, VANILLA_MAIN_WITH_HOTBAR_AND_BOTTOM_H, TEX_W, TEX_H);
             } else {
                 // Main 3x9 grid + side borders, then 7px bottom cap
-                ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+                ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                         x, y + InventoryHudLayout.VANILLA_BORDER,
                         0f, VANILLA_MAIN_V, VANILLA_PANEL_W, VANILLA_MAIN_H, TEX_W, TEX_H);
-                ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+                ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                         x, y + InventoryHudLayout.VANILLA_BORDER + VANILLA_MAIN_H,
                         0f, VANILLA_BOTTOM_V, VANILLA_PANEL_W, InventoryHudLayout.VANILLA_BORDER, TEX_W, TEX_H);
             }
@@ -296,23 +296,23 @@ public final class InventoryModule extends HudModule {
         int innerSrcW = VANILLA_PANEL_W - b * 2;
 
         // Interior panel fill sampled from inventory.png's 4px gap band so resource packs theme it.
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                 x + b, y + b, innerU, VANILLA_GAP_V, innerW, innerH, innerSrcW, VANILLA_GAP_H, TEX_W, TEX_H);
 
         // Corners
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE, x, y, 0f, 0f, b, b, TEX_W, TEX_H);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE, x + b + innerW, y, rightU, 0f, b, b, TEX_W, TEX_H);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE, x, y + b + innerH, 0f, VANILLA_BOTTOM_V, b, b, TEX_W, TEX_H);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE, x + b + innerW, y + b + innerH, rightU, VANILLA_BOTTOM_V, b, b, TEX_W, TEX_H);
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE, x, y, 0f, 0f, b, b, TEX_W, TEX_H);
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE, x + b + innerW, y, rightU, 0f, b, b, TEX_W, TEX_H);
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE, x, y + b + innerH, 0f, VANILLA_BOTTOM_V, b, b, TEX_W, TEX_H);
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE, x + b + innerW, y + b + innerH, rightU, VANILLA_BOTTOM_V, b, b, TEX_W, TEX_H);
 
         // Edges
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                 x + b, y, innerU, 0f, innerW, b, innerSrcW, b, TEX_W, TEX_H);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                 x + b, y + b + innerH, innerU, VANILLA_BOTTOM_V, innerW, b, innerSrcW, b, TEX_W, TEX_H);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                 x, y + b, 0f, VANILLA_MAIN_V, b, innerH, b, VANILLA_MAIN_H, TEX_W, TEX_H);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
+        ctx.blit(NativePipelines.GUI_TEXTURED, INVENTORY_TEXTURE,
                 x + b + innerW, y + b, rightU, VANILLA_MAIN_V, b, innerH, b, VANILLA_MAIN_H, TEX_W, TEX_H);
 
         // Slot cells (at least one empty cell when count == 0)
@@ -320,7 +320,7 @@ public final class InventoryModule extends HudModule {
         for (int i = 0; i < cells; i++) {
             int sx = x + InventoryHudLayout.compactSlotX(i, true);
             int sy = y + InventoryHudLayout.compactSlotY(i, true);
-            ctx.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_SPRITE,
+            ctx.blitSprite(NativePipelines.GUI_TEXTURED, SLOT_SPRITE,
                     sx, sy, InventoryHudLayout.SLOT_SIZE, InventoryHudLayout.SLOT_SIZE);
         }
     }

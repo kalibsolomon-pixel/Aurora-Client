@@ -16,7 +16,7 @@ import com.aurora.client.ui.util.MaterialIconRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -179,7 +179,7 @@ public class NowPlayingModule extends HudModule {
             Identifier cover = cfg.mediaLocalMusic ? null : MediaCoverTexture.forTrack(state);
             if (cover != null) {
                 int size = SystemMediaBridge.COVER_SIZE;
-                ctx.blit(RenderPipelines.GUI_TEXTURED, cover, ax, ay, 0f, 0f, s, s, size, size, size, size,
+                ctx.blit(NativePipelines.GUI_TEXTURED, cover, ax, ay, 0f, 0f, s, s, size, size, size, size,
                         state.playing() ? 0xFFFFFFFF : 0xFF8C8C8C);
                 if (!state.playing()) {
                     MaterialIconRenderer.drawIcon(ctx, tr, ICON_PAUSE, ax + s / 2f, ay + s / 2f, glyphSize, 0xFFFFFFFF);

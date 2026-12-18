@@ -1,5 +1,7 @@
 package com.aurora.client.screen.setting;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
@@ -215,7 +217,7 @@ public class TextSetting extends FeatureSetting {
         renderWrappedLabel(ctx, label, x + LABEL_PAD, AuroraFontRenderer.textY(tr, y, h),
                 cachedLabelArea, MaterialSurface.color(ThemeToken.ON_BACKGROUND), mouseX, mouseY, disabled);
 
-        field.extractRenderState(ctx, mouseX, mouseY, 0f);
+        NativeGui.render(field, ctx, mouseX, mouseY, 0f);
     }
 
     @Override

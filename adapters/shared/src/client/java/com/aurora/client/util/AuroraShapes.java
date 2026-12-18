@@ -47,7 +47,7 @@ public final class AuroraShapes {
     }
 
     private static int clampChamfer(int requested, int w, int h) {
-        return Mth.clamp(requested, 0, Math.min(w, h) / 2);
+        return Math.clamp(requested, 0, Math.min(w, h) / 2);
     }
 
     private static void drawRowAA(GuiGraphicsExtractor ctx, int x, int yRow, int w, int c, int rowInCorner, int color) {

@@ -3,7 +3,7 @@ package com.aurora.client.hud;
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.entity.player.Player;
@@ -85,7 +85,7 @@ public final class SaturationOverlay {
             else                        u = 0;            // empty (shouldn't reach here since >0 check)
 
             ctx.blit(
-                    RenderPipelines.GUI_TEXTURED,
+                    NativePipelines.GUI_TEXTURED,
                     ICONS,
                     x, y,
                     u, V_SAT,

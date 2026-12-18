@@ -2,7 +2,9 @@
 
 ADR 0004 promises a tested set of popular mods. This file records what was booted with Aurora and what happened. Rerun it for every Minecraft version Aurora is ported to, before release.
 
-Current parity-candidate results are in [step 5.5 acceptance](port/step-5.5.md).
+The 26.4 and 26.4.1 pins in `tools/matrix/` are candidates for pre-release testing. The 26.4.1 set omits Mod Menu and Placeholder API pending a compatible dependency pair. A standalone client boot does not establish compatibility with these mods.
+
+Earlier parity-candidate results are in [step 5.5 acceptance](port/step-5.5.md).
 The earlier [step 5 acceptance](port/step-5.md) resolved the initial 26.3
 OpenGL overhead failure before 3.3.0 shipped.
 The port-checkpoint measurements below are retained as historical evidence.

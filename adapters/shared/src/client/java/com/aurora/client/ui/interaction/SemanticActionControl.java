@@ -1,5 +1,7 @@
 package com.aurora.client.ui.interaction;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -19,7 +21,7 @@ import java.util.Objects;
  * It supplies focus traversal, keyboard activation, and narration while the
  * existing component remains the sole owner of pixels and pointer geometry.
  */
-public final class SemanticActionControl extends AbstractWidget {
+public final class SemanticActionControl extends NativeGui.SemanticBase {
     public enum PointerRouting { MANUAL, WIDGET }
 
     private final SemanticAction action;

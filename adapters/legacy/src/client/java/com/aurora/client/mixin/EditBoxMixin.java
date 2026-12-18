@@ -1,5 +1,7 @@
 package com.aurora.client.mixin;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassEditBox;
@@ -155,7 +157,7 @@ public abstract class EditBoxMixin implements GlassEditBox {
         // GlassSurface.control declines on unified screens for every field;
         // search fields take the same inset recipe as all other fields
         // (owner report 2026-11-17).
-        aurora$glassPassDrew = self.visible && aurora$themedScreen(Minecraft.getInstance())
+        aurora$glassPassDrew = NativeGui.visible(self) && aurora$themedScreen(Minecraft.getInstance())
                 && GlassSurface.control(ctx, self.getX(), self.getY(), self.getWidth(), self.getHeight(),
                         AuroraTheme.RADIUS_SMALL);
     }

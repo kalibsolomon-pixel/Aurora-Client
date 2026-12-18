@@ -10,7 +10,7 @@ import com.aurora.client.worldmap.MapMarkers;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import com.aurora.client.adapter.NativeWorld;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -94,7 +94,7 @@ public final class WaypointRenderer {
         return meters >= 0 && meters < METERS_CACHE.length ? METERS_CACHE[meters] : meters + "m";
     }
 
-    public void renderWorld(LevelRenderContext ctx) {
+    public void renderWorld(NativeWorld ctx) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null || mc.player == null) return;
         if (com.aurora.client.adapter.NativeUi.screen(mc) != null) return;

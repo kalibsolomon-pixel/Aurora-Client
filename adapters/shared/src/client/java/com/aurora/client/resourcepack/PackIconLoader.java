@@ -3,7 +3,7 @@ package com.aurora.client.resourcepack;
 import com.aurora.client.adapter.NativeUi;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.Pack;
 
@@ -99,7 +99,7 @@ public final class PackIconLoader {
             Identifier texId = Identifier.fromNamespaceAndPath(
                     "aurora", "pack_icon/" + SEQ.incrementAndGet());
             DynamicTexture dyn = new DynamicTexture(() -> "aurora_pack_icon", img);
-            mc.getTextureManager().register(texId, dyn);
+            dyn.register(mc.getTextureManager(), texId);
             return new LoadedIcon(texId, dyn, img.getWidth(), img.getHeight());
         }, NativeImage::close, PackIconLoader::retire);
     }

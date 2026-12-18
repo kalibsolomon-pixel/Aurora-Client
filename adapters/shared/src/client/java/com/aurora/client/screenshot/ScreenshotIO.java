@@ -3,7 +3,7 @@ package com.aurora.client.screenshot;
 import com.aurora.client.AuroraClient;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,11 +49,11 @@ public final class ScreenshotIO {
         return t;
     });
 
-    public record LoadedTexture(Identifier id, int width, int height, int sourceWidth, int sourceHeight) {}
+    public record LoadedTexture(Identifier id, DynamicTexture texture, int width, int height, int sourceWidth, int sourceHeight) {}
 
     private record DecodedResult(String key, NativeImage image, int sourceW, int sourceH) {}
 
-    private static final Queue<Identifier> RETIRED_IDS = new ConcurrentLinkedQueue<>();
+    private static final Queue<LoadedTexture> RETIRED = new ConcurrentLinkedQueue<>();
     private static final Object DECODE_LOCK = new Object();
     private static long generation;
     private static final Queue<DecodedResult> READY_UPLOADS = new ArrayDeque<>();
@@ -72,11 +72,12 @@ public final class ScreenshotIO {
     public static void drainRetired() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return;
-        Identifier id;
-        while ((id = RETIRED_IDS.poll()) != null) {
+        LoadedTexture retired;
+        while ((retired = RETIRED.poll()) != null) {
             try {
-                mc.getTextureManager().release(id);
+                mc.getTextureManager().release(retired.id());
             } catch (Throwable ignored) {}
+            retired.texture().close();
         }
     }
 
@@ -96,10 +97,10 @@ public final class ScreenshotIO {
             long seq = SEQ.incrementAndGet();
             Identifier texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "screenshots/" + seq);
             DynamicTexture tex = new DynamicTexture(() -> "aurora_screenshot_" + seq, img);
-            mc.getTextureManager().register(texId, tex);
+            tex.register(mc.getTextureManager(), texId);
             LoadedTexture prev = CACHE.put(ready.key(),
-                    new LoadedTexture(texId, img.getWidth(), img.getHeight(), ready.sourceW(), ready.sourceH()));
-            if (prev != null) RETIRED_IDS.add(prev.id());
+                    new LoadedTexture(texId, tex, img.getWidth(), img.getHeight(), ready.sourceW(), ready.sourceH()));
+            if (prev != null) RETIRED.add(prev);
             evictIfOverCap();
         }
     }
@@ -173,7 +174,7 @@ public final class ScreenshotIO {
     /** Retires all cached screenshot textures safely (actual GPU release happens next frame). */
     public static void retireAll() {
         for (LoadedTexture lt : CACHE.values()) {
-            RETIRED_IDS.add(lt.id());
+            RETIRED.add(lt);
         }
         CACHE.clear();
         synchronized (DECODE_LOCK) {
@@ -191,7 +192,7 @@ public final class ScreenshotIO {
         Iterator<Map.Entry<String, LoadedTexture>> it = CACHE.entrySet().iterator();
         while (CACHE.size() > MAX_CACHED_THUMBS && it.hasNext()) {
             Map.Entry<String, LoadedTexture> oldest = it.next();
-            RETIRED_IDS.add(oldest.getValue().id());
+            RETIRED.add(oldest.getValue());
             it.remove();
         }
     }

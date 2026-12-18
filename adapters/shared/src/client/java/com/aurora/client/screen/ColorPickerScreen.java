@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.theme.ThemeManager;
@@ -41,7 +43,7 @@ import java.util.function.IntConsumer;
  * them would blur and tint the very values the user is editing. The hex
  * field stays opaque (text entry is never glass).
  */
-public class ColorPickerScreen extends Screen implements ThemedScreen {
+public class ColorPickerScreen extends NativeGui.ScreenBase implements ThemedScreen {
     /** The window owns the one backdrop capture; child buttons/rows use cached faces
      *  (a per-button blur tinted each control by whatever sat behind it). */
     @Override public boolean parentGlassOnly() { return true; }

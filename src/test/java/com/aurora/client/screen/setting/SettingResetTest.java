@@ -64,7 +64,7 @@ class SettingResetTest {
         assertNull(control.nextFocusPath(new net.minecraft.client.gui.navigation.FocusNavigationEvent.TabNavigation(true)));
         value.set(false);
         control.setFocused(true);
-        assertTrue(row.resetKeyPressed(control, new KeyEvent(InputConstants.KEY_SPACE, 0, 0)));
+        assertTrue(row.resetKeyPressed(control, com.aurora.client.TestKeyboard.event(InputConstants.KEY_SPACE, 0, 0)));
         assertEquals(2, calls.get());
         assertEquals(1, defaults.get());
         assertTrue(AuroraConfig.saveBlocking());

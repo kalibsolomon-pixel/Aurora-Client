@@ -1,5 +1,7 @@
 package com.aurora.client.screen.setting;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.Widget;
 import com.aurora.client.ui.component.MaterialSurface;
@@ -367,7 +369,7 @@ public class PixelCanvasSetting extends FeatureSetting {
 
     private static void drawDimension(GuiGraphicsExtractor g, Font font, EditBox field, int mx, int my) {
         if (!MaterialSurface.inspector() || field.isFocused()) {
-            field.extractRenderState(g, mx, my, 0f);
+            NativeGui.render(field, g, mx, my, 0f);
             return;
         }
         int x = field.getX(), y = field.getY();

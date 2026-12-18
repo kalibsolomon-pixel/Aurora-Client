@@ -12,11 +12,13 @@ import java.util.stream.Stream;
  * (ADR 0003) they span core, ports and the version adapter; a test must scan all three.
  */
 public final class SourceTree {
-    public static final String ADAPTER = System.getProperty("aurora.adapterRoot", "adapters/minecraft-26.3");
+    public static final String ADAPTER = System.getProperty("aurora.adapterRoot", "adapters/minecraft-26.4");
     public static final Path CLIENT = Path.of(ADAPTER, "src/client/java");
     public static final Path CORE = Path.of("core/src/main/java");
     public static final Path SHARED = Path.of("adapters/shared/src/client/java");
-    public static final List<Path> ROOTS = List.of(CLIENT, SHARED, CORE, Path.of("ports/src/main/java"));
+    public static final List<Path> ROOTS = ADAPTER.endsWith("26.4")
+            ? List.of(CLIENT, SHARED, CORE, Path.of("ports/src/main/java"))
+            : List.of(CLIENT, SHARED, Path.of("adapters/legacy/src/client/java"), CORE, Path.of("ports/src/main/java"));
     private static final String PACKAGE = "com/aurora/client/";
 
     private SourceTree() {}

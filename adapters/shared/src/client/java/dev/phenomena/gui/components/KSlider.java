@@ -1,5 +1,7 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.adapter.NativeGui;
+
 import dev.phenomena.gui.pixel.Pixel;
 import dev.phenomena.gui.theme.Theme;
 import java.util.function.*;
@@ -12,7 +14,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.network.chat.Component;
 
 /** Vanilla slider (arrow keys, drag, narration) with stepping, formatting and viewport clipping. */
-public final class KSlider extends AbstractSliderButton {
+public final class KSlider extends NativeGui.SliderBase {
   public final String id;
   /** What the narrator says before the value; the visible setting label once placed in a row. */
   private String spoken;

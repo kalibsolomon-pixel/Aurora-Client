@@ -69,6 +69,10 @@ def find_runtime_jar(directory: Path, version: str, minecraft_version: str) -> P
     return expected
 
 
+def minecraft_requirement(version: str) -> str:
+    return version if version in ("26.4", "26.4.1") else "~" + version
+
+
 def inspect_jar(path: Path, version: str, minecraft_version: str | None = None) -> dict[str, str]:
     try:
         with zipfile.ZipFile(path) as archive:
@@ -101,7 +105,8 @@ def inspect_jar(path: Path, version: str, minecraft_version: str | None = None) 
     for key in ("minecraft", "fabricloader", "java", "fabric-api"):
         if not isinstance(depends.get(key), str) or not depends[key].strip():
             raise ReleaseError(f"runtime JAR is missing the {key} dependency")
-    if minecraft_version is not None and depends["minecraft"] != "~" + minecraft_version:
+    # Patch releases sharing the 26.4 adapter have distinct protocols and exact manifests.
+    if minecraft_version is not None and depends["minecraft"] != minecraft_requirement(minecraft_version):
         raise ReleaseError("runtime JAR Minecraft requirement differs from gradle.properties")
     return {
         "modId": mod["id"],

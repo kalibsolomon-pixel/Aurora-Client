@@ -1,5 +1,7 @@
 package com.aurora.client.ui.component;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.ui.interaction.SemanticAction;
 import com.aurora.client.ui.interaction.SemanticSound;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -41,7 +43,7 @@ import net.minecraft.network.chat.Component;
  * through the shared painter, so keyboard focus is visible on vanilla-backed
  * buttons the same as on semantic ones.</p>
  */
-public class ButtonWidget extends AbstractButton {
+public class ButtonWidget extends NativeGui.ButtonBase {
 
     private final Runnable onPress;
 

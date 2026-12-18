@@ -20,7 +20,7 @@ def artifact(mc):
 
 
 def bundle():
-    items = [artifact(mc) for mc in ('26.1.2', '26.2', '26.3')]
+    items = [artifact(mc) for mc in ('26.1.2', '26.2', '26.3', '26.4', '26.4.1')]
     return dict(schemaVersion=3, version='3.4.0', channel='stable', tag='v3.4.0', sourceSha='a' * 40,
                 minecraftVersions=[m['minecraftVersion'] for m in items], artifacts=items)
 
@@ -43,9 +43,10 @@ class ParityTest(unittest.TestCase):
                 self.assertIn(mixin, bindings)
                 covered.add(mixin)
                 relative = Path('com/aurora/client/mixin') / (mixin.replace('.', '/') + '.java')
-                self.assertTrue((native / 'java' / relative).is_file() or (ROOT / 'adapters/shared/src/client/java' / relative).is_file())
+                self.assertTrue((native / 'java' / relative).is_file() or (ROOT / 'adapters/shared/src/client/java' / relative).is_file()
+                                or (line['adapter'] != 'minecraft-26.4' and (ROOT / 'adapters/legacy/src/client/java' / relative).is_file()))
             metadata = json.loads((native / 'resources/fabric.mod.json').read_text())
-            self.assertEqual('~' + mc, metadata['depends']['minecraft'])
+            self.assertEqual(release.minecraft_requirement(mc), metadata['depends']['minecraft'].replace('${minecraft}', mc))
             registry = native / 'java/com/aurora/client/screen/FeatureRegistry.java'
             if not registry.exists(): registry = ROOT / 'adapters/shared/src/client/java/com/aurora/client/screen/FeatureRegistry.java'
             registries.append(registry.resolve())
@@ -54,7 +55,7 @@ class ParityTest(unittest.TestCase):
         self.assertEqual(ROOT / 'adapters/shared/src/client/java/com/aurora/client/screen/FeatureRegistry.java', registries[0])
 
     def test_full_bundle_is_valid_and_historical_single_artifact_still_loads(self):
-        self.assertEqual(3, len(release.artifact_entries(release.validate_metadata(bundle()))))
+        self.assertEqual(5, len(release.artifact_entries(release.validate_metadata(bundle()))))
         self.assertEqual([artifact('26.3')], release.artifact_entries(release.validate_metadata(artifact('26.3'))))
 
     def test_missing_duplicate_and_mixed_source_artifacts_fail_closed(self):

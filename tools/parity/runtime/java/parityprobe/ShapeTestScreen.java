@@ -4,11 +4,11 @@ import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.NativeShapeRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
+import com.aurora.client.adapter.NativeGui;
 import net.minecraft.network.chat.Component;
 
 /** Fixed visual cases for manual CPU/shader comparison in a disposable client. */
-final class ShapeTestScreen extends Screen {
+final class ShapeTestScreen extends NativeGui.ScreenBase {
     private boolean recorded;
     ShapeTestScreen() { super(Component.literal("Shape comparison")); }
 

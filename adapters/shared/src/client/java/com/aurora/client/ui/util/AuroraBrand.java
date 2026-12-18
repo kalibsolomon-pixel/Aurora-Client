@@ -2,7 +2,7 @@ package com.aurora.client.ui.util;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -27,7 +27,7 @@ public final class AuroraBrand {
         if (size <= 0) return;
         int tierIndex = selectTierIndex(size, guiScale());
         int texSize = TIERS[tierIndex];
-        graphics.blit(RenderPipelines.GUI_TEXTURED, MARKS[tierIndex],
+        graphics.blit(NativePipelines.GUI_TEXTURED, MARKS[tierIndex],
                 x, y, 0f, 0f, size, size, texSize, texSize, texSize, texSize);
     }
 

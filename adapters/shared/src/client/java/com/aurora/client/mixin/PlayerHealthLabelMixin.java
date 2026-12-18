@@ -141,7 +141,7 @@ public abstract class PlayerHealthLabelMixin {
                 r = 1.0f - t; g = 1.0f; b = 0.0f;
             }
         } else {
-            float t = Mth.clamp((ratio - 1.0f), 0.0f, 1.0f);
+            float t = Math.clamp((ratio - 1.0f), 0.0f, 1.0f);
             r = t * 0.7f; g = 1.0f; b = t;
         }
         int ri = (int) (r * 255.0f) & 0xFF;

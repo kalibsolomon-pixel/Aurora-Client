@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.ui.component.Slider;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -13,7 +15,7 @@ import net.minecraft.network.chat.Component;
 import java.util.function.Supplier;
 
 /** Give an Aurora slider native keyboard focus, pointer capture and value narration in the editor. */
-final class MemorySlider extends AbstractWidget {
+final class MemorySlider extends NativeGui.WidgetBase {
     private final Slider slider;
     private final Supplier<String> value;
 

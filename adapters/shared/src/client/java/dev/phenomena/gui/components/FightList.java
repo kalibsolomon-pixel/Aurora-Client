@@ -1,5 +1,7 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.memory.MemoryClips;
 import com.aurora.client.memory.MemoryPreview;
 import com.aurora.client.pulsar.PulsarMemory;
@@ -28,7 +30,7 @@ import net.minecraft.network.chat.Component;
  * text is formatted once, and no timeline is touched. Click selects, double-click or Enter opens
  * details.
  */
-public final class FightList extends AbstractWidget {
+public final class FightList extends NativeGui.WidgetBase {
   private static final int INSET = 8;
   public static final int HEADER = 15;
   private final List<FightRecord> rows;

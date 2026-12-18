@@ -43,7 +43,7 @@ public final class RecoveryToastOverlay {
         registered = true;
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
-                ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, tickDelta) ->
+                com.aurora.client.adapter.NativeGui.afterExtract(screen, (s, graphics, mouseX, mouseY, tickDelta) ->
                         renderOnScreen(client, graphics)));
 
         HudElementRegistry.addLast(

@@ -21,7 +21,7 @@ import org.joml.Matrix3x2fc;
  * title screen, world map, resource pack manager, toasts and vanilla screens never enter this scope
  * and continue reading Minecraft's {@code Window.getGuiScale()}.
  *
- * <p>Fail-soft (ADR 0004): if either {@code ScreenMenuScaleMixin} or {@code MouseMenuScaleMixin}
+ * <p>Fail-soft (ADR 0004): if any screen or pointer scaling hook
  * failed to apply, {@link #appliesTo(Screen)} returns {@code false} and windows render at
  * {@code k = 1}, matching pre-ADR-0011 behaviour.
  */
@@ -35,9 +35,10 @@ public final class MenuScaleContext {
     private static final MenuScale.Space[] STACK = new MenuScale.Space[MAX_DEPTH];
     private static int depth = 0;
 
-    /** True when both menu-scale mixins applied cleanly. */
+    /** True when all menu-scale hooks for this version applied cleanly. */
     public static boolean mixinsHealthy() {
-        return !MixinHealth.failed(SCREEN_MIXIN) && !MixinHealth.failed(MOUSE_MIXIN);
+        return !MixinHealth.failed(SCREEN_MIXIN) && !MixinHealth.failed(MOUSE_MIXIN)
+                && !MixinHealth.failed("MenuMouseMixin");
     }
 
     /** True when {@code screen} is a windowed Aurora host that should use Menu size. */

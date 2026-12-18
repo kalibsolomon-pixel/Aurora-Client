@@ -9,7 +9,7 @@ import com.aurora.client.ui.util.AuroraFontRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 
 import java.util.List;
 
@@ -151,7 +151,7 @@ public class EffectExpiryHudModule extends HudModule {
             boolean summary = i == layout.visible() - 1 && layout.visible() < rows.size();
             var row = rows.get(i);
             if (!summary && row.sprite() != null) {
-                ctx.blitSprite(RenderPipelines.GUI_TEXTURED, row.sprite(),
+                ctx.blitSprite(NativePipelines.GUI_TEXTURED, row.sprite(),
                         left, top + 2, layout.icon(), layout.icon());
             }
             com.aurora.client.hud.HudTextPainter.draw(ctx, tr, textCache.text(i, labels[i]),

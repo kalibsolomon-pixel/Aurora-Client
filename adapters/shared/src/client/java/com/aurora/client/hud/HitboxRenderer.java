@@ -2,7 +2,7 @@ package com.aurora.client.hud;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.HitboxPositionSmoother;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import com.aurora.client.adapter.NativeWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.Camera;
@@ -68,7 +68,7 @@ public final class HitboxRenderer {
     /** Blocks around an entity's box still counted as visible (eye and look lines reach past it). */
     private static final double CULL_MARGIN = 1.0;
 
-    public void render(LevelRenderContext ctx) {
+    public void render(NativeWorld ctx) {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.level == null) return;
 

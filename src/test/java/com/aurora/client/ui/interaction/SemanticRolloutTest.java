@@ -42,14 +42,14 @@ class SemanticRolloutTest {
 
         // Focus A: Enter activates exactly A, exactly once.
         a.setFocused(true);
-        assertTrue(a.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
+        assertTrue(a.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
         assertEquals(1, behaviorA.get());
         assertEquals(0, behaviorB.get());
 
         // Focus moves to B: Space activates exactly B, exactly once.
         a.setFocused(false);
         b.setFocused(true);
-        assertTrue(b.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(44), 0, 0)));
+        assertTrue(b.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(44), 0, 0)));
         assertEquals(1, behaviorA.get());
         assertEquals(1, behaviorB.get());
 
@@ -92,9 +92,9 @@ class SemanticRolloutTest {
         enabled.set(false);
         assertFalse(c.activateFromPointer(11, 21, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT));
         c.setFocused(true);
-        assertTrue(c.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));   // Enter: consumed, inert
-        assertTrue(c.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(44), 0, 0)));    // Space: consumed, inert
-        assertTrue(c.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(88), 0, 0)));   // keypad Enter: consumed, inert
+        assertTrue(c.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));   // Enter: consumed, inert
+        assertTrue(c.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(44), 0, 0)));    // Space: consumed, inert
+        assertTrue(c.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(88), 0, 0)));   // keypad Enter: consumed, inert
         assertEquals(1, behavior.get());
         assertEquals(1, sounds.get());
         assertEquals(1, visuals.get());
@@ -185,7 +185,7 @@ class SemanticRolloutTest {
         assertNull(c.nextFocusPath(new FocusNavigationEvent.TabNavigation(true)));
         // …and to selection keys even if something else focused it…
         c.setFocused(true);
-        assertFalse(c.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
+        assertFalse(c.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
         assertEquals(0, behavior.get());
         // …but fully operable by pointer, gated by the dynamic condition.
         assertTrue(c.activateFromPointer(11, 21, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT));
@@ -282,7 +282,7 @@ class SemanticRolloutTest {
         phase.set(1);
         assertFalse(c.activateFromPointer(11, 21, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT));
         c.setFocused(true);
-        assertTrue(c.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)), "selection key consumed so it cannot fall through");
+        assertTrue(c.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)), "selection key consumed so it cannot fall through");
         assertEquals(1, behavior.get());
         assertEquals(1, sounds.get());
         assertEquals(1, visuals.get());

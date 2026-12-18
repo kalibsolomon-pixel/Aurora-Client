@@ -34,12 +34,12 @@ class SemanticActionControlTest {
         assertEquals(1, visuals.get());
 
         control.setFocused(true);
-        assertTrue(control.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0))); // Enter
+        assertTrue(control.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0))); // Enter
         assertEquals(2, behavior.get());
         assertEquals(2, sounds.get());
         assertEquals(2, visuals.get());
 
-        assertTrue(control.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(44), 0, 0))); // Space
+        assertTrue(control.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(44), 0, 0))); // Space
         assertEquals(3, behavior.get());
         assertEquals(3, sounds.get());
         assertEquals(3, visuals.get());
@@ -58,8 +58,8 @@ class SemanticActionControlTest {
         control.setFocused(true);
 
         assertFalse(control.activateFromPointer(11, 21, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT));
-        assertTrue(control.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
-        assertTrue(control.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(44), 0, 0)));
+        assertTrue(control.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
+        assertTrue(control.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(44), 0, 0)));
         assertEquals(0, behavior.get());
         assertEquals(0, sounds.get());
         assertEquals(0, visuals.get());
@@ -76,11 +76,11 @@ class SemanticActionControlTest {
         control.setBounds(10, 20, 90, 18);
         control.setAvailable(true);
 
-        assertFalse(control.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
+        assertFalse(control.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
         assertNotNull(control.nextFocusPath(new FocusNavigationEvent.TabNavigation(true)));
         control.setFocused(true);
         control.setAvailable(false);
-        assertFalse(control.keyPressed(new KeyEvent(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
+        assertFalse(control.keyPressed(com.aurora.client.TestKeyboard.event(com.aurora.client.TestKeyboard.nativeKey(40), 0, 0)));
         assertEquals(0, behavior.get());
     }
 

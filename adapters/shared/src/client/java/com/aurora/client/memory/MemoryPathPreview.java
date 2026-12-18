@@ -4,7 +4,7 @@ import com.aurora.client.hud.WorldGeometryBuffers;
 import com.aurora.client.hud.WorldLineRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import com.aurora.client.adapter.NativeWorld;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.AABB;
@@ -39,7 +39,7 @@ public final class MemoryPathPreview {
         cachedBoxes = null;
     }
 
-    public static void render(LevelRenderContext ctx) {
+    public static void render(NativeWorld ctx) {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null || s.edits.camera.isEmpty() || s.mode == MemoryCamera.Mode.PATH || s.loading
                 || MemoryExport.active()) return;

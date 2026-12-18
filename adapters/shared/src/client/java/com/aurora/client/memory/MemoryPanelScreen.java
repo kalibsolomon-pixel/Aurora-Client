@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.MemoryFeature;
@@ -23,7 +25,7 @@ import net.minecraft.network.chat.Component;
  * Memory from the pause menu: start, pause or stop a recording, save a clip
  * of the last few minutes, add a marker, or open the library.
  */
-public final class MemoryPanelScreen extends Screen implements ThemedScreen {
+public final class MemoryPanelScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private static final int GAP = 6;
     private static final int[] LENGTHS = {0, 15, 30, 60};
     private static final int FROM_MARKER = LENGTHS.length;

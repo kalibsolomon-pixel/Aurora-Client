@@ -10,12 +10,12 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Exercise each selected native adapter against its actual Minecraft KeyEvent implementation. */
 class EditShortcutTest {
     private static boolean sdl() {
-        return System.getProperty("aurora.adapterRoot").endsWith("minecraft-26.3");
+        return com.aurora.client.TestKeyboard.sdl();
     }
 
     @Test void recognizesUndoAndRedoInTheNativeKeyRepresentation() {
-        var z = new KeyEvent(InputConstants.KEY_Z, sdl() ? 'z' : 0, 0);
-        var y = new KeyEvent(InputConstants.KEY_Y, sdl() ? 'y' : 0, 0);
+        var z = com.aurora.client.TestKeyboard.event(InputConstants.KEY_Z, sdl() ? 'z' : 0, 0);
+        var y = com.aurora.client.TestKeyboard.event(InputConstants.KEY_Y, sdl() ? 'y' : 0, 0);
         assertTrue(NativeKeyboard.isUndoKey(z));
         assertFalse(NativeKeyboard.isRedoKey(z));
         assertTrue(NativeKeyboard.isRedoKey(y));
@@ -23,13 +23,13 @@ class EditShortcutTest {
     }
 
     @Test void sdlUsesLogicalShortcutRatherThanPhysicalScancode() {
-        var swapped = new KeyEvent(InputConstants.KEY_Y, 'z', 0);
+        var swapped = com.aurora.client.TestKeyboard.event(InputConstants.KEY_Y, 'z', 0);
         assertEquals(sdl(), NativeKeyboard.isUndoKey(swapped));
         assertEquals(!sdl(), NativeKeyboard.isRedoKey(swapped));
     }
 
     @Test void unrelatedKeysAreNotEditingHistoryShortcuts() {
-        var a = new KeyEvent(InputConstants.KEY_A, sdl() ? 'a' : 0, 0);
+        var a = com.aurora.client.TestKeyboard.event(InputConstants.KEY_A, sdl() ? 'a' : 0, 0);
         assertFalse(NativeKeyboard.isUndoKey(a));
         assertFalse(NativeKeyboard.isRedoKey(a));
     }

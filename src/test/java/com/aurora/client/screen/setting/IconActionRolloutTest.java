@@ -122,7 +122,7 @@ class IconActionRolloutTest {
         SemanticActionControl chipK = f.row.interactionControls().get(1);
         chipK.setAvailable(true);
         chipK.setFocused(true);
-        assertTrue(chipK.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+        assertTrue(chipK.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)));
         assertEquals(List.of(com.aurora.client.TestKeyboard.stored(InputConstants.KEY_J)), f.list, "exactly that entry removed (by value)");
         assertEquals(1, f.saves.get(), "one save per removal");
         // The stale control is gone from the rebuilt list; the surviving
@@ -132,7 +132,7 @@ class IconActionRolloutTest {
         assertFalse(after.contains(chipK), "stale control pruned with its entry");
         // Enter on the dead control can never replay the removal.
         chipK.setAvailable(true);
-        assertTrue(chipK.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+        assertTrue(chipK.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)));
         assertEquals(1, f.saves.get(), "the removed action is no longer wired to the list");
         assertEquals(List.of(com.aurora.client.TestKeyboard.stored(InputConstants.KEY_J)), f.list);
     }
@@ -177,7 +177,7 @@ class IconActionRolloutTest {
         assertFalse(chip.action().enabled(), "the row's disabled gate is authoritative");
         chip.setAvailable(true);
         chip.setFocused(true);
-        assertTrue(chip.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)),
+        assertTrue(chip.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)),
                 "a targeted disabled selection is consumed (cannot fall through)");
         assertEquals(List.of(com.aurora.client.TestKeyboard.stored(InputConstants.KEY_J)), f.list);
         assertEquals(0, f.saves.get());

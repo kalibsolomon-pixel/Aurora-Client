@@ -1,5 +1,7 @@
 package com.aurora.client.diagnostics;
 
+import com.aurora.client.adapter.NativeWorld;
+import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -18,19 +20,19 @@ public final class Timed {
         try { body.run(); } finally { AuroraCost.end(t); }
     }
 
-    public static HudElement hud(HudElement body) {
-        return (graphics, delta) -> {
+    public static HudElement hud(com.aurora.client.adapter.NativeGui.Hud body) {
+        return com.aurora.client.adapter.NativeGui.hud((graphics, delta) -> {
             // A Memory export recording the interface keeps Aurora's own HUD out of the video.
             if (com.aurora.client.memory.MemoryExport.interfaceExport()) return;
             long t = AuroraCost.begin();
             try { body.extractRenderState(graphics, delta); } finally { AuroraCost.end(t); }
-        };
+        });
     }
 
-    public static LevelRenderEvents.EndMain endMain(LevelRenderEvents.EndMain body) {
+    public static Consumer<NativeWorld> world(Consumer<NativeWorld> body) {
         return ctx -> {
             long t = AuroraCost.begin();
-            try { body.endMain(ctx); } finally { AuroraCost.end(t); }
+            try { body.accept(ctx); } finally { AuroraCost.end(t); }
         };
     }
 

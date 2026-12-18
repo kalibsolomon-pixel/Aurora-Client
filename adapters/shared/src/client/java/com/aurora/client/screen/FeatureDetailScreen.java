@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.util.ScrollFade;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -45,7 +47,7 @@ import net.minecraft.network.chat.Component;
  * {@code EnumSetting}'s expanded popup is an above-the-dim surface and
  * paints in the content pass through {@code GlassSurface.aboveDimControl}.
  */
-public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutScreen {
+public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedScreen, LayoutScreen {
     @Override public boolean unifiedTheme() { return true; }
     @Override public boolean parentGlassOnly() { return true; }
 
@@ -467,7 +469,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
                 }).glassBackground(true).theming(com.aurora.client.ui.component.Button.Theming.GHOST); // secondary to Done (2026-11-14)
         this.resetBtn.destructive(resetConfirm.isArmed());
         if (sidebar.content.settings) {
-            resetBtn.visible = false;
+            NativeGui.visible(resetBtn, false);
             resetBtn.active = false;
         } else this.addRenderableWidget(this.resetBtn);
 
@@ -756,7 +758,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         // Chrome buttons' surfaces — the ButtonWidget discipline from
         // ManagerListScreen; their super.render below then paints labels only.
         if (doneBtn != null) doneBtn.renderGlassPass(ctx);
-        if (resetBtn != null && resetBtn.visible) resetBtn.renderGlassPass(ctx);
+        if (resetBtn != null && NativeGui.visible(resetBtn)) resetBtn.renderGlassPass(ctx);
         sidebar.glass(ctx);
 
         // ---- 2. Dim — closes the glass pass, veils every surface like it ----
@@ -837,7 +839,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             // Title role (§4.1): the feature name in the heavier cut, centred on the Reset/Done row;
             // its description sits beneath in secondary text, the health or credit line last.
             boolean titleSwitch = !sidebar.content.settings && !meta.noSettingsToggle;
-            int titleRight = resetBtn.visible ? resetBtn.getX() : doneBtn.getX();
+            int titleRight = NativeGui.visible(resetBtn) ? resetBtn.getX() : doneBtn.getX();
             float titleScale = 1.16f;
             int titleRoom = Math.max(0, titleRight - titleX - (titleSwitch ? 44 : 6));
             String breadcrumb = AuroraFontRenderer.ellipsizeRole(this.font, meta.displayName,

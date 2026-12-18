@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
@@ -44,7 +46,7 @@ import java.util.List;
  * markers are moved by dragging and removed by right-clicking them on the
  * timeline rather than by buttons of their own.
  */
-public final class MemoryViewerScreen extends Screen implements ThemedScreen {
+public final class MemoryViewerScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private static final int MAX_WIDTH = 400;
     private static final int GAP = 4;
     private static final int PAD = 6;

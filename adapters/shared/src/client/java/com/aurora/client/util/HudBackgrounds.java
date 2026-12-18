@@ -2,7 +2,7 @@ package com.aurora.client.util;
 
 import com.aurora.client.config.AuroraConfig;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 
 /** HUD backdrops resolved through Minecraft's resource-pack GUI atlas. */
@@ -37,9 +37,9 @@ public final class HudBackgrounds {
         // Uku's Armor HUD HOTBAR style retains the original right edge instead
         // of ending the crop inside a slot. See THIRD_PARTY_NOTICES.md.
         int color = scaleAlpha(0xFFFFFFFF, alpha);
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, HOTBAR_SPRITE_W, HOTBAR_SPRITE_H,
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, HOTBAR, HOTBAR_SPRITE_W, HOTBAR_SPRITE_H,
                 0, 0, 0, 0, srcW - 3, HOTBAR_SPRITE_H, color);
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, HOTBAR_SPRITE_W, HOTBAR_SPRITE_H,
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, HOTBAR, HOTBAR_SPRITE_W, HOTBAR_SPRITE_H,
                 HOTBAR_SPRITE_W - 3, 0, srcW - 3, 0, 3, HOTBAR_SPRITE_H, color);
         ctx.pose().popMatrix();
     }
@@ -78,7 +78,7 @@ public final class HudBackgrounds {
         ctx.pose().pushMatrix();
         ctx.pose().translate(x, y);
         ctx.pose().scale(width / 22.0f, height / 22.0f);
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, OFFHAND, 29, 24, 0, 1,
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, OFFHAND, 29, 24, 0, 1,
                 0, 0, 22, 22, scaleAlpha(0xFFFFFFFF, alpha));
         ctx.pose().popMatrix();
     }

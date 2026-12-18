@@ -173,7 +173,7 @@ public final class BrowserTheme {
         int cx = tab.getX() + tab.getWidth() / 2;
         String label = AuroraFontRenderer.ellipsize(mc.font, tab.getMessage().getString(), tab.getWidth() - 8, 0);
         int ink = tab.isSelected() ? MaterialSurface.inspectorInk()
-                : MaterialSurface.color(tab.isHoveredOrFocused() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_SECONDARY);
+                : MaterialSurface.color((tab.isHovered() || tab.isFocused()) ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_SECONDARY);
         AuroraFontRenderer.drawCentered(g, mc.font, label, cx,
                 AuroraFontRenderer.textY(mc.font, tab.getY(), tab.getHeight()), ink);
         int bottom = tab.getY() + tab.getHeight();

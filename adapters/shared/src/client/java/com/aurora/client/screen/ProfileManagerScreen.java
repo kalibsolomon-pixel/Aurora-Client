@@ -1,4 +1,6 @@
 package com.aurora.client.screen;
+
+import com.aurora.client.adapter.NativeGui;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.config.profile.ProfileManager;
@@ -262,7 +264,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         super.extractRenderState(ctx, mouseX, mouseY, delta);
-        if (controlsChip == null || !controlsChip.visible) return;
+        if (controlsChip == null || !NativeGui.visible(controlsChip)) return;
         float sx = controlsChip.getX() + controlsChip.getWidth() - 6 - UiDensity.TOGGLE_W;
         float sy = controlsChip.getY() + (controlsChip.getHeight() - UiDensity.TOGGLE_H) / 2f;
         // The whole chip is the switch's target, so hovering anywhere on it washes the switch.

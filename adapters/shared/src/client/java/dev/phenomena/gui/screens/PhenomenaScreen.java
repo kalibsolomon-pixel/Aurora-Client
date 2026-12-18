@@ -1,5 +1,7 @@
 package dev.phenomena.gui.screens;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
@@ -41,7 +43,7 @@ import net.minecraft.network.chat.Component;
  * sections, filters and scroll positions survive switching and reopening. Combat tracking never
  * depends on this screen being open.
  */
-public final class PhenomenaScreen extends Screen implements com.aurora.client.ui.component.ThemedScreen, MemoryViewer.ReviewSource {
+public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.aurora.client.ui.component.ThemedScreen, MemoryViewer.ReviewSource {
   private final Screen parent;
   final CaptureStatus capture = new CaptureStatus();
   private boolean namesHidden;
@@ -715,7 +717,7 @@ public final class PhenomenaScreen extends Screen implements com.aurora.client.u
       int iy = top + item.y();
       if (iy + item.h() < body.y() || iy >= visible.bottom()) continue;
       if (item.block() != null) item.block().render(g, viewport.x() + item.x(), iy, item.w(), item.h(), mx, my);
-      else item.widget().extractRenderState(g, mx, my, delta);
+      else NativeGui.render(item.widget(), g, mx, my, delta);
     }
     g.disableScissor();
     // Aurora's scroll fades (DESIGN_LANGUAGE section 8): content leaving either edge softens

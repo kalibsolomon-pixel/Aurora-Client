@@ -1,5 +1,7 @@
 package com.aurora.client.ui.render.blur;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeDefinition;
 import com.aurora.client.theme.ThemeManager;
@@ -38,7 +40,7 @@ import net.minecraft.network.chat.Component;
  * {@link BlurPanelRenderer}. Verification therefore uses ordinary window
  * captures, not in-game screenshots.
  */
-public class BlurTestScreen extends Screen {
+public class BlurTestScreen extends NativeGui.ScreenBase {
 
     private enum Backdrop {
         SOLID("Solid color (negative control)"),

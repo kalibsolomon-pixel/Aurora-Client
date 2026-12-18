@@ -1,5 +1,7 @@
 package com.aurora.client.util;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.ibm.icu.lang.UCharacter;
 import com.ibm.icu.lang.UCharacterDirection;
 import net.minecraft.network.chat.FormattedText;
@@ -31,7 +33,7 @@ public final class LeftToRightText {
      */
     public static @Nullable FormattedCharSequence reorder(FormattedText text) {
         var runs = new Runs();
-        return text.visit(runs, Style.EMPTY).isPresent() ? null : runs.finish();
+        return NativeGui.visit(text, runs, Style.EMPTY).isPresent() ? null : runs.finish();
     }
 
     private static final class Runs implements FormattedText.StyledContentConsumer<Boolean> {
