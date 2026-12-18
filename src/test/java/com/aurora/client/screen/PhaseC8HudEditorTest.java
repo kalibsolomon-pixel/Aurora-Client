@@ -35,19 +35,20 @@ class PhaseC8HudEditorTest {
                 "the hint must describe the badge click (the truthful fix)");
         assertFalse(src.contains("|  X: disable"),
                 "the phantom X-KEY claim must not return");
-        // No hidden X-key binding was introduced: the screen's only key
-        // handler is the deliberate Escape-disarm of the armed Reset
-        // Positions confirmation (design language §8.7, 2026-11-16) — it
-        // consumes nothing else and delegates to super.
+        // H controls the guide and Escape disarms Reset Positions.
         assertFalse(src.contains("GLFW_KEY_X"),
                 "no X key binding may exist");
         int kp = src.indexOf("public boolean keyPressed");
         assertTrue(kp >= 0, "the Escape-disarm handler exists");
         String handler = src.substring(kp, src.indexOf('}', src.indexOf("return super.keyPressed(_kev);", kp)) + 1);
-        assertTrue(handler.contains("KEY_H") && handler.contains("guideHidden = !guideHidden"),
-                "H toggles the guide without changing the HUD layout");
+        assertTrue(src.contains("!settingsBtn.visible || AuroraConfig.get().hudEditorGuideHidden"),
+                "each editor reads the saved preference alongside temporary control visibility");
+        String toggle = handler.substring(handler.indexOf("KEY_H"), handler.indexOf("KEY_ESCAPE"));
+        assertTrue(toggle.contains("cfg.hudEditorGuideHidden = !cfg.hudEditorGuideHidden;")
+                && toggle.indexOf("AuroraConfig.save();") > toggle.indexOf("cfg.hudEditorGuideHidden ="),
+                "H saves the choice without waiting for the editor to close");
         assertTrue(handler.contains("KEY_ESCAPE") && handler.contains("resetConfirm.disarm()"),
-                "the one key handler only disarms an armed confirmation on Escape");
+                "Escape disarms an armed confirmation");
         assertTrue(handler.indexOf("KEY_ESCAPE") < handler.indexOf("return super.keyPressed(_kev);"),
                 "every other key still reaches vanilla (the super delegate is the handler's last statement)");
     }

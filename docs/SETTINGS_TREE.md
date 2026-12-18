@@ -48,6 +48,7 @@ These run without a setting of their own, or are part of how Aurora works rather
 - **Right-click**: hide or show the module in the editor. `{hud:visibility}`
 - **Shift + right-click**: lock or unlock its position and size. `{hud:lock}`
 - **X badge**: turn the module's feature off. `{hud:disable}`
+- Press **H** in the HUD Editor to hide or show the shortcut guide. Aurora remembers this choice across profiles and restarts. `{hudEditorGuideHidden}`
 - **Reset Positions** button: clears all saved positions. `{hud:resetPositions}`
 - **Aurora Settings** button: opens the main Aurora screen. `{hud:openAurora}`
 - **Esc**: save the layout and leave. `{hud:exit}`

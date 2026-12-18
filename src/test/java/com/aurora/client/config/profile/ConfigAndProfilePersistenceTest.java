@@ -57,6 +57,27 @@ class ConfigAndProfilePersistenceTest {
         assertTrue(AuroraConfig.get().moduleCategories);
     }
 
+    @Test void hudEditorGuideChoiceSurvivesReloadsAndProfileChanges() throws Exception {
+        assertTrue(AuroraConfig.flushPending(5000));
+        Files.writeString(temporary.resolve("aurora.json"), "{}");
+        AuroraConfig.load();
+        assertFalse(AuroraConfig.get().hudEditorGuideHidden, "older installs start with the guide visible");
+
+        var manager = ProfileManager.getInstance();
+        for (boolean hidden : new boolean[]{true, false}) {
+            AuroraConfig.get().hudEditorGuideHidden = hidden;
+            AuroraConfig.save();
+            assertTrue(AuroraConfig.flushPending(5000));
+            AuroraConfig.load();
+            assertEquals(hidden, AuroraConfig.get().hudEditorGuideHidden);
+            assertFalse(manager.captureCurrent().fields.containsKey("hudEditorGuideHidden"));
+            manager.applyProfile(GSON.fromJson("""
+                    {"name":"imported","fields":{"hudEditorGuideHidden":%s}}
+                    """.formatted(!hidden), Profile.class));
+            assertEquals(hidden, AuroraConfig.get().hudEditorGuideHidden);
+        }
+    }
+
     @Test void importingMediaSettingsCannotGrantDesktopAudioPermission() {
         var manager = ProfileManager.getInstance();
         var before = manager.captureCurrent();

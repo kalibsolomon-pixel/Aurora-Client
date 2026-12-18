@@ -51,6 +51,7 @@ public final class ProfileFieldSet {
             "moduleGridView",
             "moduleCardOrder",
             "moduleCategories",
+            "hudEditorGuideHidden",
             "playtimeTotalMs",
             "playtimePerWorld",
             "migratedHitregProperties",
