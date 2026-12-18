@@ -20,6 +20,9 @@ public final class OptimizationOwners {
             new Entry("perfSkipLevelLoadDelay", "World loading delay", c -> c.perfSkipLevelLoadDelay),
             new Entry("perfNoProfileWait", "Profile loading", c -> c.perfNoProfileWait),
             new Entry("perfDeferAuroraFonts", "Deferred fonts", c -> c.perfDeferAuroraFonts),
+            new Entry("perfFastMipmaps", "Fast mipmaps", c -> c.perfFastMipmaps),
+            new Entry("perfUnihexCache", "Unifont reload cache", c -> c.perfUnihexCache),
+            new Entry("perfModelLoadCache", "Model reload cache", c -> c.perfModelLoadCache),
             new Entry("perfSoundListenerThrottle", "Sound listener updates", c -> c.perfSoundListenerThrottle),
             new Entry("perfDebugEntryCache", "F3 updates", c -> c.perfDebugEntryCache),
             new Entry("perfMinimapRefreshCap", "Minimap refresh cap", c -> c.perfMinimapRefreshCap),
@@ -63,6 +66,7 @@ public final class OptimizationOwners {
             case "gnetum" -> "Gnetum";
             case "notenoughanimations" -> "Not Enough Animations";
             case "rrls" -> "RRLS";
+            case "modernfix" -> "ModernFix";
             default -> mod;
         };
     }
@@ -83,6 +87,7 @@ public final class OptimizationOwners {
                 case "modernui", "caxton" -> "Text rendering";
                 case "polytone", "gnetum" -> "GUI layers";
                 case "vulkanmod" -> "Graphics backend";
+                case "modernfix" -> "Resource loading";
                 default -> binding.provides();
             };
             areas.computeIfAbsent(name(mod), k -> new java.util.LinkedHashSet<>()).add(area);

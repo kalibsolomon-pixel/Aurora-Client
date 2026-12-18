@@ -17,6 +17,10 @@ With **Custom Title Screen** enabled, In-Game Account Switcher (IAS) 9.0.8 for F
 
 ## Structure and integration
 
+**Resource pack reloads** (2026-12-18)
+
+Aurora leaves font references, shader reloads, ZIP access and final mipmap pixels to Minecraft. It skips redundant glyph warmup, reuses built-in Unifont and model definitions, and speeds up cutout coverage scans. The 26.4.1 Vulkan test with 64x textures measured a 466 ms median warm reload and 127 ms of blocking. [Measurements and regression checks](reports/2026-12-18-resource-pack-loading.md) cover the tested packs, the cost of first font use and the limits of that comparison.
+
 **World Map and Minimap terrain caches** (2026-12-13)
 
 - Unexplored regions keep only their cache entries until capture. A missing region no longer needs a 512 by 512 native image, a timestamp array or a texture upload. An unreadable region stays protected from writes. Explored regions load in one bulk ABGR copy.

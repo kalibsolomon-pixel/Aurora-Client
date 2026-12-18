@@ -1777,8 +1777,10 @@ recipe, 18px section band between groups). These rules are now normative:
   slow, faint light motes and haze bands — an owner-approved exception to the
   no-ambient-effects default; it freezes when Screen Effects is 0.
   The default Aurora backdrop selects one of eight captures at random per client launch.
-  The selected scene stays fixed across menu visits and world changes. Minecraft's
-  panorama camera controls the angle and speed. Existing Use Panorama choices map to
+  The selected scene stays fixed across menu visits and world changes. Aurora keeps
+  the uploaded panorama through resource reloads while the menu uses it. Switching
+  to Resource Pack hands the panorama back to Minecraft, so pack changes still show up.
+  Minecraft's camera controls the angle and speed. Existing Use Panorama choices map to
   Resource Pack (on) or Gradient (off).
   The first four scenes were captured in Minecraft 26.1.2 with Iris using seed 37618274.
   The [four additional views](reports/2026-12-18-panorama-captures.md) use the same game

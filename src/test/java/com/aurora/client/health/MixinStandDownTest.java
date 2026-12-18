@@ -149,7 +149,10 @@ class MixinStandDownTest {
                 "FrameBufferCacheMixin", "VertexArrayCacheSeparateMixin",
                 "SpriteContentsMipsAccessor", "TextureAtlasFreeMipsMixin",
                 "GuiRenderStateNodeMixin", "GuiRenderStateLayeringMixin", "GuiRendererElementOrderMixin",
-                "FormattedBidiReorderMixin")) {
+                "FormattedBidiReorderMixin",
+                "MipmapGeneratorFastMixin",
+                "UnihexProviderCacheMixin", "ModelLoadCacheMixin",
+                "BlockStateLoadCacheMixin", "ClientItemLoadCacheMixin")) {
             assertEquals("handled by ephemera", FeatureCatalog.mixin(name).standDownReason(loaded::contains),
                     name + " must yield to ephemera");
         }
@@ -189,6 +192,18 @@ class MixinStandDownTest {
             assertNull(binding.standDownReason(loaded::contains, "engine_ownership"::equals), name);
             assertEquals("handled by ephemera",
                     binding.standDownReason(loaded::contains, "world_visual_ownership"::equals), name);
+        }
+    }
+
+    @Test void resourcePackReloadOptimizationsYieldToTheirOwners() {
+        assertNull(FeatureCatalog.mixin("MipmapGeneratorFastMixin").standDownReason(Set.of("modernfix", "iris")::contains));
+        for (String owner : List.of("modernfix", "modernui", "caxton")) {
+            assertEquals("handled by " + owner,
+                    FeatureCatalog.mixin("UnihexProviderCacheMixin").standDownReason(Set.of(owner)::contains));
+        }
+        for (String name : List.of("ModelLoadCacheMixin", "BlockStateLoadCacheMixin", "ClientItemLoadCacheMixin")) {
+            assertEquals("handled by modernfix",
+                    FeatureCatalog.mixin(name).standDownReason(Set.of("modernfix")::contains));
         }
     }
 

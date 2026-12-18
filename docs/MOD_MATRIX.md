@@ -27,11 +27,12 @@ when the owning mod is absent.
 |---|---|---|
 | Polytone (`polytone`) | GUI layering | Selects GUI depth nodes |
 | Gnetum (`gnetum`) | GUI layering | Routes HUD submissions into cached and live layers |
-| Modern UI (`modernui`) or Caxton (`caxton`) | Left-to-right text | Owns visual ordering of styled text |
+| Modern UI (`modernui`) or Caxton (`caxton`) | Left-to-right text, Unifont reload cache | Owns visual ordering of styled text and font provider loading |
+| ModernFix (`modernfix`) | Unifont reload cache (`perfUnihexCache`), model/blockstate/item reload cache (`perfModelLoadCache`) | Makes Unifont providers lazy and optimizes model loading |
 | ImmediatelyFast (`immediatelyfast`) | GUI Item Baking | Redraws animated GUI items in its own atlas |
 | Entity Culling (`entityculling`) | Entity and block-entity occlusion culling | Skips terrain-occluded entities and block entities during extraction |
 | VulkanMod (`vulkanmod`) | Blaze3D OpenGL dispatch caching (`perfGlDispatch`, 26.2) | Replaces OpenGL draw dispatch |
-| Ephemera (`ephemera`) | Engine performance hooks (`perfEntityOcclusion`, `perfGlDispatch`, `perfGuiLayering`, `perfLeftToRightText`, `perfFreeSpriteMipmaps`, `perfDebugEntryCache`, `perfSoundListenerThrottle`, `perfSkipLevelLoadDelay`) | Builds advertising engine ownership also handle animated GUI item redraws. Aurora keeps its glint styling, flat-face culling, SDF text, HUD, and overlays. World shader ownership is advertised per Minecraft line. The `ObjectShare` bridges expose Ephemera's settings and fast vertex writers. |
+| Ephemera (`ephemera`) | Engine performance hooks (`perfEntityOcclusion`, `perfGlDispatch`, `perfGuiLayering`, `perfLeftToRightText`, `perfFreeSpriteMipmaps`, `perfDebugEntryCache`, `perfSoundListenerThrottle`, `perfSkipLevelLoadDelay`, `perfFastMipmaps`, `perfUnihexCache`, `perfModelLoadCache`) | Builds advertising engine ownership also handle animated GUI item redraws. Aurora keeps its glint styling, flat-face culling, SDF text, deferred Aurora fonts, HUD, and overlays. World shader ownership is advertised per Minecraft line. The `ObjectShare` bridges expose Ephemera's settings and fast vertex writers. |
 
 The [GUI, text and map measurements](reports/2026-11-20-gui-text-map.md) record
 the mod combinations and backends exercised.

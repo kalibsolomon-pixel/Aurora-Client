@@ -124,6 +124,11 @@ public final class BrowserTheme {
         return flatLabels;
     }
 
+    public static void closeScene() {
+        if (scenes != null) scenes.close();
+        scenes = null;
+    }
+
     public static void beginFrame(Screen screen) {
         flatLabels = applies(screen);
         if (scenes != null && !useAuroraScene(screen)) {
