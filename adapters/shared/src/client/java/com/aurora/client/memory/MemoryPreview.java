@@ -11,7 +11,7 @@ import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 
 /** The same centered, aspect-preserving crop and missing-image fallback for Memories and Pulsar. */
 public final class MemoryPreview {
@@ -42,7 +42,7 @@ public final class MemoryPreview {
                 u = 0f;
                 v = (thumb.height() - regionH) / 2f;
             }
-            ctx.blit(RenderPipelines.GUI_TEXTURED, thumb.id(),
+            ctx.blit(NativePipelines.GUI_TEXTURED, thumb.id(),
                     tx, ty, u, v, width, height, regionW, regionH, thumb.width(), thumb.height(), -1);
             RenderUtil.drawRoundedOutlineAA(ctx, tx, ty, width, height, AuroraTheme.RADIUS_SMALL, 1.0f,
                     ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND), 0x26));

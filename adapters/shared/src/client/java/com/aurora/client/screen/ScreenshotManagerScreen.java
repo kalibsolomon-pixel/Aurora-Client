@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.screenshot.ScreenshotIO;
 import com.aurora.client.screenshot.ScreenshotIndex;
@@ -26,7 +28,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.network.chat.Component;
 
 import java.nio.file.Files;
@@ -41,7 +43,7 @@ import java.util.concurrent.CompletableFuture;
  * press-again confirmation), copy image to system clipboard, and perform
  * non-destructive crop and redaction saves.
  */
-public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
+public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements ThemedScreen {
     @Override public boolean parentGlassOnly() { return true; }
 
     private static final int CARD_GAP = 8;
@@ -869,7 +871,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         previewX = bodyX + (bodyW - previewW) / 2;
         previewY = bodyY + pad + (availH - previewH) / 2;
 
-        ctx.blit(RenderPipelines.GUI_TEXTURED, tex.id(),
+        ctx.blit(NativePipelines.GUI_TEXTURED, tex.id(),
                 previewX, previewY, 0f, 0f, previewW, previewH, previewW, previewH, previewW, previewH, -1);
 
         if (editMode == EditMode.CROP) {
@@ -935,7 +937,7 @@ public class ScreenshotManagerScreen extends Screen implements ThemedScreen {
         int dh = Math.max(1, (int) Math.round(tex.height() * scale));
         int dx = boxX + (boxW - dw) / 2;
         int dy = boxY + (boxH - dh) / 2;
-        ctx.blit(RenderPipelines.GUI_TEXTURED, tex.id(),
+        ctx.blit(NativePipelines.GUI_TEXTURED, tex.id(),
                 dx, dy, 0f, 0f, dw, dh, dw, dh, dw, dh, -1);
     }
 }

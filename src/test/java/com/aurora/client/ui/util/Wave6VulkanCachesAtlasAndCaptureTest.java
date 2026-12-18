@@ -48,7 +48,7 @@ class Wave6VulkanCachesAtlasAndCaptureTest {
 
     @Test
     void portableBlurRendererUsesThreeFrameInFlightAndRetirementRingsOnEveryLine() throws IOException {
-        for (String line : List.of("26.1", "26.2", "26.3")) {
+        for (String line : List.of("26.1", "26.2", "26.3", "26.4")) {
             String src = Files.readString(Path.of("adapters/minecraft-" + line
                     + "/src/client/java/com/aurora/client/ui/render/blur/PortableBlurRenderer.java"))
                     .replace("\r\n", "\n");

@@ -215,7 +215,7 @@ public abstract class Popup {
     private void button(GuiGraphicsExtractor g, Rect r, String text, boolean focused, boolean danger, int mx, int my) {
       var font = Minecraft.getInstance().font;
       boolean hover = r.contains(mx, my);
-      boolean pressed = hover && Minecraft.getInstance().mouseHandler.isLeftPressed();
+      boolean pressed = hover && com.aurora.client.adapter.NativeGui.leftPressed();
       // Same semantics as KButton: quiet neutral faces; destructive stays labeled-red and only
       // commits to solid red on press.
       Pixel.rounded(

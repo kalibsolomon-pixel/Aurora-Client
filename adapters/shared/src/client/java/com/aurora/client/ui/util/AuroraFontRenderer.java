@@ -1,5 +1,7 @@
 package com.aurora.client.ui.util;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -601,7 +603,7 @@ public class AuroraFontRenderer {
         }
     }
 
-    private static final class CustomFontText implements net.minecraft.network.chat.FormattedText {
+    private static final class CustomFontText implements NativeGui.Text {
         private final net.minecraft.network.chat.FormattedText delegate;
         private final net.minecraft.network.chat.Style style;
         private final AuroraConfig.TextCase textCase;
@@ -614,13 +616,13 @@ public class AuroraFontRenderer {
 
         @Override
         public <T> java.util.Optional<T> visit(ContentConsumer<T> acceptor) {
-            if (textCase == AuroraConfig.TextCase.NORMAL) return delegate.visit(acceptor);
-            return delegate.visit(str -> acceptor.accept(applyCase(str)));
+            if (textCase == AuroraConfig.TextCase.NORMAL) return NativeGui.visit(delegate, acceptor);
+            return NativeGui.visit(delegate, str -> acceptor.accept(applyCase(str)));
         }
 
         @Override
         public <T> java.util.Optional<T> visit(StyledContentConsumer<T> acceptor, net.minecraft.network.chat.Style baseStyle) {
-            return delegate.visit((charStyle, str) -> {
+            return NativeGui.visit(delegate, (charStyle, str) -> {
                 if (charStyle.getFont() != DEFAULT_FONT) {
                     return acceptor.accept(charStyle, str);
                 }

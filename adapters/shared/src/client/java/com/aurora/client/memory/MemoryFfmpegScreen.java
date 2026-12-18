@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -26,7 +28,7 @@ import java.util.List;
  * where BtbN publishes no build, it gives the Homebrew command instead and
  * downloads nothing.
  */
-public final class MemoryFfmpegScreen extends Screen implements ThemedScreen {
+public final class MemoryFfmpegScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private static final int MAX_WIDTH = 340;
     private static final int LINE = 11;
     private static final int ROW = 13;

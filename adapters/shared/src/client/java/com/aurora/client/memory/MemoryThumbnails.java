@@ -7,7 +7,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
@@ -409,7 +409,7 @@ public final class MemoryThumbnails {
             long seq = SEQ.incrementAndGet();
             Identifier texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "memory_thumb/" + seq);
             DynamicTexture tex = new DynamicTexture(() -> "aurora_memory_thumb_" + seq, img);
-            mc.getTextureManager().register(texId, tex);
+            tex.register(mc.getTextureManager(), texId);
             LoadedTexture prev = CACHE.put(ready.request().file,
                     new LoadedTexture(texId, tex, img.getWidth(), img.getHeight()));
             if (prev != null) RETIRED.add(new Retired(prev.id(), prev.texture()));

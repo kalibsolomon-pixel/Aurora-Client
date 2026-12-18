@@ -159,10 +159,10 @@ class SegmentedSettingPilotTest {
                 peers.stream().map(p -> p.action().accessibleName().getString()).toList(),
                 "attach order is visual order");
 
-        KeyEvent right = new KeyEvent(InputConstants.KEY_RIGHT, 0, 0);
-        KeyEvent up = new KeyEvent(InputConstants.KEY_UP, 0, 0);
+        KeyEvent right = com.aurora.client.TestKeyboard.event(InputConstants.KEY_RIGHT, 0, 0);
+        KeyEvent up = com.aurora.client.TestKeyboard.event(InputConstants.KEY_UP, 0, 0);
         assertSame(peers.get(1), group.rovingTarget(right, peers.get(0)));
-        assertSame(peers.get(0), group.rovingTarget(new KeyEvent(InputConstants.KEY_LEFT, 0, 0), peers.get(1)),
+        assertSame(peers.get(0), group.rovingTarget(com.aurora.client.TestKeyboard.event(InputConstants.KEY_LEFT, 0, 0), peers.get(1)),
                 "wrap");
         assertNull(group.rovingTarget(up, peers.get(0)),
                 "cross-axis keys are not the horizontal ring's");
@@ -220,7 +220,7 @@ class SegmentedSettingPilotTest {
         assertFalse(peers.get(1).activateFromPointer(segCenter(1, 2)[0], segCenter(1, 2)[1], 1),
                 "the semantic action's enabled gate rejects too");
         peers.get(1).setFocused(true);
-        assertTrue(peers.get(1).keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)),
+        assertTrue(peers.get(1).keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)),
                 "a targeted disabled selection is consumed (cannot fall through)");
         assertEquals(0, setterCalls.get());
         assertEquals("Not selected", peers.get(1).action().state().getString(),
@@ -234,13 +234,13 @@ class SegmentedSettingPilotTest {
         materializeWithBounds(row, 2);
         List<SemanticActionControl> peers = row.interactionControls();
         peers.get(1).setFocused(true);
-        assertTrue(peers.get(1).keyPressed(new KeyEvent(InputConstants.KEY_SPACE, 0, 0)));
+        assertTrue(peers.get(1).keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_SPACE, 0, 0)));
         assertEquals(1, setterCalls.get());
         assertEquals(ThemeMode.LIGHT, mode.get());
-        assertTrue(peers.get(1).keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)),
+        assertTrue(peers.get(1).keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)),
                 "selected reactivation stays consumed");
         assertEquals(1, setterCalls.get());
-        assertFalse(peers.get(0).keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0)),
+        assertFalse(peers.get(0).keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RIGHT, 0, 0)),
                 "arrows are the group's, not the control's — the C-3 seam owns them");
         assertEquals(1, setterCalls.get(), "an arrow press never commits");
     }

@@ -9,7 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.CameraType;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -78,11 +78,11 @@ public final class CrosshairRenderer {
         ctx.pose().translate(cx, cy + layout.top());
         ctx.pose().scale(layout.scale(), layout.scale());
         if (ready) {
-            ctx.blitSprite(RenderPipelines.CROSSHAIR, ATTACK_FULL, -8, 0, 16, 16);
+            ctx.blitSprite(NativePipelines.CROSSHAIR, ATTACK_FULL, -8, 0, 16, 16);
         } else {
-            ctx.blitSprite(RenderPipelines.CROSSHAIR, ATTACK_BACKGROUND, -8, 0, 16, 4);
+            ctx.blitSprite(NativePipelines.CROSSHAIR, ATTACK_BACKGROUND, -8, 0, 16, 4);
             int progress = Math.clamp((int) (cooldown * 17), 0, 16);
-            if (progress > 0) ctx.blitSprite(RenderPipelines.CROSSHAIR, ATTACK_PROGRESS,
+            if (progress > 0) ctx.blitSprite(NativePipelines.CROSSHAIR, ATTACK_PROGRESS,
                     16, 4, 0, 0, -8, 0, progress, 4);
         }
         ctx.pose().popMatrix();
@@ -135,7 +135,7 @@ public final class CrosshairRenderer {
     }
 
     private static void fill(GuiGraphicsExtractor ctx, boolean invert, int x0, int y0, int x1, int y1, int color) {
-        if (invert) ctx.fill(RenderPipelines.GUI_INVERT, x0, y0, x1, y1, invertInk(color));
+        if (invert) ctx.fill(NativePipelines.GUI_INVERT, x0, y0, x1, y1, invertInk(color));
         else ctx.fill(x0, y0, x1, y1, color);
     }
 

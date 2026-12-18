@@ -148,9 +148,7 @@ public final class MemoryViewer {
         // The crosshair stays out of exports that record the interface.
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(
                 net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CROSSHAIR,
-                crosshair -> (graphics, delta) -> {
-                    if (!MemoryExport.interfaceExport()) crosshair.extractRenderState(graphics, delta);
-                });
+                com.aurora.client.adapter.NativeGui::exportCrosshair);
     }
 
     public static boolean watching() { return session != null; }
@@ -368,9 +366,7 @@ public final class MemoryViewer {
         s.connection = connection;
         new EmbeddedChannel(new Sink(), connection);
         GameProfile camera = new GameProfile(s.cameraId, "Memory");
-        CommonListenerCookie cookie = new CommonListenerCookie(new LevelLoadTracker(), camera, MemoryNative.noTelemetry(),
-                ClientRegistryLayer.createRegistryAccess().compositeAccess(), FeatureFlags.DEFAULT_FLAGS, null, null,
-                new TitleScreen(), new HashMap<>(), null, java.util.Map.of(), ServerLinks.EMPTY, new HashMap<>(), true);
+        CommonListenerCookie cookie = com.aurora.client.adapter.NativeGui.viewerCookie(camera);
         connection.setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, new ClientConfigurationPacketListenerImpl(mc, connection, cookie));
 
         StreamCodec<ByteBuf, Packet<?>> configuration = codec(ConfigurationProtocols.CLIENTBOUND);

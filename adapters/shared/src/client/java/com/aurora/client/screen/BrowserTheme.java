@@ -53,6 +53,10 @@ public final class BrowserTheme {
         return screen instanceof SelectWorldScreen || screen instanceof JoinMultiplayerScreen;
     }
 
+    private static boolean serverForm(Screen screen) {
+        return screen instanceof ManageServerScreen || screen instanceof DirectJoinServerScreen;
+    }
+
     static void leaveTitle() {
         enteringTitle = true;
     }
@@ -89,8 +93,9 @@ public final class BrowserTheme {
         if (cfg.customTitleBackdrop == TitleBackdrop.GRADIENT || minecraft.level != null) return false;
         boolean title = screen instanceof AuroraTitleScreen;
         if (cfg.customTitleBackdrop == TitleBackdrop.ROTATION) {
-            // Dialogs inherit a scene. Quick Play can connect before the title ever opens.
-            if (scenes == null && !title && !listScreen(screen)) return false;
+            // A server form can open before the title, or after its scene was retired.
+            // Restore the current selection without advancing it. Quick Play still skips loading.
+            if (scenes == null && !title && !listScreen(screen) && !serverForm(screen)) return false;
             boolean advance = title && enteringTitle;
             if (advance || scenes == null) {
                 // Keep the last scene visible while the next title visit decodes.
@@ -153,14 +158,13 @@ public final class BrowserTheme {
                 }
             }
         }
-        if (screen instanceof ManageServerScreen || screen instanceof DirectJoinServerScreen
-                || screen instanceof EditWorldScreen) {
+        if (serverForm(screen) || screen instanceof EditWorldScreen) {
             int w = Math.min(228, screen.width - 16);
             int h = screen instanceof EditWorldScreen ? screen.height - 12 : Math.min(screen instanceof DirectJoinServerScreen ? 142 : 206, screen.height - 12);
             MaterialSurface.cached(g, (screen.width - w) / 2, (screen.height - h) / 2, w, h,
                     MaterialSurface.WINDOW_RADIUS, MaterialSurface.color(ThemeToken.MATERIAL_PANEL),
                     MaterialSurface.color(ThemeToken.MATERIAL_BORDER), 0, false);
-            if (screen instanceof ManageServerScreen || screen instanceof DirectJoinServerScreen) {
+            if (serverForm(screen)) {
                 int rule = screen.height / 2 + (screen instanceof DirectJoinServerScreen ? 3 : 36);
                 g.fill(screen.width / 2 - 100, rule, screen.width / 2 + 100, rule + 1, MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG));
             }
@@ -174,7 +178,7 @@ public final class BrowserTheme {
         int cx = tab.getX() + tab.getWidth() / 2;
         String label = AuroraFontRenderer.ellipsize(mc.font, tab.getMessage().getString(), tab.getWidth() - 8, 0);
         int ink = tab.isSelected() ? MaterialSurface.inspectorInk()
-                : MaterialSurface.color(tab.isHoveredOrFocused() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_SECONDARY);
+                : MaterialSurface.color((tab.isHovered() || tab.isFocused()) ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_BACKGROUND_SECONDARY);
         AuroraFontRenderer.drawCentered(g, mc.font, label, cx,
                 AuroraFontRenderer.textY(mc.font, tab.getY(), tab.getHeight()), ink);
         int bottom = tab.getY() + tab.getHeight();

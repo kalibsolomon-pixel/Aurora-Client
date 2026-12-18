@@ -37,7 +37,7 @@ class GlobalKeyComboTest {
 
     @Test
     void adapters262And263WireGlobalRawKeyMatchMixin() throws Exception {
-        for (String adapter : new String[]{"minecraft-26.2", "minecraft-26.3"}) {
+        for (String adapter : new String[]{"minecraft-26.2", "minecraft-26.3", "minecraft-26.4"}) {
             Path mixinFile = Path.of("adapters", adapter,
                     "src/client/java/com/aurora/client/mixin/KeyMappingGlobalMatchMixin.java");
             assertTrue(Files.isRegularFile(mixinFile), "missing global key combo mixin for " + adapter);

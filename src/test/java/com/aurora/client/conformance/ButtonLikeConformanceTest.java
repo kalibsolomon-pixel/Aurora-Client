@@ -280,12 +280,12 @@ class ButtonLikeConformanceTest {
         f.control.setFocused(true);
 
         f.reset.run();
-        assertTrue(f.control.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)),
+        assertTrue(f.control.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)),
                 f.family + ": Enter is consumed by the focused control");
         assertEquals(1, f.executions.get(), f.family + ": Enter = exactly one activation");
 
         f.reset.run();
-        assertTrue(f.control.keyPressed(new KeyEvent(InputConstants.KEY_SPACE, 0, 0)),
+        assertTrue(f.control.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_SPACE, 0, 0)),
                 f.family + ": Space is consumed by the focused control");
         assertEquals(1, f.executions.get(), f.family + ": Space = exactly one activation");
     }
@@ -301,9 +301,9 @@ class ButtonLikeConformanceTest {
         int soundsBefore = PLAIN_SOUNDS.get();
 
         assertFalse(f.control.activateFromPointer(55, 29, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT), f.family + ": pointer rejected");
-        assertTrue(f.control.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)),
+        assertTrue(f.control.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)),
                 f.family + ": the rejected selection key is still CONSUMED (cannot fall through)");
-        assertTrue(f.control.keyPressed(new KeyEvent(InputConstants.KEY_SPACE, 0, 0)));
+        assertTrue(f.control.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_SPACE, 0, 0)));
         assertEquals(0, f.executions.get(), f.family + ": no behavior through the gate");
         assertEquals(soundsBefore, PLAIN_SOUNDS.get(), f.family + ": no sound through the gate");
         assertFalse(f.control.action().enabled(), f.family + ": the gate is the action's own");

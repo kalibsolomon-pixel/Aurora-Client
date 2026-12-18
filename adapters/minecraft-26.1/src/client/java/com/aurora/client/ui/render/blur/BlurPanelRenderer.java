@@ -12,7 +12,7 @@ import com.mojang.blaze3d.textures.GpuTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -847,7 +847,7 @@ public final class BlurPanelRenderer {
         long seq = RIM_MASK_SEQ.incrementAndGet();
         mask.id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "rim_mask/" + seq);
         mask.texture = new DynamicTexture(() -> "aurora_rim_mask_" + seq, image);
-        mc.getTextureManager().register(mask.id, mask.texture);
+        mask.texture.register(mc.getTextureManager(), mask.id);
         return mask;
     }
 
@@ -1945,7 +1945,7 @@ public final class BlurPanelRenderer {
         long id = SEQ.incrementAndGet();
         out.id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "blur_panel/" + id);
         out.texture = new DynamicTexture(() -> "aurora_blur_panel_" + id, out.image);
-        mc.getTextureManager().register(out.id, out.texture);
+        out.texture.register(mc.getTextureManager(), out.id);
         out.w = w;
         out.h = h;
     }

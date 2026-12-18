@@ -8,7 +8,7 @@ import com.aurora.client.util.CachedValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -359,7 +359,7 @@ public class PotionModule extends HudModule {
 
     /** Vanilla's status-effect container; beacon (ambient) effects get the ambient one, as in vanilla. */
     private static void drawContainer(GuiGraphicsExtractor ctx, MobEffectInstance e, int x, int y) {
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, e.isAmbient() ? CONTAINER_AMBIENT_SPRITE : CONTAINER_SPRITE,
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, e.isAmbient() ? CONTAINER_AMBIENT_SPRITE : CONTAINER_SPRITE,
                 x, y, CONTAINER, CONTAINER);
     }
 
@@ -409,7 +409,7 @@ public class PotionModule extends HudModule {
             SPRITE_CACHE.put(effect, sprite);
         }
         if (sprite != NO_SPRITE) {
-            ctx.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, ICON, ICON);
+            ctx.blitSprite(NativePipelines.GUI_TEXTURED, sprite, x, y, ICON, ICON);
             return;
         }
         int color = 0xFF000000 | effect.getColor();

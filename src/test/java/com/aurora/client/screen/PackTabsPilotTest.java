@@ -107,14 +107,14 @@ class PackTabsPilotTest {
 
         // Keyboard activation of an inactive tab: exactly one category change.
         simpCtl.setFocused(true);
-        assertTrue(simpCtl.keyPressed(new net.minecraft.client.input.KeyEvent(
+        assertTrue(simpCtl.keyPressed(com.aurora.client.TestKeyboard.event(
                 com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, 0, 0)));
         assertEquals(1, clicks.get(), "one category transition");
         assertTrue(fx.isActive("simplistic"));
 
         // Activating the already-selected tab (Space): consumed, no-op, no
         // submission, no repeated selection sound.
-        assertTrue(simpCtl.keyPressed(new net.minecraft.client.input.KeyEvent(
+        assertTrue(simpCtl.keyPressed(com.aurora.client.TestKeyboard.event(
                 com.mojang.blaze3d.platform.InputConstants.KEY_SPACE, 0, 0)));
         assertEquals(1, clicks.get(), "reselection must not re-submit");
         assertEquals(1, fx.submissions.get());

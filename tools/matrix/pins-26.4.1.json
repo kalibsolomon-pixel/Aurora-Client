@@ -1,0 +1,33 @@
+{
+  "minecraft": "26.4.1",
+  "mods": {
+    "sodium": "mc26.4-0.9.4-fabric",
+    "iris": "1.12.5+26.4.1-fabric",
+    "immediatelyfast": "1.18.0+26.4-fabric",
+    "entityculling": "1.12.3",
+    "lithium": "mc26.4-0.27.1-fabric"
+  },
+  "sets": {
+    "baseline": [],
+    "A-performance-stack": [
+      "sodium",
+      "lithium",
+      "immediatelyfast",
+      "entityculling"
+    ],
+    "B-sodium-iris": [
+      "sodium",
+      "iris"
+    ]
+  },
+  "notes": [
+    "Minecraft 26.4.1 includes native OpenGL and Vulkan renderers.",
+    "Iris is an OpenGL shader mod and is excluded from Vulkan checks. Vulkan shader mods such as Beryl require a separately pinned optional set.",
+    "Mod Menu requires Placeholder API, which has no Fabric build listed for 26.4.1 yet."
+  ],
+  "set_backends": {
+    "B-sodium-iris": [
+      "OPENGL"
+    ]
+  }
+}

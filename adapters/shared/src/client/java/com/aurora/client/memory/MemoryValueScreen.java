@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -19,7 +21,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /** A paused editor with synchronized presets, precise entry, a slider and a key at the playhead. */
-abstract class MemoryValueScreen extends Screen implements ThemedScreen {
+abstract class MemoryValueScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private final MemoryViewerScreen parent;
     final MemoryViewer.Session session;
     final boolean keyed;

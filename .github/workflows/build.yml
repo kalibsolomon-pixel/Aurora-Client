@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        minecraft: ['26.1.2', '26.2', '26.3']
+        minecraft: ['26.1.2', '26.2', '26.3', '26.4', '26.4.1']
     steps:
       - name: checkout repository
         uses: actions/checkout@v6
@@ -28,7 +28,7 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
-      # Cache Gradle's dependencies between runs: three parallel lines downloading everything
+      # Cache Gradle's dependencies between runs: parallel jobs downloading everything
       # from Maven Central drew 429 Too Many Requests (2026-12-07).
       - name: setup gradle with dependency cache
         uses: gradle/actions/setup-gradle@v6

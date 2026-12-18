@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.GlassSurface;
@@ -14,7 +16,7 @@ import net.minecraft.network.chat.Component;
  * world itself takes over: a small themed card with what is happening.
  * Vanilla's message screen wrapped "Seeking…" mid-word in Aurora's font.
  */
-final class MemoryLoadingScreen extends Screen implements ThemedScreen {
+final class MemoryLoadingScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private static final int PAD = 10;
     private static final int H = 9 + 2 * PAD;
 

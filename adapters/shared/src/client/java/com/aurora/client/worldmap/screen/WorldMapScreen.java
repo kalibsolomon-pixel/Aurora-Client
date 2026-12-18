@@ -1,5 +1,7 @@
 package com.aurora.client.worldmap.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.AuroraConfig.Waypoint;
@@ -25,7 +27,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -33,7 +35,7 @@ import java.util.List;
 
 /** Unified explored map: cursor-anchored smooth zoom, clipped region LOD,
  * separate archive browsing, shared waypoint editor and coordinate navigation. */
-public final class WorldMapScreen extends Screen implements ThemedScreen {
+public final class WorldMapScreen extends NativeGui.ScreenBase implements ThemedScreen {
     /** The window owns the one backdrop capture; child buttons/rows use cached faces
      *  (a per-button blur tinted each control by whatever sat behind it). */
     @Override public boolean parentGlassOnly() { return true; }
@@ -353,7 +355,7 @@ public final class WorldMapScreen extends Screen implements ThemedScreen {
         }
         int x = screenX(rx * 512d), y = screenZ(rz * 512d);
         int w = screenX((rx + 1) * 512d) - x, h = screenZ((rz + 1) * 512d) - y;
-        g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, w, h, source, source, source, source);
+        g.blit(NativePipelines.GUI_TEXTURED, texture, x, y, 0, 0, w, h, source, source, source, source);
     }
 
     private void updateMarkers(long now, WaypointFeature feature, String destination) {

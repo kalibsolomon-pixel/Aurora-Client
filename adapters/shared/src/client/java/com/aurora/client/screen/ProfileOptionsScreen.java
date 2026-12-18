@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.config.profile.ProfileNameValidator;
@@ -36,7 +38,7 @@ import net.minecraft.network.chat.Component;
  * for the {@code default} profile and the active profile, which the manager
  * refuses to delete.
  */
-public class ProfileOptionsScreen extends Screen implements ThemedScreen {
+public class ProfileOptionsScreen extends NativeGui.ScreenBase implements ThemedScreen {
     /** The window owns the one backdrop capture; its buttons use cached faces. */
     @Override public boolean parentGlassOnly() { return true; }
 

@@ -1,5 +1,7 @@
 package com.aurora.client.screen.setting;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.search.SearchQueryCache;
@@ -236,7 +238,7 @@ public final class SoundVolumeSetting extends FeatureSetting {
         searchField.setY(y + 6);
         searchField.setWidth(width - 24);
         searchFrame = GlassSurface.frame();
-        searchField.extractRenderState(ctx, mouseX, mouseY, 0f);
+        NativeGui.render(searchField, ctx, mouseX, mouseY, 0f);
     }
 
     @Override

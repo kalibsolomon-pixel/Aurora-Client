@@ -1,5 +1,7 @@
 package com.aurora.client.mixin;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.screen.BrowserTheme;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.MaterialSurface;
@@ -55,7 +57,7 @@ public abstract class ServerFormMixin extends Screen {
         for (var child : children()) {
             if (child instanceof EditBox field) {
                 g.text(font, field.getMessage(), field.getX(), field.getY() - 10, muted, false);
-                field.extractRenderState(g, mx, my, delta);
+                NativeGui.render(field, g, mx, my, delta);
             }
         }
         ci.cancel();

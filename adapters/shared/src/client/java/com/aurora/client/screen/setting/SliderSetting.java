@@ -1,5 +1,7 @@
 package com.aurora.client.screen.setting;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.MaterialSurface;
@@ -298,7 +300,7 @@ public class SliderSetting extends FeatureSetting {
         if (editingValue && valueField != null) {
             layoutValueField(x, y, width);
             valueField.setEditable(!disabled);
-            valueField.extractRenderState(ctx, mouseX, mouseY, 0f);
+            NativeGui.render(valueField, ctx, mouseX, mouseY, 0f);
             return;
         }
 

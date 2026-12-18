@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -78,7 +78,7 @@ public class HealthHudModule extends HudModule {
         if (font == null) return;
         refresh();
         int h = getHeight();
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, HEART, x, y + (h - ICON) / 2, ICON, ICON);
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, HEART, x, y + (h - ICON) / 2, ICON, ICON);
         int tx = x + ICON + ICON_GAP;
         int ty = y + (h - font.lineHeight) / 2 + 1;
         int color = com.aurora.client.theme.HudText.color(AuroraConfig.get().playerHealthHudTextColor, AuroraConfig.get().hudColor);

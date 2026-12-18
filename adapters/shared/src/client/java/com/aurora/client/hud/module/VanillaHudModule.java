@@ -9,7 +9,7 @@ import com.aurora.client.screen.HudEditorScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 
 import java.util.EnumMap;
@@ -142,8 +142,8 @@ public final class VanillaHudModule extends HudModule {
         int titleW = font.width(title);
         HudTextPainter.draw(ctx, font, title, x + (182 - titleW) / 2, y, 0xFFFFFFFF);
         int barY = y + 9;
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, BOSS_BAR_BG, 182, 5, 0, 0, x, barY, 182, 5);
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, BOSS_BAR_FILL, 182, 5, 0, 0, x, barY, 136, 5);
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, BOSS_BAR_BG, 182, 5, 0, 0, x, barY, 182, 5);
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, BOSS_BAR_FILL, 182, 5, 0, 0, x, barY, 136, 5);
     }
 
     private static void renderActionBarPreview(GuiGraphicsExtractor ctx, Font font, int x, int y) {
@@ -170,7 +170,7 @@ public final class VanillaHudModule extends HudModule {
 
     private static void renderToastPreview(GuiGraphicsExtractor ctx, Font font, int x, int y,
                                            Identifier sprite, String heading, String body, int headingColor) {
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, 160, 32);
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, sprite, x, y, 160, 32);
         boolean advancement = sprite == TOAST_ADVANCEMENT;
         int textX = advancement ? x + 30 : x + 18;
         HudTextPainter.draw(ctx, font, heading, textX, y + 7, headingColor);

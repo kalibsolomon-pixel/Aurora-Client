@@ -1,5 +1,7 @@
 package dev.phenomena.gui.components;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -12,7 +14,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /** Native keyboard/narrator access to the measurements and explanations drawn on screen. */
-public final class ReadableBlock extends AbstractWidget implements Blocks.Block {
+public final class ReadableBlock extends NativeGui.WidgetBase implements Blocks.Block {
   private final Blocks.Block block;
   private final List<String> descriptions;
   private final BiConsumer<Integer, Integer> reveal;

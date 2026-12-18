@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.setting.FeatureSetting;
 import com.aurora.client.theme.ThemeManager;
@@ -40,7 +42,7 @@ import java.util.function.Consumer;
  * placeholder shows until a glyph is ready). Search results are memoized by
  * {@link IconCatalog#search}.
  */
-public class IconPickerScreen extends Screen implements ThemedScreen {
+public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScreen {
     /** The window owns the one backdrop capture; its buttons use cached faces. */
     @Override public boolean parentGlassOnly() { return true; }
 

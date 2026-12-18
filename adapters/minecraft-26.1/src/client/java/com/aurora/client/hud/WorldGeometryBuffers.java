@@ -11,8 +11,8 @@ public final class WorldGeometryBuffers implements AutoCloseable {
     private MultiBufferSource source;
     private int depth;
 
-    public static WorldGeometryBuffers begin(LevelRenderContext ctx) {
-        MultiBufferSource src = ctx == null ? null : ctx.bufferSource();
+    public static WorldGeometryBuffers begin(com.aurora.client.adapter.NativeWorld ctx) {
+        MultiBufferSource src = ctx == null ? null : ctx.context().bufferSource();
         if (src == null) return null;
         REUSED.source = src;
         REUSED.depth++;

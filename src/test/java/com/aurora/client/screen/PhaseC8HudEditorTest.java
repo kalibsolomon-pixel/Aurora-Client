@@ -41,7 +41,7 @@ class PhaseC8HudEditorTest {
         int kp = src.indexOf("public boolean keyPressed");
         assertTrue(kp >= 0, "the Escape-disarm handler exists");
         String handler = src.substring(kp, src.indexOf('}', src.indexOf("return super.keyPressed(_kev);", kp)) + 1);
-        assertTrue(src.contains("!settingsBtn.visible || AuroraConfig.get().hudEditorGuideHidden"),
+        assertTrue(src.contains("!NativeGui.visible(settingsBtn) || AuroraConfig.get().hudEditorGuideHidden"),
                 "each editor reads the saved preference alongside temporary control visibility");
         String toggle = handler.substring(handler.indexOf("KEY_H"), handler.indexOf("KEY_ESCAPE"));
         assertTrue(toggle.contains("cfg.hudEditorGuideHidden = !cfg.hudEditorGuideHidden;")

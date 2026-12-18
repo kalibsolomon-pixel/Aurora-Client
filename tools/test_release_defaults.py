@@ -45,7 +45,8 @@ class ReleaseDefaultsTest(unittest.TestCase):
         metadata = json.loads(client_path('resources/fabric.mod.json').read_text())
         self.assertEqual('${version}', metadata['version'])
         minecraft = os.environ.get('AURORA_MINECRAFT', re.search(r'(?m)^minecraft_version=(.+)$', properties).group(1))
-        self.assertEqual('~' + minecraft, metadata['depends']['minecraft'])
+        expected = '${minecraft}' if minecraft in ('26.4', '26.4.1') else '~' + minecraft
+        self.assertEqual(expected, metadata['depends']['minecraft'])
 
 
 if __name__ == '__main__':

@@ -19,7 +19,7 @@ import com.aurora.client.ui.util.Motion;
 import com.aurora.client.ui.util.TimedTransition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
@@ -147,7 +147,7 @@ final class InspectorPreview extends FeatureSetting {
             for (int i = 0; i < strips.size(); i++) {
                 Strip strip = strips.get(i);
                 int tint = ((alpha * strip.opacity + 127) / 255 << 24) | 0xffffff;
-                g.blit(RenderPipelines.GUI_TEXTURED, SCENES[index], strip.x, strip.y,
+                g.blit(NativePipelines.GUI_TEXTURED, SCENES[index], strip.x, strip.y,
                         (sourceX - u * .5f) * UV + strip.x * du, sourceY * UV + strip.y * dv,
                         strip.w, strip.h, Math.round(strip.w * du), Math.round(strip.h * dv),
                         1024 * UV, 1024 * UV, tint);

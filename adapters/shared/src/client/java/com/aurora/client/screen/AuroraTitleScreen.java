@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
@@ -59,7 +61,7 @@ import java.util.function.Supplier;
  * and Aurora never sees an account. Without IAS the card only shows the
  * current account.
  */
-public class AuroraTitleScreen extends Screen implements ThemedScreen {
+public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private static final Style WORDMARK = Style.EMPTY.withFont(
             new FontDescription.Resource(Identifier.fromNamespaceAndPath("aurora", "wordmark")));
     private static final Style WORDMARK_SDF = Style.EMPTY.withFont(
@@ -392,7 +394,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
     }
 
     /** The signed-in account: face, name and a chevron. Opens IAS's account list, or the read-only dropdown without IAS. */
-    private final class AccountCard extends AbstractButton {
+    private final class AccountCard extends NativeGui.ButtonBase {
         private final com.aurora.client.ui.util.TimedTransition hover =
                 new com.aurora.client.ui.util.TimedTransition(com.aurora.client.ui.util.Motion.MICRO_MS, com.aurora.client.ui.util.CubicBezier.EASE);
         private final Component switchTooltip = Component.translatable("aurora.title.switch_account");
@@ -447,7 +449,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
     }
 
     /** Small clickable footer text (the Mojang copyright line, which opens the credits as vanilla's does). */
-    private final class TextLink extends AbstractButton {
+    private final class TextLink extends NativeGui.ButtonBase {
         private final Runnable onPress;
 
         TextLink(int x, int y, int w, int h, Component label, Runnable onPress) {
@@ -462,7 +464,7 @@ public class AuroraTitleScreen extends Screen implements ThemedScreen {
 
         @Override
         protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-            int color = ThemeManager.color(isHoveredOrFocused() ? ThemeToken.MATERIAL_TEXT : ThemeToken.MATERIAL_TEXT_SECONDARY);
+            int color = ThemeManager.color((isHovered() || isFocused()) ? ThemeToken.MATERIAL_TEXT : ThemeToken.MATERIAL_TEXT_SECONDARY);
             var caption = AuroraFontRenderer.caption(copyrightText);
             g.text(font, caption, getX() + getWidth() - font.width(caption), getY() + 1, color, false);
         }

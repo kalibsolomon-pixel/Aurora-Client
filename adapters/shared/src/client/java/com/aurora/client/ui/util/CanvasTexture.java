@@ -4,8 +4,8 @@ import com.aurora.client.AuroraClient;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.NativePipelines;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 import java.util.concurrent.atomic.AtomicLong;
@@ -137,14 +137,14 @@ public final class CanvasTexture {
         if (tex == null) return;
         int w = image.getWidth(), h = image.getHeight();
         if (w == gridW * cellPx && h == gridH * cellPx) {
-            g.blit(RenderPipelines.GUI_TEXTURED, texId, x, y, 0f, 0f, w, h, w, h, w, h, -1);
+            g.blit(NativePipelines.GUI_TEXTURED, texId, x, y, 0f, 0f, w, h, w, h, w, h, -1);
             return;
         }
         float scale = MenuScaleContext.activeScale();
         g.pose().pushMatrix();
         try {
             g.pose().scale(1f / scale, 1f / scale);
-            g.blit(RenderPipelines.GUI_TEXTURED, texId, Math.round(x * scale), Math.round(y * scale),
+            g.blit(NativePipelines.GUI_TEXTURED, texId, Math.round(x * scale), Math.round(y * scale),
                     0f, 0f, w, h, w, h, w, h, -1);
         } finally {
             g.pose().popMatrix();
@@ -181,7 +181,7 @@ public final class CanvasTexture {
         long id = SEQ.incrementAndGet();
         texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "pixel_canvas/" + id);
         tex = new DynamicTexture(() -> "pixel_canvas_" + id, image);
-        mc.getTextureManager().register(texId, tex);
+        tex.register(mc.getTextureManager(), texId);
     }
 
     private void releaseTexture() {
@@ -193,6 +193,7 @@ public final class CanvasTexture {
                 }
             } catch (Throwable ignored) {
             }
+            tex.close();
             tex = null;
             texId = null;
         }

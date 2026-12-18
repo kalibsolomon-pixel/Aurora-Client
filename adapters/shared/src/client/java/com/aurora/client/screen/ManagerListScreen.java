@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.theme.ThemeManager;
@@ -108,7 +110,7 @@ import java.util.function.BooleanSupplier;
  * of callbacks. A screen template (vanilla's own
  * {@code AbstractContainerScreen} shape) is the honest fit for that.
  */
-public abstract class ManagerListScreen<T> extends Screen implements ThemedScreen, LayoutScreen {
+public abstract class ManagerListScreen<T> extends NativeGui.ScreenBase implements ThemedScreen, LayoutScreen {
     /** The window owns the one backdrop capture; child buttons/rows use cached faces
      *  (a per-button blur tinted each control by whatever sat behind it). */
     @Override public boolean parentGlassOnly() { return true; }
@@ -527,7 +529,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         boolean emptyAction = emptyActionShown(rows);
         com.aurora.client.ui.component.ListStateView.Spec emptySpec = rows.isEmpty() ? emptyStateSpec() : null;
         if (emptyActionBtn != null) {
-            emptyActionBtn.visible = emptyAction;
+            NativeGui.visible(emptyActionBtn, emptyAction);
             emptyActionBtn.active = emptyAction;
             if (emptyAction && emptySpec != null) {
                 com.aurora.client.ui.component.ListStateView.layoutAction(this.font,
@@ -536,7 +538,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
             }
         }
         if (toolbarActionBtn != null && emptyActionBtn != null) {
-            toolbarActionBtn.visible = !emptyAction;
+            NativeGui.visible(toolbarActionBtn, !emptyAction);
             toolbarActionBtn.active = !emptyAction;
         }
         // Semantic availability is re-derived every frame from the row
@@ -604,7 +606,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         // ---- 3. Content ----
         paintNavigation(ctx, mouseX, mouseY, delta);
         if (headerTitle() != null) {
-            int titleRight = toolbarActionBtn != null && toolbarActionBtn.visible ? toolbarActionBtn.getX() - 8 : doneBtn.getX() - 8;
+            int titleRight = toolbarActionBtn != null && NativeGui.visible(toolbarActionBtn) ? toolbarActionBtn.getX() - 8 : doneBtn.getX() - 8;
             String fittedTitle = com.aurora.client.ui.util.AuroraFontRenderer.ellipsizeRole(this.font, headerTitle(),
                     Math.max(0, titleRight - (windowX() + com.aurora.client.ui.util.UiDensity.TITLE_X)),
                     com.aurora.client.ui.util.AuroraFontRenderer.Role.TITLE);
@@ -1205,7 +1207,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
                                        int mouseX, int mouseY, float delta) {
         if (field == null) return;
         com.aurora.client.ui.util.MenuScaleContext.enableScissor(ctx, listX - CLIP_PAD, listClipTop(), listX + listWidth() + CLIP_PAD, listClipBottom());
-        field.extractRenderState(ctx, mouseX, mouseY, delta);
+        NativeGui.render(field, ctx, mouseX, mouseY, delta);
         ctx.disableScissor();
     }
 

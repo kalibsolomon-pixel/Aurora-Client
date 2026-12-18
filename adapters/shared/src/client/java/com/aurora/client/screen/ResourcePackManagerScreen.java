@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.resourcepack.PackFolderTree;
@@ -33,7 +35,7 @@ import net.minecraft.client.gui.screens.packs.PackSelectionModel;
 import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackCompatibility;
@@ -59,7 +61,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 200 px lists 30 px apart, 33 px footer, vanilla background, separators and list texture) and
  * replaces the elements inside it with Aurora's: search, breadcrumbs, pack rows and buttons.
  */
-public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
+public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements ThemedScreen {
 
     private static final AtomicBoolean VANILLA_BYPASS = new AtomicBoolean(false);
 
@@ -1578,7 +1580,7 @@ public class ResourcePackManagerScreen extends Screen implements ThemedScreen {
         Pack pack = packById.get(packId);
         PackIconLoader.LoadedIcon icon = PackIconLoader.request(pack);
         if (icon != null) {
-            ctx.blit(RenderPipelines.GUI_TEXTURED, icon.textureId(),
+            ctx.blit(NativePipelines.GUI_TEXTURED, icon.textureId(),
                     x, y, 0f, 0f, size, size, size, size);
         } else {
             RenderUtil.drawRoundedRectAA(ctx, x, y, size, size, MaterialSurface.FIELD_RADIUS,

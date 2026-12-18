@@ -24,7 +24,7 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
+import com.aurora.client.adapter.NativeGui;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 
@@ -205,7 +205,7 @@ public final class StressSuite {
             search.setValue("crosshair thickness");
             var via = (Map<?, ?>) getField(sidebar, "via");
             if (!"Thickness".equals(via.get("crosshair"))) fail(tag + ": missing Crosshair Thickness link");
-            screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+            screen.keyPressed(NativeGui.keyEvent(InputConstants.KEY_ESCAPE, 0, 0));
             if (!via.isEmpty() || !search.getValue().isEmpty()) fail(tag + ": search did not clear");
         });
         var pages = FeatureRegistry.settingsPages();
@@ -572,7 +572,7 @@ public final class StressSuite {
                 fail(id + ": ColorSetting did NOT expand on click at (" + (sx + sw / 2.0) + "," + (sy + sh / 2.0) + ")");
             } else {
                 // Close cleanly via Escape
-                screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+                screen.keyPressed(NativeGui.keyEvent(InputConstants.KEY_ESCAPE, 0, 0));
                 if ((boolean) getField(cs, "expanded")) fail(id + ": Escape did not close ColorSetting picker");
                 controlsMutated++;
             }
@@ -595,7 +595,7 @@ public final class StressSuite {
                 } else {
                     controlsMutated++;
                 }
-                screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+                screen.keyPressed(NativeGui.keyEvent(InputConstants.KEY_ESCAPE, 0, 0));
             }
         } else if (setting instanceof KeybindSetting kb) {
             var getter = (java.util.function.IntSupplier) getField(kb, "getter");
@@ -615,7 +615,7 @@ public final class StressSuite {
             } else {
                 int testKey = before == NativeKeyboard.toStored(InputConstants.KEY_F8)
                         ? InputConstants.KEY_F9 : InputConstants.KEY_F8;
-                screen.keyPressed(new KeyEvent(testKey, 0, 0));
+                screen.keyPressed(NativeGui.keyEvent(testKey, 0, 0));
                 int after = getter.getAsInt();
                 if (after == before) fail(id + ": KeybindSetting did NOT capture key (stayed " + before + ")");
                 else controlsMutated++;
@@ -686,7 +686,7 @@ public final class StressSuite {
             checkSemanticGeometry(s, tag + ":ResourcePackManagerScreen");
             grab(mc, "stress-" + tag + "-pack-manager");
             boolean hasModrinth = s.children().stream()
-                    .anyMatch(c -> c instanceof AbstractWidget b && b.visible && b.getMessage().getString().equals("Modrinth"));
+                    .anyMatch(c -> c instanceof AbstractWidget b && NativeGui.visible(b) && b.getMessage().getString().equals("Modrinth"));
             // At narrow widths the optional Modrinth button drops out cleanly; from 500 it must show.
             if (s.width >= 500 && !hasModrinth) {
                 fail(tag + ": ResourcePackManagerScreen missing its Modrinth button (width=" + s.width + ")");
@@ -937,7 +937,7 @@ public final class StressSuite {
         // (PhenomenaScreen places scrolled-out body widgets below its scissor band intentionally, so check X there and full XY elsewhere)
         boolean scrollableWidgetScreen = screen instanceof dev.phenomena.gui.screens.PhenomenaScreen;
         for (var child : screen.children()) {
-            if (child instanceof AbstractWidget b && b.visible && !(b instanceof SemanticActionControl) && !(b instanceof EditBox)) {
+            if (child instanceof AbstractWidget b && NativeGui.visible(b) && !(b instanceof SemanticActionControl) && !(b instanceof EditBox)) {
                 geometryChecks++;
                 if (b.getWidth() <= 0 || b.getHeight() <= 0) {
                     fail(label + ": Widget '" + b.getMessage().getString() + "' has zero size");

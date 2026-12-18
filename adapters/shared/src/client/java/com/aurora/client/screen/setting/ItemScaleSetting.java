@@ -1,4 +1,6 @@
 package com.aurora.client.screen.setting;
+
+import com.aurora.client.adapter.NativeGui;
 import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -718,7 +720,7 @@ public class ItemScaleSetting extends FeatureSetting {
         searchField.setWidth(searchW);
         if (FeatureSetting.getFocused() != this && searchField.isFocused()) searchField.setFocused(false);
         searchFrame = com.aurora.client.ui.component.GlassSurface.frame();
-        searchField.extractRenderState(ctx, mouseX, mouseY, 0f);
+        NativeGui.render(searchField, ctx, mouseX, mouseY, 0f);
 
         // Keep the match next to its action even when the item list scrolls.
         if (foundItem != null) {

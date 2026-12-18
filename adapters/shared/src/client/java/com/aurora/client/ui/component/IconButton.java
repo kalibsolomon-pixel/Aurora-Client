@@ -1,5 +1,7 @@
 package com.aurora.client.ui.component;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -27,7 +29,7 @@ import java.util.function.Supplier;
  * {@link MaterialSurface#control} (owner, 2026-11-18); hover blends its cached
  * state templates and lifts the icon colour, focus is the ring.
  */
-public class IconButton extends AbstractButton {
+public class IconButton extends NativeGui.ButtonBase {
     private static final float ICON_EM = 12f;
     private final Supplier<String> glyph;
     private final boolean brand;

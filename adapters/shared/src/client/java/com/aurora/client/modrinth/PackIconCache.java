@@ -3,8 +3,8 @@ package com.aurora.client.modrinth;
 import com.aurora.client.AuroraClient;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.NativePipelines;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 import java.net.URI;
@@ -137,7 +137,7 @@ public final class PackIconCache {
             int idx = counter++;
             id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "modrinth_icon/" + idx);
             tex = new DynamicTexture(() -> "modrinth_icon_" + idx, img);
-            Minecraft.getInstance().getTextureManager().register(id, tex);
+            tex.register(Minecraft.getInstance().getTextureManager(), id);
             // Store original dimensions so the blit can use the correct
             // source texture size (non-square icons are handled by the
             // blitIcon method which reads srcW/srcH from the entry).
@@ -173,7 +173,7 @@ public final class PackIconCache {
                                  int x, int y, int size) {
         float fit = Math.min(size / (float) entry.srcW, size / (float) entry.srcH);
         int w = Math.max(1, Math.round(entry.srcW * fit)), h = Math.max(1, Math.round(entry.srcH * fit));
-        g.blit(RenderPipelines.GUI_TEXTURED, entry.textureId, x + (size - w) / 2, y + (size - h) / 2,
+        g.blit(NativePipelines.GUI_TEXTURED, entry.textureId, x + (size - w) / 2, y + (size - h) / 2,
                 0f, 0f, w, h, entry.srcW, entry.srcH, entry.srcW, entry.srcH, 0xFFFFFFFF);
     }
 }

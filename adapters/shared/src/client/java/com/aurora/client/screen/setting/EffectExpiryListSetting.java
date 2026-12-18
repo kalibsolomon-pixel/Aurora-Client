@@ -1,5 +1,7 @@
 package com.aurora.client.screen.setting;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -12,7 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
@@ -357,7 +359,7 @@ public class EffectExpiryListSetting extends FeatureSetting {
         int currentY = y + 32;
         if (foundEffect != null) {
             MobEffect eff = BuiltInRegistries.MOB_EFFECT.getValue(foundEffect);
-            ctx.blitSprite(RenderPipelines.GUI_TEXTURED,
+            ctx.blitSprite(NativePipelines.GUI_TEXTURED,
                     Identifier.fromNamespaceAndPath(foundEffect.getNamespace(),
                             "mob_effect/" + foundEffect.getPath()),
                     x + 12, currentY - 2, ICON_SIZE, ICON_SIZE);
@@ -398,7 +400,7 @@ public class EffectExpiryListSetting extends FeatureSetting {
         searchField.setY(y + 6);
         searchField.setWidth(searchW);
         searchFrame = com.aurora.client.ui.component.GlassSurface.frame();
-        searchField.extractRenderState(ctx, mouseX, mouseY, 0f);
+        NativeGui.render(searchField, ctx, mouseX, mouseY, 0f);
 
         // "+" add button — the raised control recipe on unified screens
         // (owner report 2026-11-17), raised glass (flat pill on decline)

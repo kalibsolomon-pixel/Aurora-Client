@@ -145,12 +145,12 @@ public class AuroraClient implements ClientModInitializer {
         com.aurora.client.hud.WaypointRenderer waypointRenderer = new com.aurora.client.hud.WaypointRenderer();
         // No block outline in a Memory clip: the camera "targets" whatever block it flies into, and the outline would be exported.
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register(Timed.beforeBlockOutline((ctx, outline) ->
-                !com.aurora.client.memory.MemoryViewer.watching() && blockOverlayRenderer.onBeforeBlockOutline(ctx, outline)));
+                !com.aurora.client.memory.MemoryViewer.watching() && blockOverlayRenderer.onBeforeBlockOutline(com.aurora.client.adapter.NativeWorld.outline(ctx), outline)));
 
-        // Unify world overlays into one callback and one WorldGeometryBuffers batch so 26.2/26.3
+        // Unify world overlays into one callback and one WorldGeometryBuffers batch so 26.2+ can
         // upload vertices once and share a single Vulkan/OpenGL RenderPass per frame.
         boolean deferredOutline = com.aurora.client.adapter.NativeUi.deferredBlockOverlay();
-        com.aurora.client.adapter.NativeUi.registerWorldOverlay(ctx -> {
+        com.aurora.client.adapter.NativeUi.registerWorldOverlay(Timed.world(ctx -> {
             try (com.aurora.client.hud.WorldGeometryBuffers ignored = com.aurora.client.hud.WorldGeometryBuffers.begin(ctx)) {
                 boolean hide = com.aurora.client.memory.MemoryVisuals.hidesOverlays();
                 if (!hide) hitboxRenderer.render(ctx);
@@ -158,7 +158,7 @@ public class AuroraClient implements ClientModInitializer {
                 if (!hide) waypointRenderer.renderWorld(ctx);
                 com.aurora.client.memory.MemoryPathPreview.render(ctx);
             }
-        });
+        }));
 
         // Container preview â€” map Aurora's tooltip data to its renderer.
         net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback.EVENT.register(data -> {

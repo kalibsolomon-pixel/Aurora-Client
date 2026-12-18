@@ -7,8 +7,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.font.providers.FreeTypeUtil;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.NativePipelines;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
@@ -113,7 +113,7 @@ public final class MaterialIconRenderer {
             this.id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "icon_atlas/" + seq);
             this.image = new NativeImage(NativeImage.Format.RGBA, ATLAS_SIZE, ATLAS_SIZE, true);
             this.texture = new DynamicTexture(() -> "aurora_icon_atlas_" + seq, this.image);
-            Minecraft.getInstance().getTextureManager().register(this.id, this.texture);
+            this.texture.register(Minecraft.getInstance().getTextureManager(), this.id);
         }
 
         int[] allocate(int w, int h) {
@@ -151,7 +151,7 @@ public final class MaterialIconRenderer {
     private static long lastFrameNs;
 
     /** One rasterized icon: either a shelf-packed region in a shared atlas or a standalone texture. */
-    private record Raster(Identifier id, int u, int v, int width, int height, int texW, int texH, AtlasPage page) {}
+    private record Raster(Identifier id, int u, int v, int width, int height, int texW, int texH, AtlasPage page, DynamicTexture standalone) {}
 
     private MaterialIconRenderer() {}
 
@@ -250,7 +250,7 @@ public final class MaterialIconRenderer {
         int devY = Math.round(cy * scale - r.height() / 2f);
         g.pose().pushMatrix();
         g.pose().scale(1f / scale, 1f / scale);
-        g.blit(RenderPipelines.GUI_TEXTURED, r.id(), devX, devY, (float) r.u(), (float) r.v(),
+        g.blit(NativePipelines.GUI_TEXTURED, r.id(), devX, devY, (float) r.u(), (float) r.v(),
                 r.width(), r.height(),
                 r.width(), r.height(), r.texW(), r.texH(), argb);
         g.pose().popMatrix();
@@ -330,7 +330,7 @@ public final class MaterialIconRenderer {
                     }
                     page.texture.upload();
                     page.liveCount++;
-                    return new Raster(page.id, u, v, canvasW, canvasH, ATLAS_SIZE, ATLAS_SIZE, page);
+                    return new Raster(page.id, u, v, canvasW, canvasH, ATLAS_SIZE, ATLAS_SIZE, page, null);
                 }
             }
 
@@ -347,8 +347,8 @@ public final class MaterialIconRenderer {
             long seq = SEQ.incrementAndGet();
             Identifier id = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "icon_glyph/" + seq);
             DynamicTexture tex = new DynamicTexture(() -> "aurora_icon_glyph_" + seq, img);
-            Minecraft.getInstance().getTextureManager().register(id, tex);
-            return new Raster(id, 0, 0, canvasW, canvasH, canvasW, canvasH, null);
+            tex.register(Minecraft.getInstance().getTextureManager(), id);
+            return new Raster(id, 0, 0, canvasW, canvasH, canvasW, canvasH, null, tex);
         } catch (Throwable t) {
             LOG.warn("[Aurora] Material icon rasterization failed for U+{}; falling back to glyph atlas",
                     Integer.toHexString(codepoint), t);
@@ -410,9 +410,13 @@ public final class MaterialIconRenderer {
                         if (tm != null) {
                             try { tm.release(page.id); } catch (Throwable ignored) {}
                         }
+                        page.texture.close();
                     }
-                } else if (tm != null) {
-                    try { tm.release(r.id()); } catch (Throwable ignored) {}
+                } else {
+                    if (tm != null) {
+                        try { tm.release(r.id()); } catch (Throwable ignored) {}
+                    }
+                    r.standalone().close();
                 }
             }
             RELEASE_WAIT_2.clear();

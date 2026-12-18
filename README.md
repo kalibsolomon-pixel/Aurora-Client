@@ -5,12 +5,12 @@ performance features, a themed GUI and optional glass. It works in any
 Fabric-compatible launcher and has no telemetry or paid cosmetics. See the
 [feature and fair-play catalog](docs/FAIR_PLAY.md).
 
-The current source supports Minecraft 26.1.2, 26.2 and 26.3 and requires Java 25. Build and test
+The current source supports Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 and requires Java 25. Build and test
 with the checked-in Gradle wrapper:
 
 ```sh
 python tools/parity.py
-# Or one line (26.3 is the default):
+# Or one line (26.4.1 is the default):
 ./gradlew test build -Paurora.minecraft=26.2
 ```
 
@@ -34,7 +34,8 @@ Install Fabric Loader and the matching Fabric API, then put the Aurora JAR in
 that instance's `mods` folder. Install only one Aurora JAR; core and ports are
 already bundled.
 
-Distinct artifacts target **26.1.2**, **26.2** and **26.3**.
+Distinct artifacts target **26.1.2**, **26.2**, **26.3**, **26.4** and **26.4.1**.
+Use the exact match for 26.4 and 26.4.1, which have different network protocols.
 See [release availability and source evidence](docs/STATUS.md).
 Every supported line receives the current feature set from one source tree,
 with a version-specific adapter and JAR (ADR 0008). The parity window grows

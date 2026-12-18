@@ -4,8 +4,8 @@ import com.aurora.client.AuroraClient;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.NativePipelines;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 import java.util.concurrent.atomic.AtomicLong;
@@ -613,7 +613,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         long id = SEQ.incrementAndGet();
         texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "ui_layer/" + id);
         tex = new DynamicTexture(() -> "ui_layer_" + id, image);
-        mc.getTextureManager().register(texId, tex);
+        tex.register(mc.getTextureManager(), texId);
     }
 
     /** One textured draw covering the logical screen at native resolution. */
@@ -638,7 +638,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     public void blitSlice(GuiGraphicsExtractor g, int start, int end, int tint) {
         if (tex == null || start >= end || h <= 0) return;
         int width = end - start;
-        g.blit(RenderPipelines.GUI_TEXTURED, texId, start, 0, (float) start, 0f, width, h, width, h, w, h, tint);
+        g.blit(NativePipelines.GUI_TEXTURED, texId, start, 0, (float) start, 0f, width, h, width, h, w, h, tint);
     }
 
     /**
@@ -682,14 +682,14 @@ public final class UiLayerCache implements RenderUtil.RectSink {
             if (fx != 0f || fy != 0f) {
                 g.pose().pushMatrix();
                 g.pose().translate(fx, fy);
-                g.blit(RenderPipelines.GUI_TEXTURED, texId, ix, iy, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
+                g.blit(NativePipelines.GUI_TEXTURED, texId, ix, iy, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
                 g.pose().popMatrix();
                 return;
             }
-            g.blit(RenderPipelines.GUI_TEXTURED, texId, ix, iy, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
+            g.blit(NativePipelines.GUI_TEXTURED, texId, ix, iy, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
             return;
         }
-        g.blit(RenderPipelines.GUI_TEXTURED, texId,
+        g.blit(NativePipelines.GUI_TEXTURED, texId,
                 (int) x, (int) y, 0f, 0f, logicalW, logicalH, w, h, w, h, tint);
     }
 
@@ -817,6 +817,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
                 }
             } catch (Throwable ignored) {
             }
+            tex.close();
             tex = null;
             texId = null;
         }

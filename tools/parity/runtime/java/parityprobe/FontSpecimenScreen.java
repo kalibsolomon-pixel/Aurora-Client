@@ -1,14 +1,14 @@
 package parityprobe;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
+import com.aurora.client.adapter.NativeGui;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 
 /** Actual glyph, fallback, decoration and obfuscation acceptance after a reload. */
-final class FontSpecimenScreen extends Screen {
+final class FontSpecimenScreen extends NativeGui.ScreenBase {
     private final Style style = Style.EMPTY.withFont(new FontDescription.Resource(
             Identifier.parse("aurora:roboto_semibold_ui")));
 

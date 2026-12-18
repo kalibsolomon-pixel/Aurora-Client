@@ -13,7 +13,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.input.KeyEvent;
+import com.aurora.client.adapter.NativeGui;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.nio.file.Files;
@@ -69,7 +69,7 @@ public final class ParityProbe implements ClientModInitializer {
                         || screen.getTitle().getString().equals("Upgrading World Completed"))) {
                     for (var child : screen.children()) if (child instanceof Button button
                             && (button.getMessage().getString().equals("I Know What I'm Doing!") || button.getMessage().getString().equals("Yes"))) {
-                        button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                        button.onPress(NativeGui.keyEvent(InputConstants.KEY_RETURN, 0, 0));
                         break;
                     }
                 }
@@ -168,7 +168,7 @@ public final class ParityProbe implements ClientModInitializer {
     /** The native modifier bit for `ctrl`/`shift`: GLFW bits on 26.1/26.2, SDL pairs on 26.3. */
     private static int modifierBit(String name) {
         for (int bit : new int[]{1, 2, 3, 4, 64, 128, 192, 256}) {
-            var event = new KeyEvent(0, 0, bit);
+            var event = NativeGui.keyEvent(0, 0, bit);
             if (name.equals("alt") && event.hasAltDown()) return bit;
             if (name.equals("ctrl") && event.hasControlDownWithQuirk() && !event.hasShiftDown()) return bit;
             if (name.equals("shift") && event.hasShiftDown() && !event.hasControlDown()) return bit;
@@ -229,7 +229,7 @@ public final class ParityProbe implements ClientModInitializer {
                                 && b.active && b.getMessage().getString().equals("Delete"))
                         .map(w -> (dev.phenomena.gui.components.KButton) w)
                         .findFirst().orElseThrow(() -> new IllegalStateException("No enabled Delete button"));
-                delete.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                delete.onPress(NativeGui.keyEvent(InputConstants.KEY_RETURN, 0, 0));
             }
             case "pulsar-confirm" -> ((dev.phenomena.gui.screens.PhenomenaScreen) NativeUi.screen(client))
                     .confirm("Delete recording?", "Delete this local recording? Exported reports are kept.", "Delete", () -> {});
@@ -274,7 +274,7 @@ public final class ParityProbe implements ClientModInitializer {
                 slider.onClick(new net.minecraft.client.input.MouseButtonEvent(94, 10, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
                 if (slider.current() != 10) throw new AssertionError("Track endpoint does not map to maximum");
                 slider.setFocused(true);
-                slider.keyPressed(new KeyEvent(InputConstants.KEY_LEFT, 0, 0));
+                slider.keyPressed(NativeGui.keyEvent(InputConstants.KEY_LEFT, 0, 0));
                 if (slider.current() != 9) throw new AssertionError("Arrow did not move exactly one step");
             }
             case "pulsar-measure" -> {
@@ -296,14 +296,14 @@ public final class ParityProbe implements ClientModInitializer {
                 var dashboard = (dev.phenomena.gui.screens.PhenomenaScreen) NativeUi.screen(client);
                 int[] committed = {0};
                 dashboard.confirm("Probe", "Keyboard confirmation", "Delete", () -> committed[0]++);
-                dashboard.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                dashboard.keyPressed(NativeGui.keyEvent(InputConstants.KEY_RETURN, 0, 0));
                 if (committed[0] != 0) throw new AssertionError("Confirmation did not default to Cancel");
                 dashboard.confirm("Probe", "Keyboard confirmation", "Delete", () -> committed[0]++);
-                dashboard.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
-                dashboard.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                dashboard.keyPressed(NativeGui.keyEvent(InputConstants.KEY_RIGHT, 0, 0));
+                dashboard.keyPressed(NativeGui.keyEvent(InputConstants.KEY_RETURN, 0, 0));
                 if (committed[0] != 1) throw new AssertionError("Confirmation keyboard action failed");
                 dashboard.confirm("Probe", "Keyboard confirmation", "Delete", () -> committed[0]++);
-                dashboard.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+                dashboard.keyPressed(NativeGui.keyEvent(InputConstants.KEY_ESCAPE, 0, 0));
                 if (committed[0] != 1) throw new AssertionError("Escape committed a destructive action");
                 double prior = client.options.screenEffectScale().get();
                 client.options.screenEffectScale().set(0.0);
@@ -321,7 +321,7 @@ public final class ParityProbe implements ClientModInitializer {
                 readable.setFocused(true);
                 client.setLastInputType(net.minecraft.client.InputType.KEYBOARD_ARROW);
                 for (int i = 0; i < readable.narration().size() && !readable.description().contains("Target deviation"); i++)
-                    dashboard.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
+                    dashboard.keyPressed(NativeGui.keyEvent(InputConstants.KEY_RIGHT, 0, 0));
                 if (!readable.description().contains("Mean absolute difference"))
                     throw new AssertionError("Metric explanation unavailable through keyboard");
                 var spoken = new java.util.ArrayList<String>();
@@ -538,7 +538,7 @@ public final class ParityProbe implements ClientModInitializer {
                 var press = net.minecraft.client.KeyboardHandler.class.getDeclaredMethod("keyPress",
                         long.class, int.class, net.minecraft.client.input.KeyEvent.class);
                 press.setAccessible(true);
-                var event = new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
+                var event = NativeGui.keyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
                 press.invoke(client.keyboardHandler, client.getWindow().handle(), 1, event);
                 press.invoke(client.keyboardHandler, client.getWindow().handle(), 0, event);
             }
@@ -642,7 +642,7 @@ public final class ParityProbe implements ClientModInitializer {
                 var button = NativeUi.screen(client).children().stream()
                         .filter(c -> c instanceof net.minecraft.client.gui.components.AbstractButton b && b.getMessage().getString().equals(label))
                         .map(net.minecraft.client.gui.components.AbstractButton.class::cast).findFirst().orElseThrow(() -> new IllegalStateException("No button " + label));
-                button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                button.onPress(NativeGui.keyEvent(InputConstants.KEY_RETURN, 0, 0));
             }
             case "effect-state" -> {
                 if (client.player == null) throw new IllegalStateException("Join a world first");
@@ -1109,7 +1109,7 @@ public final class ParityProbe implements ClientModInitializer {
                     NativeUi.screen(client).setFocused(box); box.setFocused(true); box.setValue(text.substring(7));
                 }
             }
-            case "escape" -> NativeUi.screen(client).keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+            case "escape" -> NativeUi.screen(client).keyPressed(NativeGui.keyEvent(InputConstants.KEY_ESCAPE, 0, 0));
             // `config <field> <json>` sets one AuroraConfig field in memory (disposable fixtures only).
             case "config" -> {
                 String[] kv = text.substring(7).split(" ", 2);
@@ -1197,7 +1197,7 @@ public final class ParityProbe implements ClientModInitializer {
                 switch (parts[0]) {
                     case "left", "right", "up", "down" -> client.setLastInputType(net.minecraft.client.InputType.KEYBOARD_ARROW);
                 }
-                NativeUi.screen(client).keyPressed(new KeyEvent(key[0], key[1], mods));
+                NativeUi.screen(client).keyPressed(NativeGui.keyEvent(key[0], key[1], mods));
             }
             case "expect-field" -> {
                 if (!(NativeUi.screen(client).getFocused() instanceof EditBox box)) throw new AssertionError("No focused text field");

@@ -92,7 +92,7 @@ class Wave5PvpInputHudAndVulkanTest {
 
     @Test
     void vulkanWorldPostEffectAndSdfShadersAreHazardFreeAcrossAllLines() throws IOException {
-        for (String line : List.of("26.1", "26.2", "26.3")) {
+        for (String line : List.of("26.1", "26.2", "26.3", "26.4")) {
             Path adapter = Path.of("adapters/minecraft-" + line + "/src/client");
 
             String post = Files.readString(adapter.resolve("java/com/aurora/client/render/WorldPostEffectRenderer.java"))

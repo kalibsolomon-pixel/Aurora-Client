@@ -53,8 +53,8 @@ class LeftToRightTextTest {
         for (int i = 0; i < 5000; i++) {
             FormattedText text = randomFormatted(random, LEFT_TO_RIGHT);
             FormattedCharSequence fast = LeftToRightText.reorder(text);
-            assertNotNull(fast, () -> "left-to-right text must take the fast path: " + text.getString());
-            assertEquals(visits(FormattedBidiReorder.reorder(text, false)), visits(fast), text::getString);
+            assertNotNull(fast, () -> "left-to-right text must take the fast path: " + text.toString());
+            assertEquals(visits(FormattedBidiReorder.reorder(text, false)), visits(fast), text::toString);
         }
     }
 

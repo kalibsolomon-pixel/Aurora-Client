@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -15,7 +17,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** Asks before leaving the current world to watch a clip (Minecraft runs one world at a time). */
-public final class MemoryConfirmScreen extends Screen implements ThemedScreen {
+public final class MemoryConfirmScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private static final String EXPLANATION = "Watching a clip leaves your current world. "
             + "You can still save the buffered footage until you join another world.";
     private final MemoryTitle.Labels labels;

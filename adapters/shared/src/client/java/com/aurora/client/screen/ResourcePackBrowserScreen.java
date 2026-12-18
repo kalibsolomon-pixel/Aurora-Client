@@ -1,4 +1,6 @@
 package com.aurora.client.screen;
+
+import com.aurora.client.adapter.NativeGui;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 
@@ -109,7 +111,7 @@ import java.util.concurrent.CompletableFuture;
  * <p>Threading: all network I/O runs on {@link ModrinthApi#IO_EXECUTOR}.
  * The client thread consumes only the latest finished search, including cache hits.
  */
-public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
+public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements ThemedScreen {
     /** The window owns the one backdrop capture; child buttons/rows use cached faces
      *  (a per-button blur tinted each control by whatever sat behind it). */
     private String cachedDetailDescId;
@@ -602,7 +604,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
                 () -> submitSearch(pendingQuery, activeCategory))
                 .glassStyle(Button.GlassStyle.STAINED).primary(true);
         retryBtn.icon(com.aurora.client.screen.IconCatalog.glyph("refresh"));
-        retryBtn.visible = false;
+        NativeGui.visible(retryBtn, false);
         retryBtn.active = false;
         this.addRenderableWidget(retryBtn);
 
@@ -766,7 +768,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         com.aurora.client.ui.component.ListStateView.Spec stateSpec = resolveListState(list);
         boolean showRetry = stateSpec != null && stateSpec.kind() == com.aurora.client.ui.component.ListStateView.Kind.ERROR;
         if (retryBtn != null) {
-            retryBtn.visible = showRetry;
+            NativeGui.visible(retryBtn, showRetry);
             retryBtn.active = showRetry && !modalInteractive;
             if (showRetry) {
                 com.aurora.client.ui.component.ListStateView.layoutAction(
@@ -931,7 +933,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
         paintCardButtonsPass(g);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(g);
         if (doneBtn != null) doneBtn.renderGlassPass(g);
-        if (retryBtn != null && retryBtn.visible) retryBtn.renderGlassPass(g);
+        if (retryBtn != null && NativeGui.visible(retryBtn)) retryBtn.renderGlassPass(g);
     }
 
     private com.aurora.client.ui.component.ListStateView.Spec resolveListState(List<ModrinthProject> list) {
@@ -2007,7 +2009,7 @@ public class ResourcePackBrowserScreen extends Screen implements ThemedScreen {
     @Override
     public boolean charTyped(net.minecraft.client.input.CharacterEvent _ev) {
         if (detailOpenT > 0f) return super.charTyped(_ev);
-        if (searchField != null && searchField.visible && searchField.active) {
+        if (searchField != null && NativeGui.visible(searchField) && searchField.active) {
             if (getFocused() != searchField) setFocused(searchField);
             if (searchField.charTyped(_ev)) return true;
         }

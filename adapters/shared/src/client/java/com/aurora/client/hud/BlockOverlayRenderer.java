@@ -3,7 +3,7 @@ package com.aurora.client.hud;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.BlockOverlayFeature;
 import com.aurora.client.render.ShapeSurface;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import com.aurora.client.adapter.NativeWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
@@ -54,7 +54,7 @@ public final class BlockOverlayRenderer {
     private double[] cachedEdges;
     private double[] cachedFaces;
 
-    public boolean onBeforeBlockOutline(LevelRenderContext ctx, BlockOutlineRenderState bors) {
+    public boolean onBeforeBlockOutline(NativeWorld ctx, BlockOutlineRenderState bors) {
         if (!AuroraConfig.get().blockOverlayEnabled) {
             pendingOutline = null;
             return true;
@@ -67,13 +67,13 @@ public final class BlockOverlayRenderer {
         return false;
     }
 
-    public void render(LevelRenderContext ctx) {
+    public void render(NativeWorld ctx) {
         BlockOutlineRenderState bors = pendingOutline;
         pendingOutline = null; // no stale highlight if vanilla skips its outline next frame
         renderOutline(ctx, bors);
     }
 
-    private void renderOutline(LevelRenderContext ctx, BlockOutlineRenderState bors) {
+    private void renderOutline(NativeWorld ctx, BlockOutlineRenderState bors) {
         AuroraConfig cfg = AuroraConfig.get();
         boolean drawFill    = BlockOverlayFeature.isFillVisible();
         boolean drawOutline = BlockOverlayFeature.isOutlineVisible();

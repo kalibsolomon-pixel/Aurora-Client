@@ -9,7 +9,7 @@ import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -76,7 +76,7 @@ public class EffectRowSetting extends FeatureSetting {
 
         // Effect sprite — the same status-effect icon the vanilla
         // inventory effect list draws (PotionModule's icon path).
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, spriteLoc,
+        ctx.blitSprite(NativePipelines.GUI_TEXTURED, spriteLoc,
                 x + 14, y + (ROW_H - ICON_SIZE) / 2, ICON_SIZE, ICON_SIZE);
 
         // Display name, indented past the icon (ItemScale row geometry),

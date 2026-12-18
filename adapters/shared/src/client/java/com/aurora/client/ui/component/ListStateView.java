@@ -1,5 +1,7 @@
 package com.aurora.client.ui.component;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.IconCatalog;
 import com.aurora.client.theme.ThemeManager;
@@ -118,7 +120,7 @@ public final class ListStateView {
 
         int visualH = visualSize(spec, height);
         boolean hasHint = spec.hint() != null;
-        boolean hasAction = actionBtn != null && actionBtn.visible;
+        boolean hasAction = actionBtn != null && NativeGui.visible(actionBtn);
         int groupH = (visualH > 0 ? visualH + ICON_GAP : 0)
                 + font.lineHeight
                 + (hasHint ? HINT_GAP + font.lineHeight : 0)

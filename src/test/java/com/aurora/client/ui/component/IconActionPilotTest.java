@@ -84,8 +84,8 @@ class IconActionPilotTest {
         SemanticActionControl control = a.interactionControl();
         control.setAvailable(true);
         control.setFocused(true);
-        assertTrue(control.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
-        assertTrue(control.keyPressed(new KeyEvent(InputConstants.KEY_SPACE, 0, 0)));
+        assertTrue(control.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)));
+        assertTrue(control.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_SPACE, 0, 0)));
         assertEquals(2, calls.get(), "Enter and Space each run the SAME action once");
     }
 
@@ -100,7 +100,7 @@ class IconActionPilotTest {
         enabled.set(false);
         assertFalse(a.clicked(5, 5, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT), "no pointer action while disabled");
         control.setFocused(true);
-        assertTrue(control.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)),
+        assertTrue(control.keyPressed(com.aurora.client.TestKeyboard.event(InputConstants.KEY_RETURN, 0, 0)),
                 "a targeted disabled selection is consumed (cannot fall through)");
         assertEquals(0, calls.get());
         // The hover target is disabled-driven too — no affordance animation.

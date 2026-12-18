@@ -3,7 +3,6 @@ package com.aurora.client.adapter;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -87,11 +86,8 @@ public final class NativeUi {
         collector.submitNameTag(matrices, offset, 0, label, seeThrough, lightCoords, camera);
     }
 
-    public static void registerWorldOverlay(Consumer<LevelRenderContext> body) {
-        LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register(ctx -> {
-            long t = com.aurora.client.diagnostics.AuroraCost.begin();
-            try { body.accept(ctx); } finally { com.aurora.client.diagnostics.AuroraCost.end(t); }
-        });
+    public static void registerWorldOverlay(Consumer<NativeWorld> body) {
+        LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register(ctx -> body.accept(new NativeWorld(ctx)));
     }
 
     /** Reads {@code pack.png} bytes from a resource pack, or null when absent. */

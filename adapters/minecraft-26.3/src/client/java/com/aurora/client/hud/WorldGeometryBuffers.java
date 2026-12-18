@@ -41,7 +41,7 @@ public final class WorldGeometryBuffers implements AutoCloseable {
         vertices = ring[0];
     }
 
-    public static WorldGeometryBuffers begin(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext ctx) {
+    public static WorldGeometryBuffers begin(com.aurora.client.adapter.NativeWorld ctx) {
         if (instance == null) instance = new WorldGeometryBuffers();
         instance.depth++;
         return instance;

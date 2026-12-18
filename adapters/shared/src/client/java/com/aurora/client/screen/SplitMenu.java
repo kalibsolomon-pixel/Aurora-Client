@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.module.Module;
@@ -27,7 +29,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.aurora.client.adapter.NativePipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -596,7 +598,7 @@ final class SplitMenu {
             int accent = MaterialSurface.inspectorInk();
             int edge = layout.detail().x();
             g.fill(edge - 1, y + 7, edge, y + layout.frame().height() - 7, color(ThemeToken.MATERIAL_BORDER_STRONG));
-            g.blit(RenderPipelines.GUI_TEXTURED, MARK, x + 2, y + 8, 0, 0, 24, 24, 256, 256, 256, 256, -1);
+            g.blit(NativePipelines.GUI_TEXTURED, MARK, x + 2, y + 8, 0, 0, 24, 24, 256, 256, 256, 256, -1);
             g.text(font, AuroraFontRenderer.role("Aurora", AuroraFontRenderer.Role.TITLE), x + 30,
                     AuroraFontRenderer.roleTextY(font, y + 8, 24, AuroraFontRenderer.Role.TITLE), fg, false);
             icon(g, arranging ? "check" : "reorder", order, mx, my);
@@ -621,7 +623,7 @@ final class SplitMenu {
                 g.text(font, AuroraFontRenderer.caption("Drag to reorder"), x + 6, y + 69, accent, false);
                 g.text(font, AuroraFontRenderer.caption("Ctrl + Up / Down"), x + 6, y + 82, muted, false);
             }
-            if (search != null) search.extractRenderState(g, mx, my, delta);
+            if (search != null) NativeGui.render(search, g, mx, my, delta);
             if (rows.isEmpty()) g.text(font, "No matches", x + 8, top + 6, muted, false);
             for (int i = start(), end = visibleEnd(); i < end; i++) {
                 Row row = rows.get(i);

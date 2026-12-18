@@ -1,7 +1,13 @@
 # Aurora Client status
 
-Updated 2026-12-17. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-18. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
+
+## Minecraft 26.4 and 26.4.1
+
+Both versions build from the same adapter with separate Fabric API pins and exact Minecraft dependencies. The default build targets 26.4.1. Existing releases are unchanged. On 26.4 and 26.4.1 Aurora submits world overlays after the terrain render pass closes so buffer uploads work on both graphics backends.
+
+In disposable Java 25 clients, each new version loaded a copy of a single-player world on OpenGL and native Vulkan, displayed the HUD and opened Features. All 181 mixins applied in each run. Title and Settings were also checked on 26.4 OpenGL and 26.4.1 Vulkan. The [mod matrix](MOD_MATRIX.md) and release overhead checks remain separate pre-publication steps.
 
 ## Interface and media
 

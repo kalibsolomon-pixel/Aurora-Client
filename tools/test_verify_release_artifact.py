@@ -54,6 +54,16 @@ class ReleaseArtifactTests(unittest.TestCase):
         self.assertEqual(metadata["minecraftRequirement"], "~1.21.11")
         release.verify_bundle(metadata, self.jar, VERSION, "stable", SHA)
 
+    def test_patch_artifacts_require_the_exact_game_version(self):
+        for target, other in (("26.4", "26.4.1"), ("26.4.1", "26.4")):
+            self.write_jar(depends={**DEPENDS, "minecraft": target})
+            release.inspect_jar(self.jar, VERSION, target)
+            with self.assertRaisesRegex(release.ReleaseError, "Minecraft requirement"):
+                release.inspect_jar(self.jar, VERSION, other)
+            self.write_jar(depends={**DEPENDS, "minecraft": "~26.4"})
+            with self.assertRaisesRegex(release.ReleaseError, "Minecraft requirement"):
+                release.inspect_jar(self.jar, VERSION, target)
+
     def test_wrong_mod_id(self):
         self.write_jar(mod_id="other")
         with self.assertRaisesRegex(release.ReleaseError, "mod id"):

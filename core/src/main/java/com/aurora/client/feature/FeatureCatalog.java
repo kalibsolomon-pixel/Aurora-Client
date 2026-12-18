@@ -449,6 +449,7 @@ public final class FeatureCatalog {
         // is not working AURORA_ONLY falls back to the open-screen check and
         // this binding makes FeatureHealth report that on Text & Fonts.
         mixin("ScreenTextScopeMixin", "scoping the custom font to Aurora windows", "text_fonts");
+        mixin("MenuMouseMixin", "scaling menu pointer coordinates on 26.4", "theme");
         mixin("ScreenMenuScaleMixin", "scaling Aurora windows independently of Minecraft's GUI scale", "theme");
         mixin("MouseMenuScaleMixin", "converting pointer coordinates for Aurora's Menu size", "theme");
         mixin("TrueTypeProviderDefinitionMixin", "crisp Aurora fonts at every GUI scale", "text_fonts");

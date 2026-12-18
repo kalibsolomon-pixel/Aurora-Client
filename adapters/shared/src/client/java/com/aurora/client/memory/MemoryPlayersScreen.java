@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGui;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -23,7 +25,7 @@ import java.util.List;
  * The recorder comes first. A compact strip at the bottom like the controls,
  * so the clip stays in view; it pages when more players are in range than fit.
  */
-public final class MemoryPlayersScreen extends Screen implements ThemedScreen {
+public final class MemoryPlayersScreen extends NativeGui.ScreenBase implements ThemedScreen {
     private static final int MAX_WIDTH = 360;
     private static final int PAD = 6;
     private static final int GAP = 4;

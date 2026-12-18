@@ -31,7 +31,7 @@ class SemanticControlGroupTest {
     }
 
     private static KeyEvent key(int keyCode) {
-        return new KeyEvent(keyCode, 0, 0);
+        return com.aurora.client.TestKeyboard.event(keyCode, 0, 0);
     }
 
     /** available + in-bounds: eligible for focus (the nextFocusPath gate). */

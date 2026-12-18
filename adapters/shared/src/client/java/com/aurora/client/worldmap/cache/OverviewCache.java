@@ -4,7 +4,7 @@ import com.aurora.client.AuroraClient;
 import com.mojang.blaze3d.platform.NativeImage;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.aurora.client.adapter.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryUtil;
 
@@ -109,7 +109,7 @@ public final class OverviewCache {
             String hex = Long.toHexString(key) + "_" + resourceSequence;
             texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "worldmap/ov_" + hex);
             tex = new DynamicTexture(() -> "worldmap_ov_" + hex, image);
-            mc.getTextureManager().register(texId, tex);
+            tex.register(mc.getTextureManager(), texId);
             uploadPending = false; // The image constructor already uploaded this revision.
         }
 

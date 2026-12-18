@@ -619,7 +619,7 @@ public final class GlassSurface {
         if (!(screen instanceof com.aurora.client.mixin.ScreenPanoramaAccessor panorama)) return false;
         // 26.1 records the panorama here; GuiRenderer draws it before the queued
         // glass captures run (BlurPanelRenderer.runPendingCaptures).
-        panorama.aurora$invokeRenderPanorama(g, delta);
+        com.aurora.client.adapter.NativeGui.panorama(panorama, g, delta);
         BlurPanelRenderer.noteMenuBackdropDrawn();
         return true;
     }

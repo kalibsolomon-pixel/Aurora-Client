@@ -132,7 +132,7 @@ class GradientDitherTest {
     }
 
     @Test void everyLineSwapsPipelinesOnlyWhileOnAndWithoutAShaderPack() throws IOException {
-        for (String line : List.of("26.1", "26.2", "26.3")) {
+        for (String line : List.of("26.1", "26.2", "26.3", "26.4")) {
             Path adapter = Path.of("adapters/minecraft-" + line + "/src/client/java/com/aurora/client");
             String pipelines = Files.readString(adapter.resolve("render/GradientDitherPipelines.java")).replace("\r\n", "\n");
             assertTrue(pipelines.contains("if (!AuroraConfig.get().gradientDither || pipeline instanceof Dithered || !RenderSystem.isOnRenderThread()) return pipeline;"), line);
