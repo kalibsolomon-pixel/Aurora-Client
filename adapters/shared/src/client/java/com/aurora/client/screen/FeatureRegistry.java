@@ -568,9 +568,7 @@ public final class FeatureRegistry {
                                 () -> cfg.armorAlertHudEnabled,
                                 v -> cfg.armorAlertHudEnabled = v).resetDefault("armorAlertHudEnabled", () -> defaults.armorAlertHudEnabled)
                                 .description("Shows the low-durability warnings as a HUD module (\"Armor Alert\" in the HUD editor): one row per latched item with its icon, slot and remaining percent. Drag, resize and hide it there; this toggle plus Armor Durability Alert gate it."),
-                        new EnumSetting<>("Armor Module Background",
-                                new AuroraConfig.HudBackground[] {
-                                        AuroraConfig.HudBackground.NONE, AuroraConfig.HudBackground.SOLID },
+                        new EnumSetting<>("Armor Module Background", FLAT_BACKGROUNDS,
                                 () -> cfg.armorAlertBgMode, v -> cfg.armorAlertBgMode = v).resetDefault(() -> defaults.armorAlertBgMode)
                                 .description("Backdrop style behind the Armor Alert HUD module."),
                         new ColorSetting("Armor Module Background Color (when Solid)",
@@ -583,9 +581,7 @@ public final class FeatureRegistry {
                                 () -> cfg.effectExpiryHudEnabled,
                                 v -> cfg.effectExpiryHudEnabled = v).resetDefault("effectExpiryHudEnabled", () -> defaults.effectExpiryHudEnabled)
                                 .description("Shows the effect-expiry warnings as a HUD module (\"Potion Alert\" in the HUD editor): one row per latched effect with its sprite, name and live seconds left. Drag, resize and hide it there; this toggle plus Effect Expiry Alert gate it."),
-                        new EnumSetting<>("Effect Module Background",
-                                new AuroraConfig.HudBackground[] {
-                                        AuroraConfig.HudBackground.NONE, AuroraConfig.HudBackground.SOLID },
+                        new EnumSetting<>("Effect Module Background", FLAT_BACKGROUNDS,
                                 () -> cfg.effectExpiryBgMode, v -> cfg.effectExpiryBgMode = v).resetDefault(() -> defaults.effectExpiryBgMode)
                                 .description("Backdrop style behind the Potion Alert HUD module."),
                         new ColorSetting("Effect Module Background Color (when Solid)",
@@ -919,13 +915,9 @@ public final class FeatureRegistry {
                 "Displays your main 27-slot inventory grid on the HUD — and optionally your hotbar — so you can check supplies, pearls, totems, and blocks at a glance without opening the inventory screen.",
                 () -> cfg.inventoryHudEnabled, v -> cfg.inventoryHudEnabled = v,
                 List.of(
-                        new EnumSetting<>("Background", AuroraConfig.HudBackground.class,
+                        new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.inventoryHudBgMode, v -> cfg.inventoryHudBgMode = v).resetDefault(() -> defaults.inventoryHudBgMode)
-                                .valueDescriptions(bg -> switch (bg) {
-                                    case NONE -> "No backdrop behind the items.";
-                                    case SOLID -> "Draws a translucent panel with subtle slot dividers using the color below.";
-                                    case VANILLA -> "Uses Minecraft's own inventory panel and slot textures so resource packs theme it automatically.";
-                                }),
+                                .description("Solid adds a colored panel with slot dividers. None shows only the items."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.inventoryHudBgColor, v -> cfg.inventoryHudBgColor = v).resetDefault(() -> defaults.inventoryHudBgColor)
                                 .disabled(() -> cfg.inventoryHudBgMode != AuroraConfig.HudBackground.SOLID)
@@ -1255,9 +1247,9 @@ public final class FeatureRegistry {
                 "Replaces the vanilla scoreboard sidebar with a HUD module you can move, resize and restyle. Shows the same rows, scores and ordering as vanilla. Off in a fresh install, so existing installs keep vanilla's sidebar.",
                 () -> cfg.scoreboardEnabled, v -> cfg.scoreboardEnabled = v,
                 List.of(
-                        new EnumSetting<>("Background", AuroraConfig.HudBackground.class,
+                        new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.scoreboardBackground, v -> cfg.scoreboardBackground = v).resetDefault(() -> defaults.scoreboardBackground)
-                                .description("Backdrop of the scoreboard. VANILLA reproduces the game's own translucent stripes; SOLID fills a panel with the color below; NONE is transparent."),
+                                .description("Solid adds a colored panel behind the scoreboard. None shows only the text."),
                         new ColorSetting("Background Color (when Solid)",
                                 () -> cfg.scoreboardBgColor, v -> cfg.scoreboardBgColor = v).resetDefault(() -> defaults.scoreboardBgColor)
                                 .disabled(() -> cfg.scoreboardBackground != AuroraConfig.HudBackground.SOLID)
@@ -1523,7 +1515,7 @@ public final class FeatureRegistry {
                                 () -> cfg.mediaHudMaxWidth, v -> cfg.mediaHudMaxWidth = v, 120, 280, 10).resetDefault(() -> defaults.mediaHudMaxWidth)
                                 .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
                                 .description("Maximum width of the Now Playing HUD in pixels."),
-                        new EnumSetting<>("Background", AuroraConfig.HudBackground.class,
+                        new EnumSetting<>("Background", FLAT_BACKGROUNDS,
                                 () -> cfg.mediaHudBgMode, v -> cfg.mediaHudBgMode = v).resetDefault(() -> defaults.mediaHudBgMode)
                                 .visibleWhen(() -> cfg.mediaNowPlayingHudEnabled)
                                 .description("Backdrop style behind the Now Playing HUD module."),

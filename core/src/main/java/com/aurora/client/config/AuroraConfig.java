@@ -1406,7 +1406,7 @@ public class AuroraConfig {
      */
     public boolean scoreboardEnabled = false;
     /** Background style of the scoreboard module. */
-    public HudBackground scoreboardBackground = HudBackground.VANILLA;
+    public HudBackground scoreboardBackground = HudBackground.SOLID;
     /** Flat panel color used when the background is SOLID. */
     public int scoreboardBgColor = -14543302; // 0xFF212121, the theme panel default
     /** Base color for scoreboard text; null keeps vanilla's white. Server formatting still wins where a line has its own color. */
@@ -1432,8 +1432,8 @@ public class AuroraConfig {
     // ---- Inventory HUD ----
     /** Master toggle for the Inventory HUD overlay. Off in a fresh install to keep factory overhead at zero. */
     public boolean inventoryHudEnabled = false;
-    /** Background style of the Inventory HUD (VANILLA = inventory.png grid, SOLID = tinted panel, NONE = floating items). */
-    public HudBackground inventoryHudBgMode = HudBackground.VANILLA;
+    /** Inventory HUD panel with slot dividers (SOLID) or floating items (NONE). */
+    public HudBackground inventoryHudBgMode = HudBackground.SOLID;
     /** Panel fill color used when {@link #inventoryHudBgMode} is {@link HudBackground#SOLID}. */
     public int inventoryHudBgColor = 0x80000000;
     /** Show stack count numbers on items (durability bars and cooldowns remain visible). */

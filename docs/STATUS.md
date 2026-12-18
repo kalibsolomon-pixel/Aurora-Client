@@ -140,8 +140,13 @@ lists use compact columns, with the soonest expirations first and a count for an
 
 Inventory HUD (`inventory_hud`, off by default, Vanilla equivalent) renders the player's 27-slot
 main inventory — and optionally the 9-slot hotbar — as a draggable, scalable HUD module with
-Vanilla (`inventory.png` / `container/slot`), Solid, and None backgrounds, compact packing,
-optional stack-count hiding, and empty-state auto-hide across 26.1.2, 26.2, and 26.3.
+compact packing, optional stack-count hiding, and empty-state auto-hide. Solid shows a
+panel with slot dividers. None shows only the items.
+
+HUD background menus offer None and Solid. Only Armor HUD and Potion HUD also offer
+Vanilla. Inventory HUD, Scoreboard and Now Playing default to Solid. Loading a config
+or applying a profile changes unsupported Vanilla backgrounds to Solid while keeping
+the saved panel colors.
 
 Tab list and nametag polish expands existing Ping and Display Settings controls across 26.1.2,
 26.2, and 26.3 without adding a new feature: Ping's tab-list readout now widens the ping slot so

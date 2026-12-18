@@ -4,22 +4,8 @@ import java.lang.reflect.Modifier;
 import java.util.Set;
 
 /**
- * Restricts the VANILLA HUD background to the two modules a vanilla texture
- * actually backs (Armor HUD's hotbar strip, Potion HUD's status-effect
- * slots). Every other {@code *BgMode} field treats a persisted
- * VANILLA as SOLID.
- *
- * <p>The VANILLA option shipped in every module's dropdown before the
- * restriction, so configs and profiles can legitimately carry
- * {@code "VANILLA"} for modules that have no vanilla graphic behind them —
- * hand-edited JSON too. Normalization folds those onto SOLID, which is the
- * same flat panel those modules drew behind the VANILLA option.
- *
- * <p>Idempotent and cheap (one reflective pass): run it at config load and
- * after every profile apply. No one-shot migrator guard — unlike
- * {@code ThemeMigrator} or {@code EffectExpiryMigrator} nothing is folded
- * into another representation; the value simply converges, so re-running
- * after each load or profile switch is always correct.
+ * Only Armor HUD and Potion HUD support vanilla backgrounds. Fold older
+ * selections elsewhere to Solid on config load and every profile apply.
  */
 public final class HudBackgroundPolicy {
 
@@ -30,13 +16,11 @@ public final class HudBackgroundPolicy {
             "armorHudBgMode",   // Armor HUD draws the hotbar-sprite strip
             "potionBgMode");    // Potion HUD draws vanilla status-effect slots
 
-    /** Every {@code *BgMode} field not in {@link #VANILLA_ALLOWED} reads VANILLA as SOLID. */
     public static void normalize(AuroraConfig cfg) {
         if (cfg == null) return;
         for (var field : AuroraConfig.class.getFields()) {
             int mod = field.getModifiers();
             if (Modifier.isStatic(mod) || Modifier.isFinal(mod)) continue;
-            if (!field.getName().endsWith("BgMode")) continue;
             if (field.getType() != AuroraConfig.HudBackground.class) continue;
             if (VANILLA_ALLOWED.contains(field.getName())) continue;
             try {

@@ -34,9 +34,7 @@ import java.util.List;
  * streams in the render path, matching vanilla's ordering (score
  * descending, then owner case-insensitive) and its 15-row cap.
  *
- * <p>Background: VANILLA reproduces vanilla's two translucent stripes and
- * metrics; SOLID/NONE route through {@link HudBackgrounds}. Size follows
- * the live data (vanilla sidebar geometry), scaled by
+ * <p>Size follows the live data (vanilla sidebar geometry), scaled by
  * {@code scoreboardScale}; position is the universal layout
  * (factory default MIDDLE_RIGHT, the closest static approximation of
  * vanilla's bottom-pinned-at-center placement).
@@ -117,8 +115,7 @@ public final class ScoreboardModule extends HudModule {
         if (rows == 0 && !(com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.screen.HudEditorScreen)) {
             return AuroraConfig.HudBackground.NONE;
         }
-        AuroraConfig.HudBackground mode = AuroraConfig.get().scoreboardBackground;
-        return mode == AuroraConfig.HudBackground.VANILLA ? AuroraConfig.HudBackground.NONE : mode;
+        return AuroraConfig.get().scoreboardBackground;
     }
 
     @Override protected int backgroundColor() { return AuroraConfig.get().scoreboardBgColor; }
@@ -181,16 +178,13 @@ public final class ScoreboardModule extends HudModule {
 
     @Override protected void renderContent(GuiGraphicsExtractor g, Minecraft mc, int x, int y) {
         boolean editor = com.aurora.client.adapter.NativeUi.screen(mc) instanceof com.aurora.client.screen.HudEditorScreen;
-        AuroraConfig cfg = AuroraConfig.get();
         float s = contentScale();
-        boolean vanillaBackground = cfg.scoreboardBackground == AuroraConfig.HudBackground.VANILLA;
 
         if (mc.level == null || mc.player == null) {
             // Leaving a world: drop the old world's rows, but still show the sample in the Title Screen HUD Editor.
             currentObjective = null;
             rows = 0;
             if (editor) {
-                aurora$drawVanillaStripes(g, mc, x, y, vanillaBackground);
                 aurora$drawSampleContent(g, mc, x, y, s);
             }
             return;
@@ -198,7 +192,6 @@ public final class ScoreboardModule extends HudModule {
         if (vanillaHudHidden.getAsBoolean()) return; // F1 hides vanilla's sidebar too
 
         if (editor && currentObjective == null && rows == 0) {
-            aurora$drawVanillaStripes(g, mc, x, y, vanillaBackground);
             aurora$drawSampleContent(g, mc, x, y, s);
             return;
         }
@@ -206,21 +199,7 @@ public final class ScoreboardModule extends HudModule {
         aurora$rebuildIfNeeded(mc);
         if (rows == 0) return; // nothing live: vanilla draws nothing either
 
-        aurora$drawVanillaStripes(g, mc, x, y, vanillaBackground);
         aurora$drawContent(g, mc, x, y, s);
-    }
-
-    /** Vanilla's two translucent stripes, drawn in module space so they exactly cover the box. */
-    private void aurora$drawVanillaStripes(GuiGraphicsExtractor g, Minecraft mc, int x, int y,
-                                           boolean vanillaBackground) {
-        if (!vanillaBackground) return;
-        int w = getWidth();
-        int h = getHeight();
-        int headerH = Math.round(9 * contentScale());
-        int headerBg = mc.options.getBackgroundColor(0.4F);
-        int bodyBg = mc.options.getBackgroundColor(0.3F);
-        g.fill(x, y, x + w, y + headerH, headerBg);
-        g.fill(x, y + headerH, x + w, y + h, bodyBg);
     }
 
     private void aurora$drawContent(GuiGraphicsExtractor g, Minecraft mc, int x, int y, float s) {
