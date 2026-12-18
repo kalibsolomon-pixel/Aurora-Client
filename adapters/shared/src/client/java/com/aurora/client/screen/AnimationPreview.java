@@ -1,0 +1,112 @@
+package com.aurora.client.screen;
+
+import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.screen.setting.EnumSetting;
+import com.aurora.client.screen.setting.FeatureSetting;
+import com.aurora.client.theme.ThemeToken;
+import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.ui.component.SegmentedControl;
+import com.aurora.client.ui.interaction.SemanticActionControl;
+import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.MenuScaleContext;
+import com.aurora.client.util.ActionPose.Action;
+import com.aurora.client.util.PlayerMotion;
+import com.aurora.client.util.StreamerMode;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.model.HumanoidModel.ArmPose;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.List;
+
+/** An isolated avatar. Preview controls never use an item or change the live player's pose. */
+final class AnimationPreview extends FeatureSetting {
+    private static final Vector3f CENTER = new Vector3f(0, 0.92f, 0);
+    private static final Quaternionf FACING = new Quaternionf().rotateZ((float) Math.PI);
+    private Action action = Action.BOW;
+    private boolean sample = true;
+    private ItemStack held = ItemStack.EMPTY;
+    private float yaw = 212;
+    private final SegmentedControl compare = new SegmentedControl(new String[]{"Current", "Preview"},
+            () -> sample ? 1 : 0, i -> sample = i == 1).trackHeight(20).glassEnabled(false);
+
+    AnimationPreview() { super("Player preview"); }
+
+    FeatureSetting selector() {
+        return new EnumSetting<>("Preview Action", new Action[]{Action.BOW, Action.CROSSBOW, Action.MAP, Action.ROW, Action.LADDER},
+                () -> action, next -> action = next).labels(a -> switch (a) {
+            case BOW -> "Bow draw";
+            case CROSSBOW -> "Crossbow";
+            case MAP -> "Read map";
+            case ROW -> "Row boat";
+            case LADDER -> "Climb ladder";
+            default -> "Idle";
+        });
+    }
+
+    @Override public List<SemanticActionControl> interactionControls() { return compare.interactionControls(label); }
+    @Override public int baseHeight() { return 132; }
+    @Override public boolean mouseClicked(double mx, double my, int button, int x, int y, int width) {
+        return compare.mouseClicked(mx, my, button);
+    }
+
+    @Override public void render(GuiGraphicsExtractor g, int x, int y, int w, int mx, int my) {
+        Minecraft mc = Minecraft.getInstance();
+        var font = mc.font;
+        int h = baseHeight(), controlW = Math.min(140, w - 10), cx = x + w - controlW - 4, cy = y + h - 23;
+        compare.layout(cx, cy, controlW, 20);
+        compare.renderOverlay(g, cx, cy, controlW, 20, mx, my);
+        int muted = MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
+        String hint = "Move to rotate";
+        if (AuroraFontRenderer.captionWidth(font, hint) <= cx - x - 10)
+            g.text(font, AuroraFontRenderer.caption(hint), x + 5, AuroraFontRenderer.captionTextY(font, cy, 20), muted, false);
+        if (mx >= x && mx < x + w && my >= y && my < cy)
+            yaw = 180 + 320f * ((mx - x) / (float) w - 0.5f);
+        var rect = MenuScaleContext.scissorBounds(g.pose(), x, y, x + w, cy - 2);
+        if (rect.width() <= 0 || rect.height() <= 0) return;
+        // GuiGraphics records entity coordinates in native GUI units, outside the menu transform.
+        var avatar = new AvatarRenderState();
+        avatar.skin = mc.player == null || StreamerMode.hideOwnSkin() ? DefaultPlayerSkin.getDefaultSkin() : mc.player.getSkin();
+        avatar.pose = Pose.STANDING;
+        avatar.bodyRot = yaw;
+        avatar.showHat = avatar.showJacket = avatar.showLeftSleeve = avatar.showRightSleeve = true;
+        avatar.showLeftPants = avatar.showRightPants = true;
+        avatar.isPassenger = action == Action.ROW;
+        float time = AuroraConfig.get().reducedMotion ? 16 : (System.nanoTime() % 2_000_000_000L) / 50_000_000f;
+        float phase = time * 0.31415927f;
+        avatar.ageInTicks = time;
+        avatar.maxCrossbowChargeDuration = 25;
+        if (action == Action.BOW || action == Action.CROSSBOW) {
+            phase = Math.min(time, 40 - time) * 1.25f;
+            avatar.ticksUsingItem = phase;
+            avatar.rightArmPose = action == Action.BOW ? ArmPose.BOW_AND_ARROW : ArmPose.CROSSBOW_CHARGE;
+        }
+        if (mc.player != null) {
+            var item = switch (action) {
+                case BOW -> Items.BOW;
+                case CROSSBOW -> Items.CROSSBOW;
+                case MAP -> Items.FILLED_MAP;
+                default -> null;
+            };
+            if (item != null) {
+                if (held.getItem() != item) held = new ItemStack(item);
+                avatar.rightHandItemStack = held;
+                mc.getItemModelResolver().updateForLiving(avatar.rightHandItemState, avatar.rightHandItemStack,
+                        ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, mc.player);
+            }
+        }
+        if (avatar instanceof PlayerMotion carrier) {
+            var motion = carrier.aurora$ensureMotion();
+            motion.sample = sample;
+            motion.update(action, time, false, true, phase, phase, true);
+        }
+        g.entity(avatar, rect.height() * 0.49f, CENTER, FACING, null, rect.left(), rect.top(), rect.right(), rect.bottom());
+    }
+}

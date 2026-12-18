@@ -452,6 +452,10 @@ public class AuroraConfig {
     public boolean animConsumePose = false;
     public boolean animShieldTracking = false;
     public boolean animCrawl = false;
+    public boolean animArchery = false;
+    public boolean animMapReading = false;
+    public boolean animRowing = false;
+    public boolean animLadder = false;
 
     public enum EatStyle { VANILLA, COMPACT }
     public enum BlockStyle { VANILLA, CLASSIC }

@@ -88,7 +88,7 @@ start off. Existing players keep their saved preferences.
 | Particles | Cosmetic | Hides, resizes or recolors particle types on your screen. |
 | Item Scale | Cosmetic | Changes the size and position of the item in your hand. |
 | Held Item Seam Fix | Cosmetic | Hides texture seams on the item in your hand. |
-| Animations | Cosmetic | Changes how your own hands, items, camera bob and damage tilt are drawn, your own sneaking pose and the way player models walk backwards, eat, drink, block and crawl. Use timing, attacks and what is sent to the server are unchanged. |
+| Animations | Cosmetic | Changes how your own hands, items, camera bob and damage tilt are drawn, your own sneaking pose and the way player models walk backwards, eat, drink, block, shoot, read maps, row, climb and crawl. Use timing, attacks and what is sent to the server are unchanged. |
 | Keystrokes | Vanilla equivalent | Shows your own key and mouse presses. |
 | Minimap | Vanilla equivalent | A map of terrain your client has loaded, with your waypoints and dots for nearby mobs. Dots for other players are an information advantage and ship off. |
 | Scoreboard HUD | Vanilla equivalent | Replaces the vanilla scoreboard sidebar with a movable, resizable module that shows the same rows and scores as vanilla. Off in a fresh install. |

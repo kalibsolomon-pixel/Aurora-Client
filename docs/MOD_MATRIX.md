@@ -78,6 +78,14 @@ the **Third Person** section of Animations. The other animation controls remain 
 Both integrations keep the saved settings so they work again when the other mod is removed.
 Aurora implements these behaviors independently and bundles no code or assets from either mod.
 
+### Checking the active configuration
+
+**Settings → Performance → Compatibility** lists other mods taking over Aurora hooks. Multiple hooks owned by the same mod share one entry. **Optimization Owners** uses the current Minecraft adapter, startup decisions and session failures. An owner indicates which project controls that area. Check that project's switches to see what is enabled.
+
+With a compatible Ephemera build, Aurora groups its live controls by category, marks restart requirements and explains backend and terrain dependencies. **Copy Performance Report** adds the ownership list, Ephemera's engine health and shared option values to the usual local frame report. Aurora works without the bridge.
+
+The player preview and new bow, crossbow, map, rowing and ladder hooks all yield to Not Enough Animations. Changing an animation preset while it is installed preserves the saved third-person choices. Reduced Motion skips pose blending and freezes the sample animation.
+
 ## World shader stand-downs
 
 Gradient Dithering and Smooth Fog patch world shaders, so both step aside where

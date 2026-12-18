@@ -225,7 +225,7 @@ class ConformanceManifestTest {
 
     /**
      * The COMPLETE ClipBand consumer set, including the fully-qualified
-     * construction in FeatureDetailScreen and the two static host-band API
+     * construction in FeatureDetailScreen and the static host-band API
      * readers that the C-8 pin's {@code new ClipBand(} pattern could not
      * see. Any further consumer must be justified here (the coupling
      * contract: one band truth drives scissor, cull, clicks, hover, and the
@@ -240,6 +240,7 @@ class ConformanceManifestTest {
                 SRC + "screen/ResourcePackBrowserScreen.java",
                 SRC + "screen/FeatureDetailScreen.java",
                 SRC + "screen/setting/EnumSetting.java",
+                SRC + "screen/setting/ColorSetting.java", // The picker lays out and receives clicks in its host's clip.
                 SRC + "screen/setting/FeatureSetting.java");
         Set<String> found = new HashSet<>();
         for (String file : javaFiles()) {
@@ -266,10 +267,10 @@ class ConformanceManifestTest {
     // ------------------------------------------------------------------
 
     @Test
-    void tooltipContractStaysFrozenAt500DwellAnd200SymmetricFade() throws IOException {
+    void tooltipWaitsForEachControlAndKeepsItsSymmetricFade() throws IOException {
         String src = read(SRC + "ui/component/TooltipPresenter.java");
-        assertTrue(src.contains("DWELL_MS = 500"),
-                "the 500 ms dwell is the owner-approved contract (2026-12-06, Q33)");
+        assertTrue(src.contains("DWELL_MS = 1000"),
+                "each control waits a full second");
         assertTrue(src.contains("HoverAnim.symmetric(FADE_MS")
                         && src.contains("FADE_MS = 200"),
                 "the tooltip fade stays the deliberate symmetric 200 ms supplemental family");
@@ -279,7 +280,10 @@ class ConformanceManifestTest {
     void nonVanillaTooltipFamiliesUseTheSamePresenter() throws IOException {
         assertTrue(read(SRC + "screen/setting/FeatureSetting.java").contains("TooltipPresenter.offer("));
         assertTrue(read(SRC + "screen/setting/FeatureSetting.java").contains("TooltipPresenter.draw("));
-        assertTrue(read(SRC + "screen/SplitMenu.java").contains("TooltipPresenter.offer("));
+        String menu = read(SRC + "screen/SplitMenu.java");
+        assertTrue(menu.contains("TooltipPresenter.offer("));
+        assertTrue(menu.contains("TooltipPresenter.offerFocused(row, row.module.hoverText()"));
+        assertFalse(menu.contains("TooltipPresenter.offer(row, row.module.hoverText()"));
         assertTrue(read(SRC + "ui/component/ButtonWidget.java").contains("TooltipPresenter.offer("));
         assertTrue(read(SRC + "ui/component/IconAction.java").contains("TooltipPresenter.offer("));
         String pulsar = SourceTree.SHARED + "/dev/phenomena/gui/";

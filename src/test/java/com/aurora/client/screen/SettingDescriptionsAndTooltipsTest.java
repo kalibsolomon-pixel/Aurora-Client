@@ -24,7 +24,7 @@ class SettingDescriptionsAndTooltipsTest {
                     + "|hitregToggle\\s*\\()");
 
     @Test
-    void everyLabeledSettingHasADescription() {
+    void everyLabeledSettingKeepsItsNarrationDescription() {
         List<String> missing = new ArrayList<>();
         for (String path : List.of("screen/FeatureRegistry.java", "screen/SettingsPages.java")) {
             String src = stripLineComments(SourceTree.read(path));
@@ -50,8 +50,8 @@ class SettingDescriptionsAndTooltipsTest {
     }
 
     @Test
-    void tooltipDwellIs500MsAndSupportsKeyboardFocus() {
-        assertEquals(500L, TooltipPresenter.DWELL_MS, "Tooltip dwell must be 500 ms (Q33)");
+    void tooltipDwellIsOneSecondAndSupportsKeyboardFocus() {
+        assertEquals(1000L, TooltipPresenter.DWELL_MS);
         String presenter = SourceTree.read("ui/component/TooltipPresenter.java");
         assertTrue(presenter.contains("offerFocused("), "TooltipPresenter must accept keyboard-focus tooltip offers (Q35)");
         assertTrue(presenter.contains("getLastInputType().isKeyboard()"),
@@ -65,10 +65,9 @@ class SettingDescriptionsAndTooltipsTest {
                 "Sidebar must handle Ctrl+F search shortcut (Q8)");
         String header = SourceTree.read("screen/setting/SectionHeaderSetting.java");
         assertTrue(SourceTree.read("screen/InspectorPage.java").contains(".description(entry.pageSummary)"));
-        assertTrue(header.contains("TooltipPresenter.offer(this, currentDescription()"),
-                "Settings group hints must appear as heading tooltips (Q34c)");
-        assertTrue(header.contains("TooltipPresenter.offerFocused(this, currentDescription()"),
-                "Settings group hints must also appear on keyboard focus (Q35)");
+        assertFalse(header.contains("TooltipPresenter.offerFocused(this, currentDescription()"));
+        assertFalse(header.contains("TooltipPresenter.offer(this, currentDescription()"),
+                "section headings should not open summary tooltips");
 
         String profileOpts = SourceTree.read("screen/ProfileOptionsScreen.java");
         assertTrue(profileOpts.contains("Component.literal(\"Bind current server\")"),

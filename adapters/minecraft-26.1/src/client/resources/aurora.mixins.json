@@ -50,6 +50,8 @@
     "HandEquipMixin",
     "RetroBodyTurnMixin",
     "ClassicSneakPoseMixin",
+    "AvatarMotionStateMixin",
+    "AvatarMotionMixin",
     "ThirdPersonPoseMixin",
     "ThirdPersonDrinkMixin",
     "HotbarItemBounceMixin",

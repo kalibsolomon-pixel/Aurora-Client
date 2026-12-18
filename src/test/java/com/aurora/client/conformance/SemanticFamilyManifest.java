@@ -161,7 +161,7 @@ public final class SemanticFamilyManifest {
             new Family("tooltip", Hover.NOT_ANIMATED, Press.N_A,
                     Sound.NONE_BY_CONTRACT, Keyboard.N_A, false, true, false, false,
                     List.of(SRC + "ui/component/TooltipPresenter.java"),
-                    "The ONE production tooltip: 1500 ms dwell + the deliberate supplemental "
+                    "The ONE production tooltip: 1000 ms dwell + the deliberate supplemental "
                             + "symmetric 200 ms fade (not the 140 ms control-hover duration)."),
             new Family("inspector", Hover.IMMEDIATE_SANCTIONED, Press.NONE_BY_DESIGN,
                     Sound.SEMANTIC_ACTION, Keyboard.ENTER_SPACE, true, true, true, true,

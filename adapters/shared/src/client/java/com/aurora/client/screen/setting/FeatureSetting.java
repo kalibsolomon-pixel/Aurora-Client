@@ -16,11 +16,8 @@ import java.util.function.Supplier;
 /**
  * Abstract base for one row in a FeatureDetailScreen or settings tab.
  *
- * <p>Rows can optionally carry a description shown as a tooltip that fades
- * in after dwelling on the row's label text. Descriptions can be static
- * (set once via {@link #description(String)}) or
- * dynamic (set via {@link #description(Supplier)} for cases like enum
- * settings where the description changes per selected value).
+ * <p>Keep descriptions for narration. Visual hints are reserved for clipped
+ * labels, key bindings and help that changes with the current value.
  *
  * <p><b>Active focus:</b> sliders claim global scroll/key focus by setting
  * themselves as the {@link #activeFocused} setting on click. The owning
@@ -73,6 +70,7 @@ public abstract class FeatureSetting {
     /** Detail hosts measure simple rows before height, paint and input walks; custom editors retain their own geometry. */
     protected com.aurora.client.ui.util.SettingRowLayout compactRow;
     private int compactWidth = -1;
+    private int compactLabelWidth;
     private long compactFontKey = Long.MIN_VALUE;
     private int compactSubtitleH = -1;
     /** The track length its page gave this slider row ({@link #pageTrackWidth}); 0 = its own. */
@@ -141,6 +139,8 @@ public abstract class FeatureSetting {
         // Keep both lines of an inspector label when a reset arrow appears beside it.
         measuredResetRoom = resetRoom || inspector && (trailing || this instanceof ColorSetting);
         if (measuredResetRoom && hasResetDefault()) compactRow = compactRow.withResetRoom(displayLabel, lineHeight, font::width);
+        compactLabelWidth = 0;
+        for (String line : compactRow.lines()) compactLabelWidth = Math.max(compactLabelWidth, font.width(line));
         compactWidth = width;
         compactFontKey = key;
         compactSubtitleH = subH;
@@ -190,10 +190,10 @@ public abstract class FeatureSetting {
             if (!labelHovered && !isDisabled() && hoveredLabelPixel(textX, textY, font, line, mouseX, mouseY)) labelHovered = true;
             textY += AuroraFontRenderer.linePitch(font);
         }
-        if (labelHovered) TooltipPresenter.offer(tooltipKey(), currentDescription(), textX, textTop - 1,
-                box.width(), textY - textTop + 2);
-        else if (!isDisabled() && isSettingFocused()) TooltipPresenter.offerFocused(tooltipKey(), currentDescription(),
-                textX, textTop - 1, box.width(), textY - textTop + 2);
+        if (labelHovered) TooltipPresenter.offer(tooltipKey(), labelHint(compactRow.lines()), textX, textTop - 1,
+                compactLabelWidth, textY - textTop + 2);
+        else if (!isDisabled() && isSettingFocused()) TooltipPresenter.offerFocused(tooltipKey(), labelHint(compactRow.lines()),
+                textX, textTop - 1, compactLabelWidth, textY - textTop + 2);
         if (measuredResetRoom && showsReset() && !compactRow.lines().isEmpty()) {
             // The action follows the label's last line, in the room withResetRoom left it.
             ensureResetAction();
@@ -209,7 +209,8 @@ public abstract class FeatureSetting {
     }
 
     private static boolean hoveredLabelPixel(int x, int y, Font font, String text, int mouseX, int mouseY) {
-        return hostBand().contains(mouseX, mouseY) && TooltipPresenter.hit(x, y - 1, font.width(text), font.lineHeight + 2, mouseX, mouseY);
+        return mouseY >= y - 1 && mouseY < y + font.lineHeight + 1 && mouseX >= x
+                && hostBand().contains(mouseX, mouseY) && mouseX < x + font.width(text);
     }
 
     /** True when any interactive control owned by this setting holds keyboard focus (Q35). */
@@ -234,7 +235,17 @@ public abstract class FeatureSetting {
     private String resetFitted;
     private com.aurora.client.ui.util.SettingRowLayout.Reset resetLayout;
     private int resetH, resetFittedWidth;
-    private final Supplier<String> rowDescription = this::currentDescription;
+    // Keep the full description for narration. Only contextual help and bindings
+    // get a visual hint by default. A clipped label always takes priority.
+    protected final String labelHint() {
+        return dynamicDescription != null || this instanceof KeybindSetting ? currentDescription() : null;
+    }
+
+    private String labelHint(List<String> lines) {
+        return !lines.isEmpty() && lines.getLast().endsWith("\u2026") ? label : labelHint();
+    }
+
+    private final Supplier<String> rowDescription = () -> resetFitted.equals(resetFitText) ? labelHint() : resetFitText;
 
     protected final void installReset(java.util.function.BooleanSupplier differs, Runnable apply, Supplier<String> display) {
         differsFromDefault = differs;
@@ -326,7 +337,7 @@ public abstract class FeatureSetting {
         ctx.text(font, resetFitted, x, ty, color, false);
         trackLabelHover(tooltipKey(), rowDescription, x, ty, resetFittedWidth, font.lineHeight, mouseX, mouseY, disabled);
         if (!disabled && isSettingFocused()) {
-            TooltipPresenter.offerFocused(tooltipKey(), currentDescription(), x, ty - 1, resetFittedWidth, font.lineHeight + 2);
+            TooltipPresenter.offerFocused(tooltipKey(), rowDescription.get(), x, ty - 1, resetFittedWidth, font.lineHeight + 2);
         }
         var hit = resetLayout.action();
         resetAction.paint(ctx, font, x + hit.x(), y + hit.y(), hit.width(), hit.height(), mouseX, mouseY);
@@ -683,11 +694,7 @@ public abstract class FeatureSetting {
 
     // ===== Description rendering =====
     //
-    // Inline descriptions are gone: each setting's description surfaces
-    // as a tooltip that fades in after dwelling on the setting's label
-    // text (see the label-hover tooltip section below). These two hooks
-    // are retained as no-ops so existing subclass call sites keep
-    // compiling and reserve zero vertical space.
+    // Inline descriptions reserve no space. Subclasses still call these hooks.
 
     protected int descriptionHeight(int width) {
         return 0;
@@ -791,12 +798,13 @@ public abstract class FeatureSetting {
         int finalColor = disabled ? (MaterialSurface.unified() ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED)
                 : com.aurora.client.util.AuroraTheme.TEXT_DIM) : color;
         ctx.text(tr, text, x, y, finalColor, false);
-        trackLabelHover(tooltipKey(), this::currentDescription, x, y,
+        trackLabelHover(tooltipKey(), this::labelHint, x, y,
                 tr.width(text), tr.lineHeight, mouseX, mouseY, disabled);
     }
 
     private String wrappedText;
-    private int wrappedWidth = -1;
+    private int wrappedWidth = -1, wrappedLabelWidth;
+    private final Supplier<String> wrappedHint = () -> labelHint(this.wrappedLabel);
     private long wrappedGeneration = -1;
     private List<String> wrappedLabel = java.util.List.of();
     private int wrappedStyleKey = -1;
@@ -817,13 +825,15 @@ public abstract class FeatureSetting {
             wrappedText = text; wrappedWidth = width; wrappedGeneration = generation;
             wrappedStyleKey = styleKey;
             wrappedLabel = com.aurora.client.ui.util.WordWrap.lines(text, width, 2, font::width);
+            wrappedLabelWidth = 0;
+            for (String line : wrappedLabel) wrappedLabelWidth = Math.max(wrappedLabelWidth, font.width(line));
         }
         int count = Math.min(2, wrappedLabel.size());
         int top = y - (count - 1) * (AuroraFontRenderer.linePitch(font)) / 2;
         int finalColor = disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED) : color;
         for (int i = 0; i < count; i++)
             ctx.text(font, wrappedLabel.get(i), x, top + i * (AuroraFontRenderer.linePitch(font)), finalColor, false);
-        trackLabelHover(tooltipKey(), this::currentDescription, x, top, width,
+        trackLabelHover(tooltipKey(), wrappedHint, x, top, wrappedLabelWidth,
                 count * (AuroraFontRenderer.linePitch(font)), mouseX, mouseY, disabled);
     }
 

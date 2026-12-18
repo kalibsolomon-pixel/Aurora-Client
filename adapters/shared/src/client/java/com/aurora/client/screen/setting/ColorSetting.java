@@ -11,7 +11,10 @@ import com.aurora.client.util.AuroraShapes;
 import com.aurora.client.util.AuroraTheme;
 import com.aurora.client.util.ColorEntryHelper;
 import com.aurora.client.ui.util.ColorPickerRaster;
+import com.aurora.client.ui.util.ClipBand;
 import com.aurora.client.ui.util.MenuScaleContext;
+import com.aurora.client.ui.util.OverlayLayout;
+import com.aurora.client.ui.util.SettingRowLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -223,6 +226,36 @@ public class ColorSetting extends FeatureSetting {
         return true;
     }
 
+    /** Use the full height beside the value. A paired row can also open to the right. */
+    boolean layoutEditor(ClipBand band, int swatchX, int swatchY) {
+        int horizontalChrome = 2 * PANEL_PAD + (STRIP_GAP + STRIP_W) * (opaque ? 1 : 2);
+        int verticalChrome = PANEL_HEIGHT - PAD_SIZE;
+        int left = swatchX - PANEL_PAD - band.x;
+        int right = band.xEnd() - (swatchX + swatchW + PANEL_PAD);
+        int above = swatchY - PANEL_PAD, below = swatchY + swatchH + PANEL_PAD;
+        int sidePad = Math.min(Math.max(left, right) - horizontalChrome, band.height - verticalChrome);
+        int stackedPad = Math.min(band.width - horizontalChrome,
+                Math.max(above - band.y, band.yEnd() - below) - verticalChrome);
+        padSize = Math.min(PAD_SIZE, Math.max(sidePad, stackedPad));
+        if (padSize < 8) return false;
+        editorWidth = padSize + horizontalChrome;
+        editorHeight = padSize + verticalChrome;
+        if (sidePad >= padSize) {
+            // Leave the whole hex readout visible whenever the column fits.
+            int readout = SettingRowLayout.HEX_W + HEX_GAP;
+            editorX = left >= editorWidth
+                    ? swatchX - PANEL_PAD - editorWidth - (left >= editorWidth + readout ? readout : 0)
+                    : swatchX + swatchW + PANEL_PAD;
+            editorPivot = Math.clamp(swatchY + swatchH / 2, band.y, band.yEnd());
+            editorY = Math.clamp(editorPivot - editorHeight / 2, band.y, band.yEnd() - editorHeight);
+        } else {
+            editorX = Math.clamp(swatchX + swatchW - editorWidth, band.x, band.xEnd() - editorWidth);
+            editorY = OverlayLayout.popupTop(below, above, editorHeight, band.y, band.yEnd());
+            editorPivot = editorY < swatchY ? editorY + editorHeight : editorY;
+        }
+        return true;
+    }
+
     public void renderFloatingEditor(GuiGraphicsExtractor ctx) {
         if (!expanded && editorProgress == 0) return;
         editorProgress = editorMotion.progress(System.nanoTime(), reducedMotion());
@@ -232,28 +265,16 @@ public class ColorSetting extends FeatureSetting {
         }
 
         if (expanded) com.aurora.client.ui.component.TooltipPresenter.suppressFrame();
-        var band = hostBand();
-        int horizontalChrome = 2 * PANEL_PAD + (STRIP_GAP + STRIP_W) * (opaque ? 1 : 2);
-        int verticalChrome = PREVIEW_S + 3 * PANEL_PAD;
-        int below = swatchY + swatchH + 2, above = swatchY - 2;
-        int availableSide = Math.max(band.yEnd() - below, above - band.y);
-        int availableHeight = Math.min(band.height, Math.max(availableSide, 32 + verticalChrome));
-        padSize = Math.min(PAD_SIZE, Math.min(band.width - horizontalChrome, availableHeight - verticalChrome));
-        if (padSize < 8) {
+        if (!layoutEditor(hostBand(), swatchX, swatchY)) {
             onDetailScreenClose();
             return;
         }
-        editorWidth = padSize + horizontalChrome;
-        editorHeight = padSize + verticalChrome;
-        editorX = Math.max(band.x, Math.min(swatchX + swatchW - editorWidth, band.xEnd() - editorWidth));
-        editorY = com.aurora.client.ui.util.OverlayLayout.popupTop(below, above, editorHeight, band.y, band.yEnd());
-        boolean upward = editorY < swatchY;
-        editorPivot = upward ? editorY + editorHeight : editorY;
+        ctx.nextStratum();
         boolean posed = com.aurora.client.ui.component.OverlayPose.push(ctx, swatchX + swatchW, editorPivot, editorProgress);
         float radius = MaterialSurface.inspector() ? 7 : AuroraTheme.RADIUS_SMALL;
         // Opaque floating face (glass rule 4: color-picker surfaces are always opaque so rows behind never bleed through).
         com.aurora.client.ui.component.MaterialSurface.tooltipFace(ctx, editorX, editorY, editorWidth, editorHeight,
-                radius, com.aurora.client.ui.component.MaterialSurface.windowCornerClearance(radius, PANEL_PAD, PANEL_PAD), editorProgress);
+                radius, com.aurora.client.ui.component.MaterialSurface.windowCornerClearance(radius, PANEL_PAD, PANEL_PAD), 1);
         padX = editorX + PANEL_PAD;
         padY = editorY + PANEL_PAD;
         hueX = padX + padSize + STRIP_GAP;
@@ -261,14 +282,13 @@ public class ColorSetting extends FeatureSetting {
         alphaX = hueX + STRIP_W + STRIP_GAP;
         alphaY = padY;
         previewX = padX;
-        previewY = padY + padSize + 8;
+        previewY = padY + padSize + PANEL_PAD;
         previewW = PREVIEW_S;
 
         drawSatLitPadCached(ctx);
-        int cx = Math.clamp(padX + Math.round(s * padSize), padX + 3, padX + padSize - 3);
-        int cy = Math.clamp(padY + Math.round((1f - l) * padSize), padY + 3, padY + padSize - 3);
-        ctx.fill(cx - 1, padY, cx + 1, padY + padSize, fade(0x80000000));
-        ctx.fill(padX, cy - 1, padX + padSize, cy + 1, fade(0x80000000));
+        int cx = Math.clamp(padX + Math.round(s * padSize), padX + 4, padX + padSize - 4);
+        int cy = Math.clamp(padY + Math.round((1f - l) * padSize), padY + 4, padY + padSize - 4);
+        ctx.fill(cx - 4, cy - 4, cx + 4, cy + 4, fade(0xB0000000));
         ctx.fill(cx - 3, cy - 3, cx + 3, cy + 3, fade(0xFFFFFFFF));
         ctx.fill(cx - 2, cy - 2, cx + 2, cy + 2, fade(ColorEntryHelper.hslaToArgb(h, s, l, 1f)));
 
@@ -290,7 +310,7 @@ public class ColorSetting extends FeatureSetting {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button, int rowX, int rowY, int rowWidth) {
-        if (resetMouseClicked(mouseX, mouseY, button)) return true;
+        if (!expanded && resetMouseClicked(mouseX, mouseY, button)) return true;
         syncCompactControl(rowX, rowY);
         if (isDisabled()) return false;
         if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return false;
@@ -532,6 +552,12 @@ public class ColorSetting extends FeatureSetting {
     }
 
     private void drawPreview(GuiGraphicsExtractor ctx) {
+        if (a < 1f) drawPreviewChecker(ctx);
+        ctx.fill(previewX, previewY, previewX + previewW, previewY + PREVIEW_S, fade(ColorEntryHelper.hslaToArgb(h, s, l, a)));
+        AuroraShapes.outline(ctx, previewX, previewY, previewW, PREVIEW_S, fade(AuroraTheme.ACCENT_BLUE), 0);
+    }
+
+    private void drawPreviewChecker(GuiGraphicsExtractor ctx) {
         long version = MenuScaleContext.activeScaleKey() * 31L;
         if (previewSurface.isCurrent(version)) {
             previewSurface.blitAt(ctx, previewX, previewY, PREVIEW_S, PREVIEW_S, fade(-1));
@@ -542,8 +568,6 @@ public class ColorSetting extends FeatureSetting {
                         previewSurface.writeArgb((px, py) -> ((px / cell) + (py / cell)) % 2 == 0 ? 0xFF555555 : 0xFFAAAAAA);
                     });
         }
-        ctx.fill(previewX, previewY, previewX + previewW, previewY + PREVIEW_S, fade(ColorEntryHelper.hslaToArgb(h, s, l, a)));
-        AuroraShapes.outline(ctx, previewX, previewY, previewW, PREVIEW_S, fade(AuroraTheme.ACCENT_BLUE), 0);
     }
 
     private static float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }

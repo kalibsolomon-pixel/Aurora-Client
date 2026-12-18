@@ -122,6 +122,44 @@ class ColorSettingPilotTest {
                 "no stale expanded state or registry focus across screen opens");
     }
 
+    @Test void editorUsesTheFullBandBesideTheSwatchAtEveryScrollPosition() {
+        var band = new com.aurora.client.ui.util.ClipBand(103, 147, 412, 216);
+        for (boolean opaque : new boolean[]{true, false}) {
+            ColorSetting row = row(new AtomicReference<>(), new AtomicInteger());
+            if (opaque) row.opaqueOnly();
+            for (int y = band.y - 15; y < band.yEnd(); y++) {
+                assertTrue(row.layoutEditor(band, 491, y));
+                assertEquals(ColorSetting.editorHeight(), field(row, "editorHeight"));
+                int x = (int) field(row, "editorX"), top = (int) field(row, "editorY");
+                assertTrue(band.contains(x, top));
+                assertTrue(x + (int) field(row, "editorWidth") <= 491);
+                assertTrue(top + ColorSetting.editorHeight() <= band.yEnd());
+            }
+        }
+    }
+
+    @Test void pairedAndNarrowRowsLeaveTheTriggerAccessible() {
+        ColorSetting row = row(new AtomicReference<>(), new AtomicInteger());
+        for (int width : new int[]{120, 210, 320, 412}) {
+            for (int height : new int[]{108, 176, 216}) {
+                var band = new com.aurora.client.ui.util.ClipBand(0, 0, width, height);
+                for (int x : new int[]{8, width / 2 - 8, width - 24}) {
+                    for (int y : new int[]{0, height / 2 - 8, height - 16}) {
+                        if (!row.layoutEditor(band, x, y)) {
+                            assertTrue(width < 210 && height <= 108);
+                            continue;
+                        }
+                        int left = (int) field(row, "editorX"), top = (int) field(row, "editorY");
+                        int right = left + (int) field(row, "editorWidth");
+                        int bottom = top + (int) field(row, "editorHeight");
+                        assertTrue(band.contains(left, top) && band.contains(right - 1, bottom - 1));
+                        assertTrue(right <= x || left >= x + 16 || bottom <= y || top >= y + 16);
+                    }
+                }
+            }
+        }
+    }
+
     private static Object field(Object target, String name) {
         try {
             var f = target.getClass().getDeclaredField(name);

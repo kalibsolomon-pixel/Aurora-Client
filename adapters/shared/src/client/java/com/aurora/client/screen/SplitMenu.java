@@ -652,8 +652,8 @@ final class SplitMenu {
                 if (row.toggle != null) {
                     row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, centerY - 7, 28, 14, mx, my);
                 }
-                if (!arranging && row.open.isMouseOver(mx, my) && row.module != null)
-                    TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);
+                if (!arranging && row.open.isFocused() && row.module != null)
+                    TooltipPresenter.offerFocused(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);
             }
             if (rows.size() > count) {
                 if (!content.settings && visibleEnd() < rows.size())

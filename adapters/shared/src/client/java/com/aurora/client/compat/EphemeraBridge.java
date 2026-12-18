@@ -292,6 +292,23 @@ public final class EphemeraBridge {
                 + " | direct fast-write " + fastWrite;
     }
 
+    public static String healthSummary() {
+        String health = readStringSupplier("mixinHealth");
+        return health == null || health.isBlank() ? "Health unavailable" : health;
+    }
+
+    /** Called only when collecting a local report, never from a frame callback. */
+    public static String settingsReport() {
+        if (!isLoaded()) return "";
+        var out = new StringBuilder("\nEphemera settings\n").append(healthSummary()).append('\n');
+        for (OptionInfo opt : options()) {
+            out.append("- ").append(opt.label()).append(": ").append(opt.value() ? "on" : "off");
+            if (opt.requiresRestart()) out.append(" (restart required for changes)");
+            out.append('\n');
+        }
+        return out.toString();
+    }
+
     public static String backend() {
         String s = readStringSupplier("backend");
         return s != null ? s : "UNKNOWN";

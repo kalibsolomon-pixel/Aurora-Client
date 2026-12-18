@@ -2,6 +2,7 @@ package com.aurora.client.screen;
 
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.AnimationPreset;
 import com.aurora.client.config.PackTweaksSettings;
 import com.aurora.client.feature.FeatureCatalog;
 import com.aurora.client.media.MediaPlayback;
@@ -1708,13 +1709,17 @@ public final class FeatureRegistry {
                                 .description("How strongly the backdrop behind Aurora's glass windows and controls is blurred, in GUI pixels. Off shows the tint alone. Drag previews the change live; release saves it.")
                 )).noSettingsToggle(true);
 
-        // Small choices are segmented rows and related switches share a row, so Swing Curve
-        // and Idle Sway Curve stay the only dropdowns.
         boolean externalPoses = com.aurora.client.health.MixinHealth.stoodDown("ThirdPersonPoseMixin");
         addWithSettings("animations",
-                "Animation & movement polish: swing curves, hand sway, idle held-item sway, compact eating and drinking, a classic block pose, equip dips, view bob, 1.8-style damage tilt, 1.8 walking and sneaking, and third-person player poses. Everything here is visual: item use, attacks and movement stay vanilla.",
+                "Adjust player poses, hand movement, item use and camera motion.",
                 () -> cfg.smoothAnimationsEnabled, v -> cfg.smoothAnimationsEnabled = v,
                 List.of(
+                        new EnumSetting<>("Preset", new AnimationPreset[]{AnimationPreset.VANILLA,
+                                AnimationPreset.CLASSIC_PVP, AnimationPreset.IMMERSIVE},
+                                () -> AnimationPreset.current(cfg, externalPoses),
+                                preset -> preset.apply(cfg, externalPoses))
+                                .resetDefault(() -> AnimationPreset.VANILLA).labels(preset -> preset.label)
+                                .description("Replace animation settings with a preset. Manual changes show as Custom."),
                         new SectionHeaderSetting("Hands & Held Items"),
                         new EnumSetting<>("Swing Curve",
                                 AuroraConfig.AnimationCurve.class,
@@ -1799,6 +1804,22 @@ public final class FeatureRegistry {
                                 .description("Backwards Walk: players' bodies turn toward the way they walk, backwards too, with the head turning further, as in 1.8. It applies to every player you see, you included. Sneak: your own crouch keeps 1.8's taller silhouette, in third person and in your inventory. Only how models are drawn on your screen changes; hitboxes and movement are vanilla."),
 
                         new SectionHeaderSetting(externalPoses ? "Third Person (Not Enough Animations)" : "Third Person"),
+                        new BooleanSetting("Bow & Crossbow", () -> cfg.animArchery, v -> cfg.animArchery = v)
+                                .resetDefault("animArchery", () -> defaults.animArchery)
+                                .description("Draw a bow toward the cheek and pull a crossbow back as it charges.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Map Reading", () -> cfg.animMapReading, v -> cfg.animMapReading = v)
+                                .resetDefault("animMapReading", () -> defaults.animMapReading)
+                                .description("Look down at a held map. Use both hands when the other hand is empty.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Boat Rowing", () -> cfg.animRowing, v -> cfg.animRowing = v)
+                                .resetDefault("animRowing", () -> defaults.animRowing)
+                                .description("Follow the stroke of each paddle while steering a boat.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Ladder Climbing", () -> cfg.animLadder, v -> cfg.animLadder = v)
+                                .resetDefault("animLadder", () -> defaults.animLadder)
+                                .description("Alternate hand and foot placement as you climb up or down a ladder.")
+                                .disabled(() -> externalPoses),
                         new BooleanSetting("Eating & Drinking", () -> cfg.animConsumePose, v -> cfg.animConsumePose = v)
                                 .resetDefault("animConsumePose", () -> defaults.animConsumePose)
                                 .description("Raise food to the mouth for each bite and tilt the head back when drinking.")

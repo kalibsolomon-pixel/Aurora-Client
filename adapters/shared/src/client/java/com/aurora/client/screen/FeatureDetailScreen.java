@@ -798,17 +798,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             }
         }
 
-        if (compact()) for (FeatureSetting setting : meta.settings) {
-            if (!setting.isVisible()) continue;
-            for (FeatureSetting part : setting.rowParts()) {
-                if (!part.isVisible()) continue;
-                if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
-                    row.renderFloatingOverlay(ctx, effMouseX, effMouseY);
-                if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
-            }
-        }
         if (overscroll != 0f) ctx.pose().popMatrix();
-        ctx.disableScissor();
         if (compact()) {
             // Rows fade into the window tint at both clip edges while more content lies beyond.
             int fadeSurface = MaterialSurface.color(ThemeToken.WINDOW_FILL);
@@ -834,6 +824,16 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                 drawBodyFades(ctx, rowX, rowW, bodyTop(), bodyBottom(), 1f, maxScroll, fadeSurface);
             }
         }
+        if (compact()) for (FeatureSetting setting : meta.settings) {
+            if (!setting.isVisible()) continue;
+            for (FeatureSetting part : setting.rowParts()) {
+                if (!part.isVisible()) continue;
+                if (part instanceof com.aurora.client.screen.setting.EnumSetting<?> row && row.popupVisible())
+                    row.renderFloatingOverlay(ctx, effMouseX, effMouseY);
+                if (part instanceof com.aurora.client.screen.setting.ColorSetting row) row.renderFloatingEditor(ctx);
+            }
+        }
+        ctx.disableScissor();
         if (compact()) {
             int titleX = listX + ROW_LEFT;
             // Title role (§4.1): the feature name in the heavier cut, centred on the Reset/Done row;
@@ -864,7 +864,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             for (String line : descriptionLines) {
                 ctx.text(this.font, AuroraFontRenderer.caption(line), titleX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
                 int lineW = AuroraFontRenderer.captionWidth(this.font, line);
-                if (fullHeaderDescription != null && !fullHeaderDescription.isBlank()
+                if (fullHeaderDescription != null && !fullHeaderDescription.isBlank() && !line.equals(fullHeaderDescription)
                         && com.aurora.client.ui.component.TooltipPresenter.hit(titleX, lineY - 1, lineW, captionH + 2, effMouseX, effMouseY)) {
                     com.aurora.client.ui.component.TooltipPresenter.offer(meta, fullHeaderDescription,
                             titleX, lineY - 1, lineW, captionH + 2);
@@ -916,8 +916,8 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         // Children: Done button.
         super.extractRenderState(ctx, effMouseX, effMouseY, delta);
 
-        // Label-hover description tooltip floats above the rows.
-        FeatureSetting.drawPendingTooltip(ctx, frameX, windowY, frameW, windowH);
+        com.aurora.client.ui.component.TooltipPresenter.drawInPanes(ctx, frameX, windowY, frameW, windowH,
+                frameX + split.sidebar());
         } finally {
             if (winPosed) ctx.pose().popMatrix();
         }

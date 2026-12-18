@@ -205,7 +205,7 @@ class PackTabsPilotTest {
     @Test
     void screenDrivesTabHoverFromThePointerOnly() throws Exception {
         String src = screenSource();
-        assertTrue(src.contains("activeTabT = materialHover(\"tab:\" + i,hover);"),
+        assertTrue(src.contains("float t = materialHover(\"tab:\" + i,hover);"),
                 "the active tab's animator must advance from the pointer only");
         assertFalse(src.contains("hover || isActive"),
                 "the hover||selected conflation is banned — selection reads through the persistent wash");

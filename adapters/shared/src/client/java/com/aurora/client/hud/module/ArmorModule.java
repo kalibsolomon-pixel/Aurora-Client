@@ -44,8 +44,6 @@ public class ArmorModule extends HudModule {
     private static final int TEXT_GAP = 3;
     /** Horizontal layout: gap between adjacent cells. */
     private static final int COL_GAP = 4;
-    /** Translucent backing behind each durability readout above the hotbar strip. */
-    private static final int READOUT_PLATE = 0x8C000000;
 
     // Durability-bar geometry (matches vanilla hotbar item bar conventions:
     // 13x2 dark frame with a 12x1 colored fill on the top row).
@@ -318,7 +316,7 @@ public class ArmorModule extends HudModule {
 
                 String text = formatDurabilitySlot(i, s, fmt);
                 if (!text.isEmpty()) {
-                    drawFitted(ctx, tr, i, text, iconX + ICON / 2f, y, PLAIN_PITCH - 2, color, false);
+                    drawFitted(ctx, tr, i, text, iconX + ICON / 2f, y, PLAIN_PITCH - 2, color);
                 }
 
                 if (drawBars && s.getMaxDamage() > 0) {
@@ -392,7 +390,7 @@ public class ArmorModule extends HudModule {
 
                 String text = formatDurabilitySlot(i, stack, fmt);
                 if (hasText && !text.isEmpty()) {
-                    drawFitted(ctx, tr, i, text, iconX + ICON / 2f, y, HudBackgrounds.CELL_PITCH - 3, textColor, true);
+                    drawFitted(ctx, tr, i, text, iconX + ICON / 2f, y, HudBackgrounds.CELL_PITCH - 3, textColor);
                 }
             }
             return;
@@ -422,13 +420,10 @@ public class ArmorModule extends HudModule {
 
     /**
      * Draws a durability readout centred on {@code centerX}, at most {@code maxW}
-     * wide: a readout wider than its slot is drawn smaller (down to
-     * {@value #MIN_TEXT_SCALE}) rather than widening the slot. With {@code plate},
-     * a faint backing like the strip below it: the numbers float over the world
-     * and washed out on snow and sky (council 2026-11-18).
+     * wide, scaling down to {@value #MIN_TEXT_SCALE} to fit the slot.
      */
     private void drawFitted(GuiGraphicsExtractor ctx, Font tr, int slot, String text, float centerX, int y,
-                            int maxW, int color, boolean plate) {
+                            int maxW, int color) {
         int tw = widthForSlot(tr, slot, text);
         float s = tw > maxW ? Math.max(MIN_TEXT_SCALE, maxW / (float) tw) : 1f;
         boolean unit = s >= 0.999f;
@@ -441,7 +436,6 @@ public class ArmorModule extends HudModule {
             }
             int tx = unit ? Math.round(centerX - tw / 2f) : Math.round(-tw / 2f);
             int ty = unit ? y : 0;
-            if (plate) ctx.fill(tx - 2, ty - 1, tx + tw + 1, ty + tr.lineHeight, READOUT_PLATE);
             com.aurora.client.hud.HudTextPainter.draw(ctx, tr, textCache.text(slot, text), tx, ty, color);
         } finally {
             if (!unit) ctx.pose().popMatrix();

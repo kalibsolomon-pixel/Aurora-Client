@@ -134,6 +134,14 @@ class TextOptionsTest {
         }
     }
 
+    @Test void armorDurabilityUsesTheHudShadowWithoutANumberBackground() {
+        String armor = SourceTree.read("hud/module/ArmorModule.java");
+        String readout = armor.substring(armor.indexOf("private void drawFitted("),
+                armor.indexOf("private static void drawDurabilityBar("));
+        assertTrue(readout.contains("HudTextPainter.draw("));
+        assertFalse(readout.contains("ctx.fill("), "durability numbers have no separate background");
+    }
+
     @Test void hudTextGoesThroughThePainter() throws Exception {
         for (Path root : new Path[]{SourceTree.SHARED, SourceTree.CLIENT}) {
             try (var files = Files.walk(root.resolve("com/aurora/client/hud"))) {
