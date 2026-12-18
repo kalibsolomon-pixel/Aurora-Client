@@ -112,7 +112,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     private final com.aurora.client.ui.component.Toast resetToast = new com.aurora.client.ui.component.Toast();
 
     private java.util.List<String> guideLines = java.util.List.of();
-    private boolean guideHidden;
+    private boolean guideKeyDown;
     private int guideWidth = -1;
     private int guideTextWidth;
     private int columnWidth;
@@ -301,7 +301,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         // Instructions: one compact floating pill above the hotbar instead of a
         // full-width line across the top that collided with corner modules.
         // Hidden while a drag is in progress so it never covers the target.
-        if (!NativeGui.visible(settingsBtn) || guideHidden) return;
+        if (!NativeGui.visible(settingsBtn) || AuroraConfig.get().hudEditorGuideHidden) return;
         int hintWidth = Math.max(1, Math.min(this.width - 32, 420));
         if (hintWidth != guideWidth || com.aurora.client.ui.util.AuroraFontRenderer.styleKey() != guideStyle) {
             guideWidth = hintWidth; guideStyle = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
@@ -418,6 +418,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
 
     @Override
     public void removed() {
+        guideKeyDown = false;
         super.removed();
     }
 
@@ -841,12 +842,17 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
      * Escape unwinds one layer at a time (design language §8.7): while Reset
      * Positions is armed, the first Escape disarms and CONSUMES the press;
      * the next Escape closes the editor and saves the layout. H toggles
-     * the shortcut guide for this editing session.
+     * the saved shortcut guide preference once per press.
      */
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent _kev) {
         if (_kev.key() == InputConstants.KEY_H) {
-            guideHidden = !guideHidden;
+            if (!guideKeyDown) {
+                guideKeyDown = true;
+                AuroraConfig cfg = AuroraConfig.get();
+                cfg.hudEditorGuideHidden = !cfg.hudEditorGuideHidden;
+                AuroraConfig.save();
+            }
             return true;
         }
         if (_kev.key() == InputConstants.KEY_ESCAPE && resetConfirm.isArmed()) {
@@ -855,6 +861,15 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             return true;
         }
         return super.keyPressed(_kev);
+    }
+
+    @Override
+    public boolean keyReleased(net.minecraft.client.input.KeyEvent event) {
+        if (event.key() == InputConstants.KEY_H) {
+            guideKeyDown = false;
+            return true;
+        }
+        return super.keyReleased(event);
     }
 
     @Override
