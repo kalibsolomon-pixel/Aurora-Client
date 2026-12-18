@@ -1,5 +1,6 @@
 package com.aurora.client.ui.text;
 
+import com.aurora.client.compat.EphemeraBridge;
 import com.aurora.client.health.HealthTestAccess;
 import com.aurora.client.ui.util.ShaderLoad;
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +25,39 @@ class SdfPipelineCheckTest {
         SdfTextSupport.resetForTests();
         HealthTestAccess.reset(null);
         compiles.set(0);
+    }
+
+    @Test void onlyTemporaryFallbacksDeferPreparedTextOncePerFrame() throws Exception {
+        // Stand in for the Runnable published by Ephemera without loading a mod in JUnit.
+        var hook = EphemeraBridge.class.getDeclaredField("deferTextCache");
+        hook.setAccessible(true);
+        var previous = hook.get(null);
+        var calls = new AtomicInteger();
+        try {
+            hook.set(null, (Runnable) calls::incrementAndGet);
+            SdfTextSupport.beginFrame();
+            assertFalse(SdfTextSupport.checkPipeline(() -> true));
+            assertFalse(SdfTextSupport.checkPipeline(() -> true));
+            assertEquals(1, calls.get(), "do not retain raster text while waiting for shaders");
+
+            ShaderLoad.markApplied();
+            SdfTextSupport.beginFrame();
+            assertTrue(SdfTextSupport.checkPipeline(() -> true));
+            assertTrue(SdfTextSupport.canWarmGlyph());
+            SdfTextSupport.recordWarmup(System.nanoTime() - 3_000_000);
+            assertEquals(1, calls.get(), "using the budget alone did not emit a bitmap");
+            assertFalse(SdfTextSupport.canWarmGlyph());
+            assertFalse(SdfTextSupport.canWarmGlyph());
+            assertEquals(2, calls.get(), "retry the cold glyph next frame");
+
+            SdfTextSupport.beginFrame();
+            assertTrue(SdfTextSupport.canWarmGlyph());
+            assertFalse(SdfTextSupport.checkPipeline(() -> false));
+            assertEquals(2, calls.get(), "permanent bitmap fallback remains cacheable");
+        } finally {
+            hook.set(null, previous);
+            SdfTextSupport.beginFrame();
+        }
     }
 
     @Test void waitsWithoutCompilingOrFailingBeforeTheShaderLoaderApplied() {

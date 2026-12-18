@@ -1,6 +1,7 @@
 package com.aurora.client.ui.text;
 
 import com.aurora.client.AuroraClient;
+import com.aurora.client.compat.EphemeraBridge;
 import com.aurora.client.health.MixinHealth;
 import com.aurora.client.ui.util.ShaderLoad;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -16,6 +17,7 @@ public final class SdfTextSupport {
     private static volatile boolean failed;
     private static boolean gui;
     private static long warmupNanos;
+    private static boolean deferredTextCache;
     /** A pipeline look was answered "not yet", so the log can say the shader loader was waited for. */
     private static boolean pipelineWaited;
 
@@ -64,9 +66,24 @@ public final class SdfTextSupport {
 
     public static void endGui(boolean previous) { gui = previous; }
 
-    public static void beginFrame() { warmupNanos = 0; }
+    public static void beginFrame() {
+        warmupNanos = 0;
+        deferredTextCache = false;
+    }
 
-    static boolean canWarmGlyph() { return warmupNanos < WARMUP_NANOS; }
+    // A prepared line retains its glyphs. A cache hit would skip the next attempt
+    // to build the distance field, even after the shader or warmup budget is ready.
+    private static void temporaryBitmap() {
+        if (deferredTextCache) return;
+        deferredTextCache = true;
+        EphemeraBridge.deferTextCache();
+    }
+
+    static boolean canWarmGlyph() {
+        if (warmupNanos < WARMUP_NANOS) return true;
+        temporaryBitmap();
+        return false;
+    }
 
     static void recordWarmup(long start) { warmupNanos += System.nanoTime() - start; }
 
@@ -104,6 +121,7 @@ public final class SdfTextSupport {
     static boolean checkPipeline(BooleanSupplier compiles) {
         if (!ShaderLoad.settled()) {
             pipelineWaited = true;
+            temporaryBitmap();
             return false;
         }
         try {
@@ -121,6 +139,7 @@ public final class SdfTextSupport {
     }
 
     static void resetForTests() {
+        beginFrame();
         failed = false;
         pipelineWaited = false;
     }
