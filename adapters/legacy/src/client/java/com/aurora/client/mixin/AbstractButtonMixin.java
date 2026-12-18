@@ -3,6 +3,7 @@ package com.aurora.client.mixin;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.screen.BrowserTheme;
+import com.aurora.client.screen.IasTheme;
 import com.aurora.client.ui.component.Button;
 import com.aurora.client.ui.component.ToggleSwitch;
 import net.minecraft.client.Minecraft;
@@ -44,6 +45,12 @@ public abstract class AbstractButtonMixin {
         if (!AuroraConfig.get().customTitleScreen) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || com.aurora.client.adapter.NativeUi.screen(mc) == null) return false;
+        if (IasTheme.active(NativeUi.screen(mc))) {
+            Class<?> type = getClass();
+            return type == net.minecraft.client.gui.components.Button.Plain.class
+                    || type == net.minecraft.client.gui.components.Checkbox.class
+                    || type.getName().equals("ru.vidtu.ias.screen.PopupButton");
+        }
         if (!BrowserTheme.applies(com.aurora.client.adapter.NativeUi.screen(mc))) return false;
 
         // Match concrete classes only. Custom buttons and image buttons render their
@@ -97,6 +104,12 @@ public abstract class AbstractButtonMixin {
             // The account switcher shows only a glyph; IAS keeps its tooltip.
             // The World tab labels these compact booleans separately. Full-width
             // cycle buttons carry the setting name and must keep their text.
+            if (self instanceof net.minecraft.client.gui.components.Checkbox box) {
+                if (aurora$switch == null) aurora$switch = new ToggleSwitch(box::selected, value -> {}).capsule();
+                IasTheme.checkbox(ctx, box, aurora$switch, mouseX, mouseY);
+                ci.cancel();
+                return;
+            }
             if (self instanceof CycleButton<?> cycle && cycle.getValue() instanceof Boolean
                     && self.getWidth() <= 48 && NativeUi.screen(Minecraft.getInstance())
                     instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen) {
@@ -117,8 +130,10 @@ public abstract class AbstractButtonMixin {
             if (account) aurora$alignToRow(self);
             else {
                 aurora$painter.label(self.getMessage());
-                aurora$painter.primary(self.active && BrowserTheme.primary(NativeUi.screen(Minecraft.getInstance()), self.getMessage()));
-                aurora$painter.destructive(self.active && BrowserTheme.destructive(self.getMessage()));
+                var screen = NativeUi.screen(Minecraft.getInstance());
+                boolean ias = IasTheme.active(screen);
+                aurora$painter.primary(self.active && (ias ? IasTheme.primary(self.getMessage()) : BrowserTheme.primary(screen, self.getMessage())));
+                aurora$painter.destructive(self.active && (ias ? IasTheme.destructive(self.getMessage()) : BrowserTheme.destructive(self.getMessage())));
             }
             aurora$painter.focused(self.isFocused()).disabled(!self.active);
             aurora$painter.renderOverlay(ctx,self.getX(),self.getY(),self.getWidth(),self.getHeight(),mouseX,mouseY);

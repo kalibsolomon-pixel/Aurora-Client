@@ -70,6 +70,22 @@ class TitleScreenContractTest {
         assertTrue(SCREEN.contains("aurora.title.account_switcher_missing"));
     }
 
+    @Test void accountDialogsLeavePasswordsToTheSwitchersOwnFormatter() {
+        assertTrue(SourceTree.read("mixin/TextEditingMixin.java").contains("!com.aurora.client.screen.AuroraAccountSwitcherApi.isPopupField(self)"),
+                "Never capture masked fields in the undo history");
+        if (SourceTree.ADAPTER.endsWith("26.4")) return;
+        assertTrue(SourceTree.read("mixin/EditBoxMixin.java").contains("!com.aurora.client.screen.AuroraAccountSwitcherApi.isPopupField(this)"),
+                "The generic field renderer draws raw text");
+        String field = SourceTree.read("mixin/IasFieldMixin.java");
+        assertFalse(field.contains("getValue("));
+        for (String source : new String[]{"screen/IasTheme", "mixin/IasScreenMixin", "mixin/IasEntryMixin", "mixin/IasFieldMixin", "mixin/IasSkinMixin"}) {
+            String text = SourceTree.read(source + ".java");
+            for (String banned : new String[]{"import ru.vidtu", "IASStorage", "LoginData", "MSAuth", "getAccessToken"}) {
+                assertFalse(text.contains(banned), source + " must remain independent of " + banned);
+            }
+        }
+    }
+
     @Test void accountCardIsInGameAccountSwitchersEntryPoint() {
         // Owner 2026-11-12: IAS-style switching, with IAS itself unchanged.
         String api = SourceTree.read("screen/AuroraAccountSwitcherApi.java");

@@ -2,6 +2,7 @@ package com.aurora.client.mixin;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.BrowserTheme;
+import com.aurora.client.screen.IasTheme;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -40,6 +41,7 @@ public abstract class BrowserListMixin {
     @ModifyVariable(method = "addEntry(Lnet/minecraft/client/gui/components/AbstractSelectionList$Entry;I)I",
             at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private int aurora$paddedPitch(int height) {
+        if (IasTheme.accountList(this)) return 24;
         return aurora$browser() ? height + 8 : height;
     }
 
@@ -53,8 +55,22 @@ public abstract class BrowserListMixin {
         if (aurora$browser()) cir.setReturnValue(cir.getReturnValueI() + 8);
     }
 
+    // Vanilla clamps the unscaled list to the GUI viewport before applying its pose.
+    @Inject(method = "enableScissor", at = @At("HEAD"), cancellable = true)
+    private void aurora$accountClip(GuiGraphicsExtractor g, CallbackInfo ci) {
+        if (!IasTheme.accountList(this)) return;
+        var list = (AbstractSelectionList<?>) (Object) this;
+        com.aurora.client.ui.util.MenuScaleContext.enableScissor(g, list.getX(), list.getY() + 2,
+                list.getRight(), list.getBottom() - 2);
+        ci.cancel();
+    }
+
     @Inject(method = "extractListBackground", at = @At("HEAD"), cancellable = true)
     private void aurora$listWell(GuiGraphicsExtractor g, CallbackInfo ci) {
+        if (IasTheme.accountList(this)) {
+            ci.cancel(); // The inset is part of the account manager frame.
+            return;
+        }
         if (!aurora$browser()) return;
         var list = (AbstractSelectionList<?>) (Object) this;
         int inset = (list.getWidth() - BrowserTheme.LIST_WIDTH) / 2;
@@ -69,26 +85,27 @@ public abstract class BrowserListMixin {
 
     @Unique
     private static int aurora$lane(AbstractSelectionList<?> list) {
+        if (IasTheme.accountList(list)) return list.getRight() - 10;
         return list.getX() + (list.getWidth() - BrowserTheme.LIST_WIDTH) / 2 + BrowserTheme.LIST_WIDTH - 8;
     }
 
     // Move vanilla's drag target with the painted thumb. Keep the entire native input width.
     @Inject(method = "scrollBarX", at = @At("HEAD"), cancellable = true)
     private void aurora$scrollX(CallbackInfoReturnable<Integer> cir) {
-        if (aurora$browser()) cir.setReturnValue(aurora$lane((AbstractSelectionList<?>) (Object) this));
+        if (aurora$browser() || IasTheme.accountList(this)) cir.setReturnValue(aurora$lane((AbstractSelectionList<?>) (Object) this));
     }
 
     @WrapWithCondition(method = "extractWidgetRenderState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/components/AbstractSelectionList;extractScrollbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V"))
     private boolean aurora$scrollbar(AbstractSelectionList<?> list, GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        if (!aurora$browser()) return true;
+        if (!aurora$browser() && !IasTheme.accountList(this)) return true;
         int max = list.maxScrollAmount();
         int track = list.getHeight() - 16;
         if (max > 0 && track > 0) {
             int left = aurora$lane(list), x = left + (list.scrollbarWidth() - 3) / 2, y = list.getY() + 8;
             double size = Math.clamp(track * (double) list.getHeight() / (list.getHeight() + max), Math.min(16, track), track);
             var thumb = ScrollbarChrome.thumb(y, track, size, list.scrollAmount() / max,
-                    Minecraft.getInstance().getWindow().getGuiScale());
+                    com.aurora.client.ui.util.MenuScaleContext.activeScale());
             boolean hot = mouseX >= left && mouseX < left + list.scrollbarWidth() && mouseY >= y && mouseY < y + track;
             ScrollbarChrome.track(g, x, y, track, ThemeToken.ON_BACKGROUND);
             ScrollbarChrome.draw(g, x, thumb, hot, ThemeToken.ON_BACKGROUND);
@@ -98,12 +115,20 @@ public abstract class BrowserListMixin {
 
     @Inject(method = "extractListSeparators", at = @At("HEAD"), cancellable = true)
     private void aurora$hideSeparators(GuiGraphicsExtractor g, CallbackInfo ci) {
-        if (aurora$browser()) ci.cancel();
+        if (aurora$browser() || IasTheme.accountList(this)) ci.cancel();
     }
 
     @Inject(method = "extractItem", at = @At("HEAD"), cancellable = true)
     private void aurora$row(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta,
                             @Coerce LayoutElement entry, CallbackInfo ci) {
+        if (IasTheme.accountList(this)) {
+            var accounts = (AbstractSelectionList<?>) (Object) this;
+            int left = entry.getX(), top = entry.getY();
+            boolean hover = mouseX >= left && mouseX < left + entry.getWidth() && mouseY >= top && mouseY < top + entry.getHeight();
+            MaterialSurface.selection(g, left - 2, top, entry.getWidth() + 4, entry.getHeight() - 2,
+                    MaterialSurface.CARD_RADIUS, accounts.getSelected() == entry, hover ? 1 : 0, true);
+            return;
+        }
         if (!aurora$browser()) return;
         var list = (AbstractSelectionList<?>) (Object) this;
         if (entry instanceof ServerSelectionList.LANHeader) {
@@ -148,6 +173,6 @@ public abstract class BrowserListMixin {
     @Inject(method = "extractSelection", at = @At("HEAD"), cancellable = true)
     private void aurora$replaceSelection(GuiGraphicsExtractor g, @Coerce LayoutElement entry, int color,
                                          CallbackInfo ci) {
-        if (aurora$browser()) ci.cancel();
+        if (aurora$browser() || IasTheme.accountList(this)) ci.cancel();
     }
 }

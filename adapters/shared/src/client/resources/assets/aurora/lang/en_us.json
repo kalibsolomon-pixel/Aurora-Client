@@ -9,6 +9,8 @@
   "aurora.button.options": "Options",
   "aurora.button.aurora_settings": "Aurora Settings",
   "aurora.button.settings": "Settings",
+  "aurora.ias.empty": "Add an account to get started",
+  "aurora.ias.no_matches": "No matching accounts",
   "aurora.title.switch_account": "Switch account (In-Game Account Switcher)",
   "aurora.title.account_switcher_missing": "Install In-Game Account Switcher to add and switch accounts here.",
   "aurora.button.mods": "Mods",
