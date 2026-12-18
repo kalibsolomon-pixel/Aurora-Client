@@ -654,8 +654,16 @@ final class SplitMenu {
                 if (row.toggle != null) {
                     row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, centerY - 7, 28, 14, mx, my);
                 }
-                if (!arranging && row.open.isMouseOver(mx, my) && row.module != null)
-                    TooltipPresenter.offer(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);
+                if (!arranging && focused) {
+                    List<Component> lines = fitted.get(row.label);
+                    String help = !lines.isEmpty() && lines.getLast().getString().endsWith("\u2026") ? row.label : null;
+                    if (row.module != null) {
+                        String note = row.module.hoverText();
+                        if (!java.util.Objects.equals(note, row.module.description)) help = note;
+                    }
+                    if (row.open.isMouseOver(mx, my)) TooltipPresenter.offer(row, help, x, ry, row.open.getWidth(), h);
+                    else TooltipPresenter.offerFocused(row, help, x, ry, row.open.getWidth(), h);
+                }
             }
             if (rows.size() > count) {
                 if (!content.settings && visibleEnd() < rows.size())

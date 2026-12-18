@@ -81,8 +81,8 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   Style when the label fits alongside the choices. Keep the Zoom key and
   its conflict warning together above the magnification controls. Pair
   Magnification with Zoom tips and stack them in narrow layouts.
-- Crosshair and Appearance offer direct choices of Valley, Camp and Forest
-  from the active resource pack's panorama. Normal outlines the area that
+- Crosshair and Appearance offer direct choices of Ocean, Grove and Mesa
+  from three distinct Aurora panoramas. Normal outlines the area that
   Zoom will magnify as the player adjusts Zoom Level. Use a short borderless
   caption to distinguish it from the scene controls. Give the shorter Zoom
   page extra preview height on tall screens and keep the 1.5x outline clear
@@ -355,8 +355,8 @@ World-space text and non-bundled fallback glyphs retain the bitmap path.
 | Window identity | "AURORA", text only (owner ruling 2026-10-06), in the `TITLE` role at the top left of the main window. |
 | Feature description | Secondary, `CAPTION` role (§4.1), one ellipsized line under a detail screen's title with the full description shown on hover (2026-12-06; caption 2026-12-11). |
 | Attached subtitle/attribution | Muted (warning when it reports a broken mixin or crash quarantine), `CAPTION` role, after the description. |
-| Settings group heading | Primary, `HEADING` role (§4.1); hovering or keyboard-focusing the heading shows the group hint (`FeatureMetadata.pageSummary`) as a tooltip without adding an icon or underline (2026-12-06). |
-| Settings group summary | Inline only when reporting an active mixin/health warning; healthy group hints live on the heading tooltip so pages stay compact. |
+| Settings group heading | Primary, HEADING role. Keep ordinary section headings free of description popups. |
+| Settings group summary | Show active health warnings inline. |
 | Section header | Muted, generally uppercase, more space above than below. |
 | Setting label | Primary, left-aligned to the section content column. |
 | Value/subtitle line | Secondary, `CAPTION` role, beneath the label only when it exposes otherwise hidden state. |
@@ -864,11 +864,12 @@ Preferred easing and performance principles:
 - Animations only transform poses (`GuiGraphicsExtractor.pose()`) and cached-layer alpha —
   never invalidate `UiLayerCache` or re-rasterize textures per frame because something is moving.
 - Interruption/reversal continues smoothly from current progress rather than restarting or snapping.
-- Tooltips use a 500 ms initial dwell (2026-12-06) and 200 ms fade, with immediate hand-off while a
-  tooltip is still visible or fading, and open on keyboard focus as well as pointer hover.
-  Feature cards in both layouts share their narrated summary and any session warning with the
-  tooltip. A truncated search caption takes priority under the pointer. Cards offer no hints
-  while being rearranged or switching layouts.
+- Wait one second on each hover or keyboard focus before showing a tooltip.
+  Restart the delay when the target changes or scrolls. Fade over 200 ms.
+  Center hints below their source, flip above when needed, and keep them
+  within their own pane. Use the side when neither vertical position fits.
+  Reserve hints for clipped text, icon actions, key bindings, changing values
+  and warnings. Keep routine descriptions available to narration.
 - **Single Reduced Motion switch:** General → Interface → Reduced Motion (`reducedMotion`, off
   by default) keeps the tooltip dwell while removing fades, and snaps all springs, window/overlay
   transitions, tab/page slides, list stagger/reflow, height expansion, rubber-band overscroll,
@@ -1302,7 +1303,7 @@ information should not be tooltip-only.
   release default through the row's existing setter/responder, then saves asynchronously.
   Nullable colour overrides return to inheritance. A single value is easy to change again,
   so this action is single-press; whole-feature Reset retains §8.7's press-again confirmation.
-- Keybind labels show the same description tooltip as other setting labels at both densities.
+- Keybind labels keep their binding help at both densities.
 - **Paired rows (2026-12-06):** two short related switches, sliders or colours may share one
   row as halves (`PairSetting`; the Crosshair page). Each half is the ordinary row at half the
   width: the left label keeps the row's label column, the right control ends on the row's

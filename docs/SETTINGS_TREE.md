@@ -486,6 +486,8 @@ In a world, Resource Packs blurs and dims the game behind the two pack lists. Fr
 #### Resourcepack Browser: removed `{card:resourcepack_browser}`
 No longer a card (2026-12-07). The Modrinth browser opens only from the Resource Pack Manager's **Modrinth** footer button (Options → Resource Packs, or Settings → Tools → Resource Packs → Open Pack Manager…), and its switch was retired. The catalog keeps the id as the unlisted Resource Pack Manager.
 
+The Modrinth browser uses the same window and sidebar dimensions as Settings. Filter by category on the left and search above the results on the right. Each pack has its own row with an Install button. Select the rest of the row to see its details.
+
 #### Display Settings: split `{card:miscellaneous}`
 No longer a card or a feature. Until 2026-11-23 it was one catalog feature holding Frame Pacing (since removed — handled by Ephemera), Decoupled Input, Tab List, Nametags, Per-Sound Volume, Streamer Mode and Server List; each remaining feature (`{card:decoupled_input}` … `{card:server_list}`) now has its own fair-play class, health note and reset, shown as an entry on a Settings sub-tab (4.3). Each keeps its own Enabled toggle in its rows.
 

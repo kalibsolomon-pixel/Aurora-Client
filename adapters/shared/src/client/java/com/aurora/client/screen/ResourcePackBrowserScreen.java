@@ -3,6 +3,9 @@ package com.aurora.client.screen;
 import com.aurora.client.adapter.NativeGui;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.util.AuroraFontRenderer;
+import com.aurora.client.ui.util.MaterialIconRenderer;
+import com.aurora.client.ui.util.SplitLayout;
+import com.aurora.client.ui.util.WordWrap;
 
 import com.aurora.client.modrinth.ModrinthApi;
 import com.aurora.client.modrinth.PackDownload;
@@ -49,113 +52,52 @@ import java.util.concurrent.CompletableFuture;
 /**
  * In-game browser for Modrinth resource packs.
  *
- * <p>Layout: a left sidebar with category tabs matching Modrinth's own
- * resourcepack site (resolutions, categories, features), a search bar at
- * the top of the main panel, and a scrollable grid of cards below. Each
- * card shows a thumbnail (or letter placeholder), title, author, download
- * count, and an Install button. Previously-viewed categories and searches
- * are cached for instant re-display.
- *
- * <p><b>Resourcify-inspired enhancements:</b>
- * <ul>
- *   <li>Theme integration — every color routes through {@link AuroraTheme},
- *       so the browser respects the user's configured accent + background
- *       palette instead of hardcoding white-on-near-black.</li>
- *   <li>Eased hover feedback — cards, tabs and install buttons animate
- *       their fill/outline over 140 ms via the canonical §8.3
- *       {@link HoverAnim#symmetric} vocabulary (Phase B pack-tabs pilot,
- *       2026-09-18; the screen's former local 150 ms animator is retired).
- *       Tabs model OVERLAPPING state channels: <b>selected</b> — the
- *       persistent {@code activeCategory}, painted as the accent wash that
- *       is visible at hover 0 (never through hover progress); <b>hover</b> —
- *       pointer-only, symmetric 140 ms, never pinned by selection or focus;
- *       <b>focused</b> — the Button-family 1 px accent hairline on the tab's
- *       own {@link SemanticActionControl} (Tab traversal + Enter/Space
- *       activation + Selected/Not-selected narration + exactly one
- *       selection click; reselecting the current category is a silent
- *       no-op); <b>disabled</b> — N/A (every category is always available;
- *       the only gating is per-frame availability under the sidebar clip
- *       band and the detail modal).</li>
- *   <li>Smooth (target-based) scrolling for both the card grid and the
- *       category sidebar — wheel input sets a target offset and the render
- *       loop lerps toward it, so scrolling glides instead of snapping.</li>
- *   <li>Glass material — the sidebar and detail modal render as DEPRESSED
- *       glass containers, the selected category tab as a RAISED glass tile
- *       (its renderPanel call captures its own backdrop slice — per-element
- *       UV), and the install/close buttons are the shared glass {@link
- *       Button} painter, the same pixels {@link ButtonWidget} wraps for the
- *       Done button. Cards are deliberately FLAT (audit R9, 2026-09-08):
- *       their hover-lerp tint is fully opaque, so a glass card's blur was
- *       completely occluded — every card paid capture→blur→readback for
- *       pixels identical to the flat fill, and a full grid of them plus
- *       their install buttons could exhaust the 24-panel output pool
- *       (audit B1/B2). Thumbnails, the search field and cards stay opaque
- *       per the mod-wide glass conventions; every glass element falls back
- *       to its flat fill when the renderer declines (no world, screenshot
- *       in flight, failure).</li>
- *   <li>§6 convention 6, structural (2026-09-11 — completing the mod-wide
- *       pre-dim rollout): beginGlassPass → every surface (sidebar, active
- *       tab under the tracked sidebar clip, card install buttons under the
- *       tracked grid clip, search field, Done) → GlassSurface.overlayDim at
- *       this screen's original 0x55 strength of the OVERLAY_DIM token →
- *       content. The detail modal is the screen's one ABOVE-the-dim layer
- *       (§9): its panel paints through GlassSurface.aboveDimContainer and
- *       its buttons drive their surfaces inside a GlassSurface above-dim
- *       zone, in the content phase, rims in place.</li>
- *   <li>Animated loading spinner instead of static "Loading…" text.</li>
- *   <li>Pack detail modal — clicking a card body opens a centered detail
- *       sheet (Resourcify's signature affordance) showing a large preview,
- *       full description and a primary Install action.</li>
- * </ul>
+ * <p>The split window owns the backdrop. The category rail and results scroll
+ * independently. Each pack has one row with a dedicated Install action.
+ * The glass, content and input passes share a single visible-row walk.
+ * Selecting a row opens the detail sheet above the dim.
  *
  * <p>Threading: all network I/O runs on {@link ModrinthApi#IO_EXECUTOR}.
  * The client thread consumes only the latest finished search, including cache hits.
  */
 public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements ThemedScreen {
-    /** The window owns the one backdrop capture; child buttons/rows use cached faces
-     *  (a per-button blur tinted each control by whatever sat behind it). */
-    private String cachedDetailDescId;
+    private static final int CLOSE_W = 60;
+    private ModrinthProject cachedDetail;
+    private Component detailTitle, detailAuthor, detailCounts;
     private int cachedDetailDescW = -1;
     private int cachedDetailDescMaxLines = -1;
     private long cachedDetailDescStyleKey = Long.MIN_VALUE;
     private List<net.minecraft.util.FormattedCharSequence> cachedDetailDescLines = List.of();
 
+    @Override public boolean splitInspector() { return true; }
     @Override public boolean parentGlassOnly() { return true; }
 
     // ---- Layout constants ----
     // The frame room (com.aurora.client.ui.util.UiDensity.FRAME_EDGE) sits outside the sidebar, the
     // top bar and the scrollbar, so the window bevel never crowds them.
     private static final int SIDEBAR_PAD    = com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
-    private static final int SIDEBAR_W      = 100 + 2 * SIDEBAR_PAD;
-    private static final int TOP_BAR_H      = com.aurora.client.ui.util.UiDensity.HEADER + com.aurora.client.ui.util.UiDensity.HEADER_BODY_GAP;
-    /** Card grid: one column that DERIVES from the frame (owner ruling
-     *  2026-10-30 — the old fixed 260 px cards overflowed the uniform window;
-     *  everything below keys off {@link #cardW()}). */
-    private static final int CARD_MIN_W     = 180;
-    private static final int CARD_H         = 76;
-    private static final int CARD_GAP       = 8;
+    private int sidebarWidth;
+    private static final int CARD_H = 68, CARD_GAP = 8;
+    private static final int INSTALL_W = 72, INSTALL_H = 20;
     /** Right gutter inside the frame: the frame room, the 4 px scrollbar
      *  track and its gap from the cards. */
     private static final int RIGHT_PAD      = com.aurora.client.ui.util.UiDensity.FRAME_EDGE + 4 + com.aurora.client.ui.util.UiDensity.SCROLLBAR_GAP;
-    /** The result-count line sits in its own row between the search bar and
-     *  the grid; the grid's clip starts below it so scrolled cards never
-     *  run under the count. */
-    private static final int COUNT_Y        = TOP_BAR_H - 4;
-    private static final int LIST_TOP       = TOP_BAR_H + 10;
+    private static final int SEARCH_Y = 46, LIST_TOP = 76;
     private static final int LIST_BOTTOM_PAD = com.aurora.client.ui.util.UiDensity.FRAME_EDGE;
-    private static final int THUMB_SIZE     = 48;
+    private static final int THUMB_SIZE     = 46;
     private static final int THUMB_PAD      = 10;
-    private static final int TAB_H          = 18;
-    private static final int TAB_GAP        = 3;
-    private static final int HEADER_H       = 16;
+    private static final int TAB_H          = 22;
+    private static final int TAB_GAP        = 2;
+    private static final int HEADER_H       = 24;
 
-    // ---- Uniform window (compact pass, 2026-10-30) ----
     // Screen dimensions must remain the Aurora viewport. The menu scale check uses
     // them every frame to decide when Minecraft needs to rebuild this screen.
     private int ox, oy, frameW, frameH;
 
     private void frameViewport() {
-        var frame = com.aurora.client.ui.util.UiDensity.window(width, height);
+        var split = SplitLayout.resolve(width, height);
+        sidebarWidth = split.sidebar();
+        var frame = split.frame();
         ox = frame.x(); oy = frame.y();
         frameW = frame.width(); frameH = frame.height();
     }
@@ -172,7 +114,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     }
 
     @Override
-    public void mouseMoved(double mouseX, double mouseY) { super.mouseMoved(mouseX - ox, mouseY - oy); }       // sidebar section header row height
+    public void mouseMoved(double mouseX, double mouseY) { super.mouseMoved(mouseX - ox, mouseY - oy); }
     /** §8.3 canonical hover duration — tabs and card bodies alike (Phase B). */
     private static final long HOVER_MS      = 140L;
     // (removed SCROLL_EASE — scroll easing is delta-time based in render(),
@@ -186,7 +128,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
      * categories / features) to mirror modrinth.com/resourcepacks.
      */
     private static final CategoryTab[] CATEGORIES = {
-            new CategoryTab("All", null, Section.NONE),
+            new CategoryTab("All packs", null, Section.NONE),
             // ---- Categories ----
             new CategoryTab("Categories", null, Section.HEADER),
             new CategoryTab("Vanilla-like", "vanilla-like", Section.NONE),
@@ -215,7 +157,33 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
 
     private enum Section { NONE, HEADER }
 
-    private record CategoryTab(String displayName, String slug, Section section) {}
+    private record CategoryTab(String displayName, String slug, Section section) {
+        String icon() {
+            if (slug == null) return "apps";
+            return switch (slug) {
+                case "vanilla-like" -> "grass";
+                case "simplistic" -> "category";
+                case "realistic" -> "landscape";
+                case "themed" -> "palette";
+                case "modded" -> "extension";
+                case "combat" -> "swords";
+                case "cursed" -> "skull";
+                case "decoration" -> "chair";
+                case "tweaks" -> "tune";
+                case "utility" -> "build";
+                case "gui" -> "dashboard";
+                case "audio" -> "volume_up";
+                case "blocks" -> "view_in_ar";
+                case "entities" -> "pets";
+                case "equipment" -> "shield";
+                case "fonts" -> "title";
+                case "models" -> "deployed_code";
+                case "environment" -> "park";
+                case "core-shaders" -> "light_mode";
+                default -> "language";
+            };
+        }
+    }
 
     private final Screen parent;
 
@@ -229,22 +197,56 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     // ---- Result state (render-thread owned) ----
     private final PackSearch search = new PackSearch(this::fetchPacks);
     private List<ModrinthProject> results = List.of();
+    private String countText = "";
     private boolean loadFailed;
     private boolean loading;
 
     // ---- Per-card install state ----
     private final Map<String, CardState> cardStates = new HashMap<>();
 
-    /**
-     * Per-card truncated-text cache, keyed by {@code <field>:<projectId>@<width>}.
-     * {@link #truncateToWidth} runs a {@code font.width()} loop that dominates
-     * per-frame CPU when 40 cards each truncate 3-4 fields; caching the fitted
-     * strings (and clearing on every result-set change) keeps the hot render
-     * path allocation-free and removes ~120 font-width calls per frame.
-     */
-    private final Map<String, String> textFitCache = new HashMap<>();
+    private final String[] tabLabels = new String[CATEGORIES.length];
+    private int tabWidth, labelStyle;
+    private long labelGeneration = -1;
+    private int headingWidth = -1;
+    private Component headingText;
+
+    private void fitLabels() {
+        int width = sidebarTabW() - 31;
+        int style = AuroraFontRenderer.styleKey();
+        long generation = ThemeManager.generation();
+        if (tabWidth == width && labelStyle == style && labelGeneration == generation) return;
+        tabWidth = width;
+        labelStyle = style;
+        labelGeneration = generation;
+        headingWidth = -1;
+        for (int i = 0; i < CATEGORIES.length; i++)
+            tabLabels[i] = AuroraFontRenderer.ellipsize(font, CATEGORIES[i].displayName, width, 0);
+    }
+
+    private record CardText(ModrinthProject pack, int width, int style, long generation,
+                            Component title, Component metadata, List<Component> lines) {}
+
+    private CardText cardText(CardState state, ModrinthProject pack, int width) {
+        int style = AuroraFontRenderer.styleKey();
+        long generation = ThemeManager.generation();
+        CardText cached = state.text;
+        if (cached != null && cached.pack == pack && cached.width == width
+                && cached.style == style && cached.generation == generation) return cached;
+        var role = AuroraFontRenderer.Role.HEADING;
+        String title = AuroraFontRenderer.ellipsizeRole(font, pack.title, width, role);
+        String downloads = formatCount(pack.downloads) + " downloads";
+        String suffix = "  \u00b7  " + downloads;
+        int authorRoom = width - AuroraFontRenderer.captionWidth(font, suffix);
+        String author = AuroraFontRenderer.ellipsizeCaption(font, "by " + pack.author, Math.max(0, authorRoom));
+        String metadata = author.isEmpty() ? AuroraFontRenderer.ellipsizeCaption(font, downloads, width) : author + suffix;
+        int lines = Math.clamp((CARD_H - 22) / AuroraFontRenderer.captionPitch(font) - 1, 1, 2);
+        return state.text = new CardText(pack, width, style, generation, AuroraFontRenderer.role(title, role),
+                AuroraFontRenderer.caption(metadata), WordWrap.lines(pack.description, width, lines,
+                text -> AuroraFontRenderer.captionWidth(font, text)).stream().map(AuroraFontRenderer::caption).toList());
+    }
 
     private static final class CardState {
+        CardText text;
         static final int IDLE = 0, RESOLVING = 1, DOWNLOADING = 2, DONE = 3, FAILED = 4;
         int phase = IDLE;
 
@@ -505,21 +507,6 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     private ButtonWidget doneBtn;
     private ButtonWidget retryBtn;
 
-    /**
-     * Whether the sidebar's depressed glass panel engaged this frame. Set by
-     * the glass pass (paintGlassPass, before the overlay dim — the layering
-     * contract) and consulted by {@link #renderSidebar} to suppress the flat
-     * panel fill + outline.
-     */
-
-    /**
-     * The ACTIVE category tab's glass + hover-lerp state from the glass pass
-     * (the tab's accent wash is its glass tint, so the lerp is evaluated in
-     * the pass; the content pass reads these for its flat fallback + label).
-     */
-    private boolean activeTabGlass = false;
-    private float activeTabT = 0f;
-
     // ---- Loading spinner animation ----
     private float spinnerAngle = 0f;
 
@@ -574,14 +561,14 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     protected void init() {
         frameViewport();
         // Search bar — positioned to the right of the sidebar.
-        int fieldX = SIDEBAR_W + 12;
+        int fieldX = gridLeft();
         int fieldH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
-        int fieldW = Math.max(40, frameW - fieldX - com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_W - 8 - com.aurora.client.ui.util.UiDensity.FRAME_EDGE);
-        int fieldY = com.aurora.client.ui.util.UiDensity.headerTop(fieldH);
+        int fieldW = cardW();
+        int fieldY = SEARCH_Y;
         if (searchField == null) {
             searchField = new EditBox(this.font, fieldX, fieldY, fieldW, fieldH, Component.literal("Search resource packs"));
             searchField.setMaxLength(80);
-            searchField.setHint(Component.literal("Search resource packs on Modrinth…"));
+            searchField.setHint(Component.literal("Search packs…"));
             searchField.setResponder(s -> { lastTypedMs = System.currentTimeMillis(); });
         }
         searchField.setX(fieldX);
@@ -659,7 +646,6 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     }
 
     private void submitSearch(String query, String category) {
-        textFitCache.clear();
         gridScroll.set(0);
         results = List.of();
         loading = true;
@@ -674,6 +660,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         loading = false;
         loadFailed = response.failed();
         results = response.projects();
+        countText = results.size() + (results.size() == 1 ? " pack" : " packs");
         // Prune install state for cards no longer in the result set so
         // the map doesn't grow unboundedly across many searches. The
         // pruned states' semantic controls (card + modal install buttons)
@@ -776,22 +763,10 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
             }
         }
 
-        // ---- 1. Glass pass — every surface BEFORE the dim (§6 convention 6 ----
-        // structural; this screen completed the mod-wide rollout 2026-09-10).
-        // The sidebar panel (a DEPRESSED container with the SURFACE-token
-        // tint) was already pre-dim; its rim now defers past the dim like
-        // every other surface's. The ACTIVE category tab is a selected
-        // control — its historical accent-lerp wash IS its glass tint (the
-        // explicit-tint GlassSurface.control), evaluated in the pass so the
-        // hover lerp can never disagree with the label pass. Card install
-        // buttons drive their shared-Button surfaces under the tracked grid
-        // scissor (deferred rims keep the clip); the search field and Done
-        // drive their own splits. The detail modal stays ABOVE the dim by
-        // design (§9) and paints in the content phase through the above-dim
-        // escape hatches.
+        // Only the parent captures the backdrop. Buttons participate in the shared pass.
         GlassSurface.beginGlassPass();
         screenSpace(g, () -> GlassSurface.container(g,ox,oy,frameW,frameH,MaterialSurface.WINDOW_RADIUS));
-        paintGlassPass(g, mouseX, mouseY);
+        paintGlassPass(g);
 
         // ---- 2. Dim — this screen's original 0x55 strength of the OVERLAY_DIM ----
         // token, through the argb overload built for exactly this; it closes
@@ -806,26 +781,32 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
 
         // ---- 3. Content ----
         // ---- Sidebar ----
+        fitLabels();
         renderSidebar(g, mouseX, mouseY);
 
-        // Result count subtitle — BELOW the search bar (which occupies
-        // y 12..34), not inside it. The previous screen title (drawn at
-        // y 16) and count (y 28) both sat inside the search field's
-        // rectangle, stacking over its placeholder and typed text. The
-        // redundant title is dropped — the search bar + category sidebar
-        // already establish the context.
-        int count = results.size();
-        if (count > 0) {
-            String countText = count + " pack" + (count == 1 ? "" : "s");
-            g.text(this.font, Component.literal(countText),
-                    gridLeft(), COUNT_Y, AuroraTheme.TEXT_SECONDARY, false);
+        int ink = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
+        int muted = MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
+        int titleRight = doneBtn.getX() - 10;
+        if (!list.isEmpty()) {
+            int countWidth = AuroraFontRenderer.captionWidth(font, countText);
+            titleRight -= countWidth;
+            g.text(font, AuroraFontRenderer.caption(countText), titleRight,
+                    AuroraFontRenderer.captionTextY(font, 16, 20), muted, false);
+            titleRight -= 10;
         }
+        var role = AuroraFontRenderer.Role.TITLE;
+        if (headingWidth != titleRight - gridLeft) {
+            headingWidth = titleRight - gridLeft;
+            headingText = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(font, "Resource packs", headingWidth, role), role);
+        }
+        g.text(font, headingText, gridLeft,
+                AuroraFontRenderer.roleTextY(font, 16, 20, role), ink, false);
+        MaterialSurface.groove(g, gridLeft, 40, frameW - gridLeft - SIDEBAR_PAD);
 
         // ---- Grid region ----
-        int cols = columns();
 
         com.aurora.client.ui.util.MenuScaleContext.enableScissor(g, gridLeft - 4, LIST_TOP - 2,
-                gridLeft + cols * (cardW() + CARD_GAP) - CARD_GAP + 4, listBottom);
+                gridLeft + cardW() + 4, listBottom);
         float gridOverscroll = gridScroll.overscrollOffset();
         if (gridOverscroll != 0f) {
             g.pose().pushMatrix();
@@ -845,7 +826,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         // submissions + state setup. Skipping them outright is strictly
         // cheaper and is the dominant perf win when a search returns many
         // results.
-        forEachVisibleCard(list, cols, gridLeft, listBottom, (p, x, y) ->
+        forEachVisibleCard(list, gridLeft, listBottom, (p, x, y) ->
                 renderCard(g, p, x, y, mouseX, mouseY));
 
         if (gridOverscroll != 0f) g.pose().popMatrix();
@@ -859,7 +840,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         // applies, keeping the fade's top color exactly what the backdrop
         // already is at that position.
         ScrollFade.drawTop(g, gridLeft - 4,
-                cols * (cardW() + CARD_GAP) - CARD_GAP + 8,
+                cardW() + 8,
                 LIST_TOP - 2, ScrollFade.FADE_PX,
                 gridScroll.current(),
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.OVERLAY_DIM), 0x55));
@@ -867,13 +848,13 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         // Bottom fade — the grid now clips INSIDE the window (owner ruling
         // 2026-10-30); rows dissolve into the same dim veil at the fold.
         ScrollFade.drawBottom(g, gridLeft - 4,
-                cols * (cardW() + CARD_GAP) - CARD_GAP + 8,
+                cardW() + 8,
                 frameH - LIST_BOTTOM_PAD, ScrollFade.FADE_PX,
                 maxScroll() - gridScroll.current(),
                 ThemeManager.withAlpha(ThemeManager.color(ThemeToken.OVERLAY_DIM), 0x55));
 
         // Scrollbar thumb — only when content overflows.
-        renderScrollbar(g, mouseX, mouseY, gridLeft, cols, listBottom);
+        renderScrollbar(g, mouseX, mouseY, listBottom);
 
         super.extractRenderState(g, mouseX, mouseY, delta);
 
@@ -894,42 +875,19 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         void visit(ModrinthProject p, int x, int y);
     }
 
-    /**
-     * The grid's viewport-culling walk — the ONE walk, shared by the content
-     * render and the glass pass's per-card button driving so the two can
-     * never drift apart.
-     */
-    private void forEachVisibleCard(List<ModrinthProject> list, int cols, int gridLeft, int listBottom,
+    private void forEachVisibleCard(List<ModrinthProject> list, int gridLeft, int listBottom,
                                     CardVisitor visitor) {
-        if (list.isEmpty() || cols <= 0) return;
-        int rowH = CARD_H + CARD_GAP;
-        int colW = cardW() + CARD_GAP;
-        double topRow0 = LIST_TOP - gridScroll.current();
-        int firstRow = Math.max(0, (int) Math.floor((LIST_TOP - CARD_H - topRow0) / rowH));
-        int lastRow = (int) Math.floor((listBottom - topRow0) / rowH);
-        lastRow = Math.min(lastRow, (list.size() - 1) / cols);
-        for (int row = firstRow; row <= lastRow; row++) {
-            for (int col = 0; col < cols; col++) {
-                int i = row * cols + col;
-                if (i >= list.size()) break;
-                visitor.visit(list.get(i), gridLeft + col * colW,
-                        LIST_TOP + row * rowH - (int) gridScroll.current());
-            }
+        int pitch = CARD_H + CARD_GAP;
+        int offset = (int) gridScroll.current();
+        int first = Math.max(0, offset / pitch);
+        for (int i = first; i < list.size(); i++) {
+            int y = LIST_TOP + i * pitch - offset;
+            if (y >= listBottom) break;
+            if (y + CARD_H > LIST_TOP - 2) visitor.visit(list.get(i), gridLeft, y);
         }
     }
 
-    /**
-     * The glass pass (§6 convention 6) — every surface except the modal's,
-     * painted between beginGlassPass and overlayDim. The active tab and the
-     * card buttons paint under their tracked scissors so their deferred rims
-     * re-apply the clips after the dim.
-     */
-    private void paintGlassPass(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        int panelH = sidebarBottom() - sidebarTop();
-        int panelY = sidebarTop();
-        int panelW = sidebarPanelW();
-        int panelX = SIDEBAR_PAD;
-        paintActiveTabPass(g, mouseX, mouseY, panelX, panelY, panelW, panelH);
+    private void paintGlassPass(GuiGraphicsExtractor g) {
         paintCardButtonsPass(g);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(g);
         if (doneBtn != null) doneBtn.renderGlassPass(g);
@@ -956,61 +914,6 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     }
 
     /**
-     * The ACTIVE category tab's surface. Its look is a raised glass panel
-     * tinted by an accent wash whose strength lerps with hover (0.30→0.40) —
-     * the wash IS the tint, so it paints here, in the pass, through the
-     * explicit-tint GlassSurface.control; the hover ease for the active
-     * tab's key advances here (once per frame — renderSidebar skips it for
-     * the active tab and reads activeTabT). The target is the POINTER ONLY
-     * (Phase B): the pre-pilot code drove this animator with hover OR
-     * selected, so the persistent selected state was
-     * expressed solely through a hover animator stuck at its endpoint —
-     * selection is now the persistent 0.30 wash itself (visible at
-     * hoverT == 0), and hover is the transient 0.30→0.40 strengthening on
-     * top. The tab's semantic control is stamped here too (bounds +
-     * availability under the same clip/modal gates the content walk uses).
-     * Under the tracked sidebar clip so the deferred rim keeps it. Inactive
-     * tabs stay flat by design (small transient rows inside an already-glass
-     * container).
-     */
-    private void paintActiveTabPass(GuiGraphicsExtractor g, int mouseX, int mouseY,
-                                    int panelX, int panelY, int panelW, int panelH) {
-        activeTabGlass = false;
-        int clipTop = sidebarClipTop();
-        int clipBot = sidebarClipBot();
-        int tabY = clipTop - (int) sidebarScroll.current();
-        int tabX = panelX + 4;
-        int tabW = sidebarTabW();
-        for (int i = 0; i < CATEGORIES.length; i++) {
-            CategoryTab tab = CATEGORIES[i];
-            if (tab.section == Section.HEADER) {
-                tabY += HEADER_H;
-                continue;
-            }
-            if (isActiveCategory(tab)) {
-                boolean visible = tabY + TAB_H > clipTop && tabY < clipBot;
-                boolean hover = visible && Widget.inBounds(mouseX, mouseY, tabX, tabY, tabW, TAB_H)
-                        && mouseY >= clipTop && mouseY < clipBot;
-                activeTabT = materialHover("tab:" + i,hover);
-                SemanticActionControl control = tabControl(i);
-                control.setBounds(tabX, tabY, tabW, TAB_H);
-                control.setAvailable(visible && !modalInteractive());
-                if (visible) {
-                    float tabR = Math.min(TAB_H / 2f, MaterialSurface.FIELD_RADIUS);
-                    int fill = AuroraAnim.lerpArgb(
-                            AuroraAnim.scaleAlpha(AuroraTheme.IOS_BLUE, 0.30f),
-                            AuroraAnim.scaleAlpha(AuroraTheme.IOS_BLUE_HOVER, 0.40f), activeTabT);
-                    GlassSurface.enableScissor(g, panelX, clipTop, panelX + panelW, clipBot);
-                    activeTabGlass = GlassSurface.control(g, tabX, tabY, tabW, TAB_H, tabR, fill);
-                    GlassSurface.disableScissor(g);
-                }
-                return;
-            }
-            tabY += TAB_H + TAB_GAP;
-        }
-    }
-
-    /**
      * Per-card install buttons — the shared Button's own split, driven here
      * under the tracked grid scissor (the same culling walk the content
      * render uses); renderCard's button render then paints labels only.
@@ -1021,17 +924,16 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
      */
     private void paintCardButtonsPass(GuiGraphicsExtractor g) {
         int gridLeft = gridLeft();
-        int cols = columns();
         int listBottom = frameH - LIST_BOTTOM_PAD;
         List<ModrinthProject> list = results;
         boolean modalInteractive = modalInteractive();
         GlassSurface.enableScissor(g, gridLeft - 4, LIST_TOP - 2,
-                gridLeft + cols * (cardW() + CARD_GAP) - CARD_GAP + 4, listBottom);
-        forEachVisibleCard(list, cols, gridLeft, listBottom, (p, x, y) -> {
+                gridLeft + cardW() + 4, listBottom);
+        forEachVisibleCard(list, gridLeft, listBottom, (p, x, y) -> {
             CardState st = cardStates.computeIfAbsent(p.projectId, k -> new CardState());
-            int btnW = 64, btnH = 14;
+            int btnW = INSTALL_W, btnH = INSTALL_H;
             int btnX = x + cardW() - btnW - THUMB_PAD;
-            int btnY = y + CARD_H - btnH - 6;
+            int btnY = y + (CARD_H - btnH) / 2;
             Button installBtn = st.cardPhaseButtons[st.phase];
             if (installBtn == null) {
                 installBtn = newPhaseButton(st.phase, false);
@@ -1052,19 +954,17 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
     }
 
     private void renderSidebar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        int panelH = sidebarBottom() - sidebarTop();
-        int panelY = sidebarTop();
         int panelW = sidebarPanelW();
         int panelX = SIDEBAR_PAD;
 
-        // Sidebar panel: an embedded bevel frame inside the window.
-        MaterialSurface.embeddedFrame(g, panelX, panelY, panelW, panelH, MaterialSurface.WINDOW_RADIUS,
-                MaterialSurface.windowCornerClearance(MaterialSurface.WINDOW_RADIUS, 6, 6));
-
-        // Sidebar title. "Browse", not "Categories": the first section inside the
-        // list is itself headed "Categories", and the duplicate read as a glitch.
-        g.text(this.font, Component.literal("Browse"),
-                panelX + 10, panelY + 10, AuroraTheme.TEXT_SECONDARY, false);
+        int accent = MaterialSurface.inspectorInk();
+        int primary = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
+        int secondary = MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY);
+        g.fill(sidebarWidth - 1, 7, sidebarWidth, frameH - 7, MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG));
+        MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("layers"), panelX + 10, 26, 18, accent);
+        var heading = AuroraFontRenderer.Role.HEADING;
+        g.text(font, AuroraFontRenderer.role("Modrinth", heading), panelX + 26,
+                AuroraFontRenderer.roleTextY(font, 16, 20, heading), primary, false);
 
         // Clip tabs to the sidebar body so they can scroll cleanly.
         int clipTop = sidebarClipTop();
@@ -1083,9 +983,8 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
                 // Section header label (e.g. "Categories" / "Features").
                 // Skip drawing if scrolled out of view.
                 if (tabY + HEADER_H > clipTop && tabY < clipBot) {
-                    g.text(this.font, Component.literal(tab.displayName),
-                            tabX + 6, tabY + (HEADER_H - this.font.lineHeight) / 2 + 1,
-                            AuroraTheme.TEXT_DIM, false);
+                    g.text(font, AuroraFontRenderer.caption(tab.displayName),
+                            tabX + 6, AuroraFontRenderer.captionTextY(font, tabY + 2, HEADER_H), secondary, false);
                 }
                 tabY += HEADER_H;
                 continue;
@@ -1107,55 +1006,15 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
             control.setAvailable(inBand && !modalInteractive());
             control.updatePointer(mouseX, mouseY);
 
-            // Canonical hover: the POINTER only, symmetric 140 ms. The
-            // ACTIVE tab's ease is advanced by the glass pass (its tint is
-            // the accent wash, so the lerp is evaluated there — renderSidebar
-            // reads activeTabT); inactive tabs advance here. Selection is a
-            // SEPARATE persistent channel: the active rest fill is the 0.30
-            // accent wash itself (visible at hoverT == 0), hover composes on
-            // top as the transient 0.30→0.40 strengthening — the four states
-            // (inactive/active × rest/hover) never collapse.
-            float t = isActive ? activeTabT : materialHover("tab:" + i,hover);
+            // Selection is persistent. Hover changes the label, never the selection tint.
+            float t = materialHover("tab:" + i,hover);
 
-            int fill;
-            int textCol;
-            int outlineCol = 0;
+            float tabR = 7;
+            int textCol = isActive || control.isFocused() ? accent : AuroraAnim.lerpArgb(secondary, primary, t);
             if (isActive) {
-                // Persistent selected treatment: accent wash fill (0.30 at
-                // rest, 0.40 settled-hover) + accent outline — independent
-                // of the hover animator's endpoint.
-                int accentFill = AuroraAnim.lerpArgb(
-                        AuroraAnim.scaleAlpha(AuroraTheme.IOS_BLUE, 0.30f),
-                        AuroraAnim.scaleAlpha(AuroraTheme.IOS_BLUE_HOVER, 0.40f), t);
-                fill = accentFill;
-                textCol = AuroraTheme.TEXT_PRIMARY;
-                outlineCol = AuroraAnim.scaleAlpha(AuroraTheme.IOS_BLUE, 0.55f);
-            } else {
-                int base = 0x00000000;
-                int hov = AuroraTheme.TILE_FILL;
-                fill = AuroraAnim.lerpArgb(base, hov, t);
-                textCol = AuroraAnim.lerpArgb(AuroraTheme.TEXT_SECONDARY, AuroraTheme.TEXT_PRIMARY, t);
-            }
-
-            float tabR = Math.min(TAB_H / 2f, MaterialSurface.FIELD_RADIUS);
-            if (MaterialSurface.unified()) {
-                MaterialSurface.selection(g,tabX,tabY,tabW,TAB_H,tabR,isActive,t);
-                textCol = isActive ? AuroraTheme.TEXT_PRIMARY
-                        : AuroraAnim.lerpArgb(AuroraTheme.TEXT_SECONDARY,AuroraTheme.TEXT_PRIMARY,t);
-            } else if (isActive) {
-                // Selected/primary element — its glass surface (panel +
-                // accent-wash tint + rim) was painted pre-dim by the glass
-                // pass; only the label renders here. On decline the flat
-                // accent fill + outline return. Inactive tabs — including
-                // their hover state — deliberately stay flat neutral: they
-                // are small transient rows inside an already-glass sidebar
-                // container, not genuine surfaces.
-                if (!activeTabGlass) {
-                    RenderUtil.drawRoundedRectAA(g, tabX, tabY, tabW, TAB_H, tabR, fill);
-                    RenderUtil.drawRoundedOutlineAA(g, tabX, tabY, tabW, TAB_H, tabR, 1.0f, outlineCol);
-                }
-            } else if ((fill >>> 24) != 0) {
-                RenderUtil.drawRoundedRectAA(g, tabX, tabY, tabW, TAB_H, tabR, fill);
+                MaterialSurface.cached(g, tabX, tabY, tabW, TAB_H, tabR, MaterialSurface.inspectorSelection(),
+                        MaterialSurface.inspectorSelectionBorder(), 0, false);
+                MaterialSurface.cached(g, tabX + 3, tabY + 6, 2, TAB_H - 12, 1, accent, 0, 0, false);
             }
 
             // Keyboard focus: the Button-family 1 px accent hairline. The
@@ -1167,13 +1026,9 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
                         ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0x99));
             }
 
-            String label = tab.displayName;
-            int maxLabelW = tabW - 12;
-            if (this.font.width(label) > maxLabelW) {
-                label = truncateToWidth(label, maxLabelW);
-            }
-            g.text(this.font, label, tabX + 6,
-                    tabY + (TAB_H - this.font.lineHeight) / 2 + 1, textCol, false);
+            MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(tab.icon()), tabX + 15,
+                    tabY + TAB_H / 2f, 13, textCol);
+            g.text(font, tabLabels[i], tabX + 26, AuroraFontRenderer.textY(font, tabY, TAB_H), textCol, false);
 
             tabY += TAB_H + TAB_GAP;
         }
@@ -1267,36 +1122,23 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
             PackIconCache.requestAsync(p.iconUrl);
         }
 
-        // Text: title in body, author / downloads / summary as captions (§4.1).
-        int textX = tx + THUMB_SIZE + THUMB_PAD;
-        int textW = cardW() - (textX - x) - THUMB_PAD;
-        g.text(this.font, fitText("t:" + p.projectId, p.title, textW),
-                textX, y + 8, AuroraTheme.TEXT_PRIMARY, false);
-        int capStep = AuroraFontRenderer.captionPitch(this.font);
-        int subY = AuroraFontRenderer.captionY(this.font, y + 8 + this.font.lineHeight + 1, -1);
-        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, "by " + p.author, textW)),
-                textX, subY, AuroraTheme.TEXT_SECONDARY, false);
-        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, formatCount(p.downloads) + " downloads", textW)),
-                textX, subY + capStep, AuroraTheme.TEXT_DIM, false);
-        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, p.description, textW)),
-                textX, subY + capStep * 2, AuroraTheme.TEXT_SECONDARY, false);
-
-        // Install button — the shared glass Button painter (the same
-        // implementation ButtonWidget wraps for the Done button), laid out
-        // imperatively per frame like ProfileManagerScreen's row buttons.
-        // Its SURFACE was painted pre-dim by paintCardButtonsPass (the same
-        // culling walk drove the shared split); this render paints the label
-        // only. The lookup uses the pass's drivenPhase, not the live phase:
-        // a download thread flipping the phase between the two walks would
-        // otherwise hand this render an undriven instance, whose in-place
-        // surface paint is a post-dim ordering violation. Clicks still route
-        // through this screen's own rect hit-testing (see mouseClicked), so
-        // the painter is constructed with a no-op action — the ButtonWidget
-        // discipline.
         CardState st = cardStates.computeIfAbsent(p.projectId, k -> new CardState());
-        int btnW = 64, btnH = 14;
+        int textX = tx + THUMB_SIZE + THUMB_PAD;
+        CardText copy = cardText(st, p, cardW() - (textX - x) - INSTALL_W - 2 * THUMB_PAD);
+        int pitch = AuroraFontRenderer.captionPitch(font);
+        int top = y + (CARD_H - 18 - pitch * (1 + copy.lines.size())) / 2;
+        g.text(font, copy.title, textX, AuroraFontRenderer.roleTextY(font, top, 15, AuroraFontRenderer.Role.HEADING),
+                MaterialSurface.color(ThemeToken.ON_BACKGROUND), false);
+        int lineY = AuroraFontRenderer.captionTextY(font, top + 15, pitch);
+        g.text(font, copy.metadata, textX, lineY, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        for (int i = 0; i < copy.lines.size(); i++) {
+            g.text(font, copy.lines.get(i), textX, lineY + 3 + (i + 1) * pitch,
+                    MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+        }
+
+        int btnW = INSTALL_W, btnH = INSTALL_H;
         int btnX = x + cardW() - btnW - THUMB_PAD;
-        int btnY = y + CARD_H - btnH - 6;
+        int btnY = y + (CARD_H - btnH) / 2;
         int renderPhase = st.drivenPhase >= 0 ? st.drivenPhase : st.phase;
         Button installBtn = st.cardPhaseButtons[renderPhase];
         if (installBtn == null) {
@@ -1470,7 +1312,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         installControl.setAvailable(true);
         detailInstallBtn.renderGlassPass(g, btnX, btnY, btnW, btnH);
 
-        int cbW = 60, cbH = 22;
+        int cbW = CLOSE_W, cbH = 22;
         int cbX = mx + mw - cbW - pad;
         int cbY = my + pad;
         if (detailCloseButton == null) {
@@ -1526,30 +1368,23 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         if (p.iconUrl != null) PackIconCache.requestAsync(p.iconUrl);
 
         int textX = mx + pad + thumbSize + 14;
-        int textW = mw - (textX - mx) - pad;
-        // Routed through the memoized fitText cache (distinct field keys) —
-        // the modal re-renders every frame while open, and the raw
-        // truncateToWidth loop is exactly the per-frame font.width() cost
-        // the cache exists to avoid.
-        g.text(this.font, fitText("dt:" + p.projectId, p.title, textW), textX, my + pad + 2, AuroraTheme.TEXT_PRIMARY, false);
-        int modalSubY = AuroraFontRenderer.captionY(this.font, my + pad + 4 + this.font.lineHeight, -1);
-        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font, "by " + p.author, textW)),
-                textX, modalSubY, AuroraTheme.TEXT_SECONDARY, false);
-        g.text(this.font, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(this.font,
-                        formatCount(p.downloads) + " downloads  ·  " + formatCount(p.followers) + " followers", textW)),
-                textX, modalSubY + AuroraFontRenderer.captionPitch(this.font), AuroraTheme.TEXT_DIM, false);
-
-        // Description block (wrapped, memoized per project + width + text style).
+        // Keep the entire header clear of Close, including at Largest text size.
+        int textW = mw - (textX - mx) - pad - CLOSE_W - 10;
         int descY = my + pad + thumbSize + 14;
         int descW = mw - pad * 2;
         int descBottom = my + mh - 60;
         int maxDescLines = Math.max(0, (descBottom - descY) / (this.font.lineHeight + 2));
-        long descStyleKey = AuroraFontRenderer.styleKey();
-        if (!java.util.Objects.equals(cachedDetailDescId, p.projectId)
+        long descStyleKey = ThemeManager.generation() * 31 + AuroraFontRenderer.styleKey();
+        if (cachedDetail != p
                 || cachedDetailDescW != descW
                 || cachedDetailDescMaxLines != maxDescLines
                 || cachedDetailDescStyleKey != descStyleKey) {
-            cachedDetailDescId = p.projectId;
+            cachedDetail = p;
+            var role = AuroraFontRenderer.Role.HEADING;
+            detailTitle = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(font, p.title, textW, role), role);
+            detailAuthor = AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, "by " + p.author, textW));
+            String counts = formatCount(p.downloads) + " downloads  \u00b7  " + formatCount(p.followers) + " followers";
+            detailCounts = AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, counts, textW));
             cachedDetailDescW = descW;
             cachedDetailDescMaxLines = maxDescLines;
             cachedDetailDescStyleKey = descStyleKey;
@@ -1557,6 +1392,11 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
                     ? List.of()
                     : this.font.split(Component.literal(p.description), descW);
         }
+        int titleY = my + pad + 2;
+        int modalSubY = titleY + AuroraFontRenderer.bodyLineHeight(font) + 6;
+        g.text(font, detailTitle, textX, titleY, AuroraTheme.TEXT_PRIMARY, false);
+        g.text(font, detailAuthor, textX, modalSubY, AuroraTheme.TEXT_SECONDARY, false);
+        g.text(font, detailCounts, textX, modalSubY + AuroraFontRenderer.captionPitch(font), AuroraTheme.TEXT_DIM, false);
         int linePitch = this.font.lineHeight + 2;
         int drawCount = Math.min(maxDescLines, cachedDetailDescLines.size());
         for (int i = 0; i < drawCount; i++) {
@@ -1589,7 +1429,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         // Close button (top-right of modal) — shared glass Button painter,
         // neutral raised like every other chrome action on this screen.
         // Clicks route through handleDetailClick's control routing.
-        int cbW = 60, cbH = 22;
+        int cbW = CLOSE_W, cbH = 22;
         int cbX = mx + mw - cbW - pad;
         int cbY = my + pad;
         if (detailCloseButton == null) {
@@ -1713,8 +1553,6 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         // Grid scrollbar drag start (center-on-cursor, likewise).
         double ms = maxScroll();
         if (ms > 0) {
-            int cols = columns();
-            int gridLeft = gridLeft();
             int trackX = scrollbarTrackX();
             int trackTop = LIST_TOP;
             int trackH = (frameH - LIST_BOTTOM_PAD) - LIST_TOP;
@@ -1748,17 +1586,16 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         // is actionable only on the pixels the scissor actually paints —
         // never on its clipped-away slab above LIST_TOP or below the fold.
         List<ModrinthProject> list = results;
-        int cols = columns();
         int gridLeft = gridLeft();
         int gridBottom = frameH - LIST_BOTTOM_PAD;
         ClipBand gridBand = new ClipBand(gridLeft - 4, LIST_TOP - 2,
-                cols * (cardW() + CARD_GAP) - CARD_GAP + 8, gridBottom - (LIST_TOP - 2));
+                cardW() + 8, gridBottom - (LIST_TOP - 2));
         final boolean[] cardHit = {false};
-        forEachVisibleCard(list, cols, gridLeft, gridBottom, (p, x, y) -> {
+        forEachVisibleCard(list, gridLeft, gridBottom, (p, x, y) -> {
             if (cardHit[0]) return;
-            int btnW = 64, btnH = 14;
+            int btnW = INSTALL_W, btnH = INSTALL_H;
             int btnX = x + cardW() - btnW - THUMB_PAD;
-            int btnY = y + CARD_H - btnH - 6;
+            int btnY = y + (CARD_H - btnH) / 2;
             if (Widget.inBounds(mouseX, mouseY, btnX, btnY, btnW, btnH)
                     && gridBand.contains(mouseX, mouseY)) {
                 CardState st = cardStates.get(p.projectId);
@@ -1808,7 +1645,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         // Close button — the semantic action IS closeDetail; a null control
         // (modal never rendered — cannot normally happen past the 0.5 gate)
         // keeps the legacy direct call.
-        int cbW = 60, cbH = 22;
+        int cbW = CLOSE_W, cbH = 22;
         int cbX = modalX + modalW - cbW - pad;
         int cbY = modalY + pad;
         if (Widget.inBounds(mouseX, mouseY, cbX, cbY, cbW, cbH)) {
@@ -1868,9 +1705,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
 
     private double maxScroll() {
         List<ModrinthProject> list = results;
-        int cols = columns();
-        int rows = (list.size() + cols - 1) / cols;
-        int totalH = rows * (CARD_H + CARD_GAP);
+        int totalH = list.size() * (CARD_H + CARD_GAP) - CARD_GAP;
         return Math.max(0, totalH - (frameH - LIST_TOP - LIST_BOTTOM_PAD));
     }
 
@@ -1884,7 +1719,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         return Math.max(0, contentH - visibleH);
     }
 
-    private void renderScrollbar(GuiGraphicsExtractor g, int mouseX, int mouseY, int gridLeft, int cols, int listBottom) {
+    private void renderScrollbar(GuiGraphicsExtractor g, int mouseX, int mouseY, int listBottom) {
         double ms = maxScroll();
         if (ms <= 0) return;
 
@@ -1915,7 +1750,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         if (detailOpenT > 0.5f) return true;
 
         // Route wheel over the sidebar to the sidebar scroll, else to the grid.
-        if (mouseX < SIDEBAR_W) {
+        if (mouseX < sidebarWidth) {
             sidebarScroll.wheel(vertical, 28, sidebarMaxScroll());
         } else {
             gridScroll.wheel(vertical, 40, maxScroll());
@@ -2069,40 +1904,36 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
      *  centered (the old centering went NEGATIVE with wide cards and pushed
      *  the grid outside the window on both sides). */
     private int gridLeft() {
-        return SIDEBAR_W + 12;
+        return sidebarWidth + 12;
     }
 
     // ---- Sidebar geometry (one source for render, glass pass and input) ----
     // The panel's top lines up with the search field and its bottom with the
     // grid's fold, so both columns share one top and one bottom edge.
-    private static int sidebarTop() {
-        return com.aurora.client.ui.util.UiDensity.headerTop(com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H);
-    }
-
     private int sidebarBottom() {
         return frameH - LIST_BOTTOM_PAD;
     }
 
-    private static int sidebarPanelW() {
-        return SIDEBAR_W - SIDEBAR_PAD * 2;
+    private int sidebarPanelW() {
+        return sidebarWidth - SIDEBAR_PAD - 4;
     }
 
     /** Tabs leave a gutter on the right for the sidebar scrollbar, so the
      *  thumb never paints over a tab's edge. */
-    private static int sidebarTabW() {
+    private int sidebarTabW() {
         return sidebarPanelW() - 8 - 6;
     }
 
-    private static int sidebarTrackX() {
+    private int sidebarTrackX() {
         return SIDEBAR_PAD + sidebarPanelW() - 7;
     }
 
     private static int sidebarClipTop() {
-        return sidebarTop() + 26;
+        return SEARCH_Y;
     }
 
     private int sidebarClipBot() {
-        return sidebarBottom() - 6;
+        return sidebarBottom();
     }
 
     /** Scrollbar track X — inside the window's right gutter (the old
@@ -2111,42 +1942,7 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
         return frameW - RIGHT_PAD + com.aurora.client.ui.util.UiDensity.SCROLLBAR_GAP;
     }
 
-    /** Card columns that fit the content column; one at the 336-wide frame. */
-    private int columns() {
-        int avail = frameW - gridLeft() - RIGHT_PAD;
-        return Math.max(1, Math.min(6, avail / (CARD_MIN_W + CARD_GAP)));
-    }
-
-    /** Card width: fills the content column for the current column count —
-     *  always inside the window with the scrollbar gutter reserved. */
-    private int cardW() {
-        int avail = frameW - gridLeft() - RIGHT_PAD;
-        int c = columns();
-        return Math.max(120, (avail - (c - 1) * CARD_GAP) / c);
-    }
-
-    private String truncateToWidth(String s, int maxW) {
-        if (s == null) return "";
-        return AuroraFontRenderer.ellipsize(this.font, s, maxW, 1);
-    }
-
-    /**
-     * Memoized {@link #truncateToWidth}. Card text (title / author /
-     * description) is re-truncated identically every frame because the card
-     * width is constant; the {@code font.width()} loop inside truncate is the
-     * single most expensive per-card operation, so caching by project id +
-     * field + width removes ~120 of those calls per frame for a 40-result
-     * page. Cleared whenever a new result set arrives
-     * (see {@link #submitSearch}).
-     */
-    private String fitText(String fieldKey, String text, int maxW) {
-        String key = fieldKey + "@" + maxW;
-        String cached = textFitCache.get(key);
-        if (cached != null) return cached;
-        String fitted = truncateToWidth(text, maxW);
-        textFitCache.put(key, fitted);
-        return fitted;
-    }
+    private int cardW() { return frameW - gridLeft() - RIGHT_PAD; }
 
     private static String formatCount(long n) {
         if (n < 1000) return String.valueOf(n);

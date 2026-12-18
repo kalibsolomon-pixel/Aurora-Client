@@ -21,7 +21,7 @@ import net.minecraft.util.FormattedCharSequence;
 import java.util.List;
 
 public final class TooltipPresenter {
-    public static final long DWELL_MS = 500;
+    public static final long DWELL_MS = 1000;
     public static final long FADE_MS = 200;
     private static final int MAX_TEXT_WIDTH = 220;
     private static final int PAD_X = 9, PAD_Y = 6;
@@ -37,6 +37,7 @@ public final class TooltipPresenter {
     private static Screen focusedScreen;
     private static int focusedX, focusedY, focusedW, focusedH;
     private static long started;
+    private static int lastX, lastY;
     private static int anchorX, anchorY, anchorW, anchorH;
     private static int shownX, shownY, shownW, shownH;
     private static Prepared layout;
@@ -129,7 +130,12 @@ public final class TooltipPresenter {
 
     public static void draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
                             boolean reduced, Backing backing) {
-        draw(graphics, left, top, width, height, reduced, false, backing);
+        draw(graphics, left, top, width, height, reduced, false, backing, left);
+    }
+
+    /** Keep each hint inside the pane that owns its trigger, including while fading. */
+    public static void drawInPanes(GuiGraphicsExtractor graphics, int left, int top, int width, int height, int divider) {
+        draw(graphics, left, top, width, height, AuroraConfig.get().reducedMotion, false, Backing.WINDOW, divider);
     }
 
     /** Return the top of the drawn hint so notices can sit above it without shifting chat. */
@@ -137,11 +143,11 @@ public final class TooltipPresenter {
         boolean fits = stripTop >= 2 * OverlayLayout.MARGIN + 2 * PAD_Y + OverlayLayout.GAP
                 + 3 * AuroraFontRenderer.linePitch(Minecraft.getInstance().font);
         return Math.min(stripTop, draw(graphics, 0, 0, width, fits ? stripTop : height,
-                AuroraConfig.get().reducedMotion, fits, Backing.FLOATING));
+                AuroraConfig.get().reducedMotion, fits, Backing.FLOATING, 0));
     }
 
     private static int draw(GuiGraphicsExtractor graphics, int left, int top, int width, int height,
-                             boolean reduced, boolean above, Backing backing) {
+                             boolean reduced, boolean above, Backing backing, int divider) {
         var minecraft = Minecraft.getInstance();
         Screen current = NativeUi.screen(minecraft);
         if (screen != current) reset(current);
@@ -171,10 +177,14 @@ public final class TooltipPresenter {
             suppressed = false;
         }
         long now = System.nanoTime();
-        if (hovered != previous || hoveredPart != previousPart) started = now;
+        // Each control earns its own dwell, including when scrolling underneath a still pointer.
+        if (hovered != previous || hoveredPart != previousPart || (hovered != null &&
+                (anchorX != lastX || anchorY != lastY))) started = now;
+        lastX = anchorX;
+        lastY = anchorY;
         previous = hovered;
         previousPart = hoveredPart;
-        boolean claimed = hovered != null && (now - started >= DWELL_MS * 1_000_000 || showing != null);
+        boolean claimed = hovered != null && now - started >= DWELL_MS * 1_000_000;
         if (claimed) {
             showing = offered;
             shownX = anchorX;
@@ -205,9 +215,17 @@ public final class TooltipPresenter {
         int bottom = Math.min(top + height, space == null ? graphics.guiHeight() : space.auroraHeight());
         left = Math.max(0, left);
         top = Math.max(0, top);
+        if (divider > left && divider < right) {
+            if (shownX + shownW <= divider) right = divider;
+            else if (shownX >= divider) left = divider;
+        }
         int maxWidth = Math.min(MAX_TEXT_WIDTH, right - left - 2 * (OverlayLayout.MARGIN + PAD_X));
         int anchorTop = above ? bottom : shownY;
         int maxHeight = Math.max(anchorTop - top, bottom - anchorTop - shownH) - OverlayLayout.MARGIN - OverlayLayout.GAP;
+        if (!above && maxHeight < 2 * PAD_Y + pitch) {
+            // Leave placement to the side fallback when the trigger fills the vertical band.
+            maxHeight = bottom - top - 2 * OverlayLayout.MARGIN;
+        }
         int maxLines = (maxHeight - 2 * PAD_Y) / pitch;
         if (maxWidth <= 0 || maxLines <= 0) return top + height;
 
@@ -226,9 +244,7 @@ public final class TooltipPresenter {
         if (layout.lines().isEmpty()) return top + height;
         int boxWidth = layout.width() + 2 * PAD_X;
         int boxHeight = layout.lines().size() * pitch + 2 * PAD_Y;
-        long position = backing == Backing.TOOLBAR
-                ? OverlayLayout.toolbarTooltip(left, top, right, bottom, shownX, anchorTop, shownW, shownH, boxWidth, boxHeight)
-                : OverlayLayout.tooltip(left, top, right, bottom, shownX, anchorTop, shownW, shownH, boxWidth, boxHeight);
+        long position = OverlayLayout.tooltip(left, top, right, bottom, shownX, anchorTop, shownW, shownH, boxWidth, boxHeight);
         if (position == OverlayLayout.NO_POSITION) return top + height;
         int x = OverlayLayout.x(position), y = OverlayLayout.y(position);
         graphics.nextStratum();
