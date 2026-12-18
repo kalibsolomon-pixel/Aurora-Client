@@ -98,7 +98,6 @@ final class SplitMenu {
         page = destinations.get(feature.id);
         selected = feature.id.startsWith("particle.") ? "particles" : feature.id;
         if (!features.containsKey(selected)) selected = "zoom";
-        opened = true;
         return new Sidebar(page == null ? new InspectorPage(feature) : new InspectorPage(page));
     }
 
@@ -111,9 +110,7 @@ final class SplitMenu {
 
     FeatureDetailScreen detail() {
         var content = page == null ? new InspectorPage(features.get(selected)) : new InspectorPage(page);
-        var screen = new FeatureDetailScreen(parent, new Sidebar(content), !opened);
-        opened = true;
-        return screen;
+        return new FeatureDetailScreen(parent, new Sidebar(content));
     }
 
     private static void show(Screen screen) {
@@ -143,6 +140,8 @@ final class SplitMenu {
 
     final class Sidebar {
         final InspectorPage content;
+        /** Only the first pane opens the window, even when navigating between different screen classes. */
+        final boolean opensWindow;
         private final List<Row> rows = new ArrayList<>();
         private final List<SemanticActionControl> tabs = new ArrayList<>();
         private final Map<String, Row> byId = new HashMap<>();
@@ -207,6 +206,8 @@ final class SplitMenu {
         }
 
         Sidebar(InspectorPage content) {
+            opensWindow = !opened;
+            opened = true;
             this.content = content;
             profiles = content == null;
         }

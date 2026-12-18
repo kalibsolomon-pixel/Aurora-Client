@@ -149,6 +149,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     @Override public boolean parentGlassOnly() { return true; }
     @Override public boolean splitInspector() { return true; }
+    @Override protected boolean animateWindow() { return sidebar.opensWindow; }
     @Override protected UiDensity.Rect frame() { return split.detail(); }
     @Override protected UiDensity.Rect outerFrame() { return split.frame(); }
     @Override protected void paintNavigation(GuiGraphicsExtractor ctx, int mx, int my, float delta) {

@@ -241,6 +241,9 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
     //  Geometry & content hooks
     // ------------------------------------------------------------------
 
+    /** A manager inside an already open window only animates its list. */
+    protected boolean animateWindow() { return true; }
+
     /** The centered list's width in pixels (constant per screen). */
     protected abstract int listWidth();
 
@@ -436,7 +439,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
         if (firstInit) {
             firstInit = false;
             long now = System.nanoTime();
-            windowMotion.beginOpen(now);
+            if (animateWindow()) windowMotion.beginOpen(now);
             listMotion.beginStagger(now);
         } else {
             listMotion.clearReflow();
@@ -544,7 +547,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
 
         long now = System.nanoTime();
         boolean reduced = AuroraConfig.get().reducedMotion;
-        float winP = windowMotion.progress(now, reduced);
+        float winP = animateWindow() ? windowMotion.progress(now, reduced) : 1f;
 
         // ---- 1. Glass pass (before the dim) ----
         // Opened explicitly so each surface's rim finish is deferred past the
@@ -1245,7 +1248,7 @@ public abstract class ManagerListScreen<T> extends Screen implements ThemedScree
     public void onClose() {
         commitEditors();
         saveOnClose();
-        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion, () -> {
+        windowMotion.beginClose(System.nanoTime(), AuroraConfig.get().reducedMotion || !animateWindow(), () -> {
             if (this.minecraft != null) com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, parent);
         });
     }
