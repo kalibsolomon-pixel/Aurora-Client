@@ -1416,7 +1416,7 @@ public final class FeatureRegistry {
                                     case GRADIENT -> "Gradient";
                                 })
                                 .valueDescriptions(mode -> switch (mode) {
-                                    case ROTATION -> "Cycle through four northern lights scenes each time you return to the main menu.";
+                                    case ROTATION -> "Choose a northern lights scene at random when Minecraft starts and keep it for the session.";
                                     case RESOURCE_PACK -> "Use the active resource pack panorama or Minecraft's default panorama.";
                                     case GRADIENT -> "Show a soft gradient in your theme colors.";
                                 })

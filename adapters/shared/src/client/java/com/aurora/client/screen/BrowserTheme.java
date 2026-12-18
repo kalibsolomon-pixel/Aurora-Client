@@ -3,7 +3,6 @@ package com.aurora.client.screen;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.TitleBackdrop;
-import net.minecraft.client.renderer.Panorama;
 import net.minecraft.resources.Identifier;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
@@ -29,6 +28,9 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+
 /** Share the menu panorama, with extra styling only for the server and world flows. */
 public final class BrowserTheme {
     private BrowserTheme() {}
@@ -47,10 +49,12 @@ public final class BrowserTheme {
     public static final int LIST_WIDTH = 308;
     private static MenuAtmosphere backdrop;
     private static boolean flatLabels;
-    private static final Panorama panorama = new Panorama();
-    private static TitleScenes scenes, previous;
-    // A connection can show Polar Ocean before the first visit to the title.
-    private static boolean advanceOnReturn;
+    private static TitleScenes scenes;
+
+    // A texture can be retired during gameplay. The choice lasts for the entire client session.
+    static final List<String> AURORA_SCENES = List.of("polar_ocean", "frozen_inlet", "cherry_grove", "violet_mesa",
+            "starlit_shore", "alpine_ridge", "rose_savanna", "coral_dunes");
+    static final String SESSION_SCENE = AURORA_SCENES.get(ThreadLocalRandom.current().nextInt(AURORA_SCENES.size()));
 
     public static boolean listScreen(Screen screen) {
         return screen instanceof SelectWorldScreen || screen instanceof JoinMultiplayerScreen;
@@ -58,17 +62,6 @@ public final class BrowserTheme {
 
     private static boolean serverForm(Screen screen) {
         return screen instanceof ManageServerScreen || screen instanceof DirectJoinServerScreen;
-    }
-
-    static void leaveTitle() {
-        advanceOnReturn = true;
-    }
-
-    private static void retirePrevious() {
-        if (previous != null) {
-            previous.dispose();
-            previous = null;
-        }
     }
 
     // Minecraft can attach the level before the join screens finish. These screens
@@ -86,13 +79,25 @@ public final class BrowserTheme {
 
     public static Identifier panoramaTexture(Screen screen, Identifier fallback) {
         if (scenes == null || !useAuroraScene(screen)) return fallback;
-        return scenes.textureOr(previous == null ? fallback : previous.textureOr(fallback));
+        return scenes.textureOr(fallback);
     }
 
-    /** Keep the title camera wherever Minecraft requests a panorama. The caller owns blur and tint. */
+    private static boolean sceneReady(Minecraft minecraft) {
+        if (scenes == null) scenes = new TitleScenes(minecraft.getTextureManager(), SESSION_SCENE);
+        return scenes.ready();
+    }
+
+    private static boolean shouldSpin(Minecraft minecraft) {
+        return !AuroraConfig.get().reducedMotion && minecraft.options.screenEffectScale().get() > 0.0;
+    }
+
+    /** Let Screen.extractPanorama handle its own camera and spin rules whenever possible. */
     public static boolean menuPanorama(GuiGraphicsExtractor ctx, Screen screen) {
         if (!useAuroraScene(screen)) return false;
-        if (!extractPanorama(ctx, screen)) drawAtmosphere(ctx, screen);
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!sceneReady(minecraft)) drawAtmosphere(ctx, screen);
+        else if (!shouldSpin(minecraft)) NativeUi.titlePanorama(minecraft, ctx, screen.width, screen.height, false);
+        else return false;
         return true;
     }
 
@@ -100,23 +105,8 @@ public final class BrowserTheme {
         var cfg = AuroraConfig.get();
         Minecraft minecraft = Minecraft.getInstance();
         if (cfg.customTitleBackdrop == TitleBackdrop.GRADIENT || !canShowPanorama(screen)) return false;
-        boolean title = screen instanceof AuroraTitleScreen;
-        if (cfg.customTitleBackdrop == TitleBackdrop.ROTATION) {
-            // Any menu requesting a panorama can restore the current selection.
-            boolean advance = title && advanceOnReturn;
-            if (advance || scenes == null) {
-                // Keep the last scene visible while the next title visit decodes.
-                retirePrevious();
-                previous = scenes;
-                scenes = new TitleScenes(minecraft.getTextureManager(), advance);
-            }
-            if (title) advanceOnReturn = false;
-            if (scenes.ready()) retirePrevious();
-            else if (previous == null || !previous.uploaded()) return false;
-        }
-        int width = screen.width, height = screen.height;
-        boolean spin = !cfg.reducedMotion && minecraft.options.screenEffectScale().get() > 0.0;
-        NativeUi.titlePanorama(panorama, ctx, width, height, spin);
+        if (cfg.customTitleBackdrop == TitleBackdrop.ROTATION && !sceneReady(minecraft)) return false;
+        NativeUi.titlePanorama(minecraft, ctx, screen.width, screen.height, shouldSpin(minecraft));
         return true;
     }
 
@@ -137,7 +127,6 @@ public final class BrowserTheme {
     public static void beginFrame(Screen screen) {
         flatLabels = applies(screen);
         if (scenes != null && !useAuroraScene(screen)) {
-            retirePrevious();
             scenes.dispose();
             scenes = null;
         }

@@ -14,24 +14,19 @@ import org.slf4j.LoggerFactory;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.IOException;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
-/** One selection per title visit. Resizing or reinitializing the same screen keeps its selection. */
+/** The native texture for the current session's panorama. */
 final class TitleScenes {
-    static final List<String> ORDER = List.of("polar_ocean", "frozen_inlet", "cherry_grove", "violet_mesa",
-            "starlit_shore", "alpine_ridge", "rose_savanna", "coral_dunes");
-    private static int current = -1;
     private final TextureManager manager;
     private final SceneTexture texture;
     private CompletableFuture<TextureContents> pending;
     private boolean uploaded;
 
-    TitleScenes(TextureManager manager, boolean advance) {
+    TitleScenes(TextureManager manager, String scene) {
         this.manager = manager;
-        if (advance || current < 0) current = (current + 1) % ORDER.size();
-        texture = new SceneTexture(ORDER.get(current));
+        texture = new SceneTexture(scene);
         pending = CompletableFuture.supplyAsync(() -> {
             try {
                 return texture.decode();

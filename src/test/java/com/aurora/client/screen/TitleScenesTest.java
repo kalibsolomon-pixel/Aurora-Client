@@ -10,10 +10,11 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TitleScenesTest {
-    @Test void everyVisitHasACompleteSquareCube() throws Exception {
+    @Test void everySessionChoiceHasACompleteSquareCube() throws Exception {
         assertEquals(List.of("polar_ocean", "frozen_inlet", "cherry_grove", "violet_mesa",
-            "starlit_shore", "alpine_ridge", "rose_savanna", "coral_dunes"), TitleScenes.ORDER);
-        for (String scene : TitleScenes.ORDER) {
+            "starlit_shore", "alpine_ridge", "rose_savanna", "coral_dunes"), BrowserTheme.AURORA_SCENES);
+        assertTrue(BrowserTheme.AURORA_SCENES.contains(BrowserTheme.SESSION_SCENE));
+        for (String scene : BrowserTheme.AURORA_SCENES) {
             for (int face = 0; face < 6; face++) {
                 String path = "/assets/aurora/panoramas/" + scene + "/" + face + ".jpg";
                 try (var input = getClass().getResourceAsStream(path)) {
