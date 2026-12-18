@@ -27,8 +27,8 @@ class MotionAndSpringsTest {
         assertEquals(140L, Motion.MICRO_MS);
         assertEquals(90L, Motion.PRESS_MS);
         assertEquals(180L, Motion.RECOVERY_MS);
-        assertEquals(180L, Motion.WINDOW_OPEN_MS);
-        assertEquals(120L, Motion.WINDOW_CLOSE_MS);
+        assertEquals(150L, Motion.WINDOW_OPEN_MS);
+        assertEquals(100L, Motion.WINDOW_CLOSE_MS);
         assertEquals(0.96f, Motion.WINDOW_SCALE_FROM, 1e-6f);
         assertEquals(120L, Motion.OVERLAY_OPEN_MS);
         assertEquals(90L, Motion.OVERLAY_CLOSE_MS);
@@ -103,13 +103,13 @@ class MotionAndSpringsTest {
     }
 
     @Test
-    void windowMotionOpensIn180msClosesIn120msAndFiresCallbackOnce() {
+    void windowMotionOpensIn150msClosesIn100msAndFiresCallbackOnce() {
         WindowMotion wm = new WindowMotion();
         wm.beginOpen(0L);
         assertEquals(0f, wm.progress(0L, false), 1e-5f);
         float mid = frames(wm, 10L, 90L);
         assertTrue(mid > 0.5f && mid < 1f, "ease-out open should pass midpoint by 90 ms: " + mid);
-        assertEquals(1f, frames(wm, 100L, 180L), 0f);
+        assertEquals(1f, frames(wm, 100L, 150L), 0f);
         assertEquals(1f, WindowMotion.scale(1f), 0f);
         assertEquals(0.96f, WindowMotion.scale(0f), 1e-6f);
 
@@ -122,7 +122,7 @@ class MotionAndSpringsTest {
         float midClose = frames(wm, 200L, 260L);
         assertTrue(midClose > 0f && midClose < 1f);
         assertEquals(0, closed.get());
-        assertEquals(0f, frames(wm, 270L, 320L), 0f);
+        assertEquals(0f, frames(wm, 270L, 300L), 0f);
         assertEquals(1, closed.get(), "close callback must fire exactly once at completion");
         wm.progress(400L * MS, false);
         assertEquals(1, closed.get());

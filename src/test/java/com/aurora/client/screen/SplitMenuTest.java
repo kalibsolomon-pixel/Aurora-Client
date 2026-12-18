@@ -57,6 +57,16 @@ class SplitMenuTest {
         assertTrue(manager.contains("reducedMotion || !animateWindow()"));
     }
 
+    @Test void openingAMenuDoesNotRebuildFeatureSearch() {
+        String menu = SourceTree.read("screen/SplitMenu.java");
+        String constructor = menu.substring(menu.indexOf("SplitMenu(Screen parent)"), menu.indexOf("private SearchIndex<Module> searchIndex()"));
+        assertFalse(constructor.contains("searchIndex()"));
+        assertFalse(constructor.contains("builder()"));
+        assertTrue(menu.contains("searchIndex().search(query, SearchMatcher.configuredTolerance())"));
+        assertTrue(menu.contains("List.copyOf(FeatureRegistry.settingsPages())"));
+        assertTrue(menu.contains("cachedSearch.modules == modules && cachedSearch.pages.equals(pages)"));
+    }
+
     @Test void sidebarReusesControlsAndSeparatesNavigationFromToggling() {
         String menu = SourceTree.read("screen/SplitMenu.java");
         assertTrue(menu.contains("byId.computeIfAbsent(m.id"));

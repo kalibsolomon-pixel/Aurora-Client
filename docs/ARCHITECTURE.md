@@ -191,9 +191,13 @@ owner's tolerance). Words allowing one edit compare the remaining suffix
 directly after a mismatch, including a possible adjacent swap. Longer words
 allowing more edits use the bounded distance table. `search/SearchIndex`
 ranks a feature's name, each setting paired with that name, and the
-description. Each setting hit links to one row. The Features tab reuses
-results until the query, tolerance or card order changes, and clears both
-links and captions when the query clears. Feature
+description. Each setting hit links to one row. During initial resource
+loading the client thread prepares the shared feature and settings rows.
+The first nonempty Features search builds a single index shared across
+menu openings. A new card order or a replacement settings page (such as
+late Ephemera settings) invalidates it. The index memoizes the last query
+and tolerance. Controls, selection and search text belong to the open menu,
+which clears links and captions when the query clears. Feature
 and icon searches check the last input before splitting it into words. A
 different spelling with the same normalized text and tolerance also reuses
 the results. The icon index stores one field per name and stays unloaded

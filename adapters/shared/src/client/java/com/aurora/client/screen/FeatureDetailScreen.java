@@ -197,8 +197,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
             rowHeights = new int[settings.size()];
             java.util.Arrays.fill(rowHeights, -1);
         }
-        int track = compact() ? FeatureSetting.pageTrackWidth(settings) : 0;
-        if (sidebar.content.fullWidthSliders()) track = 260;
+        int track = sidebar.content.fullWidthSliders() ? 260 : FeatureSetting.pageTrackWidth(settings);
         FeatureSetting pinned = null;
         long nowNs = System.nanoTime();
         boolean reduced = AuroraConfig.get().reducedMotion;
@@ -415,14 +414,13 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
     @Override
     protected void init() {
         com.aurora.client.screen.setting.SectionHeaderSetting.bind(meta.settings, meta.id);
-        com.aurora.client.screen.setting.SectionHeaderSetting.markLeading(meta.settings);
         if (compact()) {
             split = com.aurora.client.ui.util.SplitLayout.resolve(width, height);
             compactFrame = split.detail();
             sidebar.content.expandColumns();
             sidebar.content.resize(compactFrame.width() - ROW_LEFT - rowRight(), split.previewHeight());
             sidebar.init(this, split, font, this::addWidget);
-            LIST_W = compactFrame.width(); layoutHeader(); TOP_PAD = compactFrame.y() + bodyOffset();
+            LIST_W = compactFrame.width();
             ROW_GAP = com.aurora.client.ui.util.UiDensity.ROW_GAP;
             layoutFontKey = Long.MIN_VALUE;
             refreshLayout();

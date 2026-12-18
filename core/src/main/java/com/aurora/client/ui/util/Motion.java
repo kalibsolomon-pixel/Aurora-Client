@@ -27,8 +27,8 @@ public final class Motion {
     public static final long RECOVERY_MS = 180L;
 
     /** Window entry/exit durations and scale floor (glass stays at native rect; chrome/content scale). */
-    public static final long WINDOW_OPEN_MS = 180L;
-    public static final long WINDOW_CLOSE_MS = 120L;
+    public static final long WINDOW_OPEN_MS = 150L;
+    public static final long WINDOW_CLOSE_MS = 100L;
     public static final float WINDOW_SCALE_FROM = 0.96f;
 
     /** macOS Genie-inspired anchored feature-detail maximize/minimize durations (260/220 ms before 2026-12-09). */
