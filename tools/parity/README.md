@@ -52,6 +52,7 @@ lookup must wait, not fail.
 | `gui-scale 2` | Change GUI scale through the version's native resize entry point |
 | `font-state` / `font-check` | Count deferred sets / compare metrics across all Aurora font IDs |
 | `mipmap-check` | Compare every pixel at each cutout mip level with Fast mipmaps on and off, including nonzero alpha biases |
+| `panorama-view remember/same/changed` | Remember the displayed Aurora panorama's GPU view, check it stays the same across a reload or changes after switching away and back |
 | `info-privacy` | In a world with FPS, all four location rows and Hide Coordinates enabled, check that changing Streamer Mode and Hide Coordinates updates the cached rows within one tick |
 | `font-first-use aurora:inter_medium_ui` | Time one actual font-width lookup |
 | `font-specimen` | Render fallback, bold/italic, decorations and obfuscation samples |

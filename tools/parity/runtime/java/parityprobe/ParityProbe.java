@@ -27,6 +27,7 @@ public final class ParityProbe implements ClientModInitializer {
     /** Degrees the camera turns every tick ("spin"); 0 = still. */
     private float spinPerTick;
     private Object rememberedTooltip;
+    private Object rememberedPanorama;
     private boolean probeHudFailure;
     /** Particles added around the player every tick ("particles N"); half of them underground. */
     private int particlesPerTick;
@@ -849,6 +850,25 @@ public final class ParityProbe implements ClientModInitializer {
                     throw new AssertionError("Repeated requests did not share one queued reload");
                 java.util.concurrent.CompletableFuture.allOf(first, next).thenRun(() ->
                         System.out.println("[parity-probe] background-reload finished both reloads"));
+            }
+            case "panorama-view" -> {
+                var id = com.aurora.client.screen.BrowserTheme.panoramaTexture(NativeUi.screen(client), null);
+                if (id == null) throw new AssertionError("Aurora panorama is not displayed");
+                var texture = client.getTextureManager().getTexture(id);
+                Object view;
+                try {
+                    view = texture.getClass().getMethod("textureView").invoke(texture);
+                } catch (NoSuchMethodException legacy) {
+                    view = texture.getClass().getMethod("getTextureView").invoke(texture);
+                }
+                switch (args[1]) {
+                    case "remember" -> rememberedPanorama = view;
+                    case "same", "changed" -> {
+                        if (rememberedPanorama == null || (rememberedPanorama == view) != args[1].equals("same"))
+                            throw new AssertionError("Expected " + args[1] + " panorama view");
+                    }
+                    default -> throw new IllegalArgumentException(args[1]);
+                }
             }
             // The reload F3+T starts; the log line marks when every listener, the Shader Loader included, has applied.
             case "reload-resources" -> client.reloadResourcePacks()

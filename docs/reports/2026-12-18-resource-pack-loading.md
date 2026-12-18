@@ -58,3 +58,35 @@ The Gradle build and tests passed on all five lines. Across the five client suit
 | 26.4.1 | Vulkan | 193 / 0 | 479 / 7,493 / 425 |
 
 These are single reloads to exercise the switches. The off column forces eager font selection for every Aurora face, including work already skipped on master. The four inactive mixins patch In-Game Account Switcher, which was absent. Offline development accounts reported authentication errors for user properties and Realms. No resource reload failed.
+
+## Follow-up on the Aurora menu panorama
+
+A Java Flight Recorder sample of the revised code showed the texture manager decoding six bundled 1152×1152 JPEGs on each reload. The files come from Aurora's classpath. Changing packs cannot replace them. The menu now keeps its existing GPU texture through the reload and releases it at a frame boundary when the menu stops using it. The Resource Pack backdrop continues to load through Minecraft.
+
+### Repeat measurements
+
+These runs compare the first revision (`945fec26`) with the panorama change on 26.4.1 Vulkan using the 64× workload above. Each pair used separate client sessions on the title screen. The built-in scene is randomly chosen at launch. Texture times are sums reported by the texture listener and can overlap other work.
+
+| Background Reloads | Version | Median elapsed | Median blocking | Texture preparation | Texture apply |
+|---|---|---:|---:|---:|---:|
+| Off | First revision | 446.5 ms | 119.5 ms | 325 ms | 9 ms |
+| Off | Reuse panorama | 438.5 ms | 126 ms | 92 ms | 4 ms |
+| On | First revision | 429 ms | 119 ms | 303.5 ms | 9 ms |
+| On | Reuse panorama | 425 ms | 114 ms | 84 ms | 4 ms |
+
+The off runs used one warm-up and ten samples each. The on runs used three warm-ups and twelve samples each. With Background Reloads on, the first revision ranged from 359 to 507 ms and the new version from 389 to 442 ms. Both comparisons show substantially less texture work. The 4–8 ms differences in total time fall within run-to-run variation. With Background Reloads off, median blocking increased by 6.5 ms. This optimization only applies while the bundled scene is active. It cannot speed up first decode or an in-world reload after the scene has been released.
+
+A separate experiment caching model vertices increased median reload time from 383.5 to 392.5 ms over 12 interleaved samples per setting. That experiment was removed.
+
+### Background Reloads regression check
+
+With the Aurora backdrop active and RRLS absent, run these steps in a disposable client with the [parity probe](../../tools/parity/README.md).
+
+1. Run `panorama-view remember`, then `reload-resources`. After the overlay closes, `panorama-view same` must pass.
+2. Run `config resourcepackBackgroundReload true` followed by `background-reload`. The probe checks that the first reload detaches the overlay and two more requests share one queued reload.
+3. Open `settings` while the reload runs. Check `expect-screen FeatureDetailScreen` before and after the completion message. Return with `escape` and verify `panorama-view same`.
+4. Switch to `config customTitleBackdrop RESOURCE_PACK`, reload, then switch back to `config customTitleBackdrop ROTATION`. Once the scene appears, `panorama-view changed` verifies that the old GPU view was replaced. Disable Background Reloads and reload again.
+
+The sequence passed on 26.1.2, 26.2 and 26.3 OpenGL and 26.4 and 26.4.1 Vulkan. On each line the client completed exactly two reloads for the three requests. The 26.4.1 test used the 64× pack with Fresh Animations. The other four used the base resources and a test folder pack. At 854×480 the progress bar and Features screen were visible during the reload. The Aurora scene and Resource Pack scene were visually distinct on both 26.1.2 and 26.4.1.
+
+In a disposable copy of the test world on 26.4.1 Vulkan, the four judged diagnostics runs before the reload were within budget (0.061–0.075 ms mean, 0.117–0.169 ms p95). With Background Reloads enabled in the world, the same queue test completed in two reloads of 537 and 517 ms. The Features screen stayed usable and closing it returned to gameplay. These checks used no RRLS.
