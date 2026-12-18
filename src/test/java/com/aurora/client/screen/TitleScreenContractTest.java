@@ -106,6 +106,23 @@ class TitleScreenContractTest {
         assertFalse(SCREEN.contains("composition.stack()"), "buttons float individually over the panorama");
     }
 
+    @Test void nestedSettingsShareTheMenuPanoramaWithoutBrowserStyling() {
+        String browser = SourceTree.read("screen/BrowserTheme.java");
+        String hook = SourceTree.read("mixin/BrowserBackgroundMixin.java");
+        assertTrue(hook.contains("method = \"extractPanorama\""),
+                "vanilla options and Aurora's glass screens both request Screen.extractPanorama");
+        assertTrue(hook.contains("BrowserTheme.menuPanorama("));
+        assertTrue(browser.contains("flatLabels = applies(screen)"), "browser styling stays opt-in");
+        assertTrue(browser.contains("scenes != null && !useAuroraScene(screen)"));
+        assertTrue(browser.contains("if (scenes == null || !useAuroraScene(screen)) return fallback;"),
+                "texture lookup and retirement must agree throughout nested menus");
+        String gate = browser.substring(browser.indexOf("private static boolean useAuroraScene("),
+                browser.indexOf("public static Identifier panoramaTexture("));
+        assertFalse(gate.contains("instanceof"), "nested menus need no screen allowlist");
+        assertTrue(gate.contains("screen != null && Minecraft.getInstance().level == null"));
+        assertTrue(gate.contains("cfg.customTitleScreen && cfg.customTitleBackdrop == TitleBackdrop.ROTATION"));
+    }
+
     @Test void atmosphereAllocatesOnceAndHonoursReducedMotion() {
         String atmosphere = SourceTree.read("ui/util/MenuAtmosphere.java");
         int draw = atmosphere.indexOf("public void draw(");
