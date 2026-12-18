@@ -33,6 +33,9 @@ control treatment while keeping their dedicated layouts. Existing profiles
 keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
 (`#122524` at 82% opacity).
 
+- Animate the window once when the menu opens. Switching between Features,
+  Settings and Profiles keeps the frame at its current size and opacity.
+  Profile cards can still animate inside it.
 - Keep the sidebar and detail pane together, including when opening a feature
   from the HUD editor or a map. Stack paired groups when either column has less
   than 200 units for controls and labels. If necessary, reduce the effective

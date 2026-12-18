@@ -45,6 +45,18 @@ class SplitMenuTest {
         assertTrue(SourceTree.read("screen/ProfileManagerScreen.java").contains("sidebar.initProfiles("));
     }
 
+    @Test void onlyTheFirstPaneAnimatesTheSharedWindow() {
+        String menu = SourceTree.read("screen/SplitMenu.java");
+        String detail = SourceTree.read("screen/FeatureDetailScreen.java");
+        String profiles = SourceTree.read("screen/ProfileManagerScreen.java");
+        String manager = SourceTree.read("screen/ManagerListScreen.java");
+        assertTrue(menu.contains("opensWindow = !opened;\n            opened = true;"));
+        assertTrue(detail.contains("reducedMotion || !sidebar.opensWindow"));
+        assertTrue(profiles.contains("animateWindow() { return sidebar.opensWindow; }"));
+        assertTrue(manager.contains("animateWindow() ? windowMotion.progress(now, reduced) : 1f"));
+        assertTrue(manager.contains("reducedMotion || !animateWindow()"));
+    }
+
     @Test void sidebarReusesControlsAndSeparatesNavigationFromToggling() {
         String menu = SourceTree.read("screen/SplitMenu.java");
         assertTrue(menu.contains("byId.computeIfAbsent(m.id"));

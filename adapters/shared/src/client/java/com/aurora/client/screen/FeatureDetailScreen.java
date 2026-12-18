@@ -119,15 +119,13 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
 
     private final SplitMenu.Sidebar sidebar;
     private com.aurora.client.ui.util.SplitLayout split;
-    private final boolean animateOpen;
     @Override public boolean splitInspector() { return true; }
 
-    FeatureDetailScreen(Screen parent, SplitMenu.Sidebar sidebar, boolean animateOpen) {
+    FeatureDetailScreen(Screen parent, SplitMenu.Sidebar sidebar) {
         super(Component.literal(sidebar.content.meta.displayName));
         this.parent = parent;
         this.meta = sidebar.content.meta;
         this.sidebar = sidebar;
-        this.animateOpen = animateOpen;
         this.windowMotion = new WindowMotion();
     }
 
@@ -356,7 +354,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
     private boolean transientStateClosed = false;
 
     public FeatureDetailScreen(Screen parent, FeatureMetadata meta) {
-        this(parent, new SplitMenu(parent).forFeature(meta), true);
+        this(parent, new SplitMenu(parent).forFeature(meta));
         if (sidebar.content.settings) revealMatch(null, meta.displayName);
     }
 
@@ -623,7 +621,7 @@ public class FeatureDetailScreen extends Screen implements ThemedScreen, LayoutS
         int windowH = compact() ? compactFrame.height() : bodyBottom() - windowY + WINDOW_PAD_BOTTOM;
 
         long winNow = System.nanoTime();
-        boolean winReduced = AuroraConfig.get().reducedMotion || !animateOpen;
+        boolean winReduced = AuroraConfig.get().reducedMotion || !sidebar.opensWindow;
         float winP = windowMotion.progress(winNow, winReduced);
 
         // ---- 1. Glass pass — every glass surface paints BEFORE the dim ----
