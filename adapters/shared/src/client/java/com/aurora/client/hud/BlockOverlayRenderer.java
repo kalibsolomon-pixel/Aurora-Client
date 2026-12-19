@@ -1,5 +1,6 @@
 package com.aurora.client.hud;
 
+import com.aurora.client.compat.EphemeraBridge;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.BlockOverlayFeature;
 import com.aurora.client.render.ShapeSurface;
@@ -13,7 +14,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 import java.util.Arrays;
 
@@ -45,13 +45,13 @@ public final class BlockOverlayRenderer {
 
     /** Outward offset of the fill's faces, in blocks, so it never z-fights with the block's own faces. */
     private static final double FILL_INFLATE = 0.001;
-    private static final Vector3f VERTEX = new Vector3f();
 
     private BlockOutlineRenderState pendingOutline;
 
     /** The last targeted shape and its geometry in block-local coordinates; vanilla shares shapes per block state. */
     private VoxelShape cachedShape;
     private double[] cachedEdges;
+    private boolean batchEdges;
     private double[] cachedFaces;
 
     public boolean onBeforeBlockOutline(NativeWorld ctx, BlockOutlineRenderState bors) {
@@ -99,38 +99,42 @@ public final class BlockOverlayRenderer {
         if (matrices == null || cam == null) return;
         Matrix4f model = matrices.last().pose();
         Vec3 camPos = cam.position();
-        double blockX = pos.getX(), blockY = pos.getY(), blockZ = pos.getZ();
         cacheGeometry(shape, hasOutline, hasFill);
 
         try (WorldGeometryBuffers consumers = WorldGeometryBuffers.begin(ctx)) {
             if (consumers == null) return;
-            // ---- Fill (debugQuads: no diffuse shading, colors exactly as set) ----
-            if (hasFill) {
-                VertexConsumer quadBuf = consumers.getBuffer(
+            // Switching render types can finish the preceding builder. Submit the fill first.
+            if (hasFill && cachedFaces.length != 0) {
+                VertexConsumer quads = consumers.getBuffer(
                         net.minecraft.client.renderer.rendertype.RenderTypes.debugQuads());
-                double ox = blockX - camPos.x, oy = blockY - camPos.y, oz = blockZ - camPos.z;
-                double[] faces = cachedFaces;
-                for (int c = 0; c < faces.length; c += 3) {
-                    Vector3f v = model.transformPosition(
-                            (float) (ox + faces[c]), (float) (oy + faces[c + 1]), (float) (oz + faces[c + 2]), VERTEX);
-                    quadBuf.addVertex(v.x, v.y, v.z).setColor(fillColor);
-                }
+                drawFill(quads, model, camPos, pos, fillColor);
             }
-
-            // ---- Outline ----
-            if (hasOutline) {
-                float widthPx = (float) Math.max(1.0, cfg.blockOverlayLineWidth);
-
+            if (hasOutline && cachedEdges.length != 0) {
                 boolean sdf = WorldLineRenderer.sdfAvailable();
-                VertexConsumer lineBuf = WorldLineRenderer.getBlockOutlineBuffer(consumers, sdf);
-                double[] edges = cachedEdges;
-                for (int e = 0; e < edges.length; e += 6) {
-                    WorldLineRenderer.drawLine(lineBuf, model, camPos,
-                            blockX + edges[e],     blockY + edges[e + 1], blockZ + edges[e + 2],
-                            blockX + edges[e + 3], blockY + edges[e + 4], blockZ + edges[e + 5],
-                            outColor, widthPx, sdf);
-                }
+                VertexConsumer lines = WorldLineRenderer.getBlockOutlineBuffer(consumers, sdf);
+                drawOutline(lines, model, camPos, pos, outColor, (float) Math.max(1.0, cfg.blockOverlayLineWidth), sdf);
             }
+        }
+    }
+
+    void drawFill(VertexConsumer quadBuf, Matrix4f model, Vec3 camPos, BlockPos pos, int fillColor) {
+        double ox = pos.getX() - camPos.x, oy = pos.getY() - camPos.y, oz = pos.getZ() - camPos.z;
+        OverlayVertices.fill(quadBuf, model, ox, oy, oz, cachedFaces, fillColor);
+    }
+
+    void drawOutline(VertexConsumer lineBuf, Matrix4f model, Vec3 camPos, BlockPos pos,
+                     int outColor, float widthPx, boolean sdf) {
+        double blockX = pos.getX(), blockY = pos.getY(), blockZ = pos.getZ();
+        double[] edges = cachedEdges;
+        if (batchEdges && !EphemeraBridge.isLoaded()) {
+            WorldLineRenderer.drawBlockEdges(lineBuf, model, camPos, blockX, blockY, blockZ, edges, outColor, widthPx, sdf);
+            return;
+        }
+        for (int e = 0; e < edges.length; e += 6) {
+            WorldLineRenderer.drawLine(lineBuf, model, camPos,
+                    blockX + edges[e],     blockY + edges[e + 1], blockZ + edges[e + 2],
+                    blockX + edges[e + 3], blockY + edges[e + 4], blockZ + edges[e + 5],
+                    outColor, widthPx, sdf);
         }
     }
 
@@ -142,7 +146,13 @@ public final class BlockOverlayRenderer {
         // The player can turn either part on without moving the crosshair.
         if (outline && cachedEdges == null) {
             Coords edges = new Coords(12);
-            shape.forAllEdges(edges::add);
+            batchEdges = true;
+            shape.forAllEdges((x1, y1, z1, x2, y2, z2) -> {
+                // Near the generic line cutoff, world-coordinate rounding can change
+                // whether an edge is skipped. Use the per-edge path for such shapes.
+                if (Math.abs(x2 - x1) + Math.abs(y2 - y1) + Math.abs(z2 - z1) < 2e-6) batchEdges = false;
+                edges.add(x1, y1, z1, x2, y2, z2);
+            });
             cachedEdges = edges.size == edges.values.length ? edges.values : Arrays.copyOf(edges.values, edges.size);
         }
         if (fill && cachedFaces == null) {

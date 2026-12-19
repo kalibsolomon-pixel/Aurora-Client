@@ -120,30 +120,39 @@ public final class WorldLineRenderer {
         float ny = (float) (dy / len);
         float nz = (float) (dz / len);
 
-        // Subtract camera position in double precision BEFORE casting to float.
-        // This keeps the per-vertex coordinate a small camera-relative offset,
-        // preserving full float precision regardless of distance from origin.
-        double rx1 = x1 - camPos.x;
-        double ry1 = y1 - camPos.y;
-        double rz1 = z1 - camPos.z;
-        double rx2 = x2 - camPos.x;
-        double ry2 = y2 - camPos.y;
-        double rz2 = z2 - camPos.z;
+        segment(OverlayVertices.lines(buf, sdf ? 6 : 2, argb), m, camPos,
+                x1, y1, z1, x2, y2, z2, nx, ny, nz, width, sdf);
+    }
 
+    /** VoxelShape edges run along a single axis. Keep each edge's original caps and blending order. */
+    static void drawBlockEdges(VertexConsumer buf, Matrix4f m, Vec3 camera, double x, double y, double z,
+                               double[] edges, int argb, float width, boolean sdf) {
+        OverlayVertices batch = OverlayVertices.lines(buf, edges.length / 6 * (sdf ? 6 : 2), argb);
+        for (int i = 0; i < edges.length; i += 6) {
+            double x1 = x + edges[i], y1 = y + edges[i + 1], z1 = z + edges[i + 2];
+            double x2 = x + edges[i + 3], y2 = y + edges[i + 4], z2 = z + edges[i + 5];
+            segment(batch, m, camera, x1, y1, z1, x2, y2, z2,
+                    (float) Math.signum(x2 - x1), (float) Math.signum(y2 - y1), (float) Math.signum(z2 - z1),
+                    width, sdf);
+        }
+    }
+
+    private static void segment(OverlayVertices batch, Matrix4f m, Vec3 camera,
+                                double x1, double y1, double z1, double x2, double y2, double z2,
+                                float nx, float ny, float nz, float width, boolean sdf) {
         if (sdf) width = Math.min(width, SDF_ROLE - 1f);
-        // Each end is transformed once into a reused vector (addVertex(Matrix4f, ...)
-        // allocates per call) and shared by the segment and its cap.
-        Vector3f p1 = m.transformPosition((float) rx1, (float) ry1, (float) rz1, END_A);
-        Vector3f p2 = m.transformPosition((float) rx2, (float) ry2, (float) rz2, END_B);
-        emit(buf, p1, argb, nx, ny, nz, width);
-        emit(buf, p2, argb, nx, ny, nz, width);
+        // Keep the camera subtraction in double precision before transforming each end once.
+        Vector3f p1 = m.transformPosition((float) (x1 - camera.x), (float) (y1 - camera.y), (float) (z1 - camera.z), END_A);
+        Vector3f p2 = m.transformPosition((float) (x2 - camera.x), (float) (y2 - camera.y), (float) (z2 - camera.z), END_B);
+        batch.line(p1, nx, ny, nz, width);
+        batch.line(p2, nx, ny, nz, width);
         if (sdf) {
             // Zero-length segments at each end; the shader pushes the second
             // vertex outward (role 1 back, role 2 forward) into a half disc.
-            emit(buf, p1, argb, nx, ny, nz, width);
-            emit(buf, p1, argb, nx, ny, nz, width + SDF_ROLE);
-            emit(buf, p2, argb, nx, ny, nz, width);
-            emit(buf, p2, argb, nx, ny, nz, width + 2 * SDF_ROLE);
+            batch.line(p1, nx, ny, nz, width);
+            batch.line(p1, nx, ny, nz, width + SDF_ROLE);
+            batch.line(p2, nx, ny, nz, width);
+            batch.line(p2, nx, ny, nz, width + 2 * SDF_ROLE);
         }
     }
 
@@ -182,29 +191,30 @@ public final class WorldLineRenderer {
         Vector3f c3 = m.transformPosition(rx1, ry, rz2, CORNERS[3]);
         float sx = Math.signum((float) (maxX - minX));
         float sz = Math.signum((float) (maxZ - minZ));
+        int axes = (sx != 0 ? 1 : 0) + (sz != 0 ? 1 : 0);
+        if (axes == 0) return;
+        boolean caps = sdf && near((minX + maxX) * 0.5 - camX, y - camY, (minZ + maxZ) * 0.5 - camZ);
+        OverlayVertices batch = OverlayVertices.lines(buf, axes * 4 + (caps ? 16 : 0), argb);
         if (sx != 0) {
-            emit(buf, c0, argb, sx, 0, 0, width);
-            emit(buf, c1, argb, sx, 0, 0, width);
-            emit(buf, c2, argb, -sx, 0, 0, width);
-            emit(buf, c3, argb, -sx, 0, 0, width);
+            batch.line(c0, sx, 0, 0, width);
+            batch.line(c1, sx, 0, 0, width);
+            batch.line(c2, -sx, 0, 0, width);
+            batch.line(c3, -sx, 0, 0, width);
         }
         if (sz != 0) {
-            emit(buf, c1, argb, 0, 0, sz, width);
-            emit(buf, c2, argb, 0, 0, sz, width);
-            emit(buf, c3, argb, 0, 0, -sz, width);
-            emit(buf, c0, argb, 0, 0, -sz, width);
+            batch.line(c1, 0, 0, sz, width);
+            batch.line(c2, 0, 0, sz, width);
+            batch.line(c3, 0, 0, -sz, width);
+            batch.line(c0, 0, 0, -sz, width);
         }
-        if (sdf && (sx != 0 || sz != 0)) {
-            double mx = (minX + maxX) * 0.5 - camX, my = y - camY, mz = (minZ + maxZ) * 0.5 - camZ;
-            if (mx * mx + my * my + mz * mz <= CAP_DISTANCE * CAP_DISTANCE) {
-                float cx = sx != 0 ? sx : 0, cz = sx != 0 ? 0 : sz;
-                for (int i = 0; i < 4; i++) {
-                    Vector3f c = CORNERS[i];
-                    emit(buf, c, argb, cx, 0, cz, width);
-                    emit(buf, c, argb, cx, 0, cz, width + SDF_ROLE);
-                    emit(buf, c, argb, cx, 0, cz, width);
-                    emit(buf, c, argb, cx, 0, cz, width + 2 * SDF_ROLE);
-                }
+        if (caps) {
+            float cx = sx != 0 ? sx : 0, cz = sx != 0 ? 0 : sz;
+            for (int i = 0; i < 4; i++) {
+                Vector3f c = CORNERS[i];
+                batch.line(c, cx, 0, cz, width);
+                batch.line(c, cx, 0, cz, width + SDF_ROLE);
+                batch.line(c, cx, 0, cz, width);
+                batch.line(c, cx, 0, cz, width + 2 * SDF_ROLE);
             }
         }
     }
@@ -231,13 +241,8 @@ public final class WorldLineRenderer {
                 | ((int) (g * 255.0F) & 0xFF) << 8 | ((int) (b * 255.0F) & 0xFF);
     }
 
-    /** One vertex at an already transformed position; {@code argb} from {@link #argb}. */
-    private static void emit(VertexConsumer buf, Vector3f p, int argb,
-                             float nx, float ny, float nz, float width) {
-        buf.addVertex(p.x, p.y, p.z)
-                .setColor(argb)
-                .setNormal(nx, ny, nz)
-                .setLineWidth(width);
+    private static boolean near(double x, double y, double z) {
+        return x * x + y * y + z * z <= CAP_DISTANCE * CAP_DISTANCE;
     }
 
     /**
@@ -265,32 +270,31 @@ public final class WorldLineRenderer {
         m.transformPosition(rx2, ry2, rz2, CORNERS[7]);
         // Edges along each axis: corner i to the corner differing in that axis' bit.
         float sx = Math.signum((float) (x2 - x1)), sy = Math.signum((float) (y2 - y1)), sz = Math.signum((float) (z2 - z1));
+        int axes = (sx != 0 ? 1 : 0) + (sy != 0 ? 1 : 0) + (sz != 0 ? 1 : 0);
+        if (axes == 0) return;
+        boolean caps = sdf && near((x1 + x2) * 0.5 - camX, (y1 + y2) * 0.5 - camY, (z1 + z2) * 0.5 - camZ);
+        OverlayVertices batch = OverlayVertices.lines(buf, axes * 8 + (caps ? 32 : 0), argb);
         for (int i = 0; i < 8; i++) {
             if ((i & 1) == 0 && sx != 0) {
-                emit(buf, CORNERS[i], argb, sx, 0, 0, width);
-                emit(buf, CORNERS[i | 1], argb, sx, 0, 0, width);
+                batch.line(CORNERS[i], sx, 0, 0, width);
+                batch.line(CORNERS[i | 1], sx, 0, 0, width);
             }
             if ((i & 2) == 0 && sy != 0) {
-                emit(buf, CORNERS[i], argb, 0, sy, 0, width);
-                emit(buf, CORNERS[i | 2], argb, 0, sy, 0, width);
+                batch.line(CORNERS[i], 0, sy, 0, width);
+                batch.line(CORNERS[i | 2], 0, sy, 0, width);
             }
             if ((i & 4) == 0 && sz != 0) {
-                emit(buf, CORNERS[i], argb, 0, 0, sz, width);
-                emit(buf, CORNERS[i | 4], argb, 0, 0, sz, width);
+                batch.line(CORNERS[i], 0, 0, sz, width);
+                batch.line(CORNERS[i | 4], 0, 0, sz, width);
             }
         }
-        if (!sdf) return;
-        // Past CAP_DISTANCE a corner's round cap is under a pixel wide; skip its 32 vertices.
-        double mx = (x1 + x2) * 0.5 - camX, my = (y1 + y2) * 0.5 - camY, mz = (z1 + z2) * 0.5 - camZ;
-        if (mx * mx + my * my + mz * mz > CAP_DISTANCE * CAP_DISTANCE) return;
-        // A degenerate box has no edges to cap.
+        if (!caps) return;
         float cx = sx != 0 ? sx : 0, cy = sx != 0 ? 0 : (sy != 0 ? sy : 0), cz = (sx == 0 && sy == 0) ? sz : 0;
-        if (cx == 0 && cy == 0 && cz == 0) return;
         for (Vector3f c : CORNERS) {
-            emit(buf, c, argb, cx, cy, cz, width);
-            emit(buf, c, argb, cx, cy, cz, width + SDF_ROLE);
-            emit(buf, c, argb, cx, cy, cz, width);
-            emit(buf, c, argb, cx, cy, cz, width + 2 * SDF_ROLE);
+            batch.line(c, cx, cy, cz, width);
+            batch.line(c, cx, cy, cz, width + SDF_ROLE);
+            batch.line(c, cx, cy, cz, width);
+            batch.line(c, cx, cy, cz, width + 2 * SDF_ROLE);
         }
     }
 
