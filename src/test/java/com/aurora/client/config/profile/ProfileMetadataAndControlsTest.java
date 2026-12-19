@@ -245,6 +245,30 @@ class ProfileMetadataAndControlsTest {
         assertFalse(manager.hotkeys().containsKey(b));
     }
 
+    @Test void profilesControlLogoDisplayButCannotUndoAnOptOut() {
+        var manager = ProfileManager.getInstance();
+        var live = AuroraConfig.get();
+        boolean share = live.shareAuroraLogo;
+        boolean show = live.nametagAuroraLogo;
+        try {
+            live.shareAuroraLogo = false;
+            var profile = GSON.fromJson("""
+                    {"name":"logos","fields":{"shareAuroraLogo":true,"nametagAuroraLogo":false}}
+                    """, Profile.class);
+            manager.applyProfile(profile);
+            assertFalse(live.shareAuroraLogo);
+            assertFalse(live.nametagAuroraLogo);
+            assertFalse(manager.captureCurrent().fields.containsKey("shareAuroraLogo"));
+            profile.fields.clear();
+            manager.applyProfile(profile);
+            assertTrue(live.nametagAuroraLogo);
+            assertFalse(live.shareAuroraLogo);
+        } finally {
+            live.shareAuroraLogo = share;
+            live.nametagAuroraLogo = show;
+        }
+    }
+
     @Test void onlyExplicitLocalBooleansEnableAutomaticChecks() {
         var old = GSON.fromJson(com.aurora.client.config.ResourcePackMigrator.migrateConfig("""
                 {"resourcepackAutoUpdate":"true"}

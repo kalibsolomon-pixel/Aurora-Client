@@ -5,6 +5,10 @@ performance features, a themed GUI and optional glass. It works in any
 Fabric-compatible launcher and has no telemetry or paid cosmetics. See the
 [feature and fair-play catalog](docs/FAIR_PLAY.md).
 
+Aurora shows and shares its nametag logo by default through Minecraft's skin settings.
+To keep your client private, turn off **Share Aurora Logo** under **Settings → General →
+Player Nametags** before joining a server. **Show Aurora Logo** controls what you see.
+
 The current source supports Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 and requires Java 25. Build and test
 with the checked-in Gradle wrapper:
 

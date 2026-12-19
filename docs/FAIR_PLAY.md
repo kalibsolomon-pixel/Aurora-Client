@@ -11,7 +11,15 @@ Check your server's rules before enabling a feature that gives extra information
 - It does not change the client's tick rate or the timing of anything sent to the server.
 - It collects and sends no telemetry.
 
-Aurora does not send chat messages or option changes of its own to a server.
+Aurora never sends chat messages or triggers extra settings updates.
+
+## Aurora logos
+
+By default, servers and nearby players can see that you use Aurora. **Settings → General →
+Player Nametags → Share Aurora Logo** adds a flag to Minecraft's normal skin settings.
+Turn it off to opt out across profiles. Changes reach the server at the next Minecraft settings
+sync or reconnect. **Show Aurora Logo** controls only what you see. Other mods may use the
+same flag and servers can change it, so a logo cannot verify someone's client.
 
 ## Classes
 
@@ -100,7 +108,7 @@ start off. Existing players keep their saved preferences.
 | Media Controls | Cosmetic | Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio. |
 | Decoupled Input | Local timing | Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged. |
 | Tab List | Cosmetic | Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity. |
-| Nametags | Cosmetic | Nametag scale, text shadow and background opacity, and your own nametag in third person. |
+| Nametags | Cosmetic | Nametag styling and your own tag in third person. Show and share the Aurora logo using Minecraft's skin settings. Both switches start on and can be turned off separately. |
 | Text Editing | Vanilla equivalent | Adds optional Unicode navigation and undo and redo in single-line text fields, including chat drafts. |
 | Per-Sound Volume | Cosmetic | Lowers or mutes individual sounds (0–100% attenuation only); nothing is made louder than vanilla. |
 | Streamer Mode | Cosmetic | Masks your own name, skin, coordinates and server address on your screen, and can replace other players' names with labels. It hides information; it never adds any. |

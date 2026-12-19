@@ -339,7 +339,7 @@ public final class FeatureCatalog {
         classify("media_controls", FairPlay.COSMETIC, "Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio.");
         classify("decoupled_input", FairPlay.LOCAL_TIMING, "Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged.");
         classify("tab_list", FairPlay.COSMETIC, "Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity.");
-        classify("nametags", FairPlay.COSMETIC, "Nametag scale, text shadow and background opacity, and your own nametag in third person.");
+        classify("nametags", FairPlay.COSMETIC, "Nametag styling and your own tag in third person. Show and share the Aurora logo using Minecraft's skin settings. Both switches start on and can be turned off separately.");
         classify("text_editing", FairPlay.VANILLA_INFORMATION, "Adds optional Unicode navigation and undo and redo in single-line text fields, including chat drafts.");
         classify("sound_volumes", FairPlay.COSMETIC, "Lowers or mutes individual sounds (0–100% attenuation only); nothing is made louder than vanilla.");
         classify("streamer_mode", FairPlay.COSMETIC, "Masks your own name, skin, coordinates and server address on your screen, and can replace other players' names with labels. It hides information; it never adds any.", "streamerModeEnabled");
@@ -412,8 +412,10 @@ public final class FeatureCatalog {
                 .gates("animConsumePose").yieldsTo("notenoughanimations");
         mixin("ClassicSneakPoseMixin", "the classic sneak pose", "animations").gates("animClassicSneak");
         mixin("HotbarItemBounceMixin", "the hotbar item bounce", "animations").gates("hotbarBounceEnabled");
-        mixin("PlayerEntityRendererMixin", "ping, totem pops and Streamer Mode nametag masking", "ping", "totem_pop", "streamer_mode")
-                .gates("nametagPingEnabled", "nametagTotemPopsEnabled", "streamerModeEnabled");
+        mixin("AuroraLogoOptionsMixin", "sharing your Aurora logo", "nametags").gates("shareAuroraLogo");
+        mixin("AvatarSkinPartsAccessor", "reading shared Aurora logos", "nametags").gates("nametagAuroraLogo");
+        mixin("PlayerEntityRendererMixin", "Aurora logos, ping, totem pops and Streamer Mode nametag masking", "nametags", "ping", "totem_pop", "streamer_mode")
+                .gates("nametagAuroraLogo", "nametagPingEnabled", "nametagTotemPopsEnabled", "streamerModeEnabled");
         mixin("LivingEntityRendererNameTagMixin", "showing your own nametag in third person", "nametags")
                 .gates("nametagStyleShowSelf");
         mixin("NameTagStyleMixin", "nametag scale and background opacity", "nametags")
@@ -719,7 +721,7 @@ public final class FeatureCatalog {
         featureGates("decoupled_input", "inputSamplingDecoupled");
         featureGates("tab_list", "tabListHideHeader", "tabListHideFooter", "tabListHideHeads",
                 "tabListHighlightSelf", "tabListCustomBackground");
-        featureGates("nametags", "nametagStyleShowSelf", "nametagStyleTextShadow", "nametagStyleCustomBackground");
+        featureGates("nametags", "nametagAuroraLogo", "shareAuroraLogo", "nametagStyleShowSelf", "nametagStyleTextShadow", "nametagStyleCustomBackground");
         featureGates("text_editing", "textEditingUnicode", "textEditingUndo");
         featureGates("sound_volumes", "soundVolumesEnabled");
         featureGates("streamer_mode", "streamerModeEnabled");

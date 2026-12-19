@@ -84,10 +84,20 @@ public final class SettingsPages {
         FeatureSetting previewChime = ButtonSetting.semantic("Test Chime", "Preview",
                 () -> com.aurora.client.hud.AlertManager.playSound(cfg.startupChimeSound))
                 .description("Hear the selected chime now, even if the startup chime is off.");
+        FeatureSetting nametagLogo = new BooleanSetting("Show Aurora Logo",
+                () -> cfg.nametagAuroraLogo, v -> cfg.nametagAuroraLogo = v)
+                .resetDefault("nametagAuroraLogo", () -> defaults.nametagAuroraLogo)
+                .description("Show the logo beside names of players sharing their Aurora badge. Streamer Mode hides it with the name.");
+        FeatureSetting shareLogo = new BooleanSetting("Share Aurora Logo",
+                () -> cfg.shareAuroraLogo, v -> cfg.shareAuroraLogo = v)
+                .resetDefault("shareAuroraLogo", () -> defaults.shareAuroraLogo)
+                .description("Let servers and other players see you use Aurora through Minecraft's skin settings. Applies across profiles at the next Minecraft settings sync or reconnect.");
         // General: what you set once and rarely revisit, keys first.
         PAGES.add(new Page("General", List.of(
                 group("aurora_keys", "Aurora Keys", hudEditorKey, keyPortability).pageSummary("Keys that open Aurora's own screens."),
                 group("search", "Search", searchInstant, searchTolerance).pageSummary("How the search bar finds features and settings."),
+                group("nametag_logo", "Player Nametags", nametagLogo, shareLogo)
+                        .pageSummary("Show Aurora logos and choose whether to share yours."),
                 entry("text_editing").pageSummary("Keyboard and mouse editing in single-line fields, including chat."),
                 group("startup_chime", "Startup Chime", startupChime, chimeSound, previewChime)
                         .pageSummary("A sound when the main menu is ready."),

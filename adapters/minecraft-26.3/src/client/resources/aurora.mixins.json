@@ -53,6 +53,8 @@
     "ThirdPersonPoseMixin",
     "ThirdPersonDrinkMixin",
     "HotbarItemBounceMixin",
+    "AuroraLogoOptionsMixin",
+    "AvatarSkinPartsAccessor",
     "PlayerEntityRendererMixin",
     "LivingEntityRendererNameTagMixin",
     "NameTagStyleMixin",

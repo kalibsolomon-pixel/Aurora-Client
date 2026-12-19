@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "aurora:ui/aurora_mark_32.png",
+      "height": 9,
+      "ascent": 8,
+      "chars": ["\ue000"]
+    }
+  ]
+}
