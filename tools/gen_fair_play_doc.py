@@ -43,11 +43,14 @@ Aurora never sends chat messages or triggers extra settings updates.
 
 ## Aurora logos
 
-By default, servers and nearby players can see that you use Aurora. **Settings → General →
-Player Nametags → Share Aurora Logo** adds a flag to Minecraft's normal skin settings.
-Turn it off to opt out across profiles. Changes reach the server at the next Minecraft settings
-sync or reconnect. **Show Aurora Logo** controls only what you see. Other mods may use the
-same flag and servers can change it, so a logo cannot verify someone's client.
+By default, Aurora adds its name to the client brand Minecraft sends the server at login
+and shares a badge with nearby players through Minecraft's skin settings. It leaves out
+the Aurora version. Both signals are self-reported. Servers can change the skin flag and
+other mods can set it, so a logo cannot verify someone's client.
+
+Turn off **Settings → General → Player Nametags → Share Aurora Logo** to opt out across
+profiles. The skin flag updates at the next Minecraft settings sync. Reconnect to change
+the login brand too. **Show Aurora Logo** controls only what you see.
 
 ## Classes
 

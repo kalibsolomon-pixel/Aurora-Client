@@ -412,6 +412,7 @@ public final class FeatureCatalog {
                 .gates("animConsumePose").yieldsTo("notenoughanimations");
         mixin("ClassicSneakPoseMixin", "the classic sneak pose", "animations").gates("animClassicSneak");
         mixin("HotbarItemBounceMixin", "the hotbar item bounce", "animations").gates("hotbarBounceEnabled");
+        mixin("AuroraLoginBrandMixin", "including Aurora in the login brand", "nametags").gates("shareAuroraLogo");
         mixin("AuroraLogoOptionsMixin", "sharing your Aurora logo", "nametags").gates("shareAuroraLogo");
         mixin("AvatarSkinPartsAccessor", "reading shared Aurora logos", "nametags").gates("nametagAuroraLogo");
         mixin("PlayerEntityRendererMixin", "Aurora logos, ping, totem pops and Streamer Mode nametag masking", "nametags", "ping", "totem_pop", "streamer_mode")

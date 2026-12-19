@@ -91,7 +91,7 @@ public final class SettingsPages {
         FeatureSetting shareLogo = new BooleanSetting("Share Aurora Logo",
                 () -> cfg.shareAuroraLogo, v -> cfg.shareAuroraLogo = v)
                 .resetDefault("shareAuroraLogo", () -> defaults.shareAuroraLogo)
-                .description("Let servers and other players see you use Aurora through Minecraft's skin settings. Applies across profiles at the next Minecraft settings sync or reconnect.");
+                .description("Tell servers you use Aurora at login and share your badge with players through skin settings. Applies across profiles. Reconnect after changing this to update both.");
         // General: what you set once and rarely revisit, keys first.
         PAGES.add(new Page("General", List.of(
                 group("aurora_keys", "Aurora Keys", hudEditorKey, keyPortability).pageSummary("Keys that open Aurora's own screens."),

@@ -55,6 +55,7 @@
     "ThirdPersonPoseMixin",
     "ThirdPersonDrinkMixin",
     "HotbarItemBounceMixin",
+    "AuroraLoginBrandMixin",
     "AuroraLogoOptionsMixin",
     "AvatarSkinPartsAccessor",
     "PlayerEntityRendererMixin",

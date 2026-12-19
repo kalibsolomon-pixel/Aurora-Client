@@ -11,6 +11,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AuroraLogoTest {
+    @Test void loginBrandPreservesLoaderAndOtherModsAndRespectsOptOut() {
+        assertEquals("fabric,aurora", AuroraLogo.loginBrand("fabric", true));
+        assertEquals("other,fabric,aurora", AuroraLogo.loginBrand("other,fabric", true));
+        assertEquals("auroraplus,aurora", AuroraLogo.loginBrand("auroraplus", true));
+        for (String original : new String[]{"fabric", "other,fabric", "vanilla", ""}) {
+            assertSame(original, AuroraLogo.loginBrand(original, false));
+        }
+        for (String original : new String[]{"aurora", "fabric,aurora", "other, Aurora ,fabric", ""}) {
+            assertSame(original, AuroraLogo.loginBrand(original, true));
+        }
+    }
+
+    @Test void echoDistinguishesUninitializedMetadataFromAnUnmarkedAvatar() {
+        assertEquals(AuroraLogo.Echo.UNKNOWN, AuroraLogo.echo((byte) 0));
+        assertEquals(AuroraLogo.Echo.ABSENT, AuroraLogo.echo((byte) 127));
+        assertEquals(AuroraLogo.Echo.PRESENT, AuroraLogo.echo((byte) 128));
+        assertEquals(AuroraLogo.Echo.PRESENT, AuroraLogo.echo((byte) 255));
+    }
+
     @Test void everySkinCombinationRoundTripsIndependentlyOfTheBadge() {
         int mask = 0;
         for (var part : PlayerModelPart.values()) mask |= part.getMask();
