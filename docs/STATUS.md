@@ -8,8 +8,8 @@ Updated 2026-12-19. See [ROADMAP](ROADMAP.md) for the order of work,
 The [settings guide](SETTINGS_TREE.md) describes gameplay test history, reversible performance
 changes, the frame time graph, profile sharing, separate resource packs and HUD editing.
 [Memory and Pulsar](PULSAR.md) now support comparisons, review cues, scene selection and
-three camera and export presets per profile. [Starter profile drafts](STARTER_PROFILE_DRAFTS.md)
-are for review only.
+three camera and export presets per profile. Players can create [PvP, SMP and Minimal
+starter profiles](STARTER_PROFILES.md) without switching or overwriting an existing profile.
 
 A disposable 26.4.1 OpenGL client ran gameplay tests at 60 and 120 FPS limits. The next launch
 displayed both measurements. Applying the suggested 120 FPS limit and reverting restored 60.

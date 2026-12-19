@@ -50,6 +50,93 @@ class ProfileMetadataAndControlsTest {
         return prefix + "-" + System.nanoTime();
     }
 
+    @Test void startersAreIndependentInactiveCopiesWithLocalBindingsAndPacks() {
+        var manager = ProfileManager.getInstance();
+        var live = AuroraConfig.get();
+        var original = manager.currentProfile();
+        var before = manager.captureCurrent();
+        boolean ownKeys = live.profilesOwnControls, ownPacks = live.profilesOwnPacks;
+        var selected = new ArrayList<List<String>>();
+        var packs = List.of("file/b", "file/a");
+        manager.setPackBridge(new ProfileManager.PackBridge() {
+            public List<String> capture() { return packs; }
+            public void select(List<String> ids) { selected.add(ids); }
+        });
+        try {
+            live.profilesOwnControls = live.profilesOwnPacks = true;
+            live.zoomKey = KeyCombo.of(42, KeyCombo.CTRL);
+            live.memoryEnabled = live.pulsarEnabled = live.hitregEnabled = true;
+            live.keystrokesEnabled = live.infoShowCps = live.minimapShowPlayers = true;
+            var bindings = Map.of("key.jump", "key.keyboard.j");
+            BRIDGE.live = bindings;
+            assertTrue(manager.create("pvp"));
+            String pvp = manager.createStarter(StarterProfile.PVP);
+            assertEquals("PvP Copy", pvp);
+            assertEquals("PvP Copy 2", manager.createStarter(StarterProfile.PVP));
+            assertEquals("SMP", manager.createStarter(StarterProfile.SMP));
+            assertEquals("Minimal", manager.createStarter(StarterProfile.MINIMAL));
+            assertEquals(original, manager.currentProfile());
+            assertTrue(live.keystrokesEnabled);
+            assertTrue(selected.isEmpty());
+            live.zoomKey = 7;
+            BRIDGE.live = Map.of();
+
+            assertTrue(manager.switchTo(pvp));
+            assertEquals(KeyCombo.of(42, KeyCombo.CTRL), live.zoomKey);
+            assertEquals(bindings, BRIDGE.live);
+            assertEquals(packs, selected.getLast());
+            checkStarter(live, StarterProfile.PVP);
+            assertTrue(manager.switchTo("SMP"));
+            checkStarter(live, StarterProfile.SMP);
+            assertTrue(manager.switchTo("Minimal"));
+            checkStarter(live, StarterProfile.MINIMAL);
+            assertTrue(manager.switchTo("pvp"));
+            assertTrue(live.keystrokesEnabled, "existing case-insensitive match must survive");
+        } finally {
+            manager.setPackBridge(null);
+            manager.switchTo(original);
+            manager.applyProfile(before);
+            live.profilesOwnControls = ownKeys;
+            live.profilesOwnPacks = ownPacks;
+        }
+    }
+
+    private static void checkStarter(AuroraConfig cfg, StarterProfile starter) {
+        assertTrue(cfg.saturationBarEnabled);
+        assertFalse(cfg.keystrokesEnabled || cfg.cpsEnabled || cfg.infoShowCps || cfg.pingHudEnabled);
+        assertFalse(cfg.toolDurabilityAlertEnabled || cfg.effectExpiryAlertEnabled);
+        assertFalse(cfg.hitregEnabled || cfg.memoryEnabled || cfg.pulsarEnabled || cfg.freeLookEnabled);
+        assertFalse(cfg.minimapShowCoords || cfg.minimapShowBiome || cfg.minimapShowPlayers || cfg.minimapShowEntities);
+        assertTrue(cfg.moduleLayouts.get("info").enabled);
+        switch (starter) {
+            case PVP -> {
+                assertTrue(cfg.infoEnabled && cfg.showFps && cfg.infoShowPing && cfg.hitboxEnabled
+                        && cfg.crosshairEnabled && cfg.armorHudEnabled && cfg.potionHudEnabled);
+                assertFalse(cfg.showCoords || cfg.armorAlertEnabled || cfg.worldMapEnabled
+                        || cfg.minimapEnabled || cfg.waypointsEnabled || cfg.deathWaypointEnabled);
+                assertEquals(AuroraConfig.HudBackground.SOLID, cfg.infoBgMode);
+                assertEquals(AuroraConfig.HudBackground.SOLID, cfg.armorHudBgMode);
+                assertEquals(AuroraConfig.HudBackground.SOLID, cfg.potionBgMode);
+            }
+            case SMP -> {
+                assertTrue(cfg.armorHudEnabled && cfg.potionHudEnabled && cfg.armorAlertEnabled
+                        && cfg.armorAlertHudEnabled && cfg.worldMapEnabled && cfg.minimapEnabled
+                        && cfg.waypointsEnabled && cfg.deathWaypointEnabled);
+                assertEquals(10, cfg.armorAlertThresholdPct);
+                assertFalse(cfg.infoEnabled || cfg.hitboxEnabled || cfg.crosshairEnabled);
+                assertEquals(AuroraConfig.HudBackground.VANILLA, cfg.armorHudBgMode);
+                assertEquals(AuroraConfig.HudBackground.VANILLA, cfg.potionBgMode);
+                assertTrue(cfg.moduleLayouts.get("armor").offsetY > cfg.moduleLayouts.get("minimap").offsetY + cfg.minimapSize);
+            }
+            case MINIMAL -> {
+                assertTrue(cfg.infoEnabled && cfg.showCoords && cfg.hitboxEnabled && cfg.worldMapEnabled && cfg.deathWaypointEnabled);
+                assertFalse(cfg.showFps || cfg.infoShowPing || cfg.waypointsEnabled || cfg.minimapEnabled
+                        || cfg.crosshairEnabled || cfg.armorHudEnabled || cfg.potionHudEnabled || cfg.armorAlertEnabled);
+                assertEquals(AuroraConfig.HudBackground.NONE, cfg.infoBgMode);
+            }
+        }
+    }
+
     @Test void sharingNeverExportsLocationsControlsNamesOrPackFiles() {
         var manager = ProfileManager.getInstance();
         Profile source = manager.captureCurrent();

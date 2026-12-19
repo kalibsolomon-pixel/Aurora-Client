@@ -634,6 +634,10 @@ Machine settings below (ADR 0009): kept out of profiles and out of the defaults 
 
 ### 4.4 Profiles `{ui:profiles}`
 
+Choose **Create PvP**, **Create SMP** or **Create Minimal** in the sidebar to add an editable
+[starter profile](STARTER_PROFILES.md) with your current bindings and pack order. Select its
+card to switch. Reusing a name creates a separate copy.
+
 A profile is a full snapshot of almost every setting: feature on/offs, all values, keybinds, theme, HUD positions, particle and item-scale lists, waypoints. It also keeps its own icon, hotkey and, since 2026-11-12, the game's (vanilla) key bindings. The active profile, Separate controls, Separate packs and playtime totals stay with the installation.
 
 - *Header*

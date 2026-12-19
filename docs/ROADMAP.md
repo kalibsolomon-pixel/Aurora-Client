@@ -19,8 +19,8 @@ and current evidence is summarized in [STATUS](STATUS.md).
 
 The [settings guide](SETTINGS_TREE.md) covers local performance comparisons, trial settings,
 profile sharing, per-profile packs and HUD layout tools. [Pulsar](PULSAR.md) documents the
-fight comparison and Memory highlight workflow. The [starter profiles](STARTER_PROFILE_DRAFTS.md)
-are awaiting review and remain outside the client.
+fight comparison and Memory highlight workflow. The Profiles sidebar can create editable
+[PvP, SMP and Minimal starter profiles](STARTER_PROFILES.md).
 
 ## Version and release policy
 

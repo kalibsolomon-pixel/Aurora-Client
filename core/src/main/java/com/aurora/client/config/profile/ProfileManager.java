@@ -146,6 +146,11 @@ public class ProfileManager {
         return createCopy(copy, "Imported");
     }
 
+    /** Create an inactive copy, retaining current bindings and pack order even in separate mode. */
+    public synchronized String createStarter(StarterProfile starter) {
+        return createCopy(capture(starter.settings()), starter.label());
+    }
+
     private String createCopy(Profile copy, String name) {
         List<String> names = reservedAndExistingNames();
         copy.name = ProfileNameValidator.problem(name, names, null) == null
@@ -724,13 +729,19 @@ public class ProfileManager {
      * into a new {@link Profile}.
      */
     synchronized Profile captureCurrent() {
+        return capture(AuroraConfig.get());
+    }
+
+    private Profile capture(AuroraConfig settings) {
         Profile p = new Profile();
         p.name = currentProfileName;
         AuroraConfig live = AuroraConfig.get();
         for (Field f : profileFields()) {
             try {
-                // A switch held off for this session is saved as the player set it.
-                Object value = com.aurora.client.health.FeatureHealth.persistedValue(f.getName(), f.get(live));
+                // Session holds describe the active profile only. Never leak them into a starter.
+                Object value = settings == live
+                        ? com.aurora.client.health.FeatureHealth.persistedValue(f.getName(), f.get(live))
+                        : f.get(isControlField(f.getName()) ? live : settings);
                 JsonElement el = GSON.toJsonTree(value, f.getGenericType());
                 p.fields.put(f.getName(), el);
             } catch (Throwable t) {

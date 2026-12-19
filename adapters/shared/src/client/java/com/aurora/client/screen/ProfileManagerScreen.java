@@ -5,6 +5,7 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.config.profile.ProfileNameValidator;
+import com.aurora.client.config.profile.StarterProfile;
 import com.aurora.client.screen.setting.FeatureSetting;
 import com.aurora.client.screen.setting.KeybindSetting;
 import com.aurora.client.theme.ThemeManager;
@@ -132,6 +133,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     private final com.aurora.client.ui.component.ToggleSwitch packsSwitch =
             new com.aurora.client.ui.component.ToggleSwitch(() -> AuroraConfig.get().profilesOwnPacks, v -> {}).capsule();
     private ButtonWidget folderBtn;
+    private final List<ButtonWidget> starterButtons = new ArrayList<>();
     /** Profile names and server bindings are independent immutable snapshots. */
     private String normalizedQuery = "";
     private List<String> allProfiles = List.of();
@@ -233,6 +235,19 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
                 "Opens the folder the profile files are saved in.",
                 () -> com.aurora.client.adapter.NativeUi.openPath(ProfileManager.getInstance().profilesDirectory()))
                 .glassBackground(true));
+        starterButtons.clear();
+        for (StarterProfile starter : StarterProfile.values()) {
+            String hint = switch (starter) {
+                case PVP -> "Solid HUD with FPS, ping, armor and effects. Includes hitboxes, crosshair and saturation.";
+                case SMP -> "Vanilla armor and effect slots, saturation, armor alerts, both maps and waypoints.";
+                case MINIMAL -> "Coordinates, saturation, hitboxes, world map and death locations.";
+            };
+            ButtonWidget button = ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
+                    Component.literal("Create " + starter.label()), "Creates a new profile without switching.",
+                    () -> createStarter(starter)).glassBackground(true);
+            button.tooltip(Component.literal(hint));
+            starterButtons.add(this.addRenderableWidget(button));
+        }
         headerLayoutWidth = -1;
         layoutHeaderIfNeeded();
     }
@@ -260,6 +275,27 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         folderBtn.setX(left);
         folderBtn.setY(y + 90);
         folderBtn.setWidth(width);
+        for (int i = 0; i < starterButtons.size(); i++) {
+            ButtonWidget button = starterButtons.get(i);
+            button.setX(left);
+            button.setY(y + 126 + i * (UiDensity.HEADER_BUTTON_H + 6));
+            button.setWidth(width);
+        }
+    }
+
+    private void createStarter(StarterProfile starter) {
+        String name;
+        try {
+            name = ProfileManager.getInstance().createStarter(starter);
+        } catch (IllegalStateException failed) {
+            flash("Could not create " + starter.label());
+            return;
+        }
+        searchField.setValue("");
+        double limit = maxScroll();
+        var card = contentLayout().byId(rowLayoutId(name));
+        if (card != null) scroll.set(Math.clamp(card.y(0) - listClipTop(), 0, limit));
+        flash("Created " + name);
     }
 
     private void toggleSeparateControls() {
@@ -324,6 +360,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         packsChip.glassStyle(Button.GlassStyle.NEUTRAL).primary(false);
         packsChip.renderGlassPass(ctx);
         folderBtn.renderGlassPass(ctx);
+        for (ButtonWidget button : starterButtons) button.renderGlassPass(ctx);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
     }
 
