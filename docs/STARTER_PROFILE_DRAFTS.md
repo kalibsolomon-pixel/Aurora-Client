@@ -1,21 +1,30 @@
 # Starter profiles for review
 
-These are proposals only. No starter is installed, selectable or applied by this change.
+These three drafts are for review only. None is installed, selectable or applied.
 
-Each proposal starts with factory settings and keeps the player's controls and resource packs.
-The table lists the proposed choices for the named items. Other features keep their factory
-settings, including Keystrokes and alerts. Information advantage features stay off.
+- **PvP** keeps fight information in view and warns when armor is low or a combat buff is about to expire.
+- **SMP** helps players find their way home, recover items after a death and catch worn tools before they break.
+- **Minimal** keeps the vanilla HUD and crosshair, with FPS as the only extra readout.
 
-| Item | Competitive | Survival | Minimal | Cinematic |
-|---|---|---|---|---|
-| Info HUD | On | On | On | Off |
-| FPS | On | Off | On | Off |
-| Ping in Info HUD | On | Off | Off | Off |
-| Coordinates and biome | Off | On | Off | Off |
-| Armor HUD | On | On | Off | Off |
-| Potion HUD | On | On | Off | Off |
-| Hitbox | On | On | On | Off |
+| Feature | PvP | SMP | Minimal |
+|---|---|---|---|
+| Info HUD | FPS, ping and clicks per second | Off | FPS only |
+| Keystrokes | Movement, mouse buttons and spacebar | Off | Off |
+| Hitbox | On | Off | Off |
+| Crosshair | Aurora | Vanilla | Vanilla |
+| Saturation Bar | On | On | Off |
+| Armor HUD | Armor durability | Armor and main-hand durability | Off |
+| Status effects | Aurora Potion HUD | Aurora Potion HUD | Vanilla icons |
+| Durability warning | Armor at 10% | Armor and held tools at 10% | Off |
+| Effect warning | 10 seconds left on Speed, Strength or Fire Resistance | Off | Off |
+| Minimap | Off | Terrain, compass, coordinates and biome | Off |
+| World Map | Off | On demand | Off |
+| Waypoints | Off | Saved locations and latest death | Off |
 
-Use the ping line in Info HUD so the standalone Ping HUD can stay off.
-Minimal and Cinematic currently leave the vanilla HUD alone. Before implementation, review
-whether either should also hide Keystrokes, alerts or other factory HUD elements.
+PvP shows ping and clicks per second once, in Info HUD. The standalone counters stay off.
+SMP puts coordinates and biome below the minimap and leaves all entity dots off.
+Each enabled warning uses a HUD message and a sound.
+
+Each draft starts from factory settings for profile options. Players keep their keybinds,
+resource packs and machine settings. Information advantage features, Better Hitreg,
+Memory and Pulsar stay off.
