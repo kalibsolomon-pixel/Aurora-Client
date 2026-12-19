@@ -155,6 +155,7 @@ public class AuroraConfig {
      * always had for Aurora's keys.
      */
     public boolean profilesOwnControls = true;
+    public boolean profilesOwnPacks = false;
 
     /**
      * Ctrl / Shift / Alt on Minecraft's own key bindings ({@code KeyCombo}
@@ -681,6 +682,7 @@ public class AuroraConfig {
     /** "Frame: 6.9 ms" — average frame time derived from the FPS counter. */
     public boolean infoShowFrameTime    = false;
     /** "Mem: 38% (780/2048 MB)" — JVM heap usage. */
+    public boolean infoFrameGraph = false;
     public boolean infoShowCpu = false;
     public boolean infoShowGpu = false;
     public boolean infoShowMemory       = false;
@@ -1638,6 +1640,7 @@ public class AuroraConfig {
     public com.aurora.client.memory.MemoryExportPlan.FrameRate memoryExportFrameRate = com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_60;
     public com.aurora.client.memory.MemoryExportPlan.Quality memoryExportQuality = com.aurora.client.memory.MemoryExportPlan.Quality.HIGH;
     /** Exports record the clip's interface too: chat, scoreboard, boss bar, titles (Window resolution only). */
+    public Map<String, com.aurora.client.memory.MemoryPreset> memoryPresets = new HashMap<>();
     public boolean memoryExportHud = false;
     /** Captures Minecraft's own sounds and music into exports via OpenAL loopback; speakers stay silent during export. */
     public boolean memoryExportAudio = true;
@@ -1736,6 +1739,7 @@ public class AuroraConfig {
 
     /** Restores mutable empty collections where persisted data explicitly supplied null. */
     public void normalizeCollections() {
+        if (memoryPresets == null) memoryPresets = new HashMap<>();
         if (moduleLayouts == null) moduleLayouts = new HashMap<>();
         if (particleVisibility == null) particleVisibility = new HashMap<>();
         if (particleScale == null) particleScale = new HashMap<>();

@@ -33,9 +33,45 @@ public class HudModuleManager {
 
     public HudModule get(String id) { return modules.get(id); }
 
+    private int layoutWidth, layoutHeight;
+    private String prefix = "";
+
+    public String layoutPrefix() { return prefix; }
+
     public void applyLayouts(Map<String, ModuleLayout> layouts) {
+        layoutWidth = layoutHeight = 0;
+        prefix = "";
+        restore(layouts);
+    }
+
+    public void viewport(int width, int height) {
+        if (width == layoutWidth && height == layoutHeight) return;
+        layoutWidth = width;
+        layoutHeight = height;
+        var layouts = com.aurora.client.config.AuroraConfig.get().moduleLayouts;
+        String key = width + "x" + height + "/";
+        String next = layouts.containsKey(key + "info") ? key : "";
+        if (prefix.equals(next)) return;
+        prefix = next;
+        restore(layouts);
+    }
+
+    public void toggleViewport(int width, int height) {
+        var layouts = com.aurora.client.config.AuroraConfig.get().moduleLayouts;
+        if (prefix.isEmpty()) {
+            AuroraClient.captureLayouts(this);
+            prefix = width + "x" + height + "/";
+            AuroraClient.captureLayouts(this);
+        } else {
+            layouts.keySet().removeIf(key -> key.startsWith(prefix));
+            prefix = "";
+            restore(layouts);
+        }
+    }
+
+    private void restore(Map<String, ModuleLayout> layouts) {
         for (HudModule module : ordered) {
-            ModuleLayout layout = layouts.get(module.id());
+            ModuleLayout layout = layouts.get(prefix.isEmpty() ? module.id() : prefix + module.id());
             if (layout == null) {
                 module.restoreRegisteredLayout();
                 continue;
@@ -73,6 +109,7 @@ public class HudModuleManager {
 
         int sw = ctx.guiWidth();
         int sh = ctx.guiHeight();
+        viewport(sw, sh);
 
         // HUD modules draw as the in-world HUD wherever renderAll runs: the
         // HUD layer and the HUD editor's previews, which must look the way

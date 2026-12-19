@@ -15,10 +15,12 @@ and current evidence is summarized in [STATUS](STATUS.md).
 | 7 | Apollo restrictions, friends/status, NeoForge if requested | Deferred in that order |
 | 8 | Client optimizations Aurora owns: loading, CPU, textures and maps ([ADR 0009](adr/0009-client-optimizations-aurora-owns.md)) | Stacked PRs #31–#35; GPU-side items deferred (below) |
 
-The owner explicitly authorized step 5 before publication. The newest port
-shipped as 3.3.0, satisfying the feature-freeze condition. Work continues in
-roadmap order. The shape extraction in step 5 keeps
-the existing coverage math and Minecraft renderer; it does not implement step 6.
+## Current work
+
+The [settings guide](SETTINGS_TREE.md) covers local performance comparisons, trial settings,
+profile sharing, per-profile packs and HUD layout tools. [Pulsar](PULSAR.md) documents the
+fight comparison and Memory highlight workflow. The [starter profiles](STARTER_PROFILE_DRAFTS.md)
+are awaiting review and remain outside the client.
 
 ## Version and release policy
 
@@ -44,7 +46,7 @@ it remains optional. NeoForge requires demand. Client optimizations follow ADR 0
 competing renderer is planned. Step 8's GPU-side items wait for GPU-bound tester
 evidence: deferred sky, entity outline scissor, Sodium nearest-plane quad order,
 the three native-Vulkan items (sky in main pass, early swapchain acquire,
-background vertex copy) and occlusion culling. The development machine is
+background vertex copy). Entity occlusion has separate [measurements](reports/2026-11-20-entity-occlusion.md). The development machine is
 CPU-bound and cannot show their gains; see the
 [world-render report](reports/2026-11-12-perf-world-render.md).
 
@@ -52,10 +54,8 @@ Aurora windows have their own Menu size and Text size, separate from Minecraft's
 ([ADR 0011](adr/0011-aurora-menu-scale-separate-from-gui-scale.md), chosen 2026-12-08,
 implemented 2026-12-11); the layout is unchanged.
 
-Memory (approved 2026-12-09, [ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) ships as a stack
-of six PRs: the recorder and Save Clip key; the viewer with a timeline and free camera; recordings and the
-clip library; the editor timeline; the cinematic camera and visuals; and video export. Audio export comes
-after, in its own PR. Watching a clip leaves the current world first (owner, 2026-12-09). The engine is Aurora's own; no Replay Mod or Flashback code is used.
+Memory (approved 2026-12-09, [ADR 0012](adr/0012-memory-clean-room-packet-recorder.md)) includes recording, clip management,
+a timeline editor, cinematic cameras and video export with optional game audio. Watching a clip leaves the current world first (owner, 2026-12-09). The engine is Aurora's own; no Replay Mod or Flashback code is used.
 
 The current notices reproduce the licenses published by Better Hitreg and
 HitColor. Preserve the vendored hitreg timing core.

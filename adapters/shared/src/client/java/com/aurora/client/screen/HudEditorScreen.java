@@ -84,6 +84,61 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     private static final int X_ICON_SIZE       = 9;
     private static final int LOCK_ICON_SIZE    = 9;
 
+    private record Placement(HudModule module, com.aurora.client.hud.HudAnchor anchor, int x, int y,
+                             float scale, boolean enabled, boolean locked, FeatureMetadata feature, boolean on) {
+        Placement(HudModule m, FeatureMetadata feature) {
+            this(m, m.anchor, m.offsetX, m.offsetY, m.scale, m.enabled, m.locked, feature,
+                    feature != null && feature.isEnabled());
+        }
+        void apply() {
+            if (feature != null && feature.isEnabled() != on) feature.setEnabled(on);
+            module.anchor = anchor;
+            module.offsetX = x;
+            module.offsetY = y;
+            module.scale = scale;
+            module.enabled = enabled;
+            module.locked = locked;
+        }
+    }
+    private com.aurora.client.hud.HudArrangement<java.util.List<Placement>> history = new com.aurora.client.hud.HudArrangement<>();
+    private final java.util.Set<HudModule> selection = new java.util.LinkedHashSet<>();
+    private java.util.List<Placement> dragStart;
+
+    private java.util.List<Placement> snapshot() {
+        Map<String, FeatureMetadata> features = new HashMap<>();
+        for (var feature : FeatureRegistry.modules()) features.put(feature.id, feature);
+        return AuroraClient.modules().all().stream()
+                .map(m -> new Placement(m, features.get(m.featureRegistryId()))).toList();
+    }
+
+    private void changed(java.util.List<Placement> before) {
+        history.commit(before, snapshot());
+        AuroraClient.captureLayouts(AuroraClient.modules());
+    }
+
+    private void distribute(boolean across) {
+        var sorted = selection.stream().filter(m -> m.enabled && m.isConfigEnabled() && !m.locked)
+                .sorted(java.util.Comparator.comparingInt(m -> across ? m.screenX(width, m.getScaledWidth())
+                        : m.screenY(height, m.getScaledHeight()))).toList();
+        var spans = sorted.stream().map(m -> across
+                ? new com.aurora.client.hud.HudArrangement.Span(m.screenX(width, m.getScaledWidth()), m.getScaledWidth())
+                : new com.aurora.client.hud.HudArrangement.Span(m.screenY(height, m.getScaledHeight()), m.getScaledHeight())).toList();
+        int[] positions = com.aurora.client.hud.HudArrangement.distribute(spans);
+        if (positions.length == 0) {
+            resetToast.flash("Select 3+ widgets with room", 1800L);
+            return;
+        }
+        var before = snapshot();
+        for (int i = 1; i < positions.length - 1; i++) {
+            HudModule m = sorted.get(i);
+            int w = m.getScaledWidth(), h = m.getScaledHeight();
+            m.moveTo(across ? positions[i] : m.screenX(width, w), across ? m.screenY(height, h) : positions[i],
+                    w, h, width, height);
+            reanchorWithoutSnap(m);
+        }
+        changed(before);
+    }
+
     private enum DragMode { NONE, MOVE, RESIZE }
 
     private DragMode dragMode = DragMode.NONE;
@@ -120,7 +175,9 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     private static final String[] SHORTCUTS = {
             "Drag to move", "Resize at corners",
             "Right-click to hide/show", "Shift+right-click to lock",
-            "Shift+click for settings", "Click X to disable feature"
+            "Shift+click for settings", "Click X to disable feature",
+            "Ctrl+Z / Y to undo / redo", "Ctrl+click to select",
+            "Ctrl+X / V for equal gaps", "Ctrl+R for size layout"
     };
     private static final String BYPASS = "Hold Alt to reach covered widgets";
     /** The instruction pill's visibility: fades out while the cursor is over it. */
@@ -130,6 +187,11 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
 
     @Override
     protected void init() {
+        if (AuroraClient.modules() != null) AuroraClient.modules().viewport(width, height);
+        history = new com.aurora.client.hud.HudArrangement<>();
+        selection.clear();
+        active = null;
+        dragMode = DragMode.NONE;
         int w = 120;
         int h = 20;
 
@@ -246,10 +308,11 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     }
 
     private void resetLayouts() {
-        AuroraConfig.get().moduleLayouts.clear();
+        var before = snapshot();
         HudModuleManager mgr = AuroraClient.modules();
         if (mgr == null) return;
         mgr.all().forEach(HudModule::resetLayoutToDefaults);
+        changed(before);
     }
 
     /**
@@ -334,13 +397,18 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         boolean table = guideLines.isEmpty();
         int lineH = this.font.lineHeight + (table ? 4 : 2);
         int heading = this.height >= 265 ? lineH + 5 : 0;
-        int pillH = (table ? 4 : guideLines.size()) * lineH + (table ? 14 : 10) + heading;
+        int pillH = (table ? SHORTCUTS.length / 2 + 1 : guideLines.size()) * lineH + (table ? 14 : 10) + heading;
         int pillW = Math.min(hintWidth, guideTextWidth + 20);
         int pillX = (this.width - pillW) / 2;
         // Clear of the vanilla hotbar (22) and the armor readouts that sit above it (12), plus 8
         // of air (council 2026-11-18: the pill covered the readouts).
         int pillY = clearOfModules(pillX, Math.min(settingsBtn.getY() + settingsBtn.getHeight() + 11,
                 this.height - 22 - 12 - 8 - pillH), pillW, pillH);
+        if (pillY < settingsBtn.getY() + settingsBtn.getHeight() + 4
+                && pillY + pillH > settingsBtn.getY() - 4) {
+            pillY = settingsBtn.getY() - pillH - 5;
+            if (pillY < 2) return;
+        }
         // Keep the reset target free even when there is no space beside the hotbar.
         if (pillX + pillW + 4 > resetBtn.getX() && pillY + pillH + 4 > resetBtn.getY()) {
             int above = resetBtn.getY() - pillH - 4;
@@ -379,7 +447,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                 ctx.text(font, shortcut, columnX, body + i / 2 * lineH,
                         ThemeManager.withAlpha(text, textAlpha), false);
             }
-            ctx.text(font, BYPASS, (width - font.width(BYPASS)) / 2, body + 3 * lineH + 4,
+            ctx.text(font, BYPASS, (width - font.width(BYPASS)) / 2, body + SHORTCUTS.length / 2 * lineH + 4,
                     ThemeManager.withAlpha(MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), textAlpha), false);
         } else {
             com.aurora.client.ui.util.RenderUtil.drawCenteredLines(font, ctx, guideLines,
@@ -532,14 +600,14 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
 
             com.aurora.client.ui.component.IconAction action = m.enabled && NativeGui.visible(settingsBtn) ? xAction(m) : null;
             boolean emphasized = m == hoveredModule || m == active || (action != null && action.isFocused());
-            int color = (m == active) ? outlineDrag()
+            int color = selection.contains(m) ? ThemeManager.color(ThemeToken.ACCENT) : (m == active) ? outlineDrag()
                     : m.locked ? outlineLocked()
                       : !m.enabled ? outlineDisabled()
                         : outlineEnabled();
             // A dark keyline just outside the frame keeps it visible over white sky and snow.
             outline(ctx, x - 4, y - 4, x + w + 4, y + h + 4, emphasized ? 0x80000000 : 0x40000000);
             outline(ctx, x - 3, y - 3, x + w + 3, y + h + 3,
-                    ThemeManager.withAlpha(color, emphasized ? 0xFF : 0x66));
+                    ThemeManager.withAlpha(color, emphasized || selection.contains(m) ? 0xFF : 0x66));
 
             // Corner handles on every enabled, unlocked module (council 2026-11-18: the legend
             // says "Corner: resize", so the corners show where to grab before any hover).
@@ -668,7 +736,11 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         int my = (int) mouseY;
 
         HudModule hit = findAt(mx, my);
-        if (hit == null) return false;
+        if (hit == null) { selection.clear(); return false; }
+        if (button == 0 && minecraft.hasControlDown() && !hit.locked && hit.enabled) {
+            if (!selection.add(hit)) selection.remove(hit);
+            return true;
+        }
 
         boolean shift = Minecraft.getInstance().options != null
                 && (Minecraft.getInstance().hasShiftDown());
@@ -680,12 +752,15 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
         int y = hit.screenY(this.height, sh);
 
         if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
+            var before = snapshot();
             // Right-click: shift = toggle lock; otherwise hide/show
             if (shift) {
                 hit.locked = !hit.locked;
             } else {
                 hit.enabled = !hit.enabled;
             }
+            selection.remove(hit);
+            changed(before);
             return true;
         }
 
@@ -713,6 +788,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             // Locked modules ignore drag/resize.
             if (hit.locked) return true;
 
+            dragStart = snapshot();
             // Corner-handle hit detection.
             grabbedTopLeft = grabbedTopRight = grabbedBottomLeft = false;
             boolean grabbedBottomRight = false;
@@ -765,6 +841,8 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
             applyDrag((int) mouseX, (int) mouseY);
             // Save the previewed position relative to its nearest anchor.
             if (dragMode == DragMode.MOVE) reanchorWithoutSnap(active);
+            changed(dragStart);
+            dragStart = null;
             active = null;
             dragMode = DragMode.NONE;
             showControls(!_ev.hasAltDown() && !minecraft.hasAltDown());
@@ -838,16 +916,19 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
      * config field to persist when the registry lookup misses).
      */
     private void disableViaRegistry(HudModule m) {
+        var before = snapshot();
         String regId = m.featureRegistryId();
         for (FeatureMetadata fm : FeatureRegistry.modules()) {
             if (regId.equals(fm.id)) {
                 fm.setEnabled(false);
+                changed(before);
                 AuroraConfig.save();
                 return;
             }
         }
         // Fallback: at least flip the editor-local enabled flag.
         m.enabled = false;
+        changed(before);
     }
 
     /** Open the Aurora detail screen for this module's feature, if it has settings. */
@@ -873,6 +954,32 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
      */
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent _kev) {
+        if (_kev.hasControlDownWithQuirk() && active == null && AuroraClient.modules() != null) {
+            var mgr = AuroraClient.modules();
+            switch (_kev.key()) {
+                case InputConstants.KEY_Z, InputConstants.KEY_Y -> {
+                    var current = snapshot();
+                    boolean redo = _kev.key() == InputConstants.KEY_Y || minecraft.hasShiftDown();
+                    var result = redo ? history.redo(current) : history.undo(current);
+                    result.forEach(Placement::apply);
+                    AuroraClient.captureLayouts(mgr);
+                    if (result != current) AuroraConfig.save();
+                    return true;
+                }
+                case InputConstants.KEY_X, InputConstants.KEY_V -> {
+                    distribute(_kev.key() == InputConstants.KEY_X);
+                    return true;
+                }
+                case InputConstants.KEY_R -> {
+                    mgr.toggleViewport(width, height);
+                    history = new com.aurora.client.hud.HudArrangement<>();
+                    selection.clear();
+                    resetToast.flash(mgr.layoutPrefix().isEmpty() ? "Shared HUD restored" : "HUD for " + width + "x" + height, 1800L);
+                    AuroraConfig.save();
+                    return true;
+                }
+            }
+        }
         if (_kev.key() == InputConstants.KEY_H) {
             if (!guideKeyDown) {
                 guideKeyDown = true;

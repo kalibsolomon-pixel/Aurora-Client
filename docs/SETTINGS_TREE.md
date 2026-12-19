@@ -49,6 +49,9 @@ These run without a setting of their own, or are part of how Aurora works rather
 - **Right-click**: hide or show the module in the editor. `{hud:visibility}`
 - **Shift + right-click**: lock or unlock its position and size. `{hud:lock}`
 - **X badge**: turn the module's feature off. `{hud:disable}`
+- **Ctrl+Z** undoes a change. **Ctrl+Y** or **Ctrl+Shift+Z** redoes it. One drag or resize counts as one change. Up to 64 changes stay available in the current editor session.
+- **Ctrl+click** selects unlocked widgets. Select at least three and press **Ctrl+X** for equal horizontal gaps or **Ctrl+V** for equal vertical gaps. The two outer edges stay fixed. Click empty space to clear the selection.
+- **Ctrl+R** copies the current layout for this exact GUI width and height. The saved size follows the profile. Changing the window or GUI scale selects a matching layout if one exists, otherwise the shared layout. **Ctrl+R** again removes this size's copy and restores the shared layout. Switching sizes clears editor history.
 - Press **H** in the HUD Editor to hide or show the shortcut guide. Aurora remembers this choice across profiles and restarts. `{hudEditorGuideHidden}`
 - **Reset Positions** button: clears all saved positions. `{hud:resetPositions}`
 - **Aurora Settings** button: opens the main Aurora screen. `{hud:openAurora}`
@@ -89,7 +92,7 @@ Other things drawn on the HUD that are not movable modules:
 
 - **Features** tab (named Mods until 2026-11-14): the feature cards. `{ui:tabMods}`
 - **Settings** tab: global settings on five pages, chosen from sub-tabs across the top (see 4.3). `{ui:tabSettings}`
-- **Profiles** button: opens the profile manager (an action, not a tab). `{ui:profiles}`
+- **Profiles** tab opens the profile manager. `{ui:profiles}`
 - **Search features and settings…** field (Features tab): searches names, descriptions, settings and Settings-tab entries. Combine a feature and a setting in either order, like “crosshair thickness”. The best matches appear first. Click the setting name below the feature, right-click the card or use Shift+Enter on a focused card to open the matching row. A Settings entry opens on its page. Typing on the Settings tab starts a search. Escape clears the search and returns to your previous scroll position. Press it again to close the menu. `{ui:search}`
 - **List / Grid** layout buttons (Features tab) · default Grid. `{moduleGridView}`
 - **On a card**: left-click or Enter turns the feature on/off; right-click opens its detail screen. `{ui:card}`
@@ -268,6 +271,7 @@ Corner readout of FPS, coordinates and more.
 - **Background Color (when Solid)**: color · black, 50%. `{infoBgColor}`
 - *Performance*
   - **Show FPS**: toggle · on. `{showFps}`
+  - **Frame Time Graph** shows the last 60 frame intervals. Amber marks frames above the target time and red marks frames of 50 ms or more. Off by default. `{infoFrameGraph}`
   - **Show Frame Time**: toggle · off. `{infoShowFrameTime}`
   - **Show CPU** and **Show GPU** are off by default. CPU is the game process share of available logical processors. GPU shows how much of each frame Minecraft spends on the GPU. Unsupported timers show Unavailable. At the original top-left position the hardware rows move below Keystrokes if both would overlap. You can move the panel in the HUD Editor. `{infoShowCpu}` `{infoShowGpu}`
   - **Show Memory**: toggle · off. `{infoShowMemory}`
@@ -557,7 +561,7 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **Accent Color**: swatch grid + picker · indigo (#5C6BC0), the logo's family. `{theme.accent}`
   - **Background Color**: swatch grid + picker · graphite (#16171D). `{theme.background}`
   - *Surfaces* (the sliders grouped under one caption)
-    - **Background Opacity**: slider 0–100% (step 5%) · 42% (new installs; was 33%) · the tint's density only. `{theme.backgroundOpacity}`
+    - **Background Opacity**: slider 0–100% (step 5%) · 82% (new installs) · the tint's density only. `{theme.backgroundOpacity}`
     - **Blur Radius**: slider Off–10 px (GUI pixels, step 1 px) · 10 px (new installs; capped from 32) · how blurred the backdrop behind glass is. `{theme.blurRadius}`
 - *Text & Fonts* · no switch `{card:text_fonts}` · font, weight, modifiers and case apply wherever the Text Renderer does
   - **Text Renderer**: dropdown Off / Aurora UI Only / All Text · All Text · Aurora UI Only styles text on Aurora's own windows (Pulsar's dashboard included), never the in-game HUD or vanilla screens; All Text adds the HUD and every vanilla string. `{textRendererMode}`
@@ -597,6 +601,9 @@ Frame pacing, frame rate limiting and low-latency rendering were removed from Au
   - **Performance Target** compares the last measurement with Quality (60 FPS), Balanced (120 FPS, default), Competitive (240 FPS) or Custom (30 to 1,000 FPS). The goal stays on this machine. Changing it reevaluates the last test without changing Minecraft settings or frame pacing. `{perfTarget}` `{perfCustomFps}`
   - Choose **Measure** in a world and play with the game focused for ten seconds. After a two-second warmup, Aurora measures eight seconds of frame times. It reports average FPS and 1% lows, checks recent one-second samples against earlier ones and suggests one change to try. The estimate applies only to similar play at the same settings. Unstable, interrupted or temporarily throttled runs do not produce a prediction. Measurements stay local.
   - **FPS goal** reports a sustained result when average FPS is within 2% of the goal or higher and the 95th percentile frame time is no more than 5% over budget. **Likely limit** considers the configured cap, sustained client-thread, process, GPU and heap load, frame stability and VSync. Missing counters provide no evidence. Try the suggested setting and measure again in the same scene.
+  - **Trial change** previews a single adjustment and its trade-off. **Apply** tries it, **Keep** accepts it and **Revert** restores the previous value unless you changed it yourself. Measure again along the same route. The undo value lasts for the current game session. Some advice calls for manual changes.
+  - **50 ms or longer** counts slow frames and shows which occurred near garbage collection, chunk loads or resource reloads. Counts can overlap. Timing alone cannot identify the cause. Interrupted tests can show spikes but do not enter history.
+  - **Browse local tests** cycles through ten saved runs. The display shows average FPS, 1% low FPS and 95th percentile frame time. **Latest vs earlier** subtracts the selected run from the newest run, using the previous run when the newest is selected. Lower frame times are better. Different resolutions are flagged.
 - *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features. **Copy Performance Report** measures five seconds of frames and copies a local report with optimization ownership, engine health and settings.
 - *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
 - *Ephemera Engine* and the groups below it appear when Ephemera shares settings. Switches update Ephemera directly. Restart labels and requirements appear beside the affected options.
@@ -623,12 +630,15 @@ Machine settings below (ADR 0009): kept out of profiles and out of the defaults 
   - **Copy Diagnostics**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`
   - >> Optional later: an "About" line (version, Minecraft line). `{new}`
 
+- *Profiles* in Settings > Tools lets you **Copy** the active profile and **Import** a copy from the clipboard. Import creates a new, inactive profile with a unique name. It copies feature switches, numeric settings, preset choices, custom crosshairs, theme and HUD positions from the shared text. Other values come from your current profile. The shared text omits controls, server addresses, waypoints, pack names, custom lists, Memory and Pulsar enablement, automatic recording and Pulsar history. Review unfamiliar settings before playing online.
+
 ### 4.4 Profiles `{ui:profiles}`
 
-A profile is a full snapshot of almost every setting: feature on/offs, all values, keybinds, theme, HUD positions, particle and item-scale lists, waypoints. It also keeps its own icon, hotkey and, since 2026-11-12, the game's (vanilla) key bindings. Not in profiles: which profile is active, Separate controls, and playtime totals.
+A profile is a full snapshot of almost every setting: feature on/offs, all values, keybinds, theme, HUD positions, particle and item-scale lists, waypoints. It also keeps its own icon, hotkey and, since 2026-11-12, the game's (vanilla) key bindings. The active profile, Separate controls, Separate packs and playtime totals stay with the installation.
 
 - *Header*
   - **Search**: filters cards by name or server address. Editing a profile's server list updates the results when you return. `{profile:search}`
+  - **Separate packs** starts off. Turn it on to restore each profile's installed resource packs in their saved order. An older profile without a saved selection keeps your current packs. An empty selection clears optional packs. A missing pack leaves the current selection intact. Aurora never downloads a pack on a profile switch. `{profilesOwnPacks}`
   - **Separate controls**: chip, on by default. On: each profile keeps its own key bindings, Aurora's and Minecraft's, and switching applies them. Off: bindings stay the same whichever profile is active. `{profilesOwnControls}`
   - **Open folder**: opens the profiles folder in the file manager. `{profile:openFolder}`
 - **New profile**: the first card opens a name field for up to 64 characters. Press Enter or Create to save, or Esc to cancel. `{profile:create}`

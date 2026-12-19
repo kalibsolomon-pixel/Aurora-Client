@@ -37,6 +37,97 @@ public final class HardwareMonitor {
         return trial != null || (c.infoEnabled && c.infoShowGpu)
                 || (visibleUntil != 0 && System.nanoTime() < visibleUntil);
     }
+    private static final FrameTrace GRAPH = new FrameTrace();
+    private static String spikes;
+    private static int selected;
+    private static GameplayHistory history;
+    private static GameplayHistory history() {
+        if (history == null) history = new GameplayHistory(
+                com.aurora.client.config.ConfigDirectory.get().resolve("aurora-gameplay.json"));
+        return history;
+    }
+
+    public static void shutdown() {
+        if (history != null) history.flush();
+    }
+
+    public static void frame(boolean graph) {
+        if (!graph && trial == null) return;
+        long now = System.nanoTime();
+        if (graph) GRAPH.frame(now);
+        if (trial != null && now - trial.start >= 2_000_000_000L) trial.trace.frame(now);
+    }
+
+    public static int graphMicros(int i) { return GRAPH.micros(i); }
+    public static void chunkLoaded() { if (trial != null) trial.chunk = true; }
+    public static String spikes() {
+        var runs = history().runs();
+        if (selected == 0 && spikes != null) return spikes;
+        if (selected >= runs.size() || runs.get(selected).spikes() == null) return "No test";
+        return runs.get(selected).spikes();
+    }
+    public static void cycle() { selected = (selected + 1) % Math.max(1, history().runs().size()); }
+    public static String entry(boolean settings) {
+        var runs = history().runs();
+        if (runs.isEmpty()) return "No tests";
+        var run = runs.get(Math.min(selected, runs.size() - 1));
+        return settings ? run.settings() : run.label();
+    }
+    public static String comparison() {
+        var runs = history().runs();
+        if (runs.size() < 2) return "Measure twice in the same scene";
+        return runs.getFirst().comparison(runs.get(Math.clamp(selected, 1, runs.size() - 1)));
+    }
+
+    private record Change(net.minecraft.client.OptionInstance<Integer> option, int from, int to, String impact) {}
+    private static Change revert;
+    private static Change suggestion() {
+        if (completed == null || trial != null) return null;
+        var options = Minecraft.getInstance().options;
+        return switch (advice().adjustment()) {
+            case CAP -> new Change(options.framerateLimit(), completed.limit,
+                    Math.min(Options.UNLIMITED_FRAMERATE_CUTOFF, ((evaluatedTarget + 9) / 10) * 10),
+                    "FPS cap, more power");
+            case VIEW -> new Change(options.renderDistance(), completed.renderDistance,
+                    completed.renderDistance - 2, "View, shorter horizon");
+            case SIMULATION -> new Change(options.simulationDistance(), completed.simulationDistance,
+                    Math.max(5, completed.simulationDistance - 2), "Simulation, fewer active chunks");
+            case NONE -> null;
+        };
+    }
+    public static boolean hasTrial() { return revert != null; }
+    public static boolean canTry() {
+        return !hasTrial() && completed != null && advice().adjustment() != HardwareAdvice.Adjustment.NONE;
+    }
+    public static String preview() {
+        Change change = revert == null ? suggestion() : revert;
+        if (change == null) return "Manual advice only";
+        return revert == null ? change.impact + " " + change.from + " -> " + change.to
+                : "Testing " + change.from + " (was " + change.to + ")";
+    }
+    public static void tryChange() {
+        Change change = suggestion();
+        if (revert != null || change == null || change.option.get() != change.from) {
+            notifyPlayer("Revert first or measure again");
+            return;
+        }
+        change.option.set(change.to);
+        revert = new Change(change.option, change.option.get(), change.from, change.impact);
+    }
+    public static void revert() {
+        if (revert == null) return;
+        if (revert.option.get() == revert.from) {
+            revert.option.set(revert.to);
+            Minecraft.getInstance().options.save();
+        }
+        else notifyPlayer("Kept your newer setting");
+        revert = null;
+    }
+    public static void keep() {
+        if (revert != null) Minecraft.getInstance().options.save();
+        revert = null;
+    }
+
     private static Trial completed;
     private static int evaluatedTarget;
     private static String goal;
@@ -73,6 +164,7 @@ public final class HardwareMonitor {
         NativeUi.setScreen(mc, null);
         completed = null;
         goal = null;
+        selected = 0;
         trial = new Trial(mc);
         advice = new HardwareAdvice("Measuring", "Test running", "Keep playing with the game focused");
         FrameBenchmark.calibrate(trial.fps, HardwareMonitor::finish);
@@ -85,6 +177,17 @@ public final class HardwareMonitor {
     }
 
     private static final class Trial {
+        final FrameTrace trace = new FrameTrace();
+        final java.util.List<java.lang.management.GarbageCollectorMXBean> collectors = ManagementFactory.getGarbageCollectorMXBeans();
+        boolean chunk, reload;
+        void observe(Minecraft mc) {
+            long count = 0;
+            for (var bean : collectors) count += Math.max(0, bean.getCollectionCount());
+            boolean loading = BackgroundReload.inProgress() || NativeUi.overlay(mc) instanceof net.minecraft.client.gui.screens.LoadingOverlay;
+            trace.tick(count, chunk, loading || reload);
+            reload = loading;
+            chunk = false;
+        }
         final int[] fps = new int[8];
         double[] cpu = new double[16], gpu = new double[16], heap = new double[16], thread = new double[16];
         final java.lang.management.ThreadMXBean threads = ManagementFactory.getThreadMXBean();
@@ -122,6 +225,7 @@ public final class HardwareMonitor {
         long now = System.nanoTime();
         if (now >= visibleUntil) visibleUntil = 0;
         Trial run = trial;
+        if (run != null) run.observe(mc);
         if (run != null && (mc.level == null || NativeUi.screen(mc) != null || NativeUi.overlay(mc) != null
                 || BackgroundReload.inProgress() || !mc.isWindowActive() || mc.getWindow().getWidth() != run.width
                 || mc.getWindow().getHeight() != run.height || mc.options.enableVsync().get() != run.vsync
@@ -156,6 +260,8 @@ public final class HardwareMonitor {
         Trial run = trial;
         trial = null;
         int n = run.count;
+        run.observe(Minecraft.getInstance());
+        spikes = run.trace.summary();
         if (run.interrupted || stats == null) {
             result = "Interrupted";
             advice = new HardwareAdvice("Unavailable", "Test interrupted", "Keep the game focused and menus closed");
@@ -173,6 +279,9 @@ public final class HardwareMonitor {
         run.heap = Arrays.copyOf(run.heap, n);
         run.thread = Arrays.copyOf(run.thread, n);
         completed = run;
+        selected = 0;
+        history().add(new GameplayHistory.Run(System.currentTimeMillis(), stats.averageFps(), stats.onePercentLowFps(),
+                stats.p95Ms(), run.width, run.height, run.renderDistance, run.simulationDistance, run.limit, run.vsync, spikes));
         goal = null;
         evaluate();
         result = Math.round(stats.averageFps()) + " FPS average, " + Math.round(stats.onePercentLowFps()) + " FPS 1% low";

@@ -164,6 +164,8 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         // A row too wide for a narrow window wraps between whole buttons, and the strip grows to hold it.
         List<Control[]> lines = new ArrayList<>();
         for (Control[] r : tabRows(s)) wrap(r, inner, lines);
+        if (tab == Tab.EDIT && !s.attacks.isEmpty()) wrap(reviewRow(s), inner, lines);
+        if (tab == Tab.EXPORT) wrap(presets(s), inner, lines);
         h = PAD + bh + GAP + TIMELINE_H + GAP + bh + lines.size() * (GAP + bh) + PAD;
         x = (width - w) / 2;
         y = height - h - 4;
@@ -300,14 +302,73 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     private Control previewButton() {
         return new Control(showingPreview ? "Stop" : "Preview", showingPreview
                 ? "Pause the preview here."
-                : "Play the selection once and pause at Out. With no selection, preview the whole clip.",
+                : "Preview selected highlights, or the In to Out range when no scenes are selected.",
                 previewAction, showingPreview);
+    }
+
+    private Control[] reviewRow(MemoryViewer.Session s) {
+        var reel = s.reel;
+        return new Control[]{
+                new Control("Scene " + (reel.index() + 1) + "/" + reel.size(),
+                        "Jump to the next group of confirmed hits with a short lead-in.",
+                        act(() -> { if (!s.loading) MemoryViewer.seek(minecraft, reel.next().inMs()); }), false, reel.size() > 0),
+                new Control((reel.chosen() ? "Remove" : "Add") + " (" + reel.count() + ")",
+                        "Select scenes in this recording. Preview and Export use the selection in time order. Remove all to use In and Out.",
+                        act(() -> {
+                            if (s.loading) return;
+                            if (s.preview != null) MemoryViewer.previewRange(minecraft);
+                            reel.toggle(s.timeline.gaps());
+                        }), reel.chosen(), reel.index() >= 0),
+                new Control("Stats " + onOff(s.showStats),
+                        "Show swing reach, fight accuracy and nearby jump timing in the viewer only.",
+                        act(() -> s.showStats = !s.showStats), s.showStats)
+        };
+    }
+
+    private Control[] presets(MemoryViewer.Session s) {
+        var cfg = AuroraConfig.get();
+        String slot = Integer.toString(s.presetSlot);
+        var preset = cfg.memoryPresets.get(slot);
+        return new Control[]{
+                new Control("Preset " + slot, "Cycle the three camera and export slots for this profile.",
+                        act(() -> s.presetSlot = s.presetSlot % 3 + 1)),
+                new Control(preset == null ? "Store" : "Replace", "Store camera mode, lens, motion, shake and export settings. Paths stay with the clip.",
+                        act(() -> {
+                            cfg.memoryPresets.put(slot, new MemoryPreset(s.mode.name(), s.lensFov, s.lensRoll,
+                                    s.edits.cameraShake, s.interpolation, cfg.memoryExportFormat, cfg.memoryExportResolution,
+                                    cfg.memoryExportFrameRate, cfg.memoryExportQuality, cfg.memoryExportAudio, cfg.memoryExportHud));
+                            AuroraConfig.save();
+                        })),
+                new Control("Use preset", "Apply the selected camera and export settings. Path requires two camera keys.",
+                        act(() -> {
+                            MemoryCamera.Mode mode;
+                            try { mode = MemoryCamera.Mode.valueOf(preset.mode()); }
+                            catch (IllegalArgumentException invalid) { return; }
+                            if (mode == MemoryCamera.Mode.PATH && s.edits.camera.size() < 2) {
+                                MemoryNotices.editorStatus("Add two camera keys first");
+                                return;
+                            }
+                            s.lensFov = preset.fov();
+                            s.lensRoll = preset.roll();
+                            s.interpolation = preset.interpolation();
+                            s.edits.cameraShake = preset.shake();
+                            MemoryCamera.set(minecraft, s, mode);
+                            MemoryViewer.editsChanged(s, "Preset " + slot);
+                            cfg.memoryExportFormat = preset.format();
+                            cfg.memoryExportResolution = preset.resolution();
+                            cfg.memoryExportFrameRate = preset.rate();
+                            cfg.memoryExportQuality = preset.quality();
+                            cfg.memoryExportHud = preset.hud();
+                            cfg.memoryExportAudio = preset.audio();
+                            AuroraConfig.save();
+                        }), false, preset != null && preset.valid())
+        };
     }
 
     private Control[][] exportRows(MemoryViewer.Session s) {
         var cfg = AuroraConfig.get();
         var format = cfg.memoryExportFormat;
-        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        var range = s.outputRange();
         Control[] options = format.hasQuality()
                 ? new Control[]{formatButton(cfg), resolutionButton(cfg), frameRateButton(cfg),
                     new Control(cfg.memoryExportQuality.label + " Quality", "Higher quality makes larger files.",
@@ -329,8 +390,8 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
             export = Control.unavailable("No footage selected", "Move In or Out to include recorded footage.");
         } else {
             var plan = new MemoryExportPlan(range.inMs(), range.outMs(), cfg.memoryExportFrameRate.fps,
-                    s.playback.selectedSpeed(), s.timeline.gaps(), s.edits.speedKeys);
-            String label = MemoryViewer.hasRange() ? "Export Range" : "Export Clip";
+                    s.playback.selectedSpeed(), s.outputGaps(), s.edits.speedKeys);
+            String label = s.reel.range() != null ? "Export " + s.reel.count() + " scenes" : MemoryViewer.hasRange() ? "Export Range" : "Export Clip";
             String summary = format == MemoryExportPlan.Format.GIF
                     ? MemoryExportPlan.GIF_MAX_WIDTH + " px max · " + MemoryExportPlan.GIF_MAX_FPS + " fps"
                     : (s.edits.speedKeys.isEmpty() ? "" : "~") + plan.frameCount() + " frames";
@@ -668,6 +729,13 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
 
         long scrubMs = timeline.scrubOffsetMs();
         long shown = scrubMs >= 0 ? scrubMs : s.positionFromStart();
+        if (s.showStats && !s.attacks.isEmpty() && leaveY > font.lineHeight + 6) {
+            String detail = s.reviewAt(shown + s.timeline.startMs());
+            if (!detail.isEmpty()) {
+                String fit = MemoryText.fitParts(font, detail, width - 16);
+                g.text(font, fit, (width - font.width(fit)) / 2, 4, 0xffffffff, true);
+            }
+        }
         long durMs = s.timeline.durationMs();
         boolean precise = paused || s.preview != null || scrubMs >= 0;
         long shownTime = precise ? shown / 10L : Math.max(0L, (shown + 500L) / 1000L);

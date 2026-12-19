@@ -215,6 +215,27 @@ public final class PulsarMemory {
         return markers;
     }
 
+    /** Match each swing with nearby attributed incoming damage, never infer a successful reset. */
+    public static List<MemoryTimeline.Marker> reviewStats(List<Moment> moments, FightAnalytics stats) {
+        var markers = reviewMarkers(moments);
+        var incoming = stats.incoming.stream().filter(i -> i.attributed() && i.jumpOffsetTicks() != null)
+                .sorted(Comparator.comparingDouble(FightAnalytics.Incoming::time)).toList();
+        int index = 0, next = 0;
+        String accuracy = Double.isFinite(stats.accuracy()) ? Math.round(stats.accuracy()) + "%" : "-";
+        for (Moment moment : moments) {
+            if (!moment.playable()) continue;
+            double time = moment.fightMs() / 1000.0;
+            while (next + 1 < incoming.size() && Math.abs(incoming.get(next + 1).time() - time)
+                    <= Math.abs(incoming.get(next).time() - time)) next++;
+            String jump = !incoming.isEmpty() && Math.abs(incoming.get(next).time() - time) <= 1
+                    ? incoming.get(next).jumpOffsetTicks() + " ticks" : "-";
+            var marker = markers.get(index);
+            markers.set(index++, new MemoryTimeline.Marker(marker.timeMs(), marker.label()
+                    + " | Aim " + accuracy + " | Jump " + jump, marker.cue()));
+        }
+        return markers;
+    }
+
     /** Resolve by event identity because several swings can round to the same millisecond. */
     public static int momentIndex(List<Moment> moments, double seconds, long sequence) {
         if (!Double.isFinite(seconds) || seconds < 0) return -1;

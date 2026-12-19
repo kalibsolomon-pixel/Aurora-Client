@@ -186,6 +186,23 @@ all. Profile icons come from the bundled Material Symbols font: `IconCatalog`
 (core) names every glyph and `MaterialIconRenderer` keeps an LRU of rasters
 whose evictions are freed at the next frame start.
 
+The core owns profile serialization and the portable sharing format. Imports overlay typed fields
+on a fresh local snapshot and reserve a new name. Only the adapter touches the clipboard. A separate
+pack bridge captures the ordered selection in Minecraft options. It coalesces profile switches during
+reloads and waits for recovery before applying the latest request.
+
+HUD layouts use the ordinary module ID for shared positions and a GUI width and height prefix
+for size-specific positions. The HUD manager selects a layout on viewport changes. The core
+keeps bounded gesture history and calculates equal gap positions from measured spans.
+
+Gameplay tests keep ten runs in the local configuration directory. The core handles comparison,
+slow-frame windows and advice. The adapter supplies JVM and game counters and owns the reversible
+Minecraft option change. The optional graph uses a fixed ring of frame intervals.
+
+Memory computes highlight scenes from temporary replay markers. The editor merges the gaps
+between selected scenes with recording pauses. Preview and export use the same time bounds and
+skip intervals. The original recording and the saved range handles stay intact.
+
 Every search field matches through the core `search/SearchMatcher` (normalized
 words, prefix and substring hits, bounded Damerau-Levenshtein typos within the
 owner's tolerance). Words allowing one edit compare the remaining suffix

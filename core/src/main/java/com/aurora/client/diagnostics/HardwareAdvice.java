@@ -3,7 +3,13 @@ package com.aurora.client.diagnostics;
 import java.util.Arrays;
 
 /** Estimate only the workload just measured. One-second windows separate sustained load from outliers. */
-public record HardwareAdvice(String forecast, String cause, String suggestion) {
+public record HardwareAdvice(String forecast, String cause, String suggestion, Adjustment adjustment) {
+    public enum Adjustment { NONE, CAP, VIEW, SIMULATION }
+
+    public HardwareAdvice(String forecast, String cause, String suggestion) {
+        this(forecast, cause, suggestion, Adjustment.NONE);
+    }
+
     public static HardwareAdvice analyze(FrameBenchmark.Stats frames, int[] fps, double[] gpu,
                                          double[] cpu, double[] heap, int cap, boolean vsync) {
         return analyze(frames, fps, gpu, cpu, heap, new double[0], cap, vsync, 0, 0, 0);
@@ -41,7 +47,8 @@ public record HardwareAdvice(String forecast, String cause, String suggestion) {
             return new HardwareAdvice(range, "Sustained heap pressure", "Try smaller textures and retest");
         if (nearCap)
             return new HardwareAdvice(range, "Near the FPS limit", cap < target && !met
-                    ? "Raise Max Framerate and retest" : "Keep the current frame limit");
+                    ? "Raise Max Framerate and retest" : "Keep the current frame limit",
+                    cap < target && !met ? Adjustment.CAP : Adjustment.NONE);
         if (unstable)
             return new HardwareAdvice(range, "Uneven frame times", "Let chunks load and measure again");
         if (met)
@@ -49,15 +56,20 @@ public record HardwareAdvice(String forecast, String cause, String suggestion) {
         boolean busyGpu = sustained(gpu, 90);
         boolean busyThread = sustained(clientThread, 85);
         if (busyGpu && busyThread)
-            return new HardwareAdvice(range, "GPU and client thread busy", "Lower render distance and retest");
+            return new HardwareAdvice(range, "GPU and client thread busy", "Lower render distance and retest",
+                    renderDistance > 4 ? Adjustment.VIEW : Adjustment.NONE);
         if (busyGpu)
-            return new HardwareAdvice(range, "High GPU frame time", "Lower shader quality or resolution");
+            return new HardwareAdvice(range, "High GPU frame time", renderDistance > 4
+                    ? "Lower render distance and retest" : "Lower shader quality or resolution",
+                    renderDistance > 4 ? Adjustment.VIEW : Adjustment.NONE);
         if (busyThread)
             return new HardwareAdvice(range, "Client thread busy",
-                    renderDistance > 4 ? "Try " + (renderDistance - 2) + " chunks of render distance" : "Reduce entity distance");
+                    renderDistance > 4 ? "Try " + (renderDistance - 2) + " chunks of render distance" : "Reduce entity distance",
+                    renderDistance > 4 ? Adjustment.VIEW : Adjustment.NONE);
         if (sustained(cpu, 80))
             return new HardwareAdvice(range, "High CPU use", simulationDistance > 5
-                    ? "Try " + Math.max(5, simulationDistance - 2) + " chunks of simulation" : "Reduce entity distance and retest");
+                    ? "Try " + Math.max(5, simulationDistance - 2) + " chunks of simulation" : "Reduce entity distance and retest",
+                    simulationDistance > 5 ? Adjustment.SIMULATION : Adjustment.NONE);
         // VSync being enabled alone does not prove a refresh-rate limit.
         if (vsync)
             return new HardwareAdvice(range, "VSync enabled", "Retest with VSync off to check");

@@ -50,6 +50,56 @@ class ProfileMetadataAndControlsTest {
         return prefix + "-" + System.nanoTime();
     }
 
+    @Test void sharingNeverExportsLocationsControlsNamesOrPackFiles() {
+        var manager = ProfileManager.getInstance();
+        Profile source = manager.captureCurrent();
+        source.name = "Private";
+        source.servers = List.of("Private.example");
+        source.packs = List.of("file/Private.zip");
+        source.fields.put("streamerSelfAlias", GSON.toJsonTree("Private"));
+        source.fields.put("zoomLevel", GSON.toJsonTree(6.5));
+        String text = PortableProfile.encode(source);
+        assertFalse(text.contains("Private"));
+        assertFalse(text.contains("waypointsByWorld"));
+        assertFalse(text.contains("hudEditorKey"));
+        assertFalse(text.contains("profilesOwnPacks"));
+        var target = manager.captureCurrent();
+        PortableProfile.overlay(text, target);
+        assertEquals(6.5, target.fields.get("zoomLevel").getAsDouble());
+        String current = manager.currentProfile();
+        String copy = manager.importCopy(text);
+        assertNotEquals(copy, manager.importCopy(text));
+        assertEquals(current, manager.currentProfile());
+        assertThrows(RuntimeException.class, () -> manager.importCopy("Aurora-1:{\"moduleLayouts\":{\"info\":null}}"));
+    }
+
+    @Test void packSelectionFollowsProfilesOnlyWhenRequested() {
+        var manager = ProfileManager.getInstance();
+        var selected = new ArrayList<List<String>>();
+        manager.setPackBridge(new ProfileManager.PackBridge() {
+            public List<String> capture() { return List.of("file/a", "file/b"); }
+            public void select(List<String> ids) { selected.add(ids); }
+        });
+        try {
+            Profile saved = manager.captureCurrent();
+            AuroraConfig.get().profilesOwnPacks = false;
+            manager.applyProfile(saved);
+            assertNull(selected.getLast());
+            AuroraConfig.get().profilesOwnPacks = true;
+            manager.applyProfile(saved);
+            assertEquals(List.of("file/a", "file/b"), selected.getLast());
+            saved.packs = List.of();
+            manager.applyProfile(saved);
+            assertEquals(List.of(), selected.getLast());
+            saved.packs = null;
+            manager.applyProfile(saved);
+            assertNull(selected.getLast());
+        } finally {
+            manager.setPackBridge(null);
+            AuroraConfig.get().profilesOwnPacks = false;
+        }
+    }
+
     @Test void iconAndHotkeySurviveEverySaveAndSwitch() throws Exception {
         var manager = ProfileManager.getInstance();
         String name = unique("meta");

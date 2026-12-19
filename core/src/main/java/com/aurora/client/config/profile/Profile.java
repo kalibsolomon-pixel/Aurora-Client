@@ -65,6 +65,8 @@ public class Profile {
      * vanilla bindings as they are.
      */
     public Map<String, String> controls;
+    /** Null leaves the selection untouched. Empty selects only required packs. */
+    public java.util.List<String> packs;
 
     public Profile() {}
 

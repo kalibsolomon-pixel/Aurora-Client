@@ -58,6 +58,9 @@ lookup must wait, not fail.
 | `font-specimen` | Render fallback, bold/italic, decorations and obfuscation samples |
 | `sdf-compare [scale]` | Explicit-ID columns, Inter Medium bitmap vs SDF, with width deltas at 8/9/11 px and `HudTextPainter` FULL. Scales 0.5, 0.75, 1, 1.25, 1.5, 2, 3 (default 1). Enables SDF temporarily without saving; wait for glyphs to warm, and widen the viewport or lower GUI scale to fit all rows. |
 | `hud-failure` | In a world with HUD visible, fail a scaled test module three times and recover on the fourth draw. Expect one intentional error and `HUD isolation attempts=4 following=4 leaks=0`. |
+| `profile-switch NAME` | Switch to an existing disposable profile |
+| `profile-packs file/A\|file/B` | Check the exact ordered Minecraft options list. Omit the argument for an empty list. |
+| `memory-test-reel` | Watch the latest disposable recording with synthetic hits at 2 and 8 seconds. Use a clip longer than 10 seconds. |
 | `hud-editor` | Open the universal HUD editor |
 | `expect-chat-row <bottom offset> <text or none>` | Check the chat row under the pointer at x = 5 and the given GUI distance above the bottom. Also verify that the HUD overlap check agrees at that pixel. |
 | `packs` | Open Aurora's folder-aware resource pack manager |
