@@ -35,6 +35,7 @@ import net.minecraft.network.chat.Component;
 final class HistoryPage implements PhenomenaScreen.Page {
   private static final int ROW_H = 30;
   private final PhenomenaScreen s;
+  private String comparisonId;
   private FightAnalytics reviewSource;
   private MemoryClipFile.Meta reviewClip;
   private List<PulsarMemory.Moment> moments = List.of();
@@ -424,6 +425,27 @@ final class HistoryPage implements PhenomenaScreen.Page {
         resultLabel(f) + " / " + duration(f.durationNanos()),
         f.manual() ? "Manual session" : PulsarLabels.opponent(f));
     c.text(provenance(f.resolution()));
+    boolean pinned = f.id().equals(comparisonId);
+    c.row(new KButton(pinned ? "Clear comparison" : "Compare with this", () -> {
+      comparisonId = pinned ? null : f.id();
+      s.rebuild();
+    }).tooltip("Pin this recording, then open another to compare their results.").content());
+    if (comparisonId != null && !pinned) {
+      var baseline = PhenomenaClient.history.stream().filter(r -> comparisonId.equals(r.id())).findFirst().orElse(null);
+      if (baseline != null) {
+        if (s.replay.sharesClip(baseline)) {
+          c.row(new KButton("Review both fights", () -> s.replay.watchBoth(s, baseline))
+              .tooltip("Open their shared recording with both sets of attack markers. Pick scenes in Edit.").content());
+        }
+        c.heading("Compared with " + historyTime(baseline.startEpochMillis()), "Earlier selection / current");
+        c.text("Accuracy " + percent(Aggregate.trendValue(baseline, TrendMetric.ACCURACY)) + " / "
+                + percent(Aggregate.trendValue(f, TrendMetric.ACCURACY)) + "   Reach "
+                + meters(Aggregate.trendValue(baseline, TrendMetric.REACH)) + " / "
+                + meters(Aggregate.trendValue(f, TrendMetric.REACH)));
+        c.text("Hits " + baseline.statistics().hits + " / " + st.hits + "   Jump candidates "
+                + baseline.statistics().jumpCandidates + " / " + st.jumpCandidates);
+      }
+    }
     String against = com.aurora.client.util.StreamerMode.hideOtherNames() ? null : HistoryQuery.opponent(f);
     if (against != null) {
       var o = HistoryQuery.against(PhenomenaClient.history, against);

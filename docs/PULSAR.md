@@ -4,6 +4,28 @@ Pulsar brings [Phenomena](https://github.com/kalibsolomon-pixel/Phenomena) into 
 
 Pulsar ships **off**, classified as an information advantage because its measurements describe other players. Its feature card opens the dashboard directly: the dashboard is Pulsar's feature detail screen, and its Settings tab holds every Pulsar setting (an Aurora search hit on one opens the Settings section that holds it). K and `/pulsar` open the same window. Pulsar can be turned on from its Features card or from the dashboard's Overview. Capture runs while enabled even when the dashboard is closed. Disabling Pulsar finalizes an active recording as Interrupted and continues accepted background saves. Opening the dashboard while disabled allows inspection of local history. A Memory replay is excluded from Pulsar capture, including during seeks, cuts and exports. Replayed packets cannot begin a fight, increment the capture clock or start a manual recording. Pending saves and reports still run. The dashboard shows disabled status in place without posting a chat reminder every time it opens.
 
+## Compare recordings and make highlights
+
+In History, open a recording and choose **Compare with this**. Open another recording to compare
+accuracy, reach, hits and jump candidates. The comparison lasts while the dashboard stays open.
+When the selected Memory recording covers both fights, **Review both fights** opens it with cues
+from both. Recordings in separate files can be compared, but each has its own video export.
+
+Open a replay from Pulsar and choose **Edit**. **Scene** jumps through groups of confirmed hits.
+A scene starts up to 1.5 seconds before a hit and ends up to 1.25 seconds after it. Overlapping
+scenes combine. **Add** and **Remove** choose which scenes to preview or export in chronological
+order. Remove every scene to return to the saved range. **Save Range** still uses the In and Out
+handles. Scene choices last until you leave the replay.
+
+**Stats** shows the latest swing, reach when available, overall fight accuracy and jump timing
+for the closest attributed incoming hit within one second. A dash means the measurement is
+unavailable. The viewer overlay stays out of exports. Jump timing cannot prove a successful reset.
+
+On **Export**, cycle through three preset slots. **Store** or **Replace** saves the camera mode,
+lens, motion, shake, format, resolution, frame rate, quality, sound and interface choices in the
+current profile. **Use preset** applies them to another recording. Camera paths stay with their
+clips and need two keys before you can use Path mode.
+
 ## Dashboard and recording
 
 Overview shows whether automatic fights will be saved to disk or kept in the current session. Manual recordings always save. During a manual session the clock, confirmed hits and exchange count follow you across tabs and appear in the footer as you scroll. Starting during a fight includes its opening hits and elapsed time. The number keys 1–6 switch tabs outside text fields.

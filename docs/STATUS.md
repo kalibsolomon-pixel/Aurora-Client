@@ -1,7 +1,26 @@
 # Aurora Client status
 
-Updated 2026-12-18. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-19. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
+
+## In review
+
+The [settings guide](SETTINGS_TREE.md) describes gameplay test history, reversible performance
+changes, the frame time graph, profile sharing, separate resource packs and HUD editing.
+[Memory and Pulsar](PULSAR.md) now support comparisons, review cues, scene selection and
+three camera and export presets per profile. Players can create [PvP, SMP and Minimal
+starter profiles](STARTER_PROFILES.md) without switching or overwriting an existing profile.
+
+A disposable 26.4.1 OpenGL client ran gameplay tests at 60 and 120 FPS limits. The next launch
+displayed both measurements. Applying the suggested 120 FPS limit and reverting restored 60.
+Profile switching restored two folder packs in order, returned to vanilla and kept vanilla
+when Separate packs was off. The HUD editor and Profiles were checked at 854 by 480 and
+1040 by 900 with GUI scale 2. The tests used Dark at background opacity 0.82 and 1.0.
+
+The Memory check used a single-player recording with synthetic hit cues at two and eight
+seconds. Preview stopped at 9.25 seconds. With both scenes selected, PNG export produced
+166 frames at 30 FPS, including the end frame. This check did not exercise live PvP,
+encoded video or game audio.
 
 ## Minecraft 26.4 and 26.4.1
 

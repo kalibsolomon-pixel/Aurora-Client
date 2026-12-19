@@ -229,7 +229,7 @@ public final class MemoryExport {
             MemoryNotices.record("Wait for the clip to load");
             return;
         }
-        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        var range = s.outputRange();
         if (range == null) {
             MemoryNotices.record("Select a range with recorded footage");
             return;
@@ -278,7 +278,7 @@ public final class MemoryExport {
         String name = s.file.getFileName().toString();
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
-        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.selectedSpeed(), s.timeline.gaps(), s.edits.speedKeys),
+        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.selectedSpeed(), s.outputGaps(), s.edits.speedKeys),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
         job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);

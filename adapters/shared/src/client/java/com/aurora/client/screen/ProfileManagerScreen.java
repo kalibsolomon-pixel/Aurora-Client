@@ -5,6 +5,7 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.config.profile.ProfileNameValidator;
+import com.aurora.client.config.profile.StarterProfile;
 import com.aurora.client.screen.setting.FeatureSetting;
 import com.aurora.client.screen.setting.KeybindSetting;
 import com.aurora.client.theme.ThemeManager;
@@ -127,7 +128,12 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     // ---- Header (search, Separate controls, Open folder) ----
     private EditBox searchField;
     private ButtonWidget controlsChip;
+    private ButtonWidget packsChip;
+    private static final String PACK_HINT = "Apply this profile's installed resource packs in saved order when switching.";
+    private final com.aurora.client.ui.component.ToggleSwitch packsSwitch =
+            new com.aurora.client.ui.component.ToggleSwitch(() -> AuroraConfig.get().profilesOwnPacks, v -> {}).capsule();
     private ButtonWidget folderBtn;
+    private final List<ButtonWidget> starterButtons = new ArrayList<>();
     /** Profile names and server bindings are independent immutable snapshots. */
     private String normalizedQuery = "";
     private List<String> allProfiles = List.of();
@@ -217,11 +223,31 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
                 // A settings row, not a push button: the label and the switch on the bare toolbar,
                 // the whole span one target with the hover face (council 2026-11-18).
                 .theming(Button.Theming.GHOST).trailingSlot(UiDensity.TOGGLE_W + 6));
+        packsChip = this.addRenderableWidget(ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
+                Component.literal("Separate packs"), PACK_HINT, () -> {
+                    AuroraConfig config = AuroraConfig.get();
+                    config.profilesOwnPacks = !config.profilesOwnPacks;
+                    AuroraConfig.save();
+                    flash(config.profilesOwnPacks ? "Profiles keep their own packs" : "All profiles share packs");
+                }).glassBackground(true).theming(Button.Theming.GHOST).trailingSlot(UiDensity.TOGGLE_W + 6));
         folderBtn = this.addRenderableWidget(ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
                 Component.literal("Open folder"),
                 "Opens the folder the profile files are saved in.",
                 () -> com.aurora.client.adapter.NativeUi.openPath(ProfileManager.getInstance().profilesDirectory()))
                 .glassBackground(true));
+        starterButtons.clear();
+        for (StarterProfile starter : StarterProfile.values()) {
+            String hint = switch (starter) {
+                case PVP -> "Solid HUD with FPS, ping, armor and effects. Includes hitboxes, crosshair and saturation.";
+                case SMP -> "Vanilla armor and effect slots, saturation, armor alerts, both maps and waypoints.";
+                case MINIMAL -> "Coordinates, saturation, hitboxes, world map and death locations.";
+            };
+            ButtonWidget button = ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
+                    Component.literal("Create " + starter.label()), "Creates a new profile without switching.",
+                    () -> createStarter(starter)).glassBackground(true);
+            button.tooltip(Component.literal(hint));
+            starterButtons.add(this.addRenderableWidget(button));
+        }
         headerLayoutWidth = -1;
         layoutHeaderIfNeeded();
     }
@@ -240,10 +266,36 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         controlsChip.setX(left);
         controlsChip.setY(y + 30);
         controlsChip.setWidth(width);
+        packsChip.setMessage(Component.literal(font.width("Separate packs") + UiDensity.TOGGLE_W + 30 <= width
+                ? "Separate packs" : "Packs"));
+        packsChip.setX(left);
+        packsChip.setY(y + 60);
+        packsChip.setWidth(width);
         folderBtn.theming(Button.Theming.GHOST);
         folderBtn.setX(left);
-        folderBtn.setY(y + 60);
+        folderBtn.setY(y + 90);
         folderBtn.setWidth(width);
+        for (int i = 0; i < starterButtons.size(); i++) {
+            ButtonWidget button = starterButtons.get(i);
+            button.setX(left);
+            button.setY(y + 126 + i * (UiDensity.HEADER_BUTTON_H + 6));
+            button.setWidth(width);
+        }
+    }
+
+    private void createStarter(StarterProfile starter) {
+        String name;
+        try {
+            name = ProfileManager.getInstance().createStarter(starter);
+        } catch (IllegalStateException failed) {
+            flash("Could not create " + starter.label());
+            return;
+        }
+        searchField.setValue("");
+        double limit = maxScroll();
+        var card = contentLayout().byId(rowLayoutId(name));
+        if (card != null) scroll.set(Math.clamp(card.y(0) - listClipTop(), 0, limit));
+        flash("Created " + name);
     }
 
     private void toggleSeparateControls() {
@@ -264,15 +316,21 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         super.extractRenderState(ctx, mouseX, mouseY, delta);
-        if (controlsChip == null || !NativeGui.visible(controlsChip)) return;
-        float sx = controlsChip.getX() + controlsChip.getWidth() - 6 - UiDensity.TOGGLE_W;
-        float sy = controlsChip.getY() + (controlsChip.getHeight() - UiDensity.TOGGLE_H) / 2f;
+        paintSwitch(ctx, controlsChip, controlsSwitch, mouseX, mouseY);
+        paintSwitch(ctx, packsChip, packsSwitch, mouseX, mouseY);
+    }
+
+    private static void paintSwitch(GuiGraphicsExtractor ctx, ButtonWidget chip,
+                                    com.aurora.client.ui.component.ToggleSwitch toggle, int mouseX, int mouseY) {
+        if (chip == null || !NativeGui.visible(chip)) return;
+        float sx = chip.getX() + chip.getWidth() - 6 - UiDensity.TOGGLE_W;
+        float sy = chip.getY() + (chip.getHeight() - UiDensity.TOGGLE_H) / 2f;
         // The whole chip is the switch's target, so hovering anywhere on it washes the switch.
-        boolean chipHover = controlsChip.isMouseOver(mouseX, mouseY);
+        boolean chipHover = chip.isMouseOver(mouseX, mouseY);
         int hx = chipHover ? Math.round(sx + UiDensity.TOGGLE_W / 2f) : Integer.MIN_VALUE / 2;
         int hy = chipHover ? Math.round(sy + UiDensity.TOGGLE_H / 2f) : Integer.MIN_VALUE / 2;
-        controlsSwitch.renderShapes(ctx, sx, sy, UiDensity.TOGGLE_W, UiDensity.TOGGLE_H);
-        controlsSwitch.renderOverlay(ctx, sx, sy, UiDensity.TOGGLE_W, UiDensity.TOGGLE_H, hx, hy);
+        toggle.renderShapes(ctx, sx, sy, UiDensity.TOGGLE_W, UiDensity.TOGGLE_H);
+        toggle.renderOverlay(ctx, sx, sy, UiDensity.TOGGLE_W, UiDensity.TOGGLE_H, hx, hy);
     }
 
     private int headerLayoutWidth = -1;
@@ -299,7 +357,10 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         // so Done stays the header's one accent fill (one primary per header, §11.2a).
         controlsChip.glassStyle(Button.GlassStyle.NEUTRAL).primary(false);
         controlsChip.renderGlassPass(ctx);
+        packsChip.glassStyle(Button.GlassStyle.NEUTRAL).primary(false);
+        packsChip.renderGlassPass(ctx);
         folderBtn.renderGlassPass(ctx);
+        for (ButtonWidget button : starterButtons) button.renderGlassPass(ctx);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
     }
 
@@ -1059,6 +1120,10 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
             renderFieldMessage(ctx, editor, creatingNew ? createError : editorError, listX);
         }
 
+        if (packsChip != null) {
+            FeatureSetting.hoverTooltip(packsChip, PACK_HINT, packsChip.getX(), packsChip.getY(),
+                    packsChip.getWidth(), packsChip.getHeight(), mouseX, mouseY);
+        }
         if (controlsChip != null) {
             FeatureSetting.hoverTooltip(controlsChip, AuroraConfig.get().profilesOwnControls
                             ? "On: each profile keeps its own key bindings, Aurora's and Minecraft's, and switching applies them."

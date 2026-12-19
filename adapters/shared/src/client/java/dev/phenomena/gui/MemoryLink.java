@@ -205,23 +205,49 @@ public final class MemoryLink {
   /** A history shortcut belongs to the file it was calculated for, even during a library refresh. */
   public void watch(Screen parent, MemoryClips.Entry clip, long offsetMs) {
     if (match == null || !match.item().equals(clip)) return;
-    var fight = selected;
-    var moments = reviewMoments;
-    var full = moments == null ? DataCache.full(fight.id()) : null;
+    MemoryViewer.watchReview(Minecraft.getInstance(), parent, clip.file(), offsetMs,
+        new MemoryViewer.Review(clip.meta(), cues(clip, selected, reviewMoments)));
+  }
+
+  private PulsarMemory.Match<MemoryClips.Entry> overlap(FightRecord other) {
+    if (match == null || other == null || selected == null || other.id().equals(selected.id())) return null;
+    long start = other.startEpochMillis();
+    return PulsarMemory.find(List.of(match.item()), start, start + other.durationNanos() / 1_000_000,
+        SharedConstants.getCurrentVersion().protocolVersion(), other.id());
+  }
+
+  public boolean sharesClip(FightRecord other) { return overlap(other) != null; }
+
+  public void watchBoth(Screen parent, FightRecord other) {
+    var earlier = overlap(other);
+    if (earlier == null) return;
+    var clip = match.item();
+    var first = cues(clip, other, null);
+    var second = cues(clip, selected, reviewMoments);
+    var review = new MemoryViewer.Review(clip.meta(), () -> {
+      var combined = new java.util.LinkedHashSet<>(first.get());
+      combined.addAll(second.get());
+      return List.copyOf(combined);
+    });
+    MemoryViewer.watchReview(Minecraft.getInstance(), parent, clip.file(),
+        Math.min(earlier.offsetMs(), match.offsetMs()), review);
+  }
+
+  private static java.util.function.Supplier<List<MemoryTimeline.Marker>> cues(
+      MemoryClips.Entry clip, FightRecord fight, List<PulsarMemory.Moment> moments) {
+    var full = DataCache.full(fight.id());
     var store = PhenomenaClient.store;
     // Loading, analysis and label formatting run on Memory's worker. Capture no screen or live world.
-    var review = new MemoryViewer.Review(clip.meta(), () -> {
+    return () -> {
       try {
-        if (moments != null) return PulsarMemory.reviewMarkers(moments);
         var recording = full != null ? full : store == null ? null : store.readOne(fight.id());
-        if (recording == null) return List.<MemoryTimeline.Marker>of();
+        if (recording == null) return moments == null ? List.of() : PulsarMemory.reviewMarkers(moments);
         var stats = FightAnalytics.of(recording);
-        return PulsarMemory.reviewMarkers(PulsarMemory.attacks(clip.meta(), fight.startEpochMillis(), stats));
+        return PulsarMemory.reviewStats(moments != null ? moments : PulsarMemory.attacks(clip.meta(), fight.startEpochMillis(), stats), stats);
       } catch (java.io.IOException | RuntimeException unavailable) {
         PhenomenaClient.LOG.debug("Pulsar attack markers unavailable", unavailable);
-        return List.of();
+        return moments == null ? List.of() : PulsarMemory.reviewMarkers(moments);
       }
-    });
-    MemoryViewer.watchReview(Minecraft.getInstance(), parent, clip.file(), offsetMs, review);
+    };
   }
 }

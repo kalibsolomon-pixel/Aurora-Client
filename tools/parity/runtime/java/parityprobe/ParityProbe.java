@@ -393,6 +393,16 @@ public final class ParityProbe implements ClientModInitializer {
                 if (clip == null) throw new AssertionError("Memory has no complete keyframe yet");
                 com.aurora.client.memory.MemoryClips.save(client, clip);
             }
+            case "memory-test-reel" -> {
+                var file = com.aurora.client.memory.MemoryClips.latest();
+                var meta = com.aurora.client.memory.MemoryClipFile.readMeta(file);
+                var review = new com.aurora.client.memory.MemoryViewer.Review(meta, () -> java.util.List.of(
+                        new com.aurora.client.memory.MemoryTimeline.Marker(2000, "Hit | Aim 75% | Jump 1 tick",
+                                com.aurora.client.memory.MemoryTimeline.Cue.HIT),
+                        new com.aurora.client.memory.MemoryTimeline.Marker(8000, "Hit | Aim 75% | Jump -",
+                                com.aurora.client.memory.MemoryTimeline.Cue.HIT)));
+                com.aurora.client.memory.MemoryViewer.watchReview(client, NativeUi.screen(client), file, 0, review);
+            }
             case "memory-watch" -> {
                 var latest = com.aurora.client.memory.MemoryClips.latest();
                 if (latest == null) throw new AssertionError("No saved Memory clip");
@@ -780,6 +790,15 @@ public final class ParityProbe implements ClientModInitializer {
                         : message == null || !message.content().getString().contains(args[2])) {
                     throw new AssertionError("Unexpected chat row");
                 }
+            }
+            case "profile-switch" -> {
+                var manager = com.aurora.client.config.profile.ProfileManager.getInstance();
+                if (!manager.switchTo(args[1])) throw new AssertionError("Could not switch to " + args[1]);
+            }
+            case "profile-packs" -> {
+                var expected = args.length == 1 ? java.util.List.<String>of()
+                        : java.util.List.of(text.substring("profile-packs ".length()).split("\\|"));
+                if (!client.options.resourcePacks.equals(expected)) throw new AssertionError(client.options.resourcePacks);
             }
             case "profiles" -> NativeUi.setScreen(client, new ProfileManagerScreen(AuroraScreen.create()));
             case "packs" -> NativeUi.setScreen(client, com.aurora.client.screen.ResourcePackManagerScreen.open(null));
@@ -1210,6 +1229,7 @@ public final class ParityProbe implements ClientModInitializer {
                 // Native key and SDL keycode: 26.3 EditBox switches on the keycode (shortcutKey),
                 // 26.1/26.2 on the GLFW key (where the second slot is an ignored scancode).
                 var key = switch (parts[0]) {
+                    case "r" -> new int[]{InputConstants.KEY_R, 'r'};
                     case "z" -> new int[]{InputConstants.KEY_Z, 'z'};
                     case "y" -> new int[]{InputConstants.KEY_Y, 'y'};
                     case "a" -> new int[]{InputConstants.KEY_A, 'a'};

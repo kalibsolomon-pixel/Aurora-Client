@@ -1,6 +1,6 @@
 # Aurora Client: contributor and agent guide
 
-Aurora (`com.aurora.client`, mod id `aurora`) is a client-side Fabric mod for Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1: 40 quality-of-life, PvP and performance features (listed in `docs/FAIR_PLAY.md`) inside a themed GUI with a glass material. MIT licensed; code, fonts and libraries from other projects are listed in `THIRD_PARTY_NOTICES.md`.
+Aurora (`com.aurora.client`, mod id `aurora`) is a client-side Fabric mod for Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1. It offers quality-of-life, PvP and performance features (listed in `docs/FAIR_PLAY.md`) inside a themed GUI with a glass material. MIT licensed; code, fonts and libraries from other projects are listed in `THIRD_PARTY_NOTICES.md`.
 
 This guide is short on purpose. The full engineering history it replaced, including every investigation and the reasoning behind each rule below, is in [docs/history/AGENTS-2026-11-11.md](docs/history/AGENTS-2026-11-11.md). Older code comments and reports that cite "AGENTS.md §N" mean a section of that file.
 
@@ -8,7 +8,7 @@ This guide is short on purpose. The full engineering history it replaced, includ
 
 - Decisions are ADRs in [docs/adr/](docs/adr/). Read the relevant one before proposing multi-version builds, an own UI renderer, vanilla rendering optimizations, telemetry or changes to feature defaults.
 - The order of work is [docs/ROADMAP.md](docs/ROADMAP.md); where it stands is [docs/STATUS.md](docs/STATUS.md).
-- The 26.3 port shipped as 3.3.0. Steps 5 and 5.5 are complete; all supported adapters build from one tree. Step 6, shader-drawn shapes, ships in 3.5.0 with the UI polish overhaul; step 7 is deferred.
+- All five supported versions build from one tree. Steps 5, 5.5 and 6 are complete. Step 7 remains deferred.
 
 ## Build, test, run
 

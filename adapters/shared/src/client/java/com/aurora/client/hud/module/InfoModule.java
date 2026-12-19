@@ -121,6 +121,7 @@ public class InfoModule extends HudModule {
             int tenths = fps > 0 ? (int) Math.round(10_000.0 / fps) : 0;
             lines.add("Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
         }
+        if (cfg.infoFrameGraph) lines.add("Frame time");
         if (cfg.infoShowCpu) lines.add("CPU: " + HardwareMonitor.cpu());
         if (cfg.infoShowGpu) lines.add("GPU frame: " + HardwareMonitor.gpu());
         if (cfg.infoShowMemory) {
@@ -203,7 +204,7 @@ public class InfoModule extends HudModule {
         int y = super.anchoredY(screenH, height);
         var cfg = AuroraConfig.get();
         if (anchor != HudAnchor.TOP_LEFT || offsetX != 4 || offsetY != 4
-                || !(cfg.infoShowCpu || cfg.infoShowGpu || cfg.infoShowMemory)) return y;
+                || !(cfg.infoShowCpu || cfg.infoShowGpu || cfg.infoShowMemory || cfg.infoFrameGraph)) return y;
         var manager = AuroraClient.modules();
         var keys = manager == null ? null : manager.get(KeystrokesModule.ID);
         if (keys == null || !keys.enabled || !keys.isConfigEnabled() || keys.anchor != HudAnchor.TOP_LEFT
@@ -242,7 +243,7 @@ public class InfoModule extends HudModule {
             int w = tr.width(lines.get(i));
             if (w > max) max = w;
         }
-        cachedMaxWidth = Math.max(max, 40);
+        cachedMaxWidth = Math.max(max, AuroraConfig.get().infoFrameGraph ? 60 : 40);
         widthLinesRef = lines;
         widthFontRef = tr;
         widthStyleKey = sk;
@@ -255,7 +256,7 @@ public class InfoModule extends HudModule {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 10;
         int n = lines().size();
-        return Math.max(1, n) * (client.font.lineHeight + 1);
+        return Math.max(1, n) * (client.font.lineHeight + 1) + (AuroraConfig.get().infoFrameGraph ? 21 : 0);
     }
 
     @Override
@@ -267,6 +268,18 @@ public class InfoModule extends HudModule {
         int color = com.aurora.client.theme.HudText.color(cfg.infoModuleTextColor, cfg.hudColor);
         int lh = tr.lineHeight + 1;
         List<String> lines = lines();
+        if (cfg.infoFrameGraph) {
+            int bottom = y + lines.size() * lh + 20;
+            var target = cfg.perfTarget == null ? AuroraConfig.PerformanceTarget.BALANCED : cfg.perfTarget;
+            int goal = 1_000_000 / target.fps(cfg.perfCustomFps);
+            for (int i = 0; i < 60; i++) {
+                int us = HardwareMonitor.graphMicros(i);
+                if (us == 0) continue;
+                int height = Math.clamp(Math.round(us * 8f / goal), 1, 20);
+                ctx.fill(x + i, bottom - height, x + i + 1, bottom,
+                        us >= 50000 ? 0xffff6666 : us > goal ? 0xffffbe54 : color);
+            }
+        }
         for (int i = 0; i < lines.size(); i++) {
             com.aurora.client.hud.HudTextPainter.draw(ctx,tr, lines.get(i), x, y + i * lh, color);
         }

@@ -381,7 +381,7 @@ public final class FeatureCatalog {
         mixin("HeldItemRendererMixin", "the swing animation curve", "animations");
         mixin("MouseAccessor", "decoupled mouse input", "decoupled_input").gates("inputSamplingDecoupled");
         mixin("MinecraftClientRenderMixin", "decoupled mouse input and blurred glass", "decoupled_input")
-                .gates("inputSamplingDecoupled");
+                .gates("inputSamplingDecoupled", "infoFrameGraph");
         mixin("MixinOverlayTexture", "recoloring the hurt flash", "hit_color").gates("hitColorEnabled");
         mixin("EquipmentLayerRendererMixin", "tinting armor and trims with the hit color", "hit_color")
                 .gates("hitColorTintArmor", "hitColorTintArmorTrims");
@@ -685,7 +685,7 @@ public final class FeatureCatalog {
         featureGates("better_hitreg", "hitregEnabled");
         featureGates("hit_color", "hitColorEnabled", "hitColorTintArmor", "hitColorTintArmorTrims");
         featureGates("glint_color", "glintColorEnabled", "glintColorAlternative");
-        featureGates("info_module", "infoEnabled", "infoShowCpu", "infoShowGpu");
+        featureGates("info_module", "infoEnabled", "infoShowCpu", "infoShowGpu", "infoFrameGraph");
         featureGates("cps", "cpsEnabled");
         featureGates("armor_hud", "armorHudEnabled");
         featureGates("inventory_hud", "inventoryHudEnabled");

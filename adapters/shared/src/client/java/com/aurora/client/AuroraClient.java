@@ -72,6 +72,9 @@ public class AuroraClient implements ClientModInitializer {
         });
         com.aurora.client.config.profile.ServerProfileSwitcher.register();
         com.aurora.client.resourcepack.BackgroundReload.register();
+        com.aurora.client.resourcepack.ProfilePacks.register();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register(
+                (level, chunk) -> com.aurora.client.diagnostics.HardwareMonitor.chunkLoaded());
         com.aurora.client.screen.AuroraScreen.registerSearch();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
                 Timed.endTick(com.aurora.client.modrinth.PackUpdater::tick));
@@ -87,6 +90,7 @@ public class AuroraClient implements ClientModInitializer {
         com.aurora.client.performance.EntityOcclusion.initialize();
 
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            com.aurora.client.diagnostics.HardwareMonitor.shutdown();
             com.aurora.client.screen.BrowserTheme.closeScene();
             com.aurora.client.media.MediaPlayback.shutdown();
             com.aurora.client.memory.MemoryExport.shutdown(client);
@@ -290,7 +294,7 @@ public class AuroraClient implements ClientModInitializer {
         AuroraConfig cfg = AuroraConfig.get();
         if (mgr == null) return;
         for (HudModule m : mgr.all()) {
-            cfg.moduleLayouts.put(m.id(),
+            cfg.moduleLayouts.put(mgr.layoutPrefix() + m.id(),
                     new AuroraConfig.ModuleLayout(m.anchor, m.offsetX, m.offsetY, m.enabled, m.scale, m.locked));
         }
 

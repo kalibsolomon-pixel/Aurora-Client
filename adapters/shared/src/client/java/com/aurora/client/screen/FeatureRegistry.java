@@ -803,6 +803,9 @@ public final class FeatureRegistry {
                         new BooleanSetting("Show Frame Time",
                                 () -> cfg.infoShowFrameTime, v -> cfg.infoShowFrameTime = v).resetDefault("infoShowFrameTime", () -> defaults.infoShowFrameTime)
                                 .description("Average milliseconds per frame, derived from the FPS counter. Lower is smoother; watch for spikes that indicate stutter even when average FPS looks fine."),
+                        new BooleanSetting("Frame Time Graph", () -> cfg.infoFrameGraph, v -> cfg.infoFrameGraph = v)
+                                .resetDefault("infoFrameGraph", () -> defaults.infoFrameGraph)
+                                .description("Last 60 frames. Bars above the FPS goal turn amber. Red marks 50 ms or longer."),
                         new BooleanSetting("Show CPU", () -> cfg.infoShowCpu, v -> cfg.infoShowCpu = v)
                                 .resetDefault("infoShowCpu", () -> defaults.infoShowCpu)
                                 .description("Minecraft process time across all logical processors."),

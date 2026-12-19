@@ -581,6 +581,14 @@ public final class MemoryViewer {
         MemoryKeys.tick(s);
         long limit = s.preview == null ? s.timeline.endMs() : s.preview.outMs();
         long position = s.playback.tick(MemoryExport.playbackLimit(limit));
+        if (s.reel.range() != null && (s.preview != null || MemoryExport.active()) && !s.playback.paused()) {
+            long jump = s.reel.jump(position);
+            if (jump >= 0) {
+                MemoryExport.beforeCut();
+                seek(mc, s, jump);
+                return;
+            }
+        }
         while (s.next < s.timeline.size() && s.timeline.due(s.next, position)) {
             if (s.timeline.kind(s.next) == MemoryRecordKind.CUT) {
                 if (jumpPastCut(mc, s, position)) return;
@@ -750,7 +758,7 @@ public final class MemoryViewer {
             setPaused(true);
             return;
         }
-        var range = s.timeline.range(s.edits.inMs, s.edits.outMs);
+        var range = s.outputRange();
         if (range == null) {
             MemoryNotices.editorStatus("Select a range with recorded footage");
             return;
@@ -841,7 +849,7 @@ public final class MemoryViewer {
 
     /** Refreshes what depends on the edits and writes them beside the clip. */
     private static void saveEdits(Session s, String notice) {
-        if (s.preview != null && !s.preview.equals(s.timeline.range(s.edits.inMs, s.edits.outMs))) {
+        if (s.preview != null && !s.preview.equals(s.outputRange())) {
             s.preview = null;
             setPaused(true);
         }
@@ -998,6 +1006,30 @@ public final class MemoryViewer {
         boolean restarting;
         boolean restoreControls;
         MemoryTimeline.Range preview;
+        final HighlightReel reel;
+        final List<MemoryTimeline.Marker> attacks;
+        int presetSlot = 1;
+        boolean showStats = true;
+
+        MemoryTimeline.Range outputRange() {
+            return reel.range() != null ? reel.range() : timeline.range(edits.inMs, edits.outMs);
+        }
+
+        List<MemoryTimeline.Gap> outputGaps() {
+            return reel.range() != null ? reel.skips() : timeline.gaps();
+        }
+
+        String reviewAt(long now) {
+            int lo = 0, hi = attacks.size();
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (attacks.get(mid).timeMs() <= now) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo == 0) return "";
+            var last = attacks.get(lo - 1);
+            return now - last.timeMs() <= 1800 ? last.label() : "";
+        }
         final java.util.concurrent.atomic.AtomicBoolean savingRange = new java.util.concurrent.atomic.AtomicBoolean();
         MemoryLibrary.NamedMarker openMarker;
         Screen loadingScreen;
@@ -1049,6 +1081,8 @@ public final class MemoryViewer {
             this.meta = contents.meta();
             this.header = contents.header();
             this.timeline = timeline;
+            reel = new HighlightReel(timeline);
+            attacks = timeline.markers().stream().filter(m -> m.cue() != MemoryTimeline.Cue.RECORDED).toList();
             this.editStore = opened.store();
             this.edits = opened.edits();
             this.editsJson = edits.toJson();

@@ -47,6 +47,11 @@ class HardwareAdviceTest {
         var thread = HardwareAdvice.analyze(steady, fps, samples(45), samples(8), samples(40), samples(92),
                 0, false, 144, 16, 0);
         assertEquals("Client thread busy", thread.cause());
+        assertEquals(HardwareAdvice.Adjustment.VIEW, thread.adjustment());
+        assertEquals(HardwareAdvice.Adjustment.CAP, HardwareAdvice.analyze(steady, fps, samples(20), samples(10),
+                samples(40), samples(10), 100, false, 144, 16, 0).adjustment());
+        assertEquals(HardwareAdvice.Adjustment.SIMULATION, HardwareAdvice.analyze(steady, fps, samples(20), samples(93),
+                samples(40), samples(10), 0, false, 144, 16, 8).adjustment());
         assertTrue(thread.suggestion().contains("14 chunks"));
         assertEquals("GPU and client thread busy", HardwareAdvice.analyze(steady, fps, samples(95), samples(8),
                 samples(40), samples(92), 0, false, 144, 16, 0).cause());

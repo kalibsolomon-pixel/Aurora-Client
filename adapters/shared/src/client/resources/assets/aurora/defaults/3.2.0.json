@@ -87,6 +87,7 @@
   "infoShowFrameTime": false,
   "infoShowCpu": false,
   "infoShowGpu": false,
+  "infoFrameGraph": false,
   "infoShowMemory": false,
   "infoShowPing": false,
   "infoShowCps": false,

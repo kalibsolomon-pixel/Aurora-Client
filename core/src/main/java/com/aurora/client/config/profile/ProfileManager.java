@@ -128,6 +128,41 @@ public class ProfileManager {
     private String autoSwitchedToProfile = null;
 
     /** Vanilla key bindings bridge, installed by the adapter; null in tests and before init. */
+    public interface PackBridge {
+        List<String> capture();
+        void select(List<String> packs);
+    }
+    private volatile PackBridge packBridge;
+    public void setPackBridge(PackBridge bridge) { packBridge = bridge; }
+
+    public synchronized String exportActive() {
+        return PortableProfile.encode(captureCurrent());
+    }
+
+    /** Stage as a new profile. Never switch or replace an existing one on import. */
+    public synchronized String importCopy(String text) {
+        Profile copy = captureCurrent();
+        PortableProfile.overlay(text, copy);
+        return createCopy(copy, "Imported");
+    }
+
+    /** Create an inactive copy, retaining current bindings and pack order even in separate mode. */
+    public synchronized String createStarter(StarterProfile starter) {
+        return createCopy(capture(starter.settings()), starter.label());
+    }
+
+    private String createCopy(Profile copy, String name) {
+        List<String> names = reservedAndExistingNames();
+        copy.name = ProfileNameValidator.problem(name, names, null) == null
+                ? name : ProfileNameValidator.copyName(name, names);
+        copy.createdAtMs = System.currentTimeMillis();
+        if (ProfileNameValidator.problem(copy.name, names, null) != null || !writeProfileFile(copy))
+            throw new IllegalStateException("Cannot create profile");
+        writeLastGoodFile(copy);
+        invalidateCache();
+        return copy.name;
+    }
+
     private volatile ControlsBridge controlsBridge;
 
     /** Installs the adapter's vanilla controls bridge ({@link ControlsBridge}). */
@@ -694,13 +729,19 @@ public class ProfileManager {
      * into a new {@link Profile}.
      */
     synchronized Profile captureCurrent() {
+        return capture(AuroraConfig.get());
+    }
+
+    private Profile capture(AuroraConfig settings) {
         Profile p = new Profile();
         p.name = currentProfileName;
         AuroraConfig live = AuroraConfig.get();
         for (Field f : profileFields()) {
             try {
-                // A switch held off for this session is saved as the player set it.
-                Object value = com.aurora.client.health.FeatureHealth.persistedValue(f.getName(), f.get(live));
+                // Session holds describe the active profile only. Never leak them into a starter.
+                Object value = settings == live
+                        ? com.aurora.client.health.FeatureHealth.persistedValue(f.getName(), f.get(live))
+                        : f.get(isControlField(f.getName()) ? live : settings);
                 JsonElement el = GSON.toJsonTree(value, f.getGenericType());
                 p.fields.put(f.getName(), el);
             } catch (Throwable t) {
@@ -708,6 +749,7 @@ public class ProfileManager {
                         "ProfileManager: skipped field '{}' during capture", f.getName(), t);
             }
         }
+        if (packBridge != null) p.packs = packBridge.capture();
         // Vanilla bindings are captured whatever "Separate controls" says, so
         // turning it on later finds every profile holding its own keys.
         ControlsBridge bridge = controlsBridge;
@@ -822,6 +864,7 @@ public class ProfileManager {
         for (Field f : profileFields()) com.aurora.client.health.FeatureHealth.forget(f.getName());
         com.aurora.client.health.FeatureHealth.enforce(live);
 
+        if (packBridge != null) packBridge.select(live.profilesOwnPacks ? p.packs : null);
         // The game's own bindings follow the profile too, when profiles own
         // controls and this profile captured them.
         ControlsBridge bridge = controlsBridge;

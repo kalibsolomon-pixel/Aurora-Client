@@ -211,7 +211,23 @@ public final class SettingsPages {
                         new StatusRow("Last test", HardwareMonitor::result),
                         new StatusRow("Expected in similar play", () -> HardwareMonitor.advice().forecast()),
                         new StatusRow("Likely limit", () -> HardwareMonitor.advice().cause()),
-                        new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion())),
+                        new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion()),
+                        StatusRow.summary("Trial change", HardwareMonitor::preview),
+                        ButtonSetting.semantic("Try one setting", "Apply", HardwareMonitor::tryChange)
+                                .disabled(() -> !HardwareMonitor.canTry())
+                                .description("Apply the displayed setting, then repeat the same route and measure again."),
+                        ButtonSetting.semantic("Keep trial setting", "Keep", HardwareMonitor::keep)
+                                .disabled(() -> !HardwareMonitor.hasTrial())
+                                .description("Accept the current trial and discard the undo value."),
+                        ButtonSetting.semantic("Undo trial setting", "Revert", HardwareMonitor::revert)
+                                .disabled(() -> !HardwareMonitor.hasTrial())
+                                .description("Restore the setting from before this trial unless you already changed it."),
+                        new StatusRow("50 ms or longer", HardwareMonitor::spikes),
+                        StatusRow.summary("Average / low / p95", () -> HardwareMonitor.entry(false)),
+                        StatusRow.summary("Test settings", () -> HardwareMonitor.entry(true)),
+                        ButtonSetting.semantic("Browse local tests", "Next", HardwareMonitor::cycle)
+                                .description("Cycle through the last ten successful gameplay tests. Compare the newest against the selected earlier run."),
+                        StatusRow.summary("Latest vs earlier", HardwareMonitor::comparison)),
                 compatibility(), optimizationOwners(cfg),
                 entry("decoupled_input").pageSummary("Applies mouse movement at the very start of each frame."),
                 group("debug_screen", "Debug Screen", MixinHealth.stoodDown("DebugScreenEntryCacheMixin")
@@ -252,6 +268,13 @@ public final class SettingsPages {
         // Tools: screens Aurora adds, and the diagnostics report.
         PAGES.add(new Page("Tools", List.of(
                 group("screenshots", "Screenshots", openScreenshots).pageSummary("Browse, crop and redact screenshots."),
+                group("profile_sharing", "Profiles",
+                        ButtonSetting.semantic("Export active profile", "Copy", ProfileSharing::copy)
+                                .description("Share appearance, HUD positions and feature settings without locations, controls, pack names or server addresses."),
+                        ButtonSetting.semantic("Import from clipboard", "Import", ProfileSharing::paste)
+                                .description("Create a separate profile. Review settings before playing on a server."),
+                        new StatusRow("Sharing", () -> ProfileSharing.status))
+                        .pageSummary("Copy a profile or import one from the clipboard."),
                 group("resource_packs", "Resource Packs", resourcepackFolders, backgroundReload,
                         new BooleanSetting("Restore Packs on Failure", () -> cfg.resourcepackRestore, v -> cfg.resourcepackRestore = v)
                                 .resetDefault("resourcepackRestore", () -> defaults.resourcepackRestore)

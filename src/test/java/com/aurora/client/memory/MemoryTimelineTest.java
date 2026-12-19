@@ -30,6 +30,29 @@ class MemoryTimelineTest {
         return MemoryTimeline.index(b.toByteArray());
     }
 
+    @Test void highlightSelectionCombinesNearbyHitsAndSkipsOnlyUnselectedFootage() {
+        var timeline = sample().withReviewMarkers(java.util.List.of(
+                new MemoryTimeline.Marker(2000, "hit", MemoryTimeline.Cue.HIT),
+                new MemoryTimeline.Marker(2400, "hit", MemoryTimeline.Cue.HIT),
+                new MemoryTimeline.Marker(6000, "miss", MemoryTimeline.Cue.EMPTY),
+                new MemoryTimeline.Marker(9000, "hit", MemoryTimeline.Cue.HIT)));
+        var reel = new HighlightReel(timeline);
+        assertEquals(2, reel.size());
+        assertEquals(new MemoryTimeline.Range(500, 3650), reel.next());
+        reel.toggle(timeline.gaps());
+        assertEquals(new MemoryTimeline.Range(7500, 10250), reel.next());
+        reel.toggle(timeline.gaps());
+        assertEquals(7500, reel.jump(3651));
+        assertEquals(-1, reel.jump(7500));
+        var plan = new MemoryExportPlan(reel.range().inMs(), reel.range().outMs(), 60, 1, reel.skips(), java.util.List.of());
+        assertEquals(5900, plan.playableMs());
+        reel.toggle(timeline.gaps());
+        reel.next();
+        reel.toggle(timeline.gaps());
+        assertNull(reel.range());
+        assertEquals(4, timeline.markers().size());
+    }
+
     @Test void temporaryReviewCuesSharePacketsAndLeaveTheSourceUntouched() {
         var original = MemoryTimeline.index(sample().array(), 30_000);
         var cues = java.util.List.of(
