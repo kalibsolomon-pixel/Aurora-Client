@@ -112,6 +112,24 @@ the CPU path, as does the whole session if the shader fails to compile;
 `-Daurora.shapes.cpu=true` forces it. Text layout measures through `TextMetrics`
 using the active native font.
 
+## World overlay geometry
+
+Custom Hitboxes and Block Overlay submit camera-relative vertices through
+`WorldGeometryBuffers`. The shared `OverlayVertices` writer reserves a batch
+for each box, eye rectangle, line segment, cached block outline or set of exterior
+fill faces. It uses only an exact Minecraft `BufferBuilder` with the expected format, stride
+and topology. Wrapped consumers, unavailable builder fields, big-endian hosts
+and installations with Ephemera keep the existing rendering paths.
+
+Line vertices are stored twice except for the final pending endpoint, which
+Minecraft duplicates when the next vertex starts or the mesh closes. Keep
+`OverlayVerticesTest` passing on every supported line when updating Minecraft.
+It compares the emitted mesh with ordinary consumer calls, including mixed
+writes and buffer growth. Fill submission finishes before requesting the
+outline buffer because switching render types can close the previous builder.
+See the [submission benchmark](reports/2026-12-19-overlay-submission.md) for
+the measured CPU costs and how to repeat the test.
+
 ## Screen layout
 
 The shared adapter retains a core `ScreenLayout` for each migrated scroll band
