@@ -2,28 +2,20 @@
 
 These three drafts are for review only. None is installed, selectable or applied.
 
-- **PvP** keeps fight information in view and warns when armor is low or a combat buff is about to expire.
-- **SMP** helps players find their way home, recover items after a death and catch worn tools before they break.
-- **Minimal** keeps the vanilla HUD and crosshair, with FPS as the only extra readout.
+| Profile | HUD background | Enabled features |
+|---|---|---|
+| **PvP** | Solid | FPS, Ping, Hitboxes, Crosshair, Saturation Bar, Armor HUD, Potion HUD |
+| **SMP** | Vanilla | Saturation Bar, Armor HUD, Potion HUD, Armor Alerts, World Map, Minimap, Waypoints, Death Waypoints |
+| **Minimal** | None (factory setting for coordinates) | Saturation Bar, Hitboxes, Coordinates, World Map, Death Waypoints |
 
-| Feature | PvP | SMP | Minimal |
-|---|---|---|---|
-| Info HUD | FPS, ping and clicks per second | Off | FPS only |
-| Keystrokes | Movement, mouse buttons and spacebar | Off | Off |
-| Hitbox | On | Off | Off |
-| Crosshair | Aurora | Vanilla | Vanilla |
-| Saturation Bar | On | On | Off |
-| Armor HUD | Armor durability | Armor and main-hand durability | Off |
-| Status effects | Aurora Potion HUD | Aurora Potion HUD | Vanilla icons |
-| Durability warning | Armor at 10% | Armor and held tools at 10% | Off |
-| Effect warning | 10 seconds left on Speed, Strength or Fire Resistance | Off | Off |
-| Minimap | Off | Terrain, compass, coordinates and biome | Off |
-| World Map | Off | On demand | Off |
-| Waypoints | Off | Saved locations and latest death | Off |
+Only the listed HUD, alert and navigation features are enabled in each draft.
+Background styles apply to HUD modules with a background selector. The minimap draws its own frame.
 
-PvP shows ping and clicks per second once, in Info HUD. The standalone counters stay off.
-SMP puts coordinates and biome below the minimap and leaves all entity dots off.
-Each enabled warning uses a HUD message and a sound.
+- **PvP** groups FPS and ping in Info HUD. The standalone Ping counter stays off.
+- **SMP** warns at 10% armor durability. The minimap leaves coordinates, biome and entity dots off.
+- **Minimal** shows only coordinates in Info HUD. Death locations are saved to the World Map.
+  With Waypoints off, no waypoint beams or labels appear in the world. Previously saved
+  waypoints can still appear on the map.
 
 Each draft starts from factory settings for profile options. Players keep their keybinds,
 resource packs and machine settings. Information advantage features, Better Hitreg,
