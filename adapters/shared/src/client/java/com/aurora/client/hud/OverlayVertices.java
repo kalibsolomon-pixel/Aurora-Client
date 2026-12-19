@@ -1,6 +1,7 @@
 package com.aurora.client.hud;
 
 import com.aurora.client.compat.EphemeraBridge;
+import com.aurora.client.render.ShapeSurface;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -13,6 +14,8 @@ import org.lwjgl.system.MemoryUtil;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
+
+import static org.joml.Math.fma;
 
 /** Bulk submission for Aurora's own overlays. No global change to vanilla vertex building. */
 final class OverlayVertices {
@@ -86,8 +89,9 @@ final class OverlayVertices {
         return start;
     }
 
-    static void fill(VertexConsumer buf, Matrix4f model, double ox, double oy, double oz, double[] faces, int argb) {
-        if (faces.length % 12 != 0) throw new IllegalArgumentException("Incomplete overlay quad");
+    static void fill(VertexConsumer buf, Matrix4f model, double ox, double oy, double oz,
+                     double[] faces, double[] box, int argb) {
+        if (faces.length % ShapeSurface.FACE_STRIDE != 0) throw new IllegalArgumentException("Incomplete overlay quad");
         long start = reserve(buf, faces.length / 3, false);
         if (start == 0) {
             Vector3f v = new Vector3f();
@@ -111,6 +115,11 @@ final class OverlayVertices {
             }
             return;
         }
+        if (box != null && faces.length == 6 * ShapeSurface.FACE_STRIDE
+                && (model.properties() & Matrix4f.PROPERTY_TRANSLATION) == 0) {
+            rotatedBox(start, model, ox, oy, oz, box, faces, color);
+            return;
+        }
         Vector3f v = new Vector3f();
         for (int i = 0; i < faces.length; i += 3) {
             model.transformPosition((float) (ox + faces[i]), (float) (oy + faces[i + 1]),
@@ -118,6 +127,47 @@ final class OverlayVertices {
             vertex(start, v.x, v.y, v.z, color);
             start += FILL;
         }
+    }
+
+    /** Match ShapeSurface.singleBox's six quads in order, inflating only along the face normal. */
+    private static void rotatedBox(long ptr, Matrix4f m, double ox, double oy, double oz,
+                                   double[] box, double[] faces, int color) {
+        float x0 = (float) (ox + box[0]), x1 = (float) (ox + box[3]);
+        float y0 = (float) (oy + box[1]), y1 = (float) (oy + box[4]);
+        float z0 = (float) (oz + box[2]), z1 = (float) (oz + box[5]);
+        // Pair corresponding corners across the two X faces, then within each Y and Z face.
+        float lo = (float) (ox + plane(faces, 0, 0)), hi = (float) (ox + plane(faces, 0, 1));
+        pair(ptr, 0, 4, m, lo, hi, y0, z0, color);
+        pair(ptr, 1, 5, m, lo, hi, y1, z0, color);
+        pair(ptr, 2, 6, m, lo, hi, y1, z1, color);
+        pair(ptr, 3, 7, m, lo, hi, y0, z1, color);
+        lo = (float) (oy + plane(faces, 1, 0));
+        hi = (float) (oy + plane(faces, 1, 1));
+        pair(ptr, 8, 11, m, x0, x1, lo, z0, color);
+        pair(ptr, 9, 10, m, x0, x1, lo, z1, color);
+        pair(ptr, 12, 15, m, x0, x1, hi, z0, color);
+        pair(ptr, 13, 14, m, x0, x1, hi, z1, color);
+        lo = (float) (oz + plane(faces, 2, 0));
+        hi = (float) (oz + plane(faces, 2, 1));
+        pair(ptr, 16, 17, m, x0, x1, y0, lo, color);
+        pair(ptr, 19, 18, m, x0, x1, y1, lo, color);
+        pair(ptr, 20, 21, m, x0, x1, y0, hi, color);
+        pair(ptr, 23, 22, m, x0, x1, y1, hi, color);
+    }
+
+    // ShapeSurface stores the low and high face of each axis consecutively.
+    private static double plane(double[] faces, int axis, int side) {
+        return faces[(2 * axis + side) * ShapeSurface.FACE_STRIDE + axis];
+    }
+
+    // JOML evaluates Z + translation, then Y, then X. Reuse the identical inner terms
+    // without regrouping any arithmetic. a and b are vertex indices in the original mesh.
+    private static void pair(long ptr, int a, int b, Matrix4f m, float x0, float x1, float y, float z, int color) {
+        float u = fma(m.m10(), y, fma(m.m20(), z, m.m30()));
+        float v = fma(m.m11(), y, fma(m.m21(), z, m.m31()));
+        float w = fma(m.m12(), y, fma(m.m22(), z, m.m32()));
+        vertex(ptr + a * FILL, fma(m.m00(), x0, u), fma(m.m01(), x0, v), fma(m.m02(), x0, w), color);
+        vertex(ptr + b * FILL, fma(m.m00(), x1, u), fma(m.m01(), x1, v), fma(m.m02(), x1, w), color);
     }
 
     private static void corner(long ptr, double[] faces, int i, double ox, double oy, double oz, int color) {

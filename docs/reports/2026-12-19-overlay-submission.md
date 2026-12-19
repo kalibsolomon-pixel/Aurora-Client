@@ -7,7 +7,30 @@ transform and vertex writes. It excludes entity selection, cache construction,
 builder setup, mesh finalization, upload, GPU time and the rest of the frame.
 These measurements do not predict an FPS multiplier.
 
-## Results
+## Rotated fill follow-up
+
+Rotated cube fill now takes **28.1 ns**, a **2.84×** speedup against the
+original 79.7 ns baseline. The first version of the batch writer took
+53.1 ns. All three follow-up runs measured 28.1 ns at both p50 and p95,
+with 0.0 heap bytes per shape at the displayed precision.
+
+A fresh six-run comparison used the same harness and run order described
+below. Its baseline varied from 92.2 to 98.4 ns for rotated cube fill.
+The original baseline gives the more conservative speedup.
+
+| Case | Fresh baseline (ns) | Updated (ns) | Speedup |
+|---|---:|---:|---:|
+| Rotated cube fill | 95.3 | 28.1 | 3.39× |
+| Rotated cube fill and outline | 901.6 | 200.0 | 4.51× |
+| Cube fill, identity pose | 53.1 | 21.9 | 2.42× |
+
+For single cuboids, the writer pairs the 24 face vertices by their Y and Z
+coordinates. Each pair shares the inner part of JOML's position transform
+and keeps the original rounding order, face inflation and vertex order.
+Complex shapes still use the general transform. The rotated benchmark
+measures a cube. It does not establish a speedup for rotated stairs.
+
+## Initial results at `32e41f05`
 
 Median nanoseconds per shape across three runs of each implementation. The
 default 26.4.1 overlay pose is the identity matrix. The last four rows use a
@@ -29,9 +52,8 @@ translated and rotated pose to exercise the general transform path.
 | Rotated cube fill | 79.7 | 53.1 | 1.50× |
 | Rotated cube outline | 834.4 | 179.7 | 4.64× |
 
-Fill alone under a non-identity pose fell short of 2×. It still transforms
-each exterior vertex individually. No timing here covers Ephemera or wrapped
-consumers, which keep their existing writers.
+These measurements exclude Ephemera and wrapped consumers, which keep
+their existing writers.
 
 ## Method
 
@@ -55,5 +77,13 @@ $env:AURORA_OVERLAY_BENCHMARK = '1'
 
 `OverlayVerticesTest` compares mesh bytes against ordinary consumer calls
 with both SDF and plain lines. It masks the unused normal padding byte.
-Cases include a stair, a non-unit box, a large camera position, a rotated
-matrix, mixed ordinary and bulk writes, and backing storage growth.
+Cases include a stair, a non-unit box, a cube, a slab, a large camera
+position, rotation, translation, nonuniform and negative scale, changes
+between shapes, mixed ordinary and bulk writes, and backing storage growth.
+
+The 26.4.1 OpenGL check used a temporary probe to rotate the overlay in
+a disposable world. Switching between bulk and ordinary writes produced the
+same opaque fill coverage across 80,272 visible red pixels above the HUD.
+Between captures, 9,337 of those pixels differed by one color level. The
+mesh comparison was byte-exact with both the default JOML settings and
+`-Djoml.useMathFma=true`.

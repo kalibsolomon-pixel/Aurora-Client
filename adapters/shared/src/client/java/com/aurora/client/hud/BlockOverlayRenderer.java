@@ -53,6 +53,8 @@ public final class BlockOverlayRenderer {
     private double[] cachedEdges;
     private boolean batchEdges;
     private double[] cachedFaces;
+    /** Retain the original bounds only for a single cuboid, including slabs. */
+    private double[] cachedBox;
 
     public boolean onBeforeBlockOutline(NativeWorld ctx, BlockOutlineRenderState bors) {
         if (!AuroraConfig.get().blockOverlayEnabled) {
@@ -119,7 +121,7 @@ public final class BlockOverlayRenderer {
 
     void drawFill(VertexConsumer quadBuf, Matrix4f model, Vec3 camPos, BlockPos pos, int fillColor) {
         double ox = pos.getX() - camPos.x, oy = pos.getY() - camPos.y, oz = pos.getZ() - camPos.z;
-        OverlayVertices.fill(quadBuf, model, ox, oy, oz, cachedFaces, fillColor);
+        OverlayVertices.fill(quadBuf, model, ox, oy, oz, cachedFaces, cachedBox, fillColor);
     }
 
     void drawOutline(VertexConsumer lineBuf, Matrix4f model, Vec3 camPos, BlockPos pos,
@@ -141,7 +143,7 @@ public final class BlockOverlayRenderer {
     void cacheGeometry(VoxelShape shape, boolean outline, boolean fill) {
         if (shape != cachedShape) {
             cachedShape = shape;
-            cachedEdges = cachedFaces = null;
+            cachedEdges = cachedFaces = cachedBox = null;
         }
         // The player can turn either part on without moving the crosshair.
         if (outline && cachedEdges == null) {
@@ -158,6 +160,7 @@ public final class BlockOverlayRenderer {
         if (fill && cachedFaces == null) {
             Coords boxes = new Coords(2);
             shape.forAllBoxes(boxes::add);
+            if (boxes.size == ShapeSurface.BOX_STRIDE) cachedBox = boxes.values;
             cachedFaces = ShapeSurface.exteriorFaces(boxes.values, boxes.size / ShapeSurface.BOX_STRIDE, FILL_INFLATE);
         }
     }

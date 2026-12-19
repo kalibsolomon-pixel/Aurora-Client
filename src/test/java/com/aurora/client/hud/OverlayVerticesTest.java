@@ -85,6 +85,14 @@ class OverlayVerticesTest {
                 overlay.drawFill(buf, model.identity(), camera, pos, ~color);
                 overlay.cacheGeometry(Shapes.box(.1, .2, .3, .7, .8, .9), false, true);
                 overlay.drawFill(buf, model, camera, pos, color);
+                overlay.drawFill(buf, model.translate(.125f, -.25f, .375f).rotateY(.42f).rotateX(-.27f),
+                        camera, pos, ~color);
+                overlay.cacheGeometry(Shapes.block(), false, true);
+                overlay.drawFill(buf, model.rotateZ(.72f).scale(-.5f, 1.3f, .85f), camera, pos, color);
+                overlay.cacheGeometry(Shapes.box(0, 0, 0, 1, .5, 1), false, true);
+                overlay.drawFill(buf, model, camera, pos, color);
+                overlay.cacheGeometry(shape, false, true);
+                overlay.drawFill(buf, model, camera, pos, color);
             }
             try (var mesh = builder.buildOrThrow()) {
                 ByteBuffer bytes = mesh.vertexBuffer();
