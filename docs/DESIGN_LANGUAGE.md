@@ -52,9 +52,16 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   and keep expanded headings with their first feature. For names that exceed
   the column width, use the caption font and wrap at a word boundary.
   A name opens its settings. Its switch changes the feature in place.
-  Group features by View, Combat, HUD, Maps, Items and Tools. Keep all six
-  headings visible together when folded. The control beside search collapses
-  or expands them together. Preserve the player's saved order within groups.
+  Keep all features in one continuous list. Optional inline headings split
+  View & Motion, World, Combat, HUD, Trackers, Maps, Items and Chat & Media.
+  Fold or expand headings individually or together. Preserve saved ordering.
+  The filter beside search shows enabled features, with an optional name
+  after `@enabled`. Clear the search to restore the list.
+- Pair related sections when both columns fit. Start each new pair below the
+  taller of the previous two sections. Leave an odd final section full width.
+  Stack in reading order on narrow screens. The HUD samples share the existing
+  scene selector and follow current controls, even with a feature turned off.
+  In Keybinds, editing a shortcut has the same effect as editing it in place.
 - Keep search in the same place on Features and Settings. Show the destination
   under each control result. Match page and section names as well as labels.
   Selecting a result opens its section and reveals the actual row, including

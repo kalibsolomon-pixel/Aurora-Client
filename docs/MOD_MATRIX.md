@@ -110,9 +110,9 @@ Aurora implements these behaviors independently and bundles no code or assets fr
 
 ### Checking the active configuration
 
-**Settings → Performance → Compatibility** lists other mods taking over Aurora hooks. Multiple hooks owned by the same mod share one entry. **Optimization Owners** uses the current Minecraft adapter, startup decisions and session failures. An owner indicates which project controls that area. Check that project's switches to see what is enabled.
+**Settings → Diagnostics → Compatibility** lists other mods taking over Aurora hooks. Multiple hooks owned by the same mod share one entry. **Optimization Owners** uses the current Minecraft adapter, startup decisions and session failures. An owner indicates which project controls that area. Check that project's switches to see what is enabled.
 
-With a compatible Ephemera build, Aurora groups its live controls by category, marks restart requirements and explains backend and terrain dependencies. **Copy Performance Report** adds the ownership list, Ephemera's engine health and shared option values to the usual local frame report. Aurora works without the bridge.
+With a compatible Ephemera build, Aurora groups its live controls by category, marks restart requirements and explains backend and terrain dependencies. **Copy Diagnostics** adds the ownership list, Ephemera's engine health and shared option values to the usual local frame report. Aurora works without the bridge.
 
 The player preview and third-person poses, including detailed eating, drinking, brushing and goat horn use, all yield to Not Enough Animations. Changing an animation preset while it is installed preserves the saved third-person choices. Reduced Motion freezes the preview and steadies repeated bites, sips and brush strokes.
 

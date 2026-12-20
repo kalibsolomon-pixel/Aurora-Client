@@ -47,9 +47,10 @@ import static com.aurora.client.ui.util.SplitLayout.ROW;
 
 /** One navigation session. Only the detail host changes when a different feature is inspected. */
 final class SplitMenu {
+    private static final String ENABLED = "@enabled";
     private static final String[] TABS = {"Features", "Settings", "Profiles"};
     private static final List<FeatureGroup> GROUPS = List.of(FeatureGroup.values());
-    private static final String[] PAGE_ICONS = {"tune", "palette", "map", "speed", "extension"};
+    private static final String[] PAGE_ICONS = {"tune", "keyboard", "palette", "map", "groups", "speed", "monitoring", "extension"};
     private final Map<String, FeatureMetadata> features = new HashMap<>();
     private final List<SettingsPages.Page> pages = List.copyOf(FeatureRegistry.settingsPages());
     private final Map<String, SettingsPages.Page> destinations = new HashMap<>();
@@ -108,6 +109,7 @@ final class SplitMenu {
         var builder = SearchIndex.<Module>builder();
         for (var module : modules) addSearchEntry(builder, module, features.get(module.id), null);
         for (var p : pages) for (var entry : p.entries()) {
+            if (SettingsPages.isKeyMirror(entry)) continue;
             addSearchEntry(builder, new Module(entry.id, entry.displayName, entry.description), entry, p);
         }
         for (var p : pages) {
@@ -231,6 +233,19 @@ final class SplitMenu {
 
     Sidebar profileSidebar() { return new Sidebar(null); }
 
+    Screen settings(String name) {
+        page = pages.stream().filter(p -> name.equals(p.label())).findFirst().orElseThrow();
+        return detail();
+    }
+
+    static Screen sharing(Screen profiles) {
+        var menu = new SplitMenu(profiles);
+        menu.page = menu.destinations.get("settings_page.profile_sharing");
+        var screen = menu.detail();
+        screen.revealMatch(null, "Profiles");
+        return screen;
+    }
+
     Screen settings(int index) {
         page = pages.get(index);
         return detail();
@@ -262,7 +277,10 @@ final class SplitMenu {
         private final Map<String, Row> byId = new HashMap<>();
         private final Map<Row, Component> captions = new java.util.IdentityHashMap<>();
         private final Map<String, String> via = new HashMap<>();
-        private SemanticActionControl order, hud, mainSwitch, clear, categories;
+        private SemanticActionControl order, hud, mainSwitch, clear, categories, enabled;
+        private boolean refreshEnabled;
+        private Consumer<AbstractWidget> registerRow;
+        private boolean enabledOnly;
         private boolean resultsVisible;
         private boolean pageList() { return content.settings && !resultsVisible; }
 
@@ -310,15 +328,19 @@ final class SplitMenu {
         }
 
         private String contextFor(Row row) {
+            if (pageList() && row.open.getHeight() < 33) return null;
             if (pageList()) return switch (row.label) {
-                case "General" -> "Keys, sound, privacy";
+                case "General" -> "Search, text, sound";
+                case "Keybinds" -> "Shortcuts, conflicts";
+                case "Multiplayer" -> "Servers, privacy";
+                case "Diagnostics" -> "Tests, reports";
                 case "Appearance" -> "Theme, text, layout";
                 case "World & HUD" -> "Fog, players, HUD";
-                case "Performance" -> "FPS, input, mods";
-                case "Tools" -> "Packs, profiles, help";
+                case "Performance" -> "Input, rendering";
+                case "Tools" -> "Packs, screenshots";
                 default -> "";
             };
-            if (!resultsVisible) return null;
+            if (!resultsVisible || enabledOnly) return null;
             if (row.module instanceof ControlResult hit) {
                 String trail = hit.description;
                 int divider = trail.indexOf(" / ");
@@ -383,6 +405,7 @@ final class SplitMenu {
 
         void init(FeatureDetailScreen host, SplitLayout bounds, Font font, Consumer<AbstractWidget> register) {
             layout = bounds;
+            registerRow = register;
             this.font = font;
             thumbOffset = -1;
             fitted.clear();
@@ -440,6 +463,7 @@ final class SplitMenu {
                 if (!feature.noSettingsToggle) {
                     mainSwitch = action("Toggle " + feature.displayName, () -> feature.isEnabled() ? "Enabled" : "Disabled", () -> {
                         feature.setEnabled(!feature.isEnabled());
+                        refreshEnabled = enabledOnly;
                         AuroraConfig.save();
                     });
                     mainSwitch.setAvailable(true);
@@ -481,6 +505,12 @@ final class SplitMenu {
             });
             categories.setBounds(x + width - 22, y + 67, 22, 22);
             register.accept(categories);
+            enabled = action("Show enabled features", () -> "", () -> {
+                search.setValue(ENABLED + " ");
+                host.setFocused(search);
+                search.moveCursorToEnd(false);
+            });
+            register.accept(enabled);
             filter(register);
             revealSelection();
             // Typing in Item Scale adds an item unless the player explicitly targets global search.
@@ -524,12 +554,16 @@ final class SplitMenu {
             rows.clear();
             endDrag();
             via.clear();
-            resultsVisible = !SearchMatcher.normalize(query).isEmpty();
-            count = resultsVisible ? Math.max(1, viewportHeight / 36) : SplitLayout.sidebarRows(viewportHeight);
+            enabledOnly = !arranging && (query.equals(ENABLED) || query.startsWith(ENABLED + " "));
+            resultsVisible = enabledOnly || !SearchMatcher.normalize(query).isEmpty();
+            count = pageList() ? pages.size() : resultsVisible && !enabledOnly ? Math.max(1, viewportHeight / 36) : SplitLayout.sidebarRows(viewportHeight);
             if (search != null) {
                 clear.setAvailable(!query.isEmpty());
                 categories.setAvailable(query.isEmpty() && !content.settings && AuroraConfig.get().moduleCategories);
+                enabled.setAvailable(query.isEmpty() && !content.settings);
                 int room = width - (categories.isAvailable() || clear.isAvailable() ? 25 : 0);
+                enabled.setBounds(x + room - 22, y + 67, 22, 22);
+                if (enabled.isAvailable()) room -= 24;
                 if (search.getWidth() != room) {
                     search.setWidth(room);
                     if (!query.isEmpty()) search.moveCursorToEnd(false);
@@ -538,6 +572,11 @@ final class SplitMenu {
             }
             if (pageList()) {
                 addPages(register);
+            } else if (enabledOnly) {
+                String filter = SearchMatcher.normalize(query.substring(ENABLED.length()));
+                for (var module : ModuleManager.getInstance().getModules())
+                    if (module.isEnabled() && (filter.isEmpty() || SearchMatcher.normalize(module.name).contains(filter)))
+                        add(module, register);
             } else if (!resultsVisible) {
                 var manager = ModuleManager.getInstance();
                 var ordered = manager.getModules();
@@ -589,7 +628,11 @@ final class SplitMenu {
                     return new Row(m.name, IconCatalog.glyph(id.startsWith("profile/") ? "person" : "settings"), m, open, null, null);
                 if (arranging || destinations.containsKey(id))
                     return new Row(m.name, arranging ? FeatureIcons.get(id) : IconCatalog.glyph("settings"), m, open, null, null);
-                var toggle = action("Toggle " + m.name, () -> m.isEnabled() ? "Enabled" : "Disabled", m::toggle);
+                Runnable change = m::toggle;
+                var toggle = action("Toggle " + m.name, () -> m.isEnabled() ? "Enabled" : "Disabled", () -> {
+                    change.run();
+                    refreshEnabled = enabledOnly;
+                });
                 register.accept(toggle);
                 return new Row(m.name, FeatureIcons.get(id), m, open, toggle,
                         new ToggleSwitch(m::isEnabled, m::setEnabled).capsule());
@@ -867,6 +910,10 @@ final class SplitMenu {
                 measureTabs();
                 if (search != null) refreshHint();
             }
+            if (refreshEnabled) {
+                refreshEnabled = false;
+                if (enabledOnly) filter(registerRow);
+            }
             int fg = color(ThemeToken.ON_BACKGROUND), muted = color(ThemeToken.ON_BACKGROUND_SECONDARY);
             int accent = MaterialSurface.inspectorInk();
             int edge = layout.detail().x();
@@ -899,10 +946,11 @@ final class SplitMenu {
             if (search != null) {
                 NativeGui.render(search, g, mx, my, delta);
                 icon(g, "close", clear, mx, my);
+                icon(g, "filter_alt", enabled, mx, my);
                 icon(g, allCollapsed() ? "unfold_more" : "unfold_less", categories, mx, my);
             }
             if (rows.isEmpty()) {
-                g.text(font, "No matches", x + 6, top + 6, fg, false);
+                g.text(font, enabledOnly ? "None enabled" : "No matches", x + 6, top + 6, fg, false);
                 g.text(font, AuroraFontRenderer.caption("Esc to clear search"), x + 6, top + 22, muted, false);
             }
             for (int i = start(), end = visibleEnd(); i < end; i++) {
@@ -914,7 +962,10 @@ final class SplitMenu {
                     int headingY = ry + (i > start() && opensGroup(i) ? 4 : 0);
                     boolean currentGroup = FeatureGroup.of(selected).label.equals(row.label);
                     int tint = focused || currentGroup ? accent : muted;
-                    g.text(font, AuroraFontRenderer.role(row.label, AuroraFontRenderer.Role.HEADING), x + 6,
+                    var heading = fitted.computeIfAbsent(row, key -> List.of(AuroraFontRenderer.role(
+                            AuroraFontRenderer.ellipsizeRole(font, key.label, width - 36, AuroraFontRenderer.Role.HEADING),
+                            AuroraFontRenderer.Role.HEADING))).getFirst();
+                    g.text(font, heading, x + 6,
                             AuroraFontRenderer.roleTextY(font, headingY, h, AuroraFontRenderer.Role.HEADING), tint, false);
                     String icon = collapsed.contains(row.label) ? "expand_more" : "expand_less";
                     MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, headingY + h / 2, 12, tint);

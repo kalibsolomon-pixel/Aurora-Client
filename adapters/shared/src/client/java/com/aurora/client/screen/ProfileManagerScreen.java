@@ -132,7 +132,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     private static final String PACK_HINT = "Apply this profile's installed resource packs in saved order when switching.";
     private final com.aurora.client.ui.component.ToggleSwitch packsSwitch =
             new com.aurora.client.ui.component.ToggleSwitch(() -> AuroraConfig.get().profilesOwnPacks, v -> {}).capsule();
-    private ButtonWidget folderBtn;
+    private ButtonWidget folderBtn, sharingBtn;
     private final List<ButtonWidget> starterButtons = new ArrayList<>();
     /** Profile names and server bindings are independent immutable snapshots. */
     private String normalizedQuery = "";
@@ -235,6 +235,10 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
                 "Opens the folder the profile files are saved in.",
                 () -> com.aurora.client.adapter.NativeUi.openPath(ProfileManager.getInstance().profilesDirectory()))
                 .glassBackground(true));
+        sharingBtn = this.addRenderableWidget(ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
+                Component.literal("Share"), "Copy the active profile or import a profile from the clipboard.",
+                () -> com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, SplitMenu.sharing(this)))
+                .glassBackground(true).theming(Button.Theming.GHOST));
         starterButtons.clear();
         for (StarterProfile starter : StarterProfile.values()) {
             String hint = switch (starter) {
@@ -274,7 +278,12 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         folderBtn.theming(Button.Theming.GHOST);
         folderBtn.setX(left);
         folderBtn.setY(y + 90);
-        folderBtn.setWidth(width);
+        int half = (width - 4) / 2;
+        folderBtn.setMessage(Component.literal("Folder"));
+        folderBtn.setWidth(half);
+        sharingBtn.setX(left + half + 4);
+        sharingBtn.setY(y + 90);
+        sharingBtn.setWidth(width - half - 4);
         for (int i = 0; i < starterButtons.size(); i++) {
             ButtonWidget button = starterButtons.get(i);
             button.setX(left);
@@ -360,6 +369,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         packsChip.glassStyle(Button.GlassStyle.NEUTRAL).primary(false);
         packsChip.renderGlassPass(ctx);
         folderBtn.renderGlassPass(ctx);
+        sharingBtn.renderGlassPass(ctx);
         for (ButtonWidget button : starterButtons) button.renderGlassPass(ctx);
         if (searchField instanceof GlassEditBox glassField) glassField.aurora$renderGlassPass(ctx);
     }

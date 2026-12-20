@@ -122,7 +122,7 @@ public final class GuiAudit implements ClientModInitializer {
     }
 
     static void aurora(int tab) {
-        mc.setScreen(tab == 0 ? AuroraScreen.create() : AuroraScreen.settings(1));
+        mc.setScreen(tab == 0 ? AuroraScreen.create() : AuroraScreen.appearance(null));
     }
 
     public static void frame() {

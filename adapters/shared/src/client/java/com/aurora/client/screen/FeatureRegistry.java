@@ -270,6 +270,28 @@ public final class FeatureRegistry {
                                 v -> cfg.colorSaturation = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.colorSaturation).percent()
                                 .description("World color vibrance from 0% (grayscale) through 100% (vanilla) up to 200% (vivid). Leaves HUD and menus untouched."),
 
+                        new SectionHeaderSetting("Liquid Clarity"),
+                        new BooleanSetting("Underwater Clarity",
+                                () -> cfg.underwaterClarityEnabled,
+                                v -> cfg.underwaterClarityEnabled = v).resetDefault("underwaterClarityEnabled", () -> defaults.underwaterClarityEnabled)
+                                .description("See farther underwater. Check your server's rules before using this."),
+                        SliderSetting.of("Underwater View Distance",
+                                () -> cfg.underwaterFogMultiplier,
+                                v -> cfg.underwaterFogMultiplier = v, 1.0, 20.0, 1.0).resetDefault(() -> defaults.underwaterFogMultiplier)
+                                .valueFormatter(v -> Math.round(v) + "x")
+                                .disabled(() -> !cfg.underwaterClarityEnabled)
+                                .description("How far you can see underwater. Higher values can reduce FPS in deep oceans."),
+                        new BooleanSetting("Lava Clarity",
+                                () -> cfg.lavaClarityEnabled,
+                                v -> cfg.lavaClarityEnabled = v).resetDefault("lavaClarityEnabled", () -> defaults.lavaClarityEnabled)
+                                .description("See farther while submerged in lava. Check your server's rules before using this."),
+                        SliderSetting.of("Lava View Distance",
+                                () -> cfg.lavaFogMultiplier,
+                                v -> cfg.lavaFogMultiplier = v, 1.0, 50.0, 1.0).resetDefault(() -> defaults.lavaFogMultiplier)
+                                .valueFormatter(v -> Math.round(v) + "x")
+                                .disabled(() -> !cfg.lavaClarityEnabled)
+                                .description("How far you can see through lava. 1x keeps normal fog distance."),
+
                         new SectionHeaderSetting("Time & Weather"),
                         new BooleanSetting("Custom Time",
                                 () -> cfg.localTimeEnabled,
@@ -280,11 +302,14 @@ public final class FeatureRegistry {
                                 v -> cfg.localTimeTicks = v, 0, 23500, 500).resetDefault(() -> defaults.localTimeTicks)
                                 .valueFormatter(v -> {
                                     int t = v.intValue();
-                                    if (t == 0) return "0 (Sunrise)";
-                                    if (t == 6000) return "6000 (Noon)";
-                                    if (t == 12000) return "12000 (Sunset)";
-                                    if (t == 18000) return "18000 (Midnight)";
-                                    return t + " ticks";
+                                    // The readout shares a half-width row with the track.
+                                    return switch (t) {
+                                        case 0 -> "Sunrise";
+                                        case 6000 -> "Noon";
+                                        case 12000 -> "Sunset";
+                                        case 18000 -> "Midnight";
+                                        default -> Integer.toString(t);
+                                    };
                                 })
                                 .disabled(() -> !cfg.localTimeEnabled)
                                 .description("0 = Sunrise, 6000 = Noon, 12000 = Sunset, 18000 = Midnight."),
@@ -341,29 +366,7 @@ public final class FeatureRegistry {
                         new BooleanSetting("Hide Dark Void",
                                 () -> cfg.customSkyHideVoid,
                                 v -> cfg.customSkyHideVoid = v).resetDefault("customSkyHideVoid", () -> defaults.customSkyHideVoid)
-                                .description("Hides the pitch-black lower sky disc that appears below sea level."),
-
-                        new SectionHeaderSetting("Liquid Clarity"),
-                        new BooleanSetting("Underwater Clarity",
-                                () -> cfg.underwaterClarityEnabled,
-                                v -> cfg.underwaterClarityEnabled = v).resetDefault("underwaterClarityEnabled", () -> defaults.underwaterClarityEnabled)
-                                .description("See farther underwater. Check your server's rules before using this."),
-                        SliderSetting.of("Underwater View Distance",
-                                () -> cfg.underwaterFogMultiplier,
-                                v -> cfg.underwaterFogMultiplier = v, 1.0, 20.0, 1.0).resetDefault(() -> defaults.underwaterFogMultiplier)
-                                .valueFormatter(v -> Math.round(v) + "x")
-                                .disabled(() -> !cfg.underwaterClarityEnabled)
-                                .description("How far you can see underwater. Higher values can reduce FPS in deep oceans."),
-                        new BooleanSetting("Lava Clarity",
-                                () -> cfg.lavaClarityEnabled,
-                                v -> cfg.lavaClarityEnabled = v).resetDefault("lavaClarityEnabled", () -> defaults.lavaClarityEnabled)
-                                .description("See farther while submerged in lava. Check your server's rules before using this."),
-                        SliderSetting.of("Lava View Distance",
-                                () -> cfg.lavaFogMultiplier,
-                                v -> cfg.lavaFogMultiplier = v, 1.0, 50.0, 1.0).resetDefault(() -> defaults.lavaFogMultiplier)
-                                .valueFormatter(v -> Math.round(v) + "x")
-                                .disabled(() -> !cfg.lavaClarityEnabled)
-                                .description("How far you can see through lava. 1x keeps normal fog distance.")
+                                .description("Hides the pitch-black lower sky disc that appears below sea level.")
                 ),
                 // Prefixes match camelCase config field names via
                 // AuroraConfig.resetByPrefix (String.startsWith). The broad

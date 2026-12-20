@@ -23,6 +23,11 @@ class SplitMenuTest {
         for (var feature : FeatureCatalog.featuresOn(FeatureCatalog.Tab.MODULES))
             groups.add(FeatureGroup.of(feature.id()));
         assertEquals(java.util.EnumSet.allOf(FeatureGroup.class), groups);
+        assertEquals(FeatureGroup.VIEW, FeatureGroup.of("toggle_sprint_sneak"));
+        assertEquals(FeatureGroup.WORLD, FeatureGroup.of("full_bright"));
+        assertEquals(FeatureGroup.TRACKERS, FeatureGroup.of("cps"));
+        assertEquals(FeatureGroup.MEDIA, FeatureGroup.of("memory"));
+        assertEquals(FeatureGroup.HUD, FeatureGroup.of("inventory_hud"));
         assertTrue(groups.size() <= SplitLayout.sidebarRows(layout.sidebarHeight(layout.frame().y() + 96)));
         for (String map : List.of("waypoints", "minimap", "world_map"))
             assertEquals(FeatureGroup.MAPS, FeatureGroup.of(map));

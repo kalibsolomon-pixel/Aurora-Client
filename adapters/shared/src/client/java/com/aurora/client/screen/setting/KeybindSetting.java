@@ -133,7 +133,26 @@ public class KeybindSetting extends FeatureSetting {
         this.saveAction = saveAction;
     }
 
+    /**
+     * A second row for the same binding (the Settings Keybinds page): same
+     * value, save, conflict key, reset default, description, gate and
+     * visibility, so the feature's own row stays where it is. Capture goes
+     * through the shared exclusive slot, so the two can never listen at once.
+     */
+    public KeybindSetting mirror(String mirrorLabel) {
+        KeybindSetting copy = new KeybindSetting(mirrorLabel, getter, setter, saveAction);
+        copy.keyId = keyId;
+        if (resetValue != null) copy.resetDefault(resetValue);
+        copy.description(this::currentDescription);
+        copy.disabled(this::isDisabled);
+        copy.visibleWhen(this::meetsVisibilityCondition);
+        return copy;
+    }
+
+    private IntSupplier resetValue;
+
     public KeybindSetting resetDefault(IntSupplier supplier) {
+        resetValue = supplier;
         int value = supplier.getAsInt();
         installReset(() -> getter.getAsInt() != value, () -> {
             releaseCaptureOwnership();

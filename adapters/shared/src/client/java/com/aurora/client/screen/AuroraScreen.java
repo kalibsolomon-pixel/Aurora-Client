@@ -25,7 +25,7 @@ public final class AuroraScreen {
     }
 
     public static Screen appearance(Screen parent) {
-        return new SplitMenu(parent).settings(1);
+        return new SplitMenu(parent).settings("Appearance");
     }
 
     public static Screen settings(int page) {
