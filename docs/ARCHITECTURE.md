@@ -188,7 +188,14 @@ Full Bright tracks the latest vanilla slider value separately from the gamma it 
 The options save hook uses that value until the tick that actually restores brightness,
 including saves between switching the feature off and the next tick.
 
-Persistence uses ordered atomic writes. Profiles reset absent scoped fields to
+Persistence uses ordered atomic writes. A routine config save records a revision
+and the active profile name alongside the settings. A full profile save advances
+the same revision. At startup, a newer config for that same profile restores the
+saved settings while retaining profile metadata, vanilla bindings and pack order.
+A newer or equal profile wins, as do legacy profiles when no checkpoint exists.
+Changing the active profile starts from that profile's own revision.
+
+Profiles reset absent scoped fields to
 defaults and run migrations independently. A profile's embedded display name
 is used only when it maps to its own filename. External copies and renames
 otherwise use the filename stem, including when recovering a last-good snapshot.
@@ -207,7 +214,16 @@ whose evictions are freed at the next frame start.
 The core owns profile serialization and the portable sharing format. Imports overlay typed fields
 on a fresh local snapshot and reserve a new name. Only the adapter touches the clipboard. A separate
 pack bridge captures the ordered selection in Minecraft options. It coalesces profile switches during
-reloads and waits for recovery before applying the latest request.
+reloads and waits for recovery and pack archiving before applying the latest request.
+The pack updater records old and new pack IDs in the backup directory before it
+archives a verified ZIP. If an ID is missing, the bridge follows its replacement
+history to the first installed version. That also handles inactive profiles and
+restored snapshots without rewriting them during an update.
+
+Crosshair canvases are validated against their own dimensions on import. For
+shares exceeding the 131072-character clipboard budget, Aurora represents pixels
+as strings of zeros and ones. Both representations decode to ordinary boolean
+arrays. Reset and profile application give mutable settings independent copies.
 
 HUD layouts use the ordinary module ID for shared positions and a GUI width and height prefix
 for size-specific positions. The HUD manager selects a layout on viewport changes. The core

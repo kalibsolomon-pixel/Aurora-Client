@@ -387,6 +387,8 @@ class MemoryBufferTest {
 
     @Test void trimmingDropsWholeGroupsBeforeTheWindow() {
         MemoryBuffer buffer = session(600_000, 30_000, 100);
+        // Compare compressed groups on both sides. An open segment now counts its entire backing array.
+        buffer.flush();
         long before = buffer.memoryBytes();
         assertEquals(0, buffer.trim(120_000, Long.MAX_VALUE));
         assertTrue(buffer.memoryBytes() < before / 3, "a 2 min window keeps 2 of 10 minutes");
@@ -408,6 +410,90 @@ class MemoryBufferTest {
         MemoryBuffer tiny = session(300_000, 30_000, 1_000, new Random(7));
         tiny.trim(300_000, 1);
         assertNotNull(tiny.clip(300_000), "the newest complete group survives any cap");
+    }
+
+    @Test void stalledCompressionCannotRetainUnlimitedFootage() {
+        var tasks = new ArrayList<Runnable>();
+        var buffer = new MemoryBuffer(tasks::add);
+        int budget = 4 << 20;
+        var packet = new byte[32768];
+        for (int second = 0; second < 24; second++) {
+            buffer.beginKeyframe(second * 1000L);
+            buffer.endKeyframe(second * 1000L);
+            for (int i = 0; i < 32; i++) {
+                buffer.append(MemoryRecordKind.PACKET, second * 1000L + i, packet);
+            }
+            buffer.flush();
+            buffer.trim(120_000, budget);
+        }
+        assertTrue(tasks.size() <= 4, "compression backlog = " + tasks.size());
+        assertTrue(buffer.memoryBytes() <= budget);
+        tasks.forEach(Runnable::run);
+        assertTrue(buffer.memoryBytes() < 64 * 1024, "retained footage compresses once the worker catches up");
+        var clip = buffer.clip(120_000);
+        assertNotNull(clip);
+        assertEquals(23_031, clip.endMs());
+        assertEquals(MemoryRecordKind.KEYFRAME_BEGIN, records(clip).getFirst().kind());
+    }
+
+    @Test void pressureStopsARecordingOnceAndDrainsItsAcceptedPrefixInOrder() {
+        var tasks = new ArrayList<Runnable>();
+        var buffer = new MemoryBuffer(tasks::add);
+        var events = new ArrayList<Long>();
+        buffer.trim(120_000, 128 << 10);
+        buffer.listen(new MemoryBuffer.SegmentListener() {
+            public void segment(long time, boolean keyframe, byte[] data) { events.add(time); }
+            public void overloaded() { events.add(-1L); }
+        });
+        for (int i = 0; i < 10; i++) {
+            buffer.beginKeyframe(i);
+            buffer.endKeyframe(i);
+            buffer.flush();
+            buffer.trim(120_000, 128 << 10);
+        }
+        var held = buffer.clip(120_000);
+        assertNotNull(held);
+        var first = held.segment(0);
+        buffer.clear();
+        tasks.forEach(Runnable::run);
+        assertEquals(List.of(-1L, 0L, 1L), events);
+        assertArrayEquals(first, held.segment(0));
+    }
+
+    @Test void sealingAnOverloadedClipStillIncludesItsStart() {
+        var queue = new ArrayList<Runnable>();
+        var buffer = new MemoryBuffer(queue::add);
+        buffer.trim(120_000, 64 << 10);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(1);
+        buffer.beginKeyframe(10);
+        buffer.endKeyframe(11);
+        var held = buffer.clip(120_000);
+        assertNotNull(held);
+        assertEquals(MemoryRecordKind.KEYFRAME_BEGIN, records(held).getFirst().kind());
+        assertEquals(held.startMs(), records(held).getFirst().timeMs());
+        queue.forEach(Runnable::run);
+        assertEquals(held.startMs(), records(held).getFirst().timeMs());
+    }
+
+    @Test void stalledSingleGroupStopsGrowingAndResumesWithoutSplicing() {
+        var tasks = new ArrayList<Runnable>();
+        var buffer = new MemoryBuffer(tasks::add);
+        buffer.trim(120_000, 128 << 10);
+        buffer.beginKeyframe(0);
+        buffer.endKeyframe(1);
+        for (int i = 1; i < 100; i++) {
+            buffer.append(MemoryRecordKind.PACKET, i * 5_000L, payload(16));
+        }
+        assertTrue(buffer.segmentCount() <= 3);
+        var held = buffer.clip(600_000);
+        assertNotNull(held);
+        assertTrue(held.endMs() < 495_000);
+        tasks.forEach(Runnable::run);
+        buffer.beginKeyframe(500_000);
+        buffer.endKeyframe(500_001);
+        assertEquals(500_000, buffer.clip(600_000).startMs());
+        assertEquals(0, held.startMs());
     }
 
     @Test void segmentsAreCompressedAfterTheyClose() {

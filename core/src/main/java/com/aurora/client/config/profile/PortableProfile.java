@@ -2,6 +2,7 @@ package com.aurora.client.config.profile;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.KeybindMigrator;
+import com.aurora.client.util.GridDims;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -13,8 +14,41 @@ import java.lang.reflect.Modifier;
 /** Sharing format deliberately excludes local strings, file names, world data and bindings. */
 public final class PortableProfile {
     private static final Gson JSON = new GsonBuilder().serializeNulls().create();
+    public static final int MAX_LENGTH = 131072;
     private static final String PREFIX = "Aurora-1:";
     private PortableProfile() {}
+
+    private static void checkCanvas(JsonObject data, String name, int width, int height, boolean[] pixels) {
+        if (!data.has(name + "Width") && !data.has(name + "Height") && !data.has(name + "Pixels")) return;
+        if (width < 1 || width > GridDims.MAX_DIM || height < 1 || height > GridDims.MAX_DIM
+                || !data.has(name + "Pixels") || pixels.length != width * height) {
+            throw new IllegalArgumentException(name);
+        }
+    }
+
+    private static boolean[] decodePixels(JsonElement value) {
+        int limit = GridDims.MAX_DIM * GridDims.MAX_DIM;
+        if (value.isJsonArray()) {
+            var values = value.getAsJsonArray();
+            if (values.size() > limit) throw new IllegalArgumentException("Canvas too large");
+            for (var pixel : values) {
+                if (!pixel.isJsonPrimitive() || !pixel.getAsJsonPrimitive().isBoolean())
+                    throw new IllegalArgumentException("Invalid pixel");
+            }
+            return JSON.fromJson(values, boolean[].class);
+        }
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("Invalid canvas");
+        String bits = value.getAsString();
+        if (bits.length() > limit) throw new IllegalArgumentException("Canvas too large");
+        boolean[] pixels = new boolean[bits.length()];
+        for (int i = 0; i < bits.length(); i++) {
+            char bit = bits.charAt(i);
+            if (bit != '0' && bit != '1') throw new IllegalArgumentException("Invalid pixel");
+            pixels[i] = bit == '1';
+        }
+        return pixels;
+    }
 
     private static boolean portable(Field field) {
         String key = field.getName();
@@ -32,12 +66,22 @@ public final class PortableProfile {
             String name = field.getName();
             if (portable(field) && profile.fields.containsKey(name)) out.add(name, profile.fields.get(name));
         }
+        String text = PREFIX + JSON.toJson(out);
+        if (text.length() <= MAX_LENGTH) return text;
+        // Two large canvases can exceed the clipboard budget as JSON boolean arrays.
+        // Keep ordinary exports byte-compatible and compact only oversized shares.
+        for (String name : java.util.List.of("crosshairCustomPixels", "crosshairIndicatorCustomPixels")) {
+            if (!out.has(name)) continue;
+            var bits = new StringBuilder();
+            for (var pixel : out.getAsJsonArray(name)) bits.append(pixel.getAsBoolean() ? '1' : '0');
+            out.addProperty(name, bits.toString());
+        }
         return PREFIX + JSON.toJson(out);
     }
 
     public static void overlay(String text, Profile copy) {
         if (text != null) text = text.strip();
-        if (text == null || !text.startsWith(PREFIX) || text.length() > 131072)
+        if (text == null || !text.startsWith(PREFIX) || text.length() > MAX_LENGTH)
             throw new IllegalArgumentException("Invalid profile");
         var data = JsonParser.parseString(text.substring(PREFIX.length())).getAsJsonObject();
         AuroraConfig checked = new AuroraConfig();
@@ -48,17 +92,21 @@ public final class PortableProfile {
             JsonElement value = data.get(key);
             if (field.getType() == boolean.class && (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()))
                 throw new IllegalArgumentException(key);
-            Object decoded = JSON.fromJson(value, field.getGenericType());
+            Object decoded = field.getType() == boolean[].class
+                    ? decodePixels(value) : JSON.fromJson(value, field.getGenericType());
             if (decoded == null && field.getType() != Integer.class) throw new IllegalArgumentException(key);
             if (decoded instanceof Number n && !Double.isFinite(n.doubleValue())) throw new IllegalArgumentException(key);
             try {
-                if (decoded instanceof boolean[] pixels && pixels.length != ((boolean[]) field.get(checked)).length)
-                    throw new IllegalArgumentException(key);
                 field.set(checked, decoded);
             } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
             copy.fields.put(key, JSON.toJsonTree(decoded, field.getGenericType()));
             count++;
         }
+        // Dimensions and pixels can arrive in any order. Validate both canvases as units.
+        checkCanvas(data, "crosshairCustom", checked.crosshairCustomWidth, checked.crosshairCustomHeight,
+                checked.crosshairCustomPixels);
+        checkCanvas(data, "crosshairIndicatorCustom", checked.crosshairIndicatorCustomWidth,
+                checked.crosshairIndicatorCustomHeight, checked.crosshairIndicatorCustomPixels);
         if (count == 0 || checked.theme.mode == null || checked.moduleLayouts.size() > 1024 || !Double.isFinite(checked.theme.backgroundOpacity)
                 || checked.theme.backgroundOpacity < 0 || checked.theme.backgroundOpacity > 1
                 || checked.theme.blurRadius < 0 || checked.theme.blurRadius > 10) throw new IllegalArgumentException();

@@ -115,11 +115,9 @@ public class AuroraConfig {
                 // - hand the live config its own copy (ThemeDefinition, and
                 // the mutable collections for the same reason: a shared
                 // Set/Map would let later edits mutate the factory default).
-                if (def instanceof dev.phenomena.config.Config pc) def = GSON.fromJson(GSON.toJson(pc), dev.phenomena.config.Config.class);
-                else if (def instanceof ThemeDefinition td) def = ThemeDefinition.copyOf(td);
-                else if (def instanceof Map<?,?> m) def = new HashMap<>(m);
-                else if (def instanceof Set<?> s) def = new HashSet<>(s);
-                else if (def instanceof List<?> l) def = new ArrayList<>(l);
+                if (def != null && !field.getType().isPrimitive() && !field.getType().isEnum()) {
+                    def = GSON.fromJson(GSON.toJsonTree(def, field.getGenericType()), field.getGenericType());
+                }
                 field.set(INSTANCE, def);
                 // A reset replaces the player's value on purpose; whatever
                 // FeatureHealth remembered for a held-off switch is stale.
@@ -145,6 +143,26 @@ public class AuroraConfig {
      * circularity of a profile rewriting its own pointer.
      */
     public String activeProfile = "default";
+
+    // Private persistence metadata, never a setting in a profile, reset or portable export.
+    // Legacy files have no checkpoint and keep the profile-first startup rule.
+    private String checkpointProfile;
+    private long checkpointRevision;
+    private transient boolean profileBound;
+
+    public long checkpointRevision(String name) {
+        return name.equals(activeProfile) && name.equals(checkpointProfile) ? checkpointRevision : 0;
+    }
+
+    public void bindProfile(String name, long revision) {
+        profileBound = true;
+        activeProfile = checkpointProfile = name;
+        checkpointRevision = revision;
+    }
+
+    public long advanceCheckpoint() {
+        return ++checkpointRevision;
+    }
 
     /**
      * "Separate controls" on the Profiles screen (2026-11-12): when true,
@@ -1821,6 +1839,8 @@ public class AuroraConfig {
         if (configWritesBlocked) return;
         final String json;
         try {
+            // The config can reach disk before the next full profile snapshot.
+            if (INSTANCE.profileBound) INSTANCE.advanceCheckpoint();
             json = serialize();
         } catch (Throwable t) {
             LOGGER.error("Failed to serialize Aurora config", t);

@@ -8,7 +8,7 @@ import com.aurora.client.resourcepack.BackgroundReload;
 import com.aurora.client.resourcepack.PackRecovery;
 import com.aurora.client.screen.ResourcePackBrowserScreen;
 import com.aurora.client.screen.ResourcePackManagerScreen;
-import net.fabricmc.loader.api.FabricLoader;
+import com.aurora.client.config.ConfigDirectory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -22,11 +22,16 @@ import java.util.concurrent.CompletableFuture;
 /** Check only on explicit request or once after startup with local consent. */
 public final class PackUpdater {
     private PackUpdater() {}
-    private static boolean busy, started, automatic;
+    private static final PackReplacements REPLACEMENTS =
+            PackReplacements.load(ConfigDirectory.get().resolve("aurora-pack-backups"));
+    private static boolean busy, started, automatic, archiving;
+
     private static String status = "Not checked";
     private static Batch ready;
     private record Batch(List<PackUpdate> changes, int errors) {}
 
+    public static PackReplacements replacements() { return REPLACEMENTS; }
+    public static boolean archiving() { return archiving; }
     public static String status() { return status; }
 
     public static void check(boolean auto) {
@@ -119,14 +124,14 @@ public final class PackUpdater {
     }
 
     private static void finish(Minecraft mc, Batch batch, boolean success) {
-        Path backup = FabricLoader.getInstance().getConfigDir().resolve("aurora-pack-backups");
+        archiving = true;
         var selected = java.util.Set.copyOf(mc.getResourcePackRepository().getSelectedIds());
         CompletableFuture.runAsync(() -> {
             IOException failure = null;
             for (var change : batch.changes()) {
                 try {
                     if (!success && selected.contains(change.nextId())) continue;
-                    change.finish(backup, success);
+                    change.finish(REPLACEMENTS, success);
                 } catch (IOException error) {
                     AuroraClient.LOGGER.warn("Could not archive a resource pack", error);
                     failure = error;
@@ -134,7 +139,11 @@ public final class PackUpdater {
             }
             if (failure != null) throw new java.util.concurrent.CompletionException(failure);
         }, ModrinthApi.IO_EXECUTOR).whenCompleteAsync((ignored, error) -> {
+            // The staging scan still listed the archived ZIPs. Refresh before a profile
+            // consults available IDs, including when only some archives succeeded.
+            archiving = false;
             busy = false;
+            mc.getResourcePackRepository().reload();
             status = !success ? "Update rejected" : batch.changes().size() + " updated"
                     + (batch.errors() > 0 || error != null ? " (partial)" : "");
             NativeUi.addSystemToast(mc, Component.literal("Resource packs"), Component.literal(status));

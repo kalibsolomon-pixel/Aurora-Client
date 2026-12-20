@@ -57,12 +57,11 @@ public record PackUpdate(Path original, String before, Path replacement, String 
     }
 
     /** Do not touch files subsequently edited or replaced by the player. */
-    public void finish(Path backup, boolean success) throws IOException {
+    public void finish(PackReplacements history, boolean success) throws IOException {
         if (!success) {
             if (after.equalsIgnoreCase(fingerprint(replacement))) Files.delete(replacement);
         } else if (before.equals(fingerprint(original)) && after.equalsIgnoreCase(fingerprint(replacement))) {
-            Files.createDirectories(backup);
-            Files.move(original, backup.resolve(before + ".zip"));
+            history.archive(this);
         }
     }
 }

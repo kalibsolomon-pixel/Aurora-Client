@@ -48,6 +48,121 @@ class ConfigSafetyNetTest {
         ConfigRecoveryNotices.clear();
     }
 
+    @Test void aFlushedEditSurvivesAnInterruptedShutdownAndAnotherSwitch() {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        assertTrue(profiles.create("Travel"));
+        assertTrue(profiles.switchTo("Travel"));
+        assertTrue(profiles.setIcon("Travel", "star"));
+        assertTrue(profiles.flushPending(5000));
+        var live = AuroraConfig.get();
+        live.waypointsByWorld.put("world", List.of(new AuroraConfig.Waypoint()));
+        live.zoomLevel = 7.25;
+        AuroraConfig.save();
+        assertTrue(AuroraConfig.flushPending(5000));
+
+        // No shutdown hook or explicit profile save.
+        AuroraConfig.load();
+        assertTrue(AuroraConfig.get().waypointsByWorld.containsKey("world"));
+        profiles.load();
+        assertEquals("Travel", profiles.currentProfile());
+        assertEquals("star", profiles.icon("Travel"));
+        assertEquals(7.25, AuroraConfig.get().zoomLevel);
+        assertEquals(1, AuroraConfig.get().waypointsByWorld.get("world").size());
+        assertTrue(profiles.switchTo("default"));
+        assertTrue(AuroraConfig.get().waypointsByWorld.isEmpty());
+        assertTrue(profiles.switchTo("Travel"));
+        assertTrue(AuroraConfig.get().waypointsByWorld.containsKey("world"));
+    }
+
+    @Test void aNewerProfileWinsIfShutdownStopsBeforeTheLastConfigWrite() {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        AuroraConfig.get().zoomLevel = 5.25;
+        AuroraConfig.save();
+        assertTrue(AuroraConfig.flushPending(5000));
+        AuroraConfig.get().zoomLevel = 8.25;
+        profiles.saveCurrentBlocking();
+        AuroraConfig.load();
+        profiles.load();
+        assertEquals(8.25, AuroraConfig.get().zoomLevel);
+    }
+
+    @Test void customCanvasesSurviveSharingAtTheirOwnDimensions() {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        var cfg = AuroraConfig.get();
+        for (int width : new int[]{17, 32, 128}) {
+            cfg.crosshairCustomWidth = cfg.crosshairCustomHeight = width;
+            cfg.crosshairCustomPixels = new boolean[width * width];
+            cfg.crosshairCustomPixels[width] = true;
+            cfg.crosshairIndicatorCustomWidth = 3;
+            cfg.crosshairIndicatorCustomHeight = 7;
+            cfg.crosshairIndicatorCustomPixels = new boolean[21];
+            cfg.crosshairIndicatorCustomPixels[20] = true;
+            String copy = profiles.importCopy(profiles.exportActive());
+            AuroraConfig.resetByPrefix("crosshair");
+            assertTrue(profiles.switchTo(copy));
+            assertEquals(width, cfg.crosshairCustomWidth);
+            assertTrue(cfg.crosshairCustomPixels[width]);
+            assertEquals(7, cfg.crosshairIndicatorCustomHeight);
+            assertTrue(cfg.crosshairIndicatorCustomPixels[20]);
+        }
+        assertThrows(IllegalArgumentException.class, () -> profiles.importCopy(
+                "Aurora-1:{\"crosshairCustomWidth\":129}"));
+        assertThrows(IllegalArgumentException.class, () -> profiles.importCopy(
+                "Aurora-1:{\"crosshairIndicatorCustomPixels\":[true]}"));
+    }
+
+    @Test void twoMaximumCanvasesFitTheClipboardLimit() {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        var live = AuroraConfig.get();
+        live.crosshairCustomWidth = live.crosshairCustomHeight = 128;
+        live.crosshairIndicatorCustomWidth = live.crosshairIndicatorCustomHeight = 128;
+        live.crosshairCustomPixels = new boolean[128 * 128];
+        live.crosshairIndicatorCustomPixels = new boolean[128 * 128];
+        live.crosshairIndicatorCustomPixels[16383] = true;
+        var text = profiles.exportActive();
+        assertTrue(text.length() <= 131072);
+        String name = profiles.importCopy(text);
+        AuroraConfig.resetByPrefix("crosshair");
+        assertTrue(profiles.switchTo(name));
+        assertEquals(16384, live.crosshairCustomPixels.length);
+        assertTrue(live.crosshairIndicatorCustomPixels[16383]);
+    }
+
+    @Test void oldProfilesWithoutCanvasFieldsGetIndependentPixels() throws Exception {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        Path dir = Files.createDirectories(tempDir.resolve("profiles"));
+        for (String name : List.of("one", "two")) {
+            Files.writeString(dir.resolve(name + ".json"), GSON.toJson(new Profile(name)));
+        }
+        profiles.load();
+        assertTrue(profiles.switchTo("one"));
+        var live = AuroraConfig.get();
+        live.crosshairCustomPixels[0] ^= true;
+        assertTrue(profiles.switchTo("two"));
+        assertArrayEquals(new AuroraConfig().crosshairCustomPixels, live.crosshairCustomPixels);
+    }
+
+    @Test void resetNeverSharesEditablePixelsWithFactoryDefaults() {
+        AuroraConfig.load();
+        var cfg = AuroraConfig.get();
+        var expected = new AuroraConfig();
+        AuroraConfig.resetByPrefix("crosshair");
+        cfg.crosshairCustomPixels[0] ^= true;
+        cfg.crosshairIndicatorCustomPixels[0] ^= true;
+        AuroraConfig.resetByPrefix("crosshair");
+        assertArrayEquals(expected.crosshairCustomPixels, cfg.crosshairCustomPixels);
+        assertArrayEquals(expected.crosshairIndicatorCustomPixels, cfg.crosshairIndicatorCustomPixels);
+    }
+
     @Test
     void cleanLoadWritesMigratedLastGoodAndRoutineSaveDoesNotOverwriteIt() throws Exception {
         Path config = tempDir.resolve("aurora.json");

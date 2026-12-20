@@ -4,6 +4,8 @@ import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.diagnostics.Timed;
+import com.aurora.client.modrinth.PackReplacements;
+import com.aurora.client.modrinth.PackUpdater;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import java.util.List;
@@ -12,6 +14,8 @@ import java.util.List;
 public final class ProfilePacks implements ProfileManager.PackBridge {
     private volatile List<String> requested;
     private List<String> missing, fallback;
+
+    private final PackReplacements replacements = PackUpdater.replacements();
 
     public static void register() {
         var bridge = new ProfilePacks();
@@ -36,12 +40,13 @@ public final class ProfilePacks implements ProfileManager.PackBridge {
         if (requested == null) return;
         if (!AuroraConfig.get().profilesOwnPacks) { requested = null; return; }
         if (!client.isGameLoadFinished() || NativeUi.overlay(client) != null
-                || BackgroundReload.inProgress() || PackRecovery.busy()) return;
-        var packs = requested;
+                || BackgroundReload.inProgress() || PackRecovery.busy() || PackUpdater.archiving()) return;
+        var repo = client.getResourcePackRepository();
+        var available = repo.getAvailableIds();
+        var packs = replacements.resolve(requested, available);
         requested = null;
         if (packs.equals(client.options.resourcePacks)) return;
-        var repo = client.getResourcePackRepository();
-        if (!repo.getAvailableIds().containsAll(packs)) {
+        if (!available.containsAll(packs)) {
             // Retain the intended selection for a later switch if the player reinstalls the missing pack.
             missing = packs;
             fallback = List.copyOf(client.options.resourcePacks);

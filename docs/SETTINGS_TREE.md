@@ -535,7 +535,7 @@ Full-screen map of explored terrain.
 In a world, Resource Packs blurs and dims the game behind the two pack lists. From the title screen the background stays opaque.
 
 #### Memory · off `{card:memory}`
-- *Clips & Library* opens **Clips and Recordings**, plays the **Latest Clip** and links to the **Memories Folder**. Set the save key, clip length and RAM limit here.
+- *Clips & Library* opens **Clips and Recordings**, plays the **Latest Clip** and links to the **Memories Folder**. Set the save key, clip length and RAM limit here. Under sustained memory pressure, clips can become shorter. If compression falls too far behind while recording, Memory stops and tries to save the footage already queued.
 - *Recording* groups the record, pause and marker keys with automatic recording and the recording indicator.
 - *Export* controls video quality, format, resolution, frame rate, audio and the interface. Manage the FFmpeg download here.
 
@@ -687,11 +687,11 @@ Choose **Create PvP**, **Create SMP** or **Create Minimal** in the sidebar to ad
 [starter profile](STARTER_PROFILES.md) with your current bindings and pack order. Select its
 card to switch. Reusing a name creates a separate copy.
 
-A profile is a full snapshot of almost every setting: feature on/offs, all values, keybinds, theme, HUD positions, particle and item-scale lists, waypoints. It also keeps its own icon, hotkey and, since 2026-11-12, the game's (vanilla) key bindings. The active profile, Separate controls, Separate packs and playtime totals stay with the installation.
+A profile is a full snapshot of almost every setting: feature on/offs, all values, keybinds, theme, HUD positions, particle and item-scale lists, waypoints. It also keeps its own icon, hotkey and, since 2026-11-12, the game's (vanilla) key bindings. The active profile, Separate controls, Separate packs and playtime totals stay with the installation. After an interrupted shutdown, Aurora recovers newer settings and waypoints saved for the active profile.
 
 - *Header*
   - **Search**: filters cards by name or server address. Editing a profile's server list updates the results when you return. `{profile:search}`
-  - **Separate packs** starts off. Turn it on to restore each profile's installed resource packs in their saved order. An older profile without a saved selection keeps your current packs. An empty selection clears optional packs. A missing pack leaves the current selection intact. Aurora never downloads a pack on a profile switch. `{profilesOwnPacks}`
+  - **Separate packs** starts off. Turn it on to restore each profile's installed resource packs in their saved order. An older profile without a saved selection keeps your current packs. An empty selection clears optional packs. When Aurora updates a ZIP, profiles follow its replacement in the same position. Reinstalling the original gives it priority if the profile still names it. A missing pack without an installed replacement leaves the current selection intact. Aurora never downloads a pack on a profile switch. `{profilesOwnPacks}`
   - **Separate controls**: chip, on by default. On: each profile keeps its own key bindings, Aurora's and Minecraft's, and switching applies them. Off: bindings stay the same whichever profile is active. `{profilesOwnControls}`
   - **Folder**: opens the profiles folder in the file manager. `{profile:openFolder}`
 - **New profile**: the first card opens a name field for up to 64 characters. Press Enter or Create to save, or Esc to cancel. `{profile:create}`

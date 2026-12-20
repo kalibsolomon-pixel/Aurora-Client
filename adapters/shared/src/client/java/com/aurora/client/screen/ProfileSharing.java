@@ -1,6 +1,7 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.config.profile.ProfileManager;
+import com.aurora.client.config.profile.PortableProfile;
 import net.minecraft.client.Minecraft;
 
 final class ProfileSharing {
@@ -10,7 +11,7 @@ final class ProfileSharing {
     static void copy() {
         try {
             String text = ProfileManager.getInstance().exportActive();
-            if (text.length() > 131072) {
+            if (text.length() > PortableProfile.MAX_LENGTH) {
                 status = "Profile exceeds the sharing limit";
                 return;
             }
