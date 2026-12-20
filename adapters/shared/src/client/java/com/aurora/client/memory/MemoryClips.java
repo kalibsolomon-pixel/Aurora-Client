@@ -198,10 +198,8 @@ public final class MemoryClips {
 
     public static boolean delete(Path file) {
         try {
-            java.nio.file.Files.deleteIfExists(file);
+            MemoryStorage.trash(file);
             PROGRESS.forget(file);
-            java.nio.file.Files.deleteIfExists(MemoryEdits.pathFor(file));
-            java.nio.file.Files.deleteIfExists(MemoryLibrary.thumbnailPath(file));
             CACHE.remove(file);
             changed();
             MemoryThumbnails.invalidate(file);
@@ -315,6 +313,8 @@ public final class MemoryClips {
         MemoryRecorder.IO_WORKER.execute(() -> {
             Path file;
             try {
+                if (!MemoryStorage.canStart(directory(), AuroraConfig.get().memoryStorageGiB))
+                    throw new IOException("Memory storage limit reached");
                 file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs, markEnd);
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a clip", e);

@@ -49,7 +49,7 @@ public final class ProfileFieldSet {
     public static final Set<String> EXCLUDED = Set.of(
             "resourcepackAutoUpdate", // Network consent belongs to the installation.
             "shareAuroraLogo",
-            "activeProfile",
+            "activeProfile", "memoryStorageGiB",
             "moduleGridView",
             "favoriteFeatureIds", "recentFeatureIds",
             "moduleCardOrder",

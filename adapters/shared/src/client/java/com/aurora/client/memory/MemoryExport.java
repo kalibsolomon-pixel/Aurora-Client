@@ -575,6 +575,10 @@ public final class MemoryExport {
 
     private static void open(Job j) {
         try {
+            if (!MemoryStorage.canStart(MemoryClips.directory(), AuroraConfig.get().memoryStorageGiB)) {
+                j.fail("Check free space and the Memory storage budget");
+                return;
+            }
             j.files.prepare();
             MemoryExportAudio.openWriter(j.audio);
             if (j.format == MemoryExportPlan.Format.PNG) return;

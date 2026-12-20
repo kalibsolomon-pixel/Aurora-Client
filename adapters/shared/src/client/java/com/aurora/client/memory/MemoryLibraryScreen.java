@@ -695,7 +695,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         String at = marker != null ? " to marker · " + marker.name() : resume ? " at " + MemoryTimelineView.formatPrecise(offsetMs) : "";
         String hint = switch (command) {
             case PULSAR -> "Open the fight in Pulsar History without leaving your world.";
-            case DELETE -> "Deletes this file. Press again within three seconds to confirm.";
+            case DELETE -> "Moves this clip to Trash. Press again within three seconds to confirm.";
             case MARKERS -> "Choose which matching marker to open in the editor.";
             case MARKER -> "Open the clip paused at this marker with Edit controls.";
             case RESUME -> "Continue where you left off in this game session.";
@@ -723,7 +723,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
         }
         confirmingDelete = null;
         switch (command) {
-            case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Deleted " + row.title().text());
+            case DELETE -> update(row, () -> MemoryClips.delete(row.file()), "Moved to Trash " + row.title().text());
             case PULSAR -> dev.phenomena.PhenomenaClient.openFight(this, row.meta().fightId(), row.file(),
                     () -> flash("Recording unavailable in Pulsar History"));
             case MARKERS -> NativeUi.setScreen(minecraft, new MemoryMarkerScreen(this, row, actions(row).markers()));

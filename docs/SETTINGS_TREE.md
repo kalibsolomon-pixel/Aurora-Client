@@ -782,3 +782,7 @@ Listed so you can decide whether any should get a control, or be removed.
 Tools → Profiles previews clipboard changes before creating a separate copy. Chat Suite activation and per-server history preferences stay local. Imported scalar controls are checked against UI ranges. An empty or unrecognized profile is treated as unreadable. On launch, changed prior backups enter bounded local profile history, where Restore creates an inactive copy.
 
 The incoming server's indexed Memory preference gates configuration capture. Auto-Record and chat history wait for the current connection's profile to finish loading. A failed switch suppresses both. Diagnostics records a pending trial before changing vanilla options. On the next launch it restores the original value only if the option still matches the trial.
+
+## Memory Storage
+
+In Tools, select Check Storage to see usage by clips, unfinished recordings, exports and trash. Storage Budget cycles through free-space checks alone or 5, 10, 25, 50 and 100 GiB. The budget applies when starting a recording, clip save or export. Restore Last Deleted Clip brings back a clip and its edits without overwriting an existing name. Use Open Memory Folder to manage exports and permanently remove unwanted trash.

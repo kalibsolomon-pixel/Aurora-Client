@@ -1662,6 +1662,7 @@ public class AuroraConfig implements Cloneable {
 
     // ---- Memory (ADR 0012) ----
     /** Keeps the last few minutes of play in memory so they can be saved as a clip. */
+    public int memoryStorageGiB = 0;
     public boolean memoryEnabled = false;
     /** How much a clip covers, in seconds; a clip starts at the keyframe before it, up to 30 s earlier. */
     public int memoryLengthSeconds = 120;

@@ -46,7 +46,7 @@ public final class MemoryRecording {
 
     /** The Record key and button. */
     public static void toggle(Minecraft mc) {
-        if (active()) stop(true);
+        if (checking || active()) stop(true);
         else start(mc);
     }
 
@@ -61,8 +61,37 @@ public final class MemoryRecording {
         begin(mc, 1, false);
     }
 
-    /** Queue the file open ahead of this run's segments on the same FIFO worker. */
+    // A large previous part may still be finalizing on IO_WORKER.
+    private static final java.util.concurrent.Executor preflight = java.util.concurrent.Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("Aurora-Memory-Space").factory());
+    private static long startRequest;
+    private static boolean checking;
     private static void begin(Minecraft mc, int part, boolean waitForWorld) {
+        if (checking || MemoryRecorder.awaitingProfile()) return;
+        long request = ++startRequest;
+        int limit = AuroraConfig.get().memoryStorageGiB;
+        checking = true;
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try { return MemoryStorage.canStart(MemoryClips.directory(), limit); }
+            catch (IOException e) { return false; }
+        }, preflight).whenCompleteAsync((allowed, failure) -> {
+            if (request != startRequest) return;
+            checking = false;
+            if (active() || !MemoryRecorder.playing() || !AuroraConfig.get().memoryEnabled) return;
+            if (failure != null || !Boolean.TRUE.equals(allowed)) {
+                MemoryNotices.record("Check free space and the Memory storage budget");
+                return;
+            }
+            open(mc, part, waitForWorld);
+        }, mc::execute);
+    }
+
+    private static void cancelStart() {
+        startRequest++;
+        checking = false;
+    }
+
+    private static void open(Minecraft mc, int part, boolean waitForWorld) {
         var meta = MemoryClips.meta(mc).asRecording(part);
         long requestedMs = MemoryRecorder.now();
         byte[] header = MemoryRecorder.BUFFER.header();
@@ -90,13 +119,15 @@ public final class MemoryRecording {
 
     /** Stops and turns the recording into a clip, off the client thread. */
     public static void stop(boolean announce) {
+        cancelStart();
         Run run = current;
         if (run == null) return;
         current = null;
         MemoryNotices.recordingStatus(null);
         continueOnNextSession = false;
         MemoryRecorder.BUFFER.listen(null);
-        MemoryRecorder.BUFFER.afterPending(() -> finish(run, announce));
+        // Wait for all segment callbacks, then hand exclusive file ownership to disk I/O.
+        MemoryRecorder.BUFFER.afterPending(() -> MemoryRecorder.IO_WORKER.execute(() -> finish(run, announce)));
     }
 
     private static void finish(Run run, boolean announce) {
@@ -104,7 +135,7 @@ public final class MemoryRecording {
         try {
             run.file.close();
             Path clip = MemoryRecordingFile.finish(run.file.file(), MemoryClips.directory());
-            run.thumbnail.onRecordingFinished(clip);
+            MemoryRecorder.WORKER.execute(() -> run.thumbnail.onRecordingFinished(clip));
             if (clip == null) {
                 if (announce && !run.failed) MemoryNotices.record("No footage saved. Wait for recording to start before stopping.");
                 return;
@@ -113,7 +144,7 @@ public final class MemoryRecording {
             AuroraClient.LOGGER.info("Memory saved a recording to {}", clip);
             if (announce && !run.failed) MemoryNotices.record("Recording saved (" + MemoryNotices.duration(MemoryClipFile.readMeta(clip).footageMs()) + ")");
         } catch (IOException | RuntimeException e) {
-            run.thumbnail.discard();
+            MemoryRecorder.WORKER.execute(run.thumbnail::discard);
             AuroraClient.LOGGER.warn("Memory could not finish a recording; it is kept as {}", run.file.file(), e);
             MemoryNotices.record("Couldn't save the recording; it will be recovered next launch");
         }
@@ -162,6 +193,7 @@ public final class MemoryRecording {
 
     /** The server is switching (a proxy moving you): this part ends; the next may start. */
     static void onSessionSwitch() {
+        cancelStart();
         Run run = current;
         if (run == null) return;
         boolean carryOn = AuroraConfig.get().memoryContinueAcrossServers;
@@ -174,6 +206,7 @@ public final class MemoryRecording {
 
     /** Left the world, or Memory was turned off. */
     public static void onSessionEnd() {
+        cancelStart();
         if (transferring) {
             transferring = false;
             return;
