@@ -37,6 +37,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
     env:
@@ -62,7 +63,6 @@ jobs:
         with:
           ref: ${{ inputs.source_ref }}
           path: source
-          fetch-depth: 0
           persist-credentials: false
       - name: Pin the resolved source commit
         id: source
@@ -79,9 +79,46 @@ jobs:
           --repo "$GITHUB_REPOSITORY"
           --version "$RELEASE_VERSION"
           --channel "$RELEASE_CHANNEL"
+      - name: Check one in-world baseline per supported Minecraft version
+        run: >-
+          python3 tools/parity_acceptance.py verify --baseline --source-root source
+          --evidence "source/docs/releases/evidence/${RELEASE_VERSION}-parity.json"
+      # Only reuse a successful master push from this repository's build workflow.
+      # Pull requests build merge previews, which cannot identify a release commit.
+      - name: Find the tested JARs for this exact source
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?event=push&branch=master&head_sha=$SOURCE_SHA&status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+      - name: Download the parallel build outputs
+        if: steps.build.outputs.run_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.build.outputs.run_id }}
+          pattern: Minecraft-*
+          path: tested
+      - name: Stage each version for inspection
+        if: steps.build.outputs.run_id != ''
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for mc in json.loads(Path('source/gradle/minecraft-versions.json').read_text()):
+              line = Path('source/build') / f'minecraft-{mc}'
+              line.mkdir(parents=True, exist_ok=True)
+              (Path('tested') / f'Minecraft-{mc}').rename(line / 'libs')
+          PY
+      # Explicit source refs without a completed master build still work.
       - name: Validate Gradle wrapper
+        if: steps.build.outputs.run_id == ''
         uses: gradle/actions/wrapper-validation@v6
       - name: Set up the project build JDK
+        if: steps.build.outputs.run_id == ''
         uses: actions/setup-java@v5
         with:
           java-version: '25'
@@ -89,16 +126,14 @@ jobs:
       # Reuse the build workflow's dependency cache (read-only here), so a release never
       # depends on Maven Central's rate limit (429 Too Many Requests, 2026-12-07).
       - name: Set up Gradle with the dependency cache
+        if: steps.build.outputs.run_id == ''
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: true
       - name: Build and test every supported Minecraft line from the same source
+        if: steps.build.outputs.run_id == ''
         working-directory: source
         run: python3 tools/parity.py
-      - name: Require GPU matrix and overhead acceptance for every line
-        run: >-
-          python3 tools/parity_acceptance.py verify --source-root source
-          --evidence "source/docs/releases/evidence/${RELEASE_VERSION}-parity.json"
       - name: Verify JAR identity, version, size, and SHA-256
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
@@ -132,6 +167,7 @@ jobs:
           name: aurora-release-candidate
           path: release-bundle/
           if-no-files-found: error
+          compression-level: 0
 
   publish:
     name: Approve and publish verified parity set

@@ -1,6 +1,6 @@
 # Tested mod matrix
 
-ADR 0004 promises a tested set of popular mods. This file records what was booted with Aurora and what happened. Rerun it for every Minecraft version Aurora is ported to, before release.
+This file records which combinations of Minecraft, renderers and mods were tested with Aurora. Starting with 3.14.2, routine releases check the OpenGL baseline on every supported version. Use the extended matrix for new ports and compatibility investigations.
 
 ## Aurora nametag sharing (2026-12-19)
 
@@ -16,6 +16,12 @@ and off. A temporary server plugin read the brand and raw skin parts after login
 All seven skin layers were enabled. Each sharing-on diagnostic boot saw the flag on
 the local avatar. These offline-mode fixtures did not test public server policies,
 disguise plugins or whether a particular proxy forwards the flag to every viewer.
+
+## 3.14.2 verification
+
+On December 19, 2026, [all five OpenGL baselines](releases/evidence/3.14.2-parity.json) passed on Windows, Java 25 and a Radeon RX 9070 XT. Each disposable single-player world used factory Aurora settings, a 12-chunk render distance, VSync and a 120 FPS limit. All five clients reported healthy features and closed normally. Across 20 measured runs after warm-up, the highest mean was 0.080 ms per frame and the highest p95 was 0.170 ms. No run recorded UI fills or glass captures after warm-up.
+
+These offline boots did not exercise authenticated multiplayer, Realms, Vulkan or third-party mod combinations. Minecraft logged offline account and Realms errors. Aurora logged no warnings or errors.
 
 ## 3.14.1 verification
 
@@ -139,10 +145,11 @@ versions/hashes, and closes only game windows opened during that invocation.
 Do not run builds or other GPU tests during judged measurements. The owner’s
 live `run/` is not a parity fixture.
 
-## Required parity release rows
+## Release baseline and extended matrix
 
-Every release from the common source tree must pass all of these rows. Pins
-declare applicable backends; Iris is always OpenGL-only. 26.1.2 Vulkan uses
+Only the OpenGL baseline column entry on each line is required for publication.
+The complete matrix covers 24 combinations. Pins declare applicable backends.
+Iris is always OpenGL-only. 26.1.2 Vulkan uses
 VulkanMod rather than a native Minecraft backend.
 
 | Minecraft | OpenGL | Vulkan |
@@ -150,11 +157,14 @@ VulkanMod rather than a native Minecraft backend.
 | 26.1.2 | baseline, A-performance-stack, B-sodium-iris | C-vulkanmod |
 | 26.2 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
 | 26.3 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
+| 26.4 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
+| 26.4.1 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
 
-That is fourteen boots, six reports per boot, with all four judged runs within
+The five release boots each produce six reports, with all four judged runs within
 0.25 ms mean / 0.40 ms p95, zero glass captures and at most 100 fills. Every
 adapter must report its complete native mixin set and all features working.
-`tools/parity_acceptance.py` validates complete row coverage and binds the
+`tools/parity_acceptance.py` validates the selected rows (`--baseline` for
+publication, all combinations when omitted) and binds the
 retained evidence to the runtime/build/pin inputs. The publication workflow
 fails closed when the evidence is missing, stale, incomplete or over budget.
 

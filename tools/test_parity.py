@@ -134,6 +134,28 @@ class ParityTest(unittest.TestCase):
         with patch.object(acceptance, 'fingerprint', return_value='same'):
             with self.assertRaises(ValueError): acceptance.verify(ROOT, dict(sourceInputsSha256='same', rows=[]))
 
+    def test_release_baseline_requires_one_healthy_world_on_each_version(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(acceptance, 'fingerprint', return_value='same'):
+            logs = Path(temporary)
+            self._populate_valid_logs(logs, 'same')
+            evidence = acceptance.record(ROOT, logs, baseline=True)
+            self.assertEqual([(mc, 'OPENGL', 'baseline') for mc in acceptance.versions(ROOT)],
+                             [(row['minecraft'], row['backend'], row['set']) for row in evidence['rows']])
+            with self.assertRaises(ValueError):
+                acceptance.verify(ROOT, evidence)  # Full matrix remains opt-in and strict.
+            for change in ('missing', 'duplicate', 'backend', 'set', 'health', 'budget', 'stale'):
+                bad = copy.deepcopy(evidence)
+                rows = bad['rows']
+                if change == 'missing': rows.pop()
+                elif change == 'duplicate': rows[-1] = rows[0]
+                elif change == 'backend': rows[-1]['backend'] = 'VULKAN'
+                elif change == 'set': rows[-1]['set'] = 'A-performance-stack'
+                elif change == 'health': rows[-1]['healthy'] = False
+                elif change == 'budget': rows[-1]['runs'][2]['mean'] = .26
+                else: bad['sourceInputsSha256'] = 'old'
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    acceptance.verify(ROOT, bad, baseline=True)
+
     def _make_fake_log(self, mixins, renderer, vulkanmod=False):
         lines = []
         if vulkanmod:

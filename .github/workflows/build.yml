@@ -45,3 +45,6 @@ jobs:
         with:
           name: Minecraft-${{ matrix.minecraft }}
           path: build/minecraft-${{ matrix.minecraft }}/libs/
+          if-no-files-found: error
+          # Runtime JARs are already compressed.
+          compression-level: 0
