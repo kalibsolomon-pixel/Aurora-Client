@@ -142,6 +142,7 @@ public final class MemoryRecording {
     static void onPlayStarted(Minecraft mc) {
         if (active()) return;
         AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.memoryContinueAcrossServers) continueOnNextSession = false;
         if (continueOnNextSession) {
             continueOnNextSession = false;
             begin(mc, nextPart, true);

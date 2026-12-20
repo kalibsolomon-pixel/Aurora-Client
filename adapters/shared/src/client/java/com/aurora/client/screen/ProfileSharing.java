@@ -18,6 +18,7 @@ final class ProfileSharing {
     static {
         profiles.onProfileApplied(name -> {
             historyRequest++;
+            pending = null;
             previewRequest++;
             revision = null;
             history = "Browse saved versions";
@@ -27,7 +28,11 @@ final class ProfileSharing {
         });
     }
 
+    private static ProfileManager.ImportReview pending;
+    private static int difference;
+
     static void scopeNext() {
+        pending = null;
         var values = PortableProfile.Section.values();
         scope = values[(scope.ordinal() + 1) % values.length];
         status = "Ready to copy or import";
@@ -134,10 +139,37 @@ final class ProfileSharing {
     }
 
     static void paste() {
+        pending = null;
         try {
-            status = "Created " + profiles.importCopy(Minecraft.getInstance().keyboardHandler.getClipboard(), scope);
+            pending = profiles.reviewImport(Minecraft.getInstance().keyboardHandler.getClipboard(), scope);
+            difference = 0;
+            status = pending.changes().size() + " changes. Create a copy to keep them.";
         } catch (RuntimeException e) {
-            status = "Invalid profile or clipboard";
+            String reason = e.getMessage();
+            status = reason != null && reason.matches("[a-zA-Z0-9]{1,48}")
+                    ? "Invalid value for " + reason : "Invalid profile or clipboard";
+        }
+    }
+
+    static String difference() {
+        if (pending == null) return "Preview the clipboard first";
+        var changes = pending.changes();
+        if (changes.isEmpty()) return "Same as current settings";
+        return (difference + 1) + "/" + changes.size() + " " + changes.get(difference);
+    }
+
+    static void nextDifference() {
+        if (pending != null && !pending.changes().isEmpty())
+            difference = (difference + 1) % pending.changes().size();
+    }
+
+    static void confirm() {
+        if (pending == null) return;
+        try {
+            status = "Created " + profiles.confirmImport(pending);
+            pending = null;
+        } catch (RuntimeException e) {
+            status = "Could not save the profile";
         }
     }
 }

@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class PacketProcessorMemoryMixin {
     @Inject(method = "scheduleIfPossible", at = @At("HEAD"))
     private void aurora$memory$queued(PacketListener listener, Packet<?> packet, CallbackInfo ci) {
-        if (!AuroraConfig.get().memoryEnabled) return;
+        if (!AuroraConfig.get().memoryEnabled && !MemoryRecorder.awaitingProfile()) return;
         MemoryRecorder.markQueued();
     }
 }

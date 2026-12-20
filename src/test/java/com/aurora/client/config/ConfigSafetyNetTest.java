@@ -514,6 +514,62 @@ class ConfigSafetyNetTest {
         assertTrue(queue.isEmpty());
     }
 
+    @Test void emptyProfilesCannotReplaceLastGood() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        AuroraConfig.get().zoomLevel = 9;
+        manager.saveCurrentBlocking();
+        manager.load();
+        manager.saveCurrentBlocking();
+        Path primary = tempDir.resolve("profiles/default.json");
+        Path backup = primary.resolveSibling("default.json.last-good");
+        String clean = Files.readString(backup);
+        for (String broken : List.of("{}", "{\"fields\":{}}", "{\"fields\":{\"unknown\":1}}")) {
+            Files.writeString(primary, broken);
+            manager.load();
+            manager.saveCurrentBlocking();
+            assertEquals(clean, Files.readString(backup));
+            assertEquals(9, AuroraConfig.get().zoomLevel);
+        }
+    }
+
+    @Test void reviewIsInactiveAndRejectsOutOfBoundsControls() {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        var scope = PortableProfile.Section.ALL;
+        manager.reviewImport(manager.exportActive(scope), scope);
+        for (String value : List.of("40", "1", "\"5\"")) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    manager.reviewImport("Aurora-1:{\"zoomLevel\":" + value + "}", scope));
+        }
+        AuroraConfig.get().chatEnabled = false;
+        AuroraConfig.get().chatPerServerHistory = false;
+        var review = manager.reviewImport("""
+                Aurora-1:{"chatEnabled":true,"chatPerServerHistory":true,"zoomLevel":9}
+                """, scope);
+        assertEquals(1, review.changes().size());
+        assertTrue(review.changes().getFirst().contains("zoomLevel"));
+        assertFalse(manager.listProfileNames().contains("Imported"));
+        assertTrue(manager.switchTo(manager.confirmImport(review)));
+        assertFalse(AuroraConfig.get().chatEnabled || AuroraConfig.get().chatPerServerHistory);
+        assertEquals(9, AuroraConfig.get().zoomLevel);
+    }
+
+    @Test void interruptedOptionTrialOnlyRevertsItsOwnValue() {
+        var file = tempDir.resolve("trial.json");
+        var journal = new com.aurora.client.diagnostics.TrialJournal(file);
+        var entry = new com.aurora.client.diagnostics.TrialJournal.Entry(
+                com.aurora.client.diagnostics.HardwareAdvice.Adjustment.VIEW, 14, 12);
+        assertTrue(journal.arm(entry).join());
+        assertTrue(journal.read().matches(12));
+        assertFalse(journal.read().matches(16));
+        journal.clear();
+        assertTrue(journal.flush());
+        assertNull(journal.read());
+    }
+
     @Test void selectiveSharesPartitionAllPortableFieldsAndPreserveRecordingPreferences() {
         AuroraConfig.load();
         var manager = ProfileManager.getInstance();
@@ -670,7 +726,9 @@ class ConfigSafetyNetTest {
         var profiles = ProfileManager.getInstance();
         Path dir = Files.createDirectories(tempDir.resolve("profiles"));
         for (String name : List.of("one", "two")) {
-            Files.writeString(dir.resolve(name + ".json"), GSON.toJson(new Profile(name)));
+            Profile legacy = new Profile(name);
+            legacy.fields.put("zoomLevel", GSON.toJsonTree(5));
+            Files.writeString(dir.resolve(name + ".json"), GSON.toJson(legacy));
         }
         profiles.load();
         assertTrue(profiles.switchTo("one"));

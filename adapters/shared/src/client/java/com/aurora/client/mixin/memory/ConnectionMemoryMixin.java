@@ -21,21 +21,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ConnectionMemoryMixin {
     @Inject(method = "setupInboundProtocol", at = @At("RETURN"))
     private void aurora$memory$protocol(ProtocolInfo<?> protocol, PacketListener listener, CallbackInfo ci) {
-        if (!AuroraConfig.get().memoryEnabled) return;
+        if (protocol.id() == net.minecraft.network.ConnectionProtocol.CONFIGURATION) {
+            if (!(listener instanceof ServerDataAccessor accessor)) return;
+            var server = accessor.aurora$serverData();
+            if (!com.aurora.client.config.profile.ProfileManager.getInstance()
+                    .memoryForServer(server == null ? null : server.ip)) return;
+        } else if (!AuroraConfig.get().memoryEnabled && !MemoryRecorder.awaitingProfile()) return;
         MemoryRecorder.onInboundProtocol((Connection) (Object) this, protocol);
     }
 
     @Inject(method = "channelRead0(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/protocol/Packet;)V",
             at = @At("HEAD"))
     private void aurora$memory$read(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
-        if (!AuroraConfig.get().memoryEnabled) return;
+        if (!AuroraConfig.get().memoryEnabled && !MemoryRecorder.awaitingProfile()) return;
         MemoryRecorder.beginRead((Connection) (Object) this);
     }
 
     @Inject(method = "channelRead0(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/protocol/Packet;)V",
             at = @At("RETURN"))
     private void aurora$memory$readDone(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
-        if (!AuroraConfig.get().memoryEnabled) return;
+        if (!AuroraConfig.get().memoryEnabled && !MemoryRecorder.awaitingProfile()) return;
         MemoryRecorder.endRead((Connection) (Object) this, packet);
     }
 }

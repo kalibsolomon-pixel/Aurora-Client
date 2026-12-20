@@ -648,6 +648,7 @@ public final class FeatureCatalog {
             // than none, so any failure turns the entire feature off.
             mixin("hitreg." + hitreg, "Better Hitreg", "better_hitreg").gates("hitregEnabled");
         }
+        mixin("memory.ServerDataAccessor", "the recording preference for the incoming server", "memory").gates("memoryEnabled");
         mixin("memory.ConnectionMemoryMixin", "recording packets the client handles as they arrive", "memory").gates("memoryEnabled");
         mixin("memory.PacketProcessorMemoryMixin", "recording packets in the order the client applies them", "memory").gates("memoryEnabled");
         mixin("memory.QueuedPacketMemoryMixin", "recording packets in the order the client applies them", "memory").gates("memoryEnabled");

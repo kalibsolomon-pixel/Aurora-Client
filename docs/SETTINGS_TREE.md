@@ -776,3 +776,9 @@ Listed so you can decide whether any should get a control, or be removed.
 - **Some features have one card toggle covering several switches** (Alerts, Hitbox, Ping, Health Indicators). Check which parts turn on together when reviewing their settings.
 - ~~**Display Settings is a "for now" grouping**: five unrelated sections plus Support.~~ *(Done: split across Display, Controls and General.)*
 - **Keystrokes** and **Scoreboard HUD** both have Scale sliders. The HUD Editor also supports resizing by dragging.
+
+## Profile safety
+
+Tools → Profiles previews clipboard changes before creating a separate copy. Chat Suite activation and per-server history preferences stay local. Imported scalar controls are checked against UI ranges. An empty or unrecognized profile is treated as unreadable. On launch, changed prior backups enter bounded local profile history, where Restore creates an inactive copy.
+
+The incoming server's indexed Memory preference gates configuration capture. Auto-Record and chat history wait for the current connection's profile to finish loading. A failed switch suppresses both. Diagnostics records a pending trial before changing vanilla options. On the next launch it restores the original value only if the option still matches the trial.

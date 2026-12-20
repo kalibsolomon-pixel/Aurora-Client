@@ -53,7 +53,11 @@ final class ProfileHistory {
         });
     }
 
-    void remember(Profile p) {
+    void remember(Profile p) { remember(p, false); }
+
+    void archive(Profile p) { remember(p, true); }
+
+    private void remember(Profile p, boolean archive) {
         // The incoming JSON belongs to this activation. Live fields were decoded into separate objects.
         var entry = new Entry(p.name, System.currentTimeMillis(), p.fields,
                 p.packs == null ? null : new ArrayList<>(p.packs),
@@ -67,7 +71,7 @@ final class ProfileHistory {
                 if ((entry.fields.equals(old.fields) || JSON.toJson(entry.fields).equals(JSON.toJson(old.fields)))
                         && java.util.Objects.equals(entry.packs, old.packs)
                         && java.util.Objects.equals(entry.controls, old.controls)) return;
-                break;
+                if (!archive) break;
             }
             entries.addFirst(entry);
             if (entries.size() > LIMIT) entries.removeLast();

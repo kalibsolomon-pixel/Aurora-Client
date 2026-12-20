@@ -23,7 +23,7 @@ public abstract class QueuedPacketMemoryMixin {
 
     @Inject(method = "handle", at = @At("HEAD"))
     private void aurora$memory$handle(CallbackInfo ci) {
-        if (!AuroraConfig.get().memoryEnabled) return;
+        if (!AuroraConfig.get().memoryEnabled && !MemoryRecorder.awaitingProfile()) return;
         MemoryRecorder.onHandled(listener, packet);
     }
 }

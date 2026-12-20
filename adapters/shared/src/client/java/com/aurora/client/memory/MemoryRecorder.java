@@ -102,6 +102,18 @@ public final class MemoryRecorder {
     private static volatile Connection connection;
     private static volatile boolean capturing;
     private static volatile boolean playing;
+    private static volatile boolean awaitingProfile;
+
+    public static boolean awaitingProfile() { return awaitingProfile; }
+
+    public static void profileReady(net.minecraft.client.Minecraft mc, boolean ready) {
+        if (!awaitingProfile) return;
+        awaitingProfile = false;
+        if (!ready || !com.aurora.client.config.AuroraConfig.get().memoryEnabled) {
+            MemoryRecording.onSessionEnd();
+            stop();
+        } else if (playing()) MemoryRecording.onPlayStarted(mc);
+    }
     private static volatile long sessionStartNanos;
 
     private MemoryRecorder() {}
@@ -132,6 +144,7 @@ public final class MemoryRecorder {
     public static void stop() {
         SESSION_GEN.incrementAndGet();
         teamCache = new MemoryTeamCache();
+        awaitingProfile = false;
         capturing = false;
         playing = false;
         connection = null;
@@ -151,6 +164,7 @@ public final class MemoryRecorder {
         SESSION_GEN.incrementAndGet();
         teamCache = new MemoryTeamCache();
         MemoryRecording.onSessionEnd();
+        awaitingProfile = false;
         capturing = false;
         playing = false;
         connection = null;
@@ -181,19 +195,13 @@ public final class MemoryRecorder {
             PROTOCOLS.put(id, info);
             sessionStartNanos = System.nanoTime();
             connection = c;
+            awaitingProfile = true;
             capturing = true;
             MemoryCapture.reset();
         } else if (id == ConnectionProtocol.PLAY && capturing && c == connection) {
             PROTOCOLS.put(id, info);
             BUFFER.trimHeader();
             playing = true;
-            long playGen = SESSION_GEN.get();
-            var mc = net.minecraft.client.Minecraft.getInstance();
-            if (mc != null) {
-                mc.execute(() -> {
-                    if (playing && SESSION_GEN.get() == playGen) MemoryRecording.onPlayStarted(mc);
-                });
-            }
             // The session start is a keyframe of its own: everything from
             // the login packet on is in the stream.
             long t = now();
