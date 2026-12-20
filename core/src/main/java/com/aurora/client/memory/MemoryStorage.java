@@ -24,38 +24,57 @@ public final class MemoryStorage {
 
     public static Usage inspect(Path dir) throws IOException {
         Files.createDirectories(dir);
-        long clips = 0, recordings = 0, exports = 0, trash = 0;
-        try (var paths = Files.walk(dir)) {
-            var it = paths.iterator();
-            while (it.hasNext()) {
-                Path file = it.next();
-                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue;
-                long size;
-                try { size = Files.size(file); }
-                catch (java.nio.file.NoSuchFileException moved) { continue; }
-                if (file.startsWith(dir.resolve(TRASH))) trash += size;
-                else if (file.startsWith(dir.resolve("exports"))) exports += size;
-                else if (file.toString().endsWith(MemoryRecordingFile.EXTENSION)) recordings += size;
-                else clips += size;
+        return measure(dir, Long.MAX_VALUE, Files.getFileStore(dir).getUsableSpace());
+    }
+
+    private static Usage measure(Path dir, long limit, long free) throws IOException {
+        Path trash = dir.resolve(TRASH), exports = dir.resolve("exports");
+        class Counter extends java.nio.file.SimpleFileVisitor<Path> {
+            long clips, pending, exported, deleted;
+
+            @Override public java.nio.file.FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+                if (attrs.isRegularFile()) {
+                    if (file.startsWith(trash)) deleted += attrs.size();
+                    else if (file.startsWith(exports)) exported += attrs.size();
+                    else if (file.toString().endsWith(MemoryRecordingFile.EXTENSION)) pending += attrs.size();
+                    else clips += attrs.size();
+                }
+                return clips + pending + exported + deleted >= limit
+                        ? java.nio.file.FileVisitResult.TERMINATE : java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override public java.nio.file.FileVisitResult visitFileFailed(Path file, IOException e) throws IOException {
+                if (e instanceof java.nio.file.NoSuchFileException) return java.nio.file.FileVisitResult.CONTINUE;
+                throw e;
             }
         }
-        return new Usage(clips, recordings, exports, trash, Files.getFileStore(dir).getUsableSpace());
+        Counter sizes = new Counter();
+        Files.walkFileTree(dir, sizes);
+        return new Usage(sizes.clips, sizes.pending, sizes.exported, sizes.deleted, free);
     }
 
     /** A start threshold, never a reason to discard an in-flight save. Skip the walk without a budget. */
     public static boolean canStart(Path dir, int limitGiB) throws IOException {
         Files.createDirectories(dir);
-        if (limitGiB <= 0) return Files.getFileStore(dir).getUsableSpace() > RESERVE;
-        return inspect(dir).allowance(limitGiB) > 0;
+        long free = Files.getFileStore(dir).getUsableSpace();
+        if (free <= RESERVE) return false;
+        return limitGiB <= 0 || measure(dir, (long) limitGiB << 30, free).allowance(limitGiB) > 0;
     }
+
+    private static final java.util.concurrent.atomic.AtomicLong lastDeletion = new java.util.concurrent.atomic.AtomicLong();
 
     public static Path trash(Path file) throws IOException {
         Path root = file.getParent().resolve(TRASH);
         if (Files.isSymbolicLink(root) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Invalid clip location");
         Files.createDirectories(root);
-        Path folder = Files.createDirectory(root.resolve(System.currentTimeMillis() + "-" + UUID.randomUUID()));
-        return MemoryLibrary.moveClip(file, folder.resolve(file.getFileName()));
+        long stamp = lastDeletion.updateAndGet(t -> Math.max(t + 1, System.currentTimeMillis()));
+        Path folder = Files.createDirectory(root.resolve(stamp + "-" + UUID.randomUUID()));
+        try { return MemoryLibrary.moveClip(file, folder.resolve(file.getFileName())); }
+        catch (IOException failure) {
+            try { Files.delete(folder); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            throw failure;
+        }
     }
 
     public static Path restoreLatest(Path dir) throws IOException {
@@ -70,6 +89,6 @@ public final class MemoryStorage {
             Path restored = MemoryLibrary.moveClip(clip, dir.resolve(clip.getFileName()));
             try { Files.delete(clip.getParent()); } catch (IOException ignored) {}
             return restored;
-        }
+        } catch (java.io.UncheckedIOException e) { throw e.getCause(); }
     }
 }

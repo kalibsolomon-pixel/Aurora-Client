@@ -207,9 +207,9 @@ public class ProfileManager {
     }
 
     private String createCopy(Profile copy, String name) {
-        List<String> names = reservedAndExistingNames();
-        copy.name = ProfileNameValidator.problem(name, names, null) == null
-                ? name : ProfileNameValidator.copyName(name, names);
+        List<String> names = namesForCreation();
+        copy.name = ProfileNameValidator.problem(name, names, null) == null && !profileOrLastGoodExists(name)
+                ? name : ProfileNameValidator.copyName(name, names, this::profileOrLastGoodExists);
         copy.createdAtMs = System.currentTimeMillis();
         if (ProfileNameValidator.problem(copy.name, names, null) != null || profileOrLastGoodExists(copy.name) || !writeProfileFile(copy))
             throw new IllegalStateException("Cannot create profile");
@@ -332,7 +332,11 @@ public class ProfileManager {
                     if (clean != null) {
                         Path backup = file.resolveSibling(file.getFileName() + ".last-good");
                         Profile prior = readProfilePath(backup, fallbackName, false);
-                        if (prior != null && !prior.fields.equals(parsed.fields)) history.archive(prior);
+                        if (prior != null && (!prior.fields.equals(parsed.fields)
+                                || !Objects.equals(prior.packs, parsed.packs)
+                                || !Objects.equals(prior.controls, parsed.controls))) {
+                            history.archive(prior, Files.getLastModifiedTime(backup).toMillis());
+                        }
                         writer.submit(backup, clean);
                     }
                 } catch (Exception e) {
@@ -539,7 +543,7 @@ public class ProfileManager {
      *         exists or is invalid.
      */
     public synchronized boolean create(String name) {
-        if (ProfileNameValidator.problem(name, reservedAndExistingNames(), null) != null || profileOrLastGoodExists(name)) return false;
+        if (ProfileNameValidator.problem(name, namesForCreation(), null) != null || profileOrLastGoodExists(name)) return false;
         Profile p = captureCurrent();
         p.name = name;
         p.createdAtMs = System.currentTimeMillis();
@@ -561,7 +565,7 @@ public class ProfileManager {
     private synchronized CompletableFuture<Boolean> beginRename(String oldName, String newName, Executor client) {
         if (!isValidName(newName) || oldName == null || oldName.equals(newName)
                 || renameInProgress(oldName) || !nameExists(oldName) || profileOrLastGoodExists(newName)
-                || ProfileNameValidator.problem(newName, reservedAndExistingNames(), oldName) != null) {
+                || ProfileNameValidator.problem(newName, namesForCreation(), oldName) != null) {
             return CompletableFuture.completedFuture(false);
         }
         String json = renameSnapshot(oldName, newName);
@@ -677,6 +681,23 @@ public class ProfileManager {
         return pendingRenames.values().stream().anyMatch(r -> r.hiddenName().equals(name));
     }
 
+    /** Reserve external files and orphan backups without parsing their contents. */
+    private List<String> namesForCreation() {
+        // Windows already folds case for each direct candidate lookup.
+        if (java.io.File.separatorChar == '\\') return reservedAndExistingNames();
+        List<String> names = new ArrayList<>(reservedAndExistingNames());
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(profilesDir(), "*.json*")) {
+            for (Path file : files) {
+                String filename = file.getFileName().toString();
+                if (filename.endsWith(".json.last-good")) filename = filename.substring(0, filename.length() - 10);
+                if (!filename.endsWith(".json")) continue;
+                if (writer.latest(file) != com.aurora.client.config.AtomicJsonWriter.DELETED)
+                    names.add(stripJsonExt(filename));
+            }
+        } catch (IOException e) { LOGGER.warn("Could not check external profile names", e); }
+        return names;
+    }
+
     private List<String> reservedAndExistingNames() {
         if (pendingRenames.isEmpty()) return listProfileNames();
         List<String> names = new ArrayList<>(listProfileNames());
@@ -711,7 +732,7 @@ public class ProfileManager {
 
     /** Pick and reserve a free copy name in the same operation as duplication. */
     public synchronized String duplicate(String sourceName) {
-        String copy = ProfileNameValidator.copyName(sourceName, reservedAndExistingNames());
+        String copy = ProfileNameValidator.copyName(sourceName, namesForCreation(), this::profileOrLastGoodExists);
         return duplicate(sourceName, copy) ? copy : null;
     }
 
@@ -722,7 +743,7 @@ public class ProfileManager {
      *         the target name is taken/invalid.
      */
     public synchronized boolean duplicate(String sourceName, String newName) {
-        if (ProfileNameValidator.problem(newName, reservedAndExistingNames(), null) != null || profileOrLastGoodExists(newName)) return false;
+        if (ProfileNameValidator.problem(newName, namesForCreation(), null) != null || profileOrLastGoodExists(newName)) return false;
         if (isRenameTarget(sourceName)) return false;
         Profile src = readProfileReadable(sourceName);
         if (src == null) return false;
@@ -774,6 +795,23 @@ public class ProfileManager {
 
     private volatile long switchSequence;
     private long pendingManual = -1;
+    private long appliedManual = -1;
+    private CompletableFuture<Boolean> manualResult;
+
+    /** Settle a join against the latest explicit choice, even if it supersedes the server rule. */
+    public synchronized CompletableFuture<Boolean> joinServer(String address, Executor client) {
+        String target = destination(address);
+        long before = switchSequence;
+        return serverChanged(address, client).thenCompose(ignored -> settleJoin(target, before));
+    }
+
+    private synchronized CompletableFuture<Boolean> settleJoin(String target, long before) {
+        if (pendingManual == switchSequence && manualResult != null) {
+            return manualResult.thenCompose(ignored -> settleJoin(target, before));
+        }
+        return CompletableFuture.completedFuture(target.equals(currentProfileName)
+                || (appliedManual >= before && appliedManual == switchSequence));
+    }
     private boolean deferredDisconnect;
     private final Executor reader = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Aurora-ProfileRead").factory());
@@ -805,6 +843,7 @@ public class ProfileManager {
         private Revision(ProfileHistory.Entry entry) { this.entry = entry; }
         public String name() { return entry.name(); }
         public long time() { return entry.time(); }
+        public boolean sameEntry(Revision other) { return other != null && entry == other.entry; }
     }
 
     public synchronized CompletableFuture<List<Revision>> revisions() {
@@ -981,12 +1020,14 @@ public class ProfileManager {
                     }
                 }, client);
         if (!manual) return result;
-        return result.whenComplete((applied, error) -> finishManual(ticket, Boolean.TRUE.equals(applied), client));
+        manualResult = result.whenComplete((applied, error) -> finishManual(ticket, Boolean.TRUE.equals(applied), client));
+        return manualResult;
     }
 
     private synchronized void finishManual(long ticket, boolean applied, Executor client) {
         if (ticket != switchSequence) return;
         pendingManual = -1;
+        if (applied) appliedManual = ticket;
         if (!deferredDisconnect) return;
         deferredDisconnect = false;
         // A refused choice, including cancelling a pending switch, still owes the disconnect restore.
@@ -1043,23 +1084,23 @@ public class ProfileManager {
     public synchronized void saveCurrentWithConfig() { saveActive(true); }
 
     private void saveActive(boolean includeConfig) {
+        indexVersion++;
         var snapshot = AuroraConfig.profileSnapshot(includeConfig);
         Profile p = captureBindings();
         p.revision = snapshot.revision();
         Metadata entry = metadata.get(p.name);
+        boolean enabled = Boolean.TRUE.equals(com.aurora.client.health.FeatureHealth.persistedValue(
+                "memoryEnabled", AuroraConfig.get().memoryEnabled));
         if (entry != null) {
-            boolean enabled = (boolean) com.aurora.client.health.FeatureHealth.persistedValue(
-                    "memoryEnabled", AuroraConfig.get().memoryEnabled);
-            if (entry.memoryEnabled != enabled) {
+            if (entry.memoryEnabled != enabled)
                 metadata.put(p.name, new Metadata(entry.createdAtMs, entry.icon, entry.hotkey, entry.servers, enabled));
-                indexVersion++;
-            }
             p.createdAtMs = entry.createdAtMs();
             p.icon = entry.icon();
             p.hotkey = entry.hotkey();
             p.servers = new ArrayList<>(entry.servers());
         } else {
             p.createdAtMs = System.currentTimeMillis();
+            p.fields.put("memoryEnabled", new com.google.gson.JsonPrimitive(enabled));
             cacheMetadata(p);
         }
         Path target = pathFor(p.name);
@@ -1543,25 +1584,50 @@ public class ProfileManager {
         }
     }
 
-    private long indexVersion;
-    private static final Executor scanner = java.util.concurrent.Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().daemon().name("Aurora-ProfileIndex").factory());
+    private volatile long indexVersion;
+    private static final Executor scanner = java.util.concurrent.Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("Aurora-ProfileIndex-", 0).factory());
+
+    private Map<String, Metadata> scanIndex(long version) {
+        Map<String, Metadata> found = new TreeMap<>();
+        var pending = writer.latestAll();
+        var paths = new LinkedHashSet<Path>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(profilesDir(), "*.json")) {
+            for (var file : files) paths.add(file);
+        } catch (IOException e) { throw new java.util.concurrent.CompletionException(e); }
+        for (var path : pending.keySet()) {
+            if (profilesDir().equals(path.getParent()) && path.getFileName().toString().endsWith(".json")) paths.add(path);
+        }
+        for (Path path : paths) {
+            if (version != indexVersion) break;
+            if (pending.get(path) == com.aurora.client.config.AtomicJsonWriter.DELETED) continue;
+            String fallback = stripJsonExt(path.getFileName().toString());
+            Profile profile = readProfilePath(path, fallback, false);
+            if (profile == null) {
+                if (!pending.containsKey(path) && Files.notExists(path)) continue;
+                profile = readProfilePath(lastGoodPathFor(fallback), fallback, false);
+            }
+            if (profile == null) found.put(fallback, null);
+            else found.put(profile.name, describeMetadata(profile));
+        }
+        return found;
+    }
 
     /** Reconcile external edits on opening the manager. A concurrent local write wins. */
     public synchronized CompletableFuture<Boolean> refreshIndex(Executor client) {
         if (!pendingRenames.isEmpty()) return CompletableFuture.completedFuture(false);
         long version = ++indexVersion;
-        return CompletableFuture.supplyAsync(() -> {
-            Map<String, Metadata> found = new TreeMap<>();
-            for (String name : scanNames()) {
-                Profile profile = readProfileReadable(name);
-                found.put(name, profile == null ? null : describeMetadata(profile));
-            }
-            return found;
-        }, scanner).thenApplyAsync(found -> {
+        return CompletableFuture.supplyAsync(() -> scanIndex(version), scanner).thenApplyAsync(found -> {
             synchronized (this) {
                 if (version != indexVersion || !pendingRenames.isEmpty() || !found.containsKey(currentProfileName))
                     return false;
+                if (autoSwitchPreviousProfile != null && !found.containsKey(autoSwitchPreviousProfile)) {
+                    autoSwitchPreviousProfile = null;
+                    autoSwitchedToProfile = null;
+                }
+                if (found.size() == metadata.size() + unreadable.size() && found.entrySet().stream().allMatch(e ->
+                        e.getValue() == null ? unreadable.contains(e.getKey()) : e.getValue().equals(metadata.get(e.getKey()))))
+                    return true;
                 metadata.keySet().retainAll(found.keySet());
                 unreadable.clear();
                 found.forEach((name, value) -> {

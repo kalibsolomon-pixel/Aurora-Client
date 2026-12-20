@@ -120,6 +120,12 @@ public final class MemoryThumbnails {
             flushIfReady();
         }
 
+        /** Freeze the recording sidecar before the I/O worker moves it. Late frames wait for the clip. */
+        void beginFinish() {
+            targetFile = null;
+            isRecordingTarget = false;
+        }
+
         /**
          * Called on {@link MemoryRecorder#WORKER} after {@code MemoryRecordingFile.finish}
          * completes. If the thumbnail was already written beside the {@code .recording}

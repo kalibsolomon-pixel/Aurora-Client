@@ -52,7 +52,10 @@ final class ProfileSharing {
             }
             int index = 0;
             for (int i = 0; i < entries.size(); i++)
-                if (revision != null && revision.time() == entries.get(i).time()) index = (i + 1) % entries.size();
+                if (entries.get(i).sameEntry(revision)) {
+                    index = (i + 1) % entries.size();
+                    break;
+                }
             revision = entries.get(index);
             history = (index + 1) + " of " + entries.size() + "   " + revision.name()
                     + String.format("   %1$tm/%1$td %1$tR", revision.time());
@@ -184,6 +187,9 @@ final class ProfileSharing {
             status = "Could not copy profile";
         }
     }
+
+    static boolean canConfirm() { return pending != null; }
+    static boolean canBrowseImport() { return pending != null && pending.changes().size() > 1; }
 
     static void paste() {
         pending = null;

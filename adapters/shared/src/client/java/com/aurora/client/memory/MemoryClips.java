@@ -310,11 +310,16 @@ public final class MemoryClips {
         long durationMs = held.durationMs();
         String extra = MemoryLibrary.cleanSuffix(suffix);
         String base = MemoryClipFile.baseName(meta) + (extra.isBlank() ? "" : " " + extra);
+        int limit = AuroraConfig.get().memoryStorageGiB;
         MemoryRecorder.IO_WORKER.execute(() -> {
             Path file;
             try {
-                if (!MemoryStorage.canStart(directory(), AuroraConfig.get().memoryStorageGiB))
-                    throw new IOException("Memory storage limit reached");
+                if (!MemoryStorage.canStart(directory(), limit)) {
+                    MemoryNotices.record("Check free space and the Memory storage budget");
+                    release(held);
+                    if (done != null) Minecraft.getInstance().execute(() -> done.accept(false));
+                    return;
+                }
                 file = MemoryClipFile.write(directory(), base, clip.header(), clip, meta, untilMs, markEnd);
             } catch (IOException | RuntimeException e) {
                 AuroraClient.LOGGER.warn("Memory could not save a clip", e);

@@ -66,7 +66,7 @@ public final class MemoryRecorder {
     /** Independent background I/O worker for library scans, clip writes, thumbnails, and recovery. */
     static final ExecutorService IO_WORKER = createWorker("Aurora-Memory-IO", Thread.MIN_PRIORITY);
 
-    private static ExecutorService createWorker(String name, int priority) {
+    static ExecutorService createWorker(String name, int priority) {
         ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 60L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
             Thread t = new Thread(r, name);
             t.setDaemon(true);
@@ -105,6 +105,13 @@ public final class MemoryRecorder {
     private static volatile boolean awaitingProfile;
 
     public static boolean awaitingProfile() { return awaitingProfile; }
+
+    /** A cancelled handshake has no PLAY disconnect. Proxies may reuse a live connection. */
+    public static void abortConfiguration(Connection c) {
+        if (c != connection) return;
+        MemoryRecording.onSessionEnd();
+        stop();
+    }
 
     public static void profileReady(net.minecraft.client.Minecraft mc, boolean ready) {
         if (!awaitingProfile) return;

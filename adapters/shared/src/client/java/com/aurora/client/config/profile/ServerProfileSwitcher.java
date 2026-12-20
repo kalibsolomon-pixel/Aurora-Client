@@ -19,28 +19,29 @@ public final class ServerProfileSwitcher {
         if (registered) return;
         registered = true;
 
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> mc.execute(() -> {
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> {
+            if (mc.getConnection() != handler) return;
             ServerData server = mc.getCurrentServer();
             long ticket = ++generation;
             joined = null;
             var profiles = ProfileManager.getInstance();
             String address = server == null ? null : server.ip;
-            String target = profiles.destination(address);
-            profiles.serverChanged(address, mc::execute).whenCompleteAsync((changed, error) -> {
+            // Fabric dispatches JOIN on the client. The no-switch path must accept login chat immediately.
+            profiles.joinServer(address, mc::execute).whenComplete((settled, error) -> {
                 if (ticket != generation || mc.getConnection() != handler) return;
-                boolean ready = error == null && target.equals(profiles.currentProfile());
+                boolean ready = error == null && Boolean.TRUE.equals(settled);
                 com.aurora.client.memory.MemoryRecorder.profileReady(mc, ready);
                 if (ready) {
                     joined = handler;
                     com.aurora.client.chat.ChatSuite.onWorldJoin(mc);
                 }
-            }, mc::execute);
-        }));
+            });
+        });
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(() -> {
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> {
             generation++;
             joined = null;
-            ProfileManager.getInstance().serverChanged(null, mc::execute);
-        }));
+            mc.execute(() -> ProfileManager.getInstance().serverChanged(null, mc::execute));
+        });
     }
 }

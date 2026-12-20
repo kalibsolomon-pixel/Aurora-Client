@@ -219,6 +219,10 @@ public final class MemoryExport {
 
     /** Exports the in-to-out range of the clip being watched, or the whole clip, with Memory's export settings. */
     public static void start(Minecraft mc) {
+        start(mc, false);
+    }
+
+    private static void start(Minecraft mc, boolean checked) {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null || state != State.IDLE || probing) return;
         if (MixinHealth.failed("memory.MemoryExportClockMixin") || MixinHealth.failed("memory.MemoryExportCaptureMixin")) {
@@ -274,6 +278,24 @@ public final class MemoryExport {
                 return;
             }
             ffmpeg = found.executable();
+        }
+        if (!checked) {
+            int limit = cfg.memoryStorageGiB;
+            probing = true;
+            java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try { return MemoryStorage.canStart(MemoryClips.directory(), limit); }
+                catch (IOException e) { return false; }
+            }, MemoryRecording.preflight).whenCompleteAsync((allowed, error) -> {
+                if (!probing) return;
+                probing = false;
+                if (s != MemoryViewer.session() || state != State.IDLE) return;
+                if (error != null || !Boolean.TRUE.equals(allowed)) {
+                    MemoryNotices.record("Check free space and the Memory storage budget");
+                    return;
+                }
+                start(mc, true);
+            }, mc::execute);
+            return;
         }
         String name = s.file.getFileName().toString();
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
@@ -575,10 +597,6 @@ public final class MemoryExport {
 
     private static void open(Job j) {
         try {
-            if (!MemoryStorage.canStart(MemoryClips.directory(), AuroraConfig.get().memoryStorageGiB)) {
-                j.fail("Check free space and the Memory storage budget");
-                return;
-            }
             j.files.prepare();
             MemoryExportAudio.openWriter(j.audio);
             if (j.format == MemoryExportPlan.Format.PNG) return;
