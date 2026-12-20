@@ -60,6 +60,16 @@ public final class ConfigSnapshot {
 
     String json() { return AuroraConfig.GSON.toJson(values); }
 
+    /** Cheap final check for edits made while a previewed profile was being read. */
+    public boolean matchesScalar(AuroraConfig live, Field field) {
+        Class<?> type = field.getType();
+        if (!type.isPrimitive() && !type.isEnum() && type != Integer.class && type != String.class) return true;
+        try {
+            return java.util.Objects.equals(field.get(values),
+                    FeatureHealth.persistedValue(field.getName(), field.get(live)));
+        } catch (IllegalAccessException e) { throw new IllegalStateException(field.getName(), e); }
+    }
+
     public JsonElement field(Field field) {
         try { return AuroraConfig.GSON.toJsonTree(field.get(values), field.getGenericType()); }
         catch (IllegalAccessException e) { throw new IllegalStateException(field.getName(), e); }

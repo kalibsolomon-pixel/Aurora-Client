@@ -3,6 +3,7 @@ package com.aurora.client.config.profile;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.ConfigDirectory;
 import com.aurora.client.config.ConfigRecoveryNotices;
+import com.aurora.client.config.ConfigSnapshot;
 import com.aurora.client.config.PlayerHealthMigrator;
 import com.aurora.client.theme.ThemeDefinition;
 import com.aurora.client.theme.ThemeMigrator;
@@ -107,6 +108,8 @@ public class ProfileManager {
     private record PendingRename(String oldName, String newName, String originalJson,
                                  CompletableFuture<Boolean> written) {}
     private final Map<String, PendingRename> pendingRenames = new HashMap<>();
+    // Published destinations whose original files still protect an outstanding config write.
+    private final Map<String, String> retiringNames = new HashMap<>();
     private volatile Executor renameCompletionExecutor = Runnable::run;
 
     /** Dispatches runtime rename completion to the client thread. */
@@ -221,6 +224,7 @@ public class ProfileManager {
      */
     public synchronized void load() {
         switchSequence++;
+        deferredDisconnect = false;
         autoSwitchPreviousProfile = autoSwitchedToProfile = null;
         try { Files.createDirectories(profilesDir()); }
         catch (IOException e) {
@@ -489,24 +493,34 @@ public class ProfileManager {
     /** Blocking rename for callers outside the client UI. Returns the durable write result. */
     public boolean rename(String oldName, String newName) {
         PendingRename rename = beginRename(oldName, newName);
-        return rename != null && finishRename(rename, rename.written().join());
+        return rename != null && finishRename(rename, rename.written().join()).join();
     }
 
     /** Renames a profile and completes once the replacement is durable and live state is updated. */
     public CompletableFuture<Boolean> renameAsync(String oldName, String newName) {
         PendingRename rename = beginRename(oldName, newName);
         if (rename == null) return CompletableFuture.completedFuture(false);
-        return rename.written().thenApplyAsync(ok -> finishRename(rename, ok), renameCompletionExecutor);
+        return rename.written().thenComposeAsync(ok -> finishRename(rename, ok), renameCompletionExecutor)
+                .thenApplyAsync(ok -> ok, renameCompletionExecutor);
     }
 
     private synchronized PendingRename beginRename(String oldName, String newName) {
         if (!isValidName(newName) || oldName == null || oldName.equals(newName)
-                || pendingRenames.containsKey(oldName) || !nameExists(oldName)
+                || (oldName.equals(currentProfileName) && !AuroraConfig.canSaveConfig())
+                || pendingRenames.containsKey(oldName) || retiringNames.containsValue(oldName) || !nameExists(oldName)
                 || ProfileNameValidator.problem(newName, reservedAndExistingNames(), oldName) != null) {
             return null;
         }
         Profile profile = readProfileFile(oldName);
         if (profile == null) return null;
+        if (oldName.equals(currentProfileName)) {
+            // Config-only edits can be newer than the last full profile write.
+            Profile live = captureCurrent();
+            profile.fields = live.fields;
+            profile.revision = AuroraConfig.get().checkpointRevision(oldName);
+            if (live.controls != null) profile.controls = live.controls;
+            if (live.packs != null) profile.packs = live.packs;
+        }
         profile.name = newName;
         String json = serializeProfile(profile);
         if (json == null) return null;
@@ -519,49 +533,80 @@ public class ProfileManager {
         return rename;
     }
 
-    private synchronized boolean finishRename(PendingRename rename, boolean ok) {
+    private synchronized CompletableFuture<Boolean> finishRename(PendingRename rename, boolean ok) {
         String oldName = rename.oldName();
         String newName = rename.newName();
-        if (!pendingRenames.remove(oldName, rename)) return ok;
+        if (!pendingRenames.remove(oldName, rename)) return CompletableFuture.completedFuture(ok);
         if (!ok) {
             LOGGER.error("ProfileManager: failed to rename profile '{}' to '{}'; keeping '{}'",
                     oldName, newName, oldName);
-            return false;
+            return CompletableFuture.completedFuture(false);
         }
 
         Profile latest = readProfileFile(oldName);
-        if (latest == null) latest = parseProfile(rename.originalJson(), newName);
+        Profile staged = parseProfile(rename.originalJson(), newName);
+        if (latest == null) latest = staged;
+        else if (latest.revision <= staged.revision) {
+            // Keep newer metadata without reverting the live snapshot taken at rename time.
+            latest.fields = staged.fields;
+            latest.revision = staged.revision;
+            latest.controls = staged.controls;
+            latest.packs = staged.packs;
+        }
         latest.name = newName;
         String json = serializeProfile(latest);
-        if (json != null && !json.equals(rename.originalJson())) writer.submit(pathFor(newName), json);
-        writer.submitAndDelete(lastGoodPathFor(newName), json != null ? json : rename.originalJson(), lastGoodPathFor(oldName));
-        writer.delete(pathFor(oldName));
+        if (json == null) {
+            writer.delete(pathFor(newName));
+            return CompletableFuture.completedFuture(false);
+        }
+        var replacement = json.equals(rename.originalJson()) ? CompletableFuture.completedFuture(true)
+                : writer.submitWithResult(pathFor(newName), json);
+        retiringNames.put(oldName, newName);
         backedUpCorrupt.remove(pathFor(oldName));
         backedUpCorrupt.remove(pathFor(newName));
         history.rename(oldName, newName);
-        metadata.remove(oldName);
+        Metadata previous = metadata.remove(oldName);
         unreadable.remove(oldName);
         cacheMetadata(latest);
         invalidateCache();
 
+        var pointer = CompletableFuture.completedFuture(true);
         if (currentProfileName.equals(oldName)) {
             currentProfileName = newName;
             var live = AuroraConfig.get();
             live.bindProfile(newName, live.checkpointRevision(oldName));
-            AuroraConfig.saveProfilePointer();
+            pointer = AuroraConfig.persistRename();
         }
         if (oldName.equals(autoSwitchPreviousProfile)) autoSwitchPreviousProfile = newName;
         if (oldName.equals(autoSwitchedToProfile)) autoSwitchedToProfile = newName;
-        return true;
+        return replacement.thenCombine(pointer, (saved, bound) ->
+                retireOriginal(oldName, newName, json, previous, saved && bound));
+    }
+
+    /** Writer completion only changes the reservation and queues ordered cleanup. */
+    private synchronized boolean retireOriginal(String oldName, String newName, String json,
+                                                Metadata previous, boolean durable) {
+        retiringNames.remove(oldName);
+        if (durable) {
+            writer.submitAndDelete(lastGoodPathFor(newName), json, lastGoodPathFor(oldName));
+            writer.delete(pathFor(oldName));
+        } else {
+            if (previous != null) metadata.put(oldName, previous);
+            ConfigRecoveryNotices.record("Rename incomplete. Kept the original profile '" + oldName + "'.");
+        }
+        invalidateCache();
+        return durable;
     }
 
     private boolean isRenameTarget(String name) {
-        return pendingRenames.values().stream().anyMatch(rename -> rename.newName().equals(name));
+        return retiringNames.containsKey(name)
+                || pendingRenames.values().stream().anyMatch(rename -> rename.newName().equals(name));
     }
 
     private List<String> reservedAndExistingNames() {
-        if (pendingRenames.isEmpty()) return listProfileNames();
+        if (pendingRenames.isEmpty() && retiringNames.isEmpty()) return listProfileNames();
         List<String> names = new ArrayList<>(listProfileNames());
+        names.addAll(retiringNames.keySet());
         for (PendingRename rename : pendingRenames.values()) names.add(rename.newName());
         return names;
     }
@@ -573,7 +618,7 @@ public class ProfileManager {
      * @return {@code true} on success.
      */
     public synchronized boolean delete(String name) {
-        if ("default".equals(name) || pendingRenames.containsKey(name) || !nameExists(name)) return false;
+        if ("default".equals(name) || pendingRenames.containsKey(name) || retiringNames.containsValue(name) || !nameExists(name)) return false;
         if (currentProfileName.equals(name)) return false; // never delete active
         // Ordered through the writer: a still-queued save for this profile can
         // no longer land after the delete and resurrect it.
@@ -651,6 +696,7 @@ public class ProfileManager {
 
     private volatile long switchSequence;
     private long pendingManual = -1;
+    private boolean deferredDisconnect;
     private final Executor reader = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Aurora-ProfileRead").factory());
 
@@ -677,7 +723,30 @@ public class ProfileManager {
         return createCopy(copy, "Restored");
     }
 
-    private record PreviewSource(Metadata identity, String json, boolean controls, boolean packs) {}
+    private record PreviewSource(Metadata identity, String json, boolean controls, boolean packs,
+                                 ConfigSnapshot baseline, Profile current) {
+        // Compare detached nested values on the reader, never serialize the live config on the client.
+        boolean matches(ConfigSnapshot now) {
+            for (Field field : profileFields()) {
+                if (!controls && isControlField(field.getName())) continue;
+                if (!baseline.field(field).equals(now.field(field))) return false;
+            }
+            return true;
+        }
+
+        boolean stillCurrent(String outgoing, ConfigSnapshot checked, Profile bindings) {
+            AuroraConfig live = AuroraConfig.get();
+            if (!current.name.equals(outgoing) || controls != controlsOwned() || packs != live.profilesOwnPacks
+                    || checked.revision() != live.checkpointRevision(outgoing)
+                    || (controls && !Objects.equals(current.controls, bindings.controls))
+                    || (packs && !Objects.equals(current.packs, bindings.packs))) return false;
+            for (Field field : profileFields()) {
+                if (!controls && isControlField(field.getName())) continue;
+                if (!checked.matchesScalar(live, field)) return false;
+            }
+            return true;
+        }
+    }
 
     public record Preview(String name, List<String> changed, List<String> packs,
                           Map<String, Integer> bindings, Map<String, String> controls, PreviewSource source) {}
@@ -686,14 +755,14 @@ public class ProfileManager {
     public synchronized CompletableFuture<Preview> preview(String name) {
         Metadata identity = metadata.get(name);
         if (identity == null) return CompletableFuture.failedFuture(new IllegalArgumentException(name));
-        var snapshot = new com.aurora.client.config.ConfigSnapshot(AuroraConfig.get());
+        var snapshot = new ConfigSnapshot(AuroraConfig.get());
         boolean controls = controlsOwned(), packs = AuroraConfig.get().profilesOwnPacks;
         Profile current = captureBindings();
         Field[] fields = profileFields();
         return CompletableFuture.supplyAsync(() -> {
             var loaded = readProfileReadable(name);
             if (loaded == null) throw new IllegalStateException("Unreadable profile");
-            var source = new PreviewSource(identity, GSON.toJson(loaded), controls, packs);
+            var source = new PreviewSource(identity, GSON.toJson(loaded), controls, packs, snapshot, current);
             var settings = decode(loaded);
             var changed = new ArrayList<String>();
             if (packs && loaded.packs != null && !loaded.packs.equals(current.packs)) changed.add("resourcePacks");
@@ -732,11 +801,16 @@ public class ProfileManager {
     public synchronized CompletableFuture<Boolean> serverChanged(String address, Executor client) {
         String target = matchProfileForServer(address);
         if (target != null) {
+            deferredDisconnect = false;
             String prior = autoSwitchPreviousProfile == null ? currentProfileName : autoSwitchPreviousProfile;
             return requestSwitch(target, false, prior, client, null);
         }
         // Leaving a world while an explicit choice loads must not discard the player's request.
-        if (pendingManual == switchSequence) return CompletableFuture.completedFuture(false);
+        if (pendingManual == switchSequence) {
+            deferredDisconnect = true;
+            return CompletableFuture.completedFuture(false);
+        }
+        deferredDisconnect = false;
         String restore = currentProfileName.equals(autoSwitchedToProfile) ? autoSwitchPreviousProfile : null;
         return requestSwitch(restore, false, null, client, null);
     }
@@ -748,16 +822,20 @@ public class ProfileManager {
             return CompletableFuture.completedFuture(false);
         Metadata expected = metadata.get(name);
         if (source != null && expected != source.identity) return CompletableFuture.completedFuture(false);
+        var checked = source == null ? null : new ConfigSnapshot(AuroraConfig.get());
         if (manual) pendingManual = ticket;
-        return CompletableFuture.supplyAsync(() -> ticket == switchSequence ? prepareSwitch(name, source) : null, reader)
+        var result = CompletableFuture.supplyAsync(() -> {
+                    if (ticket != switchSequence || (source != null && !source.matches(checked))) return null;
+                    return prepareSwitch(name, source);
+                }, reader)
                 .handleAsync((prepared, error) -> {
                     synchronized (this) {
                         if (ticket == pendingManual) pendingManual = -1;
                         if (ticket != switchSequence || !outgoing.equals(currentProfileName)
                                 || metadata.get(name) != expected || (expected == null && !unreadable.contains(name))) return false;
                         if (error != null) LOGGER.error("Could not prepare profile '{}'", name, error);
-                        if (source != null && (prepared == null || source.controls != controlsOwned()
-                                || source.packs != AuroraConfig.get().profilesOwnPacks)) return false;
+                        if (source != null && (prepared == null || !source.stillCurrent(outgoing, checked, captureBindings())))
+                            return false;
                         if (!activate(name, manual, prepared)) return false;
                         if (!manual) {
                             autoSwitchPreviousProfile = prior;
@@ -766,6 +844,16 @@ public class ProfileManager {
                         return true;
                     }
                 }, client);
+        if (!manual) return result;
+        return result.whenComplete((applied, error) -> {
+            synchronized (this) {
+                if (ticket != switchSequence || !deferredDisconnect) return;
+                deferredDisconnect = false;
+                // A successful manual choice wins. A refused one still owes the disconnect restore.
+                if (!Boolean.TRUE.equals(applied) && currentProfileName.equals(autoSwitchedToProfile))
+                    requestSwitch(autoSwitchPreviousProfile, false, null, client, null);
+            }
+        });
     }
 
     private record Prepared(LoadedProfile loaded, AuroraConfig settings, boolean needsBackup) {}
@@ -859,6 +947,10 @@ public class ProfileManager {
             }
         }
         saveCurrent();
+        boolean awaitingPointer;
+        synchronized (this) { awaitingPointer = !retiringNames.isEmpty(); }
+        // The config writer may enqueue cleanup on the profile writer. Drain in that order.
+        if (awaitingPointer) AuroraConfig.flushPending(AuroraConfig.SHUTDOWN_FLUSH_MS);
         if (!flushPending(AuroraConfig.SHUTDOWN_FLUSH_MS))
             LOGGER.error("ProfileManager: profile '{}' was NOT confirmed saved; the previous file is intact", currentProfile());
     }

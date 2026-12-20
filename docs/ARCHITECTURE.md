@@ -195,7 +195,11 @@ saved settings while retaining profile metadata, vanilla bindings and pack order
 A newer or equal profile wins, as do legacy profiles when no checkpoint exists.
 Switching binds the incoming name and revision before any controls or pack
 callback can save. A pointer-only save after a switch or rename keeps that
-revision. During recovery Aurora migrates legacy keys before copying current
+revision. Renaming the active profile stages the live settings under its new
+name. Aurora reserves the old name and retains its file and backup until both
+the replacement and the new config pointer are on disk. A superseding config
+save must also finish before cleanup.
+During recovery Aurora migrates legacy keys before copying current
 settings so that shared controls cannot mark old key codes as converted.
 
 Routine saves copy mutable configuration data, including Waypoints, HUD layouts,
@@ -214,7 +218,9 @@ files, migrates settings and decodes a detached config. The client discards stal
 results after newer requests or changes to the source or destination profile.
 Only then does it snapshot the outgoing profile, install the new settings,
 update controls and packs, and notify listeners. Selecting the active card
-cancels a pending switch. Listed unreadable files follow the same recovery
+commits inline editors and cancels a pending switch. If a manual switch is
+pending at disconnect, its success takes priority. On failure Aurora resumes
+the deferred return to the pre-server profile. Listed unreadable files follow the same recovery
 path as at startup. A pending deletion or missing file never triggers a corrupt
 backup. Startup still loads synchronously.
 
@@ -229,7 +235,8 @@ The preview compares effective settings on the reader and counts game
 controls and ordered packs when the profile owns them. The adapter checks
 installed pack replacements and keyboard mappings on the client. Activation
 checks the profile identity, saved contents and ownership switches again.
-A changed target requires a fresh preview.
+Changing either profile, the owned bindings or the pack order requires a
+fresh preview.
 
 Theme drags preview through the live setters and commit on release. Crosshair
 and Memory slider definitions supply labels, ranges, steps and bindings for
@@ -254,8 +261,9 @@ all. Profile icons come from the bundled Material Symbols font: `IconCatalog`
 whose evictions are freed at the next frame start.
 
 The core owns profile serialization and the portable sharing format. Imports overlay typed fields
-on a fresh local snapshot and reserve a new name. Streamer Mode and logo sharing
-remain local to the recipient. Appearance and Gameplay keep a feature's colours
+on a fresh local snapshot and reserve a new name. Streamer Mode, logo sharing,
+recording across servers, the recording indicator and export audio remain local
+to the recipient. Appearance and Gameplay keep a feature's colours
 with its switches. Custom crosshair canvases require both dimensions and all
 pixels. The overlay applies only after validation succeeds.
 Only the adapter touches the clipboard. A separate

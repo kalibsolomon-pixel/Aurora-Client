@@ -63,6 +63,8 @@ public final class PortableProfile {
         Class<?> type = field.getType();
         return !Modifier.isStatic(field.getModifiers()) && ProfileFieldSet.isProfileScoped(key)
                 && !key.startsWith("streamer") && !key.equals("shareAuroraLogo")
+                && !key.equals("memoryContinueAcrossServers") && !key.equals("memoryRecordingIndicator")
+                && !key.equals("memoryExportAudio")
                 && !key.equals("memoryEnabled") && !key.equals("memoryAutoRecord") && !key.equals("pulsarEnabled")
                 && !KeybindMigrator.KEY_FIELDS.contains(key) && !key.equals("keybindVersion")
                 && (type.isPrimitive() || type.isEnum() || type == Integer.class
@@ -83,7 +85,7 @@ public final class PortableProfile {
         }
 
         private static final String[] VISUAL = {
-                "theme", "activeFont", "text", "crosshair", "anim", "smoothAnimations", "swing",
+                "theme", "activeFont", "text", "crosshair", "reducedMotion", "transitionSpeed", "anim", "smoothAnimations", "swing",
                 "viewBob", "idleSway", "particle", "hitColor", "glintColor", "blockOverlay", "customSky",
                 "customTitle", "motionBlur", "colorSaturation", "gradientDither", "smoothFog", "hudColor",
                 "fixHeldItemSeams", "heldItemInflation", "itemPhysics", "itemScale", "mainHand", "offHand"
@@ -95,7 +97,8 @@ public final class PortableProfile {
                 "playerHealth", "noFog", "fogDistance", "underwater", "lava", "localTime", "localWeather",
                 "fireOverlay", "hurtCam", "keystrokes", "waypoint", "deathWaypoint", "minimap", "worldMap",
                 "hitbox", "damageTilt", "smoothFov", "hotbar", "containerPreview", "serverList",
-                "soundVolumes", "scoreboard", "hitreg", "media", "memory", "inputSampling"
+                "soundVolumes", "scoreboard", "hitreg", "media", "memory", "inputSampling",
+                "vanillaHud", "inventoryHud", "resourcepack"
         };
 
         private static boolean matches(String field, String[] prefixes) {

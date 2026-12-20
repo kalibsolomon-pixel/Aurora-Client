@@ -930,7 +930,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         // (The base's band + X-extent test is what gives the body click its
         // horizontal bound.)
         var profiles = ProfileManager.getInstance();
-        if (!name.equals(profiles.currentProfile())) commitEditors();
+        commitEditors();
         profiles.switchAsync(name, net.minecraft.client.Minecraft.getInstance()::execute)
                 .thenAccept(applied -> {
                     if (applied && com.aurora.client.config.ConfigRecoveryNotices.isEmpty()) flash("Switched to " + name);

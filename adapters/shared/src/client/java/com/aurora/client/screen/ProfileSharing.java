@@ -71,7 +71,10 @@ final class ProfileSharing {
         selection = null;
         int ticket = ++previewRequest;
         profiles.switchPreview(reviewed, Minecraft.getInstance()::execute).thenAccept(ok -> {
-            if (ticket == previewRequest && !ok) changes = "Profile unavailable or changed. Preview again.";
+            if (ticket == previewRequest && !ok) {
+                changes = "Profile unavailable or changed. Preview again.";
+                warnings = "No profile selected";
+            }
         });
     }
 

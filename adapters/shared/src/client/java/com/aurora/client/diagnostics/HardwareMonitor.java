@@ -177,6 +177,7 @@ public final class HardwareMonitor {
         var preset = cfg.perfTarget == null ? AuroraConfig.PerformanceTarget.BALANCED : cfg.perfTarget;
         int target = preset.fps(cfg.perfCustomFps);
         if (goal != null && target == evaluatedTarget) return;
+        summaryRevision++;
         evaluatedTarget = target;
         Trial run = completed;
         goal = HardwareAdvice.goal(run == null ? null : run.stats, target);
