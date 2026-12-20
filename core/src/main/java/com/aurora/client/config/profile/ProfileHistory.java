@@ -57,26 +57,35 @@ final class ProfileHistory {
 
     void archive(Profile p) { remember(p, true); }
 
+    void checkpoint(Profile p, Runnable fill) {
+        submit(() -> {
+            fill.run();
+            add(p, false);
+        });
+    }
+
     private void remember(Profile p, boolean archive) {
+        submit(() -> add(p, archive));
+    }
+
+    private void add(Profile p, boolean archive) {
         // The incoming JSON belongs to this activation. Live fields were decoded into separate objects.
         var entry = new Entry(p.name, System.currentTimeMillis(), p.fields,
                 p.packs == null ? null : new ArrayList<>(p.packs),
                 p.controls == null ? null : new java.util.LinkedHashMap<>(p.controls));
-        submit(() -> {
-            if (path == null) return;
-            for (var old : entries) {
-                if (!entry.name.equals(old.name)) continue;
-                // A newer config checkpoint uses Java floats and explicit nulls. Compare their
-                // persisted form with parsed numbers and omitted nulls from the profile file.
-                if ((entry.fields.equals(old.fields) || JSON.toJson(entry.fields).equals(JSON.toJson(old.fields)))
-                        && java.util.Objects.equals(entry.packs, old.packs)
-                        && java.util.Objects.equals(entry.controls, old.controls)) return;
-                if (!archive) break;
-            }
-            entries.addFirst(entry);
-            if (entries.size() > LIMIT) entries.removeLast();
-            save();
-        });
+        if (path == null) return;
+        for (var old : entries) {
+            if (!entry.name.equals(old.name)) continue;
+            // A newer config checkpoint uses Java floats and explicit nulls. Compare their
+            // persisted form with parsed numbers and omitted nulls from the profile file.
+            if ((entry.fields.equals(old.fields) || JSON.toJson(entry.fields).equals(JSON.toJson(old.fields)))
+                    && java.util.Objects.equals(entry.packs, old.packs)
+                    && java.util.Objects.equals(entry.controls, old.controls)) return;
+            if (!archive) break;
+        }
+        entries.addFirst(entry);
+        if (entries.size() > LIMIT) entries.removeLast();
+        save();
     }
 
     void rename(String from, String to) {

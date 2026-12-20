@@ -83,6 +83,50 @@ final class ProfileSharing {
         });
     }
 
+    private static int index;
+    private static final java.util.Set<String> picked = new java.util.LinkedHashSet<>();
+    private static String item = "Preview a profile";
+
+    static String item() { return selection == null ? "Preview a profile" : item; }
+
+    static void nextItem() {
+        if (selection == null || selection.changed().isEmpty()) return;
+        index = (index + 1) % selection.changed().size();
+        showItem();
+    }
+
+    static void pick() {
+        if (selection == null || selection.changed().isEmpty()) return;
+        String key = selection.changed().get(index);
+        if (!picked.remove(key)) picked.add(key);
+        showItem();
+    }
+
+    private static void showItem() {
+        if (selection.changed().isEmpty()) { item = "No differences"; return; }
+        String key = selection.changed().get(index);
+        item = (index + 1) + "/" + selection.changed().size() + (picked.contains(key) ? " Selected " : " ")
+                + profiles.difference(selection, key);
+    }
+
+    static void combine() {
+        if (selection == null || picked.isEmpty()) { changes = "Select a difference first"; return; }
+        try { changes = "Created " + profiles.combine(selection, picked); }
+        catch (RuntimeException e) { changes = "Could not combine. Preview again."; }
+        selection = null;
+        warnings = "No profile selected";
+    }
+
+    static void undo() {
+        if (revision == null) return;
+        try {
+            String name = profiles.restoreCopy(revision);
+            revision = null;
+            profiles.switchAsync(name, Minecraft.getInstance()::execute).thenAccept(ok ->
+                    history = ok ? "Using " + name + ". Original retained." : "Saved as " + name);
+        } catch (RuntimeException e) { history = "Could not restore version"; }
+    }
+
     private static int next;
     static void preview() {
         var names = profiles.listProfileNames();
@@ -110,6 +154,9 @@ final class ProfileSharing {
                     .stream().filter(id -> !available.contains(id)).toList();
             var conflicts = com.aurora.client.util.KeybindConflictLookup.preview(preview);
             selection = preview;
+            index = 0;
+            picked.clear();
+            showItem();
             var fields = preview.changed().stream().limit(6)
                     .map(key -> key.replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(java.util.Locale.ROOT)).toList();
             int count = preview.changed().size();

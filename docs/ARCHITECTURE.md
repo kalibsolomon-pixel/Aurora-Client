@@ -355,3 +355,9 @@ The incoming server's indexed Memory preference gates configuration capture. Aut
 Profile names come from the metadata index plus unreadable names retained for recovery. Opening the manager reconciles external files in the background. Local writes invalidate any in-flight scan. New names are also checked against pending and on-disk profiles.
 
 Recording finalization hands the segment stream to the storage worker after the compression queue barrier. Thumbnail callbacks return to the compressor. A separate start check keeps recording available while a previous file finishes. The optional machine-wide budget and 256 MiB free-space threshold gate new operations only. In-flight captures can exceed the budget and are never purged. Deleted clips and sidecars stay in timestamped folders under memories/.trash until restored or removed by the player.
+
+## Editing and measurement
+
+Feature edits detach a settings snapshot for the ordered history worker. The worker serializes profile fields and suppresses unchanged revisions. Combined copies use the reviewed values, checking profile identity, ownership and the live baseline before saving. Restores and combined copies inherit no server assignments or profile hotkeys.
+
+The opt-in tick measurement uses the existing timed dispatcher. It only reads per-handler clocks during a bounded sample. It ranks totals once at the end and caches the label for Diagnostics.

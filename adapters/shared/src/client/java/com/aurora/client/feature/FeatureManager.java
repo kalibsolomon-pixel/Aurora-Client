@@ -1,6 +1,7 @@
 package com.aurora.client.feature;
 
 import com.aurora.client.diagnostics.Timed;
+import com.aurora.client.diagnostics.FeatureSample;
 import com.aurora.client.AuroraClient;
 import com.aurora.client.diagnostics.CallbackFailures;
 import com.aurora.client.feature.impl.*;
@@ -46,15 +47,20 @@ public class FeatureManager {
 
         ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(client -> {
             List<Feature> handlers = all();
+            if (FeatureSample.sampling()) FeatureSample.begin(handlers.size(), client.level != null);
+            boolean measuring = FeatureSample.sampling();
             for (int i = 0; i < handlers.size(); i++) {
                 Feature f = handlers.get(i);
+                long start = measuring ? System.nanoTime() : 0;
                 try {
                     f.onTick(client);
                 } catch (Exception e) {
                     String suffix = failures.report(f.id(), e, System.nanoTime());
                     if (suffix != null) AuroraClient.LOGGER.error("Feature {} crashed on tick{}", f.id(), suffix, e);
                 }
+                if (measuring) FeatureSample.record(i, f.id(), System.nanoTime() - start);
             }
+            if (measuring) FeatureSample.end();
         }));
     }
 

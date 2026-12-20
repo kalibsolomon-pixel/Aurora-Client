@@ -1,6 +1,7 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.memory.StorageManager;
+import com.aurora.client.diagnostics.FeatureSample;
 
 import com.aurora.client.compat.EphemeraOwnership;
 import com.aurora.client.compat.EphemeraBridge;
@@ -100,6 +101,12 @@ public final class SettingsPages {
         // General: how Aurora's menus take input, then sound.
         PAGES.add(new Page("General", List.of(
                 group("quick_start", "Quick Start",
+                        new StatusRow("Setup goal", ProfileTools::goal),
+                        ButtonSetting.semantic("Choose Goal", "Next", ProfileTools::nextGoal)
+                                .description("Choose PvP, SMP, manual recording or a minimal HUD with FPS. No settings change until you switch profiles."),
+                        new StatusRow("Next step", () -> ProfileTools.guidance),
+                        ButtonSetting.semantic("Create Setup Profile", "Create", ProfileTools::setup)
+                                .description("Save a new inactive profile. Performance keeps your machine settings. Recording waits for a manual start."),
                         ButtonSetting.semantic("Choose a Playstyle", "Profiles", () -> {
                             var mc = net.minecraft.client.Minecraft.getInstance();
                             com.aurora.client.adapter.NativeUi.setScreen(mc,
@@ -304,6 +311,22 @@ public final class SettingsPages {
                                 .description("Cycle through the last ten successful gameplay tests. Compare the newest against the selected earlier run."),
                         StatusRow.summary("Latest vs earlier", HardwareMonitor::comparison, HardwareMonitor::summaryRevision))
                         .pageSummary("Try one suggested change at a time and compare it with earlier tests."),
+                group("feature_cost", "Feature Tick Costs",
+                        ButtonSetting.semantic("Measure Feature Ticks", "Start", FeatureSample::start)
+                                .description("Play for 200 client ticks. Compare the three slowest Aurora tick handlers in microseconds per tick. Rendering and other mods are excluded."),
+                        new StatusRow("Top three (µs/tick)", FeatureSample::result))
+                        .pageSummary("Measure Aurora tick handlers while playing."),
+                group("recovery_center", "Recovery Center",
+                        ButtonSetting.semantic("Check Features and Keys", "Check", ProfileTools::inspect)
+                                .description("Find unavailable or quarantined features and profile hotkeys with conflicts."),
+                        new StatusRow("Affected features", () -> ProfileTools.issues),
+                        new StatusRow("Profile hotkeys", () -> ProfileTools.conflicts),
+                        ButtonSetting.semantic("Browse Profile Backups", "Next", ProfileTools::browse)
+                                .description("Check the last readable launch backup for each profile, including inactive profiles."),
+                        new StatusRow("Launch backup", () -> ProfileTools.recovery),
+                        ButtonSetting.semantic("Restore Backup Copy", "Restore", ProfileTools::restore)
+                                .description("Keep your current profile and create a new profile from the selected backup."))
+                        .pageSummary("Check conflicts and recover settings from local backups."),
                 compatibility(), optimizationOwners(cfg),
                 group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)
                         .pageSummary("Collects a diagnostics report to attach to bug reports."))));
@@ -368,6 +391,9 @@ public final class SettingsPages {
                         new StatusRow("Storage advice", StorageManager::status))
                         .pageSummary("Check disk space, manage the storage budget and recover clips."),
                 group("profile_sharing", "Profiles",
+                        ButtonSetting.semantic("Assign Current Server", "Assign", ProfileTools::bindServer)
+                                .description("Use this profile's HUD and recording choices on future joins. Packs follow Separate Packs. Edit existing assignments in Profiles."),
+                        new StatusRow("Assignment", () -> ProfileTools.rule),
                         new StatusRow("Included", ProfileSharing::scope),
                         ButtonSetting.semantic("Sharing Scope", "Next", ProfileSharing::scopeNext)
                                 .description("Choose all portable settings, HUD layouts, appearance or gameplay. Both Copy and Import use this choice."),
@@ -387,6 +413,13 @@ public final class SettingsPages {
                                 .description("Compare with the active profile before switching. The preview shows up to six changed settings."),
                         new StatusRow("Differences", () -> ProfileSharing.changes),
                         new StatusRow("Packs and keys", () -> ProfileSharing.warnings),
+                        new StatusRow("Selected difference", ProfileSharing::item),
+                        ButtonSetting.semantic("Browse Differences", "Next", ProfileSharing::nextItem)
+                                .description("Browse each setting, pack list or group of controls that differs from the active profile."),
+                        ButtonSetting.semantic("Include Difference", "Toggle", ProfileSharing::pick)
+                                .description("Include or exclude this change in a combined copy. Canvas dimensions and pixels always travel together."),
+                        ButtonSetting.semantic("Save Combined Profile", "Save copy", ProfileSharing::combine)
+                                .description("Copy your active profile with only the changes selected from the preview."),
                         new StatusRow("Across profiles", () -> "Performance, menu size, search and sharing preferences"),
                         ButtonSetting.semantic("Use Previewed Profile", "Switch", ProfileSharing::activate)
                                 .disabled(() -> !ProfileSharing.canSwitch())
@@ -394,8 +427,11 @@ public final class SettingsPages {
                         .pageSummary("Check differences, unavailable packs and shared bindings."),
                 group("profile_history", "Local Profile History",
                         ButtonSetting.semantic("Browse Saved Versions", "Next", ProfileSharing::browse)
-                                .description("Show earlier versions of the active profile. Aurora keeps eight recent snapshots across profiles, taken on activation."),
+                                .description("Show earlier versions of the active profile. Aurora keeps eight recent snapshots across profiles, taken on activation and feature edits."),
                         new StatusRow("Saved version", () -> ProfileSharing.history),
+                        ButtonSetting.semantic("Use Saved Version", "Switch", ProfileSharing::undo)
+                                .disabled(() -> !ProfileSharing.canRestore())
+                                .description("Undo edits by switching to a recovered copy. Keep the original profile for switching back."),
                         ButtonSetting.semantic("Restore as New Profile", "Restore", ProfileSharing::restore)
                                 .disabled(() -> !ProfileSharing.canRestore())
                                 .description("Create a separate copy with the saved layout, settings, controls and packs. Your active profile stays unchanged."))

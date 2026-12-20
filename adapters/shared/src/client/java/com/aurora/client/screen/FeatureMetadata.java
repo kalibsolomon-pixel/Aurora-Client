@@ -141,7 +141,10 @@ public final class FeatureMetadata {
         // A switch held off because its mixin is not working goes straight
         // back off, in the same call, so the UI never shows it on for a tick.
         com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get());
-        if (!pageGroup && before != isEnabled()) FeaturePreferences.edited(AuroraConfig.get(), id);
+        if (!pageGroup && before != isEnabled()) {
+            FeaturePreferences.edited(AuroraConfig.get(), id);
+            com.aurora.client.config.profile.ProfileManager.getInstance().checkpointEdits();
+        }
     }
 
     private FeaturePreferences preferences;

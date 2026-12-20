@@ -786,3 +786,12 @@ The incoming server's indexed Memory preference gates configuration capture. Aut
 ## Memory Storage
 
 In Tools, select Check Storage to see usage by clips, unfinished recordings, exports and trash. Storage Budget cycles through free-space checks alone or 5, 10, 25, 50 and 100 GiB. The budget applies when starting a recording, clip save or export. Restore Last Deleted Clip brings back a clip and its edits without overwriting an existing name. Use Open Memory Folder to manage exports and permanently remove unwanted trash.
+
+## Setup, recovery and comparisons
+
+- General → Quick Start offers a goal, a setup hint and creation of an inactive profile. PvP and SMP use the existing starters. Recording enables manual capture. Performance shows FPS on a minimal HUD and keeps machine options unchanged.
+- Tools → Profiles can assign the current server to the active profile for future joins. Existing matches stay in place. Edit rules in Profiles. Each profile owns HUD and recording preferences. Separate Packs controls pack switching.
+- Tools → Compare Profiles lets you browse and include individual differences. Save Combined Profile creates an inactive copy. Pack lists, vanilla controls and pixel canvases are each kept together.
+- Tools → Local Profile History keeps the latest eight checkpoints across profiles, including feature toggles and committed feature detail edits. Use Saved Version switches to a recovered copy so you can return to the original. Restore as New Profile leaves that copy inactive.
+- Diagnostics → Recovery Center checks affected features and profile shortcuts. Browse Profile Backups can restore a readable launch backup of an inactive profile, too.
+- Diagnostics → Feature Tick Costs samples 200 client ticks on request. The three displayed values are average microseconds spent per tick in Aurora feature handlers. They exclude rendering, other mods and vanilla work.
