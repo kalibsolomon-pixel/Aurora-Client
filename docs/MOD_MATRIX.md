@@ -1,6 +1,6 @@
 # Tested mod matrix
 
-This file records which combinations of Minecraft, renderers and mods were tested with Aurora. Starting with 3.14.2, routine releases check the OpenGL baseline on every supported version. Use the extended matrix for new ports and compatibility investigations.
+This file records which combinations of Minecraft, renderers and mods were tested with Aurora. Every release checks OpenGL on each version and includes extended coverage where the runtime changed as described below.
 
 ## Aurora nametag sharing (2026-12-19)
 
@@ -153,7 +153,15 @@ live `run/` is not a parity fixture.
 
 ## Release baseline and extended matrix
 
-Only the OpenGL baseline column entry on each line is required for publication.
+Run `python -B tools/parity_acceptance.py plan --changed` from a complete checkout with release tags.
+The planner compares the working tree with the latest first-parent release tag.
+It includes deletions, both sides of renames and untracked files. Every line keeps its OpenGL baseline.
+
+- Native adapter changes and pin updates add every supported combination for the affected versions. The 26.4 adapter also serves 26.4.1. Legacy changes cover 26.1.2 through 26.3.
+- Shared adapter changes include rendering, mixins and pack loading. All shared adapter changes require the full matrix because game callbacks also live outside renderer packages.
+- Ports, shared resource and rendering code, mod compatibility declarations, version and dependency changes, build scripts and matrix tooling require all lines. A version-only bump in `gradle.properties` is exempt.
+- Documentation, tests and ordinary core settings changes alone keep the five baselines. Missing tags or shallow history require full coverage.
+
 The complete matrix covers 24 combinations. Pins declare applicable backends.
 Iris is always OpenGL-only. 26.1.2 Vulkan uses
 VulkanMod rather than a native Minecraft backend.
@@ -169,7 +177,7 @@ VulkanMod rather than a native Minecraft backend.
 The five release boots each produce six reports, with all four judged runs within
 0.25 ms mean / 0.40 ms p95, zero glass captures and at most 100 fills. Every
 adapter must report its complete native mixin set and all features working.
-`tools/parity_acceptance.py` validates the selected rows (`--baseline` for
+`tools/parity_acceptance.py` validates the selected rows (`--changed` for
 publication, all combinations when omitted) and binds the
 retained evidence to the runtime/build/pin inputs. The publication workflow
 fails closed when the evidence is missing, stale, incomplete or over budget.

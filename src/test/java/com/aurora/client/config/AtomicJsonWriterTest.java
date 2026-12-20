@@ -20,6 +20,48 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class AtomicJsonWriterTest {
     @TempDir Path dir;
+    @Test void badSnapshotsNeverDeleteTheFileOrStopTheQueue() throws Exception {
+        var writer = new AtomicJsonWriter("serialization-test");
+        var old = Files.writeString(dir.resolve("existing.json"), "old");
+        var next = dir.resolve("next.json");
+        writer.submitLazy(old, () -> { throw new IllegalArgumentException("bad number"); });
+        writer.submitLazy(dir.resolve("invalid.json"), () -> null);
+        writer.submitLazy(next, () -> "next");
+        writer.flush(2000);
+        assertEquals(2, writer.failureCount());
+        assertEquals("old", Files.readString(old));
+        assertEquals("next", Files.readString(next));
+        writer.submitLazy(old, () -> "recovered");
+        assertTrue(writer.flush(2000));
+        assertEquals("recovered", Files.readString(old));
+    }
+
+    @Test void replacementWhileReadingCannotReuseTheEarlierPayload() throws Exception {
+        var writer = new AtomicJsonWriter("replacement-test");
+        var entered = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var target = dir.resolve("profile.json");
+        writer.submitLazy(dir.resolve("busy.json"), () -> {
+            entered.countDown();
+            try { resume.await(5, TimeUnit.SECONDS); }
+            catch (InterruptedException e) { throw new AssertionError(e); }
+            return "busy";
+        });
+        try {
+            assertTrue(entered.await(2, TimeUnit.SECONDS));
+            writer.submitLazy(target, () -> {
+                writer.submitLazy(target, () -> "new");
+                return "old";
+            });
+            assertEquals("old", writer.latest(target));
+            assertEquals("new", writer.latest(target));
+        } finally {
+            resume.countDown();
+            writer.flush(5000);
+        }
+        assertEquals("new", Files.readString(target));
+    }
+
     private static final AtomicJsonWriter.Sleeper NO_SLEEP = ms -> {};
 
     /** Real file ops with an optional hook before each replace. */

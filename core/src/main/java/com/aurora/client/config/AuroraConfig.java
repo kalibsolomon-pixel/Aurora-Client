@@ -24,7 +24,7 @@ import java.util.Set;
  * <p>Module positions live in {@link #moduleLayouts}, keyed by module id,
  * so adding or removing modules doesn't invalidate existing configs.
  */
-public class AuroraConfig {
+public class AuroraConfig implements Cloneable {
     /** Field initializers supply schema fallbacks; the reviewed portable resource supplies release defaults. */
     public AuroraConfig() { ReleaseDefaults.apply(this); }
 
@@ -33,7 +33,7 @@ public class AuroraConfig {
     public int pulsarKey = 14; // SDL physical K
     public dev.phenomena.config.Config pulsarSettings = new dev.phenomena.config.Config();
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Logger LOGGER = LoggerFactory.getLogger("Aurora");
 
     private static Path configPath() { return ConfigDirectory.get().resolve("aurora.json"); }
@@ -956,7 +956,12 @@ public class AuroraConfig {
     public float offHandDefaultScale = 1.0f;
     public Map<String, ItemScaleData> itemScales = new HashMap<>();
 
-    public static class ItemScaleData {
+    public static class ItemScaleData implements Cloneable {
+        ItemScaleData snapshotCopy() {
+            try { return (ItemScaleData) super.clone(); }
+            catch (CloneNotSupportedException impossible) { throw new AssertionError(impossible); }
+        }
+
         public float scale = 1.0f;
         public float translationX = 0.0f;
         public float translationY = 0.0f;
@@ -1150,7 +1155,12 @@ public class AuroraConfig {
      * Lightweight POJO persisted in the config JSON. One per logical waypoint.
      * Scoped per-world via {@link #waypointsByWorld}.
      */
-    public static class Waypoint {
+    public static class Waypoint implements Cloneable {
+        Waypoint snapshotCopy() {
+            try { return (Waypoint) super.clone(); }
+            catch (CloneNotSupportedException impossible) { throw new AssertionError(impossible); }
+        }
+
         public String id = java.util.UUID.randomUUID().toString();
         public boolean visible = true;
         public String group = "";
@@ -1316,7 +1326,12 @@ public class AuroraConfig {
     // ---- Module layouts (anchor + offset for each module id) ----
     public Map<String, ModuleLayout> moduleLayouts = new HashMap<>();
 
-    public static class ModuleLayout {
+    public static class ModuleLayout implements Cloneable {
+        ModuleLayout snapshotCopy() {
+            try { return (ModuleLayout) super.clone(); }
+            catch (CloneNotSupportedException impossible) { throw new AssertionError(impossible); }
+        }
+
         public HudAnchor anchor;
         public int       offsetX;
         public int       offsetY;
@@ -1821,34 +1836,36 @@ public class AuroraConfig {
         }
     }
 
-    /**
-     * Persist the config asynchronously.
-     *
-     * <p>Serialization happens on the calling thread (normally the client tick
-     * thread) so we read a consistent snapshot — GSON is not safe against
-     * concurrent mutation of the live maps by other tick logic. The resulting
-     * JSON string is then handed to {@link #WRITER} for the actual disk
-     * write, which is the slow / unpredictable part (filesystem + antivirus).
-     * Keeping that off the main thread prevents it from stalling packet
-     * handling and dropping the player from servers.
-     *
-     * <p>Use {@link #saveBlocking()} on JVM shutdown, where the daemon write
-     * thread would otherwise be killed before it could finish.
-     */
+    /** Copy on the client thread. Only the newest queued snapshot needs encoding. */
     public static void save() {
         if (configWritesBlocked) return;
-        final String json;
         try {
-            // The config can reach disk before the next full profile snapshot.
             if (INSTANCE.profileBound) INSTANCE.advanceCheckpoint();
-            json = serialize();
-        } catch (Throwable t) {
-            LOGGER.error("Failed to serialize Aurora config", t);
-            return;
+            enqueue(new ConfigSnapshot(INSTANCE));
+        } catch (RuntimeException e) {
+            LOGGER.error("Failed to snapshot Aurora config", e);
         }
-        lastSaveMs = System.currentTimeMillis();
-        WRITER.submit(configPath(), json);
     }
+
+    /** One revision and one detached copy for the profile and, when requested, the main file. */
+    public static ConfigSnapshot profileSnapshot(boolean includeConfig) {
+        INSTANCE.advanceCheckpoint();
+        ConfigSnapshot snapshot = new ConfigSnapshot(INSTANCE);
+        if (includeConfig && !configWritesBlocked) enqueue(snapshot);
+        return snapshot;
+    }
+
+    private static void enqueue(ConfigSnapshot snapshot) {
+        WRITER.submitLazy(configPath(), snapshot::json);
+        lastSaveMs = System.currentTimeMillis();
+    }
+
+    AuroraConfig shallowCopy() {
+        try { return (AuroraConfig) super.clone(); }
+        catch (CloneNotSupportedException impossible) { throw new AssertionError(impossible); }
+    }
+
+    long revision() { return checkpointRevision; }
 
     /**
      * Wall-clock millis of the last {@link #save()} snapshot. Every snapshot
@@ -1870,7 +1887,7 @@ public class AuroraConfig {
     public static boolean saveBlocking() {
         if (configWritesBlocked) return false;
         try {
-            WRITER.submit(configPath(), serialize());
+            WRITER.submit(configPath(), serialize(INSTANCE));
         } catch (Throwable t) {
             LOGGER.error("Failed to serialize Aurora config", t);
             return false;
@@ -1887,10 +1904,6 @@ public class AuroraConfig {
      * own value, so a broken session never overwrites a saved preference.
      * With nothing held off this is exactly {@code GSON.toJson(INSTANCE)}.
      */
-    private static String serialize() {
-        return serialize(INSTANCE);
-    }
-
     private static String serialize(AuroraConfig cfg) {
         Map<String, Boolean> kept = com.aurora.client.health.FeatureHealth.rememberedValues();
         if (kept.isEmpty()) return GSON.toJson(cfg);

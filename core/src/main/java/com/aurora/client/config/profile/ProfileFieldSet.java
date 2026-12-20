@@ -61,7 +61,7 @@ public final class ProfileFieldSet {
             "migratedEffectExpiryExclusions",
             // "Separate controls" decides whether profiles carry bindings, so it
             // must not itself change with the profile (2026-11-12).
-            "profilesOwnControls", "profilesOwnPacks",
+            ProfileSettings.CONTROLS.field(), ProfileSettings.PACKS.field(),
             "vanillaKeyModifiers",
             "mediaDesktopSpectrum",
             "searchInstant",

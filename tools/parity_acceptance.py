@@ -1,8 +1,8 @@
 """Record and verify per-line GPU acceptance, bound to the runtime source inputs.
 
 record consumes fresh matrix logs/results under <logs>/<minecraft>/<backend>/.
-Use --baseline for one OpenGL world boot per version, or omit it for the full
-mod and renderer matrix. Both modes require clean health and the same budget.
+Use plan --changed to list release rows, then record and verify with --changed.
+Without a selector the full matrix is required. --baseline is for historical checks.
 """
 import argparse
 import hashlib
@@ -10,6 +10,8 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,12 +41,70 @@ def fingerprint(root):
     return digest.hexdigest()
 
 
-def required_rows(root, baseline=False):
+def extended_lines(root, paths):
+    """Native changes affect every line using that adapter. Shared rendering affects all."""
+    lines = versions(root)
+    extended = set()
+    for path in paths:
+        if '/src/test/' in path:
+            continue
+        pins = re.fullmatch(r'tools/matrix/pins-(.+)\.json', path)
+        if pins and pins[1] in lines:
+            extended.add(pins[1])
+        elif path.startswith('adapters/'):
+            adapter = path.split('/')[1]
+            if adapter == 'legacy':
+                extended.update(mc for mc, line in lines.items() if line['adapter'] in
+                                {'minecraft-26.1', 'minecraft-26.2', 'minecraft-26.3'})
+            else:
+                affected = {mc for mc, line in lines.items() if line['adapter'] == adapter}
+                # Shared client code includes world and HUD callbacks outside render packages.
+                extended.update(affected or lines)
+        elif (path in {'build.gradle', 'settings.gradle', 'gradle.properties', 'core/build.gradle',
+                       'ports/build.gradle', 'gradle/minecraft-versions.json'}
+              or path.startswith(('tools/matrix/', 'ports/src/main/', 'core/src/main/resources/'))
+              or (path.startswith('core/src/main/') and re.search(
+                  r'/(?:ui|hud|theme|resourcepack|modrinth|render|mixin)/|FeatureCatalog|Mixin|Renderer|Shader', path))):
+            return set(lines)
+    return extended
+
+
+def release_lines(root):
+    """Include deletions, both sides of renames, and local edits before evidence is recorded."""
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.PIPE).decode('utf-8')
+
+    try:
+        if git('rev-parse', '--is-shallow-repository').strip() != 'false' or git('rev-parse', '--show-prefix').strip():
+            raise ValueError('source must be a complete checkout')
+        base = git('describe', '--tags', '--first-parent', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD').strip()
+        if not re.fullmatch(r'v\d+\.\d+\.\d+', base):
+            raise ValueError('unknown release tag')
+        paths = set(git('diff', '--name-only', '--no-renames', '-z', base, '--').split('\0'))
+        paths.update(git('ls-files', '--others', '--exclude-standard', '-z').split('\0'))
+        if 'gradle.properties' in paths:
+            def properties(text):
+                return [line for line in text.splitlines() if not re.fullmatch(r'mod_version=\d+\.\d+\.\d+', line)]
+            if properties(git('show', base + ':gradle.properties')) == properties(
+                    (root / 'gradle.properties').read_text(encoding='utf-8')):
+                paths.remove('gradle.properties')
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        print('No reliable release comparison. Requiring the full matrix.', file=sys.stderr)
+        return set(versions(root))
+    print(f'Comparing runtime changes with {base}.', file=sys.stderr)
+    return extended_lines(root, paths)
+
+
+def required_rows(root, baseline=False, *, extended=None):
     for mc, version in versions(root).items():
-        if baseline:
+        if baseline or (extended is not None and mc not in extended):
             yield mc, 'OPENGL', 'baseline'
             continue
         pins = json.loads((root / f'tools/matrix/pins-{mc}.json').read_text(encoding='utf-8'))
+        if (pins.get('minecraft') != mc or pins['sets'].get('baseline') != []
+                or 'OPENGL' not in version['backends']
+                or 'OPENGL' not in pins.get('set_backends', {}).get('baseline', ['OPENGL'])):
+            raise ValueError(f'Missing unmodified OpenGL baseline for {mc}')
         for backend in version['backends']:
             for name in pins['sets']:
                 allowed = pins.get('set_backends', {}).get(name)
@@ -79,10 +139,10 @@ def validate_runs(runs):
             raise ValueError('Overhead acceptance failed')
 
 
-def verify(root, evidence, baseline=False):
+def verify(root, evidence, baseline=False, *, extended=None):
     if evidence.get('sourceInputsSha256') != fingerprint(root):
         raise ValueError('GPU evidence does not match the current runtime/build/pin inputs')
-    expected = set(required_rows(root, baseline))
+    expected = set(required_rows(root, baseline, extended=extended))
     actual = [(r['minecraft'], r['backend'], r['set']) for r in evidence['rows']]
     if len(actual) != len(expected) or set(actual) != expected:
         raise ValueError(f'GPU evidence must cover exactly the requested rows: {sorted(expected)}')
@@ -99,10 +159,10 @@ def has_vulkanmod_in_log(text):
     )
 
 
-def record(root, logs, baseline=False):
+def record(root, logs, baseline=False, *, extended=None):
     expected_fp = fingerprint(root)
     rows = []
-    for mc, backend, name in required_rows(root, baseline):
+    for mc, backend, name in required_rows(root, baseline, extended=extended):
         directory = logs / mc / backend
         log = directory / (name + '-latest.log')
         log_bytes = log.read_bytes()
@@ -152,24 +212,33 @@ def record(root, logs, baseline=False):
                          healthy=healthy, clean=clean, mixins=count, logSha256=log_sha256,
                          runs=measurements(text)))
     evidence = dict(schemaVersion=1, sourceInputsSha256=expected_fp, rows=rows)
-    verify(root, evidence, baseline)
+    verify(root, evidence, baseline, extended=extended)
     return evidence
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['record', 'verify'])
+    parser.add_argument('command', choices=['plan', 'record', 'verify'])
     parser.add_argument('--source-root', type=Path, default=ROOT)
-    parser.add_argument('--evidence', type=Path, required=True)
+    parser.add_argument('--evidence', type=Path)
     parser.add_argument('--logs', type=Path)
-    parser.add_argument('--baseline', action='store_true', help='Check only the OpenGL baseline on every version')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--baseline', action='store_true', help='Check only the OpenGL baseline on every version')
+    mode.add_argument('--changed', action='store_true', help='Require extended coverage for affected lines')
     args = parser.parse_args()
+    extended = release_lines(args.source_root) if args.changed else None
+    if args.command == 'plan':
+        for row in required_rows(args.source_root, args.baseline, extended=extended):
+            print(*row)
+        return
+    if not args.evidence or (args.command == 'record' and not args.logs):
+        parser.error('record needs --logs and --evidence, verify needs --evidence')
     if args.command == 'record':
-        evidence = record(args.source_root, args.logs, args.baseline)
+        evidence = record(args.source_root, args.logs, args.baseline, extended=extended)
         args.evidence.parent.mkdir(parents=True, exist_ok=True)
         args.evidence.write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
     else:
-        verify(args.source_root, json.loads(args.evidence.read_text(encoding='utf-8')), args.baseline)
+        verify(args.source_root, json.loads(args.evidence.read_text(encoding='utf-8')), args.baseline, extended=extended)
     print('All supported lines pass health and overhead checks for the selected rows.')
 
 

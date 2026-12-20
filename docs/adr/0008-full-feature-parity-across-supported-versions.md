@@ -17,7 +17,7 @@ The window only grows: when a new Minecraft version is ported, its adapter is ad
 
 ## Consequences
 
-- From 3.14.2, each release tests and builds every line and checks its overhead and feature health in one OpenGL world boot. The full mod and backend matrix remains available for port and compatibility work. Publication reuses the parallel master builds for the exact commit when available.
+- Each release tests and builds every line and checks overhead and feature health in an OpenGL world. Releases 3.14.2 and 3.14.3 used this baseline alone. Subsequent releases also require the [pinned mod and backend rows](../MOD_MATRIX.md) for lines affected by compatibility changes since the previous release. Unknown history requires the full matrix. Publication reuses the parallel master builds for the exact commit when available.
 - No source preprocessor (Stonecutter or similar) is introduced. Version differences live in native adapters, never in runtime version branches. Common Minecraft-facing behavior lives in `adapters/shared`; native-free policy and interfaces belong in core or ports (ADR 0003).
 - An overhead-gate failure on any supported line blocks the entire parity release; gates are never loosened to ship parity. The original 26.3 port failure was resolved by step 5 (see its acceptance evidence); step 5.5 reruns acceptance for every current adapter.
 - Prerequisite engineering: the published 26.1 and 26.2 JARs were built from pre-refactor branches. Step 5.5 creates their adapters in the common tree before new feature work; [acceptance](../port/step-5.5.md) records the completed restructure.

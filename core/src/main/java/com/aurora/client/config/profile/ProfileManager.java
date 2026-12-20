@@ -48,16 +48,9 @@ import java.util.function.Supplier;
  * skipping any field that no longer exists or fails to deserialize with a
  * logged warning — never crashing.
  *
- * <p><b>Persistence.</b> Every profile file write is atomic: serialize to a
- * sibling {@code .tmp} file on the calling thread, then {@code ATOMIC_MOVE}
- * it into place on a dedicated daemon thread. A crash mid-write therefore
- * can never corrupt or truncate an existing profile. This mirrors
- * {@code AuroraConfig.writeJsonAtomic}.
- *
- * <p><b>Threading.</b> Reflection capture happens on the calling thread (it
- * reads a consistent snapshot of the live config and is fast); only the
- * disk write is offloaded. Live-config mutation during {@link #applyProfile}
- * is synchronous so a runtime switch takes effect immediately.
+ * <p>Active saves detach settings, controls and pack order on the client thread. The
+ * ordered writer encodes the snapshot and replaces the file atomically. An immediate
+ * read may materialize a pending snapshot first. Applying a profile stays synchronous.
  */
 public class ProfileManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -106,7 +99,7 @@ public class ProfileManager {
     /** Cached name → server patterns for profiles that bind servers; invalidated with {@link #cachedNames}. */
     private Map<String, List<String>> cachedServers = null;
 
-    private record Metadata(String icon, int hotkey, List<String> servers) {}
+    private record Metadata(long createdAtMs, String icon, int hotkey, List<String> servers) {}
     private final Map<String, Metadata> metadata = new TreeMap<>();
 
     private record PendingRename(String oldName, String newName, String originalJson,
@@ -671,29 +664,32 @@ public class ProfileManager {
         return true;
     }
 
-    /**
-     * Capture the current live config and persist it into the active
-     * profile's file (async, atomic). Safe to call frequently (e.g. from the
-     * config save path) — the reflection capture is on the calling thread
-     * and the disk write is offloaded.
-     */
-    public synchronized void saveCurrent() {
-        Profile p = captureCurrent();
-        p.name = currentProfileName;
-        // Preserve the stored createdAtMs and metadata if the file already exists.
-        keepMetadata(p, readProfileFile(currentProfileName));
-        p.revision = AuroraConfig.get().advanceCheckpoint();
-        writeProfileFile(p);
-    }
+    public synchronized void saveCurrent() { saveActive(false); }
 
-    /** Carries the file's own metadata (created time, icon, hotkey, servers) into a fresh capture. */
-    private static void keepMetadata(Profile fresh, Profile existing) {
-        fresh.createdAtMs = existing != null ? existing.createdAtMs : System.currentTimeMillis();
-        if (existing != null) {
-            fresh.icon = existing.icon == null ? "" : existing.icon;
-            fresh.hotkey = existing.hotkey;
-            fresh.servers = existing.servers == null ? new ArrayList<>() : new ArrayList<>(existing.servers);
+    /** Both files describe the same edit, even if the queues drain in opposite orders. */
+    public synchronized void saveCurrentWithConfig() { saveActive(true); }
+
+    private void saveActive(boolean includeConfig) {
+        var snapshot = AuroraConfig.profileSnapshot(includeConfig);
+        Profile p = captureBindings();
+        p.revision = snapshot.revision();
+        Metadata entry = metadata.get(p.name);
+        if (entry != null) {
+            p.createdAtMs = entry.createdAtMs();
+            p.icon = entry.icon();
+            p.hotkey = entry.hotkey();
+            p.servers = new ArrayList<>(entry.servers());
+        } else {
+            p.createdAtMs = System.currentTimeMillis();
+            cacheMetadata(p);
         }
+        Path target = pathFor(p.name);
+        backedUpCorrupt.remove(target);
+        Field[] fields = profileFields();
+        writer.submitLazy(target, () -> {
+            for (Field field : fields) p.fields.put(field.getName(), snapshot.field(field));
+            return GSON.toJson(p);
+        });
     }
 
     /**
@@ -732,8 +728,7 @@ public class ProfileManager {
     }
 
     private Profile capture(AuroraConfig settings) {
-        Profile p = new Profile();
-        p.name = currentProfileName;
+        Profile p = captureBindings();
         AuroraConfig live = AuroraConfig.get();
         for (Field f : profileFields()) {
             try {
@@ -748,7 +743,17 @@ public class ProfileManager {
                         "ProfileManager: skipped field '{}' during capture", f.getName(), t);
             }
         }
-        if (packBridge != null) p.packs = packBridge.capture();
+        return p;
+    }
+
+    private Profile captureBindings() {
+        Profile p = new Profile();
+        p.name = currentProfileName;
+        PackBridge packs = packBridge;
+        if (packs != null) {
+            List<String> selected = packs.capture();
+            if (selected != null) p.packs = new ArrayList<>(selected);
+        }
         // Vanilla bindings are captured whatever "Separate controls" says, so
         // turning it on later finds every profile holding its own keys.
         ControlsBridge bridge = controlsBridge;
@@ -1138,7 +1143,7 @@ public class ProfileManager {
     }
 
     private void cacheMetadata(Profile profile) {
-        Metadata entry = new Metadata(profile.icon == null ? "" : profile.icon,
+        Metadata entry = new Metadata(profile.createdAtMs, profile.icon == null ? "" : profile.icon,
                 profile.hotkey, ServerPatternMatcher.normalizeList(profile.servers));
         if (!entry.equals(metadata.put(profile.name, entry))) {
             cachedHotkeys = null;

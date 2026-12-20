@@ -3,6 +3,7 @@ package com.aurora.client.screen;
 import com.aurora.client.adapter.NativeGui;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.ui.component.MaterialSurface;
+import com.aurora.client.config.profile.ProfileSettings;
 import com.aurora.client.config.profile.ProfileManager;
 import com.aurora.client.config.profile.ProfileNameValidator;
 import com.aurora.client.config.profile.StarterProfile;
@@ -131,7 +132,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
     private ButtonWidget packsChip;
     private static final String PACK_HINT = "Apply this profile's installed resource packs in saved order when switching.";
     private final com.aurora.client.ui.component.ToggleSwitch packsSwitch =
-            new com.aurora.client.ui.component.ToggleSwitch(() -> AuroraConfig.get().profilesOwnPacks, v -> {}).capsule();
+            new com.aurora.client.ui.component.ToggleSwitch(() -> ProfileSettings.PACKS.enabled(AuroraConfig.get()), v -> {}).capsule();
     private ButtonWidget folderBtn, sharingBtn;
     private final List<ButtonWidget> starterButtons = new ArrayList<>();
     /** Profile names and server bindings are independent immutable snapshots. */
@@ -217,18 +218,18 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         this.addRenderableWidget(searchField);
 
         controlsChip = this.addRenderableWidget(ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
-                Component.literal("Separate controls"),
+                Component.literal(ProfileSettings.CONTROLS.label()),
                 "When on, each profile keeps its own Aurora and Minecraft key bindings and switching applies them.",
                 this::toggleSeparateControls).glassBackground(true)
                 // A settings row, not a push button: the label and the switch on the bare toolbar,
                 // the whole span one target with the hover face (council 2026-11-18).
                 .theming(Button.Theming.GHOST).trailingSlot(UiDensity.TOGGLE_W + 6));
         packsChip = this.addRenderableWidget(ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
-                Component.literal("Separate packs"), PACK_HINT, () -> {
+                Component.literal(ProfileSettings.PACKS.label()), PACK_HINT, () -> {
                     AuroraConfig config = AuroraConfig.get();
-                    config.profilesOwnPacks = !config.profilesOwnPacks;
+                    ProfileSettings.PACKS.toggle(config);
                     AuroraConfig.save();
-                    flash(config.profilesOwnPacks ? "Profiles keep their own packs" : "All profiles share packs");
+                    flash(ProfileSettings.PACKS.enabled(config) ? "Profiles keep their own packs" : "All profiles share packs");
                 }).glassBackground(true).theming(Button.Theming.GHOST).trailingSlot(UiDensity.TOGGLE_W + 6));
         folderBtn = this.addRenderableWidget(ButtonWidget.semantic(0, 0, 10, UiDensity.HEADER_BUTTON_H,
                 Component.literal("Open folder"),
@@ -265,13 +266,13 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         searchField.setX(left);
         searchField.setY(y);
         searchField.setWidth(width);
-        controlsChip.setMessage(Component.literal(font.width("Separate controls") + UiDensity.TOGGLE_W + 30 <= width
-                ? "Separate controls" : "Controls"));
+        controlsChip.setMessage(Component.literal(font.width(ProfileSettings.CONTROLS.label()) + UiDensity.TOGGLE_W + 30 <= width
+                ? ProfileSettings.CONTROLS.label() : "Controls"));
         controlsChip.setX(left);
         controlsChip.setY(y + 30);
         controlsChip.setWidth(width);
-        packsChip.setMessage(Component.literal(font.width("Separate packs") + UiDensity.TOGGLE_W + 30 <= width
-                ? "Separate packs" : "Packs"));
+        packsChip.setMessage(Component.literal(font.width(ProfileSettings.PACKS.label()) + UiDensity.TOGGLE_W + 30 <= width
+                ? ProfileSettings.PACKS.label() : "Packs"));
         packsChip.setX(left);
         packsChip.setY(y + 60);
         packsChip.setWidth(width);
@@ -309,9 +310,9 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     private void toggleSeparateControls() {
         AuroraConfig config = AuroraConfig.get();
-        config.profilesOwnControls = !config.profilesOwnControls;
+        ProfileSettings.CONTROLS.toggle(config);
         AuroraConfig.save();
-        flash(config.profilesOwnControls ? "Profiles keep their own controls" : "Controls are shared by every profile");
+        flash(ProfileSettings.CONTROLS.enabled(config) ? "Profiles keep their own controls" : "Controls are shared by every profile");
     }
 
     /**
@@ -320,7 +321,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
      * the switch only paints.
      */
     private final com.aurora.client.ui.component.ToggleSwitch controlsSwitch =
-            new com.aurora.client.ui.component.ToggleSwitch(() -> AuroraConfig.get().profilesOwnControls, v -> {}).capsule();
+            new com.aurora.client.ui.component.ToggleSwitch(() -> ProfileSettings.CONTROLS.enabled(AuroraConfig.get()), v -> {}).capsule();
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
@@ -348,7 +349,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     private void layoutHeaderIfNeeded() {
         int styleKey = AuroraFontRenderer.styleKey();
-        boolean ownControls = AuroraConfig.get().profilesOwnControls;
+        boolean ownControls = ProfileSettings.CONTROLS.enabled(AuroraConfig.get());
         if (headerLayoutWidth == this.width && headerLayoutStyleKey == styleKey && headerLayoutControls == ownControls) {
             return;
         }
@@ -1135,7 +1136,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
                     packsChip.getWidth(), packsChip.getHeight(), mouseX, mouseY);
         }
         if (controlsChip != null) {
-            FeatureSetting.hoverTooltip(controlsChip, AuroraConfig.get().profilesOwnControls
+            FeatureSetting.hoverTooltip(controlsChip, ProfileSettings.CONTROLS.enabled(AuroraConfig.get())
                             ? "On: each profile keeps its own key bindings, Aurora's and Minecraft's, and switching applies them."
                             : "Off: key bindings stay the same whichever profile is active.",
                     controlsChip.getX(), controlsChip.getY(), controlsChip.getWidth(), controlsChip.getHeight(),
