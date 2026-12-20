@@ -24,7 +24,8 @@ class FontFallbackTest {
         int checked = 0;
         try (var files = Files.list(FONTS)) {
             for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".json"))::iterator) {
-                if (file.getFileName().toString().equals("material_symbols.json")) continue; // icon font, explicit codepoints
+                if (file.getFileName().toString().equals("material_symbols.json")
+                        || file.getFileName().toString().equals("nametag_logo.json")) continue; // icon fonts
                 // The *_ui variants (compact Aurora-window size) must fall back exactly like the originals.
                 String text = Files.readString(file, StandardCharsets.UTF_8).replace("﻿", "");
                 JsonArray providers = JsonParser.parseString(text).getAsJsonObject().getAsJsonArray("providers");

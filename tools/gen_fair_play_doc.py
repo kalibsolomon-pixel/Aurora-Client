@@ -39,7 +39,18 @@ Check your server's rules before enabling a feature that gives extra information
 - It does not change the client's tick rate or the timing of anything sent to the server.
 - It collects and sends no telemetry.
 
-Aurora does not send chat messages or option changes of its own to a server.
+Aurora never sends chat messages or triggers extra settings updates.
+
+## Aurora logos
+
+By default, Aurora adds its name to the client brand Minecraft sends the server at login
+and shares a badge with nearby players through Minecraft's skin settings. It leaves out
+the Aurora version. Both signals are self-reported. Servers can change the skin flag and
+other mods can set it, so a logo cannot verify someone's client.
+
+Turn off **Settings → General → Player Nametags → Share Aurora Logo** to opt out across
+profiles. The skin flag updates at the next Minecraft settings sync. Reconnect to change
+the login brand too. **Show Aurora Logo** controls only what you see.
 
 ## Classes
 

@@ -2,6 +2,21 @@
 
 ADR 0004 promises a tested set of popular mods. This file records what was booted with Aurora and what happened. Rerun it for every Minecraft version Aurora is ported to, before release.
 
+## Aurora nametag sharing (2026-12-19)
+
+A 26.4.1 dev client connected to three loopback setups with **Share Aurora Logo** on
+and off. A temporary server plugin read the brand and raw skin parts after login.
+
+| Connection | Sharing on | Sharing off |
+|---|---|---|
+| Paper 26.4.1 build 76 | `fabric,aurora`, 255 | `fabric`, 127 |
+| Velocity 4.4.1 → the same Paper server | `fabric,aurora`, 255 | `fabric`, 127 |
+| ViaVersion 5.13.2 on Purpur 26.3 build 2662 | `fabric,aurora`, 255 | `fabric`, 127 |
+
+All seven skin layers were enabled. Each sharing-on diagnostic boot saw the flag on
+the local avatar. These offline-mode fixtures did not test public server policies,
+disguise plugins or whether a particular proxy forwards the flag to every viewer.
+
 ## 3.14.1 verification
 
 On December 18, 2026, all 24 [required combinations](releases/evidence/3.14.1-parity.json) passed on Windows 11, Java 25 and a Radeon RX 9070 XT. Each used factory Aurora settings in a disposable single-player world with 12-chunk render distance, VSync on and a 120 FPS limit. After two warm-ups per combination, all 96 measured reports passed the CPU, fill and glass limits (0 fills, 0 glass captures). The highest mean was 0.107 ms per frame and the highest p95 was 0.214 ms.

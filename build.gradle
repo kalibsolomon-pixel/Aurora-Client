@@ -129,11 +129,63 @@ def generatePreviewScenes = tasks.register('generatePreviewScenes') {
     }
 }
 
+// Bitmap fonts use nearest sampling, ignoring PNG texture filters. Bake pixel
+// coverage for marks about 12, 24, 48 and 96 screen pixels tall. Four 120px
+// glyphs fit on one vanilla 256px atlas page, including its gutters.
+def logoSource = new File(sharedAdapterRoot, 'src/client/resources/assets/aurora/textures/ui/aurora_mark_512.png')
+def logoOutput = layout.buildDirectory.dir('generated/nametagLogo')
+
+@groovy.transform.CompileStatic
+static java.awt.image.BufferedImage nametagGlyphs(java.awt.image.BufferedImage source) {
+    int size = source.width
+    // Summed alpha lets each texel average a whole screen pixel's footprint.
+    int[][] sums = new int[size + 1][size + 1]
+    for (int y = 0; y < size; y++) {
+        int row = 0
+        for (int x = 0; x < size; x++) {
+            row += source.getRGB(x, y) >>> 24
+            sums[y + 1][x + 1] = sums[y][x + 1] + row
+        }
+    }
+    int cell = 120
+    // Preserve the original 30/32 ink width. Even alpha=1 in the right
+    // padding would round the vanilla glyph advance up from 9 to 10.
+    int inkWidth = 113
+    def sheet = new java.awt.image.BufferedImage(4 * inkWidth, cell, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+    for (int tier = 0; tier < 4; tier++) {
+        int span = (int) Math.round((double) size / (12 << tier))
+        for (int y = 0; y < cell; y++) {
+            int top = (int) Math.round((y + 0.5d) * size / cell - span * 0.5d)
+            int y0 = Math.max(0, top), y1 = Math.min(size, top + span)
+            for (int x = 0; x < inkWidth; x++) {
+                int left = (int) Math.round((x + 0.5d) * size / cell - span * 0.5d)
+                int x0 = Math.max(0, left), x1 = Math.min(size, left + span)
+                int sum = sums[y1][x1] - sums[y0][x1] - sums[y1][x0] + sums[y0][x0]
+                int alpha = (int) Math.round((double) sum / (span * span))
+                sheet.setRGB(tier * inkWidth + x, y, (alpha << 24) | 0xffffff)
+            }
+        }
+    }
+    return sheet
+}
+
+def generateNametagLogo = tasks.register('generateNametagLogo') {
+    inputs.file(logoSource)
+    outputs.dir(logoOutput)
+    doLast {
+        def source = javax.imageio.ImageIO.read(logoSource)
+        def texture = new File(logoOutput.get().asFile, 'assets/aurora/textures/font/nametag_logo.png')
+        texture.parentFile.mkdirs()
+        javax.imageio.ImageIO.write(nametagGlyphs(source), 'png', texture)
+    }
+}
+
 // Switching Minecraft versions can leave retired font files in the previous
 // line's output. ProcessResources copies the live set but Gradle only remembers
 // the last destination. Keep the dev classpath and packaged font set identical.
 tasks.named('processClientResources', ProcessResources) {
     from(generatePreviewScenes)
+    from(generateNametagLogo)
     def roots = sourceSets.client.resources.srcDirs
     doFirst {
         def staleFonts = fileTree(destinationDir) {

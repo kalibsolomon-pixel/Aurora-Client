@@ -134,6 +134,8 @@
   "tabListHighlightSelf": false,
   "tabListCustomBackground": false,
   "tabListBgOpacity": 0.5,
+  "nametagAuroraLogo": true,
+  "shareAuroraLogo": true,
   "nametagStyleShowSelf": false,
   "nametagStyleTextShadow": false,
   "nametagStyleCustomBackground": false,

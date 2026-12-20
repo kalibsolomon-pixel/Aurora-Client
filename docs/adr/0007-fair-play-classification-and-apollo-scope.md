@@ -24,6 +24,26 @@ Corrected 2026-11-11 after reading the code. The first wording said it "sends no
 
 Updated 2026-11-15: both sending keys were removed with the rest of Better Hitreg except its custom client-side hitreg (the feedback delay), so the feature sends nothing of its own.
 
+## Aurora nametag logo (2026-12-19)
+
+The logo is a self-reported cosmetic. By owner decision, display and sharing both default on.
+Sharing adds an `aurora` token to Minecraft's existing login brand, preserving the loader
+and other mods (normally `fabric,aurora`). Only the server receives that brand. Aurora
+adds no version number. Sharing also sets bit 7 of the skin customization byte when
+Minecraft builds its usual client information. Vanilla relays that byte in avatar metadata.
+Aurora never initiates an update, changes visible skin parts or contacts a presence service.
+Opting out survives profile changes and applies to skin flags at the next vanilla sync
+and to the brand on the next login.
+
+The bit is unassigned on all supported lines. If a vanilla model part claims it, both paths
+stand down. Other mods may also set it and servers may remove it. Never use it for identity,
+moderation or gameplay decisions.
+
+Scripted boots with `-Daurora.diagnostics.log=true` sample the local avatar's flag once
+before the first benchmark. Zero metadata is inconclusive. A missing flag cannot tell us
+why it is missing, and a local echo cannot guarantee what another player received.
+There is no retry, normal-session polling, visible indicator or diagnostic history entry.
+
 ## Apollo
 
 Support for Lunar Client's Apollo server software is limited to honouring server restrictions (a server turning Aurora features off) and showing server-sent information. Aurora never presents itself as Lunar Client.

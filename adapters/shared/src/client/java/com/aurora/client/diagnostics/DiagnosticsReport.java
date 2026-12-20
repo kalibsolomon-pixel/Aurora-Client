@@ -2,8 +2,12 @@ package com.aurora.client.diagnostics;
 
 import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.health.MixinHealth;
+import com.aurora.client.mixin.AvatarSkinPartsAccessor;
 import com.aurora.client.ui.render.blur.BlurPanelRenderer;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.util.AuroraLogo;
 import com.aurora.client.util.KeybindPortabilityReport;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.loader.api.FabricLoader;
@@ -112,6 +116,13 @@ public final class DiagnosticsReport {
         ticksInWorld = mc.level == null || com.aurora.client.adapter.NativeUi.screen(mc) != null ? 0 : ticksInWorld + 1;
         if (ticksInWorld < 60) return;
         int run = ++logged;
+        // Only scripted diagnostic boots sample the existing local avatar data. Keep the
+        // result out of Copy Diagnostics, history, normal logs and the benchmark itself.
+        if (run == 1 && mc.player != null && AuroraConfig.get().shareAuroraLogo
+                && !MixinHealth.failed("AvatarSkinPartsAccessor")) {
+            byte parts = mc.player.getEntityData().get(AvatarSkinPartsAccessor.aurora$skinParts());
+            AuroraClient.LOGGER.info("[diagnostics] local Aurora logo flag: {}", AuroraLogo.echo(parts));
+        }
         FrameBenchmark.start(0, MEASURE_SECONDS, RenderUtil::fillsSubmitted, BlurPanelRenderer::capturesSubmitted,
                 stats -> buildRun(stats, report -> AuroraClient.LOGGER.info(
                         "[diagnostics] run {} of {}\n{}", run, LOG_RUNS, report)));

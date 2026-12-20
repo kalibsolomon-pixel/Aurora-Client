@@ -17,6 +17,9 @@ import java.io.IOException;
 final class SdfGlyphProvider implements GlyphProvider {
     private final GlyphProvider raster;
     private final SdfFace face;
+    // Cap additional grayscale cells per provider, including all distances and unusual Unicode names.
+    private int nameCells;
+    private static final int MAX_NAME_CELLS = 512;
     // Direct mapped, scoped to this provider's lifetime. Deferred frames may still hold an
     // instance after replacement, so only reuse immutable, exactly matching draws.
     private final SdfInstance[] recent = new SdfInstance[512];
@@ -85,6 +88,7 @@ final class SdfGlyphProvider implements GlyphProvider {
         private final UnbakedGlyph.Stitcher stitcher;
         private GlyphBitmap pendingBitmap;
         private BakedGlyph raster;
+        private BakedGlyph[] nameGlyphs;
         private final Bounds bounds;
         private final int codePoint;
         private boolean attempted;
@@ -103,6 +107,10 @@ final class SdfGlyphProvider implements GlyphProvider {
 
         @Override public TextRenderable.Styled createGlyph(float penX, float penY, int color, int shadowColor,
                                                            Style style, float boldOffset, float shadowOffset) {
+            int tier = PlayerNameText.worldTier();
+            if (tier >= 0 && SdfTextSupport.enabled()) {
+                return nameGlyph(tier).createGlyph(penX, penY, color, shadowColor, style, boldOffset, shadowOffset);
+            }
             if (SdfTextSupport.drawing() && NativeSdfText.pipelineAvailable()) {
                 if (!attempted) prepareCell();
                 if (quad != null) {
@@ -119,6 +127,26 @@ final class SdfGlyphProvider implements GlyphProvider {
                 }
             }
             return rasterGlyph().createGlyph(penX, penY, color, shadowColor, style, boldOffset, shadowOffset);
+        }
+
+        // World text must keep vanilla's light, depth, shadow and see-through passes. Convert
+        // the distance field to ordinary grayscale coverage once, then reuse the stitched glyph.
+        private BakedGlyph nameGlyph(int tier) {
+            if (nameGlyphs != null && nameGlyphs[tier] != null) return nameGlyphs[tier];
+            if (nameCells >= MAX_NAME_CELLS || !SdfTextSupport.canWarmGlyph()) return rasterGlyph();
+            long start = System.nanoTime();
+            try {
+                if (nameGlyphs == null) nameGlyphs = new BakedGlyph[4];
+                SdfStrike.Bitmap bitmap = face.render(codePoint);
+                if (bitmap == null) return nameGlyphs[tier] = rasterGlyph();
+                BakedGlyph glyph = stitcher.stitch(info, new NameGlyphBitmap(bitmap, bounds, tier));
+                nameCells++;
+                return nameGlyphs[tier] = glyph;
+            } catch (IOException | RuntimeException | LinkageError failure) {
+                return nameGlyphs[tier] = rasterGlyph();
+            } finally {
+                SdfTextSupport.recordWarmup(start);
+            }
         }
 
         private BakedGlyph rasterGlyph() {

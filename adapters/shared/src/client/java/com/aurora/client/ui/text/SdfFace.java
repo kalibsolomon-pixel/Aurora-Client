@@ -28,12 +28,16 @@ final class SdfFace implements AutoCloseable {
 
     boolean cached(int codePoint) { return cells.containsKey(codePoint); }
 
-    SdfAtlas.Cell cell(int codePoint) throws IOException {
-        if (cells.containsKey(codePoint)) return cells.get(codePoint);
+    SdfStrike.Bitmap render(int codePoint) throws IOException {
         if (strike == null) {
             strike = SdfStrike.openShared(bytesLoader.load(file), weight);
         }
-        SdfStrike.Bitmap bitmap = strike.render(codePoint);
+        return strike.render(codePoint);
+    }
+
+    SdfAtlas.Cell cell(int codePoint) throws IOException {
+        if (cells.containsKey(codePoint)) return cells.get(codePoint);
+        SdfStrike.Bitmap bitmap = render(codePoint);
         SdfAtlas.Cell cell = bitmap == null ? null : atlas.add(bitmap);
         cells.put(codePoint, cell);
         return cell;

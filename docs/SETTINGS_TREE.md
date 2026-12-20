@@ -534,6 +534,9 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **Ctrl+K** opens global search in Aurora menus. Find features, individual controls, settings pages and profiles. Choose a control to jump to it. Search for the Resource Pack Manager, Modrinth Pack Browser, Screenshot Manager, Profile Manager, Waypoint Manager or Memory Library to open it directly. In a world, search waypoints by name, group, dimension or description. Select a waypoint to edit it. Escape returns to the search.
   - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
   - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · maximum typos per search word. Words of 1–3 letters allow none, 4–6 allow one, 7–9 allow two and 10 or more allow three, up to the chosen limit. Global. `{searchTypoTolerance}`
+- *Player Nametags*
+  - **Show Aurora Logo** displays shared logos beside nametags and in the tab list. On by default. Only players loaded in your world have badge data. Streamer Mode hides the logo when it masks a name. `{nametagAuroraLogo}`
+  - **Share Aurora Logo** identifies Aurora to the server at login and shares a badge through skin settings. On by default across profiles. The badge updates at the next Minecraft settings sync. Reconnect to update the login brand too. `{shareAuroraLogo}`
 - *Text Editing* `{card:text_editing}`
   - **Unicode Navigation** keeps combined letters and emoji together when moving, selecting or deleting. Word shortcuts and double-click use Unicode word boundaries except in slash commands. Off by default. `{textEditingUnicode}`
   - **Undo in Minecraft Fields** extends Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z to single-line fields including chat. Each field keeps up to 100 edits in memory. Off by default. `{textEditingUndo}`

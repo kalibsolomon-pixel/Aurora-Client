@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "aurora:font/nametag_logo.png",
+      "height": 9,
+      "ascent": 8,
+      "chars": ["\ue000\ue001\ue002\ue003"]
+    }
+  ]
+}

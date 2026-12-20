@@ -238,6 +238,11 @@ It filters the mark to the final device-pixel size, including fractional menu sc
 The shared `branding/aurora.svg` supplies the mark and mod icon.
 Run `python tools/gen_aurora_brand.py` to regenerate both.
 
+Nametags and the tab list use the Minecraft bitmap font atlas. The build filters
+the 512 px mark for four screen sizes so its edges stay smooth under nearest
+sampling. All four glyphs have the same advance. Tab rows choose by GUI scale
+and world labels use the estimated height on screen.
+
 ### 3.2 Accent
 
 **Factory palette (owner decisions, 2026-11-14):** new installs start with the Indigo accent
@@ -350,6 +355,11 @@ Deferred SDF text draws
 share immutable layout bounds with the baked glyph. The padded drawing
 coordinates stay inline for repeated use in bold and shadow passes.
 World-space text and non-bundled fallback glyphs retain the bitmap path.
+With **All Text**, overhead player names use antialiased bitmaps derived from
+the selected font's distance field. Vanilla still controls depth, lighting and
+shadows. Tab-list names and their shadows sample the distance field at four
+points per pixel. Both treatments work with **Show Aurora Logo** off and leave
+the font's measurements, rank colors and custom symbols intact.
 
 | Role | Normative treatment |
 |---|---|

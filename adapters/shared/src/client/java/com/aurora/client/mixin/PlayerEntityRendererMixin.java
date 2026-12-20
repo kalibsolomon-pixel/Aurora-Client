@@ -3,6 +3,8 @@ package com.aurora.client.mixin;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.TotemPopFeature;
 import com.aurora.client.hud.module.PingModule;
+import com.aurora.client.ui.text.PlayerNameText;
+import com.aurora.client.util.PlayerNameLogo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
@@ -18,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Decorates other players' nametags with a colored ping value and an
+ * Decorates visible nametags with the Aurora logo, a colored ping value and an
  * optional totem-pop counter, by mutating {@link AvatarRenderState#nameTag}
  * after vanilla's {@link AvatarRenderer#extractRenderState} has populated
  * it.
@@ -31,9 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * vanilla itself used for the name, leading to mis-positioned text or no
  * text at all.
  *
- * <p>Local player and self-hosted (singleplayer) cases are skipped — no
- * useful ping for the player's own nametag, and the totem counter for
- * the local player is already shown in the corner HUD.
+ * <p>The local player's tag only gets the logo or a Streamer Mode alias.
  */
 @Mixin(AvatarRenderer.class)
 public abstract class PlayerEntityRendererMixin {
@@ -65,27 +65,39 @@ public abstract class PlayerEntityRendererMixin {
         if (state == null || state.nameTag == null) return;
         if (!(entity instanceof Player player)) return;
 
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+        boolean smooth = PlayerNameText.enabled();
+        int tier = smooth || AuroraConfig.get().nametagAuroraLogo
+                ? PlayerNameText.worldFilter(mc, state.distanceToCameraSq) : 0;
+        aurora$decorate(player, state, mc, tier);
+        if (smooth) state.nameTag = new PlayerNameText(state.nameTag, tier);
+    }
+
+    @Unique
+    private static void aurora$decorate(Player player, AvatarRenderState state, Minecraft mc, int tier) {
         AuroraConfig cfg = AuroraConfig.get();
         boolean wantPing  = cfg.nametagPingEnabled;
         boolean wantTotem = cfg.nametagTotemPopsEnabled;
         boolean hideSelf  = com.aurora.client.util.StreamerMode.hideOwnName();
         boolean hideOthers = com.aurora.client.util.StreamerMode.hideOtherNames();
-        if (!wantPing && !wantTotem && !hideSelf && !hideOthers) return;
-
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null) return;
+        boolean wantLogo = cfg.nametagAuroraLogo;
+        if (!wantLogo && !wantPing && !wantTotem && !hideSelf && !hideOthers) return;
 
         boolean isSelf = mc.player != null && player.getUUID().equals(mc.player.getUUID());
+        boolean logo = wantLogo && PlayerNameLogo.visible(player, isSelf, isSelf ? hideSelf : hideOthers);
         if (isSelf) {
             if (hideSelf) {
                 state.nameTag = Component.literal(com.aurora.client.util.StreamerMode.ownAlias())
                         .setStyle(state.nameTag.getStyle());
+            } else if (logo) {
+                state.nameTag = PlayerNameLogo.prefixForTier(state.nameTag, tier);
             }
             return;
         }
 
-        if (hideOthers && !wantPing && !wantTotem) {
-            state.nameTag = com.aurora.client.util.StreamerMode.cachedOpponentComponent(player.getUUID());
+        if (!logo && !wantPing && !wantTotem) {
+            if (hideOthers) state.nameTag = com.aurora.client.util.StreamerMode.cachedOpponentComponent(player.getUUID());
             return;
         }
 
@@ -93,6 +105,9 @@ public abstract class PlayerEntityRendererMixin {
         boolean changed = false;
         if (hideOthers) {
             decorated = com.aurora.client.util.StreamerMode.opponentComponent(player.getUUID());
+            changed = true;
+        } else if (logo) {
+            decorated = PlayerNameLogo.prefixForTier(state.nameTag, tier);
             changed = true;
         } else {
             decorated = state.nameTag.copy();

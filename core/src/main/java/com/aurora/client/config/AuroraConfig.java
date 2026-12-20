@@ -822,6 +822,10 @@ public class AuroraConfig {
     /** Custom tab-list backdrop opacity (0.0 transparent .. 1.0 opaque; vanilla is 0.5). */
     public double tabListBgOpacity       = 0.5;
 
+    /** Display the Aurora mark on visible player nametags with an Aurora identity. */
+    public boolean nametagAuroraLogo = true;
+    /** Installation-wide. Profiles cannot change whether we share the badge with a server. */
+    public boolean shareAuroraLogo = true;
     /** Render the local player's own nametag in third-person camera views (F5). */
     public boolean nametagStyleShowSelf          = false;
     /** Draw drop shadow behind floating entity/player nametag text. */
@@ -1706,7 +1710,9 @@ public class AuroraConfig {
         json = KeybindMigrator.migrateConfigJson(json, LOGGER);
         json = TextStyleMigrator.migrateConfigJson(json, LOGGER);
         json = TitleBackdrop.migrateConfig(json);
-        AuroraConfig loaded = GSON.fromJson(ResourcePackMigrator.migrateConfig(json), AuroraConfig.class);
+        var root = ResourcePackMigrator.migrateConfig(json);
+        if (root.isJsonObject()) NametagMigrator.migrateConfig(root.getAsJsonObject().asMap());
+        AuroraConfig loaded = GSON.fromJson(root, AuroraConfig.class);
         if (loaded == null) throw new com.google.gson.JsonParseException("Config is null");
         try {
             if (loaded.pulsarSettings == null) loaded.pulsarSettings = new dev.phenomena.config.Config();

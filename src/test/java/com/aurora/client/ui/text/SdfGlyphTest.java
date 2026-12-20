@@ -61,6 +61,38 @@ class SdfGlyphTest {
         }
     }
 
+    @Test void playerNamesKeepTheMeasuredInkBoxAcrossFiltersAndRetainPartialCoverage() throws Exception {
+        var bounds = new SdfGlyphProvider.Bounds(1, 2, 7, 9);
+        try (var input = Files.newInputStream(font("fira-sans-medium"));
+             var strike = SdfStrike.open(input, weight("fira-sans-medium"))) {
+            for (int tier = 0; tier < 4; tier++) {
+                var field = strike.render('O');
+                var bitmap = new NameGlyphBitmap(field, bounds, tier);
+                int scale = tier < 2 ? 1 : 2;
+                assertEquals(scale * field.width(), bitmap.getPixelWidth());
+                assertEquals(scale * field.height(), bitmap.getPixelHeight());
+                int pad = scale * (SdfTextMath.SPREAD + SdfTextMath.PADDING);
+                float dx = pad * (bitmap.getRight() - bitmap.getLeft()) / bitmap.getPixelWidth();
+                float dy = pad * (bitmap.getBottom() - bitmap.getTop()) / bitmap.getPixelHeight();
+                assertEquals(bounds.left(), bitmap.getLeft() + dx, 1e-5);
+                assertEquals(bounds.right(), bitmap.getRight() - dx, 1e-5);
+                assertEquals(bounds.top(), bitmap.getTop() + dy, 1e-5);
+                assertEquals(bounds.bottom(), bitmap.getBottom() - dy, 1e-5);
+                var coverage = NameGlyphBitmap.coverage(strike.render('O'), tier);
+                boolean solid = false, partial = false;
+                for (int i = 0; i < coverage.pixels().length; i++) {
+                    int alpha = coverage.pixels()[i] & 255;
+                    solid |= alpha == 255;
+                    partial |= alpha > 0 && alpha < 255;
+                    int x = i % coverage.width(), y = i / coverage.width();
+                    if (x == 0 || x == coverage.width() - 1 || y == 0 || y == coverage.height() - 1)
+                        assertEquals(0, alpha);
+                }
+                assertTrue(solid && partial, "tier " + tier);
+            }
+        }
+    }
+
     @Test void firstUseRasterizationHasAnOutsideBorderAndReportsItsCpuCost() throws Exception {
         int samples = ASCII_END - ASCII_START;
         long[] times = new long[samples];
