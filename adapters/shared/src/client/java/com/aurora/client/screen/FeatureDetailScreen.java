@@ -95,10 +95,10 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
 
     /** Fits the description to one line (full text on hover, Q34a) plus the health/credit line. */
     private void layoutHeader() {
-        int width = Math.max(1, LIST_W - 2 * com.aurora.client.ui.util.UiDensity.TITLE_X);
+        int width = Math.max(1, LIST_W - ROW_LEFT - rowRight());
         var catalog = com.aurora.client.feature.FeatureCatalog.feature(meta.id);
         String summary = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
-        if ("zoom".equals(meta.id)) summary = "Hold the zoom key to get a closer look without a spyglass.";
+        summary = InspectorPage.summary(meta.id, summary);
         fullHeaderDescription = (meta.description != null && !meta.description.isBlank()) ? meta.description : summary;
         if (this.font == null || summary == null || summary.isBlank()) {
             descriptionLines = List.of();
@@ -535,6 +535,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         transientStateClosed = false;
         if (firstInit) {
             firstInit = false;
+            scroll.set(Math.clamp(sidebar.savedScroll(), 0, rowsLayout.maxScroll()));
             windowMotion.beginOpen(System.nanoTime());
             for (FeatureSetting s : meta.settings) {
                 s.onDetailScreenOpen();
@@ -599,7 +600,11 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         syncResetButton(); // the confirm timeout restores the label with no timer
-        if (pendingReveal != null && pendingReveal.section() != null) pendingReveal.section().expandForReveal();
+        if (pendingReveal instanceof com.aurora.client.screen.setting.SectionHeaderSetting header) header.expandForReveal();
+        else if (pendingReveal != null && pendingReveal.section() != null) {
+            pendingReveal.section().expandForReveal();
+            if (!pendingReveal.isVisible()) pendingReveal = pendingReveal.section();
+        }
         refreshLayout();
         int listX = rowsLayout.viewport().x - ROW_LEFT;
         int totalRowsH = rowsLayout.extent();
@@ -807,7 +812,9 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
             // Rows fade into the window tint at both clip edges while more content lies beyond.
             int fadeSurface = MaterialSurface.color(ThemeToken.WINDOW_FILL);
             if (totalRowsH == 0)
-                ctx.text(this.font, AuroraFontRenderer.caption("This feature has no additional settings."),
+                ctx.text(this.font, AuroraFontRenderer.caption(meta.id.equals("saturation_bar")
+                                ? "Saturation drains before your hunger bar drops."
+                                : "This feature has no additional settings."),
                         com.aurora.client.ui.util.UiDensity.detailTitleX(compactFrame),
                         AuroraFontRenderer.captionY(this.font, bodyTop() + 2, -1),
                         MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
@@ -1163,6 +1170,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
      */
     @Override
     public void removed() {
+        sidebar.rememberScroll(scroll.current());
         closeTransientState();
         super.removed();
     }

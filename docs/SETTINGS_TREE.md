@@ -1,6 +1,6 @@
 # Aurora Client: settings and features tree
 
-A map of everything a player can see, turn on or change in Aurora, as of 2026-11-12, including the Settings sub-tabs (reorganized 2026-12-06). Written to be edited and handed back.
+A guide to the feature list, settings pages and controls in Aurora, updated 2026-12-20.
 
 ## How to edit this file
 
@@ -90,15 +90,23 @@ Other things drawn on the HUD that are not movable modules:
 
 ### 4.1 Screen layout
 
-- **Features** tab (named Mods until 2026-11-14): the feature cards. `{ui:tabMods}`
-- **Settings** tab: global settings on five pages, chosen from sub-tabs across the top (see 4.3). `{ui:tabSettings}`
-- **Profiles** tab opens the profile manager. `{ui:profiles}`
-- **Search features and settings…** field (Features tab): searches names, descriptions, settings and Settings-tab entries. Combine a feature and a setting in either order, like “crosshair thickness”. The best matches appear first. Click the setting name below the feature, right-click the card or use Shift+Enter on a focused card to open the matching row. A Settings entry opens on its page. Typing on the Settings tab starts a search. Escape clears the search and returns to your previous scroll position. Press it again to close the menu. `{ui:search}`
-- **List / Grid** layout buttons (Features tab) · default Grid. `{moduleGridView}`
-- **On a card**: left-click or Enter turns the feature on/off; right-click opens its detail screen. `{ui:card}`
-- **On a detail screen**: the feature's on/off toggle, its settings, **Reset** (restores this feature's defaults) and **Done**. `{ui:detail}`
+- **Features** lists the controls for each feature. Choose a name to open it or use its switch to turn it on or off. `{ui:tabMods}` `{ui:card}`
+- **Settings** opens General on the first visit and remembers the most recent page until the menu closes. `{ui:tabSettings}`
+- **Profiles** opens the profile manager. `{ui:profiles}`
+- **Search all** is available in Features and Settings. Use Ctrl+K or Ctrl+F to focus it. Combine words like "crosshair thickness" or "search typo". Each matching control shows its destination. Choose a result or press Enter to reveal the first match. Escape or the clear button restores the sidebar. `{ui:search}`
+- **Feature Categories** groups the list into View, Combat, HUD, Maps, Items and Tools. Use the arrows beside search to fold or expand all six. Open a group to browse it. The reorder button lets you drag features into a custom flat list. `{moduleCategories}`
+- **Detail pane** keeps the feature switch beside its title. Click a section to open or close it. Closed sections show examples of their controls when space allows. **Reset** restores feature defaults after confirmation. **Done** closes the menu. `{ui:detail}`
 
-### 4.2 Features tab: 33 cards, in grid order
+### 4.2 Feature groups and controls
+
+| Group | Features |
+|---|---|
+| View | Zoom, Full Bright, No Fog, Pack Tweaks, Free Look, Block Overlay, Crosshair, Particles, Animations |
+| Combat | Health Indicators, Hitbox, Better Hitreg, Hit Color, Reach Display, Totem Pop Counter, Pulsar |
+| HUD | Saturation Bar, Alerts, Info HUD, CPS, Armor HUD, Inventory HUD, Potion HUD, Ping, Keystrokes, Scoreboard HUD, Vanilla HUD |
+| Maps | Waypoints, Minimap, World Map |
+| Items | Glint Color, Container Preview, Item Physics, Item Scale, Held Item Seam Fix |
+| Tools | Sprint & Sneak, Chat, Media Controls, Memory |
 
 The default shown after each card title is its card toggle in a fresh install. A card marked *combined* is on when any of its parts is on, and switching it flips every part together.
 
@@ -111,33 +119,35 @@ Narrow your view while a key is held, like a spyglass.
 
 #### Full Bright · off `{card:full_bright}`
 Brightness past the vanilla maximum.
-- **Brightness %**: slider 100–1500 · 500%. `{fullBrightGamma}`
+- **Brightness**: slider 100–1500 · 500%. `{fullBrightGamma}`
 
 #### No Fog · off `{card:no_fog}`
 Pushes distance fog back.
-- **Distance Multiplier**: slider 1–20 (step 1) · 4×. `{fogDistanceMultiplier}`
+- **Fog Distance**: slider 1–20 (step 1) · 4×. `{fogDistanceMultiplier}`
 
 #### Pack Tweaks · off · combined `{card:pack_tweaks}`
 Turning the card on enables totem and shield tweaks. Water and lava clarity, local time
 and local weather each require a separate choice. Turning the card off disables all its
 effects. Star Brightness also counts toward the card's on/off state.
-- *Post-Processing*
-  - **Motion Blur** controls world blur from off to 85%. The HUD stays sharp. `{motionBlurStrength}`
-  - **Directional Blur** appears above 0%. Enable it to blur only while turning the camera. It starts off, keeping the existing temporal effect. `{motionBlurDirectional}`
-- *Totem Particles*
+- *Fire & Hurt Camera* controls the height and opacity of flames and how much the camera moves when hurt.
+- *Shield & Totem*
   - **Resize Totem Particles** controls the particle size slider. It starts off. `{totemTweaksEnabled}`
-  - **Totem Particle Size %**: slider 25–100 · 56% · size of the totem pop burst. `{totemParticleScale}`
-- *Shield*
-  - **Custom Model**: toggle · off · moves your first-person shield. `{shieldTweaksEnabled}`
-  - **Style**: dropdown Vanilla / Lowered / Side / Compact · Side. `{shieldStyle}`
-  - **Shield Status**: toggle · off · tints shields by cooldown state. `{shieldStatusEnabled}`
+  - **Totem Particle Size**: slider 25–100 · 56% · size of the totem pop burst. `{totemParticleScale}`
+  - **Custom Shield Position**: toggle · off · moves your first-person shield. `{shieldTweaksEnabled}`
+  - **Shield Style**: dropdown Vanilla / Lowered / Side / Compact · Side. `{shieldStyle}`
+  - **Shield Status Tint**: toggle · off · tints shields by cooldown state. `{shieldStatusEnabled}`
   - **Available Color**: color · green, 40% opacity. `{shieldStatusAvailableColor}`
   - **Disabled Color**: color · red, 40% opacity · shown after an axe disables your shield. `{shieldStatusDisabledColor}`
-- *Environment / Clarity*
+- *Camera Effects*
+  - **Motion Blur** controls world blur from off to 85%. The HUD stays sharp. `{motionBlurStrength}`
+  - **Directional Blur** appears above 0%. Enable it to blur only while turning the camera. It starts off, keeping the existing temporal effect. `{motionBlurDirectional}`
+- *Time & Weather* changes the local view of the day and weather.
+- *Sky* groups the sky style, color and stars.
+- *Liquid Clarity*
   - **Underwater Clarity** enables a custom underwater fog distance. It starts off. `{underwaterClarityEnabled}`
-  - **Underwater Fog Multiplier**: slider 1–20 (step 1) · 8×. `{underwaterFogMultiplier}`
+  - **Underwater View Distance**: slider 1–20 (step 1) · 8×. `{underwaterFogMultiplier}`
   - **Lava Clarity** enables a custom lava fog distance. It starts off. `{lavaClarityEnabled}`
-  - **Lava Fog Multiplier**: slider 1–50 (step 1) · 8×. `{lavaFogMultiplier}`
+  - **Lava View Distance**: slider 1–50 (step 1) · 8×. `{lavaFogMultiplier}`
 
 #### Health Indicators · off · combined `{card:player_health}`
 Health shown above mobs (and optionally players), and your own on the HUD; each part has its own switch. Named Entity Health until 2026-11-18.
@@ -146,11 +156,11 @@ Health shown above mobs (and optionally players), and your own on the HUD; each 
   - **Display Mode**: dropdown Number / Hearts · Number · Hearts is vanilla's heart bar: its sprites, containers, absorption, damage blink and low-health jiggle. `{playerHealthDisplayMode}`
   - **Only Attacked**: toggle · off · only entities you have hit. `{playerHealthOnlyAttacked}`
   - **Show Players**: toggle · off · include other players. `{playerHealthShowPlayers}`
-- *Your Health*
+- *Your Health HUD*
   - **Show on HUD**: toggle · off · your health to two decimals (20.00), absorption added to the same number (28.00 after a golden apple), a draggable HUD module; works without the labels above entities. `{playerHealthHudEnabled}`
   - **Text Color**: color · HUD default. `{playerHealthHudTextColor}`
   - **Background**: dropdown None / Solid · None. `{playerHealthHudBgMode}`
-  - **Background Color (when Solid)**: color · 50% black. `{playerHealthHudBgColor}`
+  - **Background Color**: color · 50% black. `{playerHealthHudBgColor}`
 
 #### Free Look · off `{card:free_look}`
 Look around without turning your character.
@@ -176,30 +186,29 @@ Press once to sprint or sneak instead of holding. The sprint toggle, this card's
 - **Toggle Sprint Key**: key · Left Ctrl. `{toggleSprintKey}`
 - **Toggle Sneak Key**: key · unbound. `{toggleSneakKey}`
 - **Show Status HUD**: toggle · on. `{toggleSprintSneakHudEnabled}`
-- **HUD Display Mode**: dropdown Both / Individual / Bracketed Text · Both. `{toggleSprintSneakDisplayMode}`
-- **HUD Background**: dropdown None / Solid · None. `{sprintHudBgMode}` *(VANILLA folded to Solid; see Armor HUD.)*
-- **HUD Background Color (when Solid)**: color · black, 50%. `{sprintHudBgColor}`
+- **Display Mode**: dropdown Both / Individual / Bracketed Text · Both. `{toggleSprintSneakDisplayMode}`
+- **Background**: dropdown None / Solid · None. `{sprintHudBgMode}` *(VANILLA folded to Solid; see Armor HUD.)*
+- **Background Color**: color · black, 50%. `{sprintHudBgColor}`
 
 #### Alerts · off · combined `{card:alerts}`
 Warnings for expiring effects and low durability, shown as two HUD modules (Armor Alert, Potion Alert) instead of a shared popup.
-- *Effect Expiry*
-  - **Effect Expiry Alert**: toggle · off · master for this section. `{effectExpiryAlertEnabled}`
-  - **Expiry Threshold**: slider 1–60 · 10. `{effectExpiryThresholdSeconds}`
-- *Per-Effect Alerts*
-  - **Effect list**: search and add the effects that should alert · empty. `{effectExpiryIncludedEffects}`
-- *Armor & Tools*
+- *Triggers*
   - **Armor Durability Alert**: toggle · off. `{armorAlertEnabled}`
-  - **Also Alert Held Tools**: toggle · off. `{toolDurabilityAlertEnabled}`
-  - **Threshold (%)**: slider 1–100 · 10%. `{armorAlertThresholdPct}`
-- *Alert HUD Modules*
-  - **Armor Alert Module**: toggle · off · the Armor Alert row in the HUD editor, one row per latched low-durability item. `{armorAlertHudEnabled}`
-  - **Armor Module Background**: dropdown None / Solid · None. `{armorAlertBgMode}`
-  - **Armor Module Background Color (when Solid)**: color · black, 50%. `{armorAlertBgColor}`
-  - **Armor Module Text Color**: color · HUD default. `{armorAlertTextColor}`
-  - **Effect Alert Module**: toggle · off · the Potion Alert row in the HUD editor, one row per latched effect with its sprite, name and seconds left. `{effectExpiryHudEnabled}`
-  - **Effect Module Background**: dropdown None / Solid · None. `{effectExpiryBgMode}`
-  - **Effect Module Background Color (when Solid)**: color · black, 50%. `{effectExpiryBgColor}`
-  - **Effect Module Text Color**: color · HUD default. `{effectExpiryTextColor}`
+  - **Include Held Tools**: toggle · off. `{toolDurabilityAlertEnabled}`
+  - **Armor Alert Below**: slider 1–100 · 10%. `{armorAlertThresholdPct}`
+  - **Effect Expiry Alert**: toggle · off · master for this section. `{effectExpiryAlertEnabled}`
+  - **Warn Before Expiry**: slider 1–60 · 10. `{effectExpiryThresholdSeconds}`
+- *Tracked Effects*
+  - **Effect list**: search and add the effects that should alert · empty. `{effectExpiryIncludedEffects}`
+- *HUD Appearance*
+  - **Show Armor Alert HUD**: toggle · off · the Armor Alert row in the HUD editor, one row per latched low-durability item. `{armorAlertHudEnabled}`
+  - **Armor Background**: dropdown None / Solid · None. `{armorAlertBgMode}`
+  - **Armor Background Color**: color · black, 50%. `{armorAlertBgColor}`
+  - **Armor Text Color**: color · HUD default. `{armorAlertTextColor}`
+  - **Show Potion Alert HUD**: toggle · off · the Potion Alert row in the HUD editor, one row per latched effect with its sprite, name and seconds left. `{effectExpiryHudEnabled}`
+  - **Potion Background**: dropdown None / Solid · None. `{effectExpiryBgMode}`
+  - **Potion Background Color**: color · black, 50%. `{effectExpiryBgColor}`
+  - **Potion Text Color**: color · HUD default. `{effectExpiryTextColor}`
 - *Sound*
   - **Play Sound**: toggle · on. `{armorAlertSound}`
   - **Sound Choice**: dropdown Pling / Experience Orb / Bell / Armor Equip / Anvil Land / Note Bass · Pling. `{armorAlertSoundChoice}`
@@ -225,22 +234,21 @@ Replaces the crosshair. Two sections, both open; items joined with ` | ` share o
 
 #### Hitbox · on · combined `{card:hitbox}`
 Draws entity hitboxes like F3+B, with your colors.
-- *General*
+- *Entity Hitboxes*
   - **Toggle Key**: key · B · turns hitboxes on/off. `{hitboxToggleKey}`
-  - **Show Eye-Level Line**: toggle · off. `{hitboxEyeLine}`
-  - **Show Look Direction**: toggle · off. `{hitboxLookDirection}`
+  - **Eye-Level Line**: toggle · off. `{hitboxEyeLine}`
+  - **Look Direction**: toggle · off. `{hitboxLookDirection}`
   - **Look Length**: slider 0.1–20 blocks · 0.1. `{hitboxLookLength}`
-- *Appearance*
   - **Line Width**: slider 0.5–6 (step 0.5) · 2. `{hitboxLineWidth}`
   - **Hitbox Color**: color · yellow. `{hitboxColor}`
-- *Projectiles*
-  - **Separate Projectile Color**: toggle · on. `{hitboxProjectileColorEnabled}`
-  - **Projectile Color**: color · yellow. `{hitboxProjectileColor}`
-  - **Projectile Line Width**: slider 0.5–6 (step 0.5) · 2. `{hitboxProjectileLineWidth}`
 - *Targeted Entity*
   - **Targeted Eye-Level Line**: toggle · off. `{hitboxTargetEyeLine}`
   - **Targeted Look Direction**: toggle · off. `{hitboxTargetLookDirection}`
   - **Targeted Color**: color · dark red. `{hitboxTargetColor}`
+- *Projectiles*
+  - **Separate Projectile Color**: toggle · on. `{hitboxProjectileColorEnabled}`
+  - **Projectile Color**: color · yellow. `{hitboxProjectileColor}`
+  - **Projectile Line Width**: slider 0.5–6 (step 0.5) · 2. `{hitboxProjectileLineWidth}`
 
 #### Better Hitreg · off `{card:better_hitreg}`
 Plays your hit feedback after a latency you choose. Original project by Jass.
@@ -261,59 +269,63 @@ Recolors the damage flash.
 Recolors the enchantment glint.
 - **Glint Color**: color · black. `{glintColor}`
 - **Alternative Glint**: toggle · on · lets dark colors show as moving shadow. `{glintColorAlternative}`
-- **Intensity (%)**: slider 0–100 · 67%. `{glintColorIntensity}`
+- **Intensity**: slider 0–100 · 67%. `{glintColorIntensity}`
 - **Tint Armor**: toggle · on. `{glintColorTintArmor}`
 
 #### Info HUD · off `{card:info_module}`
 Corner readout of FPS, coordinates and more.
-- **Text Color**: color · orange. `{infoModuleTextColor}`
-- **Background**: dropdown None / Solid · None. `{infoBgMode}` *(VANILLA folded to Solid; see Armor HUD.)*
-- **Background Color (when Solid)**: color · black, 50%. `{infoBgColor}`
 - *Performance*
-  - **Show FPS**: toggle · on. `{showFps}`
+  - **FPS**: toggle · on. `{showFps}`
+  - **Ping**: toggle · off. `{infoShowPing}`
+  - **CPS**: toggle · off. `{infoShowCps}`
   - **Frame Time Graph** shows the last 60 frame intervals. Amber marks frames above the target time and red marks frames of 50 ms or more. Off by default. `{infoFrameGraph}`
-  - **Show Frame Time**: toggle · off. `{infoShowFrameTime}`
-  - **Show CPU** and **Show GPU** are off by default. CPU is the game process share of available logical processors. GPU shows how much of each frame Minecraft spends on the GPU. Unsupported timers show Unavailable. At the original top-left position the hardware rows move below Keystrokes if both would overlap. You can move the panel in the HUD Editor. `{infoShowCpu}` `{infoShowGpu}`
-  - **Show Memory**: toggle · off. `{infoShowMemory}`
-  - **Show Ping**: toggle · off. `{infoShowPing}`
-  - **Show CPS**: toggle · off. `{infoShowCps}`
+  - **Frame Time**: toggle · off. `{infoShowFrameTime}`
+  - **CPU** and **GPU** are off by default. CPU is the game process share of available logical processors. GPU shows how much of each frame Minecraft spends on the GPU. Unsupported timers show Unavailable. At the original top-left position the hardware rows move below Keystrokes if both would overlap. You can move the panel in the HUD Editor. `{infoShowCpu}` `{infoShowGpu}`
+  - **Memory**: toggle · off. `{infoShowMemory}`
 - *Position*
-  - **Show Coords**: toggle · off. `{showCoords}`
-  - **Show Facing**: toggle · off. `{infoShowFacing}`
-  - **Show In-chunk Position**: toggle · off. `{infoShowChunkLocal}`
-  - **Show Chunk Coords**: toggle · off. `{infoShowChunkCoords}`
-  - **Show Y vs Sea Level**: toggle · off. `{infoShowYRelSea}`
-- *World*
-  - **Show Time**: toggle · off. `{showTime}`
-  - **Show Biome**: toggle · off. `{infoShowBiome}`
-  - **Show Dimension**: toggle · off. `{infoShowDimension}`
-  - **Show Light Level**: toggle · off. `{infoShowLightAtFeet}`
-- *Playtime*
-  - **Show Playtime**: toggle · off. `{infoShowPlaytime}`
-  - **Playtime per-World**: toggle · on · this world only vs lifetime total. `{infoPlaytimePerWorld}`
+  - **Coordinates**: toggle · off. `{showCoords}`
+  - **Facing**: toggle · off. `{infoShowFacing}`
+  - **In-Chunk Position**: toggle · off. `{infoShowChunkLocal}`
+  - **Chunk Coordinates**: toggle · off. `{infoShowChunkCoords}`
+  - **Height vs Sea Level**: toggle · off. `{infoShowYRelSea}`
+- *World & Playtime*
+  - **World Time**: toggle · off. `{showTime}`
+  - **Biome**: toggle · off. `{infoShowBiome}`
+  - **Dimension**: toggle · off. `{infoShowDimension}`
+  - **Light Level**: toggle · off. `{infoShowLightAtFeet}`
+  - **Playtime**: toggle · off. `{infoShowPlaytime}`
+  - **Per-World Playtime**: toggle · on · this world only vs lifetime total. `{infoPlaytimePerWorld}`
+- *Appearance*
+  - **Text Color**: color · orange. `{infoModuleTextColor}`
+  - **Background**: dropdown None / Solid · None. `{infoBgMode}` *(VANILLA folded to Solid; see Armor HUD.)*
+  - **Background Color**: color · black, 50%. `{infoBgColor}`
 
 #### CPS · off `{card:cps}`
 Clicks-per-second counter.
 - **Text Color**: color · HUD default. `{cpsTextColor}`
 - **Background**: dropdown · None. `{cpsBgMode}`
-- **Background Color (when Solid)**: color · black, 50%. `{cpsBgColor}`
+- **Background Color**: color · black, 50%. `{cpsBgColor}`
 
 #### Armor HUD · on `{card:armor_hud}`
 Your armor — and optionally your hands — and its durability. Slots are always square: a readout too wide for its slot is drawn smaller. It grows away from the screen centre along its layout (beside the hotbar, extra pieces extend outward); its position places a full four-piece set.
 - **Text Color**: color · white. `{armorHudTextColor}`
 - **Durability Format**: dropdown Remaining / Remaining of Max / Percentage / None · Remaining. `{armorDurabilityFormat}`
-- **Show Durability Bars**: toggle · on (since 2026-11-14). `{armorShowDurabilityBars}`
+- **Durability Bars**: toggle · on (since 2026-11-14). `{armorShowDurabilityBars}`
 - **Horizontal Layout**: toggle · on. `{armorHorizontal}`
 - **Show Main Hand**: toggle · off · the main hand in the strip when it holds something. `{armorHudShowMainHand}`
 - **Show Off Hand**: toggle · off · the off hand in the strip when it holds something. `{armorHudShowOffHand}`
 - **Background**: dropdown None / Solid / Vanilla · Vanilla. The Vanilla strip sits behind the items only. Durability numbers use the HUD text shadow without a separate background. `{armorHudBgMode}`
-- **Background Color (when Solid)**: color · black, 50%. `{armorHudBgColor}`
+- **Background Color**: color · black, 50%. `{armorHudBgColor}`
+
+#### Inventory HUD · off `{card:inventory_hud}`
+- *Display & Layout* lets you include the hotbar, use compact spacing, show stack counts and hide an empty inventory. **Open HUD Editor** lets you place the panel.
+- *Appearance* controls the background and its color.
 
 #### Reach Display · off `{card:reach_display}`
 Distance of your last hit.
 - **Text Color**: color · HUD default. `{reachDisplayTextColor}`
 - **Background**: dropdown · None. `{reachBgMode}`
-- **Background Color (when Solid)**: color · black, 50%. `{reachBgColor}`
+- **Background Color**: color · black, 50%. `{reachBgColor}`
 
 #### Potion HUD · on `{card:potion_hud}`
 Active effects with timers (replaces vanilla's effect icons). It grows from the screen edge toward the centre, the first effect nearest the edge, and wraps into a new line nearer the centre (a new row when Condensed, a new column otherwise).
@@ -321,16 +333,16 @@ Active effects with timers (replaces vanilla's effect icons). It grows from the 
 - **Background**: dropdown · Vanilla (vanilla's status-effect container behind each icon; VANILLA is offered only here and on Armor HUD). `{potionBgMode}`
 - **Vanilla Layout**: segmented Standard / Condensed · Standard; Vanilla background only. Standard lists names and timers beside the icons; Condensed is a vanilla-style row with the time in each container's corner (4m, then 59s). `{potionVanillaLayout}`
 - **Effects per Line**: slider 1–12 · 6 · effects before the list wraps; also capped to what fits on screen. `{potionMaxPerLine}`
-- **Background Color (when Solid)**: color · black, 50%. `{potionBgColor}`
+- **Background Color**: color · black, 50%. `{potionBgColor}`
 
 #### Ping · off · combined `{card:ping}`
 Latency as numbers.
 - **Text Color**: color · follows latency (green, yellow, red) until set. `{pingHudTextColor}`
 - **Background**: dropdown None / Solid · None. `{pingHudBgMode}`
-- **Background Color (when Solid)**: color · 50% black. `{pingHudBgColor}`
+- **Background Color**: color · 50% black. `{pingHudBgColor}`
 - **Show Ping HUD**: toggle · off. `{pingHudEnabled}`
 - **Show in Tab List**: toggle · off. `{tabPingEnabled}`
-- **Show in Player Nametags**: toggle · off. `{nametagPingEnabled}`
+- **Show in Nametags**: toggle · off. `{nametagPingEnabled}`
 
 #### Totem Pop Counter · off `{card:totem_pop}`
 Counts totem pops.
@@ -338,34 +350,36 @@ Counts totem pops.
 - **Reset Counter Key**: key · K. `{totemResetKey}`
 - **Show Other Players**: toggle · off. `{totemShowOthers}`
 - **Max Other Players**: slider 1–10 · 3. `{totemTopOthers}`
-- **Reset On Death**: toggle · on. `{totemResetOnDeath}`
-- **Show in Player Nametags**: toggle · off. `{nametagTotemPopsEnabled}`
+- **Reset on Death**: toggle · on. `{totemResetOnDeath}`
+- **Show in Nametags**: toggle · off. `{nametagTotemPopsEnabled}`
 - **Background**: dropdown · None. `{totemPopBgMode}`
-- **Background Color (when Solid)**: color · black, 50%. `{totemPopBgColor}`
+- **Background Color**: color · black, 50%. `{totemPopBgColor}`
 - **Reset Now**: button · clears all counts. `{action:totemResetNow}`
 
 #### Waypoints · off `{card:waypoints}`
 Markers in the world, plus automatic death waypoints.
-- **Manage Waypoints…**: button · opens the Waypoint Manager. `{action:waypointManager}`
-  - *Waypoint Manager screen* — Drop Waypoint marks your position. Ctrl+F searches by name, group, dimension or description. Escape cancels an inline rename first, then clears the search, clears group and dimension filters, and finally closes the manager. Each row has Copy, Edit and Delete. In Edit, Enter in a field saves, while Enter on a button activates it. Resizing keeps your draft, even with incomplete coordinates. `{screen:waypointManager}`
-- **Drop at Player Position**: button. `{action:waypointDrop}`
-- **Drop Key**: key · unbound. `{waypointDropKey}`
-- **Open Manager Key**: key · unbound. `{waypointManagerKey}`
-- **Display Style**: dropdown Beam / Block / Both · Beam. `{waypointDisplay}`
-- **Beam Width**: slider 0.1–1 · 0.3. `{waypointBeamWidth}`
-- **Block Highlight Radius**: slider 0–4 · 0. `{waypointBlockRadius}`
-- **Show Label**: toggle · on. `{waypointShowLabel}`
-- **Label Scale**: slider 0.5–2.5 · 1. `{waypointLabelScale}`
-- **Death Waypoint**: toggle · on. `{deathWaypointEnabled}`
-- **Replace Previous Death Waypoint**: toggle · on. `{deathWaypointReplacesPrevious}`
-- **Max Death Waypoints**: slider 1–20 · 3. `{deathWaypointMaxCount}`
-  - With replacement off, the next death removes the oldest death markers beyond the limit.
-    Manually placed waypoints stay where they are. If a removed marker was your destination,
-    navigation stops in that world.
-- *Visibility & Limits*
+- *Actions & Keybinds*
+  - **Manage Waypoints…**: button · opens the Waypoint Manager. `{action:waypointManager}`
+    - *Waypoint Manager screen* — Drop Waypoint marks your position. Ctrl+F searches by name, group, dimension or description. Escape cancels an inline rename first, then clears the search, clears group and dimension filters, and finally closes the manager. Each row has Copy, Edit and Delete. In Edit, Enter in a field saves, while Enter on a button activates it. Resizing keeps your draft, even with incomplete coordinates. `{screen:waypointManager}`
+  - **Drop at Current Position**: button. `{action:waypointDrop}`
+  - **Drop Key**: key · unbound. `{waypointDropKey}`
+  - **Open Manager Key**: key · unbound. `{waypointManagerKey}`
+- *Display & Limits*
+  - **Display Style**: dropdown Beam / Block / Both · Beam. `{waypointDisplay}`
+  - **Beam Width**: slider 0.1–1 · 0.3. `{waypointBeamWidth}`
+  - **Block Highlight Radius**: slider 0–4 · 0. `{waypointBlockRadius}`
+  - **Show Label**: toggle · on. `{waypointShowLabel}`
+  - **Label Scale**: slider 0.5–2.5 · 1. `{waypointLabelScale}`
   - **Visible Marker Limit**: slider 8–128 · 64. `{waypointMaxVisible}`
   - **World Beam Limit**: slider 1–64 · 16. `{waypointWorldMarkerLimit}`
   - **In-World Range**: slider 64–30000 · 10000. `{waypointMaxDistance}`
+- *Death Waypoints*
+  - **Death Waypoint**: toggle · on. `{deathWaypointEnabled}`
+  - **Replace Previous Death**: toggle · on. `{deathWaypointReplacesPrevious}`
+  - **Max Death Waypoints**: slider 1–20 · 3. `{deathWaypointMaxCount}`
+    - With replacement off, the next death removes the oldest death markers beyond the limit.
+      Manually placed waypoints stay where they are. If a removed marker was your destination,
+      navigation stops in that world.
   - **Death Waypoint Color**: color · red. `{deathWaypointColor}`
 
 #### Container Preview · on `{card:container_preview}`
@@ -426,7 +440,7 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Map Reading** · off. Hold a map with both hands when the other hand is empty. `{animMapReading}`
   - **Boat Rowing** · off. The driver follows the two paddles independently. `{animRowing}`
   - **Ladder Climbing** · off. Move hands and feet with vertical travel. `{animLadder}`
-  - **Eating & Drinking** · off. Players raise food to their mouths or tip their heads back to drink with either hand. `{animConsumePose}`
+  - **Eating & Drinking Pose** · off. Players raise food to their mouths or tip their heads back to drink with either hand. `{animConsumePose}`
   - **Detailed Bites & Sips** · off. With **Eating & Drinking** enabled, players nod with individual bites, tip drinks more slowly and support soup or stew with their free hand. `{animDetailedConsume}`
   - **Brushing** · off. Sweep the brush across the block in time with the dust. `{animBrush}`
   - **Goat Horn** · off. Raise the horn and lean back slightly as the note sounds. `{animGoatHorn}`
@@ -448,19 +462,17 @@ Shows your key and mouse presses.
 - **Panel Opacity**: slider 0–100% · 0%. `{keystrokesBgOpacity}`
 - **Scale**: slider · about 1.29 (same as resizing in the HUD Editor). `{hud:keystrokes.scale}`
 - **Background**: dropdown · Solid. `{keystrokesBgMode}`
-- **Background Color (when Solid)**: color · near-black. `{keystrokesBgColor}`
+- **Background Color**: color · near-black. `{keystrokesBgColor}`
 
 #### Minimap · off `{card:minimap}`
 Top-down map in a HUD corner.
-- **Toggle Key**: key · unbound · show/hide the minimap. `{minimapToggleKey}`
-- *Shape & Size*
-  - **Size (px)**: slider 64–256 · 128. `{minimapSize}`
+- *Map & Size*
+  - **Toggle Key**: key · unbound · show/hide the minimap. `{minimapToggleKey}`
+  - **Size**: slider 64–256 · 128. `{minimapSize}`
+  - **Zoom (blocks across)**: slider 16–256 · 100. `{minimapZoom}`
   - **Circular**: toggle · off. `{minimapCircular}`
   - **Rotate with Player**: toggle · off. `{minimapRotateWithPlayer}`
-- *Terrain*
-  - **Show Terrain**: toggle · on. `{minimapShowTerrain}`
-  - **Terrain Alpha**: slider 0–1 · 1. `{minimapTerrainAlpha}`
-- *Overlays*
+- *Overlays & Entities*
   - **Show Waypoints**: toggle · on. `{minimapShowWaypoints}`
   - **Waypoint Distance**: toggle · off. `{minimapShowWaypointDistance}`
   - **Show Entities**: toggle · off. `{minimapShowEntities}`
@@ -471,27 +483,38 @@ Top-down map in a HUD corner.
   - **Show Compass**: toggle · on. `{minimapShowCompass}`
   - **Show Coordinates**: toggle · on. `{minimapShowCoords}`
   - **Show Biome**: toggle · off. `{minimapShowBiome}`
-- *Zoom*
-  - **Zoom (blocks across)**: slider 16–256 · 100. `{minimapZoom}`
-- *Appearance*
+- *Terrain & Colors*
+  - **Show Terrain**: toggle · on. `{minimapShowTerrain}`
+  - **Terrain Opacity**: slider 0–100% · 100%. `{minimapTerrainAlpha}`
   - **Border Color**: color · follows theme accent. `{minimapBorderColor}`
   - **Coordinate Text Color**: color · white. `{minimapCoordColor}`
 
+#### Scoreboard HUD · off `{card:scoreboard}`
+- *Appearance & Layout* lets you set the scale, text color and background of the scoreboard sidebar. Choose **Open HUD Editor** to move it.
+
+#### Vanilla HUD · off `{card:vanilla_hud}`
+- *Visibility* controls the boss bar, action bar, titles, subtitles, toasts and advancements.
+- *Layout* opens the HUD Editor to reposition supported elements.
+
 #### World Map · off `{card:world_map}`
 Full-screen map of explored terrain.
-- *Navigation & Appearance*
+- *Map*
   - **Open World Map**: button · needs a world loaded and the feature on. `{action:openWorldMap}`
     - *World Map screen* supports dragging to pan, scrolling to zoom and switching dimensions. Only markers in view count toward the limit. Click a marker to edit it. `{screen:worldMap}`
     - Enter X and Z to jump to a location. Resizing keeps your draft. Outside the text field, press the World Map shortcut again to close the map.
   - **Waypoint Names**: toggle · on. `{worldMapShowWaypointNames}`
-- *Capture & Caching*
   - **Open Key**: key · Y. `{worldMapKey}`
-  - **Capture Budget**: slider 1–8 · 2 chunks per tick. `{worldMapCaptureBudget}`
-  - **Region Cache**: slider 8–192 · 64 tiles. `{worldMapCacheRegions}`
-- *Related Settings & Data*
   - **Minimap Settings**: link to the Minimap detail screen. `{link:minimap}`
   - **Waypoint Settings**: link to the Waypoints detail screen. `{link:waypoints}`
-  - **Legacy Data Import**: opens "Mapping data": copy legacy terrain / copy legacy waypoints. `{screen:mappingData}`
+- *Performance & Data*
+  - **Capture Speed**: slider 1–8 · 2 chunks per tick. `{worldMapCaptureBudget}`
+  - **Region Cache**: slider 8–192 · 64 tiles. `{worldMapCacheRegions}`
+  - **Import Old Map Data**: opens "Mapping data": copy legacy terrain / copy legacy waypoints. `{screen:mappingData}`
+
+#### Chat · off `{card:chat}`
+- *Formatting* groups Compact Duplicates, timestamps and player heads.
+- *Search, Copy & Peek* controls in-chat search, copying messages and the key to peek at chat while moving.
+- *History* sets the line limit and how much chat to keep locally for each server.
 
 #### Media Controls (off) `{card:media_controls}`
 
@@ -507,6 +530,14 @@ Full-screen map of explored terrain.
 
 In a world, Resource Packs blurs and dims the game behind the two pack lists. From the title screen the background stays opaque.
 
+#### Memory · off `{card:memory}`
+- *Clips & Library* opens **Clips and Recordings**, plays the **Latest Clip** and links to the **Memories Folder**. Set the save key, clip length and RAM limit here.
+- *Recording* groups the record, pause and marker keys with automatic recording and the recording indicator.
+- *Export* controls video quality, format, resolution, frame rate, audio and the interface. Manage the FFmpeg download here.
+
+#### Pulsar · off `{card:pulsar}`
+Open the [Pulsar dashboard](PULSAR.md) to review fights. Its Settings pages control capture, recording, reports and appearance. The Appearance shortcut opens Aurora's theme and font controls. Escape returns to Pulsar.
+
 #### Resourcepack Browser: removed `{card:resourcepack_browser}`
 No longer a card (2026-12-07). The Modrinth browser opens from global search or the Resource Pack Manager's **Modrinth** footer button (Options → Resource Packs, or Settings → Tools → Resource Packs → Open Pack Manager…), and its switch was retired. The catalog keeps the id as the unlisted Resource Pack Manager.
 
@@ -515,20 +546,13 @@ The Modrinth browser uses the same window and sidebar dimensions as Settings. Fi
 #### Display Settings: split `{card:miscellaneous}`
 No longer a card or a feature. Until 2026-11-23 it was one catalog feature holding Frame Pacing (since removed — handled by Ephemera), Decoupled Input, Tab List, Nametags, Per-Sound Volume, Streamer Mode and Server List; each remaining feature (`{card:decoupled_input}` … `{card:server_list}`) now has its own fair-play class, health note and reset, shown as an entry on a Settings sub-tab (4.3). Each keeps its own Enabled toggle in its rows.
 
-### 4.3 Settings tab: five sub-tabs across the top
+### 4.3 Settings pages
 
-The tab shows one page at a time, chosen from the sub-tabs in the row above the content (where the Modules tab has its layout buttons and search). Each page keeps its own scroll position. On a page, each entry is a header followed by its rows. Every on/off switch is an **Enabled** row under the header, never a switch in the header (one control language per page; reorganized 2026-12-06). When a feature's mixin is not working this session, its warning replaces the entry's one-line summary. At rest a page ends on a whole row or an entry heading, never through a row.
+Choose a page from the sidebar. Each page remembers its scroll position until the menu closes. Expand a section to change its settings. An **Enabled** switch inside a section turns that feature on or off.
 
 Simple config-backed setting rows here and on module detail pages show a small reset icon after their label only when the value differs from its factory default. Hover or keyboard narration names the setting and its displayed default. Click, Enter or Space restores that one value immediately and saves; it needs no confirmation. Value/control columns stay fixed and long modified labels ellipsize. Whole-feature Reset still requires a second press. Actions, previews, lists, per-item editors and the Keystrokes HUD layout Scale row have no individual reset. Keybind labels also show their descriptions on hover.
 
-```
- Settings
- ┌─────────┬────────────┬─────────────┬─────────────┬───────┐
- │ General │ Appearance │ World & HUD │ Performance │ Tools │
- └─────────┴────────────┴─────────────┴─────────────┴───────┘
-```
-
-#### Sub-tab: General `{subtab:general}`
+#### Page: General `{subtab:general}`
 
 Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Server List until 2026-12-06).
 
@@ -538,39 +562,33 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
 - *Search*
   - **Ctrl+K** opens global search in Aurora menus. Find features, individual controls, settings pages and profiles. Choose a control to jump to it. Search for the Resource Pack Manager, Modrinth Pack Browser, Screenshot Manager, Profile Manager, Waypoint Manager or Memory Library to open it directly. In a world, search waypoints by name, group, dimension or description. Select a waypoint to edit it. Escape returns to the search.
   - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
-  - **Search Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · maximum typos per search word. Words of 1–3 letters allow none, 4–6 allow one, 7–9 allow two and 10 or more allow three, up to the chosen limit. Global. `{searchTypoTolerance}`
-- *Player Nametags*
-  - **Show Aurora Logo** displays shared logos beside nametags and in the tab list. On by default. Only players loaded in your world have badge data. Streamer Mode hides the logo when it masks a name. `{nametagAuroraLogo}`
-  - **Share Aurora Logo** identifies Aurora to the server at login and shares a badge through skin settings. On by default across profiles. The badge updates at the next Minecraft settings sync. Reconnect to update the login brand too. `{shareAuroraLogo}`
+  - **Typo Tolerance**: segmented Exact / 1 / 2 / 3 · 2 · maximum typos per search word. Words of 1–3 letters allow none, 4–6 allow one, 7–9 allow two and 10 or more allow three, up to the chosen limit. Global. `{searchTypoTolerance}`
 - *Text Editing* `{card:text_editing}`
   - **Unicode Navigation** keeps combined letters and emoji together when moving, selecting or deleting. Word shortcuts and double-click use Unicode word boundaries except in slash commands. Off by default. `{textEditingUnicode}`
   - **Undo in Minecraft Fields** extends Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z to single-line fields including chat. Each field keeps up to 100 edits in memory. Off by default. `{textEditingUndo}`
   - Both preferences apply across profiles. Modern UI takes over both controls when installed.
+- *Per-Sound Volume* `{card:sound_volumes}`
+  - **Enabled**: toggle · on; **Open Sound Volume Mixer…**: button; **Reset All Sound Overrides**: button. `{soundVolumesEnabled}`
 - *Startup Chime*
   - **Play Startup Chime** plays once when the main menu is ready. Direct world joins skip it. Off by default. `{startupChime}`
   - **Chime Sound** selects one of six sounds, initially Pling. **Test Chime** previews it even when the chime is off. Both preferences apply across profiles and are independent of Alerts. `{startupChimeSound}`
-- *Per-Sound Volume* `{card:sound_volumes}`
-  - **Enabled**: toggle · on; **Open Sound Volume Mixer…**: button; **Reset All Sound Overrides**: button. `{soundVolumesEnabled}`
 - *Server List* `{card:server_list}`
   - **Enabled**: toggle · on · reorder the Multiplayer list by dragging: the server's row lifts on a glazed card and the others part to open its gap (2026-12-07). `{serverListDragReorder}`
+- *Player Nametags*
+  - **Show Aurora Logo** displays shared logos beside nametags and in the tab list. On by default. Only players loaded in your world have badge data. Streamer Mode hides the logo when it masks a name. `{nametagAuroraLogo}`
+  - **Share Aurora Logo** identifies Aurora to the server at login and shares a badge through skin settings. On by default across profiles. The badge updates at the next Minecraft settings sync. Reconnect to update the login brand too. `{shareAuroraLogo}`
 - *Streamer Mode* `{card:streamer_mode}`
   - **Enabled**: toggle · off; **Hide Own Name**, **Own Alias**, **Hide Own Skin**, **Hide Server Address**, **Hide Coordinates**, **Hide Opponent Names**, **Opponent Nametag**, **Number Opponents**, **Custom Opponent Color**, **Opponent Tag Color**. `{streamerModeEnabled}`
 
-#### Sub-tab: Appearance `{subtab:appearance}`
-
-- *Feature Order*
-  - **Feature Categories** shows preset groups by default. Turn it off to keep a single list. Arranging a feature also selects the flat list. Switching back to categories keeps your order. `{moduleCategories}`
-- *Window* (this session)
-  - **Borderless Fullscreen** fills the current monitor. **Borderless Maximized** leaves the taskbar visible.
-  - **Windowed** restores the original position and size. Use it first to leave native fullscreen.
+#### Page: Appearance `{subtab:appearance}`
 
 - *Theme* `{card:theme}`
   - **Enabled**: toggle · on (off = fixed factory palette instead of your colors). `{themeEnabled}`
-  - **Accent Color**: swatch grid + picker · indigo (#5C6BC0), the logo's family. `{theme.accent}`
-  - **Background Color**: swatch grid + picker · graphite (#16171D). `{theme.background}`
-  - *Surfaces* (the sliders grouped under one caption)
-    - **Background Opacity**: slider 0–100% (step 5%) · 82% (new installs) · the tint's density only. `{theme.backgroundOpacity}`
-    - **Blur Radius**: slider Off–10 px (GUI pixels, step 1 px) · 10 px (new installs; capped from 32) · how blurred the backdrop behind glass is. `{theme.blurRadius}`
+  - **Accent Color**: swatch grid + picker · mint (#8DEECD). `{theme.accent}`
+  - **Background Color**: swatch grid + picker · deep green (#122524). `{theme.background}`
+- *Display* includes Menu Size and the glass controls.
+  - **Background Opacity**: slider 0–100% (step 5%) · 82% (new installs) · the tint's density only. `{theme.backgroundOpacity}`
+  - **Blur Radius**: slider Off–10 px (GUI pixels, step 1 px) · 10 px (new installs; capped from 32) · how blurred the backdrop behind glass is. `{theme.blurRadius}`
 - *Text & Fonts* · no switch `{card:text_fonts}` · font, weight, modifiers and case apply wherever the Text Renderer does
   - **Text Renderer**: dropdown Off / Aurora UI Only / All Text · All Text · Aurora UI Only styles text on Aurora's own windows (Pulsar's dashboard included), never the in-game HUD or vanilla screens; All Text adds the HUD and every vanilla string. `{textRendererMode}`
   - **Font** previews Inter, JetBrains Mono, Roboto, Poppins, DM Sans, Public Sans, Nunito, Figtree and Fira Sans (default) in their own typefaces. To use Minecraft text, switch Text Renderer off. `{activeFont}`
@@ -579,14 +597,20 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
   - **Case**: segmented Aa / AA / aa · Aa. `{textCase}`
   - **HUD Text Shadow**: segmented Off / Normal / Full · Normal (Off before 2026-11-14) · in-world HUD only (Normal = Minecraft's drop shadow, Full = outline); menus never shadow text. `{textHudShadow}`
   - **Preview**: one sample line in the current options, with the HUD shadow.
-- *Custom Title* `{card:custom_title}`
-  - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
-  - **Backdrop** offers Aurora (default), Resource Pack and Gradient. Aurora picks one scene at random per Minecraft launch from Polar Ocean, Frozen Inlet, Cherry Grove, Violet Mesa, Starlit Shore, Alpine Ridge, Rose Savanna and Coral Dunes. Minecraft's panorama camera continues across the main menu, world and server lists, settings and connection screens. Backing out or disconnecting keeps the same scenery. Settings opened while playing keep the world behind them. Resource Pack uses the active pack or Minecraft’s own panorama. Reduced Motion or zero Screen Effects stops panning. `{customTitleBackdrop}`
 - *Motion*
   - **Transition Speed** adjusts window, page and timed control animations. Choose Relaxed, Normal (default), Quick or Instant. `{transitionSpeed}`
   - **Reduced Motion**: toggle · off · skips overlay fades and makes keyboard focus scrolling instant. `{reducedMotion}`
 
-#### Sub-tab: World & HUD `{subtab:world}`
+- *Feature Order*
+  - **Feature Categories** shows preset groups by default. Turn it off to keep a single list. Arranging a feature also selects the flat list. Switching back to categories keeps your order. `{moduleCategories}`
+- *Custom Title* `{card:custom_title}`
+  - **Enabled**: toggle · on · Aurora's title screen and themed vanilla menus; the main menu changes the next time you return to it. `{customTitleScreen}`
+  - **Backdrop** offers Aurora (default), Resource Pack and Gradient. Aurora picks one scene at random per Minecraft launch from Polar Ocean, Frozen Inlet, Cherry Grove, Violet Mesa, Starlit Shore, Alpine Ridge, Rose Savanna and Coral Dunes. Minecraft's panorama camera continues across the main menu, world and server lists, settings and connection screens. Backing out or disconnecting keeps the same scenery. Settings opened while playing keep the world behind them. Resource Pack uses the active pack or Minecraft’s own panorama. Reduced Motion or zero Screen Effects stops panning. `{customTitleBackdrop}`
+- *Game Window* (this session)
+  - **Borderless Fullscreen** fills the current monitor. **Borderless Maximized** leaves the taskbar visible.
+  - **Windowed** restores the original position and size. Use it first to leave native fullscreen.
+
+#### Page: World & HUD `{subtab:world}`
 
 Builds advertising Ephemera world shader ownership show one *World Visuals* entry that opens Ephemera's Visuals tab instead of the two entries below.
 
@@ -598,10 +622,12 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
   - **Hide Server Header** / **Hide Server Footer** / **Hide Player Heads** / **Highlight Own Row**: toggles · off. `{tabListHideHeader}` `{tabListHideFooter}` `{tabListHideHeads}` `{tabListHighlightSelf}`
   - **Custom Background**: toggle · off; **Background Opacity**: slider · 50%. `{tabListCustomBackground}` `{tabListBgOpacity}`
 - *Nametags* `{card:nametags}`
-  - **Show Own Nametag (3rd Person)** / **Text Shadow** / **Custom Background**: toggles · off. `{nametagStyleShowSelf}` `{nametagStyleTextShadow}` `{nametagStyleCustomBackground}`
+  - **Show Own Nametag** / **Text Shadow** / **Custom Background**: toggles · off. `{nametagStyleShowSelf}` `{nametagStyleTextShadow}` `{nametagStyleCustomBackground}`
   - **Background Opacity**: slider · 25%; **Nametag Scale**: slider · 1.0x. `{nametagStyleBgOpacity}` `{nametagStyleScale}`
 
-#### Sub-tab: Performance `{subtab:performance}`
+- *HUD Editor* lets you turn Alignment Guides and Snapping on or off.
+
+#### Page: Performance `{subtab:performance}`
 
 Frame pacing, frame rate limiting and low-latency rendering were removed from Aurora on 2026-11-23 (handled by Ephemera).
 
@@ -609,36 +635,39 @@ Frame pacing, frame rate limiting and low-latency rendering were removed from Au
   - **Performance Target** compares the last measurement with Quality (60 FPS), Balanced (120 FPS, default), Competitive (240 FPS) or Custom (30 to 1,000 FPS). The goal stays on this machine. Changing it reevaluates the last test without changing Minecraft settings or frame pacing. `{perfTarget}` `{perfCustomFps}`
   - Choose **Measure** in a world and play with the game focused for ten seconds. After a two-second warmup, Aurora measures eight seconds of frame times. It reports average FPS and 1% lows, checks recent one-second samples against earlier ones and suggests one change to try. The estimate applies only to similar play at the same settings. Unstable, interrupted or temporarily throttled runs do not produce a prediction. Measurements stay local.
   - **FPS goal** reports a sustained result when average FPS is within 2% of the goal or higher and the 95th percentile frame time is no more than 5% over budget. **Likely limit** considers the configured cap, sustained client-thread, process, GPU and heap load, frame stability and VSync. Missing counters provide no evidence. Try the suggested setting and measure again in the same scene.
-  - **Trial change** previews a single adjustment and its trade-off. **Apply** tries it, **Keep** accepts it and **Revert** restores the previous value unless you changed it yourself. Measure again along the same route. The undo value lasts for the current game session. Some advice calls for manual changes.
+- *Test Results* shows frame times, the likely limit and a recommendation.
   - **50 ms or longer** counts slow frames and shows which occurred near garbage collection, chunk loads or resource reloads. Counts can overlap. Timing alone cannot identify the cause. Interrupted tests can show spikes but do not enter history.
-  - **Browse local tests** cycles through ten saved runs. The display shows average FPS, 1% low FPS and 95th percentile frame time. **Latest vs earlier** subtracts the selected run from the newest run, using the previous run when the newest is selected. Lower frame times are better. Different resolutions are flagged.
-- *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features. **Copy Performance Report** measures five seconds of frames and copies a local report with optimization ownership, engine health and settings.
-- *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
-- *Ephemera Engine* and the groups below it appear when Ephemera shares settings. Switches update Ephemera directly. Restart labels and requirements appear beside the affected options.
+- *Trial Settings* lets you test one change at a time.
+  - **Trial change** previews a single adjustment and its trade-off. **Apply** tries it, **Keep** accepts it and **Revert** restores the previous value unless you changed it yourself. Measure again along the same route. The undo value lasts for the current game session. Some advice calls for manual changes.
+  - **Browse Local Tests** cycles through ten saved runs. The display shows average FPS, 1% low FPS and 95th percentile frame time. **Latest vs earlier** subtracts the selected run from the newest run, using the previous run when the newest is selected. Lower frame times are better. Different resolutions are flagged.
 - *Decoupled Input* `{card:decoupled_input}`
   - **Enabled**: toggle · off · applies mouse movement at the top of each frame. `{inputSamplingDecoupled}`
 
 Machine settings below (ADR 0009): kept out of profiles and out of the defaults resource.
 
-- *Debug Screen*
+- *Debug Screen (F3)*
   - **Update F3 at Tick Rate**: toggle · on. Shows the owner when Ephemera manages F3. `{perfDebugEntryCache}`
-- *Maps*
+- *Minimap*
   - **Cap Minimap Redraws**: toggle · on. `{perfMinimapRefreshCap}`
 
-#### Sub-tab: Tools `{subtab:tools}`
+- *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features. **Copy Performance Report** measures five seconds of frames and copies a local report with optimization ownership, engine health and settings.
+- *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
+- *Ephemera Engine* and the groups below it appear when Ephemera shares settings. Switches update Ephemera directly. Restart labels and requirements appear beside the affected options.
+
+#### Page: Tools `{subtab:tools}`
 
 - *Screenshots*
   - **Open Screenshot Manager**: link · browse, search, rename, copy, crop and delete screenshots. `{action:openScreenshots}`
+- *Profiles* in Settings > Tools lets you **Copy** the active profile and **Import** a copy from the clipboard. Import creates a new, inactive profile with a unique name. It copies feature switches, numeric settings, preset choices, custom crosshairs, theme and HUD positions from the shared text. Other values come from your current profile. The shared text omits controls, server addresses, waypoints, pack names, custom lists, Memory and Pulsar enablement, automatic recording and Pulsar history. Review unfamiliar settings before playing online.
+
 - *Resource Packs*
-  - **Resource Pack Folders**: toggle · on; **Open Pack Manager…**: button. `{resourcepackFoldersEnabled}`
+  - **Open Pack Manager…** opens the pack list. **Resource Pack Folders** is on by default. `{resourcepackFoldersEnabled}`
+  - **Background Reloads** · off. Keep playing or using menus while resource packs reload. A thin bar at the top shows progress. Startup and error recovery keep the loading screen. RRLS takes over when installed. `{resourcepackBackgroundReload}`
   - **Restore Packs on Failure** is on by default. After Minecraft clears a failed selection, Aurora retries the available packs from the last successful load in this session once, in order. A second failure leaves Minecraft's fallback in place. `{resourcepackRestore}`
   - **Automatic Pack Updates** is off by default and local to this installation. Turn it on to check once at startup or use **Update Packs Now** for a single check. Checks send SHA-512 hashes of top-level resource pack ZIPs up to 512 MiB to Modrinth. Aurora checks for newer compatible releases and verifies downloads. It keeps active originals until the new selection loads and archives replaced ZIPs under `config/aurora-pack-backups`. Failed updates keep the originals. `{resourcepackAutoUpdate}`
-  - **Background Reloads** · off. Keep playing or using menus while resource packs reload. A thin bar at the top shows progress. Startup and error recovery keep the loading screen. RRLS takes over when installed. `{resourcepackBackgroundReload}`
 - *Support*
   - **Copy Diagnostics**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`
   - >> Optional later: an "About" line (version, Minecraft line). `{new}`
-
-- *Profiles* in Settings > Tools lets you **Copy** the active profile and **Import** a copy from the clipboard. Import creates a new, inactive profile with a unique name. It copies feature switches, numeric settings, preset choices, custom crosshairs, theme and HUD positions from the shared text. Other values come from your current profile. The shared text omits controls, server addresses, waypoints, pack names, custom lists, Memory and Pulsar enablement, automatic recording and Pulsar history. Review unfamiliar settings before playing online.
 
 ### 4.4 Profiles `{ui:profiles}`
 
@@ -726,4 +755,4 @@ Listed so you can decide whether any should get a control, or be removed.
 - ~~**The HUD Editor key has no row in Aurora.**~~ *(Done: Settings → General → Aurora Keys.)*
 - **Some features have one card toggle covering several switches** (Alerts, Hitbox, Ping, Health Indicators). Check which parts turn on together when reviewing their settings.
 - ~~**Display Settings is a "for now" grouping**: five unrelated sections plus Support.~~ *(Done: split across Display, Controls and General.)*
-- **Keystrokes Scale** is the only HUD size that has a slider; every other HUD is sized only by dragging in the HUD Editor.
+- **Keystrokes** and **Scoreboard HUD** both have Scale sliders. The HUD Editor also supports resizing by dragging.

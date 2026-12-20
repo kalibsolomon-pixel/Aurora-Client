@@ -152,7 +152,7 @@ final class SettingsPage implements PhenomenaScreen.Page {
     var cfg = c();
     c.heading("Fight boundaries", "when a recording ends and its result settles");
     c.setting(
-        "Generic-capture inactivity timeout",
+        "Inactivity outside configured servers",
         "Ends the recording when no combat is observed. Applies only to generic capture on"
             + " unconfigured servers; configured matches are never cut by inactivity.",
         slider(
@@ -305,7 +305,9 @@ final class SettingsPage implements PhenomenaScreen.Page {
   private void ui(Content c) {
     var cfg = c();
     c.heading("Appearance");
-    c.text("Pulsar follows Aurora's theme, font and compact controls. Change these in Aurora Settings, Appearance.");
+    c.setting("Aurora theme and fonts", "Change colors, text and menu size across Aurora.",
+        new KButton("Open", () -> com.aurora.client.adapter.NativeUi.setScreen(
+            net.minecraft.client.Minecraft.getInstance(), com.aurora.client.screen.AuroraScreen.appearance(s))).content());
     c.setting(
         "Reduced motion",
         "Reduces motion in offline reports.",

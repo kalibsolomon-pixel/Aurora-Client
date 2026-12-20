@@ -76,12 +76,12 @@ public class KButton extends ButtonWidget {
     boolean focus = keyboardFocus(this);
     if (navigationIcon != null) {
       var font = Minecraft.getInstance().font;
-      int ink = selected || focus ? Theme.accent() : isHovered() ? Theme.TEXT() : Theme.MUTED();
+      int ink = selected || focus ? Theme.ink() : isHovered() ? Theme.TEXT() : Theme.MUTED();
       if (selected || focus) com.aurora.client.ui.component.MaterialSurface.cached(g,
           getX(), getY(), width, height, 6, selected
               ? com.aurora.client.ui.component.MaterialSurface.inspectorSelection() : 0,
-          focus ? Theme.accent() : com.aurora.client.ui.component.MaterialSurface.inspectorSelectionBorder(), 0, false);
-      if (selected) Pixel.rounded(g, getX() + 3, getY() + 5, 2, height - 10, 1, Theme.accent());
+          focus ? Theme.ink() : com.aurora.client.ui.component.MaterialSurface.inspectorSelectionBorder(), 0, false);
+      if (selected) Pixel.rounded(g, getX() + 3, getY() + 5, 2, height - 10, 1, Theme.ink());
       com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g, font, navigationIcon,
           getX() + 13, getY() + height / 2f, 11, ink);
       g.text(font, fit(font, text, width - 30), getX() + 24, AuroraFontRenderer.textY(font, getY(), height), ink, false);
@@ -92,12 +92,10 @@ public class KButton extends ButtonWidget {
     if (focus) focusRing(g, getX(), getY(), width, height);
     var font = Minecraft.getInstance().font;
     Component fitted = Component.literal(fit(font, text, width - (style == Style.TAB ? TAB_PADDING : 8)));
-    int ink = active ? selected ? Theme.accent() : isHovered() ? Theme.TEXT() : Theme.MUTED() : Theme.DIM();
+    int ink = active ? selected ? Theme.ink() : isHovered() ? Theme.TEXT() : Theme.MUTED() : Theme.DIM();
     int textX = getX() + (width - font.width(fitted)) / 2;
     g.text(font, fitted, textX, AuroraFontRenderer.textY(font, getY(), height), ink, false);
-    // A selected tab or section keeps the body weight (a heavier label shifted every label as the
-    // selection moved) and takes primary text plus a neutral underline, as Aurora's Settings
-    // sub-tabs do (DESIGN_LANGUAGE section 11.11). Done owns the window's accent.
+    // Keep the label's weight and width stable as the underline moves.
     if (selected && style != Style.SUBTLE)
       Pixel.rounded(g, textX, getY() + height - TAB_RULE, font.width(fitted), TAB_RULE, TAB_RULE / 2f, ink);
   }
@@ -105,7 +103,7 @@ public class KButton extends ButtonWidget {
     return widget.isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard();
   }
   public static void focusRing(GuiGraphicsExtractor g, float x, float y, float w, float h) {
-    Pixel.outline(g, x - 2, y - 2, w + 4, h + 4, Theme.radiusSmall() + 2, 1, Theme.accent());
+    Pixel.outline(g, x - 2, y - 2, w + 4, h + 4, Theme.radiusSmall() + 2, 1, Theme.ink());
   }
   public static int onAccent(int ignored) {
     return com.aurora.client.theme.ThemeManager.color(com.aurora.client.theme.ThemeToken.ON_ACTION);

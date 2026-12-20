@@ -13,6 +13,19 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InspectorPageTest {
+    @Test void adjacentUngroupedRowsUseTheNormalControlGap() {
+        var one = new BooleanSetting("One", () -> false, value -> {});
+        var two = new BooleanSetting("Two", () -> false, value -> {});
+        var page = new InspectorPage(new FeatureMetadata("simple", "Simple", "",
+                () -> true, value -> {}, List.of(one, two)));
+        var layout = new ScreenLayout();
+        layout.begin(null);
+        page.begin(0, 10);
+        page.place(layout, one, "one", 0, 330, 24, 4);
+        page.place(layout, two, "two", 0, 330, 24, 4);
+        assertEquals(28, layout.bounds(two).top() - layout.bounds(one).top());
+    }
+
     @Test void pinnedListBodyClearsThePrecedingStandaloneCard() {
         var defaults = SliderSetting.ofInt("Default Scale", () -> 1, value -> {}, 1, 5);
         var list = new BooleanSetting("Results", () -> false, value -> {}) {

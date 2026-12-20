@@ -42,6 +42,9 @@ public final class Theme {
 
   private Theme() {}
 
+  /** Navigation and headings need contrast even when the player has picked a dark accent. */
+  public static int ink() { return MaterialSurface.inspectorInk(); }
+
   public static int accent() {
     return com.aurora.client.theme.ThemeManager.color(com.aurora.client.theme.ThemeToken.ACCENT);
   }
