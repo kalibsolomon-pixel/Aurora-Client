@@ -16,7 +16,7 @@ abstract class SdfInstance implements TextRenderable.Styled {
     // Keep frequently read corners inline for the shadow and bold passes.
     private final float quadLeft, quadTop, quadRight, quadBottom;
     private final Style style;
-    private final boolean bold, italic;
+    private final boolean bold, italic, tabRow;
     private final int color, shadowColor;
 
     SdfInstance(SdfAtlas.Cell cell, float penX, float penY, int color, int shadowColor, Style style,
@@ -30,6 +30,7 @@ abstract class SdfInstance implements TextRenderable.Styled {
         this.style = style;
         this.bold = style.isBold();
         this.italic = style.isItalic();
+        this.tabRow = PlayerNameText.tabRow();
         this.advance = advance;
         this.boldOffset = boldOffset;
         this.shadowOffset = shadowOffset;
@@ -43,7 +44,8 @@ abstract class SdfInstance implements TextRenderable.Styled {
     // The bounds are unique to the baked pair, which owns a fixed atlas cell and advance.
     final boolean matches(SdfGlyphProvider.Bounds source, float x, float y, int ink, int shadow,
                           Style requested, float boldShift, float shadowShift) {
-        return bounds == source && penX == x && penY == y && color == ink && shadowColor == shadow
+        return bounds == source && tabRow == PlayerNameText.tabRow()
+                && penX == x && penY == y && color == ink && shadowColor == shadow
                 && boldOffset == boldShift && shadowOffset == shadowShift && style.equals(requested);
     }
 
@@ -66,6 +68,9 @@ abstract class SdfInstance implements TextRenderable.Styled {
 
     @Override public void render(Matrix4fc pose, VertexConsumer out, int light, boolean noDepth) {
         float u0 = cell.u0(), u1 = cell.u1(), v0 = cell.v0(), v1 = cell.v1();
+        // Atlas UVs are strictly positive. Carry the tab filter in the sign so these
+        // glyphs can share the GUI pipeline, vertex format and batch with normal text.
+        if (tabRow) { u0 = -u0; u1 = -u1; }
         if (EphemeraBridge.writeSdfGlyph(out, pose, light, penX, penY,
                 quadLeft, quadTop, quadRight, quadBottom, boldOffset, shadowOffset,
                 color, shadowColor, bold, italic, u0, u1, v0, v1)) {

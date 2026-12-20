@@ -355,6 +355,11 @@ Deferred SDF text draws
 share immutable layout bounds with the baked glyph. The padded drawing
 coordinates stay inline for repeated use in bold and shadow passes.
 World-space text and non-bundled fallback glyphs retain the bitmap path.
+With **All Text**, overhead player names use antialiased bitmaps derived from
+the selected font's distance field. Vanilla still controls depth, lighting and
+shadows. Tab-list names and their shadows sample the distance field at four
+points per pixel. Both treatments work with **Show Aurora Logo** off and leave
+the font's measurements, rank colors and custom symbols intact.
 
 | Role | Normative treatment |
 |---|---|

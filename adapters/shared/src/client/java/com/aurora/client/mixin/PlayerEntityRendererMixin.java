@@ -3,6 +3,7 @@ package com.aurora.client.mixin;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.TotemPopFeature;
 import com.aurora.client.hud.module.PingModule;
+import com.aurora.client.ui.text.PlayerNameText;
 import com.aurora.client.util.PlayerNameLogo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -64,6 +65,17 @@ public abstract class PlayerEntityRendererMixin {
         if (state == null || state.nameTag == null) return;
         if (!(entity instanceof Player player)) return;
 
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+        boolean smooth = PlayerNameText.enabled();
+        int tier = smooth || AuroraConfig.get().nametagAuroraLogo
+                ? PlayerNameText.worldFilter(mc, state.distanceToCameraSq) : 0;
+        aurora$decorate(player, state, mc, tier);
+        if (smooth) state.nameTag = new PlayerNameText(state.nameTag, tier);
+    }
+
+    @Unique
+    private static void aurora$decorate(Player player, AvatarRenderState state, Minecraft mc, int tier) {
         AuroraConfig cfg = AuroraConfig.get();
         boolean wantPing  = cfg.nametagPingEnabled;
         boolean wantTotem = cfg.nametagTotemPopsEnabled;
@@ -72,9 +84,6 @@ public abstract class PlayerEntityRendererMixin {
         boolean wantLogo = cfg.nametagAuroraLogo;
         if (!wantLogo && !wantPing && !wantTotem && !hideSelf && !hideOthers) return;
 
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null) return;
-
         boolean isSelf = mc.player != null && player.getUUID().equals(mc.player.getUUID());
         boolean logo = wantLogo && PlayerNameLogo.visible(player, isSelf, isSelf ? hideSelf : hideOthers);
         if (isSelf) {
@@ -82,7 +91,7 @@ public abstract class PlayerEntityRendererMixin {
                 state.nameTag = Component.literal(com.aurora.client.util.StreamerMode.ownAlias())
                         .setStyle(state.nameTag.getStyle());
             } else if (logo) {
-                state.nameTag = PlayerNameLogo.worldName(state.nameTag, mc, state.distanceToCameraSq);
+                state.nameTag = PlayerNameLogo.prefixForTier(state.nameTag, tier);
             }
             return;
         }
@@ -98,7 +107,7 @@ public abstract class PlayerEntityRendererMixin {
             decorated = com.aurora.client.util.StreamerMode.opponentComponent(player.getUUID());
             changed = true;
         } else if (logo) {
-            decorated = PlayerNameLogo.worldName(state.nameTag, mc, state.distanceToCameraSq);
+            decorated = PlayerNameLogo.prefixForTier(state.nameTag, tier);
             changed = true;
         } else {
             decorated = state.nameTag.copy();

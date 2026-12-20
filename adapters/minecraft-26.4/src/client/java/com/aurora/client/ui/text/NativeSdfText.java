@@ -104,7 +104,7 @@ public final class NativeSdfText {
         }
     }
 
-    private static final class Upload implements GlyphBitmap {
+    static class Upload implements GlyphBitmap {
         private final SdfStrike.Bitmap bitmap;
         private int x, y;
 

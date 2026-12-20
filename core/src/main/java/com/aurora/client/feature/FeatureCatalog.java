@@ -365,7 +365,7 @@ public final class FeatureCatalog {
         mixin("PlayerListHudMixin", "numeric ping and styling in the tab list", "ping", "tab_list")
                 .gates("tabPingEnabled", "tabListHideHeader", "tabListHideFooter", "tabListHighlightSelf", "tabListCustomBackground");
         mixin("PlayerTabHeadsMixin", "hiding player heads in the tab list", "tab_list").gates("tabListHideHeads");
-        mixin("PlayerTabLogoMixin", "showing Aurora logos in the tab list", "tab_list", "nametags").gates("nametagAuroraLogo");
+        mixin("PlayerTabLogoMixin", "smoothing tab names and showing Aurora logos", "tab_list", "nametags", "text_fonts").gates("nametagAuroraLogo");
         mixin("InGameHudFoodMixin", "the saturation overlay on the food bar", "saturation_bar").gates("saturationBarEnabled");
         mixin("MouseMixin", "adjusting zoom and mouse sensitivity while zoomed", "zoom").gates("zoomEnabled");
         mixin("EntityMixin", "the Free Look camera", "free_look").gates("freeLookEnabled");
@@ -416,7 +416,7 @@ public final class FeatureCatalog {
         mixin("AuroraLoginBrandMixin", "including Aurora in the login brand", "nametags").gates("shareAuroraLogo");
         mixin("AuroraLogoOptionsMixin", "sharing your Aurora logo", "nametags").gates("shareAuroraLogo");
         mixin("AvatarSkinPartsAccessor", "reading shared Aurora logos", "nametags").gates("nametagAuroraLogo");
-        mixin("PlayerEntityRendererMixin", "Aurora logos, ping, totem pops and Streamer Mode nametag masking", "nametags", "ping", "totem_pop", "streamer_mode")
+        mixin("PlayerEntityRendererMixin", "smooth nametags, Aurora logos, ping, totem pops and Streamer Mode masking", "nametags", "ping", "totem_pop", "streamer_mode", "text_fonts")
                 .gates("nametagAuroraLogo", "nametagPingEnabled", "nametagTotemPopsEnabled", "streamerModeEnabled");
         mixin("LivingEntityRendererNameTagMixin", "showing your own nametag in third person", "nametags")
                 .gates("nametagStyleShowSelf");
