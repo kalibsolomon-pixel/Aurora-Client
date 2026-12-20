@@ -5,12 +5,27 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.NametagMigrator;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class AuroraLogoTest {
+    @Test void tabAndWorldNamesKeepTheirFormattingAndNeverShareMutableSuffixes() {
+        var name = Component.literal("[VIP] ").withStyle(ChatFormatting.GOLD)
+                .append(Component.literal("Example").withStyle(ChatFormatting.ITALIC));
+        var tab = PlayerNameLogo.prefix(name);
+        var world = PlayerNameLogo.prefix(name).append("  42ms");
+        assertEquals("\ue000 [VIP] Example", tab.getString());
+        assertEquals("\ue000 [VIP] Example  42ms", world.getString());
+        assertEquals("[VIP] Example", name.getString());
+        assertSame(name, tab.getSiblings().getLast());
+        assertTrue(tab.getStyle().isEmpty());
+        assertNotEquals(name.getStyle().getFont(), tab.getSiblings().getFirst().getStyle().getFont());
+    }
+
     @Test void loginBrandPreservesLoaderAndOtherModsAndRespectsOptOut() {
         assertEquals("fabric,aurora", AuroraLogo.loginBrand("fabric", true));
         assertEquals("other,fabric,aurora", AuroraLogo.loginBrand("other,fabric", true));

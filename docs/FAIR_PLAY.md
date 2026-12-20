@@ -110,7 +110,7 @@ start off. Existing players keep their saved preferences.
 | Memory | Information advantage | Keeps the last minutes of what the server sent you and saves them as clips on your computer. Clips can be rewatched with a free camera, a view vanilla does not allow; watching one leaves the world you are in. It only reads incoming packets and never sends any. |
 | Media Controls | Cosmetic | Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio. |
 | Decoupled Input | Local timing | Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged. |
-| Tab List | Cosmetic | Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity. |
+| Tab List | Cosmetic | Hides the server header, footer or player heads, highlights your own row and sets background opacity. Shows shared Aurora logos beside names when the player is loaded. |
 | Nametags | Cosmetic | Nametag styling and your own tag in third person. Show and share the Aurora logo using Minecraft's skin settings. Both switches start on and can be turned off separately. |
 | Text Editing | Vanilla equivalent | Adds optional Unicode navigation and undo and redo in single-line text fields, including chat drafts. |
 | Per-Sound Volume | Cosmetic | Lowers or mutes individual sounds (0–100% attenuation only); nothing is made louder than vanilla. |

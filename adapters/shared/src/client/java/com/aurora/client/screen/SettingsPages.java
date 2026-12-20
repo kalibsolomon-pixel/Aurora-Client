@@ -87,7 +87,7 @@ public final class SettingsPages {
         FeatureSetting nametagLogo = new BooleanSetting("Show Aurora Logo",
                 () -> cfg.nametagAuroraLogo, v -> cfg.nametagAuroraLogo = v)
                 .resetDefault("nametagAuroraLogo", () -> defaults.nametagAuroraLogo)
-                .description("Show the logo beside names of players sharing their Aurora badge. Streamer Mode hides it with the name.");
+                .description("Show shared Aurora logos on nametags and in the tab list for players loaded in your world. Streamer Mode hides the logo with the name.");
         FeatureSetting shareLogo = new BooleanSetting("Share Aurora Logo",
                 () -> cfg.shareAuroraLogo, v -> cfg.shareAuroraLogo = v)
                 .resetDefault("shareAuroraLogo", () -> defaults.shareAuroraLogo)

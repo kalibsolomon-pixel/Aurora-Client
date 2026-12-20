@@ -338,7 +338,7 @@ public final class FeatureCatalog {
         classify("memory", FairPlay.INFORMATION_ADVANTAGE, "Keeps the last minutes of what the server sent you and saves them as clips on your computer. Clips can be rewatched with a free camera, a view vanilla does not allow; watching one leaves the world you are in. It only reads incoming packets and never sends any.", "memoryEnabled");
         classify("media_controls", FairPlay.COSMETIC, "Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio.");
         classify("decoupled_input", FairPlay.LOCAL_TIMING, "Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged.");
-        classify("tab_list", FairPlay.COSMETIC, "Hides the tab list's server header, footer or player heads, highlights your own row and sets its background opacity.");
+        classify("tab_list", FairPlay.COSMETIC, "Hides the server header, footer or player heads, highlights your own row and sets background opacity. Shows shared Aurora logos beside names when the player is loaded.");
         classify("nametags", FairPlay.COSMETIC, "Nametag styling and your own tag in third person. Show and share the Aurora logo using Minecraft's skin settings. Both switches start on and can be turned off separately.");
         classify("text_editing", FairPlay.VANILLA_INFORMATION, "Adds optional Unicode navigation and undo and redo in single-line text fields, including chat drafts.");
         classify("sound_volumes", FairPlay.COSMETIC, "Lowers or mutes individual sounds (0–100% attenuation only); nothing is made louder than vanilla.");
@@ -365,6 +365,7 @@ public final class FeatureCatalog {
         mixin("PlayerListHudMixin", "numeric ping and styling in the tab list", "ping", "tab_list")
                 .gates("tabPingEnabled", "tabListHideHeader", "tabListHideFooter", "tabListHighlightSelf", "tabListCustomBackground");
         mixin("PlayerTabHeadsMixin", "hiding player heads in the tab list", "tab_list").gates("tabListHideHeads");
+        mixin("PlayerTabLogoMixin", "showing Aurora logos in the tab list", "tab_list", "nametags").gates("nametagAuroraLogo");
         mixin("InGameHudFoodMixin", "the saturation overlay on the food bar", "saturation_bar").gates("saturationBarEnabled");
         mixin("MouseMixin", "adjusting zoom and mouse sensitivity while zoomed", "zoom").gates("zoomEnabled");
         mixin("EntityMixin", "the Free Look camera", "free_look").gates("freeLookEnabled");

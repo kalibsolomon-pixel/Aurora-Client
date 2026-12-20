@@ -21,6 +21,7 @@
     "RenderTargetMixin",
     "PlayerListHudMixin",
     "PlayerTabHeadsMixin",
+    "PlayerTabLogoMixin",
     "InGameHudFoodMixin",
     "MouseMixin",
     "EntityMixin",
