@@ -17,6 +17,12 @@ All seven skin layers were enabled. Each sharing-on diagnostic boot saw the flag
 the local avatar. These offline-mode fixtures did not test public server policies,
 disguise plugins or whether a particular proxy forwards the flag to every viewer.
 
+## 3.14.3 verification
+
+On December 20, 2026, [all five OpenGL baselines](releases/evidence/3.14.3-parity.json) passed on Windows with Java 25 and a Radeon RX 9070 XT. Each client loaded a disposable, version-matched single-player world with factory Aurora settings, a 12-chunk render distance, VSync and a 120 FPS limit. The HUD was visible on all five versions. Each client produced six reports and closed normally.
+
+After two warm-ups per version, all 20 measured runs stayed within budget. The highest mean CPU time was 0.105 ms per frame and the highest p95 was 0.200 ms. All measured runs recorded zero UI fills and zero glass captures. Minecraft logged offline account and Realms errors. Aurora reported healthy features and logged no warnings or errors. These runs covered OpenGL single-player without third-party mods.
+
 ## 3.14.2 verification
 
 On December 19, 2026, [all five OpenGL baselines](releases/evidence/3.14.2-parity.json) passed on Windows, Java 25 and a Radeon RX 9070 XT. Each disposable single-player world used factory Aurora settings, a 12-chunk render distance, VSync and a 120 FPS limit. All five clients reported healthy features and closed normally. Across 20 measured runs after warm-up, the highest mean was 0.080 ms per frame and the highest p95 was 0.170 ms. No run recorded UI fills or glass captures after warm-up.
