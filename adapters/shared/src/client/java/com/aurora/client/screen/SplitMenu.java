@@ -48,6 +48,15 @@ import static com.aurora.client.ui.util.SplitLayout.ROW;
 /** One navigation session. Only the detail host changes when a different feature is inspected. */
 final class SplitMenu {
     private static final String ENABLED = "@enabled";
+    private static final List<String> FILTERS = List.of(ENABLED, "@favorites", "@recent", "@modified");
+
+    static void openFilter(String filter) {
+        var menu = new SplitMenu(NativeUi.screen(Minecraft.getInstance()));
+        menu.query = filter + " ";
+        menu.focusSearch = true;
+        show(menu.detail());
+    }
+
     private static final String[] TABS = {"Features", "Settings", "Profiles"};
     private static final List<FeatureGroup> GROUPS = List.of(FeatureGroup.values());
     private static final String[] PAGE_ICONS = {"tune", "keyboard", "palette", "map", "groups", "speed", "monitoring", "extension"};
@@ -278,9 +287,10 @@ final class SplitMenu {
         private final Map<Row, Component> captions = new java.util.IdentityHashMap<>();
         private final Map<String, String> via = new HashMap<>();
         private SemanticActionControl order, hud, mainSwitch, clear, categories, enabled;
-        private boolean refreshEnabled;
+        private boolean refreshFilter;
         private Consumer<AbstractWidget> registerRow;
-        private boolean enabledOnly;
+        private String mode;
+        private boolean filteredList;
         private boolean resultsVisible;
         private boolean pageList() { return content.settings && !resultsVisible; }
 
@@ -340,7 +350,7 @@ final class SplitMenu {
                 case "Tools" -> "Packs, screenshots";
                 default -> "";
             };
-            if (!resultsVisible || enabledOnly) return null;
+            if (!resultsVisible || filteredList) return null;
             if (row.module instanceof ControlResult hit) {
                 String trail = hit.description;
                 int divider = trail.indexOf(" / ");
@@ -463,7 +473,7 @@ final class SplitMenu {
                 if (!feature.noSettingsToggle) {
                     mainSwitch = action("Toggle " + feature.displayName, () -> feature.isEnabled() ? "Enabled" : "Disabled", () -> {
                         feature.setEnabled(!feature.isEnabled());
-                        refreshEnabled = enabledOnly;
+                        refreshFilter = filteredList;
                         AuroraConfig.save();
                     });
                     mainSwitch.setAvailable(true);
@@ -554,9 +564,12 @@ final class SplitMenu {
             rows.clear();
             endDrag();
             via.clear();
-            enabledOnly = !arranging && (query.equals(ENABLED) || query.startsWith(ENABLED + " "));
-            resultsVisible = enabledOnly || !SearchMatcher.normalize(query).isEmpty();
-            count = pageList() ? pages.size() : resultsVisible && !enabledOnly ? Math.max(1, viewportHeight / 36) : SplitLayout.sidebarRows(viewportHeight);
+            mode = "";
+            if (!arranging) for (String filter : FILTERS)
+                if (query.equals(filter) || query.startsWith(filter + " ")) mode = filter;
+            filteredList = !mode.isEmpty();
+            resultsVisible = filteredList || !SearchMatcher.normalize(query).isEmpty();
+            count = pageList() ? pages.size() : resultsVisible && !filteredList ? Math.max(1, viewportHeight / 36) : SplitLayout.sidebarRows(viewportHeight);
             if (search != null) {
                 clear.setAvailable(!query.isEmpty());
                 categories.setAvailable(query.isEmpty() && !content.settings && AuroraConfig.get().moduleCategories);
@@ -572,11 +585,25 @@ final class SplitMenu {
             }
             if (pageList()) {
                 addPages(register);
-            } else if (enabledOnly) {
-                String filter = SearchMatcher.normalize(query.substring(ENABLED.length()));
-                for (var module : ModuleManager.getInstance().getModules())
-                    if (module.isEnabled() && (filter.isEmpty() || SearchMatcher.normalize(module.name).contains(filter)))
-                        add(module, register);
+            } else if (filteredList) {
+                String filter = SearchMatcher.normalize(query.substring(mode.length()));
+                var cfg = AuroraConfig.get();
+                var modules = ModuleManager.getInstance().getModules();
+                if (mode.equals("@favorites") || mode.equals("@recent")) {
+                    var indexed = new HashMap<String, Module>();
+                    for (var module : modules) indexed.put(module.id, module);
+                    for (String id : mode.equals("@favorites") ? cfg.favoriteFeatureIds : cfg.recentFeatureIds) {
+                        var module = indexed.remove(id);
+                        if (module != null && SearchMatcher.normalize(module.name).contains(filter)) add(module, register);
+                    }
+                } else {
+                    for (var module : modules) {
+                        if (!SearchMatcher.normalize(module.name).contains(filter)) continue;
+                        var meta = features.get(module.id);
+                        if (mode.equals(ENABLED) ? module.isEnabled() : meta != null && meta.modified())
+                            add(module, register);
+                    }
+                }
             } else if (!resultsVisible) {
                 var manager = ModuleManager.getInstance();
                 var ordered = manager.getModules();
@@ -631,7 +658,7 @@ final class SplitMenu {
                 Runnable change = m::toggle;
                 var toggle = action("Toggle " + m.name, () -> m.isEnabled() ? "Enabled" : "Disabled", () -> {
                     change.run();
-                    refreshEnabled = enabledOnly;
+                    refreshFilter = filteredList;
                 });
                 register.accept(toggle);
                 return new Row(m.name, FeatureIcons.get(id), m, open, toggle,
@@ -735,6 +762,14 @@ final class SplitMenu {
 
         boolean navigate(FeatureDetailScreen host, net.minecraft.client.input.KeyEvent event) {
             int key = event.key();
+            if (key == InputConstants.KEY_D && event.hasControlDownWithQuirk() && !content.settings
+                    && !profiles && !arranging && !com.aurora.client.screen.setting.FeatureSetting.hasActiveCapture()) {
+                boolean added = com.aurora.client.config.FeaturePreferences.toggleFavorite(AuroraConfig.get(), content.meta.id);
+                AuroraConfig.save();
+                host.favoriteChanged(added);
+                refreshFilter = filteredList;
+                return true;
+            }
             if ((key == InputConstants.KEY_F || key == InputConstants.KEY_K) && event.hasControlDownWithQuirk()
                     && !com.aurora.client.screen.setting.FeatureSetting.hasActiveCapture()) {
                 if (search == null) {
@@ -910,9 +945,9 @@ final class SplitMenu {
                 measureTabs();
                 if (search != null) refreshHint();
             }
-            if (refreshEnabled) {
-                refreshEnabled = false;
-                if (enabledOnly) filter(registerRow);
+            if (refreshFilter) {
+                refreshFilter = false;
+                if (filteredList) filter(registerRow);
             }
             int fg = color(ThemeToken.ON_BACKGROUND), muted = color(ThemeToken.ON_BACKGROUND_SECONDARY);
             int accent = MaterialSurface.inspectorInk();
@@ -950,7 +985,7 @@ final class SplitMenu {
                 icon(g, allCollapsed() ? "unfold_more" : "unfold_less", categories, mx, my);
             }
             if (rows.isEmpty()) {
-                g.text(font, enabledOnly ? "None enabled" : "No matches", x + 6, top + 6, fg, false);
+                g.text(font, mode.equals(ENABLED) ? "None enabled" : "No matches", x + 6, top + 6, fg, false);
                 g.text(font, AuroraFontRenderer.caption("Esc to clear search"), x + 6, top + 22, muted, false);
             }
             for (int i = start(), end = visibleEnd(); i < end; i++) {

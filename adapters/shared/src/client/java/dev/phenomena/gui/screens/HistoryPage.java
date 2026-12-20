@@ -40,6 +40,7 @@ final class HistoryPage implements PhenomenaScreen.Page {
   private MemoryClipFile.Meta reviewClip;
   private List<PulsarMemory.Moment> moments = List.of();
   private int playableCount;
+  private boolean playableHit;
   private int attackTop, attackBottom;
   private PulsarMemory.Moment selectedMoment;
   private List<FightAnalytics.Miss> estimates;
@@ -426,10 +427,19 @@ final class HistoryPage implements PhenomenaScreen.Page {
         f.manual() ? "Manual session" : PulsarLabels.opponent(f));
     c.text(provenance(f.resolution()));
     boolean pinned = f.id().equals(comparisonId);
-    c.row(new KButton(pinned ? "Clear comparison" : "Compare with this", () -> {
-      comparisonId = pinned ? null : f.id();
+    c.row(new KButton(comparisonId != null ? "Clear comparison" : "Compare with this", () -> {
+      comparisonId = comparisonId != null ? null : f.id();
       s.rebuild();
     }).tooltip("Pin this recording, then open another to compare their results.").content());
+    if (comparisonId == null) {
+      var previous = PhenomenaClient.history.stream()
+          .filter(other -> !other.manual() && other.startEpochMillis() < f.startEpochMillis())
+          .findFirst().orElse(null);
+      if (previous != null) c.row(new KButton("Compare previous fight", () -> {
+        comparisonId = previous.id();
+        s.rebuild();
+      }).tooltip("Compare accuracy, reach, hits and jump timing with the previous fight.").content());
+    }
     if (comparisonId != null && !pinned) {
       var baseline = PhenomenaClient.history.stream().filter(r -> comparisonId.equals(r.id())).findFirst().orElse(null);
       if (baseline != null) {
@@ -547,9 +557,19 @@ final class HistoryPage implements PhenomenaScreen.Page {
       moments = PulsarMemory.attacks(meta, fight.startEpochMillis(), analytics);
       attackIndex = new PulsarMemory.AttackIndex(moments);
       s.state.reconcileAttacks(attackIndex);
-      playableCount = (int) moments.stream().filter(PulsarMemory.Moment::playable).count();
+      playableCount = 0;
+      playableHit = false;
+      for (var moment : moments) if (moment.playable()) {
+        playableCount++;
+        if (moment.outcome() == PulsarMemory.Outcome.HIT) playableHit = true;
+      }
     }
-    if (clip != null) s.replay.reviewMoments(clip, moments);
+    if (clip != null) {
+      s.replay.reviewMoments(clip, moments);
+      if (playableHit)
+        c.row(new KButton("Prepare hit highlights", () -> s.replay.highlights(s, clip))
+            .tooltip("Select confirmed hits in Memory and open Export. Review the scenes before starting the export.").content());
+    }
     selectedMoment = null;
     if (moments.isEmpty()) return null;
     var attacks = moments;

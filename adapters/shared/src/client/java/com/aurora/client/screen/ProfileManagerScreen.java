@@ -931,11 +931,10 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
         // horizontal bound.)
         if (!name.equals(ProfileManager.getInstance().currentProfile())) {
             commitEditors();
-            if (ProfileManager.getInstance().switchTo(name)) {
-                if (com.aurora.client.config.ConfigRecoveryNotices.isEmpty()) {
-                    flash("Switched to " + name);
-                }
-            }
+            ProfileManager.getInstance().switchAsync(name, net.minecraft.client.Minecraft.getInstance()::execute)
+                    .thenAccept(applied -> {
+                        if (applied && com.aurora.client.config.ConfigRecoveryNotices.isEmpty()) flash("Switched to " + name);
+                    });
             return true;
         }
         return false;

@@ -24,6 +24,67 @@ class ConfigSafetyNetTest {
     @TempDir
     Path tempDir;
 
+    @Test void historySurvivesReloadAndRestoresAnInactiveCopy() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        var cfg = AuroraConfig.get();
+        cfg.crosshairSize = 9;
+        assertTrue(manager.create("Travel"));
+        cfg.crosshairSize = 14;
+        assertTrue(manager.preview("Travel").get().changed().contains("crosshairSize"));
+        assertEquals(14, cfg.crosshairSize);
+        assertTrue(manager.switchTo("Travel"));
+        cfg.crosshairSize = 12;
+        assertTrue(manager.switchTo("default"));
+        assertTrue(manager.switchTo("Travel"));
+        assertTrue(AuroraConfig.flushPending(5000));
+        assertTrue(manager.flushPending(5000));
+        AuroraConfig.load();
+        manager.load();
+        var versions = manager.revisions().get();
+        assertEquals(2, versions.size());
+        var restored = manager.restoreCopy(versions.getLast());
+        assertEquals("Travel", manager.currentProfile());
+        assertEquals(12, AuroraConfig.get().crosshairSize);
+        assertTrue(manager.switchTo(restored));
+        assertEquals(9, AuroraConfig.get().crosshairSize);
+        assertTrue(manager.delete("Travel"));
+        assertTrue(manager.create("Travel"));
+        assertTrue(manager.switchTo("Travel"));
+        assertEquals(1, manager.revisions().get().size());
+    }
+
+    @Test void selectiveSharingKeepsOtherSettingsAndLocalPreferences() {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        var cfg = AuroraConfig.get();
+        var crosshair = new FeaturePreferences("crosshair", List.of("crosshair"));
+        assertFalse(crosshair.modified(cfg));
+        cfg.crosshairSize = 9;
+        assertTrue(crosshair.modified(cfg));
+        cfg.zoomLevel = 3;
+        String full = manager.exportActive();
+        cfg.crosshairSize = 11;
+        cfg.zoomLevel = 7;
+        var copy = manager.importCopy(full, com.aurora.client.config.profile.PortableProfile.Section.APPEARANCE);
+        assertTrue(FeaturePreferences.toggleFavorite(cfg, "zoom"));
+        for (int i = 0; i < 15; i++) FeaturePreferences.edited(cfg, "id" + i);
+        FeaturePreferences.edited(cfg, "id12");
+        assertTrue(manager.switchTo(copy));
+        assertEquals(9, cfg.crosshairSize);
+        assertEquals(7, cfg.zoomLevel);
+        assertEquals(List.of("zoom"), cfg.favoriteFeatureIds);
+        assertEquals(10, cfg.recentFeatureIds.size());
+        assertEquals("id12", cfg.recentFeatureIds.getFirst());
+        assertFalse(FeaturePreferences.toggleFavorite(cfg, "zoom"));
+        var hud = manager.exportActive(com.aurora.client.config.profile.PortableProfile.Section.HUD);
+        assertTrue(hud.contains("moduleLayouts"));
+        assertFalse(hud.contains("crosshairSize"));
+        assertFalse(manager.exportActive().contains("recentFeatureIds"));
+    }
+
     @Test void pairedSaveUsesOneRevisionAndTheLoadedMetadata() throws Exception {
         AuroraConfig.load();
         var manager = ProfileManager.getInstance();

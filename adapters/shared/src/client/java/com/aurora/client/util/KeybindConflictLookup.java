@@ -170,6 +170,40 @@ public final class KeybindConflictLookup {
         controlsFingerprint = h;
     }
 
+    /** Resolve saved names only on the client thread, without changing any live mappings. */
+    public static List<String> preview(ProfileManager.Preview profile) {
+        if (profile.bindings().isEmpty() && profile.controls().isEmpty()) return List.of();
+        var first = new HashMap<Integer, String>();
+        var shared = new java.util.LinkedHashSet<String>();
+        java.util.function.BiConsumer<String, Integer> add = (label, binding) -> {
+            if (binding < 0) return;
+            String other = first.putIfAbsent(binding, label);
+            if (other != null) shared.add(other + " / " + label);
+        };
+        profile.bindings().forEach((id, binding) -> add.accept(
+                id.replaceFirst("Key$", "").replaceAll("([a-z])([A-Z])", "$1 $2"), binding));
+        ProfileManager.getInstance().hotkeys().forEach((name, binding) -> add.accept("Profile " + name, binding));
+        for (var mapping : Minecraft.getInstance().options.keyMappings) {
+            if (mapping.getCategory() == AuroraKeybinds.CATEGORY || isDebugChord(mapping)) continue;
+            String id = mapping.getName();
+            int binding = VanillaKeyCombos.binding(mapping);
+            String saved = profile.controls().get(id);
+            if (saved != null) {
+                try {
+                    var key = com.mojang.blaze3d.platform.InputConstants.getKey(KeyCombo.controlsKey(saved));
+                    binding = KeyCombo.of(VanillaKeyCombos.storedKey(key), KeyCombo.controlsModifiers(saved));
+                } catch (RuntimeException unknown) { /* apply also retains the current binding */ }
+            }
+            if (binding < 0) continue;
+            String label = Component.translatable(id).getString();
+            // F3 overlay and modifier intentionally share a key in the default controls.
+            if (id.equals("key.debug.modifier") && mapping.isDefault() && binding == VanillaKeyCombos.binding(mapping))
+                continue;
+            else add.accept(label, binding);
+        }
+        return List.copyOf(shared);
+    }
+
     /** Clears the snapshot cache (used by tests or after bulk profile changes). */
     public static void invalidate() {
         cachedFingerprint = Long.MIN_VALUE;

@@ -41,10 +41,9 @@ public class ProfileHotkeyFeature implements Feature {
             boolean pressed = edges.computeIfAbsent(binding, k -> new AuroraKey.EdgeDetector()).justPressed(binding);
             if (!pressed || !ready) continue;
             String name = e.getKey();
-            if (name.equals(ProfileManager.getInstance().currentProfile())) continue;
-            if (ProfileManager.getInstance().switchTo(name)) {
-                AlertManager.notify("Profile", name, ThemeManager.color(ThemeToken.ACCENT), 1500L);
-            }
+            ProfileManager.getInstance().switchAsync(name, client::execute).thenAccept(applied -> {
+                if (applied) AlertManager.notify("Profile", name, ThemeManager.color(ThemeToken.ACCENT), 1500L);
+            });
             break; // one switch per tick; the map may have changed
         }
     }

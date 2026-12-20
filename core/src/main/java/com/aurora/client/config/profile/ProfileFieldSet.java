@@ -51,6 +51,7 @@ public final class ProfileFieldSet {
             "shareAuroraLogo",
             "activeProfile",
             "moduleGridView",
+            "favoriteFeatureIds", "recentFeatureIds",
             "moduleCardOrder",
             "moduleCategories",
             "hudEditorGuideHidden",

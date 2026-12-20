@@ -197,6 +197,13 @@ public final class MemoryLink {
     if (match != null && match.item().equals(clip)) reviewMoments = moments;
   }
 
+  /** Open the existing export editor with the recorded fight's hit scenes selected. */
+  public void highlights(Screen parent, MemoryClips.Entry clip) {
+    if (match == null || !match.item().equals(clip) || selected == null) return;
+    MemoryViewer.watchReview(Minecraft.getInstance(), parent, clip.file(), match.offsetMs(),
+        new MemoryViewer.Review(clip.meta(), cues(clip, selected, reviewMoments), true));
+  }
+
   public void watch(Screen parent) {
     if (match == null) return;
     watch(parent, match.item(), match.offsetMs());

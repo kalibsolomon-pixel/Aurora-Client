@@ -1,0 +1,111 @@
+package com.aurora.client.config.profile;
+
+import com.aurora.client.config.AtomicJsonWriter;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+
+/** Local activation checkpoints. All history operations run in order off the client thread. */
+final class ProfileHistory {
+    private static final Gson JSON = new Gson();
+    private static final int LIMIT = 8;
+    record Entry(String name, long time, Map<String, JsonElement> fields, List<String> packs,
+                 Map<String, String> controls) {
+        Entry renamed(String target) { return new Entry(target, time, fields, packs, controls); }
+    }
+
+    private final Executor executor;
+    private final AtomicJsonWriter writer = new AtomicJsonWriter("Aurora-ProfileHistory");
+    private final List<Entry> entries = new ArrayList<>();
+    private volatile CompletableFuture<Void> pending = CompletableFuture.completedFuture(null);
+    private Path path;
+
+    ProfileHistory(Executor executor) { this.executor = executor; }
+
+    void load(Path file) {
+        submit(() -> {
+            entries.clear();
+            path = null;
+            String queued = writer.latest(file);
+            if (queued != null || Files.exists(file)) {
+                try {
+                    var saved = JSON.fromJson(queued == null ? Files.readString(file) : queued, Entry[].class);
+                    for (Entry entry : saved) {
+                        if (entry != null && entry.name != null && entry.fields != null) entries.add(entry);
+                        if (entries.size() == LIMIT) break;
+                    }
+                } catch (Exception e) {
+                    LoggerFactory.getLogger("Aurora").warn("Profile history unavailable. Preserving the file.", e);
+                    entries.clear();
+                    return;
+                }
+            }
+            path = file;
+        });
+    }
+
+    void remember(Profile p) {
+        // The incoming JSON belongs to this activation. Live fields were decoded into separate objects.
+        var entry = new Entry(p.name, System.currentTimeMillis(), p.fields,
+                p.packs == null ? null : new ArrayList<>(p.packs),
+                p.controls == null ? null : new java.util.LinkedHashMap<>(p.controls));
+        submit(() -> {
+            if (path == null) return;
+            for (var old : entries) {
+                if (!entry.name.equals(old.name)) continue;
+                // A newer config checkpoint uses Java floats and explicit nulls. Compare their
+                // persisted form with parsed numbers and omitted nulls from the profile file.
+                if ((entry.fields.equals(old.fields) || JSON.toJson(entry.fields).equals(JSON.toJson(old.fields)))
+                        && java.util.Objects.equals(entry.packs, old.packs)
+                        && java.util.Objects.equals(entry.controls, old.controls)) return;
+                break;
+            }
+            entries.addFirst(entry);
+            if (entries.size() > LIMIT) entries.removeLast();
+            save();
+        });
+    }
+
+    void rename(String from, String to) {
+        submit(() -> {
+            if (path == null || entries.stream().noneMatch(e -> e.name.equals(from))) return;
+            if (to == null) entries.removeIf(e -> e.name.equals(from));
+            else entries.replaceAll(e -> e.name.equals(from) ? e.renamed(to) : e);
+            save();
+        });
+    }
+
+    CompletableFuture<List<Entry>> revisions(String name) {
+        return CompletableFuture.supplyAsync(() -> entries.stream().filter(e -> e.name.equals(name)).toList(), executor);
+    }
+
+    private void save() {
+        List<Entry> snapshot = List.copyOf(entries);
+        writer.submitLazy(path, () -> JSON.toJson(snapshot));
+    }
+
+    private void submit(Runnable action) {
+        pending = CompletableFuture.runAsync(action, executor);
+    }
+
+    boolean flush(long timeout) {
+        try {
+            pending.get(timeout, TimeUnit.MILLISECONDS);
+            return writer.flush(timeout);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}

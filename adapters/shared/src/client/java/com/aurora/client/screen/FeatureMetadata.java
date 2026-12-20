@@ -1,6 +1,7 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.FeaturePreferences;
 import com.aurora.client.screen.setting.FeatureSetting;
 
 import java.util.ArrayList;
@@ -135,10 +136,26 @@ public final class FeatureMetadata {
 
     public boolean isEnabled() { return getEnabled.getAsBoolean(); }
     public void setEnabled(boolean v) {
+        boolean before = isEnabled();
         setEnabled.accept(v);
         // A switch held off because its mixin is not working goes straight
         // back off, in the same call, so the UI never shows it on for a tick.
         com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get());
+        if (!pageGroup && before != isEnabled()) FeaturePreferences.edited(AuroraConfig.get(), id);
+    }
+
+    private FeaturePreferences preferences;
+
+    FeaturePreferences preferences() {
+        if (preferences == null) preferences = new FeaturePreferences(id,
+                resetPrefixes == null || resetPrefixes.isEmpty() ? List.of(toCamelCase(id)) : resetPrefixes);
+        return preferences;
+    }
+
+    boolean modified() {
+        if (preferences().modified(AuroraConfig.get())) return true;
+        for (var row : settings) for (var part : row.rowParts()) if (part.isModified()) return true;
+        return false;
     }
 
     /** Why this feature is not fully working in this session, or null when it is healthy. */

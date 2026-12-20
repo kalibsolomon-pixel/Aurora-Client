@@ -197,6 +197,24 @@ public final class PhenomenaClient {
     else if (!store.submit(() -> client.execute(show))) unavailable.run();
   }
 
+  /** Wait for cold history loading and never replace a screen the player has left. */
+  public static void openLatestFight(Screen parent) {
+    if (stopping) return;
+    ensureReady();
+    var mc = Minecraft.getInstance();
+    Runnable show = () -> {
+      if (stopping || NativeUi.screen(mc) != parent) return;
+      var fight = history.stream().filter(f -> !f.manual()).findFirst().orElse(null);
+      if (fight == null) {
+        NativeUi.addSystemToast(mc, Component.literal("Pulsar"), Component.literal("No recorded fights yet"));
+        return;
+      }
+      dev.phenomena.gui.ui.UiState.SESSION.openFight(fight.id());
+      NativeUi.setScreen(mc, new PhenomenaScreen(parent));
+    };
+    if (!history.isEmpty() || !store.submit(() -> mc.execute(show))) show.run();
+  }
+
   public static void openDashboard(Screen parent) {
     if (stopping) return;
     ensureReady();

@@ -58,8 +58,10 @@ lookup must wait, not fail.
 | `font-specimen` | Render fallback, bold/italic, decorations and obfuscation samples |
 | `sdf-compare [scale]` | Explicit-ID columns, Inter Medium bitmap vs SDF, with width deltas at 8/9/11 px and `HudTextPainter` FULL. Scales 0.5, 0.75, 1, 1.25, 1.5, 2, 3 (default 1). Enables SDF temporarily without saving; wait for glyphs to warm, and widen the viewport or lower GUI scale to fit all rows. |
 | `hud-failure` | In a world with HUD visible, fail a scaled test module three times and recover on the fourth draw. Expect one intentional error and `HUD isolation attempts=4 following=4 leaks=0`. |
+| `profile-switch-async NAME` | Request a runtime switch. Verify completion with `expect-config activeProfile NAME`. |
 | `profile-switch NAME` | Switch to an existing disposable profile |
 | `profile-packs file/A\|file/B` | Check the exact ordered Minecraft options list. Omit the argument for an empty list. |
+| `memory-test-highlights` | Prepare the same hit scenes directly in the Export tab. |
 | `memory-test-reel` | Watch the latest disposable recording with synthetic hits at 2 and 8 seconds. Use a clip longer than 10 seconds. |
 | `hud-editor` | Open the universal HUD editor |
 | `expect-chat-row <bottom offset> <text or none>` | Check the chat row under the pointer at x = 5 and the given GUI distance above the bottom. Also verify that the HUD overlap check agrees at that pixel. |
@@ -106,7 +108,7 @@ lookup must wait, not fail.
 | `expect-down sprint on` | Fail unless the sprint or sneak mapping is down (`on`) or up (`off`); in Toggle mode, whether sprint is toggled on |
 | `open-world New World` | Join a saved singleplayer world by its folder name, as the world list's Play button does |
 | `type <text>` | Send each code point through the active screen's character handler |
-| `key z ctrl shift` | Send one key (`z y a f g s left right up down pageup pagedown home end backspace enter`, optional `ctrl`/`shift`) through the screen's key handler. Arrows select keyboard input mode for focus tooltips. |
+| `key z ctrl shift` | Send one key (`z y a d f g s left right up down pageup pagedown home end backspace enter`, optional `ctrl`/`shift`) through the screen's key handler. Arrows select keyboard input mode for focus tooltips. |
 | `field-state` | Log the focused text field's value, caret and selected text |
 | `expect-field <caret> ["value","selection"]` | Check the focused text field without logging its contents. For example, after selecting the last letter in a chat search and resizing, use `expect-field 3 ["pack","k"]`. |
 | `capture` | Capture F7 through a real KeybindSetting and save |

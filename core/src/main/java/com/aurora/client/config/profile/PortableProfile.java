@@ -67,12 +67,31 @@ public final class PortableProfile {
                 || key.equals("theme") || key.equals("moduleLayouts") || type == boolean[].class);
     }
 
-    public static String encode(Profile profile) {
+    public enum Section {
+        ALL("Everything portable"), HUD("HUD layouts"), APPEARANCE("Appearance"), GAMEPLAY("Gameplay");
+        private final String label;
+        Section(String label) { this.label = label; }
+        public String label() { return label; }
+        boolean includes(String field) {
+            if (this == ALL) return true;
+            if (field.equals("moduleLayouts")) return this == HUD;
+            boolean appearance = field.startsWith("theme") || field.startsWith("crosshair")
+                    || field.startsWith("anim") || field.equals("activeFont")
+                    || field.startsWith("text") || field.startsWith("particle")
+                    || field.endsWith("Color") || field.endsWith("BgMode");
+            return appearance ? this == APPEARANCE : this == GAMEPLAY;
+        }
+    }
+
+    public static String encode(Profile profile) { return encode(profile, Section.ALL); }
+
+    public static String encode(Profile profile, Section section) {
         JsonObject out = new JsonObject();
         for (Field field : AuroraConfig.class.getFields()) {
             String name = field.getName();
-            if (portable(field) && profile.fields.containsKey(name)) out.add(name, profile.fields.get(name));
+            if (portable(field) && section.includes(name) && profile.fields.containsKey(name)) out.add(name, profile.fields.get(name));
         }
+        if (out.size() == 0) throw new IllegalArgumentException("No portable fields");
         String text = PREFIX + JSON.toJson(out);
         if (text.length() <= MAX_LENGTH) return text;
         // Two large canvases can exceed the clipboard budget as JSON boolean arrays.
@@ -86,11 +105,14 @@ public final class PortableProfile {
         return PREFIX + JSON.toJson(out);
     }
 
-    public static void overlay(String text, Profile copy) {
+    public static void overlay(String text, Profile copy) { overlay(text, copy, Section.ALL); }
+
+    public static void overlay(String text, Profile copy, Section section) {
         if (text != null) text = text.strip();
         if (text == null || !text.startsWith(PREFIX) || text.length() > MAX_LENGTH)
             throw new IllegalArgumentException("Invalid profile");
         var data = JsonParser.parseString(text.substring(PREFIX.length())).getAsJsonObject();
+        data.keySet().removeIf(key -> !section.includes(key));
         AuroraConfig checked = new AuroraConfig();
         int count = 0;
         for (Field field : AuroraConfig.class.getFields()) {
