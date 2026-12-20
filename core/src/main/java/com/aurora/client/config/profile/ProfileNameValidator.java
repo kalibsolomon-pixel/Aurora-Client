@@ -66,6 +66,10 @@ public final class ProfileNameValidator {
 
     /** Reserve room for the copy number without splitting a UTF-16 surrogate pair. */
     static String copyName(String source, Collection<String> names) {
+        return copyName(source, names, ignored -> false);
+    }
+
+    static String copyName(String source, Collection<String> names, java.util.function.Predicate<String> exists) {
         var taken = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         for (String name : names) taken.add(sanitize(name));
         for (int i = 1; ; i++) {
@@ -73,7 +77,7 @@ public final class ProfileNameValidator {
             int end = Math.min(source.length(), MAX_NAME_LENGTH - suffix.length());
             if (end > 0 && Character.isHighSurrogate(source.charAt(end - 1))) end--;
             String candidate = (source.substring(0, end).stripTrailing() + suffix).trim();
-            if (!taken.contains(sanitize(candidate))) return candidate;
+            if (!taken.contains(sanitize(candidate)) && !exists.test(candidate)) return candidate;
         }
     }
 

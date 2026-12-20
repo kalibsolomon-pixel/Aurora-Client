@@ -262,7 +262,7 @@ public final class MemoryViewer {
         // Do not switch worlds if another screen or a disconnect supersedes this request.
         var world = mc.level;
         long gen = ++openGeneration;
-        CompletableFuture.supplyAsync(() -> load(file, start.marker(), start.review()), MemoryRecorder.WORKER).thenAcceptAsync(result -> {
+        CompletableFuture.supplyAsync(() -> load(file, start.marker(), start.review()), MemoryRecorder.IO_WORKER).thenAcceptAsync(result -> {
             if (gen != openGeneration || NativeUi.screen(mc) != opening || mc.level != world) return;
             Session loaded = result.session();
             if (loaded == null) {
@@ -811,9 +811,14 @@ public final class MemoryViewer {
         var meta = s.meta;
         byte[] header = s.header;
         MemoryThumbnails.CaptureHandle thumbnail = MemoryThumbnails.requestCapture(false);
-        MemoryRecorder.WORKER.execute(() -> {
+        int limit = com.aurora.client.config.AuroraConfig.get().memoryStorageGiB;
+        MemoryRecorder.IO_WORKER.execute(() -> {
             Path trimmed = null;
             try {
+                if (!MemoryStorage.canStart(MemoryClips.directory(), limit)) {
+                    MemoryNotices.record("Check free space and the Memory storage budget");
+                    return;
+                }
                 trimmed = MemoryClipFile.trim(meta, header, timeline, range, MemoryClips.directory(), base,
                         MemoryEdits.fromJson(snapshot));
                 MemoryClips.changed();
@@ -824,7 +829,8 @@ public final class MemoryViewer {
                 MemoryNotices.record("Couldn't save the range");
             } finally {
                 saving.set(false);
-                thumbnail.bindOrDiscard(trimmed);
+                Path output = trimmed;
+                MemoryRecorder.WORKER.execute(() -> thumbnail.bindOrDiscard(output));
             }
         });
     }
@@ -883,8 +889,8 @@ public final class MemoryViewer {
             AuroraClient.LOGGER.warn("Memory could not save edits for {}", file, e);
             MemoryNotices.record("Edits not saved. Retry in the clip controls.");
         };
-        if (backup) s.editStore.saveWithBackup(snapshot, MemoryRecorder.WORKER, failed);
-        else s.editStore.save(snapshot, MemoryRecorder.WORKER, failed);
+        if (backup) s.editStore.saveWithBackup(snapshot, MemoryRecorder.IO_WORKER, failed);
+        else s.editStore.save(snapshot, MemoryRecorder.IO_WORKER, failed);
     }
 
     /** The world is in place: put the camera where the recorded player is and start the clock. */

@@ -876,7 +876,7 @@ public final class MemoryLibraryScreen extends ManagerListScreen<MemoryClips.Ent
 
     private void update(MemoryClips.Entry row, java.util.function.Supplier<Boolean> operation, String success) {
         if (!pending.add(row.file())) return;
-        CompletableFuture.supplyAsync(operation, MemoryRecorder.WORKER).whenCompleteAsync((ok, error) -> {
+        CompletableFuture.supplyAsync(operation, MemoryRecorder.IO_WORKER).whenCompleteAsync((ok, error) -> {
             pending.remove(row.file());
             flash(Boolean.TRUE.equals(ok) ? success : "Couldn't update " + row.title().text());
             reload();

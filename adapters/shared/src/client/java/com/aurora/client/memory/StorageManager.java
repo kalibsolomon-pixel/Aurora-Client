@@ -56,14 +56,20 @@ public final class StorageManager {
         CompletableFuture.supplyAsync(() -> {
             try {
                 if (restore) {
-                    if (MemoryStorage.restoreLatest(dir) == null) return null;
+                    var restored = MemoryStorage.restoreLatest(dir);
+                    if (restored == null) return null;
+                    MemoryThumbnails.notifyWritten(restored);
                     MemoryClips.changed();
                 }
                 return MemoryStorage.inspect(dir);
             } catch (IOException e) { throw new java.util.concurrent.CompletionException(e); }
         }, MemoryRecorder.IO_WORKER).whenCompleteAsync((result, error) -> {
             busy = false;
-            if (error != null) { status = "Check file names and permissions"; return; }
+            if (error != null) {
+                status = error.getCause() instanceof java.nio.file.FileAlreadyExistsException
+                        ? "Name in use. Rename that clip first." : "Check file names and permissions";
+                return;
+            }
             if (result == null) { status = "Trash is empty"; return; }
             usage = result;
             status = restore ? "Clip restored" : usage.trash() > 0 ? "Review .trash in the folder"

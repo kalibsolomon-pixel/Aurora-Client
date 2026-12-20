@@ -94,6 +94,7 @@ public class AuroraClient implements ClientModInitializer {
             com.aurora.client.screen.BrowserTheme.closeScene();
             com.aurora.client.media.MediaPlayback.shutdown();
             com.aurora.client.memory.MemoryExport.shutdown(client);
+            com.aurora.client.memory.MemoryRecording.shutdown();
             com.aurora.client.hud.WorldGeometryBuffers.shutdown();
             com.aurora.client.ui.render.blur.BlurPanelRenderer.shutdown();
             com.aurora.client.render.WorldPostEffectRenderer.shutdown();
