@@ -418,7 +418,7 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Classic Damage Tilt**: toggle · off · the hurt roll always rolls one way, as in 1.8. `{damageTiltEnabled}`
   - **Damage Tilt Strength**: slider 0–100% · 100%; disabled while Classic Damage Tilt is off. `{damageTiltStrength}`
   - **Player Models**: toggle group 1.8 Backwards Walk (every player) / 1.8 Sneak (your own model) · both off. `{animRetroBackwardsWalk}` `{animClassicSneak}`
-- *Third Person* (handled by Not Enough Animations when installed, which also hides the preview)
+- *Third Person* — Aurora includes these poses and credits [Not Enough Animations](https://github.com/tr7zw/NotEnoughAnimations) for inspiration below the toggles. If you install that mod separately, it takes over the poses and Aurora hides the preview.
   - **Sprinting**, **Swimming** and **Elytra Gliding** are off by default. Try the Immersive preset or enable them individually. `{animSprint}` `{animSwim}` `{animGlide}`
   - **Bow & Crossbow** · off. Track draw and charge progress in either hand. `{animArchery}`
   - **Map Reading** · off. Hold a map with both hands when the other hand is empty. `{animMapReading}`

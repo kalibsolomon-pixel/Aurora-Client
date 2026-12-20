@@ -1846,7 +1846,8 @@ public final class FeatureRegistry {
                         new BooleanSetting("Crawling", () -> cfg.animCrawl, v -> cfg.animCrawl = v)
                                 .resetDefault("animCrawl", () -> defaults.animCrawl)
                                 .description("Crawl on land with alternating arms and legs. Keep the swimming stroke in water.")
-                                .disabled(() -> externalPoses)
+                                .disabled(() -> externalPoses),
+                        new SectionFooterSetting("Inspired by Not Enough Animations.")
                 ),
                 java.util.List.of(
                         "smoothAnimations", "swingAnimationCurve", "swingStyle", "anim",
