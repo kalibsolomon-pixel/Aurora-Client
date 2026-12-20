@@ -543,6 +543,8 @@ class ConfigSafetyNetTest {
         var live = AuroraConfig.get();
         live.zoomLevel = 8;
         profiles.checkpointEdits();
+        var justSaved = profiles.revisions().get().getFirst();
+        assertTrue(profiles.earlierRevisions().get().stream().noneMatch(v -> v.sameEntry(justSaved)));
         live.zoomLevel = 10;
         var copy = profiles.restoreCopy(profiles.revisions().get().getFirst());
         assertEquals(10, live.zoomLevel);
@@ -556,6 +558,9 @@ class ConfigSafetyNetTest {
         assertTrue(profiles.switchTo(recording));
         assertTrue(live.memoryEnabled);
         assertFalse(live.memoryAutoRecord || live.memoryContinueAcrossServers);
+        assertFalse(live.hitboxEnabled || live.hitboxTargetEnabled || live.worldMapEnabled);
+        assertTrue(profiles.switchTo(profiles.createGuided(false)));
+        assertFalse(live.hitboxEnabled || live.hitboxTargetEnabled || live.worldMapEnabled || live.memoryEnabled);
     }
 
     @Test void indexReconcilesExternalFilesAndRejectsStaleReads() throws Exception {

@@ -91,7 +91,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                     feature != null && feature.isEnabled());
         }
         void apply() {
-            if (feature != null && feature.isEnabled() != on) feature.setEnabled(on);
+            if (feature != null && feature.isEnabled() != on) feature.setEnabled(on, false);
             module.anchor = anchor;
             module.offsetX = x;
             module.offsetY = y;
@@ -963,7 +963,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                     var result = redo ? history.redo(current) : history.undo(current);
                     result.forEach(Placement::apply);
                     AuroraClient.captureLayouts(mgr);
-                    if (result != current) AuroraConfig.save();
+                    if (result != current) com.aurora.client.config.profile.ProfileManager.getInstance().saveEdits();
                     return true;
                 }
                 case InputConstants.KEY_X, InputConstants.KEY_V -> {

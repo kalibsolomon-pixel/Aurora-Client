@@ -11,6 +11,7 @@ final class ProfileSharing {
     private static ProfileManager.Revision revision;
     private static ProfileManager.Preview selection;
     private static int historyRequest, previewRequest;
+    private static final java.util.Set<String> picked = new java.util.LinkedHashSet<>();
     static String history = "Browse saved versions";
     static String changes = "Choose a profile to compare";
     static String warnings = "No profile selected";
@@ -23,6 +24,7 @@ final class ProfileSharing {
             revision = null;
             history = "Browse saved versions";
             selection = null;
+            picked.clear();
             warnings = "No profile selected";
             changes = "Switched to " + name;
         });
@@ -43,10 +45,10 @@ final class ProfileSharing {
     static void browse() {
         int ticket = ++historyRequest;
         history = "Reading local history";
-        profiles.revisions().whenCompleteAsync((entries, error) -> {
+        profiles.earlierRevisions().whenCompleteAsync((entries, error) -> {
             if (ticket != historyRequest) return;
             if (error != null || entries.isEmpty()) {
-                history = error == null ? "No saved versions" : "History unavailable";
+                history = error == null ? "No earlier versions" : "History unavailable";
                 revision = null;
                 return;
             }
@@ -87,10 +89,12 @@ final class ProfileSharing {
     }
 
     private static int index;
-    private static final java.util.Set<String> picked = new java.util.LinkedHashSet<>();
     private static String item = "Preview a profile";
 
     static String item() { return selection == null ? "Preview a profile" : item; }
+
+    static boolean hasItem() { return selection != null && !selection.changed().isEmpty(); }
+    static boolean hasSelection() { return hasItem() && !picked.isEmpty(); }
 
     static void nextItem() {
         if (selection == null || selection.changed().isEmpty()) return;
@@ -101,7 +105,14 @@ final class ProfileSharing {
     static void pick() {
         if (selection == null || selection.changed().isEmpty()) return;
         String key = selection.changed().get(index);
-        if (!picked.remove(key)) picked.add(key);
+        boolean include = !picked.contains(key);
+        String group = key.startsWith("crosshairCustom") ? "crosshairCustom"
+                : key.startsWith("crosshairIndicatorCustom") ? "crosshairIndicatorCustom" : null;
+        for (String field : selection.changed()) {
+            if (!field.equals(key) && (group == null || !field.startsWith(group))) continue;
+            if (include) picked.add(field);
+            else picked.remove(field);
+        }
         showItem();
     }
 
@@ -125,8 +136,11 @@ final class ProfileSharing {
         try {
             String name = profiles.restoreCopy(revision);
             revision = null;
-            profiles.switchAsync(name, Minecraft.getInstance()::execute).thenAccept(ok ->
-                    history = ok ? "Using " + name + ". Original retained." : "Saved as " + name);
+            int ticket = ++historyRequest;
+            history = "Saved as " + name;
+            profiles.switchAsync(name, Minecraft.getInstance()::execute).thenAccept(ok -> {
+                if (ticket == historyRequest && !ok) history = "Switch cancelled. Saved as " + name;
+            });
         } catch (RuntimeException e) { history = "Could not restore version"; }
     }
 

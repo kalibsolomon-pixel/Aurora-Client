@@ -313,7 +313,7 @@ public final class SettingsPages {
                         .pageSummary("Try one suggested change at a time and compare it with earlier tests."),
                 group("feature_cost", "Feature Tick Costs",
                         ButtonSetting.semantic("Measure Feature Ticks", "Start", FeatureSample::start)
-                                .description("Play for 200 client ticks. Compare the three slowest Aurora tick handlers in microseconds per tick. Rendering and other mods are excluded."),
+                                .description("Close the menu and play for 200 client ticks. Compare the three slowest Aurora tick handlers in microseconds per tick. Rendering and other mods are excluded."),
                         new StatusRow("Top three (µs/tick)", FeatureSample::result))
                         .pageSummary("Measure Aurora tick handlers while playing."),
                 group("recovery_center", "Recovery Center",
@@ -325,6 +325,7 @@ public final class SettingsPages {
                                 .description("Check the last readable launch backup for each profile, including inactive profiles."),
                         new StatusRow("Launch backup", () -> ProfileTools.recovery),
                         ButtonSetting.semantic("Restore Backup Copy", "Restore", ProfileTools::restore)
+                                .disabled(() -> !ProfileTools.hasBackup())
                                 .description("Keep your current profile and create a new profile from the selected backup."))
                         .pageSummary("Check conflicts and recover settings from local backups."),
                 compatibility(), optimizationOwners(cfg),
@@ -417,10 +418,13 @@ public final class SettingsPages {
                         new StatusRow("Packs and keys", () -> ProfileSharing.warnings),
                         new StatusRow("Selected difference", ProfileSharing::item),
                         ButtonSetting.semantic("Browse Differences", "Next", ProfileSharing::nextItem)
+                                .disabled(() -> !ProfileSharing.hasItem())
                                 .description("Browse each setting, pack list or group of controls that differs from the active profile."),
                         ButtonSetting.semantic("Include Difference", "Toggle", ProfileSharing::pick)
+                                .disabled(() -> !ProfileSharing.hasItem())
                                 .description("Include or exclude this change in a combined copy. Canvas dimensions and pixels always travel together."),
                         ButtonSetting.semantic("Save Combined Profile", "Save copy", ProfileSharing::combine)
+                                .disabled(() -> !ProfileSharing.hasSelection())
                                 .description("Copy your active profile with only the changes selected from the preview."),
                         new StatusRow("Across profiles", () -> "Performance, menu size, search and sharing preferences"),
                         ButtonSetting.semantic("Use Previewed Profile", "Switch", ProfileSharing::activate)
@@ -429,7 +433,7 @@ public final class SettingsPages {
                         .pageSummary("Check differences, unavailable packs and shared bindings."),
                 group("profile_history", "Local Profile History",
                         ButtonSetting.semantic("Browse Saved Versions", "Next", ProfileSharing::browse)
-                                .description("Show earlier versions of the active profile. Aurora keeps eight recent snapshots across profiles, taken on activation and feature edits."),
+                                .description("Show earlier versions of the active profile. Aurora keeps up to eight snapshots per profile and 32 total. Current settings are skipped."),
                         new StatusRow("Saved version", () -> ProfileSharing.history),
                         ButtonSetting.semantic("Use Saved Version", "Switch", ProfileSharing::undo)
                                 .disabled(() -> !ProfileSharing.canRestore())

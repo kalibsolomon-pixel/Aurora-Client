@@ -1190,8 +1190,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         if (java.util.Arrays.equals(initialValues, values)) return;
         com.aurora.client.config.FeaturePreferences.edited(cfg, meta.id);
         initialValues = values;
-        AuroraConfig.save();
-        com.aurora.client.config.profile.ProfileManager.getInstance().checkpointEdits();
+        com.aurora.client.config.profile.ProfileManager.getInstance().saveEdits();
     }
 
     /**

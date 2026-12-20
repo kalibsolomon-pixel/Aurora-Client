@@ -15,7 +15,7 @@ public final class FeatureSample {
     public static void start() {
         remaining = TICKS;
         nanos = null;
-        result = "Sampling 200 client ticks";
+        result = "Close menus and play for 10 seconds";
     }
 
     public static boolean sampling() { return remaining > 0; }
@@ -24,6 +24,8 @@ public final class FeatureSample {
     public static void begin(int count, boolean inWorld) {
         if (!inWorld) {
             remaining = 0;
+            names = null;
+            nanos = null;
             result = "Join a world and try again";
         } else if (nanos == null || count != nanos.length) {
             remaining = TICKS;
@@ -46,9 +48,11 @@ public final class FeatureSample {
         for (int i = 0; i < Math.min(3, order.length); i++) {
             int index = order[i];
             var feature = com.aurora.client.feature.FeatureCatalog.feature(names[index]);
-            lines.add(String.format(Locale.ROOT, "%s %.1f", feature == null ? names[index] : feature.name(),
+            lines.add(String.format(Locale.ROOT, "%s %.1f", feature == null ? names[index].replace('_', ' ') : feature.name(),
                     nanos[index] / (TICKS * 1000.0)));
         }
         result = String.join(" / ", lines);
+        names = null;
+        nanos = null;
     }
 }

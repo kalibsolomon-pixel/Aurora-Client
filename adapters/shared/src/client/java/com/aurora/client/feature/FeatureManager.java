@@ -47,8 +47,12 @@ public class FeatureManager {
 
         ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(client -> {
             List<Feature> handlers = all();
-            if (FeatureSample.sampling()) FeatureSample.begin(handlers.size(), client.level != null);
             boolean measuring = FeatureSample.sampling();
+            if (measuring) {
+                FeatureSample.begin(handlers.size(), client.level != null);
+                measuring = FeatureSample.sampling() && !client.isPaused()
+                        && com.aurora.client.adapter.NativeUi.screen(client) == null;
+            }
             for (int i = 0; i < handlers.size(); i++) {
                 Feature f = handlers.get(i);
                 long start = measuring ? System.nanoTime() : 0;

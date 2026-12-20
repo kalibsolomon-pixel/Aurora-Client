@@ -40,14 +40,17 @@ final class ProfileTools {
     }
 
     static String rule = "Join a server to assign a profile";
+    static { profiles.onProfileApplied(name -> rule = "Assign the current server to " + name); }
     static void bindServer() {
         var server = Minecraft.getInstance().getCurrentServer();
         if (server == null) { rule = "Join a multiplayer server first"; return; }
+        String normalized = ServerPatternMatcher.normalizeServerAddress(server.ip);
+        if (normalized.isEmpty()) { rule = "Server address unavailable"; return; }
         String name = profiles.currentProfile();
         String existing = profiles.matchProfileForServer(server.ip);
         if (existing != null) { rule = "Already assigned to " + existing; return; }
         var rules = new ArrayList<>(profiles.servers(name));
-        rules.add(ServerPatternMatcher.normalizeServerAddress(server.ip));
+        rules.add(normalized);
         rule = profiles.setServers(name, rules) ? "Assigned to " + name : "Could not save rule";
     }
 
@@ -58,8 +61,16 @@ final class ProfileTools {
     static String conflicts = "Run a check";
 
     static void inspect() {
-        var affected = FeatureHealth.affectedFeatures();
-        issues = affected.isEmpty() ? "No affected features" : String.join(", ", affected);
+        var affected = new java.util.LinkedHashSet<>(FeatureHealth.affectedFeatures());
+        affected.addAll(com.aurora.client.health.CrashQuarantine.quarantinedFeatures());
+        var labels = new ArrayList<String>();
+        for (String id : affected) {
+            var feature = com.aurora.client.feature.FeatureCatalog.feature(id);
+            labels.add(feature == null ? id : feature.name());
+        }
+        int general = FeatureHealth.generalIssues().size();
+        if (general > 0) labels.add(general + " general issues");
+        issues = labels.isEmpty() ? "No affected features" : String.join(", ", labels);
         var keys = new ArrayList<String>();
         profiles.hotkeys().forEach((name, key) -> {
             if (!KeybindConflictLookup.conflictsForProfile(name, key).isEmpty()) keys.add(name);
@@ -77,9 +88,11 @@ final class ProfileTools {
         profiles.backup(name).whenCompleteAsync((entry, error) -> {
             if (ticket != request) return;
             backup = entry;
-            recovery = entry == null ? name + " has no readable backup" : name + " / ready to restore";
+            recovery = entry == null ? name + " has no readable backup" : name + String.format(" / %1$tm/%1$td %1$tR", entry.time());
         }, Minecraft.getInstance()::execute);
     }
+
+    static boolean hasBackup() { return backup != null; }
 
     static void restore() {
         if (backup == null) { recovery = "Select a backup first"; return; }
