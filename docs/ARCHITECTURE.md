@@ -198,7 +198,10 @@ callback can save. A pointer-only save after a switch or rename keeps that
 revision. Renaming the active profile stages the live settings under its new
 name. Aurora reserves the old name and retains its file and backup until both
 the replacement and the new config pointer are on disk. A superseding config
-save must also finish before cleanup.
+save must also finish before cleanup. If the source changes during staging, Aurora
+writes the updated replacement before rebinding the name. A failed pointer save
+restores the original name, assignments and history. Shutdown finishes pending
+stages before flushing backup and deletion work.
 During recovery Aurora migrates legacy keys before copying current
 settings so that shared controls cannot mark old key codes as converted.
 
@@ -262,8 +265,8 @@ whose evictions are freed at the next frame start.
 
 The core owns profile serialization and the portable sharing format. Imports overlay typed fields
 on a fresh local snapshot and reserve a new name. Streamer Mode, logo sharing,
-recording across servers, the recording indicator and export audio remain local
-to the recipient. Appearance and Gameplay keep a feature's colours
+recording across servers, the recording indicator and whether exports include
+audio or the HUD remain local to the recipient. Appearance and Gameplay keep a feature's colours
 with its switches. Custom crosshair canvases require both dimensions and all
 pixels. The overlay applies only after validation succeeds.
 Only the adapter touches the clipboard. A separate

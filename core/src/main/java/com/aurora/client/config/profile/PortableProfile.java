@@ -64,7 +64,7 @@ public final class PortableProfile {
         return !Modifier.isStatic(field.getModifiers()) && ProfileFieldSet.isProfileScoped(key)
                 && !key.startsWith("streamer") && !key.equals("shareAuroraLogo")
                 && !key.equals("memoryContinueAcrossServers") && !key.equals("memoryRecordingIndicator")
-                && !key.equals("memoryExportAudio")
+                && !key.equals("memoryExportAudio") && !key.equals("memoryExportHud")
                 && !key.equals("memoryEnabled") && !key.equals("memoryAutoRecord") && !key.equals("pulsarEnabled")
                 && !KeybindMigrator.KEY_FIELDS.contains(key) && !key.equals("keybindVersion")
                 && (type.isPrimitive() || type.isEnum() || type == Integer.class

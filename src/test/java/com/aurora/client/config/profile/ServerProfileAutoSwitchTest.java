@@ -299,6 +299,34 @@ class ServerProfileAutoSwitchTest {
             assertTrue(manager.listProfileNames().contains(oldName), "old name still listed before retry");
             assertFalse(manager.listProfileNames().contains(newName), "new name not listed before retry");
 
+            // Let the first write land, then fail the replacement required by a concurrent edit.
+            var callbacks = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+            manager.setRenameCompletionExecutor(callbacks::add);
+            try {
+                blockNew.set(false);
+                var retry = manager.renameAsync(oldName, newName);
+                var staged = callbacks.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertNotNull(staged);
+                assertTrue(Files.exists(newFile));
+                assertTrue(manager.setIcon(oldName, "star"));
+                blockNew.set(true);
+                staged.run();
+                assertEquals(oldName, manager.currentProfile());
+                var rejected = callbacks.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertNotNull(rejected);
+                rejected.run();
+                assertFalse(retry.get(5, java.util.concurrent.TimeUnit.SECONDS));
+                assertTrue(faultWriter.flush(5000));
+                assertFalse(Files.exists(newFile));
+                assertEquals("star", manager.icon(oldName));
+                assertEquals(oldName, AuroraConfig.get().activeProfile);
+                assertTrue(AuroraConfig.flushPending(5000));
+                var disk = com.google.gson.JsonParser.parseString(Files.readString(temporary.resolve("aurora.json")));
+                assertEquals(oldName, disk.getAsJsonObject().get("activeProfile").getAsString());
+            } finally {
+                manager.setRenameCompletionExecutor(Runnable::run);
+            }
+
             // Lift the fault, retry rename, flush, and reload from disk
             blockNew.set(false);
             Boolean succeeded = manager.renameAsync(oldName, newName).join();

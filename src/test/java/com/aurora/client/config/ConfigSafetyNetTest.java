@@ -337,7 +337,9 @@ class ConfigSafetyNetTest {
         var manager = ProfileManager.getInstance();
         manager.load();
         assertTrue(manager.create("Arena"));
-        assertTrue(manager.switchTo("Arena"));
+        assertTrue(manager.setHotkey("Arena", 65));
+        assertTrue(manager.setServers("Arena", List.of("play.local")));
+        assertTrue(manager.serverChanged("play.local", Runnable::run).get());
         var cfg = AuroraConfig.get();
         cfg.crosshairSize = 17;
         AuroraConfig.save();
@@ -358,11 +360,85 @@ class ConfigSafetyNetTest {
         assertEquals(before, Files.readString(original));
         assertEquals(lastGood, Files.readString(backup));
         assertTrue(ConfigRecoveryNotices.snapshot().stream().anyMatch(message -> message.contains("Arena")));
-        assertTrue(manager.listProfileNames().contains("Arena"));
+        assertEquals("Arena", manager.currentProfile());
+        assertEquals("Arena", cfg.activeProfile);
+        assertEquals(List.of("Arena", "default"), manager.listProfileNames());
+        assertEquals(Map.of("Arena", 65), manager.hotkeys());
+        assertEquals(Map.of("Arena", List.of("play.local")), manager.serverBindings());
+        assertFalse(manager.revisions().get().isEmpty());
+        assertFalse(Files.exists(tempDir.resolve("profiles/Training.json")));
+        AuroraConfig.save();
+        assertTrue(AuroraConfig.flushPending(5000));
+        assertEquals("Arena", GSON.fromJson(Files.readString(tempDir.resolve("aurora.json")), AuroraConfig.class).activeProfile);
         AuroraConfig.load();
         manager.load();
         assertEquals("Arena", manager.currentProfile());
         assertEquals(17, AuroraConfig.get().crosshairSize);
+    }
+
+    @Test void activatingDuringRenameRechecksConfigProtectionAndKeepsDisconnectRestore() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertTrue(manager.create("Arena"));
+        assertTrue(manager.setServers("Arena", List.of("play.local")));
+        var callbacks = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        var blocked = AuroraConfig.class.getDeclaredField("configWritesBlocked");
+        blocked.setAccessible(true);
+        manager.setRenameCompletionExecutor(callbacks::add);
+        try {
+            var rename = manager.renameAsync("Arena", "Training");
+            var staged = callbacks.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotNull(staged);
+            assertTrue(manager.serverChanged("play.local", Runnable::run).get());
+            blocked.setBoolean(null, true);
+            staged.run();
+            assertFalse(rename.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(manager.flushPending(5000));
+            assertFalse(Files.exists(tempDir.resolve("profiles/Training.json")));
+            assertEquals("Arena", manager.currentProfile());
+            assertEquals("Arena", AuroraConfig.get().activeProfile);
+        } finally {
+            blocked.setBoolean(null, false);
+            manager.setRenameCompletionExecutor(Runnable::run);
+        }
+        assertTrue(manager.serverChanged(null, Runnable::run).get());
+        assertEquals("default", manager.currentProfile());
+    }
+
+    @Test void shutdownDrainsReplacementAndPointerEvenWhenClientCallbacksStop() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertTrue(manager.create("Arena"));
+        var callbacks = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        manager.setRenameCompletionExecutor(callbacks::add);
+        try {
+            var rename = manager.renameAsync("Arena", "Training");
+            var staged = callbacks.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotNull(staged);
+            // The previously inactive source becomes active, with an unsaved edit and new metadata.
+            assertTrue(manager.switchTo("Arena"));
+            AuroraConfig.get().crosshairSize = 17;
+            assertTrue(manager.setIcon("Arena", "star"));
+            staged.run();
+            assertEquals("Arena", manager.currentProfile(), "replacement is still pending");
+            manager.saveCurrentBlocking();
+            assertTrue(rename.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            var dir = tempDir.resolve("profiles");
+            assertFalse(Files.exists(dir.resolve("Arena.json")));
+            assertFalse(Files.exists(dir.resolve("Arena.json.last-good")));
+            var backup = GSON.fromJson(Files.readString(dir.resolve("Training.json.last-good")), Profile.class);
+            assertEquals("star", backup.icon);
+            assertEquals(17, backup.fields.get("crosshairSize").getAsInt());
+            assertEquals("Training", GSON.fromJson(Files.readString(tempDir.resolve("aurora.json")), AuroraConfig.class).activeProfile);
+            // Callbacks delivered after shutdown must have no effect on a reused name.
+            assertTrue(manager.create("Arena"));
+            while (!callbacks.isEmpty()) callbacks.remove().run();
+            assertTrue(manager.listProfileNames().contains("Arena"));
+        } finally {
+            manager.setRenameCompletionExecutor(Runnable::run);
+        }
     }
 
     @Test void previewRejectsActiveEditsBeforeAndDuringPreparation() throws Exception {
@@ -416,6 +492,28 @@ class ConfigSafetyNetTest {
         assertEquals("default", manager.currentProfile());
     }
 
+    @Test void cancellingAManualSwitchAfterDisconnectResumesTheDeferredRestore() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertTrue(manager.create("Server"));
+        assertTrue(manager.create("Manual"));
+        assertTrue(manager.setServers("Server", List.of("play.local")));
+        assertTrue(manager.serverChanged("play.local", Runnable::run).get());
+        var queue = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        var manual = manager.switchAsync("Manual", queue::add);
+        var superseded = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertFalse(manager.serverChanged(null, queue::add).join());
+        assertFalse(manager.switchAsync("Server", queue::add).join());
+        superseded.run();
+        assertFalse(manual.join());
+        var restore = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertNotNull(restore);
+        restore.run();
+        assertEquals("default", manager.currentProfile());
+        assertTrue(queue.isEmpty());
+    }
+
     @Test void selectiveSharesPartitionAllPortableFieldsAndPreserveRecordingPreferences() {
         AuroraConfig.load();
         var manager = ProfileManager.getInstance();
@@ -424,6 +522,7 @@ class ConfigSafetyNetTest {
         cfg.memoryContinueAcrossServers = false;
         cfg.memoryRecordingIndicator = true;
         cfg.memoryExportAudio = false;
+        cfg.memoryExportHud = false;
         var selected = new java.util.HashSet<String>();
         var all = new java.util.HashSet<String>();
         for (var section : PortableProfile.Section.values()) {
@@ -433,6 +532,7 @@ class ConfigSafetyNetTest {
             assertFalse(keys.contains("memoryRecordingIndicator"));
             assertFalse(keys.contains("memoryContinueAcrossServers"));
             assertFalse(keys.contains("memoryExportAudio"));
+            assertFalse(keys.contains("memoryExportHud"));
             if (section == PortableProfile.Section.ALL) all.addAll(keys);
             else for (String name : keys) assertTrue(selected.add(name), name);
             if (section == PortableProfile.Section.APPEARANCE)
@@ -444,12 +544,12 @@ class ConfigSafetyNetTest {
         for (var section : List.of(PortableProfile.Section.ALL, PortableProfile.Section.GAMEPLAY)) {
             String profile = manager.importCopy("""
                     Aurora-1:{"zoomLevel":5,"memoryRecordingIndicator":false,
-                    "memoryContinueAcrossServers":true,"memoryExportAudio":true}
+                    "memoryContinueAcrossServers":true,"memoryExportAudio":true,"memoryExportHud":true}
                     """, section);
             assertTrue(manager.switchTo(profile));
             assertEquals(5, cfg.zoomLevel);
             assertTrue(cfg.memoryRecordingIndicator);
-            assertFalse(cfg.memoryContinueAcrossServers || cfg.memoryExportAudio);
+            assertFalse(cfg.memoryContinueAcrossServers || cfg.memoryExportAudio || cfg.memoryExportHud);
         }
     }
 
