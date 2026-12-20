@@ -212,7 +212,7 @@ final class InspectorPage {
             }
         }
         String summary = switch (page.label()) {
-            case "General" -> "Adjust search, text editing and sound.";
+            case "General" -> "Set up Aurora, find features and adjust menu preferences.";
             case "Appearance" -> "Adjust the menu size, colors, text and glass.";
             case "World & HUD" -> "Choose how the world, player list and nametags look.";
             case "Keybinds" -> "Choose a shortcut to rebind it. Escape clears a binding.";

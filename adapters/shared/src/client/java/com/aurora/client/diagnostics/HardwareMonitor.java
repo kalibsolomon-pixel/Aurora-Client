@@ -48,6 +48,7 @@ public final class HardwareMonitor {
     }
 
     public static void shutdown() {
+        revert();
         if (history != null) history.flush();
     }
 
@@ -81,6 +82,26 @@ public final class HardwareMonitor {
 
     private record Change(net.minecraft.client.OptionInstance<Integer> option, int from, int to, String impact) {}
     private static Change revert;
+    private static Trial baseline;
+    private static HardwareAdvice.Adjustment adjustment;
+    private static TrialResult comparison;
+
+    public static String nextStep() {
+        if (trial != null) return "Repeat the same route";
+        if (revert != null) return comparison == null ? "Retest the same route" : comparison.verdict();
+        if (completed == null) return "Measure in a world";
+        return canTry() ? "Review the trade-off and apply" : advice().suggestion();
+    }
+
+    public static String trialDelta() {
+        return comparison == null ? "Waiting for a second test" : comparison.delta();
+    }
+
+    public static boolean canKeep() {
+        return revert != null && trial == null && comparison != null && comparison.comparable()
+                && completed != null && completed.matches(Minecraft.getInstance())
+                && revert.option.get() == revert.from;
+    }
     private static Change suggestion() {
         if (completed == null || trial != null) return null;
         var options = Minecraft.getInstance().options;
@@ -97,7 +118,8 @@ public final class HardwareMonitor {
     }
     public static boolean hasTrial() { return revert != null; }
     public static boolean canTry() {
-        return !hasTrial() && completed != null && advice().adjustment() != HardwareAdvice.Adjustment.NONE;
+        return !hasTrial() && completed != null && completed.matches(Minecraft.getInstance())
+                && advice().adjustment() != HardwareAdvice.Adjustment.NONE;
     }
     public static String preview() {
         Change change = revert == null ? suggestion() : revert;
@@ -107,11 +129,15 @@ public final class HardwareMonitor {
     }
     public static void tryChange() {
         Change change = suggestion();
-        if (revert != null || change == null || change.option.get() != change.from) {
+        if (!canTry() || change == null || change.option.get() != change.from) {
             notifyPlayer("Revert first or measure again");
             return;
         }
         change.option.set(change.to);
+        if (change.option.get() == change.from) return;
+        baseline = completed;
+        adjustment = advice().adjustment();
+        comparison = null;
         revert = new Change(change.option, change.option.get(), change.from, change.impact);
     }
     public static void revert() {
@@ -121,11 +147,21 @@ public final class HardwareMonitor {
             Minecraft.getInstance().options.save();
         }
         else notifyPlayer("Kept your newer setting");
-        revert = null;
+        completed = null;
+        goal = null;
+        advice = new HardwareAdvice("No measurement", "Trial ended", "Measure again");
+        clearTrial();
     }
     public static void keep() {
-        if (revert != null) Minecraft.getInstance().options.save();
+        if (!canKeep()) return;
+        Minecraft.getInstance().options.save();
+        clearTrial();
+    }
+    private static void clearTrial() {
         revert = null;
+        baseline = null;
+        comparison = null;
+        adjustment = null;
     }
 
     private static Trial completed;
@@ -162,6 +198,7 @@ public final class HardwareMonitor {
             return;
         }
         NativeUi.setScreen(mc, null);
+        comparison = null;
         completed = null;
         goal = null;
         selected = 0;
@@ -209,7 +246,17 @@ public final class HardwareMonitor {
         final boolean vsync;
         int count;
         boolean interrupted, throttled;
+        final java.lang.ref.WeakReference<Object> world;
+        GameplayHistory.Run sample;
+        boolean matches(Minecraft mc) {
+            return mc.level != null && world.get() == mc.level
+                    && mc.getWindow().getWidth() == width && mc.getWindow().getHeight() == height
+                    && mc.options.enableVsync().get() == vsync && mc.options.framerateLimit().get() == limit
+                    && mc.options.renderDistance().get() == renderDistance
+                    && (!mc.hasSingleplayerServer() || mc.options.simulationDistance().get() == simulationDistance);
+        }
         Trial(Minecraft mc) {
+            world = new java.lang.ref.WeakReference<>(mc.level);
             renderDistance = mc.options.renderDistance().get();
             simulationDistance = mc.hasSingleplayerServer() ? mc.options.simulationDistance().get() : 0;
             width = mc.getWindow().getWidth();
@@ -221,15 +268,14 @@ public final class HardwareMonitor {
 
     public static void tick(Minecraft mc) {
         var cfg = AuroraConfig.get();
+        if (baseline != null && (mc.level == null || baseline.world.get() != mc.level)) revert();
         if (trial == null && visibleUntil == 0 && !(cfg.infoEnabled && (cfg.infoShowCpu || cfg.infoShowGpu))) return;
         long now = System.nanoTime();
         if (now >= visibleUntil) visibleUntil = 0;
         Trial run = trial;
         if (run != null) run.observe(mc);
         if (run != null && (mc.level == null || NativeUi.screen(mc) != null || NativeUi.overlay(mc) != null
-                || BackgroundReload.inProgress() || !mc.isWindowActive() || mc.getWindow().getWidth() != run.width
-                || mc.getWindow().getHeight() != run.height || mc.options.enableVsync().get() != run.vsync
-                || mc.options.framerateLimit().get() != run.limit)) run.interrupted = true;
+                || BackgroundReload.inProgress() || !mc.isWindowActive() || !run.matches(mc))) run.interrupted = true;
         // Minecraft may apply an idle cap even in a focused world. Never treat
         // those frames as representative of the hardware or the configured limit.
         if (run != null && now - run.start >= 2_000_000_000L
@@ -280,11 +326,14 @@ public final class HardwareMonitor {
         run.thread = Arrays.copyOf(run.thread, n);
         completed = run;
         selected = 0;
-        history().add(new GameplayHistory.Run(System.currentTimeMillis(), stats.averageFps(), stats.onePercentLowFps(),
-                stats.p95Ms(), run.width, run.height, run.renderDistance, run.simulationDistance, run.limit, run.vsync, spikes));
+        run.sample = new GameplayHistory.Run(System.currentTimeMillis(), stats.averageFps(), stats.onePercentLowFps(),
+                stats.p95Ms(), run.width, run.height, run.renderDistance, run.simulationDistance, run.limit, run.vsync, spikes);
+        history().add(run.sample);
+        if (baseline != null && baseline.world.get() == run.world.get())
+            comparison = TrialResult.compare(baseline.sample, run.sample, adjustment, revert.from);
         goal = null;
         evaluate();
         result = Math.round(stats.averageFps()) + " FPS average, " + Math.round(stats.onePercentLowFps()) + " FPS 1% low";
-        notifyPlayer("Results in Settings > Performance");
+        notifyPlayer(comparison == null ? "Results in Settings > Diagnostics" : comparison.verdict() + " - see Diagnostics");
     }
 }

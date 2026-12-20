@@ -391,7 +391,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         } else {
             var plan = new MemoryExportPlan(range.inMs(), range.outMs(), cfg.memoryExportFrameRate.fps,
                     s.playback.selectedSpeed(), s.outputGaps(), s.edits.speedKeys);
-            String label = s.reel.range() != null ? "Export " + s.reel.count() + " scenes" : MemoryViewer.hasRange() ? "Export Range" : "Export Clip";
+            String label = s.reel.range() != null ? "Export " + s.reel.count() + (s.reel.count() == 1 ? " scene" : " scenes") : MemoryViewer.hasRange() ? "Export Range" : "Export Clip";
             String summary = format == MemoryExportPlan.Format.GIF
                     ? MemoryExportPlan.GIF_MAX_WIDTH + " px max · " + MemoryExportPlan.GIF_MAX_FPS + " fps"
                     : (s.edits.speedKeys.isEmpty() ? "" : "~") + plan.frameCount() + " frames";

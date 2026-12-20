@@ -97,6 +97,24 @@ public final class SettingsPages {
                 .description("Tell servers you use Aurora at login and share your badge with players through skin settings. Applies across profiles. Reconnect after changing this to update both.");
         // General: how Aurora's menus take input, then sound.
         PAGES.add(new Page("General", List.of(
+                group("quick_start", "Quick Start",
+                        ButtonSetting.semantic("Choose a Playstyle", "Profiles", () -> {
+                            var mc = net.minecraft.client.Minecraft.getInstance();
+                            com.aurora.client.adapter.NativeUi.setScreen(mc,
+                                    new ProfileManagerScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
+                        }).description("Create a PvP, SMP or Minimal profile and switch when ready. You can also keep your current settings."),
+                        new StatusRow("Server rules", () -> "Check server rules. Hover a feature summary for fair play notes."),
+                        new StatusRow("Privacy", () -> "Review Share Aurora Logo in World & HUD. Check clips for names and chat before sharing."),
+                        new StatusRow("Compatibility", () -> "See Diagnostics for features handled by other mods."))
+                        .pageSummary("Optional setup. Use the Features tab anytime to customize Aurora."),
+                group("discover", "Find Features",
+                        ButtonSetting.semantic("Favorites", "Show", () -> SplitMenu.openFilter("@favorites"))
+                                .description("Press Ctrl+D while inspecting a feature to add or remove it. Search with @favorites."),
+                        ButtonSetting.semantic("Recently Changed", "Show", () -> SplitMenu.openFilter("@recent"))
+                                .description("Find the last ten features you edited on this device with @recent."),
+                        ButtonSetting.semantic("Modified Features", "Show", () -> SplitMenu.openFilter("@modified"))
+                                .description("Search @modified for features with switches or settings that differ from defaults."))
+                        .pageSummary("Press Ctrl+D on a feature to favorite it."),
                 group("search", "Search", searchInstant, searchTolerance).pageSummary("How the search bar finds features and settings."),
                 entry("text_editing").pageSummary("Keyboard and mouse editing in single-line fields, including chat."),
                 entry("sound_volumes").pageSummary("Lower or mute individual Minecraft sounds."),
@@ -265,12 +283,17 @@ public final class SettingsPages {
                         new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion()))
                         .pageSummary("Review frame times and see what may be limiting performance."),
                 group("trial", "Trial Settings",
+                        StatusRow.summary("Next step", HardwareMonitor::nextStep),
                         StatusRow.summary("Trial change", HardwareMonitor::preview),
                         ButtonSetting.semantic("Try One Setting", "Apply", HardwareMonitor::tryChange)
                                 .disabled(() -> !HardwareMonitor.canTry())
                                 .description("Apply the displayed setting, then repeat the same route and measure again."),
-                        ButtonSetting.semantic("Keep Trial Setting", "Keep", HardwareMonitor::keep)
+                        ButtonSetting.semantic("Repeat Gameplay Test", "Retest", HardwareMonitor::measure)
                                 .disabled(() -> !HardwareMonitor.hasTrial())
+                                .description("Follow the same route for ten seconds. Keep the same resolution and other settings. Changing worlds undoes the trial."),
+                        StatusRow.summary("Change from baseline", HardwareMonitor::trialDelta),
+                        ButtonSetting.semantic("Keep Trial Setting", "Keep", HardwareMonitor::keep)
+                                .disabled(() -> !HardwareMonitor.canKeep())
                                 .description("Accept the current trial and discard the undo value."),
                         ButtonSetting.semantic("Undo Trial Setting", "Revert", HardwareMonitor::revert)
                                 .disabled(() -> !HardwareMonitor.hasTrial())
@@ -329,12 +352,33 @@ public final class SettingsPages {
                         new StatusRow("Pack updates", PackUpdater::status))
                         .pageSummary("Open the pack manager, and choose how packs reload, recover and update."),
                 group("profile_sharing", "Profiles",
+                        new StatusRow("Included", ProfileSharing::scope),
+                        ButtonSetting.semantic("Sharing Scope", "Next", ProfileSharing::scopeNext)
+                                .description("Choose all portable settings, HUD layouts, appearance or gameplay. Both Copy and Import use this choice."),
                         ButtonSetting.semantic("Export Active Profile", "Copy", ProfileSharing::copy)
                                 .description("Share appearance, HUD positions and feature settings without locations, controls, pack names or server addresses."),
                         ButtonSetting.semantic("Import from Clipboard", "Import", ProfileSharing::paste)
                                 .description("Create a separate profile. Review settings before playing on a server."),
                         new StatusRow("Sharing", () -> ProfileSharing.status))
-                        .pageSummary("Copy a profile or import one from the clipboard."))));
+                        .pageSummary("Copy a profile or import one from the clipboard."),
+                group("profile_compare", "Compare Profiles",
+                        ButtonSetting.semantic("Preview Another Profile", "Next", ProfileSharing::preview)
+                                .description("Compare with the active profile before switching. The preview shows up to six changed settings."),
+                        new StatusRow("Differences", () -> ProfileSharing.changes),
+                        new StatusRow("Packs and keys", () -> ProfileSharing.warnings),
+                        new StatusRow("Across profiles", () -> "Performance, menu size, search and sharing preferences"),
+                        ButtonSetting.semantic("Use Previewed Profile", "Switch", ProfileSharing::activate)
+                                .disabled(() -> !ProfileSharing.canSwitch())
+                                .description("Switch to the profile you just reviewed. Missing packs leave the current selection in place."))
+                        .pageSummary("Check differences, unavailable packs and shared bindings."),
+                group("profile_history", "Local Profile History",
+                        ButtonSetting.semantic("Browse Saved Versions", "Next", ProfileSharing::browse)
+                                .description("Show earlier versions of the active profile. Aurora keeps eight recent snapshots across profiles, taken on activation."),
+                        new StatusRow("Saved version", () -> ProfileSharing.history),
+                        ButtonSetting.semantic("Restore as New Profile", "Restore", ProfileSharing::restore)
+                                .disabled(() -> !ProfileSharing.canRestore())
+                                .description("Create a separate copy with the saved layout, settings, controls and packs. Your active profile stays unchanged."))
+                        .pageSummary("Restore a previous version without overwriting your settings."))));
     }
 
     /** Id prefix of the Keybinds page's per-feature groups, whose rows mirror rows indexed under their feature. */
@@ -404,7 +448,7 @@ public final class SettingsPages {
                 ? EphemeraBridge.statusSummary() : com.aurora.client.adapter.NativeUi.gpuBackend()));
         var overlaps = OptimizationOwners.overlaps(MixinHealth.standDowns());
         if (overlaps.isEmpty()) rows.add(new StatusRow("Other overlapping mods", () -> "None detected"));
-        for (var match : overlaps) rows.add(new StatusRow(match.area(), match::mod));
+        for (var match : overlaps) rows.add(new StatusRow(match.area(), () -> match.mod() + " handles this. Aurora skips its own changes."));
         if (EphemeraBridge.isLoaded() && MixinHealth.stoodDown("BackgroundReloadMixin")
                 && net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
                         .map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("26.3")).orElse(false)) {

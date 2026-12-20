@@ -44,6 +44,18 @@ public final class HighlightReel {
     public void toggle(List<Gap> pauses) {
         if (current < 0) return;
         if (!selected.add(current)) selected.remove(current);
+        rebuild(pauses);
+    }
+
+    /** Select all confirmed-hit scenes in a single pass through the edit list. */
+    public void selectAll(List<Gap> pauses) {
+        if (scenes.isEmpty()) return;
+        current = 0;
+        for (int i = 0; i < scenes.size(); i++) selected.add(i);
+        rebuild(pauses);
+    }
+
+    private void rebuild(List<Gap> pauses) {
         List<Gap> all = new ArrayList<>(pauses);
         Range first = null, previous = null;
         for (int index : selected) {

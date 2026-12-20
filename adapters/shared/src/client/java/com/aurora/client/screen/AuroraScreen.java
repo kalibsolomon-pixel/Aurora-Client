@@ -20,7 +20,13 @@ public final class AuroraScreen {
         });
     }
 
+    private static boolean firstOpen = true;
+
     public static Screen create() {
+        if (firstOpen) {
+            firstOpen = false;
+            if (!com.aurora.client.config.AuroraConfig.loadedFromDisk()) return new SplitMenu(null).settings("General");
+        }
         return new SplitMenu(null).detail();
     }
 

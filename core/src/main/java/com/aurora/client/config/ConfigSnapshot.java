@@ -20,12 +20,14 @@ import java.util.function.Function;
 public final class ConfigSnapshot {
     private final AuroraConfig values;
 
-    ConfigSnapshot(AuroraConfig source) {
+    public ConfigSnapshot(AuroraConfig source) {
         var copy = source.shallowCopy();
         copy.pulsarSettings = source.pulsarSettings == null ? null : source.pulsarSettings.snapshotCopy();
         copy.theme = copyTheme(source.theme);
         copy.crosshairCustomPixels = pixels(source.crosshairCustomPixels);
         copy.crosshairIndicatorCustomPixels = pixels(source.crosshairIndicatorCustomPixels);
+        copy.favoriteFeatureIds = list(source.favoriteFeatureIds);
+        copy.recentFeatureIds = list(source.recentFeatureIds);
         copy.moduleCardOrder = list(source.moduleCardOrder);
         copy.effectExpiryIncludedEffects = list(source.effectExpiryIncludedEffects);
         copy.keystrokesExtraKeys = list(source.keystrokesExtraKeys);

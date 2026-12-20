@@ -180,7 +180,11 @@ public final class MemoryViewer {
         watchEntry(mc, parent, entry, 0, null);
     }
 
-    public record Review(MemoryClipFile.Meta expected, Supplier<List<MemoryTimeline.Marker>> cues) {}
+    public record Review(MemoryClipFile.Meta expected, Supplier<List<MemoryTimeline.Marker>> cues, boolean highlights) {
+        public Review(MemoryClipFile.Meta expected, Supplier<List<MemoryTimeline.Marker>> cues) {
+            this(expected, cues, false);
+        }
+    }
 
     /** A marker seeks by recorded time. Its optional display offset is -1 until the clip clock is known. */
     record Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker, Review review) {
@@ -279,7 +283,11 @@ public final class MemoryViewer {
             session = loaded;
             if (start.camera() != MemoryCamera.Mode.PATH) loaded.mode = start.camera();
             MemoryTimeline t = loaded.timeline;
-            if (start.marker() != null) {
+            if (loaded.openHighlights) {
+                loaded.playback.setPaused(true);
+                loaded.restoreControls = true;
+                start(mc, loaded, loaded.reel.range().inMs());
+            } else if (start.marker() != null) {
                 loaded.playback.setPaused(true);
                 loaded.restoreControls = true;
                 loaded.openMarker = start.marker();
@@ -300,7 +308,14 @@ public final class MemoryViewer {
             if (marker != null && !marker.available(timeline, opened.edits()))
                 return new OpenResult(null, "This marker changed or was removed. Return to Memories and search again.");
             if (review != null) timeline = timeline.withReviewMarkers(review.cues().get());
-            return new OpenResult(new Session(file, contents, timeline, opened), null);
+            Session loaded = new Session(file, contents, timeline, opened);
+            if (review != null && review.highlights()) {
+                loaded.reel.selectAll(timeline.gaps());
+                if (loaded.reel.range() == null)
+                    return new OpenResult(null, "No confirmed hits are playable in this clip. Choose another recording.");
+                loaded.openHighlights = true;
+            }
+            return new OpenResult(loaded, null);
         } catch (MemoryClipFile.Unavailable unavailable) {
             return new OpenResult(null, unavailable.getMessage());
         } catch (java.nio.file.NoSuchFileException missing) {
@@ -569,8 +584,10 @@ public final class MemoryViewer {
                 s.loadingScreen = null;
                 if (open == null && !MemoryExport.active()) {
                     boolean marker = s.openMarker != null;
-                    NativeUi.setScreen(mc, marker ? MemoryViewerScreen.edit() : new MemoryViewerScreen());
+                    NativeUi.setScreen(mc, s.openHighlights ? MemoryViewerScreen.onTab("Export")
+                            : marker ? MemoryViewerScreen.edit() : new MemoryViewerScreen());
                 }
+                s.openHighlights = false;
                 s.openMarker = null;
             }
         }
@@ -1005,6 +1022,7 @@ public final class MemoryViewer {
         boolean placeCamera;
         boolean restarting;
         boolean restoreControls;
+        boolean openHighlights;
         MemoryTimeline.Range preview;
         final HighlightReel reel;
         final List<MemoryTimeline.Marker> attacks;

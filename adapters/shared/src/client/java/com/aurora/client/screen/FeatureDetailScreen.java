@@ -100,6 +100,13 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         String summary = catalog != null && !catalog.summary().isBlank() ? catalog.summary() : meta.description;
         summary = InspectorPage.summary(meta.id, summary);
         fullHeaderDescription = (meta.description != null && !meta.description.isBlank()) ? meta.description : summary;
+        if (catalog != null && !sidebar.content.settings) {
+            fullHeaderDescription += "\n" + catalog.fairPlay().label + ". " + catalog.fairPlayNote()
+                    + (catalog.fairPlay() == com.aurora.client.feature.FeatureCatalog.FairPlay.INFORMATION_ADVANTAGE
+                    ? " Check your server's rules before enabling." : "")
+                    + "\nCtrl+D to " + (AuroraConfig.get().favoriteFeatureIds.contains(meta.id)
+                    ? "remove from Favorites." : "add to Favorites.");
+        }
         if (this.font == null || summary == null || summary.isBlank()) {
             descriptionLines = List.of();
         } else {
@@ -132,7 +139,19 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         this.parent = parent;
         this.meta = sidebar.content.meta;
         this.sidebar = sidebar;
+        if (!sidebar.content.settings) {
+            openedProfile = AuroraConfig.get().activeProfile;
+            initialValues = meta.preferences().snapshot(AuroraConfig.get());
+        }
         this.windowMotion = new WindowMotion();
+    }
+
+    private String openedProfile;
+    private Object[] initialValues;
+
+    void favoriteChanged(boolean added) {
+        layoutHeader();
+        resetToast.flash(added ? "Added to Favorites" : "Removed from Favorites", 1500L);
     }
 
     void arrangeFeatures() { sidebar.arrange(); }
@@ -1170,6 +1189,13 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
      */
     @Override
     public void removed() {
+        var cfg = AuroraConfig.get();
+        if (initialValues != null && java.util.Objects.equals(openedProfile, cfg.activeProfile)
+                && !java.util.Arrays.equals(initialValues, meta.preferences().snapshot(cfg))) {
+            com.aurora.client.config.FeaturePreferences.edited(cfg, meta.id);
+            initialValues = meta.preferences().snapshot(cfg);
+            AuroraConfig.save();
+        }
         sidebar.rememberScroll(scroll.current());
         closeTransientState();
         super.removed();

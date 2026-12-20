@@ -84,7 +84,7 @@ public class ProfileManager {
 
     /** Flushes pending async profile writes (tests and shutdown). */
     public boolean flushPending(long timeoutMs) {
-        return writer.flush(timeoutMs);
+        return writer.flush(timeoutMs) && history.flush(timeoutMs);
     }
 
     /** Name of the profile currently applied to the live config. */
@@ -126,13 +126,21 @@ public class ProfileManager {
     public void setPackBridge(PackBridge bridge) { packBridge = bridge; }
 
     public synchronized String exportActive() {
-        return PortableProfile.encode(captureCurrent());
+        return exportActive(PortableProfile.Section.ALL);
+    }
+
+    public synchronized String exportActive(PortableProfile.Section section) {
+        return PortableProfile.encode(captureCurrent(), section);
     }
 
     /** Stage as a new profile. Never switch or replace an existing one on import. */
     public synchronized String importCopy(String text) {
+        return importCopy(text, PortableProfile.Section.ALL);
+    }
+
+    public synchronized String importCopy(String text, PortableProfile.Section section) {
         Profile copy = captureCurrent();
-        PortableProfile.overlay(text, copy);
+        PortableProfile.overlay(text, copy, section);
         return createCopy(copy, "Imported");
     }
 
@@ -160,11 +168,11 @@ public class ProfileManager {
         this.controlsBridge = bridge;
     }
 
-    private volatile Supplier<List<String>> registeredEffectIds = List::of;
+    private volatile List<String> registeredEffectIds = List.of();
 
     /** Supplies the adapter's effect registry for profiles written with exclusion lists. */
     public void setRegisteredEffectIds(Supplier<List<String>> effectIds) {
-        registeredEffectIds = Objects.requireNonNull(effectIds);
+        registeredEffectIds = List.copyOf(effectIds.get());
     }
 
     /**
@@ -210,6 +218,8 @@ public class ProfileManager {
      * <p>Must be called AFTER {@link AuroraConfig#load()}.
      */
     public synchronized void load() {
+        switchSequence++;
+        autoSwitchPreviousProfile = autoSwitchedToProfile = null;
         try { Files.createDirectories(profilesDir()); }
         catch (IOException e) {
             LOGGER.error("ProfileManager: could not create profiles dir", e);
@@ -221,6 +231,7 @@ public class ProfileManager {
             com.aurora.client.config.AtomicJsonWriter.deleteStaleTemps(lastGoodPathFor(name));
         }
 
+        history.load(profilesDir().resolve(".history/revisions.json"));
         ensureDefaultProfileExists();
         snapshotLastGoodOnLaunch();
 
@@ -525,6 +536,7 @@ public class ProfileManager {
         writer.delete(pathFor(oldName));
         backedUpCorrupt.remove(pathFor(oldName));
         backedUpCorrupt.remove(pathFor(newName));
+        history.rename(oldName, newName);
         metadata.remove(oldName);
         cacheMetadata(latest);
         invalidateCache();
@@ -565,6 +577,7 @@ public class ProfileManager {
         writer.delete(pathFor(name));
         writer.delete(lastGoodPathFor(name));
         backedUpCorrupt.remove(pathFor(name));
+        history.rename(name, null);
         metadata.remove(name);
         if (name.equals(autoSwitchPreviousProfile)) {
             autoSwitchPreviousProfile = null;
@@ -627,11 +640,122 @@ public class ProfileManager {
     }
 
     private boolean switchToInternal(String name, boolean userInitiated) {
+        switchSequence++;
         if (name == null || name.equals(currentProfileName) || !nameExists(name)) return false;
-        // Validate / recover incoming profile BEFORE saving outgoing or changing
-        // live state: an unreadable profile with no last-good snapshot is
-        // refused so current settings stay completely untouched.
+        return activate(name, userInitiated, prepareSwitch(name));
+    }
+
+    private volatile long switchSequence;
+    private long pendingManual = -1;
+    private final Executor reader = java.util.concurrent.Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("Aurora-ProfileRead").factory());
+
+    private final ProfileHistory history = new ProfileHistory(reader);
+
+    public static final class Revision {
+        private final ProfileHistory.Entry entry;
+        private Revision(ProfileHistory.Entry entry) { this.entry = entry; }
+        public String name() { return entry.name(); }
+        public long time() { return entry.time(); }
+    }
+
+    public synchronized CompletableFuture<List<Revision>> revisions() {
+        return history.revisions(currentProfileName).thenApply(list -> list.stream().map(Revision::new).toList());
+    }
+
+    /** Restoring always creates an inactive copy. Server assignments and hotkeys stay unique. */
+    public synchronized String restoreCopy(Revision revision) {
+        if (!currentProfileName.equals(revision.name())) throw new IllegalStateException("Profile changed");
+        var copy = new Profile();
+        copy.fields.putAll(revision.entry.fields());
+        copy.controls = revision.entry.controls();
+        copy.packs = revision.entry.packs();
+        return createCopy(copy, "Restored");
+    }
+
+    public record Preview(String name, List<String> changed, List<String> packs,
+                          Map<String, Integer> bindings, Map<String, String> controls) {}
+
+    /** Compare effective settings, including defaults for fields omitted by older profiles. */
+    public synchronized CompletableFuture<Preview> preview(String name) {
+        if (!metadata.containsKey(name)) return CompletableFuture.failedFuture(new IllegalArgumentException(name));
+        var snapshot = new com.aurora.client.config.ConfigSnapshot(AuroraConfig.get());
+        boolean controls = controlsOwned(), packs = AuroraConfig.get().profilesOwnPacks;
+        Field[] fields = profileFields();
+        return CompletableFuture.supplyAsync(() -> {
+            var loaded = readProfileReadable(name);
+            if (loaded == null) throw new IllegalStateException("Unreadable profile");
+            var settings = decode(loaded);
+            var changed = new ArrayList<String>();
+            var bindings = new LinkedHashMap<String, Integer>();
+            for (var field : fields) {
+                String key = field.getName();
+                if (!controls && isControlField(key)) continue;
+                try {
+                    Object value = field.get(settings);
+                    if (!snapshot.field(field).equals(GSON.toJsonTree(value, field.getGenericType()))) changed.add(key);
+                    if (isControlField(key) && value instanceof Integer binding && binding > 0)
+                        bindings.put(key, binding);
+                } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
+            }
+            return new Preview(name, List.copyOf(changed), packs && loaded.packs != null
+                    ? List.copyOf(loaded.packs) : List.of(), java.util.Collections.unmodifiableMap(bindings),
+                    controls && loaded.controls != null ? Map.copyOf(loaded.controls) : Map.of());
+        }, reader);
+    }
+
+    /** Called from the client. A newer request supersedes a read still in progress. */
+    public synchronized CompletableFuture<Boolean> switchAsync(String name, Executor client) {
+        return requestSwitch(name, true, null, client);
+    }
+
+    /** A null address means disconnect. A connection change invalidates any unfinished join. */
+    public synchronized CompletableFuture<Boolean> serverChanged(String address, Executor client) {
+        String target = matchProfileForServer(address);
+        if (target != null) {
+            String prior = autoSwitchPreviousProfile == null ? currentProfileName : autoSwitchPreviousProfile;
+            return requestSwitch(target, false, prior, client);
+        }
+        // Leaving a world while an explicit choice loads must not discard the player's request.
+        if (pendingManual == switchSequence) return CompletableFuture.completedFuture(false);
+        String restore = currentProfileName.equals(autoSwitchedToProfile) ? autoSwitchPreviousProfile : null;
+        return requestSwitch(restore, false, null, client);
+    }
+
+    private CompletableFuture<Boolean> requestSwitch(String name, boolean manual, String prior, Executor client) {
+        long ticket = ++switchSequence;
+        String outgoing = currentProfileName;
+        if (name == null || name.equals(outgoing) || !metadata.containsKey(name))
+            return CompletableFuture.completedFuture(false);
+        if (manual) pendingManual = ticket;
+        Metadata expected = metadata.get(name);
+        return CompletableFuture.supplyAsync(() -> ticket == switchSequence ? prepareSwitch(name) : null, reader)
+                .handleAsync((prepared, error) -> {
+                    synchronized (this) {
+                        if (ticket == pendingManual) pendingManual = -1;
+                        if (ticket != switchSequence || !outgoing.equals(currentProfileName)
+                                || metadata.get(name) != expected) return false;
+                        if (error != null) LOGGER.error("Could not prepare profile '{}'", name, error);
+                        if (!activate(name, manual, prepared)) return false;
+                        if (!manual) {
+                            autoSwitchPreviousProfile = prior;
+                            autoSwitchedToProfile = prior == null ? null : name;
+                        }
+                        return true;
+                    }
+                }, client);
+    }
+
+    private record Prepared(LoadedProfile loaded, AuroraConfig settings, boolean needsBackup) {}
+
+    private Prepared prepareSwitch(String name) {
         LoadedProfile loaded = loadProfileWithRecovery(name);
+        if (loaded == null) return null;
+        return new Prepared(loaded, decode(loaded.profile), !hasLastGood(name));
+    }
+
+    private boolean activate(String name, boolean userInitiated, Prepared prepared) {
+        LoadedProfile loaded = prepared == null ? null : prepared.loaded;
         if (loaded == null) {
             LOGGER.error("ProfileManager: refusing to apply unreadable profile '{}' with no last-good snapshot; keeping current settings", name);
             ConfigRecoveryNotices.record("Profile '" + name + "' couldn't be read, kept current settings");
@@ -640,14 +764,15 @@ public class ProfileManager {
         // Persist outgoing state so the user doesn't lose edits.
         saveCurrent();
         // Apply incoming.
-        applyProfile(loaded.profile);
+        install(loaded.profile, prepared.settings);
+        history.remember(loaded.profile);
         currentProfileName = name;
         if (loaded.restoredFromLastGood) {
             writeProfileFile(loaded.profile);
             String when = ConfigRecoveryNotices.formatTimestamp(loaded.lastGoodTime);
             LOGGER.warn("ProfileManager: restored profile '{}' from last-good snapshot (saved {})", name, when);
             ConfigRecoveryNotices.record("Profile '" + name + "' restored from " + when);
-        } else if (!hasLastGood(name)) {
+        } else if (prepared.needsBackup) {
             writeLastGoodFile(loaded.profile);
         }
         if (userInitiated) {
@@ -701,6 +826,7 @@ public class ProfileManager {
     public void saveCurrentBlocking() {
         List<PendingRename> renames;
         synchronized (this) {
+            switchSequence++;
             renames = List.copyOf(pendingRenames.values());
         }
         if (!renames.isEmpty()) {
@@ -711,7 +837,7 @@ public class ProfileManager {
             }
         }
         saveCurrent();
-        if (!writer.flush(AuroraConfig.SHUTDOWN_FLUSH_MS))
+        if (!flushPending(AuroraConfig.SHUTDOWN_FLUSH_MS))
             LOGGER.error("ProfileManager: profile '{}' was NOT confirmed saved; the previous file is intact", currentProfile());
     }
 
@@ -784,10 +910,14 @@ public class ProfileManager {
      * Apply a profile to the live config: reset every profile-scoped field
      * to its factory default, then overlay the profile's values. Fields that
      * no longer exist or fail to deserialize are skipped with a warning —
-     * never throws. Synchronous so a runtime switch is immediately visible.
+     * never throws for a malformed field. Used for startup and direct application.
      */
     synchronized void applyProfile(Profile p) {
-        AuroraConfig live = AuroraConfig.get();
+        install(p, decode(p));
+    }
+
+    /** Migrations, defaults and Gson operate exclusively on the incoming file. */
+    private AuroraConfig decode(Profile p) {
         // Pre-pass: fold legacy themePrimary/themeSecondary entries into the
         // structured "theme" object so old profiles keep their customization.
         if (p != null) {
@@ -801,26 +931,12 @@ public class ProfileManager {
             com.aurora.client.config.ResourcePackMigrator.migrateProfile(p.fields);
             migrateEffectExpiry(p);
         }
-        // 1. Reset all profile-scoped fields to factory defaults so any
-        //    setting absent from the profile (e.g. a newly-added setting)
-        //    lands on its default value. Arrays and nested layouts must belong to this apply.
-        AuroraConfig defaults = new AuroraConfig();
-        boolean owned = controlsOwned();
-        for (Field f : profileFields()) {
-            if (!owned && isControlField(f.getName())) continue; // bindings stay global
-            try {
-                f.set(live, f.get(defaults));
-            } catch (Throwable t) {
-                LOGGER.warn(
-                        "ProfileManager: could not reset field '{}' to default", f.getName(), t);
-            }
-        }
-        // 2. Overlay the profile's captured values. Skip anything that no
+        AuroraConfig settings = new AuroraConfig();
+        // Overlay the profile's captured values. Skip anything that no
         //    longer maps to a live field, with a warning.
         Set<String> liveNames = profileFieldNames();
         for (Map.Entry<String, JsonElement> e : p.fields.entrySet()) {
             String fieldName = e.getKey();
-            if (!owned && isControlField(fieldName)) continue;
             if (ProfileFieldSet.isRetired(fieldName)) continue; // removed on purpose, not a damaged profile
             if (!liveNames.contains(fieldName) || !ProfileFieldSet.isProfileScoped(fieldName)) {
                 LOGGER.warn(
@@ -834,7 +950,7 @@ public class ProfileManager {
                 if (Modifier.isStatic(mod) || Modifier.isFinal(mod)) continue;
                 Type t = f.getGenericType();
                 Object value = GSON.fromJson(e.getValue(), t);
-                f.set(live, value);
+                f.set(settings, value);
             } catch (NoSuchFieldException nsfe) {
                 LOGGER.warn(
                         "ProfileManager: field '{}' removed since profile was saved; skipped", fieldName);
@@ -844,6 +960,18 @@ public class ProfileManager {
             }
         }
 
+        return settings;
+    }
+
+    /** Only this short commit touches live fields, native bindings and game callbacks. */
+    private void install(Profile p, AuroraConfig settings) {
+        AuroraConfig live = AuroraConfig.get();
+        boolean owned = controlsOwned();
+        for (Field field : profileFields()) {
+            if (!owned && isControlField(field.getName())) continue;
+            try { field.set(live, field.get(settings)); }
+            catch (IllegalAccessException e) { throw new IllegalStateException(field.getName(), e); }
+        }
         live.normalizeCollections();
 
         if (live.pulsarSettings == null) live.pulsarSettings = new dev.phenomena.config.Config();
@@ -880,7 +1008,7 @@ public class ProfileManager {
         try {
             String[] ids = GSON.fromJson(excluded, String[].class);
             Set<String> exclusions = ids == null ? Set.of() : new HashSet<>(Arrays.asList(ids));
-            List<String> inclusion = registeredEffectIds.get().stream().filter(id -> !exclusions.contains(id)).toList();
+            List<String> inclusion = registeredEffectIds.stream().filter(id -> !exclusions.contains(id)).toList();
             profile.fields.put(included, GSON.toJsonTree(inclusion));
         } catch (RuntimeException e) {
             LOGGER.warn("ProfileManager: failed to migrate effect-expiry alerts for '{}'", profile.name, e);
@@ -910,6 +1038,7 @@ public class ProfileManager {
             loaded.profile.revision = checkpoint;
         }
         applyProfile(loaded.profile);
+        history.remember(loaded.profile);
         currentProfileName = name;
         live.bindProfile(name, loaded.profile.revision);
         if (recovered || loaded.restoredFromLastGood) writeProfileFile(loaded.profile);
@@ -942,9 +1071,9 @@ public class ProfileManager {
             out.add(f);
         }
         Field[] arr = out.toArray(new Field[0]);
-        PROFILE_FIELDS_CACHE = arr;
         PROFILE_FIELD_NAMES_CACHE = Collections.unmodifiableSet(
                 new LinkedHashSet<>() {{ for (Field f : arr) add(f.getName()); }});
+        PROFILE_FIELDS_CACHE = arr;
         return arr;
     }
 

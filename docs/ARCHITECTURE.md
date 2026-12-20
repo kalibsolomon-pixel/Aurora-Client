@@ -203,7 +203,24 @@ and revision for both files. The active profile keeps its creation time, icon,
 hotkey and server rules in the metadata cache refreshed on load and edits.
 The two ordered writers encode only snapshots that survive queue replacement.
 An immediate profile read may finish a pending encoding first. Encoding failures
-leave the existing file intact. Profile switches still load and apply synchronously.
+leave the existing file intact.
+
+Runtime profile requests from cards, shortcuts and server events prepare the
+incoming file on a single reader. It resolves pending writes, checks recovery
+files, migrates settings and decodes a detached config. The client discards stale
+results after newer requests or changes to the source or destination profile.
+Only then does it snapshot the outgoing profile, install the new settings,
+update controls and packs, and notify listeners. Startup still loads synchronously.
+
+The same reader orders local history operations. Each activation can add a
+checkpoint of the incoming fields, controls and packs. Consecutive identical
+versions of a profile share a checkpoint. A separate atomic writer retains
+the eight newest across all profiles in `profiles/.history/revisions.json`.
+These can contain private data such as waypoints. Deleting a profile removes
+its history. Restoring creates a new inactive profile without a server
+assignment or profile hotkey. Portable sharing never includes the archive.
+The preview compares effective scoped values on the reader. The adapter
+checks installed pack replacements and keyboard mappings on the client.
 
 Theme drags preview through the live setters and commit on release. Crosshair
 and Memory slider definitions supply labels, ranges, steps and bindings for

@@ -50,6 +50,14 @@ class MemoryTimelineTest {
         reel.next();
         reel.toggle(timeline.gaps());
         assertNull(reel.range());
+        reel.selectAll(timeline.gaps());
+        assertEquals(2, reel.count());
+        assertEquals(0, reel.index());
+        assertEquals(new MemoryTimeline.Range(500, 10250), reel.range());
+        assertEquals(7500, reel.jump(3651));
+        var empty = new HighlightReel(sample());
+        empty.selectAll(java.util.List.of());
+        assertNull(empty.range());
         assertEquals(4, timeline.markers().size());
     }
 

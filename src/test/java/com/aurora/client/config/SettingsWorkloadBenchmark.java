@@ -98,6 +98,7 @@ class SettingsWorkloadBenchmark {
             assertTrue(profiles.create("Arena"));
             assertTrue(profiles.setServers("Arena", List.of("arena.example.org")));
             bridge.active = List.of("file/0.zip");
+            measurePreparedSwitches();
             measure(1000, "server-roundtrip", () -> {
                 assertEquals("Arena", profiles.onServerJoin("arena.example.org"));
                 assertEquals("file/new.zip", bridge.active.getFirst());
@@ -107,6 +108,34 @@ class SettingsWorkloadBenchmark {
         } finally {
             profiles.setPackBridge(null);
         }
+    }
+
+    private void measurePreparedSwitches() throws Exception {
+        var queue = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        long[] client = new long[41], elapsed = new long[41];
+        for (int i = -12; i < client.length; i++) {
+            drain();
+            long start = System.nanoTime(), clientTime = 0;
+            for (String server : new String[]{"arena.example.org", null}) {
+                long submitted = System.nanoTime();
+                var result = profiles.serverChanged(server, queue::add);
+                clientTime += System.nanoTime() - submitted;
+                var commit = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertNotNull(commit);
+                long ready = System.nanoTime();
+                commit.run();
+                clientTime += System.nanoTime() - ready;
+                assertTrue(result.join());
+            }
+            if (i >= 0) {
+                elapsed[i] = System.nanoTime() - start;
+                client[i] = clientTime;
+            }
+        }
+        Arrays.sort(client);
+        Arrays.sort(elapsed);
+        System.out.printf("[settings] async roundtrip client p50=%.3fms p95=%.3fms elapsed p50=%.3fms p95=%.3fms%n",
+                client[20] / 1e6, client[38] / 1e6, elapsed[20] / 1e6, elapsed[38] / 1e6);
     }
 
     private void measure(int points, String scenario, Runnable work) {

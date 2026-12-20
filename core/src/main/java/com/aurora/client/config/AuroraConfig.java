@@ -57,7 +57,7 @@ public class AuroraConfig implements Cloneable {
     private static volatile long lastSaveMs = 0L;
 
     /** Whether the last {@link #load()} read a pre-existing config file. */
-    static boolean loadedFromDisk() { return loadedFromExistingFile; }
+    public static boolean loadedFromDisk() { return loadedFromExistingFile; }
 
     /**
      * Dedicated single-thread executor for config persistence. Disk writes are
@@ -195,6 +195,8 @@ public class AuroraConfig implements Cloneable {
      * Writers assign a new list: the card list rebuilds when this reference changes.
      */
     public List<String> moduleCardOrder = new ArrayList<>();
+    public List<String> favoriteFeatureIds = new ArrayList<>();
+    public List<String> recentFeatureIds = new ArrayList<>();
     /** Group the saved order by category without discarding a custom arrangement. */
     public boolean moduleCategories = true;
     /** H in the HUD Editor toggles this viewing preference across profiles and restarts. */
@@ -1783,6 +1785,8 @@ public class AuroraConfig implements Cloneable {
 
     /** Restores mutable empty collections where persisted data explicitly supplied null. */
     public void normalizeCollections() {
+        if (favoriteFeatureIds == null) favoriteFeatureIds = new ArrayList<>();
+        if (recentFeatureIds == null) recentFeatureIds = new ArrayList<>();
         if (memoryPresets == null) memoryPresets = new HashMap<>();
         if (moduleLayouts == null) moduleLayouts = new HashMap<>();
         if (particleVisibility == null) particleVisibility = new HashMap<>();

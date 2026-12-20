@@ -1556,6 +1556,11 @@ public final class FeatureRegistry {
                                             new com.aurora.client.memory.MemoryLibraryScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
                                 })
                                 .description("Browse, watch, rename and delete your clips and recordings."),
+                        ButtonSetting.semantic("Last Pulsar Fight", "Review", () -> {
+                                    var client = net.minecraft.client.Minecraft.getInstance();
+                                    dev.phenomena.PhenomenaClient.openLatestFight(com.aurora.client.adapter.NativeUi.screen(client));
+                                })
+                                .description("Open your latest recorded fight. Compare it with the previous fight, jump to attacks or prepare hit highlights when a Memory clip is available."),
                         ButtonSetting.semantic("Latest Clip", "Watch", () -> {
                                     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
                                     com.aurora.client.memory.MemoryViewer.watchLatest(mc, com.aurora.client.adapter.NativeUi.screen(mc));

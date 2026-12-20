@@ -142,10 +142,20 @@ On the development workstation with Java 25 and the 26.4.1 test classpath,
 a paired save with 1,000 waypoints took 4.391 ms median and 6.045 ms p95
 before deferred encoding. The same workload with one shared snapshot took
 0.043 ms median and 0.054 ms p95. The ten-edit burst went from 11.951 ms
-median to 0.156 ms. The server round trip still took 6.952 ms median and
+median to 0.156 ms. At that stage, the server round trip took 6.952 ms median and
 9.839 ms p95, including synchronous profile reads and application. These
 samples describe calling-thread latency only. Disk completion, FPS and the
 in-world budget require their own measurements.
+
+The profile switch benchmark now times a matching join and disconnect twice.
+It keeps the synchronous path as a reference. The asynchronous path counts
+client time for both requests and both commits, and measures elapsed time
+through the last commit separately. In a 41-sample run on the same workstation
+with 1,000 waypoints and local history enabled, the synchronous round trip took
+8.294 ms median and 11.267 ms p95. The asynchronous path occupied the client
+for 0.661 ms median and 0.884 ms p95. Elapsed time was 8.674 ms median and
+11.904 ms p95. The benefit is less time blocking the client. A real client
+can also wait for the next tick to run a prepared commit.
 
 A separate 26.4.1 OpenGL smoke test used a disposable single-player world.
 With Memory and Pulsar enabled, the probe saved a clip and completed a
@@ -154,3 +164,14 @@ Size and Memory Clip Length retained the edited values. Both saved files
 contained 40 waypoints and the same revision. The probe opened Crosshair,
 Memory and Profiles at small and large viewport sizes. This exercise did
 not include a public multiplayer server, third-party mods or Vulkan.
+
+A second disposable 26.4.1 OpenGL check exercised the asynchronous switch
+and restarted the game. The selected profile, favorite and edited Crosshair
+Size survived. Restoring an older activation created a separate profile.
+The Diagnostics trial rejected an idle-limited run, accepted a retest at
+the trial cap and restored the original cap on Revert. The probe opened
+General, Tools, Diagnostics and Memory, using 854×480 and 920×1340
+viewports, both feature list preferences and opacity settings of 1.0 and
+0.5 across the session. Two synthetic hit markers on a saved local clip
+produced a 166-frame PNG export at 30 fps. This checks the export path,
+without measuring live combat or network behavior.

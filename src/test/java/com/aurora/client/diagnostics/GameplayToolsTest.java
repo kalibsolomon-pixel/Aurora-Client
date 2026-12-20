@@ -34,6 +34,19 @@ class GameplayToolsTest {
         assertEquals("Different resolution", run(2, 1280).comparison(run(1, 1920)));
     }
 
+    @Test void trialRequiresThePlannedChangeAndFlagsTradeoffs() {
+        var before = run(0, 1920);
+        var cap = HardwareAdvice.Adjustment.CAP;
+        assertFalse(TrialResult.compare(before, run(4, 1280), cap, 120).comparable());
+        assertFalse(TrialResult.compare(before, run(4, 1920), cap, 90).comparable());
+        var after = new GameplayHistory.Run(2, 72, 25, 23, 1920, 1080, 12, 8, 90, false, "");
+        assertEquals("Mixed results", TrialResult.compare(before, after, cap, 90).verdict());
+        var faster = new GameplayHistory.Run(2, 72, 34, 17, 1920, 1080, 10, 8, 120, false, "");
+        assertEquals("Faster in this run", TrialResult.compare(before, faster, HardwareAdvice.Adjustment.VIEW, 10).verdict());
+        var invalid = new GameplayHistory.Run(2, 72, 0, 0, 1920, 1080, 10, 8, 120, false, "");
+        assertFalse(TrialResult.compare(before, invalid, HardwareAdvice.Adjustment.VIEW, 10).comparable());
+    }
+
     private static GameplayHistory.Run run(int i, int width) {
         return new GameplayHistory.Run(i, 60 + i, 30 + 2 * i, 20 - i, width, 1080, 12, 8, 120, false, "");
     }

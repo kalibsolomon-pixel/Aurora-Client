@@ -37,6 +37,47 @@ class ServerProfileAutoSwitchTest {
         return prefix + "-" + System.nanoTime();
     }
 
+    @Test void preparedSwitchesCommitOnClientAndDiscardStaleWork() throws Exception {
+        var manager = ProfileManager.getInstance();
+        manager.switchTo("default");
+        var queue = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        String name = unique("async");
+        int size = AuroraConfig.get().crosshairSize;
+        assertTrue(manager.create(name));
+        assertTrue(manager.setServers(name, List.of("arena.local")));
+        var pending = manager.serverChanged("arena.local", queue::add);
+        var commit = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertNotNull(commit);
+        assertEquals("default", manager.currentProfile());
+        assertFalse(manager.serverChanged(null, queue::add).join());
+        commit.run();
+        assertFalse(pending.join());
+        assertEquals("default", manager.currentProfile());
+
+        var join = manager.serverChanged("arena.local", queue::add);
+        var ready = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        AuroraConfig.get().crosshairSize = 17;
+        ready.run();
+        assertTrue(join.join());
+        assertEquals(size, AuroraConfig.get().crosshairSize);
+        var leave = manager.serverChanged(null, queue::add);
+        queue.poll(5, java.util.concurrent.TimeUnit.SECONDS).run();
+        assertTrue(leave.join());
+        assertEquals(17, AuroraConfig.get().crosshairSize, "edit during loading was saved on commit");
+        AuroraConfig.get().crosshairSize = size;
+        var manual = manager.switchAsync(name, queue::add);
+        assertFalse(manager.serverChanged(null, queue::add).join());
+        queue.poll(5, java.util.concurrent.TimeUnit.SECONDS).run();
+        assertTrue(manual.join());
+        assertTrue(manager.switchTo("default"));
+        var stale = manager.switchAsync(name, queue::add);
+        var old = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertTrue(manager.delete(name));
+        old.run();
+        assertFalse(stale.join());
+        assertEquals("default", manager.currentProfile());
+    }
+
     @Test
     void parsesFormatsAndMatchesServerPatterns() {
         assertEquals(List.of("*.hypixel.net", "minemen.club", "play.example.gg:25566"),
