@@ -397,7 +397,7 @@ Hides hairline seams on held items.
 #### Animations · on `{card:animations}`
 These controls change only how the game looks. The factory settings match **Vanilla**.
 
-- **Player preview** shows an isolated model. Move the pointer across it to turn the model. Choose a bow, crossbow, map, boat or ladder action and compare **Current** settings with the full **Preview** pose. In a world the model can also show held items. Previewing never changes a setting.
+- **Player preview** shows an isolated model. Move the pointer across it to turn the model. Choose a movement or item action and compare **Current** settings with the full **Preview** pose. Try **Eat food**, **Drink**, **Eat stew**, **Brush** or **Goat horn** to see the item motions. In a world the model can also show held items. Previewing never changes a setting.
 - **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds idle sway and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
 
 - *Hands & Held Items*
@@ -425,6 +425,9 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Boat Rowing** · off. The driver follows the two paddles independently. `{animRowing}`
   - **Ladder Climbing** · off. Move hands and feet with vertical travel. `{animLadder}`
   - **Eating & Drinking** · off. Players raise food to their mouths or tip their heads back to drink with either hand. `{animConsumePose}`
+  - **Detailed Bites & Sips** · off. With **Eating & Drinking** enabled, players nod with individual bites, tip drinks more slowly and support soup or stew with their free hand. `{animDetailedConsume}`
+  - **Brushing** · off. Sweep the brush across the block in time with the dust. `{animBrush}`
+  - **Goat Horn** · off. Raise the horn and lean back slightly as the note sounds. `{animGoatHorn}`
   - **Shield Tracking** · off. Raised shields follow the player's gaze farther to the side. The blocking angle stays the same. `{animShieldTracking}`
   - **Crawling** · off. Alternate arms and legs on dry land. Swimming in water stays the same. `{animCrawl}`
 

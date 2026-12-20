@@ -29,6 +29,7 @@ public enum AnimationPreset {
         if (!externalPoses) {
             c.animSprint = c.animSwim = c.animGlide = immersive;
             c.animConsumePose = c.animShieldTracking = c.animCrawl = immersive;
+            c.animDetailedConsume = c.animBrush = c.animGoatHorn = immersive;
             c.animArchery = c.animMapReading = c.animRowing = c.animLadder = immersive;
         }
     }
@@ -62,6 +63,7 @@ public enum AnimationPreset {
                 && c.hotbarBounceEnabled == p.hotbarBounceEnabled && c.idleSwayEnabled == p.idleSwayEnabled
                 && c.idleSwayStrength == p.idleSwayStrength && c.idleSwayCurve == p.idleSwayCurve
                 && (external || (c.animConsumePose == p.animConsumePose && c.animShieldTracking == p.animShieldTracking
+                && c.animDetailedConsume == p.animDetailedConsume && c.animBrush == p.animBrush && c.animGoatHorn == p.animGoatHorn
                 && c.animCrawl == p.animCrawl && c.animArchery == p.animArchery && c.animMapReading == p.animMapReading
                 && c.animSprint == p.animSprint && c.animSwim == p.animSwim && c.animGlide == p.animGlide
                 && c.animRowing == p.animRowing && c.animLadder == p.animLadder));

@@ -453,6 +453,9 @@ public class AuroraConfig {
     /** Your own avatar crouches with 1.8's taller pose. */
     public boolean animClassicSneak = false;
     public boolean animConsumePose = false;
+    public boolean animDetailedConsume = false;
+    public boolean animBrush = false;
+    public boolean animGoatHorn = false;
     public boolean animShieldTracking = false;
     public boolean animCrawl = false;
     public boolean animArchery = false;

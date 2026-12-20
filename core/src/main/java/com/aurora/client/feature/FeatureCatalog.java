@@ -408,9 +408,10 @@ public final class FeatureCatalog {
         mixin("AvatarMotionMixin", "player motion sampling", "animations")
                 .gates("animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide").yieldsTo("notenoughanimations");
         mixin("ThirdPersonPoseMixin", "third-person item use, movement and crawling", "animations")
-                .gates("animConsumePose", "animShieldTracking", "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide").yieldsTo("notenoughanimations");
-        mixin("ThirdPersonDrinkMixin", "tipping drinks in third person", "animations")
-                .gates("animConsumePose").yieldsTo("notenoughanimations");
+                .gates("animConsumePose", "animDetailedConsume", "animBrush", "animGoatHorn", "animShieldTracking",
+                        "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide").yieldsTo("notenoughanimations");
+        mixin("ThirdPersonDrinkMixin", "tipping food and drinks in third person", "animations")
+                .gates("animConsumePose", "animDetailedConsume").yieldsTo("notenoughanimations");
         mixin("ClassicSneakPoseMixin", "the classic sneak pose", "animations").gates("animClassicSneak");
         mixin("HotbarItemBounceMixin", "the hotbar item bounce", "animations").gates("hotbarBounceEnabled");
         mixin("AuroraLoginBrandMixin", "including Aurora in the login brand", "nametags").gates("shareAuroraLogo");
@@ -705,7 +706,8 @@ public final class FeatureCatalog {
         featureGates("held_item_seams", "fixHeldItemSeams");
         featureGates("animations", "smoothAnimationsEnabled", "damageTiltEnabled", "animBlockHitSwing",
                 "animNoUseDip", "animNoCooldownDip", "animRetroBackwardsWalk", "animClassicSneak",
-                "animConsumePose", "animShieldTracking", "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide",
+                "animConsumePose", "animDetailedConsume", "animBrush", "animGoatHorn", "animShieldTracking",
+                "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide",
                 "hotbarBounceEnabled", "idleSwayEnabled");
         featureGates("keystrokes", "keystrokesEnabled");
         featureGates("minimap", "minimapEnabled");

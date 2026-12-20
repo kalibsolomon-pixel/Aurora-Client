@@ -1839,6 +1839,18 @@ public final class FeatureRegistry {
                                 .resetDefault("animConsumePose", () -> defaults.animConsumePose)
                                 .description("Raise food to the mouth for each bite and tilt the head back when drinking.")
                                 .disabled(() -> externalPoses),
+                        new BooleanSetting("Detailed Bites & Sips", () -> cfg.animDetailedConsume, v -> cfg.animDetailedConsume = v)
+                                .resetDefault("animDetailedConsume", () -> defaults.animDetailedConsume)
+                                .description("Add a nod with each bite, tip drinks between sips and cradle soup or stew with a free hand. Requires Eating & Drinking.")
+                                .disabled(() -> externalPoses || !cfg.animConsumePose),
+                        new BooleanSetting("Brushing", () -> cfg.animBrush, v -> cfg.animBrush = v)
+                                .resetDefault("animBrush", () -> defaults.animBrush)
+                                .description("Sweep the brush across the block in time with each stroke.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Goat Horn", () -> cfg.animGoatHorn, v -> cfg.animGoatHorn = v)
+                                .resetDefault("animGoatHorn", () -> defaults.animGoatHorn)
+                                .description("Lift the horn to the mouth and lean the head back as the note sounds.")
+                                .disabled(() -> externalPoses),
                         new BooleanSetting("Shield Tracking", () -> cfg.animShieldTracking, v -> cfg.animShieldTracking = v)
                                 .resetDefault("animShieldTracking", () -> defaults.animShieldTracking)
                                 .description("Turn a raised shield with the player's gaze. The blocking angle stays vanilla.")

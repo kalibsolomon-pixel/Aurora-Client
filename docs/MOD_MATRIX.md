@@ -114,7 +114,7 @@ Aurora implements these behaviors independently and bundles no code or assets fr
 
 With a compatible Ephemera build, Aurora groups its live controls by category, marks restart requirements and explains backend and terrain dependencies. **Copy Performance Report** adds the ownership list, Ephemera's engine health and shared option values to the usual local frame report. Aurora works without the bridge.
 
-The player preview and new bow, crossbow, map, rowing and ladder hooks all yield to Not Enough Animations. Changing an animation preset while it is installed preserves the saved third-person choices. Reduced Motion skips pose blending and freezes the sample animation.
+The player preview and third-person poses, including detailed eating, drinking, brushing and goat horn use, all yield to Not Enough Animations. Changing an animation preset while it is installed preserves the saved third-person choices. Reduced Motion freezes the preview and steadies repeated bites, sips and brush strokes.
 
 ## World shader stand-downs
 
