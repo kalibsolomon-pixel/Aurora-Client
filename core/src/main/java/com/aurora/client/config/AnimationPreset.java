@@ -15,7 +15,9 @@ public enum AnimationPreset {
                 : immersive ? AuroraConfig.AnimationCurve.SINE : AuroraConfig.AnimationCurve.LINEAR;
         c.swingStyle = classic ? AuroraConfig.SwingStyle.LEGACY_1_8 : AuroraConfig.SwingStyle.VANILLA;
         c.animHandSway = classic ? 0.5 : 1;
-        c.animEatStyle = classic ? AuroraConfig.EatStyle.COMPACT : AuroraConfig.EatStyle.VANILLA;
+        c.animEatStyle = classic ? AuroraConfig.EatStyle.COMPACT
+                : immersive ? AuroraConfig.EatStyle.DETAILED : AuroraConfig.EatStyle.VANILLA;
+        c.animFirstPersonBrush = c.animFirstPersonGoatHorn = immersive;
         c.animBlockStyle = classic ? AuroraConfig.BlockStyle.CLASSIC : AuroraConfig.BlockStyle.VANILLA;
         c.animBlockHitSwing = c.animNoUseDip = c.animNoCooldownDip = classic;
         c.animReequip = classic ? AuroraConfig.ReequipMode.SLOT_ONLY : AuroraConfig.ReequipMode.VANILLA;
@@ -55,6 +57,7 @@ public enum AnimationPreset {
     private static boolean matches(AuroraConfig c, AuroraConfig p, boolean external) {
         return c.smoothAnimationsEnabled && c.swingAnimationCurve == p.swingAnimationCurve && c.swingStyle == p.swingStyle
                 && c.animHandSway == p.animHandSway && c.animEatStyle == p.animEatStyle
+                && c.animFirstPersonBrush == p.animFirstPersonBrush && c.animFirstPersonGoatHorn == p.animFirstPersonGoatHorn
                 && c.animBlockStyle == p.animBlockStyle && c.animBlockHitSwing == p.animBlockHitSwing
                 && c.animNoUseDip == p.animNoUseDip && c.animNoCooldownDip == p.animNoCooldownDip
                 && c.animReequip == p.animReequip && c.animRetroBackwardsWalk == p.animRetroBackwardsWalk

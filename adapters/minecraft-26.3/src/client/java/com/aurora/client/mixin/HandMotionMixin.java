@@ -3,20 +3,23 @@ package com.aurora.client.mixin;
 import com.aurora.client.adapter.PoseStackSink;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.util.HandPoses;
+import com.aurora.client.util.ItemUsePose;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUseAnimation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
- * Animations, first-person poses (26.3): Hand Sway, Compact Eat/Drink,
+ * Animations, first-person poses (26.3): Hand Sway, item use,
  * Classic Block Pose and Block-Hit Swing. Display only: the item, its use
  * timing and every gameplay decision stay vanilla's.
  */
@@ -35,17 +38,18 @@ public abstract class HandMotionMixin {
         return degrees * (float) Math.max(0.0, Math.min(1.0, cfg.animHandSway));
     }
 
-    @WrapOperation(method = "submitArmWithItem", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;applyEatTransform(Lcom/mojang/blaze3d/vertex/PoseStack;FLnet/minecraft/world/entity/HumanoidArm;FI)V"))
-    private void aurora$eatTransform(FirstPersonHandsAndItemsRenderer self, PoseStack poseStack, float partialTicks,
-                                     HumanoidArm arm, float useItemRemainingTicks, int useDuration, Operation<Void> original) {
+    @ModifyExpressionValue(method = "submitArmWithItem", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/item/ItemStack;getUseAnimation()Lnet/minecraft/world/item/ItemUseAnimation;"))
+    private ItemUseAnimation aurora$itemUse(ItemUseAnimation use, @Local HumanoidArm arm,
+            @Local(argsOnly = true) PoseStack matrices, @Local(argsOnly = true) ItemStack stack,
+            @Local(argsOnly = true, ordinal = 0) float partialTicks,
+            @Local(argsOnly = true) FirstPersonHandsAndItemsRenderState hands,
+            @Local(argsOnly = true) InteractionHand hand) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.smoothAnimationsEnabled || cfg.animEatStyle != AuroraConfig.EatStyle.COMPACT) {
-            original.call(self, poseStack, partialTicks, arm, useItemRemainingTicks, useDuration);
-            return;
-        }
-        HandPoses.compactEat(PoseStackSink.on(poseStack), useItemRemainingTicks - partialTicks + 1.0F, useDuration,
-                arm == HumanoidArm.RIGHT ? 1 : -1);
+        if (!ItemUsePose.customFirstPerson(cfg, use)) return use;
+        int duration = hand == InteractionHand.MAIN_HAND ? hands.mainHandUseDuration : hands.offHandUseDuration;
+        return ItemUsePose.firstPerson(cfg, use, stack, matrices, arm,
+                hands.useItemRemainingTicks - partialTicks + 1, duration);
     }
 
     /**

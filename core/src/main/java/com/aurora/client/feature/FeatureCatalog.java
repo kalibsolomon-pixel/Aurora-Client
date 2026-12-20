@@ -400,7 +400,8 @@ public final class FeatureCatalog {
         mixin("UnderwaterClarityMixin", "underwater clarity", "pack_tweaks").gates("underwaterClarityEnabled");
         mixin("MouseClickTrackerMixin", "counting clicks for the CPS readouts", "cps", "keystrokes", "info_module");
         mixin("DamageTiltMixin", "the 1.8-style damage tilt", "animations").gates("damageTiltEnabled");
-        mixin("HandMotionMixin", "hand sway, compact eating and classic block poses", "animations").gates("animBlockHitSwing");
+        mixin("HandMotionMixin", "hand sway, first-person item use and classic block poses", "animations")
+                .gates("animBlockHitSwing", "animFirstPersonBrush", "animFirstPersonGoatHorn");
         mixin("HandEquipMixin", "skipping equip dips and slot-only re-equip", "animations").gates("animNoUseDip", "animNoCooldownDip");
         mixin("RetroBodyTurnMixin", "retro backwards walking", "animations").gates("animRetroBackwardsWalk");
         mixin("AvatarMotionStateMixin", "player motion snapshots", "animations")
@@ -705,6 +706,7 @@ public final class FeatureCatalog {
         featureGates("item_scale", "itemScaleEnabled");
         featureGates("held_item_seams", "fixHeldItemSeams");
         featureGates("animations", "smoothAnimationsEnabled", "damageTiltEnabled", "animBlockHitSwing",
+                "animFirstPersonBrush", "animFirstPersonGoatHorn",
                 "animNoUseDip", "animNoCooldownDip", "animRetroBackwardsWalk", "animClassicSneak",
                 "animConsumePose", "animDetailedConsume", "animBrush", "animGoatHorn", "animShieldTracking",
                 "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide",

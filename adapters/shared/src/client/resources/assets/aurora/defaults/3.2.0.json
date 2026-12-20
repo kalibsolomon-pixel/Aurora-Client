@@ -44,6 +44,8 @@
   "animationCurve": "SMOOTHSTEP",
   "animHandSway": 1.0,
   "animEatStyle": "VANILLA",
+  "animFirstPersonBrush": false,
+  "animFirstPersonGoatHorn": false,
   "animBlockStyle": "VANILLA",
   "animBlockHitSwing": false,
   "animNoUseDip": false,

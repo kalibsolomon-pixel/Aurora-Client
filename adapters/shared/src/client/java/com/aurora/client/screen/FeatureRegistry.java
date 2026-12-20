@@ -1768,7 +1768,13 @@ public final class FeatureRegistry {
                         new SegmentedSetting<>("Eating & Drinking", AuroraConfig.EatStyle.class,
                                 () -> cfg.animEatStyle, v -> { cfg.animEatStyle = v; AuroraConfig.save(); })
                                 .resetDefault(() -> defaults.animEatStyle)
-                                .description("Compact keeps food and potions lower and to the side while you eat or drink, so the crosshair stays clear. The item still comes up toward your face, and eating takes exactly as long."),
+                                .description("Compact keeps food and drinks low and to the side. Detailed gives bites, sips and bowl meals different first-person motions. Use time stays the same."),
+                        new BooleanSetting("First-Person Brushing", () -> cfg.animFirstPersonBrush, v -> cfg.animFirstPersonBrush = v)
+                                .resetDefault("animFirstPersonBrush", () -> defaults.animFirstPersonBrush)
+                                .description("Sweep the brush across the block and pull it back between strokes."),
+                        new BooleanSetting("First-Person Goat Horn", () -> cfg.animFirstPersonGoatHorn, v -> cfg.animFirstPersonGoatHorn = v)
+                                .resetDefault("animFirstPersonGoatHorn", () -> defaults.animFirstPersonGoatHorn)
+                                .description("Lift the horn as you start playing and lower it as the note ends."),
                         new SegmentedSetting<>("Block Pose", AuroraConfig.BlockStyle.class,
                                 () -> cfg.animBlockStyle, v -> { cfg.animBlockStyle = v; AuroraConfig.save(); })
                                 .resetDefault(() -> defaults.animBlockStyle)

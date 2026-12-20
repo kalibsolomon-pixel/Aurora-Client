@@ -104,7 +104,7 @@ a private method and skips its item drawing optimization. Reloads still complete
 Aurora's Background Reloads without RRLS avoids that conflict.
 
 [Not Enough Animations](https://github.com/tr7zw/NotEnoughAnimations) takes precedence over
-the **Third Person** section of Animations. The other animation controls remain available.
+the **Third Person** section of Animations. First-person meals, brushing, goat horn use and the other animation controls remain available.
 Both integrations keep the saved settings so they work again when the other mod is removed.
 Aurora implements these behaviors independently and bundles no code or assets from either mod.
 
