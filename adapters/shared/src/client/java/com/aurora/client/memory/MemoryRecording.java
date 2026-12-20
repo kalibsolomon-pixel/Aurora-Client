@@ -237,6 +237,13 @@ public final class MemoryRecording {
             });
         }
 
+        @Override public void overloaded() {
+            MemoryNotices.record("Recording stopped at the RAM limit. Saving captured footage.");
+            Minecraft.getInstance().execute(() -> {
+                if (current == this) stop(false);
+            });
+        }
+
         @Override
         public void segment(long startMs, boolean keyframeStart, byte[] deflated) {
             if (failed) return;

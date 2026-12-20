@@ -66,7 +66,7 @@ public class PixelCanvasSetting extends FeatureSetting {
      *  (see the [canvas-perf] verification logs) and is far beyond any
      *  sensible crosshair resolution. Not silently clamped: entering a
      *  larger value shows an error. */
-    public static final int MAX_DIM = 128;
+    public static final int MAX_DIM = GridDims.MAX_DIM;
 
     /** Warn threshold (ms) for the measured per-frame cost of a new
      *  resolution (see {@link #startBenchmark}). 6 ms ≈ 36% of a 60 fps

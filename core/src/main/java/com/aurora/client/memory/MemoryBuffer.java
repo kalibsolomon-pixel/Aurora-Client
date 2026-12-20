@@ -46,6 +46,16 @@ public final class MemoryBuffer {
     private static final int RECYCLE_POOL_CAP = 2;
 
     private final Executor compressor;
+    // Bound both many small flushes and a few large keyframe segments. Reservations
+    // survive clear() until the FIFO has actually drained the previous session.
+    private static final int MAX_PENDING_SEGMENTS = 256;
+    private long byteLimit = 256L << 20;
+    private long reservedBytes;
+    private int pendingSegments;
+    private long detachedBytes;
+    private boolean waitingForKeyframe;
+    private int pressureDrops;
+    private boolean catchUpScheduled;
     private final ArrayDeque<Segment> segments = new ArrayDeque<>();
     private MemoryRecords.Bytes header = new MemoryRecords.Bytes(64 * 1024);
     private final ArrayDeque<byte[]> segmentPool = new ArrayDeque<>(RECYCLE_POOL_CAP);
@@ -72,6 +82,9 @@ public final class MemoryBuffer {
          * {@code deflated} is the segment's records, deflated.
          */
         void segment(long startMs, boolean keyframeStart, byte[] deflated);
+
+        /** Stop at the last admitted segment. Called on the producer thread, never block here. */
+        default void overloaded() {}
     }
 
     private SegmentListener listener;
@@ -131,10 +144,9 @@ public final class MemoryBuffer {
             clearedGen = generation;
             listenerSawBegin = false;
             listenerStartMs = -1;
-            for (Segment s : segments) {
-                s.dropped = true;
-                if (!s.clipped) s.raw = null;
-            }
+            waitingForKeyframe = false;
+            pressureDrops = 0;
+            for (Segment s : segments) retire(s);
             segments.clear();
             // Even a small header may still belong to a held clip from the previous server.
             header = new MemoryRecords.Bytes(64);
@@ -171,6 +183,7 @@ public final class MemoryBuffer {
 
     public synchronized void append(byte kind, long timeMs, byte[] payload, int offset, int length) {
         Segment segment = openFor(timeMs);
+        if (segment == null) return;
         segment.bytes.writeRecord(kind, timeMs, payload, offset, length);
         if (kind == MemoryRecordKind.MARKER) {
             markerSegment = segment;
@@ -190,6 +203,11 @@ public final class MemoryBuffer {
     /** Starts a keyframe in a new segment. An unfinished earlier keyframe is abandoned. */
     public synchronized void beginKeyframe(long timeMs) {
         closeOpen();
+        if (waitingForKeyframe) {
+            // Packets were skipped. Never splice two discontinuous ranges into a clip.
+            dropBefore(null);
+            waitingForKeyframe = false;
+        }
         open = new Segment(timeMs, true, borrowSegmentBuffer());
         segments.addLast(open);
         pendingKeyframe = open;
@@ -201,6 +219,7 @@ public final class MemoryBuffer {
     public synchronized void endKeyframe(long timeMs) {
         if (pendingKeyframe == null) return;
         append(MemoryRecordKind.KEYFRAME_END, timeMs, EMPTY, 0, 0);
+        if (pendingKeyframe == null) return; // overflow while sealing the previous segment
         pendingKeyframe.keyframeComplete = true;
         pendingKeyframe.playableMs = timeMs;
         if (listenerSawBegin && listenerStartMs < 0) listenerStartMs = timeMs;
@@ -222,6 +241,7 @@ public final class MemoryBuffer {
      * dropped (zero when only the window trimmed).
      */
     public synchronized int trim(long lengthMs, long maxBytes) {
+        byteLimit = Math.max(1, maxBytes);
         long windowStart = lastTimeMs - lengthMs;
         Segment keep = null;
         for (Segment s : segments) {
@@ -230,12 +250,27 @@ public final class MemoryBuffer {
         }
         if (keep != null) dropBefore(keep);
 
+        int dropped = pressureDrops;
+        pressureDrops = 0;
+        return dropped + trimToLimit(false);
+    }
+
+    private int trimToLimit(boolean stalled) {
         int dropped = 0;
         // Account for each evicted group once, including shared state freed by its last owner.
-        long remaining = memoryBytesLocked();
-        while (remaining > maxBytes) {
+        long remaining = memoryBytes();
+        while (remaining > byteLimit) {
             Segment next = secondStart();
-            if (next == null) break;
+            if (next == null) {
+                // A stalled worker can fill the budget before another complete group exists.
+                // Keep the playable prefix, then resume only from a fresh keyframe.
+                if (stalled && !waitingForKeyframe) {
+                    pendingKeyframe = null;
+                    waitingForKeyframe = true;
+                    dropped++;
+                }
+                break;
+            }
             remaining -= dropBefore(next);
             dropped++;
         }
@@ -257,7 +292,6 @@ public final class MemoryBuffer {
 
     private Clip freeze(Segment start) {
         if (start == null) return null;
-        closeOpen();
         List<Segment> picked = new ArrayList<>();
         boolean in = false;
         for (Segment s : segments) {
@@ -267,6 +301,8 @@ public final class MemoryBuffer {
                 picked.add(s);
             }
         }
+        // Sealing a segment can trigger pressure trimming. Pin the entire selection first.
+        closeOpen();
         // PLAY normally trimmed this already. An exact-size, append-only header is safe to
         // share: even one late configuration record must grow onto a different array.
         header.trimToSize();
@@ -347,7 +383,7 @@ public final class MemoryBuffer {
     }
 
     private long memoryBytesLocked() {
-        long total = statePoolBytes;
+        long total = statePoolBytes + detachedBytes;
         for (Segment s : segments) total += s.memoryBytes();
         return total;
     }
@@ -367,13 +403,23 @@ public final class MemoryBuffer {
         while (!segments.isEmpty() && segments.peekFirst() != keep) {
             Segment dropped = segments.removeFirst();
             released += dropped.memoryBytes();
-            dropped.dropped = true;
-            if (!dropped.clipped) dropped.raw = null;
+            released -= retire(dropped);
             if (dropped == pendingKeyframe) pendingKeyframe = null;
             if (dropped == markerSegment) markerSegment = null;
             releaseStateRefsLocked(dropped);
         }
         return released + (poolBefore - statePoolBytes);
+    }
+
+    /** Only a saved clip or a recording may keep evicted raw bytes alive. */
+    private long retire(Segment segment) {
+        segment.dropped = true;
+        if (!segment.clipped && !segment.recording) segment.raw = null;
+        if (segment.queued && segment.raw != null) {
+            segment.detached = segment.raw.length;
+            detachedBytes += segment.detached;
+        }
+        return segment.detached;
     }
 
     private void releaseStateRefsLocked(Segment segment) {
@@ -404,6 +450,7 @@ public final class MemoryBuffer {
         if (open != null && (open.bytes.size() >= SEGMENT_BYTES || timeMs - open.startMs >= SEGMENT_MS)) {
             closeOpen();
         }
+        if (waitingForKeyframe) return null;
         if (open == null) {
             open = new Segment(timeMs, false, borrowSegmentBuffer());
             segments.addLast(open);
@@ -420,9 +467,66 @@ public final class MemoryBuffer {
         segment.bytes = null;
         segment.raw = raw;
         segment.rawLength = rawLength;
+        if (pendingSegments >= MAX_PENDING_SEGMENTS || reservedBytes + raw.length > byteLimit) {
+            // Leave the segment readable in the rolling window. Trimming can reclaim
+            // it directly. Never block a network thread or lose a middle recording segment.
+            stopListenerOnPressure();
+            pressureDrops += trimToLimit(true);
+            if (!catchUpScheduled) {
+                catchUpScheduled = true;
+                compressor.execute(this::compressRetained);
+            }
+            return;
+        }
         long taskGen = generation;
         SegmentListener tap = listener;
-        compressor.execute(() -> compressSegment(segment, raw, rawLength, taskGen, tap));
+        segment.recording = tap != null;
+        segment.queued = true;
+        int capacity = raw.length;
+        reservedBytes += capacity;
+        pendingSegments++;
+        // Do not capture raw here. Eviction must release it even if the worker is stalled.
+        compressor.execute(() -> {
+            try {
+                byte[] input;
+                synchronized (this) { input = segment.raw; }
+                if (input != null) compressSegment(segment, input, rawLength, taskGen, tap);
+            } finally {
+                synchronized (this) {
+                    reservedBytes -= capacity;
+                    pendingSegments--;
+                    segment.queued = false;
+                    detachedBytes -= segment.detached;
+                }
+            }
+        });
+    }
+
+    /** One FIFO entry for all work deferred under pressure. Evicted footage needs no work. */
+    private void compressRetained() {
+        List<Segment> retained = new ArrayList<>();
+        long taskGen;
+        synchronized (this) {
+            catchUpScheduled = false;
+            taskGen = generation;
+            for (Segment s : segments) {
+                if (!s.queued && s.raw != null) retained.add(s);
+            }
+        }
+        for (Segment s : retained) {
+            byte[] raw;
+            synchronized (this) { raw = s.raw; }
+            if (raw != null) compressSegment(s, raw, s.rawLength, taskGen, null);
+        }
+    }
+
+    private void stopListenerOnPressure() {
+        SegmentListener tap = listener;
+        if (tap == null) return;
+        listener = null;
+        listenerSawBegin = false;
+        listenerStartMs = -1;
+        tap.overloaded();
     }
 
     private void compressSegment(Segment segment, byte[] raw, int rawLength, long taskGen, SegmentListener tap) {
@@ -723,6 +827,9 @@ public final class MemoryBuffer {
         boolean hasDedupCandidates;
         boolean dropped;
         boolean clipped;
+        boolean queued;
+        boolean recording;
+        int detached;
         boolean countedInPool;
         MemoryRecords.Bytes bytes;
         byte[] raw;
@@ -741,9 +848,9 @@ public final class MemoryBuffer {
         boolean isStart() { return keyframeStart && keyframeComplete; }
 
         long memoryBytes() {
-            if (bytes != null) return bytes.size();
+            if (bytes != null) return bytes.backingArray().length;
             if (deflated != null) return deflated.length;
-            return raw != null ? rawLength : 0;
+            return raw != null ? raw.length : 0;
         }
     }
 

@@ -93,6 +93,8 @@ Known gaps, which the viewer will show as vanilla would after a fresh join:
 
 - **The buffer** (`core` `MemoryBuffer`): made of segments of at most 5 s or 1 MB, backed by a small recycled buffer pool with zero-copy handoff on close.
 - Closed segments are deflated (level 4, reusing a single `Deflater` freed on `clear()`) on one daemon thread with idle timeout, so the network and client threads only copy bytes and no background thread stays alive while Memory is off.
+- The compressor reserves raw array capacity against the RAM limit, with at most 256 admitted segments. The rolling window counts whole raw arrays, the header and queued bytes still needed after eviction. A held clip, the newest reconstruction group and working memory can outlive or exceed that budget.
+- If the worker stalls, the buffer trims whole groups and keeps unqueued segments readable until the worker catches up. If a single group fills the window under pressure, capture pauses until a new keyframe so playback cannot cross a gap. A recording stops at the first segment that cannot be queued and finalizes its accepted footage in order.
 - Large `STATE` payloads (≥ 512 B, chiefly keyframe chunks) are deduplicated across keyframes in RAM by SHA-256 content hash with per-group reference counting, so unchanged chunks stay resident once while clips still reconstruct the exact original stream bytes.
 - A keyframe segment and the segments after it form a group:
   - trimming to the clip length and the memory limit both drop whole groups, oldest first (releasing unreferenced deduplicated `STATE` entries);

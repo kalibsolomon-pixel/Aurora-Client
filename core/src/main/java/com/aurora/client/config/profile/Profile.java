@@ -28,6 +28,9 @@ public class Profile {
     /** Epoch millis at creation; purely informational. */
     public long createdAtMs = 0L;
 
+    /** Version of the settings snapshot. Metadata-only changes preserve it. */
+    long revision;
+
     /**
      * Field-name → captured value. Insertion-ordered so the saved JSON
      * is stable and diffable. Never {@code null} after load (the manager

@@ -50,11 +50,36 @@ class PackDownloadTest {
             assertArrayEquals(original, Files.readAllBytes(path));
             assertEquals(List.of("vanilla", update.nextId(), "file/top.zip"),
                     PackUpdate.substitute(List.of("vanilla", "file/Sample.zip", "file/top.zip"), List.of(update)));
-            update.finish(backups, accept);
+            update.finish(PackReplacements.load(backups), accept);
             assertEquals(accept, Files.exists(update.replacement()));
             assertEquals(!accept, Files.exists(path));
             assertArrayEquals(original, Files.readAllBytes(accept ? backups.resolve(hash + ".zip") : path));
         }
+    }
+
+    @Test void inactiveProfilesFollowOnlyCommittedUpdatesAcrossRestarts() throws Exception {
+        var backup = directory.resolve("backup");
+        var original = Files.write(directory.resolve("Original.zip"), zip("pack.mcmeta", 1));
+        var saved = List.of("file/base.zip", "file/Original.zip", "file/top.zip");
+        var available = Set.of("file/base.zip", "file/Sample.zip", "file/top.zip");
+        var newer = zip("pack.mcmeta", 2);
+        for (boolean accept : List.of(false, true)) {
+            var update = PackUpdate.stage(original, PackUpdate.fingerprint(original), version(newer),
+                    () -> new ByteArrayInputStream(newer));
+            update.finish(PackReplacements.load(backup), accept);
+            var expected = accept ? List.of("file/base.zip", update.nextId(), "file/top.zip") : saved;
+            assertEquals(expected, PackReplacements.load(backup).resolve(saved, available));
+        }
+        var second = zip("pack.mcmeta", 3);
+        var path = directory.resolve("Sample.zip");
+        var update = PackUpdate.stage(path, PackUpdate.fingerprint(path), version(second),
+                () -> new ByteArrayInputStream(second));
+        update.finish(PackReplacements.load(backup), true);
+        var history = PackReplacements.load(backup);
+        assertEquals(List.of("file/base.zip", update.nextId(), "file/top.zip"),
+                history.resolve(saved, Set.of("file/base.zip", update.nextId(), "file/top.zip")));
+        assertEquals(saved, history.resolve(saved, Set.copyOf(saved)), "reinstalled originals retain priority");
+        assertEquals(saved, history.resolve(saved, Set.of()), "preserve missing selections");
     }
 
     @Test void rollbackNeverDeletesAnEditedDownload() throws Exception {
@@ -62,7 +87,7 @@ class PackDownloadTest {
         var path = Files.write(directory.resolve("Old.zip"), zip("pack.mcmeta", 1));
         var update = PackUpdate.stage(path, PackUpdate.fingerprint(path), version(newer), () -> new ByteArrayInputStream(newer));
         Files.write(update.replacement(), edited);
-        update.finish(directory.resolve("backups"), false);
+        update.finish(PackReplacements.load(directory.resolve("backups")), false);
         assertArrayEquals(edited, Files.readAllBytes(update.replacement()));
         assertTrue(Files.exists(path));
     }

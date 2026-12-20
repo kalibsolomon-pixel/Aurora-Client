@@ -23,6 +23,7 @@ public final class GridDims {
 
     /** Factory default canvas size (matches {@code defaultCustomPixels}). */
     public static final int DEFAULT = 11;
+    public static final int MAX_DIM = 128;
 
     public final int w;
     public final int h;

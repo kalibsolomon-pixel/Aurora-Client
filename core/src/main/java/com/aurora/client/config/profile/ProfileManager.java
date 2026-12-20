@@ -65,9 +65,6 @@ public class ProfileManager {
 
     private static Path profilesDir() { return ConfigDirectory.get().resolve("profiles"); }
 
-    /** Factory-default snapshot built once from a fresh AuroraConfig instance. */
-    private static final AuroraConfig DEFAULTS = new AuroraConfig();
-
     /**
      * Dedicated single-thread daemon executor for profile disk writes.
      * Mirrors {@code AuroraConfig.WRITER}'s rationale: disk I/O is
@@ -541,7 +538,8 @@ public class ProfileManager {
 
         if (currentProfileName.equals(oldName)) {
             currentProfileName = newName;
-            AuroraConfig.get().activeProfile = newName;
+            var live = AuroraConfig.get();
+            live.bindProfile(newName, live.checkpointRevision(oldName));
             AuroraConfig.save();
         }
         if (oldName.equals(autoSwitchPreviousProfile)) autoSwitchPreviousProfile = newName;
@@ -667,7 +665,7 @@ public class ProfileManager {
             autoSwitchedToProfile = null;
         }
         // Persist the pointer.
-        AuroraConfig.get().activeProfile = currentProfileName;
+        AuroraConfig.get().bindProfile(currentProfileName, loaded.profile.revision);
         AuroraConfig.save();
         fireApplied(name);
         return true;
@@ -684,6 +682,7 @@ public class ProfileManager {
         p.name = currentProfileName;
         // Preserve the stored createdAtMs and metadata if the file already exists.
         keepMetadata(p, readProfileFile(currentProfileName));
+        p.revision = AuroraConfig.get().advanceCheckpoint();
         writeProfileFile(p);
     }
 
@@ -799,19 +798,13 @@ public class ProfileManager {
         }
         // 1. Reset all profile-scoped fields to factory defaults so any
         //    setting absent from the profile (e.g. a newly-added setting)
-        //    lands on its default value. Mutable collections are COPIED,
-        //    not aliased — a profile saved before the field existed would
-        //    otherwise hand the live config the DEFAULTS snapshot's Set/Map
-        //    object and every later edit would mutate the factory default.
+        //    lands on its default value. Arrays and nested layouts must belong to this apply.
+        AuroraConfig defaults = new AuroraConfig();
         boolean owned = controlsOwned();
         for (Field f : profileFields()) {
             if (!owned && isControlField(f.getName())) continue; // bindings stay global
             try {
-                Object def = f.get(DEFAULTS);
-                if (def instanceof java.util.Map<?,?> m) def = new java.util.HashMap<>(m);
-                else if (def instanceof java.util.Set<?> s) def = new java.util.HashSet<>(s);
-                else if (def instanceof java.util.List<?> l) def = new java.util.ArrayList<>(l);
-                f.set(live, def);
+                f.set(live, f.get(defaults));
             } catch (Throwable t) {
                 LOGGER.warn(
                         "ProfileManager: could not reset field '{}' to default", f.getName(), t);
@@ -848,16 +841,9 @@ public class ProfileManager {
 
         live.normalizeCollections();
 
-        // The reset step above assigns DEFAULTS.theme by reference; give the
-        // live config its own instance so profile edits can never leak into
-        // the factory snapshot (or vice versa).
-        live.pulsarSettings = live.pulsarSettings != null
-                ? GSON.fromJson(GSON.toJson(live.pulsarSettings), dev.phenomena.config.Config.class)
-                : new dev.phenomena.config.Config();
+        if (live.pulsarSettings == null) live.pulsarSettings = new dev.phenomena.config.Config();
         live.pulsarSettings = com.aurora.client.pulsar.PulsarConfigBridge.validatedOrDefault(live.pulsarSettings);
-        live.theme = live.theme != null
-                ? ThemeDefinition.copyOf(live.theme)
-                : ThemeDefinition.defaults();
+        if (live.theme == null) live.theme = ThemeDefinition.defaults();
 
         // Every profile-scoped value was just replaced: what FeatureHealth
         // remembered belongs to the previous profile. Re-apply its holds to
@@ -908,10 +894,21 @@ public class ProfileManager {
             fireApplied(name);
             return;
         }
+        var live = AuroraConfig.get();
+        long checkpoint = live.checkpointRevision(name);
+        boolean recovered = checkpoint > loaded.profile.revision;
+        if (recovered) {
+            // Recover settings only. The profile still owns its metadata, packs and vanilla controls.
+            var snapshot = captureCurrent();
+            if (!controlsOwned()) snapshot.fields.keySet().removeIf(ProfileManager::isControlField);
+            loaded.profile.fields.putAll(snapshot.fields);
+            loaded.profile.revision = checkpoint;
+        }
         applyProfile(loaded.profile);
         currentProfileName = name;
+        live.bindProfile(name, loaded.profile.revision);
+        if (recovered || loaded.restoredFromLastGood) writeProfileFile(loaded.profile);
         if (loaded.restoredFromLastGood) {
-            writeProfileFile(loaded.profile);
             String when = ConfigRecoveryNotices.formatTimestamp(loaded.lastGoodTime);
             LOGGER.warn("ProfileManager: restored startup profile '{}' from last-good snapshot (saved {})", name, when);
             ConfigRecoveryNotices.record("Profile '" + name + "' restored from " + when);
