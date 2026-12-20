@@ -332,6 +332,39 @@ class ConfigSafetyNetTest {
         }
     }
 
+    @Test void failedConfigWriteLeavesTheOriginalRenameSourceRecoverable() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertTrue(manager.create("Arena"));
+        assertTrue(manager.switchTo("Arena"));
+        var cfg = AuroraConfig.get();
+        cfg.crosshairSize = 17;
+        AuroraConfig.save();
+        assertTrue(AuroraConfig.flushPending(5000));
+        assertTrue(manager.flushPending(5000));
+        var original = tempDir.resolve("profiles/Arena.json");
+        var backup = tempDir.resolve("profiles/Arena.json.last-good");
+        String before = Files.readString(original);
+        String lastGood = Files.readString(backup);
+        // Menu scale is machine-local. Only the main config will fail JSON encoding.
+        cfg.menuScale = Float.NaN;
+        try {
+            assertFalse(manager.renameAsync("Arena", "Training").get(5, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            cfg.menuScale = 0;
+        }
+        assertTrue(manager.flushPending(5000));
+        assertEquals(before, Files.readString(original));
+        assertEquals(lastGood, Files.readString(backup));
+        assertTrue(ConfigRecoveryNotices.snapshot().stream().anyMatch(message -> message.contains("Arena")));
+        assertTrue(manager.listProfileNames().contains("Arena"));
+        AuroraConfig.load();
+        manager.load();
+        assertEquals("Arena", manager.currentProfile());
+        assertEquals(17, AuroraConfig.get().crosshairSize);
+    }
+
     @Test void previewRejectsActiveEditsBeforeAndDuringPreparation() throws Exception {
         AuroraConfig.load();
         var manager = ProfileManager.getInstance();
