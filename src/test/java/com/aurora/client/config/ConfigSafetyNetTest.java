@@ -1,5 +1,7 @@
 package com.aurora.client.config;
 
+import com.aurora.client.config.profile.ControlsBridge;
+import com.aurora.client.config.profile.PortableProfile;
 import com.aurora.client.config.profile.Profile;
 import com.aurora.client.config.profile.ProfileManager;
 import com.google.gson.Gson;
@@ -15,6 +17,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -111,6 +114,156 @@ class ConfigSafetyNetTest {
         long revision = GSON.toJsonTree(profile).getAsJsonObject().get("revision").getAsLong();
         assertTrue(revision > 0);
         assertEquals(revision, saved.checkpointRevision("default"));
+    }
+
+    @Test void interruptedControlSaveBelongsToTheIncomingProfile() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        var cfg = AuroraConfig.get();
+        cfg.profilesOwnControls = true;
+        var interrupted = new java.util.concurrent.atomic.AtomicReference<String>();
+        manager.setControlsBridge(new ControlsBridge() {
+            public Map<String, String> capture() { return Map.of("key.jump", "key.keyboard.k"); }
+            public void apply(Map<String, String> controls) {
+                cfg.vanillaKeyModifiers.put("key.jump", 1);
+                AuroraConfig.save();
+                if (!AuroraConfig.flushPending(5000)) return;
+                try { interrupted.set(Files.readString(tempDir.resolve("aurora.json"))); }
+                catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+            }
+        });
+        try {
+            cfg.crosshairSize = 17;
+            assertTrue(manager.create("Arena"));
+            cfg.crosshairSize = 4;
+            manager.saveCurrentWithConfig();
+            assertTrue(manager.switchAsync("Arena", Runnable::run).get());
+        } finally {
+            manager.setControlsBridge(null);
+        }
+        assertTrue(manager.flushPending(5000));
+        assertTrue(AuroraConfig.flushPending(5000));
+        assertNotNull(interrupted.get());
+        Files.writeString(tempDir.resolve("aurora.json"), interrupted.get());
+        AuroraConfig.load();
+        manager.load();
+        assertEquals("Arena", manager.currentProfile());
+        assertEquals(17, AuroraConfig.get().crosshairSize);
+        assertTrue(manager.switchTo("default"));
+        assertEquals(4, AuroraConfig.get().crosshairSize);
+    }
+
+    @Test void recoveryConvertsLegacyKeysBeforeOverlayingSharedControls() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertTrue(manager.flushPending(5000));
+        Path legacy = tempDir.resolve("profiles/Legacy.json");
+        Files.writeString(legacy, """
+                {"name":"Legacy","fields":{"zoomKey":67,"keystrokesExtraKeys":[65]}}
+                """);
+        manager.load();
+        var cfg = AuroraConfig.get();
+        cfg.profilesOwnControls = false;
+        assertTrue(manager.switchAsync("Legacy", Runnable::run).get());
+        assertEquals(0, cfg.checkpointRevision("Legacy"), "pointer-only save");
+        cfg.crosshairSize = 13;
+        AuroraConfig.save();
+        assertTrue(AuroraConfig.flushPending(5000));
+        assertTrue(manager.flushPending(5000));
+        AuroraConfig.load();
+        manager.load();
+        assertTrue(manager.flushPending(5000));
+        var fields = GSON.fromJson(Files.readString(legacy), Profile.class).fields;
+        assertEquals(6, fields.get("zoomKey").getAsInt());
+        assertEquals(4, fields.get("keystrokesExtraKeys").getAsJsonArray().get(0).getAsInt());
+        assertEquals(KeybindMigrator.VERSION, fields.get("keybindVersion").getAsInt());
+        assertEquals(13, fields.get("crosshairSize").getAsInt());
+    }
+
+    @Test void previewIncludesGameBindingsAndPacksAndRejectsChangedTargets() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        var cfg = AuroraConfig.get();
+        cfg.profilesOwnControls = cfg.profilesOwnPacks = true;
+        var selections = new java.util.HashMap<String, String>();
+        selections.put("key.jump", "key.keyboard.k");
+        var packs = new java.util.ArrayList<>(List.of("game"));
+        manager.setControlsBridge(new ControlsBridge() {
+            public Map<String, String> capture() { return selections; }
+            public void apply(Map<String, String> controls) { selections.putAll(controls); }
+        });
+        manager.setPackBridge(new ProfileManager.PackBridge() {
+            public List<String> capture() { return packs; }
+            public void select(List<String> selected) { packs.clear(); packs.addAll(selected); }
+        });
+        try {
+            assertTrue(manager.create("Packs"));
+            selections.put("key.jump", "key.keyboard.space");
+            packs.clear();
+            var preview = manager.preview("Packs").get();
+            assertTrue(preview.changed().containsAll(List.of("gameControls", "resourcePacks")));
+            cfg.profilesOwnPacks = false;
+            assertFalse(manager.switchPreview(preview, Runnable::run).get());
+            assertFalse(manager.preview("Packs").get().changed().contains("resourcePacks"));
+            cfg.profilesOwnPacks = true;
+            assertTrue(manager.delete("Packs"));
+            assertTrue(manager.create("Packs"));
+            assertFalse(manager.switchPreview(preview, Runnable::run).get());
+            assertEquals("default", manager.currentProfile());
+            var fresh = manager.preview("Packs").get();
+            assertTrue(manager.flushPending(5000));
+            Files.writeString(tempDir.resolve("profiles/Packs.json"), """
+                    {"name":"Packs","fields":{"crosshairSize":17},"packs":["new"]}
+                    """);
+            assertFalse(manager.switchPreview(fresh, Runnable::run).get());
+            assertTrue(manager.switchPreview(manager.preview("Packs").get(), Runnable::run).get());
+            assertEquals(17, cfg.crosshairSize);
+            assertEquals(List.of("new"), packs);
+        } finally {
+            manager.setControlsBridge(null);
+            manager.setPackBridge(null);
+        }
+    }
+
+    @Test void portableSectionsKeepPrivacyLocalAndGroupFeatureColors() {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        var cfg = AuroraConfig.get();
+        cfg.streamerModeEnabled = cfg.streamerHideCoords = true;
+        for (var section : PortableProfile.Section.values()) {
+            String text = manager.exportActive(section);
+            assertFalse(text.contains("streamer"));
+            assertFalse(text.contains("shareAuroraLogo"));
+            assertEquals(text.contains("hitboxEnabled"), text.contains("hitboxColor"));
+            assertEquals(text.contains("hitColorEnabled"), text.contains("\"hitColor\""));
+            assertEquals(text.contains("armorHudEnabled"), text.contains("armorHudBgMode"));
+        }
+        var copy = manager.importCopy("""
+                Aurora-1:{"zoomLevel":4,"streamerModeEnabled":false,"streamerHideCoords":false}
+                """, PortableProfile.Section.GAMEPLAY);
+        assertTrue(manager.switchTo(copy));
+        assertTrue(cfg.streamerModeEnabled && cfg.streamerHideCoords);
+        assertEquals(4, cfg.zoomLevel);
+        var prefs = new FeaturePreferences("armor_hud", List.of("armorHud"));
+        var before = prefs.snapshot(cfg);
+        cfg.armorHudTextColor = 123;
+        assertFalse(java.util.Arrays.equals(before, prefs.snapshot(cfg)));
+        assertTrue(prefs.modified(cfg));
+    }
+
+    @Test void incompleteCanvasesCannotBorrowFactoryDimensionsOrPartiallyApply() {
+        for (String prefix : List.of("crosshairCustom", "crosshairIndicatorCustom")) {
+            Profile copy = new Profile("Copy");
+            copy.fields.put(prefix + "Width", GSON.toJsonTree(8));
+            copy.fields.put(prefix + "Height", GSON.toJsonTree(8));
+            String partial = "Aurora-1:{\"zoomLevel\":6,\"" + prefix + "Pixels\":\"" + "0".repeat(225) + "\"}";
+            assertThrows(IllegalArgumentException.class, () -> PortableProfile.overlay(partial, copy));
+            assertFalse(copy.fields.containsKey("zoomLevel"));
+        }
     }
 
     @BeforeEach
@@ -409,6 +562,9 @@ class ConfigSafetyNetTest {
         AuroraConfig.get().infoEnabled = true;
         ConfigRecoveryNotices.clear();
 
+        assertFalse(pm.switchAsync("PvP", Runnable::run).get());
+        assertFalse(ConfigRecoveryNotices.isEmpty());
+        ConfigRecoveryNotices.clear();
         assertFalse(pm.switchTo("PvP"), "must refuse to apply corrupt profile with no last-good");
         assertEquals("default", pm.currentProfile(), "current profile must stay unchanged");
         assertEquals(9.25, AuroraConfig.get().zoomLevel, 1e-6, "current settings must not be reset");

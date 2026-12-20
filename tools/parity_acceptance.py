@@ -23,7 +23,7 @@ def versions(root):
 def fingerprint(root):
     paths = [root / p for p in ('build.gradle', 'settings.gradle', 'gradle.properties',
                                'core/build.gradle', 'ports/build.gradle', 'gradle/minecraft-versions.json',
-                               'tools/parity_acceptance.py', 'tools/parity.py')]
+                               'tools/parity_acceptance.py', 'tools/parity.py', 'tools/overhead_check.py')]
     for directory in ('core/src/main', 'ports/src/main', 'adapters', 'tools/matrix'):
         paths += [p for p in (root / directory).rglob('*') if p.is_file()
                   and '/src/test/' not in p.as_posix() and '__pycache__' not in p.parts]
@@ -61,7 +61,8 @@ def extended_lines(root, paths):
                 # Shared client code includes world and HUD callbacks outside render packages.
                 extended.update(affected or lines)
         elif (path in {'build.gradle', 'settings.gradle', 'gradle.properties', 'core/build.gradle',
-                       'ports/build.gradle', 'gradle/minecraft-versions.json'}
+                       'ports/build.gradle', 'gradle/minecraft-versions.json',
+                       'tools/parity.py', 'tools/parity_acceptance.py', 'tools/overhead_check.py'}
               or path.startswith(('tools/matrix/', 'ports/src/main/', 'core/src/main/resources/'))
               or (path.startswith('core/src/main/') and re.search(
                   r'/(?:ui|hud|theme|resourcepack|modrinth|render|mixin)/|FeatureCatalog|Mixin|Renderer|Shader', path))):
@@ -77,7 +78,8 @@ def release_lines(root):
     try:
         if git('rev-parse', '--is-shallow-repository').strip() != 'false' or git('rev-parse', '--show-prefix').strip():
             raise ValueError('source must be a complete checkout')
-        base = git('describe', '--tags', '--first-parent', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD').strip()
+        # The release commit itself may already be tagged when rechecking archived evidence.
+        base = git('describe', '--tags', '--first-parent', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD^1').strip()
         if not re.fullmatch(r'v\d+\.\d+\.\d+', base):
             raise ValueError('unknown release tag')
         paths = set(git('diff', '--name-only', '--no-renames', '-z', base, '--').split('\0'))

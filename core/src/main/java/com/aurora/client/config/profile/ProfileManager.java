@@ -101,6 +101,8 @@ public class ProfileManager {
 
     private record Metadata(long createdAtMs, String icon, int hotkey, List<String> servers) {}
     private final Map<String, Metadata> metadata = new TreeMap<>();
+    // Keep listed but unreadable files eligible for recovery without rescanning on the client.
+    private final Set<String> unreadable = new HashSet<>();
 
     private record PendingRename(String oldName, String newName, String originalJson,
                                  CompletableFuture<Boolean> written) {}
@@ -538,6 +540,7 @@ public class ProfileManager {
         backedUpCorrupt.remove(pathFor(newName));
         history.rename(oldName, newName);
         metadata.remove(oldName);
+        unreadable.remove(oldName);
         cacheMetadata(latest);
         invalidateCache();
 
@@ -545,7 +548,7 @@ public class ProfileManager {
             currentProfileName = newName;
             var live = AuroraConfig.get();
             live.bindProfile(newName, live.checkpointRevision(oldName));
-            AuroraConfig.save();
+            AuroraConfig.saveProfilePointer();
         }
         if (oldName.equals(autoSwitchPreviousProfile)) autoSwitchPreviousProfile = newName;
         if (oldName.equals(autoSwitchedToProfile)) autoSwitchedToProfile = newName;
@@ -579,6 +582,7 @@ public class ProfileManager {
         backedUpCorrupt.remove(pathFor(name));
         history.rename(name, null);
         metadata.remove(name);
+        unreadable.remove(name);
         if (name.equals(autoSwitchPreviousProfile)) {
             autoSwitchPreviousProfile = null;
             autoSwitchedToProfile = null;
@@ -642,7 +646,7 @@ public class ProfileManager {
     private boolean switchToInternal(String name, boolean userInitiated) {
         switchSequence++;
         if (name == null || name.equals(currentProfileName) || !nameExists(name)) return false;
-        return activate(name, userInitiated, prepareSwitch(name));
+        return activate(name, userInitiated, prepareSwitch(name, null));
     }
 
     private volatile long switchSequence;
@@ -673,20 +677,30 @@ public class ProfileManager {
         return createCopy(copy, "Restored");
     }
 
+    private record PreviewSource(Metadata identity, String json, boolean controls, boolean packs) {}
+
     public record Preview(String name, List<String> changed, List<String> packs,
-                          Map<String, Integer> bindings, Map<String, String> controls) {}
+                          Map<String, Integer> bindings, Map<String, String> controls, PreviewSource source) {}
 
     /** Compare effective settings, including defaults for fields omitted by older profiles. */
     public synchronized CompletableFuture<Preview> preview(String name) {
-        if (!metadata.containsKey(name)) return CompletableFuture.failedFuture(new IllegalArgumentException(name));
+        Metadata identity = metadata.get(name);
+        if (identity == null) return CompletableFuture.failedFuture(new IllegalArgumentException(name));
         var snapshot = new com.aurora.client.config.ConfigSnapshot(AuroraConfig.get());
         boolean controls = controlsOwned(), packs = AuroraConfig.get().profilesOwnPacks;
+        Profile current = captureBindings();
         Field[] fields = profileFields();
         return CompletableFuture.supplyAsync(() -> {
             var loaded = readProfileReadable(name);
             if (loaded == null) throw new IllegalStateException("Unreadable profile");
+            var source = new PreviewSource(identity, GSON.toJson(loaded), controls, packs);
             var settings = decode(loaded);
             var changed = new ArrayList<String>();
+            if (packs && loaded.packs != null && !loaded.packs.equals(current.packs)) changed.add("resourcePacks");
+            if (controls && loaded.controls != null && loaded.controls.entrySet().stream().anyMatch(entry ->
+                    current.controls == null || (current.controls.containsKey(entry.getKey())
+                            && !Objects.equals(current.controls.get(entry.getKey()), entry.getValue()))))
+                changed.add("gameControls");
             var bindings = new LinkedHashMap<String, Integer>();
             for (var field : fields) {
                 String key = field.getName();
@@ -694,19 +708,24 @@ public class ProfileManager {
                 try {
                     Object value = field.get(settings);
                     if (!snapshot.field(field).equals(GSON.toJsonTree(value, field.getGenericType()))) changed.add(key);
-                    if (isControlField(key) && value instanceof Integer binding && binding > 0)
+                    if (isControlField(key) && value instanceof Integer binding && binding >= 0)
                         bindings.put(key, binding);
                 } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
             }
             return new Preview(name, List.copyOf(changed), packs && loaded.packs != null
                     ? List.copyOf(loaded.packs) : List.of(), java.util.Collections.unmodifiableMap(bindings),
-                    controls && loaded.controls != null ? Map.copyOf(loaded.controls) : Map.of());
+                    controls && loaded.controls != null ? Map.copyOf(loaded.controls) : Map.of(), source);
         }, reader);
     }
 
     /** Called from the client. A newer request supersedes a read still in progress. */
     public synchronized CompletableFuture<Boolean> switchAsync(String name, Executor client) {
-        return requestSwitch(name, true, null, client);
+        return requestSwitch(name, true, null, client, null);
+    }
+
+    /** Only activate the profile and ownership options that the player reviewed. */
+    public synchronized CompletableFuture<Boolean> switchPreview(Preview preview, Executor client) {
+        return requestSwitch(preview.name, true, null, client, preview.source);
     }
 
     /** A null address means disconnect. A connection change invalidates any unfinished join. */
@@ -714,28 +733,31 @@ public class ProfileManager {
         String target = matchProfileForServer(address);
         if (target != null) {
             String prior = autoSwitchPreviousProfile == null ? currentProfileName : autoSwitchPreviousProfile;
-            return requestSwitch(target, false, prior, client);
+            return requestSwitch(target, false, prior, client, null);
         }
         // Leaving a world while an explicit choice loads must not discard the player's request.
         if (pendingManual == switchSequence) return CompletableFuture.completedFuture(false);
         String restore = currentProfileName.equals(autoSwitchedToProfile) ? autoSwitchPreviousProfile : null;
-        return requestSwitch(restore, false, null, client);
+        return requestSwitch(restore, false, null, client, null);
     }
 
-    private CompletableFuture<Boolean> requestSwitch(String name, boolean manual, String prior, Executor client) {
+    private CompletableFuture<Boolean> requestSwitch(String name, boolean manual, String prior, Executor client, PreviewSource source) {
         long ticket = ++switchSequence;
         String outgoing = currentProfileName;
-        if (name == null || name.equals(outgoing) || !metadata.containsKey(name))
+        if (name == null || name.equals(outgoing) || (!metadata.containsKey(name) && !unreadable.contains(name)))
             return CompletableFuture.completedFuture(false);
-        if (manual) pendingManual = ticket;
         Metadata expected = metadata.get(name);
-        return CompletableFuture.supplyAsync(() -> ticket == switchSequence ? prepareSwitch(name) : null, reader)
+        if (source != null && expected != source.identity) return CompletableFuture.completedFuture(false);
+        if (manual) pendingManual = ticket;
+        return CompletableFuture.supplyAsync(() -> ticket == switchSequence ? prepareSwitch(name, source) : null, reader)
                 .handleAsync((prepared, error) -> {
                     synchronized (this) {
                         if (ticket == pendingManual) pendingManual = -1;
                         if (ticket != switchSequence || !outgoing.equals(currentProfileName)
-                                || metadata.get(name) != expected) return false;
+                                || metadata.get(name) != expected || (expected == null && !unreadable.contains(name))) return false;
                         if (error != null) LOGGER.error("Could not prepare profile '{}'", name, error);
+                        if (source != null && (prepared == null || source.controls != controlsOwned()
+                                || source.packs != AuroraConfig.get().profilesOwnPacks)) return false;
                         if (!activate(name, manual, prepared)) return false;
                         if (!manual) {
                             autoSwitchPreviousProfile = prior;
@@ -748,9 +770,9 @@ public class ProfileManager {
 
     private record Prepared(LoadedProfile loaded, AuroraConfig settings, boolean needsBackup) {}
 
-    private Prepared prepareSwitch(String name) {
+    private Prepared prepareSwitch(String name, PreviewSource source) {
         LoadedProfile loaded = loadProfileWithRecovery(name);
-        if (loaded == null) return null;
+        if (loaded == null || (source != null && !source.json.equals(GSON.toJson(loaded.profile)))) return null;
         return new Prepared(loaded, decode(loaded.profile), !hasLastGood(name));
     }
 
@@ -763,10 +785,11 @@ public class ProfileManager {
         }
         // Persist outgoing state so the user doesn't lose edits.
         saveCurrent();
-        // Apply incoming.
+        // Pack and controls callbacks can save synchronously during install.
+        currentProfileName = name;
+        AuroraConfig.get().bindProfile(name, loaded.profile.revision);
         install(loaded.profile, prepared.settings);
         history.remember(loaded.profile);
-        currentProfileName = name;
         if (loaded.restoredFromLastGood) {
             writeProfileFile(loaded.profile);
             String when = ConfigRecoveryNotices.formatTimestamp(loaded.lastGoodTime);
@@ -783,8 +806,7 @@ public class ProfileManager {
             autoSwitchedToProfile = null;
         }
         // Persist the pointer.
-        AuroraConfig.get().bindProfile(currentProfileName, loaded.profile.revision);
-        AuroraConfig.save();
+        AuroraConfig.saveProfilePointer();
         fireApplied(name);
         return true;
     }
@@ -1032,15 +1054,17 @@ public class ProfileManager {
         boolean recovered = checkpoint > loaded.profile.revision;
         if (recovered) {
             // Recover settings only. The profile still owns its metadata, packs and vanilla controls.
+            // Never overlay the SDL format marker onto unconverted profile bindings.
+            com.aurora.client.config.KeybindMigrator.migrateProfileFields(loaded.profile.fields, LOGGER);
             var snapshot = captureCurrent();
             if (!controlsOwned()) snapshot.fields.keySet().removeIf(ProfileManager::isControlField);
             loaded.profile.fields.putAll(snapshot.fields);
             loaded.profile.revision = checkpoint;
         }
-        applyProfile(loaded.profile);
-        history.remember(loaded.profile);
         currentProfileName = name;
         live.bindProfile(name, loaded.profile.revision);
+        applyProfile(loaded.profile);
+        history.remember(loaded.profile);
         if (recovered || loaded.restoredFromLastGood) writeProfileFile(loaded.profile);
         if (loaded.restoredFromLastGood) {
             String when = ConfigRecoveryNotices.formatTimestamp(loaded.lastGoodTime);
@@ -1134,8 +1158,13 @@ public class ProfileManager {
         try {
             String json = pending != null ? pending : Files.readString(file);
             return parseProfile(json, name);
+        } catch (java.nio.file.NoSuchFileException missing) {
+            return null;
         } catch (IOException | JsonParseException e) {
-            if (logErrors) LOGGER.error("ProfileManager: failed to read profile '{}' from {}", name, file.getFileName(), e);
+            if (logErrors) {
+                LOGGER.error("ProfileManager: failed to read profile '{}' from {}", name, file.getFileName(), e);
+                if (pending == null && file.equals(pathFor(name))) backupCorruptProfile(file, name);
+            }
             return null;
         }
     }
@@ -1163,7 +1192,6 @@ public class ProfileManager {
         if (direct != null) {
             return new LoadedProfile(direct, false, null);
         }
-        backupCorruptProfile(primary, name);
         Path lastGood = lastGoodPathFor(name);
         Profile recovered = readProfilePath(lastGood, name, true);
         if (recovered == null) return null;
@@ -1265,13 +1293,16 @@ public class ProfileManager {
     private void reloadMetadata() {
         invalidateCache();
         metadata.clear();
+        unreadable.clear();
         for (String name : listProfileNames()) {
             Profile profile = readProfileReadable(name);
             if (profile != null) cacheMetadata(profile);
+            else unreadable.add(name);
         }
     }
 
     private void cacheMetadata(Profile profile) {
+        unreadable.remove(profile.name);
         Metadata entry = new Metadata(profile.createdAtMs, profile.icon == null ? "" : profile.icon,
                 profile.hotkey, ServerPatternMatcher.normalizeList(profile.servers));
         if (!entry.equals(metadata.put(profile.name, entry))) {

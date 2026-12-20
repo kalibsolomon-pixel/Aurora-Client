@@ -22,11 +22,16 @@ public final class AuroraScreen {
 
     private static boolean firstOpen = true;
 
-    public static Screen create() {
+    /** Only a player opening Aurora should consume the first-run introduction. */
+    public static Screen openMenu() {
         if (firstOpen) {
             firstOpen = false;
             if (!com.aurora.client.config.AuroraConfig.loadedFromDisk()) return new SplitMenu(null).settings("General");
         }
+        return create();
+    }
+
+    public static Screen create() {
         return new SplitMenu(null).detail();
     }
 

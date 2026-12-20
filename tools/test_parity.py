@@ -105,7 +105,7 @@ class ParityTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             for name in ('build.gradle', 'settings.gradle', 'gradle.properties', 'core/build.gradle', 'ports/build.gradle',
-                         'gradle/minecraft-versions.json', 'tools/parity_acceptance.py', 'tools/parity.py'):
+                         'gradle/minecraft-versions.json', 'tools/parity_acceptance.py', 'tools/parity.py', 'tools/overhead_check.py'):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(name)
             for directory in ('core/src/main', 'ports/src/main', 'tools/matrix'):
@@ -144,6 +144,9 @@ class ParityTest(unittest.TestCase):
             ('adapters/legacy/src/client/java/Renderer.java', {'26.1.2', '26.2', '26.3'}),
             ('tools/matrix/pins-26.2.json', {'26.2'}),
             ('gradle/minecraft-versions.json', every),
+            ('tools/parity.py', every),
+            ('tools/parity_acceptance.py', every),
+            ('tools/overhead_check.py', every),
             ('core/src/main/java/com/aurora/client/feature/FeatureCatalog.java', every),
             ('adapters/shared/src/client/java/com/aurora/client/resourcepack/ProfilePacks.java', every),
             ('ports/src/main/java/Draw.java', every),
@@ -167,6 +170,19 @@ class ParityTest(unittest.TestCase):
             properties.write_text('mod_version=1.2.4\nloader_version=2\n')
             with patch.object(acceptance.subprocess, 'check_output', side_effect=results):
                 self.assertEqual(set(acceptance.versions(ROOT)), acceptance.release_lines(root))
+
+    def test_tagged_release_compares_against_its_predecessor(self):
+        def git(command, **kwargs):
+            if 'rev-parse' in command:
+                return b'false\n' if '--is-shallow-repository' in command else b'\n'
+            if 'describe' in command:
+                return b'v1.0.0\n' if command[-1] == 'HEAD^1' else b'v1.0.1\n'
+            if 'diff' in command and 'v1.0.0' in command:
+                return b'adapters/shared/src/client/Screen.java\0'
+            return b''
+
+        with patch.object(acceptance.subprocess, 'check_output', side_effect=git):
+            self.assertEqual(set(acceptance.versions(ROOT)), acceptance.release_lines(ROOT))
 
     def test_missing_history_never_reduces_coverage(self):
         for outcome in ([b'true\n'], OSError('no git')):

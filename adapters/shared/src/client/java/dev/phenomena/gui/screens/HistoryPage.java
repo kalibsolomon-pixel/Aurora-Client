@@ -430,7 +430,8 @@ final class HistoryPage implements PhenomenaScreen.Page {
     c.row(new KButton(comparisonId != null ? "Clear comparison" : "Compare with this", () -> {
       comparisonId = comparisonId != null ? null : f.id();
       s.rebuild();
-    }).tooltip("Pin this recording, then open another to compare their results.").content());
+    }).tooltip(comparisonId != null ? "Stop comparing recordings."
+        : "Pin this recording, then open another to compare their results.").content());
     if (comparisonId == null) {
       var previous = PhenomenaClient.history.stream()
           .filter(other -> !other.manual() && other.startEpochMillis() < f.startEpochMillis())

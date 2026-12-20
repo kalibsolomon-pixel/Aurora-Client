@@ -67,7 +67,9 @@ public final class HardwareMonitor {
         if (selected >= runs.size() || runs.get(selected).spikes() == null) return "No test";
         return runs.get(selected).spikes();
     }
-    public static void cycle() { selected = (selected + 1) % Math.max(1, history().runs().size()); }
+    private static long summaryRevision;
+    public static long summaryRevision() { return summaryRevision; }
+    public static void cycle() { summaryRevision++; selected = (selected + 1) % Math.max(1, history().runs().size()); }
     public static String entry(boolean settings) {
         var runs = history().runs();
         if (runs.isEmpty()) return "No tests";
@@ -138,6 +140,7 @@ public final class HardwareMonitor {
         baseline = completed;
         adjustment = advice().adjustment();
         comparison = null;
+        summaryRevision++;
         revert = new Change(change.option, change.option.get(), change.from, change.impact);
     }
     public static void revert() {
@@ -158,6 +161,7 @@ public final class HardwareMonitor {
         clearTrial();
     }
     private static void clearTrial() {
+        summaryRevision++;
         revert = null;
         baseline = null;
         comparison = null;
@@ -202,6 +206,7 @@ public final class HardwareMonitor {
         completed = null;
         goal = null;
         selected = 0;
+        summaryRevision++;
         trial = new Trial(mc);
         advice = new HardwareAdvice("Measuring", "Test running", "Keep playing with the game focused");
         FrameBenchmark.calibrate(trial.fps, HardwareMonitor::finish);
@@ -304,6 +309,7 @@ public final class HardwareMonitor {
 
     private static void finish(FrameBenchmark.Stats stats) {
         Trial run = trial;
+        summaryRevision++;
         trial = null;
         int n = run.count;
         run.observe(Minecraft.getInstance());

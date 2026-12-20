@@ -154,12 +154,14 @@ live `run/` is not a parity fixture.
 ## Release baseline and extended matrix
 
 Run `python -B tools/parity_acceptance.py plan --changed` from a complete checkout with release tags.
-The planner compares the working tree with the latest first-parent release tag.
+The planner compares the working tree with the latest release tag on the first-parent
+history starting at the parent of HEAD. Rechecking a tagged release therefore
+uses the preceding release as its baseline.
 It includes deletions, both sides of renames and untracked files. Every line keeps its OpenGL baseline.
 
 - Native adapter changes and pin updates add every supported combination for the affected versions. The 26.4 adapter also serves 26.4.1. Legacy changes cover 26.1.2 through 26.3.
 - Shared adapter changes include rendering, mixins and pack loading. All shared adapter changes require the full matrix because game callbacks also live outside renderer packages.
-- Ports, shared resource and rendering code, mod compatibility declarations, version and dependency changes, build scripts and matrix tooling require all lines. A version-only bump in `gradle.properties` is exempt.
+- Ports, shared resource and rendering code, mod compatibility declarations, version and dependency changes, build scripts and matrix tooling require all lines. This includes changes to the parity builder, acceptance planner and overhead checker. All three scripts are part of the evidence fingerprint. A version-only bump in `gradle.properties` is exempt.
 - Documentation, tests and ordinary core settings changes alone keep the five baselines. Missing tags or shallow history require full coverage.
 
 The complete matrix covers 24 combinations. Pins declare applicable backends.

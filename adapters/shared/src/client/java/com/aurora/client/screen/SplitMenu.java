@@ -51,10 +51,19 @@ final class SplitMenu {
     private static final List<String> FILTERS = List.of(ENABLED, "@favorites", "@recent", "@modified");
 
     static void openFilter(String filter) {
-        var menu = new SplitMenu(NativeUi.screen(Minecraft.getInstance()));
-        menu.query = filter + " ";
-        menu.focusSearch = true;
-        show(menu.detail());
+        var host = NativeUi.screen(Minecraft.getInstance());
+        if (host instanceof FeatureDetailScreen detail) detail.openFilter(filter);
+        else new SplitMenu(host).filter(filter);
+    }
+
+    private void filter(String filter) {
+        page = null;
+        first = 0;
+        arranging = false;
+        selectedHit = null;
+        query = filter + " ";
+        focusSearch = true;
+        show(detail());
     }
 
     private static final String[] TABS = {"Features", "Settings", "Profiles"};
@@ -294,6 +303,8 @@ final class SplitMenu {
         private boolean resultsVisible;
         private boolean pageList() { return content.settings && !resultsVisible; }
 
+        void openFilter(String filter) { SplitMenu.this.filter(filter); }
+
         void rememberScroll(double offset) { offsets.put(content.meta.id, offset); }
         double savedScroll() { return offsets.getOrDefault(content.meta.id, 0.0); }
         private int held = -1, original = -1;
@@ -493,6 +504,8 @@ final class SplitMenu {
             if (!query.isEmpty()) search.setWidth(width - 25);
             search.setValue(query);
             search.setResponder(text -> {
+                if (host != null && (text.equals("@recent") || text.startsWith("@recent ")) && !"@recent".equals(mode))
+                    host.recordEdits();
                 query = text;
                 selectedHit = null;
                 first = 0;
@@ -747,7 +760,7 @@ final class SplitMenu {
             // A short result list stays compact. A full page shares the available height,
             // including the slot saved for an expanded heading that moves to the next page.
             int slots = pageList() ? rows.size() : rows.size() < count ? count : end - start();
-            int rowHeight = pageList() ? 38 : resultsVisible ? 36 : ROW;
+            int rowHeight = pageList() ? 38 : resultsVisible && !filteredList ? 36 : ROW;
             int span = rows.size() < count ? Math.min(viewportHeight, slots * rowHeight) : viewportHeight;
             for (int i = 0; i < rows.size(); i++) {
                 Row row = rows.get(i);
