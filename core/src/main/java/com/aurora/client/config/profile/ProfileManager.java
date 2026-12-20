@@ -320,7 +320,11 @@ public class ProfileManager {
                     if (clean != null) {
                         Path backup = file.resolveSibling(file.getFileName() + ".last-good");
                         Profile prior = readProfilePath(backup, fallbackName, false);
-                        if (prior != null && !prior.fields.equals(parsed.fields)) history.archive(prior);
+                        if (prior != null && (!prior.fields.equals(parsed.fields)
+                                || !Objects.equals(prior.packs, parsed.packs)
+                                || !Objects.equals(prior.controls, parsed.controls))) {
+                            history.archive(prior, Files.getLastModifiedTime(backup).toMillis());
+                        }
                         writer.submit(backup, clean);
                     }
                 } catch (Exception e) {
@@ -762,6 +766,23 @@ public class ProfileManager {
 
     private volatile long switchSequence;
     private long pendingManual = -1;
+    private long appliedManual = -1;
+    private CompletableFuture<Boolean> manualResult;
+
+    /** Settle a join against the latest explicit choice, even if it supersedes the server rule. */
+    public synchronized CompletableFuture<Boolean> joinServer(String address, Executor client) {
+        String target = destination(address);
+        long before = switchSequence;
+        return serverChanged(address, client).thenCompose(ignored -> settleJoin(target, before));
+    }
+
+    private synchronized CompletableFuture<Boolean> settleJoin(String target, long before) {
+        if (pendingManual == switchSequence && manualResult != null) {
+            return manualResult.thenCompose(ignored -> settleJoin(target, before));
+        }
+        return CompletableFuture.completedFuture(target.equals(currentProfileName)
+                || (appliedManual >= before && appliedManual == switchSequence));
+    }
     private boolean deferredDisconnect;
     private final Executor reader = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Aurora-ProfileRead").factory());
@@ -773,6 +794,7 @@ public class ProfileManager {
         private Revision(ProfileHistory.Entry entry) { this.entry = entry; }
         public String name() { return entry.name(); }
         public long time() { return entry.time(); }
+        public boolean sameEntry(Revision other) { return other != null && entry == other.entry; }
     }
 
     public synchronized CompletableFuture<List<Revision>> revisions() {
@@ -914,12 +936,14 @@ public class ProfileManager {
                     }
                 }, client);
         if (!manual) return result;
-        return result.whenComplete((applied, error) -> finishManual(ticket, Boolean.TRUE.equals(applied), client));
+        manualResult = result.whenComplete((applied, error) -> finishManual(ticket, Boolean.TRUE.equals(applied), client));
+        return manualResult;
     }
 
     private synchronized void finishManual(long ticket, boolean applied, Executor client) {
         if (ticket != switchSequence) return;
         pendingManual = -1;
+        if (applied) appliedManual = ticket;
         if (!deferredDisconnect) return;
         deferredDisconnect = false;
         // A refused choice, including cancelling a pending switch, still owes the disconnect restore.
@@ -976,17 +1000,23 @@ public class ProfileManager {
     public synchronized void saveCurrentWithConfig() { saveActive(true); }
 
     private void saveActive(boolean includeConfig) {
+        indexVersion++;
         var snapshot = AuroraConfig.profileSnapshot(includeConfig);
         Profile p = captureBindings();
         p.revision = snapshot.revision();
         Metadata entry = metadata.get(p.name);
+        boolean enabled = Boolean.TRUE.equals(com.aurora.client.health.FeatureHealth.persistedValue(
+                "memoryEnabled", AuroraConfig.get().memoryEnabled));
         if (entry != null) {
+            if (entry.memoryEnabled != enabled)
+                metadata.put(p.name, new Metadata(entry.createdAtMs, entry.icon, entry.hotkey, entry.servers, enabled));
             p.createdAtMs = entry.createdAtMs();
             p.icon = entry.icon();
             p.hotkey = entry.hotkey();
             p.servers = new ArrayList<>(entry.servers());
         } else {
             p.createdAtMs = System.currentTimeMillis();
+            p.fields.put("memoryEnabled", new com.google.gson.JsonPrimitive(enabled));
             cacheMetadata(p);
         }
         Path target = pathFor(p.name);

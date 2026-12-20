@@ -101,7 +101,6 @@ public final class PortableProfile {
             case "idleSwayStrength" -> value >= 0.0 && value <= 10.0;
             case "chatCompactWindow" -> value >= 1 && value <= 50;
             case "chatHistoryLimit" -> value >= 100 && value <= 5000;
-            case "chatPerServerMaxSaved" -> value >= 50 && value <= 500;
             case "nametagStyleScale" -> value >= 0.5 && value <= 2.0;
             case "heldItemInflation" -> value >= 1 && value <= 1.05;
             case "smoothFovSpeed" -> value >= 0 && value <= 1;
@@ -116,7 +115,8 @@ public final class PortableProfile {
                 && !key.startsWith("streamer") && !key.equals("shareAuroraLogo")
                 && !key.equals("memoryContinueAcrossServers") && !key.equals("memoryRecordingIndicator")
                 && !key.equals("memoryExportAudio") && !key.equals("memoryExportHud")
-                && !key.equals("chatEnabled") && !key.startsWith("chatPerServer")
+                && !key.equals("mediaControlsEnabled") && !key.equals("mediaNowPlayingHudEnabled")
+                && !key.equals("mediaLocalMusic") && !key.equals("chatEnabled") && !key.startsWith("chatPerServer")
                 && !key.equals("memoryEnabled") && !key.equals("memoryAutoRecord") && !key.equals("pulsarEnabled")
                 && !KeybindMigrator.KEY_FIELDS.contains(key) && !key.equals("keybindVersion")
                 && (type.isPrimitive() || type.isEnum() || type == Integer.class
