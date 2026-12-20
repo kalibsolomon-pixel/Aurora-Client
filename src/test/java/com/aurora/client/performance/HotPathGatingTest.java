@@ -48,7 +48,7 @@ class HotPathGatingTest {
         assertTrue(playtime.contains("if (lastCountedMs > AuroraConfig.lastSaveMs()) {"),
                 "the session must still be saved when leaving a world");
         String config = SourceTree.read("config/AuroraConfig.java");
-        assertTrue(config.contains("lastSaveMs = System.currentTimeMillis();\n        WRITER.submit(configPath(), json);"));
+        assertTrue(config.contains("WRITER.submitLazy(configPath(), snapshot::json);\n        lastSaveMs = System.currentTimeMillis();"));
     }
 
     @Test

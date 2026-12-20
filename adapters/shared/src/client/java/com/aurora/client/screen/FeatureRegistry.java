@@ -3,6 +3,8 @@ package com.aurora.client.screen;
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.AnimationPreset;
+import com.aurora.client.config.CrosshairSettings;
+import com.aurora.client.config.MemorySettings;
 import com.aurora.client.config.PackTweaksSettings;
 import com.aurora.client.feature.FeatureCatalog;
 import com.aurora.client.media.MediaPlayback;
@@ -629,13 +631,13 @@ public final class FeatureRegistry {
                                 () -> cfg.crosshairStyle, v -> { cfg.crosshairStyle = v; AuroraConfig.save(); })
                                 .resetDefault(() -> defaults.crosshairStyle).shapeIcons()
                                 .description("Choose Cross, Dot, Circle or Square. Custom opens a pixel canvas below."),
-                        SliderSetting.ofInt("Size", () -> cfg.crosshairSize, v -> cfg.crosshairSize = v, 1, 20).resetDefault(() -> defaults.crosshairSize).editableValue()
+                        SliderSetting.ofInt(CrosshairSettings.SIZE, cfg, defaults).editableValue()
                                 .description("Adjust the arm length of a cross, the size of a dot or outline, or the scale of your custom canvas."),
                         new PairSetting(
-                                SliderSetting.ofInt("Thickness", () -> cfg.crosshairThickness, v -> cfg.crosshairThickness = v, 1, 6).resetDefault(() -> defaults.crosshairThickness).editableValue()
+                                SliderSetting.ofInt(CrosshairSettings.THICKNESS, cfg, defaults).editableValue()
                                         .description("Stroke width of preset shapes. Custom canvases use their painted pixels.")
                                         .visibleWhen(() -> cfg.crosshairStyle != AuroraConfig.CrosshairStyle.CUSTOM),
-                                SliderSetting.ofInt("Gap", () -> cfg.crosshairGap, v -> cfg.crosshairGap = v, 0, 10).resetDefault(() -> defaults.crosshairGap).editableValue()
+                                SliderSetting.ofInt(CrosshairSettings.GAP, cfg, defaults).editableValue()
                                         .description("Center opening for dots and crosses; breaks the sides of circles and squares.")
                                         .visibleWhen(() -> cfg.crosshairStyle != AuroraConfig.CrosshairStyle.CUSTOM)),
                         new PairSetting(
@@ -674,17 +676,14 @@ public final class FeatureRegistry {
                                 .resetDefault(() -> defaults.crosshairIndicatorStyle).shapeIcons()
                                 .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
                                 .description("Crosshair shape used while a target is within melee reach."),
-                        SliderSetting.ofInt("Indicator Size",
-                                () -> cfg.crosshairIndicatorSize, v -> cfg.crosshairIndicatorSize = v, 1, 20).resetDefault(() -> defaults.crosshairIndicatorSize)
+                        SliderSetting.ofInt(CrosshairSettings.INDICATOR_SIZE, cfg, defaults)
                                 .visibleWhen(() -> cfg.crosshairIndicatorEnabled)
                                 .description("Size of the reach-indicator crosshair."),
                         new PairSetting(
-                                SliderSetting.ofInt("Indicator Thickness",
-                                        () -> cfg.crosshairIndicatorThickness, v -> cfg.crosshairIndicatorThickness = v, 1, 6).resetDefault(() -> defaults.crosshairIndicatorThickness)
+                                SliderSetting.ofInt(CrosshairSettings.INDICATOR_THICKNESS, cfg, defaults)
                                         .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
                                         .description("Line thickness of the reach-indicator crosshair."),
-                                SliderSetting.ofInt("Indicator Gap",
-                                        () -> cfg.crosshairIndicatorGap, v -> cfg.crosshairIndicatorGap = v, 0, 10).resetDefault(() -> defaults.crosshairIndicatorGap)
+                                SliderSetting.ofInt(CrosshairSettings.INDICATOR_GAP, cfg, defaults)
                                         .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle != AuroraConfig.CrosshairStyle.CUSTOM)
                                         .description("Opens the center of dots and crosses or breaks the sides of circles and squares.")),
                         new PixelCanvasSetting("Indicator Custom Canvas",
@@ -1565,12 +1564,10 @@ public final class FeatureRegistry {
                         new KeybindSetting("Save Clip Key",
                                 () -> cfg.memoryClipKey, v -> cfg.memoryClipKey = v).resetDefault(() -> defaults.memoryClipKey).keyId("key.aurora.memory_clip")
                                 .description("Saves the last Clip Length of play as a clip."),
-                        SliderSetting.ofInt("Clip Length",
-                                () -> cfg.memoryLengthSeconds, v -> cfg.memoryLengthSeconds = v, 30, 600, 30).resetDefault(() -> defaults.memoryLengthSeconds)
+                        SliderSetting.ofInt(MemorySettings.LENGTH_SECONDS, cfg, defaults)
                                 .valueFormatter(v -> com.aurora.client.memory.MemoryNotices.duration(Math.round(v) * 1000L))
                                 .description("How much play a clip covers. A clip can start up to 30 seconds earlier, at the last moment Memory can play from."),
-                        SliderSetting.ofInt("RAM Limit",
-                                () -> cfg.memoryBufferMb, v -> cfg.memoryBufferMb = v, 64, 1024, 64).resetDefault(() -> defaults.memoryBufferMb)
+                        SliderSetting.ofInt(MemorySettings.BUFFER_MB, cfg, defaults)
                                 .valueFormatter(v -> Math.round(v) + " MB")
                                 .description("The most RAM the clip buffer may use. Busy servers and long clips use more; when it runs out, the oldest minutes go first."),
                         ButtonSetting.semantic("Memories Folder", "Open", () -> {
@@ -1648,16 +1645,16 @@ public final class FeatureRegistry {
                 v -> {},
                 List.of(
                         new EnumSetting<>("Text Renderer", AuroraConfig.TextRendererMode.class,
-                                () -> cfg.textRendererMode, v -> { cfg.textRendererMode = v; persistThemeChange(); }).resetDefault(() -> defaults.textRendererMode)
+                                () -> cfg.textRendererMode, v -> cfg.textRendererMode = v).resetDefault(() -> defaults.textRendererMode)
                                 .labels(AuroraConfig.TextRendererMode::getLabel)
                                 .description("Which text uses these options: Off (Minecraft's own text everywhere), Aurora UI Only (text on Aurora's own windows, Pulsar's dashboard included — not the in-game HUD or vanilla screens), or All Text (Aurora windows, the in-game HUD and every vanilla string)."),
                         new EnumSetting<>("Font", AuroraConfig.FontType.choices(),
                                 () -> cfg.activeFont == AuroraConfig.FontType.INTER_ITALIC ? AuroraConfig.FontType.INTER : cfg.activeFont,
-                                v -> { cfg.activeFont = v; persistThemeChange(); }).resetDefault(() -> defaults.activeFont == AuroraConfig.FontType.INTER_ITALIC ? AuroraConfig.FontType.INTER : defaults.activeFont)
+                                v -> cfg.activeFont = v).resetDefault(() -> defaults.activeFont == AuroraConfig.FontType.INTER_ITALIC ? AuroraConfig.FontType.INTER : defaults.activeFont)
                                 .labels(AuroraConfig.FontType::getLabel)
                                 .description("Each name previews its font. Use Text Renderer to switch back to Minecraft text."),
                         new EnumSetting<>("Weight", AuroraConfig.TextWeight.class,
-                                () -> cfg.textWeight, v -> { cfg.textWeight = v; persistThemeChange(); }).resetDefault(() -> defaults.textWeight)
+                                () -> cfg.textWeight, v -> cfg.textWeight = v).resetDefault(() -> defaults.textWeight)
                                 .labels(AuroraConfig.TextWeight::getLabel)
                                 .description("Choose a weight from Regular to Bold."),
                         new ToggleGroupSetting("Modifiers", List.of(
@@ -1681,14 +1678,13 @@ public final class FeatureRegistry {
                         // An Enabled row, as every other Settings group has, instead of a switch on
                         // the group heading (council 2026-11-18: one control language per page).
                         new BooleanSetting("Enabled", () -> cfg.themeEnabled,
-                                v -> { cfg.themeEnabled = v; persistThemeChange(); }).resetDefault("themeEnabled", () -> defaults.themeEnabled)
+                                v -> cfg.themeEnabled = v).resetDefault("themeEnabled", () -> defaults.themeEnabled)
                                 .description("Applies your colors below to every Aurora screen. Off uses the factory palette."),
                         new AccentSetting("Accent Color",
                                 () -> cfg.themeOrDefault().accent,
                                 v -> {
                                     cfg.themeOrDefault().accent = v;
                                     com.aurora.client.theme.ThemeManager.reload();
-                                    persistThemeChange();
                                 }).resetDefault(() -> defaults.themeOrDefault().accent)
                                 .description("The color used for primary actions, selections, highlights and HUD accents. Click the swatch to open the color picker."),
                         new AccentSetting("Background Color",
@@ -1696,7 +1692,6 @@ public final class FeatureRegistry {
                                 v -> {
                                     cfg.themeOrDefault().background = v;
                                     com.aurora.client.theme.ThemeManager.reload();
-                                    persistThemeChange();
                                 }).resetDefault(() -> defaults.themeOrDefault().background)
                                 .description("The color tint of every Aurora window. Very light colors are deepened so text stays readable. Translucency stays on Background Opacity."),
                         new SectionHeaderSetting("Surfaces"),
@@ -1705,7 +1700,6 @@ public final class FeatureRegistry {
                                 v -> {
                                     cfg.themeOrDefault().backgroundOpacity = v;
                                     com.aurora.client.theme.ThemeManager.reload();
-                                    persistThemeChange();
                                 }).resetDefault(() -> defaults.themeOrDefault().backgroundOpacity)
                                 .description("How dense the tint of Aurora's windows and cards is. Lower values let more of the blurred backdrop through; Blur Radius sets how blurred it is. Drag previews the change live; release saves it."),
                         new ThemeSliderSetting("Blur Radius",
@@ -1713,7 +1707,6 @@ public final class FeatureRegistry {
                                 v -> {
                                     cfg.themeOrDefault().blurRadius = (int) Math.round(v);
                                     com.aurora.client.theme.ThemeManager.reload();
-                                    persistThemeChange();
                                 },
                                 com.aurora.client.theme.ThemeDefinition.MIN_BLUR_RADIUS,
                                 com.aurora.client.theme.ThemeDefinition.MAX_BLUR_RADIUS, 1, true).resetDefault(() -> defaults.themeOrDefault().blurRadius)
@@ -2377,23 +2370,8 @@ public final class FeatureRegistry {
         return out;
     }
 
-    /**
-     * Persists a theme edit to BOTH the main config and the active profile's
-     * snapshot. Theme fields are profile-scoped: without the profile sync, a
-     * change saved to aurora.json alone is silently reverted by the profile's
-     * stale snapshot on the next startup or profile apply (the "I turned it
-     * on and it was off again" failure mode once seen with a past theme toggle).
-     */
+    /** Discrete edits commit immediately. Drag controls save through their release handlers. */
     private static void persistThemeChange() {
-        try {
-            AuroraConfig.save();
-        } catch (Throwable t) {
-            AuroraClient.LOGGER.warn("[Theme] failed to save config after theme change", t);
-        }
-        try {
-            ProfileManager.getInstance().saveCurrent();
-        } catch (Throwable t) {
-            AuroraClient.LOGGER.warn("[Theme] failed to sync active profile after theme change", t);
-        }
+        ProfileManager.getInstance().saveCurrentWithConfig();
     }
 }

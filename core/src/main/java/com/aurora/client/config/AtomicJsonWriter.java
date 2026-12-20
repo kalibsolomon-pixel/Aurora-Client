@@ -100,8 +100,7 @@ public final class AtomicJsonWriter {
     private final LinkedHashMap<Path, Pending> queue = new LinkedHashMap<>();
     private Path inFlight;
     private Pending inFlightJob;
-    private String inFlightContent;
-    private long nextGeneration = 1, settledThrough;
+    private long nextGeneration = 1;
     private long tempCounter;
     private int failures;
     private Thread worker;
@@ -110,7 +109,7 @@ public final class AtomicJsonWriter {
         final Path target;
         String content;
         Supplier<String> serializer;
-        long generation;
+        final long generation;
         int round;
         long notBeforeNanos;
         Path deleteAfter;
@@ -123,12 +122,20 @@ public final class AtomicJsonWriter {
             this.generation = generation;
         }
 
+        private RuntimeException encodingFailure;
+
+        // null means encoding failed (read the previous file). Only explicit deletes return DELETED.
         synchronized String materialize() {
-            if (content == null && serializer != null) {
-                content = serializer.get();
+            if (serializer != null) {
+                try {
+                    content = java.util.Objects.requireNonNull(serializer.get(), "null JSON snapshot");
+                } catch (RuntimeException e) {
+                    encodingFailure = e;
+                }
                 serializer = null;
             }
-            return content;
+            if (encodingFailure != null) return null;
+            return content == null ? DELETED : content;
         }
     }
 
@@ -157,12 +164,11 @@ public final class AtomicJsonWriter {
                 if (inFlightJob != null) {
                     p = inFlightJob;
                 } else {
-                    return inFlightContent == null ? DELETED : inFlightContent;
+                    return DELETED;
                 }
             }
         }
-        String c = p.materialize();
-        return c == null ? DELETED : c;
+        return p.materialize();
     }
 
     /** {@link #latest(Path)} for every path with a pending or in-flight operation. */
@@ -170,21 +176,19 @@ public final class AtomicJsonWriter {
         List<Pending> snapshot;
         Path flightPath;
         Pending flightJob;
-        String flightContent;
         synchronized (lock) {
             flightPath = inFlight;
             flightJob = inFlightJob;
-            flightContent = inFlightContent;
             snapshot = new ArrayList<>(queue.values());
         }
         Map<Path, String> out = new LinkedHashMap<>();
         if (flightPath != null) {
-            String c = flightJob != null ? flightJob.materialize() : flightContent;
-            out.put(flightPath, c == null ? DELETED : c);
+            String c = flightJob != null ? flightJob.materialize() : DELETED;
+            if (c != null) out.put(flightPath, c);
         }
         for (Pending p : snapshot) {
             String c = p.materialize();
-            out.put(p.target, c == null ? DELETED : c);
+            if (c != null) out.put(p.target, c);
         }
         return out;
     }
@@ -235,21 +239,16 @@ public final class AtomicJsonWriter {
                                 CompletableFuture<Boolean> outcome) {
         synchronized (lock) {
             long generation = nextGeneration++;
-            Pending existing = queue.get(target);
+            // A pending reader may already be encoding the old snapshot outside the lock.
+            // Replace its job, carrying only the rename and completion obligations forward.
+            Pending next = new Pending(target, content, serializer, generation);
+            Pending existing = queue.put(target, next);
             if (existing != null) {
-                existing.content = content;
-                existing.serializer = serializer;
-                existing.generation = generation;
-                existing.round = 0;
-                existing.notBeforeNanos = 0;
-                if (deleteAfterSuccess != null) existing.deleteAfter = deleteAfterSuccess;
-                if (outcome != null) existing.outcomes.add(outcome);
-            } else {
-                Pending next = new Pending(target, content, serializer, generation);
-                next.deleteAfter = deleteAfterSuccess;
-                if (outcome != null) next.outcomes.add(outcome);
-                queue.put(target, next);
+                next.deleteAfter = existing.deleteAfter;
+                next.outcomes.addAll(existing.outcomes);
             }
+            if (deleteAfterSuccess != null) next.deleteAfter = deleteAfterSuccess;
+            if (outcome != null) next.outcomes.add(outcome);
             ensureWorker();
             lock.notifyAll();
         }
@@ -317,13 +316,10 @@ public final class AtomicJsonWriter {
                 }
                 inFlight = job.target;
                 inFlightJob = job;
-                inFlightContent = job.content;
             }
-            String materialized = job.materialize();
-            synchronized (lock) {
-                if (inFlightJob == job) inFlightContent = materialized;
-            }
-            boolean ok = writeWithBurstRetry(job);
+            boolean encoded = job.materialize() != null;
+            if (!encoded) LOGGER.error("[{}] could not encode {}", name, job.target, job.encodingFailure);
+            boolean ok = encoded && writeWithBurstRetry(job);
             Path pendingDelete = null;
             List<CompletableFuture<Boolean>> toComplete = null;
             boolean completionValue = false;
@@ -335,7 +331,6 @@ public final class AtomicJsonWriter {
                             pendingDelete = job.deleteAfter;
                             inFlight = pendingDelete;
                             inFlightJob = null;
-                            inFlightContent = null;
                         }
                     }
                     if (!job.outcomes.isEmpty()) {
@@ -346,7 +341,6 @@ public final class AtomicJsonWriter {
                     if (pendingDelete == null && toComplete == null) {
                         inFlight = null;
                         inFlightJob = null;
-                        inFlightContent = null;
                         lock.notifyAll();
                     }
                 } else {
@@ -362,9 +356,8 @@ public final class AtomicJsonWriter {
                         }
                         inFlight = null;
                         inFlightJob = null;
-                        inFlightContent = null;
                         lock.notifyAll();
-                    } else if (job.round + 1 < MAX_ROUNDS) {
+                    } else if (encoded && job.round + 1 < MAX_ROUNDS) {
                         job.round++;
                         job.notBeforeNanos = System.nanoTime() + roundDelayMs * job.round * 1_000_000L;
                         queue.put(job.target, job);
@@ -372,11 +365,10 @@ public final class AtomicJsonWriter {
                                 name, job.target.getFileName(), job.round + 1, MAX_ROUNDS);
                         inFlight = null;
                         inFlightJob = null;
-                        inFlightContent = null;
                         lock.notifyAll();
                     } else {
                         failures++;
-                        LOGGER.error("[{}] giving up on {} after {} rounds; the previous file is intact, "
+                        if (encoded) LOGGER.error("[{}] giving up on {} after {} rounds; the previous file is intact, "
                                 + "the next save will try again", name, job.target.getFileName(), MAX_ROUNDS);
                         if (!job.outcomes.isEmpty()) {
                             toComplete = new ArrayList<>(job.outcomes);
@@ -385,7 +377,6 @@ public final class AtomicJsonWriter {
                         } else {
                             inFlight = null;
                             inFlightJob = null;
-                            inFlightContent = null;
                             lock.notifyAll();
                         }
                     }
@@ -416,7 +407,6 @@ public final class AtomicJsonWriter {
                 synchronized (lock) {
                     inFlight = null;
                     inFlightJob = null;
-                    inFlightContent = null;
                     lock.notifyAll();
                 }
             }

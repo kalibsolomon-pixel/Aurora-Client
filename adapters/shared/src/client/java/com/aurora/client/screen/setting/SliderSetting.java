@@ -4,6 +4,7 @@ import com.aurora.client.adapter.NativeGui;
 
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.IntSetting;
 import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.Slider;
@@ -87,6 +88,12 @@ public class SliderSetting extends FeatureSetting {
      * applicable to int getters and make the overloads ambiguous) so call
      * sites state their range type.
      */
+    public static SliderSetting ofInt(IntSetting setting, AuroraConfig config, AuroraConfig defaults) {
+        return ofInt(setting.label(), () -> setting.get(config),
+                v -> setting.set(config, v), setting.min(), setting.max(), setting.step())
+                .resetDefault(() -> setting.get(defaults));
+    }
+
     public static SliderSetting ofInt(String label, IntSupplier getter, IntConsumer setter, int min, int max) {
         return ofInt(label, getter, setter, min, max, 1);
     }

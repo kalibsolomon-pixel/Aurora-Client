@@ -71,8 +71,7 @@ public class AccentSetting extends ColorSetting {
      *  (before the picker's own save). */
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        boolean consumed = super.mouseReleased(mouseX, mouseY, button);
         flushPending();
-        return consumed;
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 }

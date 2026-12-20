@@ -24,6 +24,34 @@ class ConfigSafetyNetTest {
     @TempDir
     Path tempDir;
 
+    @Test void pairedSaveUsesOneRevisionAndTheLoadedMetadata() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertTrue(manager.setIcon("default", "star"));
+        assertTrue(manager.setServers("default", List.of("example.org")));
+        assertTrue(manager.flushPending(5000));
+        var path = tempDir.resolve("profiles/default.json");
+        var original = GSON.fromJson(Files.readString(path), Profile.class);
+        Files.delete(path); // No disk read can supply metadata for the next save.
+        var live = AuroraConfig.get();
+        live.crosshairSize = 8;
+        manager.saveCurrentWithConfig();
+        live.crosshairSize = 12;
+        assertTrue(manager.flushPending(5000));
+        assertTrue(AuroraConfig.flushPending(5000));
+        var profile = GSON.fromJson(Files.readString(path), Profile.class);
+        var saved = GSON.fromJson(Files.readString(tempDir.resolve("aurora.json")), AuroraConfig.class);
+        assertEquals(original.createdAtMs, profile.createdAtMs);
+        assertEquals("star", profile.icon);
+        assertEquals(List.of("example.org"), profile.servers);
+        assertEquals(8, profile.fields.get("crosshairSize").getAsInt());
+        assertEquals(8, saved.crosshairSize);
+        long revision = GSON.toJsonTree(profile).getAsJsonObject().get("revision").getAsLong();
+        assertTrue(revision > 0);
+        assertEquals(revision, saved.checkpointRevision("default"));
+    }
+
     @BeforeEach
     void setUp() {
         assertTrue(AuroraConfig.flushPending(5000));

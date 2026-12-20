@@ -1,5 +1,8 @@
 package com.aurora.client.config.profile;
 
+import com.aurora.client.config.CrosshairSettings;
+import com.aurora.client.config.IntSetting;
+import com.aurora.client.config.MemorySettings;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.KeybindMigrator;
 import com.aurora.client.util.GridDims;
@@ -15,6 +18,10 @@ import java.lang.reflect.Modifier;
 public final class PortableProfile {
     private static final Gson JSON = new GsonBuilder().serializeNulls().create();
     public static final int MAX_LENGTH = 131072;
+    private static final java.util.Map<String, IntSetting> SLIDERS = java.util.stream.Stream.concat(
+            CrosshairSettings.SLIDERS.stream(), MemorySettings.SLIDERS.stream())
+            .collect(java.util.stream.Collectors.toUnmodifiableMap(IntSetting::field, s -> s));
+
     private static final String PREFIX = "Aurora-1:";
     private PortableProfile() {}
 
@@ -92,6 +99,16 @@ public final class PortableProfile {
             JsonElement value = data.get(key);
             if (field.getType() == boolean.class && (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()))
                 throw new IllegalArgumentException(key);
+            IntSetting slider = SLIDERS.get(key);
+            if (slider != null) {
+                try {
+                    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+                            || !slider.accepts(value.getAsBigDecimal().intValueExact()))
+                        throw new IllegalArgumentException(key);
+                } catch (ArithmeticException e) {
+                    throw new IllegalArgumentException(key, e);
+                }
+            }
             Object decoded = field.getType() == boolean[].class
                     ? decodePixels(value) : JSON.fromJson(value, field.getGenericType());
             if (decoded == null && field.getType() != Integer.class) throw new IllegalArgumentException(key);

@@ -195,6 +195,22 @@ saved settings while retaining profile metadata, vanilla bindings and pack order
 A newer or equal profile wins, as do legacy profiles when no checkpoint exists.
 Changing the active profile starts from that profile's own revision.
 
+Routine saves copy mutable configuration data, including Waypoints, HUD layouts,
+Pulsar settings and theme values, before leaving the client thread.
+`ConfigSnapshot` captures session-held preferences at that point. Controls and
+pack selection are sampled on the client too. A paired save uses one snapshot
+and revision for both files. The active profile keeps its creation time, icon,
+hotkey and server rules in the metadata cache refreshed on load and edits.
+The two ordered writers encode only snapshots that survive queue replacement.
+An immediate profile read may finish a pending encoding first. Encoding failures
+leave the existing file intact. Profile switches still load and apply synchronously.
+
+Theme drags preview through the live setters and commit on release. Crosshair
+and Memory slider definitions supply labels, ranges, steps and bindings for
+the settings UI, including reset from the shipped defaults. Shared profile
+imports validate these same ranges and steps before creating a copy.
+`ProfileSettings` declares the two global ownership switches.
+
 Profiles reset absent scoped fields to
 defaults and run migrations independently. A profile's embedded display name
 is used only when it maps to its own filename. External copies and renames

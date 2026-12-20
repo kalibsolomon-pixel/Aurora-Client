@@ -5,7 +5,13 @@ package dev.phenomena.config;
  * chat summaries, HUD layout, combo and timing thresholds) are simply ignored when an older file is
  * read; schema 1 and 2 files still validate.
  */
-public final class Config {
+public final class Config implements Cloneable {
+
+    public Config snapshotCopy() {
+      try { return (Config) super.clone(); }
+      catch (CloneNotSupportedException impossible) { throw new AssertionError(impossible); }
+    }
+
   public boolean diagnosticCapture = false;
   public static final int SCHEMA = 2;
 

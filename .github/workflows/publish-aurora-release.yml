@@ -63,6 +63,7 @@ jobs:
         with:
           ref: ${{ inputs.source_ref }}
           path: source
+          fetch-depth: 0
           persist-credentials: false
       - name: Pin the resolved source commit
         id: source
@@ -79,9 +80,9 @@ jobs:
           --repo "$GITHUB_REPOSITORY"
           --version "$RELEASE_VERSION"
           --channel "$RELEASE_CHANNEL"
-      - name: Check one in-world baseline per supported Minecraft version
+      - name: Check world baselines and required mod and renderer combinations
         run: >-
-          python3 tools/parity_acceptance.py verify --baseline --source-root source
+          python3 tools/parity_acceptance.py verify --changed --source-root source
           --evidence "source/docs/releases/evidence/${RELEASE_VERSION}-parity.json"
       # Only reuse a successful master push from this repository's build workflow.
       # Pull requests build merge previews, which cannot identify a release commit.

@@ -90,29 +90,42 @@ set to one version/channel/source; schema 2 single-artifact metadata remains
 readable for historical releases. Bundle, draft and public verification reject
 missing, extra, duplicate, wrong-line or mixed-source artifacts.
 
-Starting with 3.14.2, run one OpenGL baseline in a disposable single-player
-world per supported version. Use factory Aurora settings and six diagnostics
-reports. For example, on Windows with the fixture already prepared, run this
-for each version (omit `--graphics-backend OPENGL` on 26.1.2).
+Fetch release tags and run `python -B tools/parity_acceptance.py plan --changed`
+before preparing fixtures. The [matrix policy](MOD_MATRIX.md) keeps an OpenGL
+world boot on every supported version and adds the affected mod and backend
+combinations. Use a full checkout of the release candidate. Publication
+recomputes the selection from that checkout with the reviewed verifier.
+
+Use disposable version-matched single-player worlds, factory Aurora settings
+and six diagnostic reports per row. For example, on Windows with the world
+copies, per-version pinned mod directories and monitor script already prepared, run the following
+from the repository root. The VulkanMod row relies on its mod set. Minecraft
+26.1.2 does not take a native graphics backend argument.
 
 ```powershell
-$mc = '26.4.1'
-$work = 'build/release-3.14.2'
-python -I tools/matrix/run.py "tools/matrix/pins-$mc.json" $work "$work/acceptance/$mc/OPENGL" --run-dir "$work/game-$mc" --window-script "$work/move-window.ps1" --graphics-backend OPENGL --runs 6 baseline
-python tools/overhead_check.py "$work/acceptance/$mc/OPENGL/baseline-latest.log"
+$version = ((Get-Content gradle.properties | Select-String '^mod_version=').Line -split '=')[1]
+$work = "build/release-$version"
+$rows = python -B tools/parity_acceptance.py plan --changed
+if ($LASTEXITCODE) { throw 'Could not plan release coverage' }
+foreach ($row in $rows) {
+    $mc, $backend, $set = $row -split ' '
+    $native = @()
+    if ($mc -ne '26.1.2') { $native = @('--graphics-backend', $backend) }
+    $logs = "$work/acceptance/$mc/$backend"
+    python -I tools/matrix/run.py "tools/matrix/pins-$mc.json" "$work/mods-$mc" $logs --run-dir "$work/game-$mc" --window-script "$work/move-window.ps1" @native --runs 6 $set
+    if ($LASTEXITCODE) { throw "Matrix failed for $row" }
+    python tools/overhead_check.py "$logs/$set-latest.log"
+    if ($LASTEXITCODE) { throw "Budget failed for $row" }
+}
+$evidence = "docs/releases/evidence/$version-parity.json"
+python -B tools/parity_acceptance.py record --changed --logs "$work/acceptance" --evidence $evidence
+if ($LASTEXITCODE) { throw 'Recording failed' }
+python -B tools/parity_acceptance.py verify --changed --evidence $evidence
 ```
 
-The baseline needs no third-party mod downloads. After all versions pass,
-commit the evidence with the version bump and notes.
-
-```
-python tools/parity_acceptance.py record --baseline --logs build/release-3.14.2/acceptance --evidence docs/releases/evidence/3.14.2-parity.json
-python tools/parity_acceptance.py verify --baseline --evidence docs/releases/evidence/3.14.2-parity.json
-```
-
-For a new port or compatibility investigation, the [full matrix](MOD_MATRIX.md)
-remains available. Omit `--baseline` on both commands and use a separate
-evidence file for the extended runs.
+Commit passing evidence with the version bump and notes. Omit the selector
+for separate full-matrix investigations. Use `--baseline` only to reproduce
+historical baseline runs.
 
 For the quickest publication, dispatch **Publish Aurora Release** after the
 master push build succeeds, using the exact merge SHA. The workflow downloads

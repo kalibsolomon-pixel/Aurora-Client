@@ -134,6 +134,74 @@ class ParityTest(unittest.TestCase):
         with patch.object(acceptance, 'fingerprint', return_value='same'):
             with self.assertRaises(ValueError): acceptance.verify(ROOT, dict(sourceInputsSha256='same', rows=[]))
 
+    def test_extended_coverage_follows_shared_and_native_sources(self):
+        every = set(acceptance.versions(ROOT))
+        for path, lines in [
+            ('docs/MOD_MATRIX.md', set()),
+            ('core/src/main/java/com/aurora/client/config/AuroraConfig.java', set()),
+            ('adapters/minecraft-26.3/src/test/java/RendererTest.java', set()),
+            ('adapters/minecraft-26.4/src/client/resources/aurora.mixins.json', {'26.4', '26.4.1'}),
+            ('adapters/legacy/src/client/java/Renderer.java', {'26.1.2', '26.2', '26.3'}),
+            ('tools/matrix/pins-26.2.json', {'26.2'}),
+            ('gradle/minecraft-versions.json', every),
+            ('core/src/main/java/com/aurora/client/feature/FeatureCatalog.java', every),
+            ('adapters/shared/src/client/java/com/aurora/client/resourcepack/ProfilePacks.java', every),
+            ('ports/src/main/java/Draw.java', every),
+        ]:
+            with self.subTest(path=path):
+                self.assertEqual(lines, acceptance.extended_lines(ROOT, [path]))
+        self.assertEqual({'26.1.2', '26.2'}, acceptance.extended_lines(ROOT, [
+            'adapters/minecraft-26.1/src/client/java/mixin/Test.java', 'tools/matrix/pins-26.2.json']))
+
+    def test_plan_includes_untracked_files_and_ignores_only_version_bumps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'gradle').mkdir()
+            (root / 'gradle/minecraft-versions.json').write_text(json.dumps(acceptance.versions(ROOT)))
+            properties = root / 'gradle.properties'
+            properties.write_text('mod_version=1.2.4\nloader_version=1\n')
+            results = [b'false\n', b'\n', b'v1.2.3\n', b'gradle.properties\0',
+                       b'adapters/minecraft-26.3/src/client/resources/shader.vsh\0', b'mod_version=1.2.3\nloader_version=1\n']
+            with patch.object(acceptance.subprocess, 'check_output', side_effect=results):
+                self.assertEqual({'26.3'}, acceptance.release_lines(root))
+            properties.write_text('mod_version=1.2.4\nloader_version=2\n')
+            with patch.object(acceptance.subprocess, 'check_output', side_effect=results):
+                self.assertEqual(set(acceptance.versions(ROOT)), acceptance.release_lines(root))
+
+    def test_missing_history_never_reduces_coverage(self):
+        for outcome in ([b'true\n'], OSError('no git')):
+            with patch.object(acceptance.subprocess, 'check_output', side_effect=outcome):
+                self.assertEqual(set(acceptance.versions(ROOT)), acceptance.release_lines(ROOT))
+
+    def test_extended_pins_cannot_remove_the_baseline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'tools/matrix').mkdir(parents=True)
+            (root / 'gradle').mkdir()
+            (root / 'gradle/minecraft-versions.json').write_text(json.dumps({'26.3': acceptance.versions(ROOT)['26.3']}))
+            pins = root / 'tools/matrix/pins-26.3.json'
+            for sets in ({}, {'baseline': ['iris']}):
+                pins.write_text(json.dumps({'minecraft': '26.3', 'sets': sets}))
+                with self.assertRaises(ValueError):
+                    list(acceptance.required_rows(root, extended={'26.3'}))
+
+    def test_changed_evidence_cannot_drop_a_world_or_affected_renderer(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(acceptance, 'fingerprint', return_value='same'):
+            logs = Path(temporary)
+            self._populate_valid_logs(logs, 'same')
+            affected = {'26.1.2', '26.4', '26.4.1'}
+            evidence = acceptance.record(ROOT, logs, extended=affected)
+            expected = set(acceptance.required_rows(ROOT, baseline=True))
+            expected.update(row for row in acceptance.required_rows(ROOT) if row[0] in affected)
+            self.assertEqual(expected, {(r['minecraft'], r['backend'], r['set']) for r in evidence['rows']})
+            for index in range(len(evidence['rows'])):
+                bad = copy.deepcopy(evidence)
+                bad['rows'].pop(index)
+                with self.assertRaises(ValueError):
+                    acceptance.verify(ROOT, bad, extended=affected)
+            with self.assertRaises(ValueError):
+                acceptance.verify(ROOT, acceptance.record(ROOT, logs, baseline=True), extended=affected)
+
     def test_release_baseline_requires_one_healthy_world_on_each_version(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(acceptance, 'fingerprint', return_value='same'):
             logs = Path(temporary)

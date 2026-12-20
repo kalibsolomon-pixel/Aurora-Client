@@ -104,8 +104,8 @@ hardware, not every world or low-end machine.
 
 ## Full-parity validation
 
-Step 5.5 reruns the unchanged gate on every supported version and applicable
-mod/backend row. A complete release requires fourteen six-report boots, with
+Step 5.5 ran the unchanged gate on every supported version and applicable
+mod/backend row. That release required fourteen six-report boots, with
 exactly two warm-ups each. The matrix runner stamps its runtime/build/pin inputs
 before each boot; stale results cannot become current acceptance. The release
 workflow verifies the complete evidence against its selected source before
@@ -113,3 +113,44 @@ publication. See [step 5.5 acceptance](port/step-5.5.md) and
 [per-run evidence](releases/evidence/3.4.0-parity.json). A failure on one line
 blocks the entire set; the original 26.3 port failures and preliminary parity
 failure remain recorded separately.
+
+## Settings and profile workloads
+
+The release gate follows the [current matrix policy](MOD_MATRIX.md).
+Measure settings latency separately with this opt-in test in PowerShell.
+
+```powershell
+$env:AURORA_SETTINGS_BENCHMARK = '1'
+try {
+    .\gradlew.bat :test --tests '*SettingsWorkloadBenchmark' --rerun --console=plain
+    Get-Content build/minecraft-26.4.1/test-results/test/*SettingsWorkloadBenchmark.xml | Select-String '\[settings\]'
+} finally {
+    Remove-Item Env:AURORA_SETTINGS_BENCHMARK
+}
+```
+
+The test warms up each scenario 12 times and measures 41 calls with 64 extra
+HUD layouts. It drains both write queues between samples, outside the timer.
+The burst includes ten edits and packet appends while a Pulsar fight offer
+holds a Memory clip. The server scenario measures joining and leaving a
+matching server profile, including pack replacement lookup and selection
+among 201 available IDs. It simulates the network and stops before native
+pack loading. Use the disposable [client probe](../tools/parity/README.md)
+for actual reloads and UI measurements.
+
+On the development workstation with Java 25 and the 26.4.1 test classpath,
+a paired save with 1,000 waypoints took 4.391 ms median and 6.045 ms p95
+before deferred encoding. The same workload with one shared snapshot took
+0.043 ms median and 0.054 ms p95. The ten-edit burst went from 11.951 ms
+median to 0.156 ms. The server round trip still took 6.952 ms median and
+9.839 ms p95, including synchronous profile reads and application. These
+samples describe calling-thread latency only. Disk completion, FPS and the
+in-world budget require their own measurements.
+
+A separate 26.4.1 OpenGL smoke test used a disposable single-player world.
+With Memory and Pulsar enabled, the probe saved a clip and completed a
+resource reload. After switching away and back and restarting, Crosshair
+Size and Memory Clip Length retained the edited values. Both saved files
+contained 40 waypoints and the same revision. The probe opened Crosshair,
+Memory and Profiles at small and large viewport sizes. This exercise did
+not include a public multiplayer server, third-party mods or Vulkan.

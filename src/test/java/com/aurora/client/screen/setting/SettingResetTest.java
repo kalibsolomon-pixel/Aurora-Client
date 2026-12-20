@@ -137,6 +137,42 @@ class SettingResetTest {
         assertEquals(-1, key.get());
     }
 
+    @Test void blurDragSavesOnlyTheFinalPreview() throws Exception {
+        var theme = AuroraConfig.get().themeOrDefault();
+        int before = theme.blurRadius;
+        try {
+            var row = new ThemeSliderSetting("Blur Radius", () -> theme.blurRadius,
+                    v -> theme.blurRadius = (int) v, 0, 10, 1, true);
+            assertTrue(row.mouseClicked(32, 26, InputConstants.MOUSE_BUTTON_LEFT, 0, 0, 224));
+            assertEquals(1, theme.blurRadius);
+            assertTrue(row.mouseDragged(172, 26, InputConstants.MOUSE_BUTTON_LEFT, 140, 0, 0, 0, 224));
+            assertTrue(AuroraConfig.flushPending(5000));
+            Path path = temporary.resolve("aurora.json");
+            assertFalse(Files.exists(path));
+            assertTrue(row.mouseReleased(172, 26, InputConstants.MOUSE_BUTTON_LEFT));
+            assertTrue(AuroraConfig.flushPending(5000));
+            var json = com.google.gson.JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+            assertEquals(8, json.getAsJsonObject("theme").get("blurRadius").getAsInt());
+        } finally {
+            theme.blurRadius = before;
+        }
+    }
+
+    @Test void featureSlidersResetToTheirOwnReleaseDefaults() {
+        var defaults = AuroraConfig.defaults();
+        var live = new AuroraConfig();
+        for (var setting : java.util.stream.Stream.concat(
+                com.aurora.client.config.CrosshairSettings.SLIDERS.stream(),
+                com.aurora.client.config.MemorySettings.SLIDERS.stream()).toList()) {
+            setting.set(live, setting.get(defaults) == setting.min() ? setting.max() : setting.min());
+            var row = SliderSetting.ofInt(setting, live, defaults);
+            assertTrue(row.isModified(), setting.label());
+            assertTrue(reset(row).action().activate(SemanticFeedback.NONE, null));
+            assertEquals(setting.get(defaults), setting.get(live));
+            assertFalse(row.isModified());
+        }
+    }
+
     @Test void everySimpleRegistryConstructionDeclaresDefaultOrExplicitDomainExemption() throws Exception {
         String registry = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java"));
         var pattern = Pattern.compile("new (?:Boolean|Enum|Segmented|Color|Accent|Keybind|ThemeSlider|ThemeOpacity)Setting(?:<>|<[^>]+>)?\\(|SliderSetting\\.of(?:Int)?\\(");
@@ -145,7 +181,10 @@ class SettingResetTest {
         while (matcher.find()) {
             int end = closingParen(registry, matcher.end());
             String suffix = registry.substring(end).stripLeading();
-            if (suffix.startsWith(".noReset(")) {
+            if (registry.substring(matcher.start(), end).matches(
+                    "SliderSetting\\.ofInt\\((Crosshair|Memory)Settings\\.[A-Z_]+, cfg, defaults\\)")) {
+                // The typed factory binds the release default, exercised above.
+            } else if (suffix.startsWith(".noReset(")) {
                 assertTrue(registry.substring(matcher.end(), end).contains("KeystrokesModule.ID"), "Only the module-layout Scale row is exempt");
                 exemptions++;
             } else assertTrue(suffix.startsWith(".resetDefault("), "Missing default at line " + registry.substring(0, matcher.start()).lines().count());
