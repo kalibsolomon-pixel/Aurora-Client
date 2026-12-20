@@ -5,11 +5,13 @@ import com.aurora.client.theme.ThemeDefinition;
 import com.google.gson.JsonElement;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -59,6 +61,51 @@ public final class ConfigSnapshot {
     public long revision() { return values.revision(); }
 
     String json() { return AuroraConfig.GSON.toJson(values); }
+
+    /** Compare at activation, including edits still being previewed by a live control. */
+    public boolean matches(AuroraConfig live, Field field) {
+        try {
+            return sameValue(field.get(values),
+                    FeatureHealth.persistedValue(field.getName(), field.get(live)));
+        } catch (IllegalAccessException e) { throw new IllegalStateException(field.getName(), e); }
+    }
+
+    // The five mutable value types detached above contain only scalars (ConfigSnapshotTest).
+    // Compare those fields directly to avoid encoding waypoints and layouts on the client.
+    private static final ClassValue<Field[]> MEMBERS = new ClassValue<>() {
+        @Override protected Field[] computeValue(Class<?> type) {
+            return java.util.Arrays.stream(type.getFields())
+                    .filter(f -> !Modifier.isStatic(f.getModifiers())).toArray(Field[]::new);
+        }
+    };
+
+    private static boolean sameValue(Object saved, Object live) throws IllegalAccessException {
+        if (saved == live) return true;
+        if (saved instanceof Map<?, ?> a && live instanceof Map<?, ?> b) {
+            if (a.size() != b.size()) return false;
+            for (var entry : a.entrySet()) {
+                Object value = b.get(entry.getKey());
+                if (value == null && !b.containsKey(entry.getKey())) return false;
+                if (!sameValue(entry.getValue(), value)) return false;
+            }
+            return true;
+        }
+        if (saved instanceof List<?> a && live instanceof List<?> b) {
+            if (a.size() != b.size()) return false;
+            var other = b.iterator();
+            for (Object value : a) if (!sameValue(value, other.next())) return false;
+            return true;
+        }
+        if (saved instanceof ThemeDefinition || saved instanceof dev.phenomena.config.Config
+                || saved instanceof AuroraConfig.Waypoint || saved instanceof AuroraConfig.ModuleLayout
+                || saved instanceof AuroraConfig.ItemScaleData) {
+            if (!saved.getClass().isInstance(live)) return false;
+            for (Field member : MEMBERS.get(saved.getClass()))
+                if (!Objects.equals(member.get(saved), member.get(live))) return false;
+            return true;
+        }
+        return Objects.deepEquals(saved, live);
+    }
 
     public JsonElement field(Field field) {
         try { return AuroraConfig.GSON.toJsonTree(field.get(values), field.getGenericType()); }

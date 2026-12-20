@@ -211,6 +211,13 @@ public final class AtomicJsonWriter {
         submitInternal(target, null, serializer, null, null);
     }
 
+    /** Like submitLazy, but a superseding write must also satisfy this durability barrier. */
+    public CompletableFuture<Boolean> submitLazyWithResult(Path target, Supplier<String> serializer) {
+        CompletableFuture<Boolean> outcome = new CompletableFuture<>();
+        submitInternal(target, null, java.util.Objects.requireNonNull(serializer), null, outcome);
+        return outcome;
+    }
+
     /**
      * Queues {@code content} for {@code target} and returns a future completed
      * with {@code true} once the write lands durably, or {@code false} if it

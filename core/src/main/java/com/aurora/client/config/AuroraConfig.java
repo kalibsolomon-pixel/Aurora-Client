@@ -1846,6 +1846,23 @@ public class AuroraConfig implements Cloneable {
     /** A switch or rename changes the pointer without editing the profile's settings. */
     public static void saveProfilePointer() { save(false); }
 
+    public static boolean canSaveConfig() { return !configWritesBlocked; }
+
+    /** Retain the old profile until a config snapshot with the new name has reached disk. */
+    public static java.util.concurrent.CompletableFuture<Boolean> persistRename() {
+        if (!configWritesBlocked) {
+            try {
+                var snapshot = new ConfigSnapshot(INSTANCE);
+                var written = WRITER.submitLazyWithResult(configPath(), snapshot::json);
+                lastSaveMs = System.currentTimeMillis();
+                return written;
+            } catch (RuntimeException e) {
+                LOGGER.error("Failed to snapshot the renamed profile", e);
+            }
+        }
+        return java.util.concurrent.CompletableFuture.completedFuture(false);
+    }
+
     private static void save(boolean edited) {
         if (configWritesBlocked) return;
         try {

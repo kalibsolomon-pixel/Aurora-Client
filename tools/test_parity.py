@@ -178,11 +178,12 @@ class ParityTest(unittest.TestCase):
             if 'describe' in command:
                 return b'v1.0.0\n' if command[-1] == 'HEAD^1' else b'v1.0.1\n'
             if 'diff' in command and 'v1.0.0' in command:
-                return b'adapters/shared/src/client/Screen.java\0'
+                return b'adapters/minecraft-26.2/src/client/Screen.java\0'
             return b''
 
         with patch.object(acceptance.subprocess, 'check_output', side_effect=git):
-            self.assertEqual(set(acceptance.versions(ROOT)), acceptance.release_lines(ROOT))
+            # A comparison with HEAD gives no lines. A failed git command selects every line.
+            self.assertEqual({'26.2'}, acceptance.release_lines(ROOT))
 
     def test_missing_history_never_reduces_coverage(self):
         for outcome in ([b'true\n'], OSError('no git')):
