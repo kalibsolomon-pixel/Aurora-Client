@@ -1,6 +1,8 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.SourceTree;
+import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.diagnostics.HardwareMonitor;
 import com.aurora.client.feature.FeatureCatalog;
 import com.aurora.client.module.Module;
 import com.aurora.client.screen.setting.BooleanSetting;
@@ -28,6 +30,27 @@ class SplitMenuTest {
         value.set("Measure again");
         revision.incrementAndGet();
         assertEquals("Measure again", row.currentDescription());
+    }
+
+    @Test void changingTheFpsGoalInvalidatesSummariesOnce() {
+        var cfg = AuroraConfig.get();
+        var preset = cfg.perfTarget;
+        int custom = cfg.perfCustomFps;
+        try {
+            cfg.perfTarget = AuroraConfig.PerformanceTarget.CUSTOM;
+            cfg.perfCustomFps = 132;
+            HardwareMonitor.targetResult();
+            long prior = HardwareMonitor.summaryRevision();
+            cfg.perfCustomFps = 144;
+            HardwareMonitor.targetResult();
+            assertEquals(prior + 1, HardwareMonitor.summaryRevision());
+            HardwareMonitor.advice();
+            assertEquals(prior + 1, HardwareMonitor.summaryRevision());
+        } finally {
+            cfg.perfTarget = preset;
+            cfg.perfCustomFps = custom;
+            HardwareMonitor.targetResult();
+        }
     }
 
     @Test void eachCategoryCanBeReachedFromTheShortestSidebar() {

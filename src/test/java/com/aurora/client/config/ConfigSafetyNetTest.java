@@ -355,8 +355,11 @@ class ConfigSafetyNetTest {
         assertEquals("default", manager.currentProfile());
         assertTrue(cfg.streamerModeEnabled);
         var beforeTheme = manager.preview("Arena").get();
+        var applying = manager.switchPreview(beforeTheme, queue::add);
+        var apply = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
         cfg.theme.backgroundOpacity = .25;
-        assertFalse(manager.switchPreview(beforeTheme, Runnable::run).get());
+        apply.run();
+        assertFalse(applying.get());
     }
 
     @Test void failedManualSwitchAfterDisconnectRestoresThePreviousProfile() throws Exception {

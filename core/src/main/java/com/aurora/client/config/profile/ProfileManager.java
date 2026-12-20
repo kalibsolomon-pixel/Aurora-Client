@@ -725,24 +725,14 @@ public class ProfileManager {
 
     private record PreviewSource(Metadata identity, String json, boolean controls, boolean packs,
                                  ConfigSnapshot baseline, Profile current) {
-        // Compare detached nested values on the reader, never serialize the live config on the client.
-        boolean matches(ConfigSnapshot now) {
-            for (Field field : profileFields()) {
-                if (!controls && isControlField(field.getName())) continue;
-                if (!baseline.field(field).equals(now.field(field))) return false;
-            }
-            return true;
-        }
-
-        boolean stillCurrent(String outgoing, ConfigSnapshot checked, Profile bindings) {
+        boolean stillCurrent(String outgoing, Profile bindings) {
             AuroraConfig live = AuroraConfig.get();
             if (!current.name.equals(outgoing) || controls != controlsOwned() || packs != live.profilesOwnPacks
-                    || checked.revision() != live.checkpointRevision(outgoing)
                     || (controls && !Objects.equals(current.controls, bindings.controls))
                     || (packs && !Objects.equals(current.packs, bindings.packs))) return false;
             for (Field field : profileFields()) {
                 if (!controls && isControlField(field.getName())) continue;
-                if (!checked.matchesScalar(live, field)) return false;
+                if (!baseline.matches(live, field)) return false;
             }
             return true;
         }
@@ -822,19 +812,15 @@ public class ProfileManager {
             return CompletableFuture.completedFuture(false);
         Metadata expected = metadata.get(name);
         if (source != null && expected != source.identity) return CompletableFuture.completedFuture(false);
-        var checked = source == null ? null : new ConfigSnapshot(AuroraConfig.get());
         if (manual) pendingManual = ticket;
-        var result = CompletableFuture.supplyAsync(() -> {
-                    if (ticket != switchSequence || (source != null && !source.matches(checked))) return null;
-                    return prepareSwitch(name, source);
-                }, reader)
+        var result = CompletableFuture.supplyAsync(() -> ticket == switchSequence ? prepareSwitch(name, source) : null, reader)
                 .handleAsync((prepared, error) -> {
                     synchronized (this) {
                         if (ticket == pendingManual) pendingManual = -1;
                         if (ticket != switchSequence || !outgoing.equals(currentProfileName)
                                 || metadata.get(name) != expected || (expected == null && !unreadable.contains(name))) return false;
                         if (error != null) LOGGER.error("Could not prepare profile '{}'", name, error);
-                        if (source != null && (prepared == null || !source.stillCurrent(outgoing, checked, captureBindings())))
+                        if (source != null && (prepared == null || !source.stillCurrent(outgoing, captureBindings())))
                             return false;
                         if (!activate(name, manual, prepared)) return false;
                         if (!manual) {
