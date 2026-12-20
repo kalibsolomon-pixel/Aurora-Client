@@ -82,7 +82,7 @@ public abstract class PlayerEntityRendererMixin {
                 state.nameTag = Component.literal(com.aurora.client.util.StreamerMode.ownAlias())
                         .setStyle(state.nameTag.getStyle());
             } else if (logo) {
-                state.nameTag = PlayerNameLogo.prefix(state.nameTag);
+                state.nameTag = PlayerNameLogo.worldName(state.nameTag, mc, state.distanceToCameraSq);
             }
             return;
         }
@@ -98,7 +98,7 @@ public abstract class PlayerEntityRendererMixin {
             decorated = com.aurora.client.util.StreamerMode.opponentComponent(player.getUUID());
             changed = true;
         } else if (logo) {
-            decorated = PlayerNameLogo.prefix(state.nameTag);
+            decorated = PlayerNameLogo.worldName(state.nameTag, mc, state.distanceToCameraSq);
             changed = true;
         } else {
             decorated = state.nameTag.copy();

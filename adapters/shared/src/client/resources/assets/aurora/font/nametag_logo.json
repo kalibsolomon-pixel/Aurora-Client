@@ -2,10 +2,10 @@
   "providers": [
     {
       "type": "bitmap",
-      "file": "aurora:ui/aurora_mark_32.png",
+      "file": "aurora:font/nametag_logo.png",
       "height": 9,
       "ascent": 8,
-      "chars": ["\ue000"]
+      "chars": ["\ue000\ue001\ue002\ue003"]
     }
   ]
 }

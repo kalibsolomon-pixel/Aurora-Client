@@ -238,6 +238,11 @@ It filters the mark to the final device-pixel size, including fractional menu sc
 The shared `branding/aurora.svg` supplies the mark and mod icon.
 Run `python tools/gen_aurora_brand.py` to regenerate both.
 
+Nametags and the tab list use the Minecraft bitmap font atlas. The build filters
+the 512 px mark for four screen sizes so its edges stay smooth under nearest
+sampling. All four glyphs have the same advance. Tab rows choose by GUI scale
+and world labels use the estimated height on screen.
+
 ### 3.2 Accent
 
 **Factory palette (owner decisions, 2026-11-14):** new installs start with the Indigo accent

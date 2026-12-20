@@ -20,13 +20,15 @@ public abstract class PlayerTabLogoMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;getNameForDisplay(Lnet/minecraft/client/multiplayer/PlayerInfo;)Lnet/minecraft/network/chat/Component;"))
     private Component aurora$tabLogo(Component name, @Local PlayerInfo entry) {
         if (!AuroraConfig.get().nametagAuroraLogo || name == null || entry.getProfile() == null) return name;
-        var level = Minecraft.getInstance().level;
+        var client = Minecraft.getInstance();
+        var level = client.level;
         var id = entry.getProfile().id();
         // The UUID index avoids scanning every loaded player for each row. A tab-only
         // entry has no synchronized skin flags, so never guess or retain a stale badge.
         if (level == null || !(level.getEntity(id) instanceof Player player)) return name;
         boolean self = StreamerMode.isLocalPlayer(id);
         boolean masked = self ? StreamerMode.hideOwnName() : StreamerMode.hideOtherNames();
-        return PlayerNameLogo.visible(player, self, masked) ? PlayerNameLogo.prefix(name) : name;
+        return PlayerNameLogo.visible(player, self, masked)
+                ? PlayerNameLogo.prefix(name, 9 * client.getWindow().getGuiScale()) : name;
     }
 }

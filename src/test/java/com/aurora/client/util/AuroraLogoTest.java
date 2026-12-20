@@ -5,6 +5,7 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.NametagMigrator;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
+import javax.imageio.ImageIO;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.PlayerModelPart;
@@ -13,13 +14,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AuroraLogoTest {
+    @Test void badgeFiltersKeepTheSameAdvanceAndUseNarrowerEdgesAtLargerSizes() throws Exception {
+        var sheet = ImageIO.read(getClass().getResource("/assets/aurora/textures/font/nametag_logo.png"));
+        int width = sheet.getWidth() / 4;
+        int previousEdges = Integer.MAX_VALUE;
+        for (int tier = 0; tier < 4; tier++) {
+            var mark = PlayerNameLogo.prefix(Component.empty(), 12 << tier);
+            assertEquals(0xe000 + tier, mark.getString().codePointAt(0));
+            int ink = 0, edges = 0;
+            for (int y = 0; y < sheet.getHeight(); y++) {
+                for (int x = 0; x < width; x++) {
+                    int alpha = sheet.getRGB(tier * width + x, y) >>> 24;
+                    if (alpha == 0) continue;
+                    ink = Math.max(ink, x + 1);
+                    if (alpha < 255) edges++;
+                }
+            }
+            assertEquals(9, Math.round(9f * ink / sheet.getHeight()) + 1);
+            assertTrue(edges > 0 && edges < previousEdges);
+            previousEdges = edges;
+        }
+    }
+
     @Test void tabAndWorldNamesKeepTheirFormattingAndNeverShareMutableSuffixes() {
         var name = Component.literal("[VIP] ").withStyle(ChatFormatting.GOLD)
                 .append(Component.literal("Example").withStyle(ChatFormatting.ITALIC));
-        var tab = PlayerNameLogo.prefix(name);
-        var world = PlayerNameLogo.prefix(name).append("  42ms");
-        assertEquals("\ue000 [VIP] Example", tab.getString());
-        assertEquals("\ue000 [VIP] Example  42ms", world.getString());
+        var tab = PlayerNameLogo.prefix(name, 27);
+        var world = PlayerNameLogo.prefix(name, 48).append("  42ms");
+        assertEquals("\ue001 [VIP] Example", tab.getString());
+        assertEquals("\ue002 [VIP] Example  42ms", world.getString());
         assertEquals("[VIP] Example", name.getString());
         assertSame(name, tab.getSiblings().getLast());
         assertTrue(tab.getStyle().isEmpty());
