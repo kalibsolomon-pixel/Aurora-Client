@@ -7,7 +7,7 @@ Fabric-compatible launcher and has no telemetry or paid cosmetics. See the
 
 By default, Aurora identifies itself to servers at login and shares its nametag logo
 through Minecraft's skin settings. To opt out of both, turn off **Share Aurora Logo**
-under **Settings → General → Player Nametags** before joining a server.
+under **Settings → World & HUD → Player Nametags** before joining a server.
 **Show Aurora Logo** controls what you see.
 
 The current source supports Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 and requires Java 25. Build and test
@@ -53,7 +53,7 @@ shader mod; Vulkan shader mods need their own compatibility evidence. See the
 
 Information-advantage features ship off. Existing settings are migrated. Respect
 server rules. Broken Aurora mixins disable affected features for the session and
-report through Settings → Tools → Support → **Copy Diagnostics**; nothing is
+report through Settings → Diagnostics → Support → **Copy Diagnostics**; nothing is
 uploaded automatically.
 
 ## Manual production releases

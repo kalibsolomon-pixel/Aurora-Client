@@ -191,7 +191,7 @@ individual Minecraft sounds through a searchable mixer with customized, recently
 common-sound lists across 26.1.2, 26.2, and 26.3, strictly clamped to 0–100% so sounds can never
 be amplified above vanilla.
 
-Streamer Mode (Settings → General, off by default, local display-only privacy masking under Display
+Streamer Mode (Settings → Multiplayer, off by default, local display-only privacy masking under Display
 Settings) masks your username (with a custom alias across title screen, tab list, chat, and
 nametag), replaces your own skin with the default Steve skin, masks server addresses on Direct
 Connection, Edit Server, ConnectScreen, raw-IP server list entries and chat, hides coordinates on
@@ -236,13 +236,13 @@ In Redact, drag to cover an area or use **Add mask**. Click a mask or use Page U
 and Page Down to select it, use arrows to move it, Shift + arrows to resize it,
 and Delete or Backspace to remove it.
 
-**Settings → General → Aurora Keys → Key Portability** checks Aurora bindings and profile
+**Settings → Keybinds → Aurora Keys → Key Portability** checks Aurora bindings and profile
 hotkeys across 26.1.2, 26.2 and 26.3. Individual Aurora keybinds show warnings when their
 scancodes lack support on a version. The diagnostics report also lists those warnings.
 Keep each version's vanilla `options.txt` with its installation so GLFW options loading
 doesn't encounter SDL-only key names.
 
-**Settings → Tools → Support** keeps the last five completed diagnostics benchmarks in
+**Settings → Diagnostics → Support** keeps the last five completed diagnostics benchmarks in
 `config/aurora-diagnostics-history.json`. **Copy Diagnostics** summarizes changes from the
 previous run. **Copy Diagnostics Diff** copies the comparison of the two most recent runs,
 including frame times, UI fills, and mixin and feature health changes.

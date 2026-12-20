@@ -20,7 +20,7 @@ and shares a badge with nearby players through Minecraft's skin settings. It lea
 the Aurora version. Both signals are self-reported. Servers can change the skin flag and
 other mods can set it, so a logo cannot verify someone's client.
 
-Turn off **Settings → General → Player Nametags → Share Aurora Logo** to opt out across
+Turn off **Settings → World & HUD → Player Nametags → Share Aurora Logo** to opt out across
 profiles. The skin flag updates at the next Minecraft settings sync. Reconnect to change
 the login brand too. **Show Aurora Logo** controls only what you see.
 

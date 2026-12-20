@@ -35,6 +35,7 @@ final class InspectorPreview extends FeatureSetting {
         Identifier.fromNamespaceAndPath("aurora", "textures/preview/violet_mesa.png")
     };
     private final Mode mode;
+    private final InspectorHudPreview hudPreview;
     private final String label;
     private final SegmentedControl choices;
     private final ToggleSwitch sample = new ToggleSwitch(() -> true, value -> {}).capsule();
@@ -47,17 +48,38 @@ final class InspectorPreview extends FeatureSetting {
     private boolean original;
     private boolean shownOriginal;
 
+    /** Returns a live HUD preview for supported feature IDs, or {@code null} when handled elsewhere or unsupported. */
+    static InspectorPreview forFeature(String id) {
+        InspectorHudPreview.Kind kind = InspectorHudPreview.forFeature(id);
+        return kind == null ? null : new InspectorPreview(kind);
+    }
+
     InspectorPreview(Mode mode) {
         super("Preview");
         this.mode = mode;
+        this.hudPreview = null;
         this.label = switch (mode) {
             case ZOOM -> "Zoom preview";
             case CROSSHAIR -> "Crosshair preview";
             case THEME -> "Theme preview";
         };
+        this.previewLabel = this.label;
         boolean zoom = mode == Mode.ZOOM;
         original = previousOriginal = zoom;
-        choices = new SegmentedControl(zoom ? new String[]{"Normal", "Zoom"} : new String[]{"Ocean", "Grove", "Mesa"},
+        choices = createChoices(zoom);
+    }
+
+    private InspectorPreview(InspectorHudPreview.Kind kind) {
+        super("Preview");
+        this.mode = null;
+        this.hudPreview = new InspectorHudPreview(kind);
+        this.label = kind.label;
+        this.previewLabel = this.label;
+        this.choices = createChoices(false);
+    }
+
+    private SegmentedControl createChoices(boolean zoom) {
+        return new SegmentedControl(zoom ? new String[]{"Normal", "Zoom"} : new String[]{"Ocean", "Grove", "Mesa"},
                 () -> zoom ? (original ? 0 : 1) : scene,
                 index -> {
                     previousScene = scene;
@@ -69,10 +91,15 @@ final class InspectorPreview extends FeatureSetting {
     }
 
     void resize(int h) {
+        if (hudPreview != null) {
+            preferredHeight = InspectorHudPreview.preferredHeight(h, hudPreview.kind());
+            return;
+        }
         // Allow room for the 1.5x frame and use a little of the short Zoom page's spare height.
         preferredHeight = mode == Mode.ZOOM ? Math.max(110, h + Math.max(0, h - 116)) : Math.min(128, h);
     }
     @Override public int baseHeight() {
+        if (hudPreview != null) return InspectorHudPreview.preferredHeight(preferredHeight, hudPreview.kind());
         if (mode != Mode.CROSSHAIR) return preferredHeight;
         // Keep the selector under the pointer when the editor opens or closes.
         return sightHeight(Math.min(110, preferredHeight), AuroraConfig.get().crosshairIndicatorEnabled);
@@ -148,7 +175,8 @@ final class InspectorPreview extends FeatureSetting {
     }
 
     @Override public void render(GuiGraphicsExtractor g, int x, int y, int width, int mx, int my) {
-        var font = Minecraft.getInstance().font;
+        Minecraft mc = Minecraft.getInstance();
+        var font = mc.font;
         var cfg = AuroraConfig.get();
         int height = height();
         boolean compactSight = mode == Mode.CROSSHAIR && height < 100;
@@ -161,7 +189,31 @@ final class InspectorPreview extends FeatureSetting {
         MaterialSurface.cached(g, left, y, w, height, PREVIEW_RADIUS, 0, 0x33ffffff, 0, false);
         int fg = MaterialSurface.color(ThemeToken.ON_BACKGROUND);
         int face = MaterialSurface.color(ThemeToken.MATERIAL_SUNKEN) | 0xff000000;
-        if (mode == Mode.CROSSHAIR) {
+        if (hudPreview != null) {
+            int stageX = left + 14;
+            int stageY = y + 10;
+            int stageW = Math.max(1, w - 28);
+            int stageH = Math.max(1, height - 47);
+            String emptyNotice;
+            boolean wasDrawingHud = AuroraFontRenderer.isDrawingHud();
+            AuroraFontRenderer.setDrawingHud(true);
+            try {
+                emptyNotice = hudPreview.render(g, mc, cfg, stageX, stageY, stageW, stageH);
+            } finally {
+                AuroraFontRenderer.setDrawingHud(wasDrawingHud);
+            }
+            if (emptyNotice != null) {
+                String fitted = AuroraFontRenderer.ellipsizeCaption(font, emptyNotice, Math.max(1, stageW - 16));
+                var caption = AuroraFontRenderer.caption(fitted);
+                int pillW = font.width(caption) + 16;
+                int pillH = 18;
+                int pillX = stageX + (stageW - pillW) / 2;
+                int pillY = stageY + (stageH - pillH) / 2;
+                MaterialSurface.cached(g, pillX, pillY, pillW, pillH, 4, ThemeManager.withAlpha(face, 0xd8), 0, 0, false);
+                g.text(font, caption, pillX + 8, AuroraFontRenderer.captionTextY(font, pillY, pillH),
+                        MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+            }
+        } else if (mode == Mode.CROSSHAIR) {
             boolean dual = cfg.crosshairIndicatorEnabled;
             int extent = sightExtent(height);
             drawCross(g, cfg, false, dual ? cx - w / 6 : cx, cy, extent);

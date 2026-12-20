@@ -36,13 +36,20 @@ final class InspectorPage {
     private static final int LEFT_INSET = 6, RIGHT_INSET = 10;
     private static final int INSETS = LEFT_INSET + RIGHT_INSET;
     private static final int PAD = 5;
-    private int leftEnd, rightEnd, columnBottom, origin;
+    private int leftEnd, rightEnd, origin, band;
+    private int[] columnBottom = new int[1];
+    private boolean expandPairs;
     private int previewEnd, groupGap;
     private boolean paired;
 
     /** Keep the header scannable at small menu widths. Full descriptions remain available on hover. */
     static String summary(String id, String fallback) {
         return switch (id) {
+            case "pulsar" -> "Review fights, aim and reach in the dashboard.";
+            case "animations" -> "Change hand, item and player animations.";
+            case "saturation_bar" -> "See saturation above your hunger bar.";
+            case "cps" -> "Show clicks per second.";
+            case "item_scale" -> "Resize and position items in each hand.";
             case "zoom" -> "Hold the zoom key to get a closer look without a spyglass.";
             case "full_bright" -> "Brighten caves, underwater areas and night scenes.";
             case "no_fog" -> "See farther by reducing distance fog.";
@@ -138,13 +145,31 @@ final class InspectorPage {
                         new Hint("keyboard_return", "Release the key to reset the view.", "Release to reset the view.")));
             }
             default -> {
-                preview = null;
+                preview = InspectorPreview.forFeature(feature.id);
+                if (preview != null) rows.add(preview);
                 rows.addAll(feature.settings);
+                switch (feature.id) {
+                    case "player_health", "block_overlay", "toggle_sprint_sneak", "armor_hud",
+                            "inventory_hud", "ping", "totem_pop", "keystrokes", "world_map",
+                            "info_module", "pack_tweaks" -> pairSections();
+                }
             }
         }
         meta = new FeatureMetadata(feature.id, feature.displayName, feature.description,
                 feature.getEnabled, feature.setEnabled, rows).subtitle(feature.subtitle).resetWith(feature::reset)
                 .noSettingsToggle(feature.noSettingsToggle || feature.id.startsWith("particle."));
+    }
+
+    /** Pair adjacent sections in reading order. An odd final section spans both columns. */
+    private void pairSections() {
+        int count = 0;
+        for (var row : rows) if (row instanceof SectionHeaderSetting) count++;
+        int section = 0;
+        for (var row : rows) {
+            if (row instanceof SectionHeaderSetting) section++;
+            if (section > 0 && section <= count - count % 2) columns.put(row, section);
+        }
+        columnBottom = new int[Math.max(1, count / 2)];
     }
 
     InspectorPage(SettingsPages.Page page) {
@@ -180,12 +205,21 @@ final class InspectorPage {
             }
             rows.addAll(entry.settings);
         }
+        switch (page.label()) {
+            case "General", "Keybinds", "World & HUD", "Performance" -> {
+                pairSections();
+                expandPairs = !page.label().equals("World & HUD");
+            }
+        }
         String summary = switch (page.label()) {
-            case "General" -> "Customize keyboard shortcuts, search and sound.";
+            case "General" -> "Adjust search, text editing and sound.";
             case "Appearance" -> "Adjust the menu size, colors, text and glass.";
             case "World & HUD" -> "Choose how the world, player list and nametags look.";
-            case "Performance" -> "Measure performance, tune input and check compatibility.";
-            case "Tools" -> "Manage screenshots, resource packs and diagnostics.";
+            case "Keybinds" -> "Choose a shortcut to rebind it. Escape clears a binding.";
+            case "Multiplayer" -> "Organize servers and protect your privacy on screen.";
+            case "Performance" -> "Tune input, rendering and background work.";
+            case "Diagnostics" -> "Measure performance, compare tests and check compatibility.";
+            case "Tools" -> "Manage screenshots, resource packs and profile sharing.";
             default -> "";
         };
         meta = new FeatureMetadata("settings/" + page.label(), page.label(), summary, () -> true, v -> {}, rows);
@@ -234,7 +268,8 @@ final class InspectorPage {
 
     void expandColumns() {
         for (var row : columns.keySet()) {
-            if (row instanceof SectionHeaderSetting header) header.expandByDefault();
+            if (row instanceof SectionHeaderSetting header && (columns.get(row) <= 2 || expandPairs))
+                header.expandByDefault();
         }
     }
 
@@ -248,7 +283,9 @@ final class InspectorPage {
     }
 
     private int side(FeatureSetting row) {
-        return paired ? columns.getOrDefault(row, 0) : 0;
+        if (!paired) return 0;
+        int position = columns.getOrDefault(row, 0);
+        return position == 0 ? 0 : 1 + (position - 1) % 2;
     }
 
     int width(FeatureSetting row, int width) {
@@ -280,7 +317,8 @@ final class InspectorPage {
             int y = (int) header.y(scroll);
             int bottom = (int) (last.y(scroll) + last.height());
             boolean open = row instanceof SectionHeaderSetting section && section.expanded();
-            if (open && side(row) != 0) bottom = Math.max(bottom, (int) (columnBottom - scroll));
+            if (open && side(row) != 0)
+                bottom = Math.max(bottom, (int) (columnBottom[(columns.get(row) - 1) / 2] - scroll));
             // Don't paint a sliver of empty border when the heading is still below the fold.
             if (bottom + PAD < layout.viewport().y || y >= layout.viewport().yEnd() - 3) continue;
             int h = Math.min(bottom - y + 2 * PAD, layout.viewport().height + 12);
@@ -299,12 +337,21 @@ final class InspectorPage {
 
     void begin(int top, int groupGap) {
         this.groupGap = groupGap;
-        origin = leftEnd = rightEnd = columnBottom = top;
+        origin = leftEnd = rightEnd = top;
+        java.util.Arrays.fill(columnBottom, top);
+        band = 0;
         previewEnd = -1;
     }
 
     int place(ScreenLayout layout, FeatureSetting row, String id, int x, int width, int h, int gap) {
         int side = side(row);
+        if (side != 0) {
+            int next = (columns.get(row) - 1) / 2;
+            if (next != band) {
+                band = next;
+                leftEnd = rightEnd = Math.max(leftEnd, rightEnd);
+            }
+        }
         int w = width(row, width);
         int y = switch (side) {
             case 1 -> leftEnd;
@@ -325,7 +372,7 @@ final class InspectorPage {
         int left = side == 2 ? x + width - w : x;
         int end = layout.stack(row, id, left + (row == preview ? 0 : LEFT_INSET), y, contentWidth(row, width), h, gap, true);
         if (row == preview) previewEnd = end;
-        if (side != 0) columnBottom = Math.max(columnBottom, y + h);
+        if (side != 0) columnBottom[band] = Math.max(columnBottom[band], y + h);
         if (side != 2) leftEnd = end;
         if (side != 1) rightEnd = end;
         return Math.max(leftEnd, rightEnd) + PAD;

@@ -34,7 +34,7 @@ These run without a setting of their own, or are part of how Aurora works rather
 - **Map refresh on block change**: keeps the minimap and world map current when blocks change. `{always:mapBlockRefresh}`
 - **Aurora Launcher activity report**: only when started by Aurora Launcher; tells the launcher which world or server you are in so it can show Discord status. The mod itself has no Discord code. `{always:launcherBridge}`
 - **Playtime tracking**: counts time in worlds for the Info HUD's Playtime row, whether or not the row is shown. `{always:playtime}`
-- **Diagnostics report**: produced on demand from Settings → Tools → Support → Copy Diagnostics. Nothing is sent anywhere. `{always:diagnostics}`
+- **Diagnostics report**: produced on demand from Settings → Diagnostics → Support → Copy Diagnostics. Nothing is sent anywhere. `{always:diagnostics}`
 
 ---
 
@@ -94,19 +94,23 @@ Other things drawn on the HUD that are not movable modules:
 - **Settings** opens General on the first visit and remembers the most recent page until the menu closes. `{ui:tabSettings}`
 - **Profiles** opens the profile manager. `{ui:profiles}`
 - **Search all** is available in Features and Settings. Use Ctrl+K or Ctrl+F to focus it. Combine words like "crosshair thickness" or "search typo". Each matching control shows its destination. Choose a result or press Enter to reveal the first match. Escape or the clear button restores the sidebar. `{ui:search}`
-- **Feature Categories** groups the list into View, Combat, HUD, Maps, Items and Tools. Use the arrows beside search to fold or expand all six. Open a group to browse it. The reorder button lets you drag features into a custom flat list. `{moduleCategories}`
+- **Feature Categories** places eight optional headings in one scrolling list. Fold a heading or use the arrows beside search to fold or expand them all. Choosing a feature always opens its controls directly. The filter beside search shows enabled features. Type part of a name after `@enabled` to narrow the list. Escape clears the filter. The reorder button lets you drag features into a custom flat list. `{moduleCategories}`
 - **Detail pane** keeps the feature switch beside its title. Click a section to open or close it. Closed sections show examples of their controls when space allows. **Reset** restores feature defaults after confirmation. **Done** closes the menu. `{ui:detail}`
 
 ### 4.2 Feature groups and controls
 
 | Group | Features |
 |---|---|
-| View | Zoom, Full Bright, No Fog, Pack Tweaks, Free Look, Block Overlay, Crosshair, Particles, Animations |
-| Combat | Health Indicators, Hitbox, Better Hitreg, Hit Color, Reach Display, Totem Pop Counter, Pulsar |
-| HUD | Saturation Bar, Alerts, Info HUD, CPS, Armor HUD, Inventory HUD, Potion HUD, Ping, Keystrokes, Scoreboard HUD, Vanilla HUD |
+| View & Motion | Zoom, Free Look, Sprint & Sneak, Animations |
+| World | Full Bright, No Fog, Pack Tweaks, Block Overlay, Particles |
+| Combat | Health Indicators, Crosshair, Hitbox, Better Hitreg, Hit Color, Pulsar |
+| HUD | Saturation Bar, Alerts, Armor HUD, Inventory HUD, Potion HUD, Scoreboard HUD, Vanilla HUD |
+| Trackers | Info HUD, CPS, Reach Display, Ping, Totem Pop Counter, Keystrokes |
 | Maps | Waypoints, Minimap, World Map |
 | Items | Glint Color, Container Preview, Item Physics, Item Scale, Held Item Seam Fix |
-| Tools | Sprint & Sneak, Chat, Media Controls, Memory |
+| Chat & Media | Chat, Media Controls, Memory |
+
+HUD previews use your current display choices and sample items or values. Change the scene to check visibility against different backgrounds. You can preview a feature while it is off.
 
 The default shown after each card title is its card toggle in a fresh install. A card marked *combined* is on when any of its parts is on, and switching it flips every part together.
 
@@ -141,13 +145,13 @@ effects. Star Brightness also counts toward the card's on/off state.
 - *Camera Effects*
   - **Motion Blur** controls world blur from off to 85%. The HUD stays sharp. `{motionBlurStrength}`
   - **Directional Blur** appears above 0%. Enable it to blur only while turning the camera. It starts off, keeping the existing temporal effect. `{motionBlurDirectional}`
-- *Time & Weather* changes the local view of the day and weather.
-- *Sky* groups the sky style, color and stars.
 - *Liquid Clarity*
   - **Underwater Clarity** enables a custom underwater fog distance. It starts off. `{underwaterClarityEnabled}`
   - **Underwater View Distance**: slider 1–20 (step 1) · 8×. `{underwaterFogMultiplier}`
   - **Lava Clarity** enables a custom lava fog distance. It starts off. `{lavaClarityEnabled}`
   - **Lava View Distance**: slider 1–50 (step 1) · 8×. `{lavaFogMultiplier}`
+- *Time & Weather* changes the local view of the day and weather.
+- *Sky* groups the sky style, color and stars.
 
 #### Health Indicators · off · combined `{card:player_health}`
 Health shown above mobs (and optionally players), and your own on the HUD; each part has its own switch. Named Entity Health until 2026-11-18.
@@ -554,11 +558,6 @@ Simple config-backed setting rows here and on module detail pages show a small r
 
 #### Page: General `{subtab:general}`
 
-Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Server List until 2026-12-06).
-
-- *Aurora Keys*
-  - **HUD Editor Key**: key · Right Shift. Also in vanilla Controls. `{hudEditorKey}`
-  - >> Optional later: a read-only list of every Aurora keybind with links to its feature (section 5). `{new}`
 - *Search*
   - **Ctrl+K** opens global search in Aurora menus. Find features, individual controls, settings pages and profiles. Choose a control to jump to it. Search for the Resource Pack Manager, Modrinth Pack Browser, Screenshot Manager, Profile Manager, Waypoint Manager or Memory Library to open it directly. In a world, search waypoints by name, group, dimension or description. Select a waypoint to edit it. Escape returns to the search.
   - **Instant Search**: toggle · on · focuses the search bar when the menu opens or you return to the Features tab. Global, not per profile. `{searchInstant}`
@@ -572,13 +571,13 @@ Settings you set once and rarely revisit (Audio & Keys, Privacy, Search and Serv
 - *Startup Chime*
   - **Play Startup Chime** plays once when the main menu is ready. Direct world joins skip it. Off by default. `{startupChime}`
   - **Chime Sound** selects one of six sounds, initially Pling. **Test Chime** previews it even when the chime is off. Both preferences apply across profiles and are independent of Alerts. `{startupChimeSound}`
-- *Server List* `{card:server_list}`
-  - **Enabled**: toggle · on · reorder the Multiplayer list by dragging: the server's row lifts on a glazed card and the others part to open its gap (2026-12-07). `{serverListDragReorder}`
-- *Player Nametags*
-  - **Show Aurora Logo** displays shared logos beside nametags and in the tab list. On by default. Only players loaded in your world have badge data. Streamer Mode hides the logo when it masks a name. `{nametagAuroraLogo}`
-  - **Share Aurora Logo** identifies Aurora to the server at login and shares a badge through skin settings. On by default across profiles. The badge updates at the next Minecraft settings sync. Reconnect to update the login brand too. `{shareAuroraLogo}`
-- *Streamer Mode* `{card:streamer_mode}`
-  - **Enabled**: toggle · off; **Hide Own Name**, **Own Alias**, **Hide Own Skin**, **Hide Server Address**, **Hide Coordinates**, **Hide Opponent Names**, **Opponent Nametag**, **Number Opponents**, **Custom Opponent Color**, **Opponent Tag Color**. `{streamerModeEnabled}`
+
+#### Page: Keybinds `{subtab:keybinds}`
+
+- *Aurora Keys*
+  - **HUD Editor Key**: key · Right Shift. Also in vanilla Controls. `{hudEditorKey}`
+  - **Key Portability** checks bindings for compatibility across supported Minecraft versions.
+- *Movement & Chat*, *Combat*, *Maps*, *Media Controls* and *Memory* edit the same shortcuts as their feature pages. Choose a binding and press a key or combination. Escape clears a binding during capture. Conflict warnings identify other actions using the key. See [Keybinds at a glance](#5-keybinds-at-a-glance).
 
 #### Page: Appearance `{subtab:appearance}`
 
@@ -618,28 +617,28 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
   - **Enabled**: toggle · on. `{gradientDither}`
 - *Smooth Fog* `{card:smooth_fog}`
   - **Enabled**: toggle · off. `{smoothFog}`
-- *Tab List* `{card:tab_list}`
-  - **Hide Server Header** / **Hide Server Footer** / **Hide Player Heads** / **Highlight Own Row**: toggles · off. `{tabListHideHeader}` `{tabListHideFooter}` `{tabListHideHeads}` `{tabListHighlightSelf}`
-  - **Custom Background**: toggle · off; **Background Opacity**: slider · 50%. `{tabListCustomBackground}` `{tabListBgOpacity}`
+- *HUD Editor* lets you turn Alignment Guides and Snapping on or off.
 - *Nametags* `{card:nametags}`
   - **Show Own Nametag** / **Text Shadow** / **Custom Background**: toggles · off. `{nametagStyleShowSelf}` `{nametagStyleTextShadow}` `{nametagStyleCustomBackground}`
   - **Background Opacity**: slider · 25%; **Nametag Scale**: slider · 1.0x. `{nametagStyleBgOpacity}` `{nametagStyleScale}`
+- *Player Nametags*
+  - **Show Aurora Logo** displays shared logos beside nametags and in the tab list. On by default. Only players loaded in your world have badge data. Streamer Mode hides the logo when it masks a name. `{nametagAuroraLogo}`
+  - **Share Aurora Logo** identifies Aurora to the server at login and shares a badge through skin settings. On by default across profiles. The badge updates at the next Minecraft settings sync. Reconnect to update the login brand too. `{shareAuroraLogo}`
+- *Tab List* `{card:tab_list}`
+  - **Hide Server Header** / **Hide Server Footer** / **Hide Player Heads** / **Highlight Own Row**: toggles · off. `{tabListHideHeader}` `{tabListHideFooter}` `{tabListHideHeads}` `{tabListHighlightSelf}`
+  - **Custom Background**: toggle · off; **Background Opacity**: slider · 50%. `{tabListCustomBackground}` `{tabListBgOpacity}`
 
-- *HUD Editor* lets you turn Alignment Guides and Snapping on or off.
+#### Page: Multiplayer `{subtab:multiplayer}`
+
+- *Server List* `{card:server_list}`
+  - **Enabled**: toggle · on · reorder the Multiplayer list by dragging: the server's row lifts on a glazed card and the others part to open its gap (2026-12-07). `{serverListDragReorder}`
+- *Streamer Mode* `{card:streamer_mode}`
+  - **Enabled**: toggle · off; **Hide Own Name**, **Own Alias**, **Hide Own Skin**, **Hide Server Address**, **Hide Coordinates**, **Hide Opponent Names**, **Opponent Nametag**, **Number Opponents**, **Custom Opponent Color**, **Opponent Tag Color**. `{streamerModeEnabled}`
 
 #### Page: Performance `{subtab:performance}`
 
 Frame pacing, frame rate limiting and low-latency rendering were removed from Aurora on 2026-11-23 (handled by Ephemera).
 
-- *Hardware Intelligence* shows game CPU usage, GPU frame time and Java heap use.
-  - **Performance Target** compares the last measurement with Quality (60 FPS), Balanced (120 FPS, default), Competitive (240 FPS) or Custom (30 to 1,000 FPS). The goal stays on this machine. Changing it reevaluates the last test without changing Minecraft settings or frame pacing. `{perfTarget}` `{perfCustomFps}`
-  - Choose **Measure** in a world and play with the game focused for ten seconds. After a two-second warmup, Aurora measures eight seconds of frame times. It reports average FPS and 1% lows, checks recent one-second samples against earlier ones and suggests one change to try. The estimate applies only to similar play at the same settings. Unstable, interrupted or temporarily throttled runs do not produce a prediction. Measurements stay local.
-  - **FPS goal** reports a sustained result when average FPS is within 2% of the goal or higher and the 95th percentile frame time is no more than 5% over budget. **Likely limit** considers the configured cap, sustained client-thread, process, GPU and heap load, frame stability and VSync. Missing counters provide no evidence. Try the suggested setting and measure again in the same scene.
-- *Test Results* shows frame times, the likely limit and a recommendation.
-  - **50 ms or longer** counts slow frames and shows which occurred near garbage collection, chunk loads or resource reloads. Counts can overlap. Timing alone cannot identify the cause. Interrupted tests can show spikes but do not enter history.
-- *Trial Settings* lets you test one change at a time.
-  - **Trial change** previews a single adjustment and its trade-off. **Apply** tries it, **Keep** accepts it and **Revert** restores the previous value unless you changed it yourself. Measure again along the same route. The undo value lasts for the current game session. Some advice calls for manual changes.
-  - **Browse Local Tests** cycles through ten saved runs. The display shows average FPS, 1% low FPS and 95th percentile frame time. **Latest vs earlier** subtracts the selected run from the newest run, using the previous run when the newest is selected. Lower frame times are better. Different resolutions are flagged.
 - *Decoupled Input* `{card:decoupled_input}`
   - **Enabled**: toggle · off · applies mouse movement at the top of each frame. `{inputSamplingDecoupled}`
 
@@ -650,26 +649,39 @@ Machine settings below (ADR 0009): kept out of profiles and out of the defaults 
 - *Minimap*
   - **Cap Minimap Redraws**: toggle · on. `{perfMinimapRefreshCap}`
 
-- *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features. **Copy Performance Report** measures five seconds of frames and copies a local report with optimization ownership, engine health and settings.
-- *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
 - *Ephemera Engine* and the groups below it appear when Ephemera shares settings. Switches update Ephemera directly. Restart labels and requirements appear beside the affected options.
+
+#### Page: Diagnostics `{subtab:diagnostics}`
+
+- *Hardware Intelligence* shows game CPU usage, GPU frame time and Java heap use.
+  - **Performance Target** compares the last measurement with Quality (60 FPS), Balanced (120 FPS, default), Competitive (240 FPS) or Custom (30 to 1,000 FPS). The goal stays on this machine. Changing it reevaluates the last test without changing Minecraft settings or frame pacing. `{perfTarget}` `{perfCustomFps}`
+  - Choose **Measure** in a world and play with the game focused for ten seconds. After a two-second warmup, Aurora measures eight seconds of frame times. It reports average FPS and 1% lows, checks recent one-second samples against earlier ones and suggests one change to try. The estimate applies only to similar play at the same settings. Unstable, interrupted or temporarily throttled runs do not produce a prediction. Measurements stay local.
+  - **FPS goal** reports a sustained result when average FPS is within 2% of the goal or higher and the 95th percentile frame time is no more than 5% over budget. **Likely limit** considers the configured cap, sustained client-thread, process, GPU and heap load, frame stability and VSync. Missing counters provide no evidence. Try the suggested setting and measure again in the same scene.
+- *Test Results* shows frame times, the likely limit and a recommendation.
+  - **50 ms or longer** counts slow frames and shows which occurred near garbage collection, chunk loads or resource reloads. Counts can overlap. Timing alone cannot identify the cause. Interrupted tests can show spikes but do not enter history.
+- *Trial Settings* lets you test one change at a time.
+  - **Trial change** previews a single adjustment and its trade-off. **Apply** tries it, **Keep** accepts it and **Revert** restores the previous value unless you changed it yourself. Measure again along the same route. The undo value lasts for the current game session. Some advice calls for manual changes.
+  - **Browse Local Tests** cycles through ten saved runs. The display shows average FPS, 1% low FPS and 95th percentile frame time. **Latest vs earlier** subtracts the selected run from the newest run, using the previous run when the newest is selected. Lower frame times are better. Different resolutions are flagged.
+- *Compatibility* shows the renderer, the Ephemera connection and installed mods that take over Aurora features.
+- *Optimization Owners* lists all 16 performance options, including disabled options and ones unavailable on the current version.
+- *Support*
+  - **Copy Diagnostics**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`
+  - **Copy Diagnostics Diff** compares local measurements.
 
 #### Page: Tools `{subtab:tools}`
 
 - *Screenshots*
   - **Open Screenshot Manager**: link · browse, search, rename, copy, crop and delete screenshots. `{action:openScreenshots}`
-- *Profiles* in Settings > Tools lets you **Copy** the active profile and **Import** a copy from the clipboard. Import creates a new, inactive profile with a unique name. It copies feature switches, numeric settings, preset choices, custom crosshairs, theme and HUD positions from the shared text. Other values come from your current profile. The shared text omits controls, server addresses, waypoints, pack names, custom lists, Memory and Pulsar enablement, automatic recording and Pulsar history. Review unfamiliar settings before playing online.
-
 - *Resource Packs*
   - **Open Pack Manager…** opens the pack list. **Resource Pack Folders** is on by default. `{resourcepackFoldersEnabled}`
   - **Background Reloads** · off. Keep playing or using menus while resource packs reload. A thin bar at the top shows progress. Startup and error recovery keep the loading screen. RRLS takes over when installed. `{resourcepackBackgroundReload}`
   - **Restore Packs on Failure** is on by default. After Minecraft clears a failed selection, Aurora retries the available packs from the last successful load in this session once, in order. A second failure leaves Minecraft's fallback in place. `{resourcepackRestore}`
   - **Automatic Pack Updates** is off by default and local to this installation. Turn it on to check once at startup or use **Update Packs Now** for a single check. Checks send SHA-512 hashes of top-level resource pack ZIPs up to 512 MiB to Modrinth. Aurora checks for newer compatible releases and verifies downloads. It keeps active originals until the new selection loads and archives replaced ZIPs under `config/aurora-pack-backups`. Failed updates keep the originals. `{resourcepackAutoUpdate}`
-- *Support*
-  - **Copy Diagnostics**: button · 5-second measurement, report copied to clipboard. `{action:copyDiagnostics}`
-  - >> Optional later: an "About" line (version, Minecraft line). `{new}`
+- *Profiles* in Settings > Tools lets you **Copy** the active profile and **Import** a copy from the clipboard. Import creates a new, inactive profile with a unique name. It copies feature switches, numeric settings, preset choices, custom crosshairs, theme and HUD positions from the shared text. Other values come from your current profile. The shared text omits controls, server addresses, waypoints, pack names, custom lists, Memory and Pulsar enablement, automatic recording and Pulsar history. Review unfamiliar settings before playing online.
 
 ### 4.4 Profiles `{ui:profiles}`
+
+Choose **Share** beside **Folder** to go directly to the import and export controls in Tools. Escape returns to Profiles.
 
 Choose **Create PvP**, **Create SMP** or **Create Minimal** in the sidebar to add an editable
 [starter profile](STARTER_PROFILES.md) with your current bindings and pack order. Select its
@@ -681,7 +693,7 @@ A profile is a full snapshot of almost every setting: feature on/offs, all value
   - **Search**: filters cards by name or server address. Editing a profile's server list updates the results when you return. `{profile:search}`
   - **Separate packs** starts off. Turn it on to restore each profile's installed resource packs in their saved order. An older profile without a saved selection keeps your current packs. An empty selection clears optional packs. A missing pack leaves the current selection intact. Aurora never downloads a pack on a profile switch. `{profilesOwnPacks}`
   - **Separate controls**: chip, on by default. On: each profile keeps its own key bindings, Aurora's and Minecraft's, and switching applies them. Off: bindings stay the same whichever profile is active. `{profilesOwnControls}`
-  - **Open folder**: opens the profiles folder in the file manager. `{profile:openFolder}`
+  - **Folder**: opens the profiles folder in the file manager. `{profile:openFolder}`
 - **New profile**: the first card opens a name field for up to 64 characters. Press Enter or Create to save, or Esc to cancel. `{profile:create}`
 - **Profile cards**: icon, name and hotkey; the active card has the thin selected edge. Click a card to switch to it. `{profile:switch}`
   - **Rename**: inline, on the name. `{profile:rename}`
@@ -711,7 +723,7 @@ use both, you can assign a different key or combo to either one.
 | Free Look (hold) `{freeLookKey}` | X | Free Look |
 | Toggle Sprint `{toggleSprintKey}` | Left Ctrl | Sprint & Sneak |
 | Toggle Sneak `{toggleSneakKey}` | unbound | Sprint & Sneak |
-| HUD Editor `{hudEditorKey}` | Right Shift | Settings → General → Aurora Keys |
+| HUD Editor `{hudEditorKey}` | Right Shift | Settings → Keybinds → Aurora Keys |
 | Hitbox toggle `{hitboxToggleKey}` | B | Hitbox |
 | Totem reset `{totemResetKey}` | K | Totem Pop Counter |
 | Waypoint drop `{waypointDropKey}` | unbound | Waypoints |
@@ -752,7 +764,7 @@ Listed so you can decide whether any should get a control, or be removed.
 ## 7. Things I noticed that you may want to decide on
 
 - ~~**The Alerts card text mentions low hunger**; there is no hunger alert.~~ *(Done: the card text no longer mentions hunger.)*
-- ~~**The HUD Editor key has no row in Aurora.**~~ *(Done: Settings → General → Aurora Keys.)*
+- ~~**The HUD Editor key has no row in Aurora.**~~ *(Done: Settings → Keybinds → Aurora Keys.)*
 - **Some features have one card toggle covering several switches** (Alerts, Hitbox, Ping, Health Indicators). Check which parts turn on together when reviewing their settings.
 - ~~**Display Settings is a "for now" grouping**: five unrelated sections plus Support.~~ *(Done: split across Display, Controls and General.)*
 - **Keystrokes** and **Scoreboard HUD** both have Scale sliders. The HUD Editor also supports resizing by dragging.

@@ -13,6 +13,36 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InspectorPageTest {
+    @Test void pairedSectionsClearTheTallerColumnAndStackOnCompactScreens() {
+        var entries = new java.util.ArrayList<FeatureMetadata>();
+        for (int i = 0; i < 5; i++) {
+            var row = new BooleanSetting("Show " + i, () -> true, value -> {});
+            entries.add(new FeatureMetadata("id" + i, "Section " + i, "", () -> true, v -> {}, List.of(row))
+                    .pageGroup(true));
+        }
+        var page = new InspectorPage(new SettingsPages.Page("Keybinds", entries));
+        var rows = page.meta.settings;
+        SectionHeaderSetting.bind(rows, page.meta.id);
+        page.expandColumns();
+        for (int width : new int[]{480, 296, 480}) {
+            page.resize(width, 100);
+            var layout = new ScreenLayout();
+            layout.begin(null);
+            page.begin(0, 10);
+            for (int i = 0; i < rows.size(); i++)
+                page.place(layout, rows.get(i), "row" + i, 0, width, i == 1 ? 75 : 24, 4);
+            var left = layout.bounds(rows.get(0));
+            var right = layout.bounds(rows.get(2));
+            if (width > 400) {
+                assertEquals(left.top(), right.top());
+                assertTrue(right.x() >= left.x() + left.width() + 10);
+            } else assertTrue(right.top() > layout.bounds(rows.get(1)).top() + 75);
+            assertTrue(layout.bounds(rows.get(4)).top() >= layout.bounds(rows.get(1)).top() + 75 + 10);
+            assertTrue(layout.bounds(rows.get(8)).top() >= layout.bounds(rows.get(7)).top() + 24 + 10);
+            assertEquals(width - 16, layout.bounds(rows.get(8)).width());
+        }
+    }
+
     @Test void adjacentUngroupedRowsUseTheNormalControlGap() {
         var one = new BooleanSetting("One", () -> false, value -> {});
         var two = new BooleanSetting("Two", () -> false, value -> {});

@@ -20,9 +20,12 @@ import java.util.List;
  * <p>The sidebar selects one page. The inspector shows each entry as a section
  * with any enable switch in its body. Most entries are Settings-tab catalog
  * features. The rest are {@link FeatureMetadata#pageGroup groups}
- * of rows owned by Performance, or by no feature at all. Five pages since
- * 2026-12-06: General (keys, search, sound, server list, Streamer Mode),
- * Appearance, World &amp; HUD, Performance and Tools (screens and support).
+ * of rows owned by Performance, or by no feature at all. Eight pages since
+ * 2026-12-20: General (search, text editing, sound), Keybinds (Aurora keys and
+ * a mirror of every feature key), Appearance, World &amp; HUD (incl. nametags
+ * and the tab list), Multiplayer (server list, Streamer Mode), Performance
+ * (switches, then Ephemera), Diagnostics (tests, compatibility, owners,
+ * support report) and Tools (screenshots, packs, profile sharing).
  * Every entry's on/off is an Enabled row, never a header switch.
  */
 public final class SettingsPages {
@@ -92,19 +95,20 @@ public final class SettingsPages {
                 () -> cfg.shareAuroraLogo, v -> cfg.shareAuroraLogo = v)
                 .resetDefault("shareAuroraLogo", () -> defaults.shareAuroraLogo)
                 .description("Tell servers you use Aurora at login and share your badge with players through skin settings. Applies across profiles. Reconnect after changing this to update both.");
-        // General: what you set once and rarely revisit. Input first (keys, search,
-        // typing), then sound, the server list, and what others see of you last.
+        // General: how Aurora's menus take input, then sound.
         PAGES.add(new Page("General", List.of(
-                group("aurora_keys", "Aurora Keys", hudEditorKey, keyPortability).pageSummary("Keys that open Aurora's own screens."),
                 group("search", "Search", searchInstant, searchTolerance).pageSummary("How the search bar finds features and settings."),
                 entry("text_editing").pageSummary("Keyboard and mouse editing in single-line fields, including chat."),
                 entry("sound_volumes").pageSummary("Lower or mute individual Minecraft sounds."),
                 group("startup_chime", "Startup Chime", startupChime, chimeSound, previewChime)
-                        .pageSummary("A sound when the main menu is ready."),
-                entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."),
-                group("nametag_logo", "Player Nametags", nametagLogo, shareLogo)
-                        .pageSummary("Show Aurora logos and choose whether to share yours."),
-                entry("streamer_mode").pageSummary("Hides your name, skin, coordinates and server address on screen."))));
+                        .pageSummary("A sound when the main menu is ready."))));
+
+        // Group shortcuts by use. Feature rows are mirrors (KeybindSetting#mirror) of the rows on
+        // each feature's page, which stay in place: same binding, conflicts and reset.
+        List<FeatureMetadata> keyEntries = new ArrayList<>();
+        keyEntries.add(group("aurora_keys", "Aurora Keys", hudEditorKey, keyPortability).pageSummary("Keys that open Aurora's own screens."));
+        keyEntries.addAll(featureKeys());
+        PAGES.add(new Page("Keybinds", List.copyOf(keyEntries)));
 
         // Menu size and Text size (ADR 0011): machine settings kept out of profiles and defaults JSON.
         // Menu size holds a pending slider index during drag and commits on release so the window
@@ -187,8 +191,8 @@ public final class SettingsPages {
                 group("window", "Game Window", borderless, maximized, windowed)
                         .pageSummary("Switch Minecraft's window between borderless and windowed for this session."))));
 
-        // World & HUD: the world first, then players in it, then how the HUD editor
-        // behaves while you place modules.
+        // World & HUD: the world first, then how the HUD editor behaves while you
+        // place modules, then players in it: nametags, their logos, the tab list.
         List<FeatureMetadata> worldEntries = new ArrayList<>();
         if (EphemeraOwnership.ownsWorldVisuals()) {
             worldEntries.add(group("world_visuals", "World Visuals", FeatureRegistry.mappingAction("Open Ephemera Settings",
@@ -199,8 +203,6 @@ public final class SettingsPages {
             worldEntries.add(entry("gradient_dither").pageSummary("Removes color banding from skies, fog and dark scenes."));
             worldEntries.add(entry("smooth_fog").pageSummary("Softens harsh distance fog edges across the horizon."));
         }
-        worldEntries.add(entry("tab_list").pageSummary("Clean up and restyle the multiplayer player list."));
-        worldEntries.add(entry("nametags").pageSummary("Your own nametag in third person, and nametag styling."));
         worldEntries.add(group("hud_alignment", "HUD Editor",
                 new BooleanSetting("Alignment Guides", () -> cfg.hudEditorAlignmentGuides,
                         v -> cfg.hudEditorAlignmentGuides = v).resetDefault(() -> false)
@@ -209,12 +211,34 @@ public final class SettingsPages {
                         v -> cfg.hudEditorSnapping = v).resetDefault(() -> false)
                         .description("Align nearby edges and centers when moving a module. Hold Shift for free placement."))
                 .pageSummary("Help lining up HUD modules while you move them. Open the editor with the HUD Editor Key."));
+        worldEntries.add(entry("nametags").pageSummary("Your own nametag in third person, and nametag styling."));
+        worldEntries.add(group("nametag_logo", "Player Nametags", nametagLogo, shareLogo)
+                .pageSummary("Show Aurora logos and choose whether to share yours."));
+        worldEntries.add(entry("tab_list").pageSummary("Clean up and restyle the multiplayer player list."));
         PAGES.add(new Page("World & HUD", List.copyOf(worldEntries)));
 
-        // Performance: the gameplay test as one flow (goal, live readings, test,
-        // results, advice, trial, history), then the switches a player changes,
-        // then reference lists of who handles what. Ephemera's engine groups follow.
+        PAGES.add(new Page("Multiplayer", List.of(
+                entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."),
+                entry("streamer_mode").pageSummary("Hides your name, skin, coordinates and server address on screen."))));
+
+        // Performance: the switches a player changes. Ephemera's engine groups
+        // follow once it reports them (attachEphemeraSettings).
         PAGES.add(new Page("Performance", List.of(
+                entry("decoupled_input").pageSummary("Applies mouse movement at the very start of each frame."),
+                group("debug_screen", "Debug Screen (F3)", MixinHealth.stoodDown("DebugScreenEntryCacheMixin")
+                        ? new StatusRow("F3 updates", () -> "Managed by Ephemera") : shared.debugEntryCache()).pageSummary("Makes the F3 screen cheaper to draw."),
+                group("maps", "Minimap", shared.minimapRefreshCap()).pageSummary("Limits how often the minimap redraws its terrain."))));
+
+        FeatureSetting copyDiagnostics = ButtonSetting.semantic("Copy Diagnostics", "Copy",
+                com.aurora.client.diagnostics.DiagnosticsReport::runAndCopy)
+                .description("Closes this menu, measures frame times for 5 seconds, then copies a text report to your clipboard: your mod list, both engines' settings and health, any Aurora feature that could not start and why, the renderer, recent Aurora errors and the frame-time result. Nothing is sent anywhere; paste it where you are asking for help. It contains no account, world or server names.");
+        FeatureSetting copyDiagnosticsDiff = ButtonSetting.semantic("Copy Diagnostics Diff", "Copy",
+                com.aurora.client.diagnostics.DiagnosticsReport::copyLastDiff)
+                .description("Compares the two latest completed local diagnostics runs. Copies frame times, UI fills, and any health changes.");
+        // Diagnostics: the gameplay test as one flow (goal, live readings, test,
+        // results, advice, trial, history), then reference lists of who handles
+        // what, then the one report to attach to bug reports.
+        PAGES.add(new Page("Diagnostics", List.of(
                 group("hardware", "Hardware Intelligence",
                         new EnumSetting<>("Performance Target", AuroraConfig.PerformanceTarget.class,
                                 () -> cfg.perfTarget, v -> cfg.perfTarget = v)
@@ -255,11 +279,9 @@ public final class SettingsPages {
                                 .description("Cycle through the last ten successful gameplay tests. Compare the newest against the selected earlier run."),
                         StatusRow.summary("Latest vs earlier", HardwareMonitor::comparison))
                         .pageSummary("Try one suggested change at a time and compare it with earlier tests."),
-                entry("decoupled_input").pageSummary("Applies mouse movement at the very start of each frame."),
-                group("debug_screen", "Debug Screen (F3)", MixinHealth.stoodDown("DebugScreenEntryCacheMixin")
-                        ? new StatusRow("F3 updates", () -> "Managed by Ephemera") : shared.debugEntryCache()).pageSummary("Makes the F3 screen cheaper to draw."),
-                group("maps", "Minimap", shared.minimapRefreshCap()).pageSummary("Limits how often the minimap redraws its terrain."),
-                compatibility(), optimizationOwners(cfg))));
+                compatibility(), optimizationOwners(cfg),
+                group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)
+                        .pageSummary("Collects a diagnostics report to attach to bug reports."))));
 
         FeatureSetting openScreenshots = FeatureRegistry.mappingAction("Open Screenshot Manager",
                 "Browse and organize Minecraft screenshots, or save cropped and redacted copies.",
@@ -286,22 +308,9 @@ public final class SettingsPages {
                     }
                 })
                 .description("Opens Aurora's folder-aware resource pack manager with subfolder navigation, search, and load-order controls.");
-        FeatureSetting copyDiagnostics = ButtonSetting.semantic("Copy Diagnostics", "Copy",
-                com.aurora.client.diagnostics.DiagnosticsReport::runAndCopy)
-                .description("Closes this menu, measures frame times for 5 seconds, then copies a text report to your clipboard: your mod list, any Aurora feature that could not start and why, the renderer, recent Aurora errors and the frame-time result. Nothing is sent anywhere; paste it where you are asking for help. It contains no account, world or server names.");
-        FeatureSetting copyDiagnosticsDiff = ButtonSetting.semantic("Copy Diagnostics Diff", "Copy",
-                com.aurora.client.diagnostics.DiagnosticsReport::copyLastDiff)
-                .description("Compares the two latest completed local diagnostics runs. Copies frame times, UI fills, and any health changes.");
-        // Tools: screens Aurora adds, and the diagnostics report.
+        // Tools: screens Aurora adds, packs, then profile sharing.
         PAGES.add(new Page("Tools", List.of(
                 group("screenshots", "Screenshots", openScreenshots).pageSummary("Browse, crop and redact screenshots."),
-                group("profile_sharing", "Profiles",
-                        ButtonSetting.semantic("Export Active Profile", "Copy", ProfileSharing::copy)
-                                .description("Share appearance, HUD positions and feature settings without locations, controls, pack names or server addresses."),
-                        ButtonSetting.semantic("Import from Clipboard", "Import", ProfileSharing::paste)
-                                .description("Create a separate profile. Review settings before playing on a server."),
-                        new StatusRow("Sharing", () -> ProfileSharing.status))
-                        .pageSummary("Copy a profile or import one from the clipboard."),
                 // The manager first, then reload behavior, then Modrinth updates
                 // with their privacy note directly above the switch it explains.
                 group("resource_packs", "Resource Packs", openPackManager, resourcepackFolders, backgroundReload,
@@ -319,8 +328,56 @@ public final class SettingsPages {
                                 .disabled(() -> MixinHealth.failed("PackRecoveryMixin")),
                         new StatusRow("Pack updates", PackUpdater::status))
                         .pageSummary("Open the pack manager, and choose how packs reload, recover and update."),
-                group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)
-                        .pageSummary("Collects a diagnostics report to attach to bug reports."))));
+                group("profile_sharing", "Profiles",
+                        ButtonSetting.semantic("Export Active Profile", "Copy", ProfileSharing::copy)
+                                .description("Share appearance, HUD positions and feature settings without locations, controls, pack names or server addresses."),
+                        ButtonSetting.semantic("Import from Clipboard", "Import", ProfileSharing::paste)
+                                .description("Create a separate profile. Review settings before playing on a server."),
+                        new StatusRow("Sharing", () -> ProfileSharing.status))
+                        .pageSummary("Copy a profile or import one from the clipboard."))));
+    }
+
+    /** Id prefix of the Keybinds page's per-feature groups, whose rows mirror rows indexed under their feature. */
+    static final String FEATURE_KEYS_PREFIX = "settings_page.keys.";
+
+    /** Whether an entry is a Keybinds-page mirror group; search skips its rows so each key is found once, on its feature. */
+    static boolean isKeyMirror(FeatureMetadata entry) {
+        return entry.id.startsWith(FEATURE_KEYS_PREFIX);
+    }
+
+    /** Use the same bindings on both screens. Standalone labels include enough context to tell keys apart. */
+    private static List<FeatureMetadata> featureKeys() {
+        var groups = new java.util.LinkedHashMap<String, List<FeatureSetting>>();
+        for (String title : List.of("Movement & Chat", "Combat", "Maps", "Media Controls", "Memory"))
+            groups.put(title, new ArrayList<>());
+        for (var feature : FeatureRegistry.all()) {
+            for (var row : feature.settings) {
+                if (!(row instanceof KeybindSetting key)) continue;
+                String title = switch (feature.id) {
+                    case "pulsar", "hitbox", "totem_pop" -> "Combat";
+                    case "waypoints", "world_map", "minimap" -> "Maps";
+                    case "media_controls" -> "Media Controls";
+                    case "memory" -> "Memory";
+                    default -> "Movement & Chat";
+                };
+                String label = switch (feature.id) {
+                    case "pulsar" -> "Pulsar Dashboard";
+                    case "zoom", "free_look" -> feature.displayName + " (Hold)";
+                    case "hitbox", "minimap" -> "Toggle " + feature.displayName;
+                    case "world_map" -> "Open World Map";
+                    case "waypoints" -> row.label.equals("Drop Key") ? "Drop Waypoint" : "Open Waypoint Manager";
+                    case "totem_pop" -> "Reset Totem Counter";
+                    default -> row.label.endsWith(" Key") ? row.label.substring(0, row.label.length() - 4) : row.label;
+                };
+                groups.get(title).add(key.mirror(label));
+            }
+        }
+        List<FeatureMetadata> out = new ArrayList<>();
+        groups.forEach((title, keys) -> {
+            if (!keys.isEmpty()) out.add(group("keys." + title, title, keys.toArray(FeatureSetting[]::new))
+                    .pageSummary("These shortcuts can also be changed on each feature's page."));
+        });
+        return out;
     }
 
     /** A registered Settings-tab feature, by id. */
@@ -354,9 +411,7 @@ public final class SettingsPages {
             rows.add(new StatusRow("RRLS and Ephemera", () -> "May disable GUI caching"));
             rows.add(new StatusRow("Alternative", () -> "Use Background Reloads without RRLS"));
         }
-        rows.add(ButtonSetting.semantic("Copy Performance Report", "Copy",
-                com.aurora.client.diagnostics.DiagnosticsReport::runAndCopy)
-                .description("Measure frame times for five seconds and copy a local report with both engines' settings and health."));
+        // The report button lives once, under Support (it ran the same report as Copy Diagnostics).
         return group("compatibility", "Compatibility", rows.toArray(FeatureSetting[]::new))
                 .pageSummary("See which installed mods handle overlapping features.");
     }
