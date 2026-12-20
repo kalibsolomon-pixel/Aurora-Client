@@ -438,6 +438,8 @@ public class AuroraConfig {
     public double animHandSway = 1.0;
     /** How the first-person eat/drink motion is drawn. */
     public EatStyle animEatStyle = EatStyle.VANILLA;
+    public boolean animFirstPersonBrush = false;
+    public boolean animFirstPersonGoatHorn = false;
     /** How a non-shield item in a blocking use is held in first person. */
     public BlockStyle animBlockStyle = BlockStyle.VANILLA;
     /** Keep drawing a swing that is still running when a non-shield block starts (1.7 block-hit look). */
@@ -453,6 +455,9 @@ public class AuroraConfig {
     /** Your own avatar crouches with 1.8's taller pose. */
     public boolean animClassicSneak = false;
     public boolean animConsumePose = false;
+    public boolean animDetailedConsume = false;
+    public boolean animBrush = false;
+    public boolean animGoatHorn = false;
     public boolean animShieldTracking = false;
     public boolean animCrawl = false;
     public boolean animArchery = false;
@@ -463,7 +468,7 @@ public class AuroraConfig {
     public boolean animGlide = false;
     public boolean animLadder = false;
 
-    public enum EatStyle { VANILLA, COMPACT }
+    public enum EatStyle { VANILLA, COMPACT, DETAILED }
     public enum BlockStyle { VANILLA, CLASSIC }
     public enum ReequipMode {
         VANILLA,

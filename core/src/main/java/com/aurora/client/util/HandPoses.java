@@ -5,8 +5,8 @@ package com.aurora.client.util;
  *
  * <p>Each pose is written into a {@link PoseSink}; each adapter supplies one
  * backed by that line's {@code PoseStack} (whose rotation call differs between
- * versions). The values are Aurora's own, tuned against in-game captures on
- * 2026-11-18; see docs/reports/OVERFLOW_ANIMATIONS_RESEARCH.md for scope.
+ * versions). See docs/reports/OVERFLOW_ANIMATIONS_RESEARCH.md for the original
+ * Compact and Classic poses.
  *
  * <p>{@code invert} is +1 for a right arm and -1 for a left arm, as in
  * vanilla's hand renderer, so every pose mirrors with the arm.
@@ -46,6 +46,48 @@ public final class HandPoses {
         pose.rotateY(invert * approach * COMPACT_YAW);
         pose.rotateX(approach * COMPACT_PITCH);
         pose.rotateZ(invert * approach * COMPACT_ROLL);
+    }
+
+    /** Use the same contact timing as the avatar, with separate framing for the player's own view. */
+    public static void meal(PoseSink pose, PlayerPose.Meal meal, float ticks, float remaining,
+                            int side, boolean reduced) {
+        float lift = PlayerPose.ease(ticks / 4) * PlayerPose.ease(remaining / 4);
+        float contact = meal.contact(ticks, reduced);
+        switch (meal) {
+            case BITE -> atHand(pose, side, lift, -0.39f - 0.06f * contact, -0.08f + 0.08f * contact,
+                    0.06f * contact, 4, 66, 8 + 10 * contact);
+            case SIP -> atHand(pose, side, lift, -0.15f, 0.06f + 0.07f * contact,
+                    -0.05f, 0, 74, 82 + 20 * contact);
+            case BOWL -> atHand(pose, side, lift, -0.65f, 0.065f + 0.065f * contact,
+                    0.02f, 15 + 16 * contact, 88, -25);
+        }
+    }
+
+    public static void brush(PoseSink pose, float ticks, float remaining, int side, boolean reduced) {
+        float sweep = reduced ? 0 : PlayerPose.brushSweep(ticks);
+        float lift = PlayerPose.ease(ticks / 3) * PlayerPose.ease(remaining / 3);
+        // The brush model has a separate left-hand transform with a lower grip.
+        float height = side < 0 ? 0.09f : -0.01f;
+        atHand(pose, side, lift, -0.27f + 0.07f * sweep, height - 0.055f * sweep * sweep,
+                -0.21f + 0.09f * sweep * sweep, -18, 62, 57 - 18 * sweep);
+    }
+
+    public static void horn(PoseSink pose, float ticks, float remaining, int side, boolean reduced) {
+        float lift = (reduced ? PlayerPose.ease(ticks / 6) : PlayerPose.hornLift(ticks))
+                * PlayerPose.ease(remaining / 5);
+        atHand(pose, side, lift, -0.11f, 0.16f, 0.04f, 6, 14, -8);
+    }
+
+    /** Pivot at the hand. Vanilla applies its resting translation and equip dip after this pose. */
+    private static void atHand(PoseSink pose, int side, float weight, float dx, float dy, float dz,
+                               float pitch, float yaw, float roll) {
+        if (weight <= 0) return;
+        float x = side * 0.56f, y = -0.52f, z = -0.72f;
+        pose.translate(x + side * dx * weight, y + dy * weight, z + dz * weight);
+        pose.rotateZ(side * roll * weight);
+        pose.rotateX(pitch * weight);
+        pose.rotateY(side * yaw * weight);
+        pose.translate(-x, -y, -z);
     }
 
     /**

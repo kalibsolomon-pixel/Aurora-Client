@@ -3,6 +3,7 @@ package com.aurora.client.mixin;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.util.PlayerPose;
+import com.aurora.client.util.ItemUsePose;
 import com.aurora.client.util.PlayerMotion;
 import com.aurora.client.util.ActionPose;
 import org.spongepowered.asm.mixin.Unique;
@@ -36,11 +37,12 @@ public abstract class ThirdPersonPoseMixin {
                 || player.isAutoSpinAttack || player.pose == Pose.SLEEPING) return;
         AuroraConfig cfg = AuroraConfig.get();
         ActionPose motion = player instanceof PlayerMotion source ? source.aurora$motion() : null;
-        if (motion != null && motion.sample) {
+        boolean sample = motion != null && motion.sample;
+        if (sample && !player.isUsingItem) {
             aurora$applyAction(motion, player, cfg);
             return;
         }
-        if (!cfg.smoothAnimationsEnabled) return;
+        if (!sample && !cfg.smoothAnimationsEnabled) return;
         if (player.isFallFlying || (player.pose == Pose.SWIMMING && player.isInWater)) {
             if (motion != null && motion.weight > 0 && (motion.action == ActionPose.Action.GLIDE
                     || motion.action == ActionPose.Action.SWIM)) aurora$applyAction(motion, player, cfg);
@@ -62,19 +64,43 @@ public abstract class ThirdPersonPoseMixin {
             return;
         }
         if (motion != null && motion.weight > 0) aurora$applyAction(motion, player, cfg);
-        if (!player.isUsingItem || (!cfg.animConsumePose && !cfg.animShieldTracking)) return;
+        if (!player.isUsingItem || !(sample || cfg.animConsumePose || cfg.animShieldTracking || cfg.animBrush || cfg.animGoatHorn)) return;
         HumanoidArm side = player.useItemHand == InteractionHand.MAIN_HAND ? player.mainArm : player.mainArm.getOpposite();
         ModelPart arm = side == HumanoidArm.RIGHT ? rightArm : leftArm;
-        ItemUseAnimation action = player.getUseItemStackForArm(side).getUseAnimation();
+        var stack = player.getUseItemStackForArm(side);
+        ItemUseAnimation action = stack.getUseAnimation();
         float ticks = player.ticksUsingItem;
         float lift = PlayerPose.ease(ticks / 4f);
+        float sign = side == HumanoidArm.RIGHT ? 1 : -1;
+        float yaw = Math.clamp(head.yRot, -0.85f, 0.85f);
         if (action == ItemUseAnimation.BLOCK && cfg.animShieldTracking) {
             arm.yRot += PlayerPose.shieldTurn(head.yRot) * lift;
-        } else if (cfg.animConsumePose && (action == ItemUseAnimation.EAT || action == ItemUseAnimation.DRINK)) {
+        } else if (action == ItemUseAnimation.BRUSH && (sample || cfg.animBrush)) {
+            float sweep = cfg.reducedMotion ? 0 : PlayerPose.brushSweep(ticks);
+            float reach = Math.clamp(head.xRot, -0.65f, 1.25f);
+            aurora$arm(arm, -1.48f + reach * 0.82f + 0.13f * sweep * sweep,
+                    yaw - sign * (0.23f + 0.30f * sweep), sign * (0.12f - 0.24f * sweep), lift);
+        } else if (action == ItemUseAnimation.TOOT_HORN && (sample || cfg.animGoatHorn)) {
+            float raise = cfg.reducedMotion ? 1 : PlayerPose.hornLift(ticks);
+            head.xRot -= 0.19f * raise;
+            aurora$arm(arm, -1.32f - 0.37f * raise + Math.clamp(head.xRot, -0.6f, 0.7f) * 0.68f,
+                    yaw * 0.7f - sign * 0.43f, sign * 0.16f, lift);
+        } else if ((sample || cfg.animConsumePose) && (action == ItemUseAnimation.EAT || action == ItemUseAnimation.DRINK)) {
             boolean drink = action == ItemUseAnimation.DRINK;
-            float sign = side == HumanoidArm.RIGHT ? 1 : -1;
+            if (sample || cfg.animDetailedConsume) {
+                var meal = ItemUsePose.meal(stack, drink);
+                float contact = meal.contact(ticks, cfg.reducedMotion);
+                head.xRot += lift * meal.headPitch(contact);
+                float pitch = meal.armPitch(contact, head.xRot);
+                aurora$arm(arm, pitch, yaw * 0.65f - sign * 0.46f, -sign * 0.08f, lift);
+                if (meal == PlayerPose.Meal.BOWL && player.getUseItemStackForArm(side.getOpposite()).isEmpty()
+                        && !NativeUi.swinging(player)) {
+                    ModelPart support = side == HumanoidArm.RIGHT ? leftArm : rightArm;
+                    aurora$arm(support, pitch + 0.10f, yaw * 0.65f + sign * 0.38f, sign * 0.12f, lift);
+                }
+                return;
+            }
             head.xRot += lift * (drink ? -0.25f : 0.06f);
-            float yaw = Math.clamp(head.yRot, -0.85f, 0.85f);
             arm.xRot = PlayerPose.blend(arm.xRot, PlayerPose.consumePitch(ticks, head.xRot, drink), lift);
             arm.yRot = PlayerPose.blend(arm.yRot, yaw * 0.65f - sign * 0.46f, lift);
             arm.zRot = PlayerPose.blend(arm.zRot, -sign * 0.08f, lift);

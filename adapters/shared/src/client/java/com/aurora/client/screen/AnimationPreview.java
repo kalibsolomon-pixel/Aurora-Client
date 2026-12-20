@@ -17,6 +17,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.model.HumanoidModel.ArmPose;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -42,7 +43,7 @@ final class AnimationPreview extends FeatureSetting {
 
     FeatureSetting selector() {
         return new EnumSetting<>("Preview Action", new Action[]{Action.BOW, Action.CROSSBOW, Action.MAP, Action.ROW, Action.LADDER,
-                Action.SPRINT, Action.SWIM, Action.GLIDE},
+                Action.SPRINT, Action.SWIM, Action.GLIDE, Action.EAT, Action.DRINK, Action.SOUP, Action.BRUSH, Action.HORN},
                 () -> action, next -> action = next).labels(a -> switch (a) {
             case BOW -> "Bow draw";
             case CROSSBOW -> "Crossbow";
@@ -52,6 +53,11 @@ final class AnimationPreview extends FeatureSetting {
             case SPRINT -> "Sprint";
             case SWIM -> "Swim";
             case GLIDE -> "Glide";
+            case EAT -> "Eat food";
+            case DRINK -> "Drink";
+            case SOUP -> "Eat stew";
+            case BRUSH -> "Brush";
+            case HORN -> "Goat horn";
             default -> "Idle";
         });
     }
@@ -107,16 +113,32 @@ final class AnimationPreview extends FeatureSetting {
             avatar.ticksUsingItem = phase;
             avatar.rightArmPose = action == Action.BOW ? ArmPose.BOW_AND_ARROW : ArmPose.CROSSBOW_CHARGE;
         }
-        if (mc.player != null) {
-            var item = switch (action) {
-                case BOW -> Items.BOW;
-                case CROSSBOW -> Items.CROSSBOW;
-                case MAP -> Items.FILLED_MAP;
-                default -> null;
-            };
-            if (item != null) {
-                if (held.getItem() != item) held = new ItemStack(item);
-                avatar.rightHandItemStack = held;
+        var item = switch (action) {
+            case BOW -> Items.BOW;
+            case CROSSBOW -> Items.CROSSBOW;
+            case MAP -> Items.FILLED_MAP;
+            case EAT -> Items.APPLE;
+            case DRINK -> Items.HONEY_BOTTLE;
+            case SOUP -> Items.MUSHROOM_STEW;
+            case BRUSH -> Items.BRUSH;
+            case HORN -> Items.GOAT_HORN;
+            default -> null;
+        };
+        if (item != null) {
+            if (held.getItem() != item) held = new ItemStack(item);
+            avatar.rightHandItemStack = held;
+            if (action != Action.BOW && action != Action.CROSSBOW && action != Action.MAP) {
+                avatar.isUsingItem = true;
+                avatar.useItemHand = InteractionHand.MAIN_HAND;
+                // The brush cycles continuously. Lower the other items before the preview loops.
+                avatar.ticksUsingItem = action == Action.BRUSH ? time + 10 : Math.min(time, 40 - time);
+                avatar.rightArmPose = switch (action) {
+                    case BRUSH -> ArmPose.BRUSH;
+                    case HORN -> ArmPose.TOOT_HORN;
+                    default -> ArmPose.ITEM;
+                };
+            }
+            if (mc.player != null) {
                 mc.getItemModelResolver().updateForLiving(avatar.rightHandItemState, avatar.rightHandItemStack,
                         ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, mc.player);
             }

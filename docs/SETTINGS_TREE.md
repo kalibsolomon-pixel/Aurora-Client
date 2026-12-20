@@ -397,8 +397,8 @@ Hides hairline seams on held items.
 #### Animations · on `{card:animations}`
 These controls change only how the game looks. The factory settings match **Vanilla**.
 
-- **Player preview** shows an isolated model. Move the pointer across it to turn the model. Choose a bow, crossbow, map, boat or ladder action and compare **Current** settings with the full **Preview** pose. In a world the model can also show held items. Previewing never changes a setting.
-- **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds idle sway and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
+- **Player preview** shows an isolated model. Move the pointer across it to turn the model. Choose a movement or item action and compare **Current** settings with the full **Preview** pose. Try **Eat food**, **Drink**, **Eat stew**, **Brush** or **Goat horn** to see the item motions. In a world the model can also show held items. Previewing never changes a setting.
+- **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds idle sway, detailed first-person meals, brushing and goat horn use, and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
 
 - *Hands & Held Items*
   - **Swing Curve** defaults to Linear. Quick Strike accelerates early and eases back to rest. Heavy Strike builds up to a late strike. Sine, Smoothstep, Quartic, Quintic, Cubic Out and Quartic Out are also available. Curves affect first-person visuals only. `{swingAnimationCurve}`
@@ -407,7 +407,9 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Idle Sway Curve**: dropdown Sine Breath / Lissajous / Smoothstep Drift / Double Sine / Pendulum / Circular · Sine Breath. `{idleSwayCurve}`
   - **Idle Sway Strength**: slider 0–10 · 1. `{idleSwayStrength}`
 - *Using & Switching Items*
-  - **Eating & Drinking**: segmented Vanilla / Compact · Vanilla. `{animEatStyle}`
+  - **Eating & Drinking** defaults to Vanilla. Compact keeps the item low. Detailed gives first-person bites, sips and bowl meals different movements. `{animEatStyle}`
+  - **First-Person Brushing** · off. Sweep the brush and draw it back between strokes. `{animFirstPersonBrush}`
+  - **First-Person Goat Horn** · off. Lift the horn at the start of a note and lower it at the end. `{animFirstPersonGoatHorn}`
   - **Block Pose**: segmented Vanilla / Classic · Vanilla. Non-shield items in a blocking use. `{animBlockStyle}`
   - **Block-Hit Swing**: toggle · off. `{animBlockHitSwing}`
   - **Skip Hand Dip**: toggle group After Use / On Cooldown · both off. `{animNoUseDip}` `{animNoCooldownDip}`
@@ -425,6 +427,9 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Boat Rowing** · off. The driver follows the two paddles independently. `{animRowing}`
   - **Ladder Climbing** · off. Move hands and feet with vertical travel. `{animLadder}`
   - **Eating & Drinking** · off. Players raise food to their mouths or tip their heads back to drink with either hand. `{animConsumePose}`
+  - **Detailed Bites & Sips** · off. With **Eating & Drinking** enabled, players nod with individual bites, tip drinks more slowly and support soup or stew with their free hand. `{animDetailedConsume}`
+  - **Brushing** · off. Sweep the brush across the block in time with the dust. `{animBrush}`
+  - **Goat Horn** · off. Raise the horn and lean back slightly as the note sounds. `{animGoatHorn}`
   - **Shield Tracking** · off. Raised shields follow the player's gaze farther to the side. The blocking angle stays the same. `{animShieldTracking}`
   - **Crawling** · off. Alternate arms and legs on dry land. Swimming in water stays the same. `{animCrawl}`
 

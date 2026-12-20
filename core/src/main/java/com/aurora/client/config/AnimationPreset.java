@@ -15,7 +15,9 @@ public enum AnimationPreset {
                 : immersive ? AuroraConfig.AnimationCurve.SINE : AuroraConfig.AnimationCurve.LINEAR;
         c.swingStyle = classic ? AuroraConfig.SwingStyle.LEGACY_1_8 : AuroraConfig.SwingStyle.VANILLA;
         c.animHandSway = classic ? 0.5 : 1;
-        c.animEatStyle = classic ? AuroraConfig.EatStyle.COMPACT : AuroraConfig.EatStyle.VANILLA;
+        c.animEatStyle = classic ? AuroraConfig.EatStyle.COMPACT
+                : immersive ? AuroraConfig.EatStyle.DETAILED : AuroraConfig.EatStyle.VANILLA;
+        c.animFirstPersonBrush = c.animFirstPersonGoatHorn = immersive;
         c.animBlockStyle = classic ? AuroraConfig.BlockStyle.CLASSIC : AuroraConfig.BlockStyle.VANILLA;
         c.animBlockHitSwing = c.animNoUseDip = c.animNoCooldownDip = classic;
         c.animReequip = classic ? AuroraConfig.ReequipMode.SLOT_ONLY : AuroraConfig.ReequipMode.VANILLA;
@@ -29,6 +31,7 @@ public enum AnimationPreset {
         if (!externalPoses) {
             c.animSprint = c.animSwim = c.animGlide = immersive;
             c.animConsumePose = c.animShieldTracking = c.animCrawl = immersive;
+            c.animDetailedConsume = c.animBrush = c.animGoatHorn = immersive;
             c.animArchery = c.animMapReading = c.animRowing = c.animLadder = immersive;
         }
     }
@@ -54,6 +57,7 @@ public enum AnimationPreset {
     private static boolean matches(AuroraConfig c, AuroraConfig p, boolean external) {
         return c.smoothAnimationsEnabled && c.swingAnimationCurve == p.swingAnimationCurve && c.swingStyle == p.swingStyle
                 && c.animHandSway == p.animHandSway && c.animEatStyle == p.animEatStyle
+                && c.animFirstPersonBrush == p.animFirstPersonBrush && c.animFirstPersonGoatHorn == p.animFirstPersonGoatHorn
                 && c.animBlockStyle == p.animBlockStyle && c.animBlockHitSwing == p.animBlockHitSwing
                 && c.animNoUseDip == p.animNoUseDip && c.animNoCooldownDip == p.animNoCooldownDip
                 && c.animReequip == p.animReequip && c.animRetroBackwardsWalk == p.animRetroBackwardsWalk
@@ -62,6 +66,7 @@ public enum AnimationPreset {
                 && c.hotbarBounceEnabled == p.hotbarBounceEnabled && c.idleSwayEnabled == p.idleSwayEnabled
                 && c.idleSwayStrength == p.idleSwayStrength && c.idleSwayCurve == p.idleSwayCurve
                 && (external || (c.animConsumePose == p.animConsumePose && c.animShieldTracking == p.animShieldTracking
+                && c.animDetailedConsume == p.animDetailedConsume && c.animBrush == p.animBrush && c.animGoatHorn == p.animGoatHorn
                 && c.animCrawl == p.animCrawl && c.animArchery == p.animArchery && c.animMapReading == p.animMapReading
                 && c.animSprint == p.animSprint && c.animSwim == p.animSwim && c.animGlide == p.animGlide
                 && c.animRowing == p.animRowing && c.animLadder == p.animLadder));

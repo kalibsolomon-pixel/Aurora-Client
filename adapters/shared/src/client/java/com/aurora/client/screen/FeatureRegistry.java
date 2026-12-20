@@ -1768,7 +1768,13 @@ public final class FeatureRegistry {
                         new SegmentedSetting<>("Eating & Drinking", AuroraConfig.EatStyle.class,
                                 () -> cfg.animEatStyle, v -> { cfg.animEatStyle = v; AuroraConfig.save(); })
                                 .resetDefault(() -> defaults.animEatStyle)
-                                .description("Compact keeps food and potions lower and to the side while you eat or drink, so the crosshair stays clear. The item still comes up toward your face, and eating takes exactly as long."),
+                                .description("Compact keeps food and drinks low and to the side. Detailed gives bites, sips and bowl meals different first-person motions. Use time stays the same."),
+                        new BooleanSetting("First-Person Brushing", () -> cfg.animFirstPersonBrush, v -> cfg.animFirstPersonBrush = v)
+                                .resetDefault("animFirstPersonBrush", () -> defaults.animFirstPersonBrush)
+                                .description("Sweep the brush across the block and pull it back between strokes."),
+                        new BooleanSetting("First-Person Goat Horn", () -> cfg.animFirstPersonGoatHorn, v -> cfg.animFirstPersonGoatHorn = v)
+                                .resetDefault("animFirstPersonGoatHorn", () -> defaults.animFirstPersonGoatHorn)
+                                .description("Lift the horn as you start playing and lower it as the note ends."),
                         new SegmentedSetting<>("Block Pose", AuroraConfig.BlockStyle.class,
                                 () -> cfg.animBlockStyle, v -> { cfg.animBlockStyle = v; AuroraConfig.save(); })
                                 .resetDefault(() -> defaults.animBlockStyle)
@@ -1838,6 +1844,18 @@ public final class FeatureRegistry {
                         new BooleanSetting("Eating & Drinking", () -> cfg.animConsumePose, v -> cfg.animConsumePose = v)
                                 .resetDefault("animConsumePose", () -> defaults.animConsumePose)
                                 .description("Raise food to the mouth for each bite and tilt the head back when drinking.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Detailed Bites & Sips", () -> cfg.animDetailedConsume, v -> cfg.animDetailedConsume = v)
+                                .resetDefault("animDetailedConsume", () -> defaults.animDetailedConsume)
+                                .description("Add a nod with each bite, tip drinks between sips and cradle soup or stew with a free hand. Requires Eating & Drinking.")
+                                .disabled(() -> externalPoses || !cfg.animConsumePose),
+                        new BooleanSetting("Brushing", () -> cfg.animBrush, v -> cfg.animBrush = v)
+                                .resetDefault("animBrush", () -> defaults.animBrush)
+                                .description("Sweep the brush across the block in time with each stroke.")
+                                .disabled(() -> externalPoses),
+                        new BooleanSetting("Goat Horn", () -> cfg.animGoatHorn, v -> cfg.animGoatHorn = v)
+                                .resetDefault("animGoatHorn", () -> defaults.animGoatHorn)
+                                .description("Lift the horn to the mouth and lean the head back as the note sounds.")
                                 .disabled(() -> externalPoses),
                         new BooleanSetting("Shield Tracking", () -> cfg.animShieldTracking, v -> cfg.animShieldTracking = v)
                                 .resetDefault("animShieldTracking", () -> defaults.animShieldTracking)
