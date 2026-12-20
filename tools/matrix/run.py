@@ -68,9 +68,10 @@ MODS, LOG = run_dir / "mods", run_dir / "logs" / "latest.log"
 OUT = OUT.resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 MODS.mkdir(parents=True, exist_ok=True)
-manifest = json.loads((JARS / "manifest.json").read_text())["mods"]
+slugs = {slug for name in only for slug in PINS['sets'][name]}
+manifest = json.loads((JARS / "manifest.json").read_text())["mods"] if slugs else {}
 import hashlib
-for slug in {slug for name in only for slug in PINS['sets'][name]}:
+for slug in slugs:
     item = manifest[slug]
     if item['version'] != PINS['mods'][slug] or hashlib.sha512((JARS / item['file']).read_bytes()).hexdigest() != item['sha512']:
         sys.exit(f'{slug}: staged mod differs from the pinned version or hash')

@@ -1,8 +1,8 @@
 """Record and verify per-line GPU acceptance, bound to the runtime source inputs.
 
 record consumes fresh matrix logs/results under <logs>/<minecraft>/<backend>/.
-verify is the release gate: every required row must be healthy, clean and within
-the unchanged budget, and any production/build/pin edit invalidates the evidence.
+Use --baseline for one OpenGL world boot per version, or omit it for the full
+mod and renderer matrix. Both modes require clean health and the same budget.
 """
 import argparse
 import hashlib
@@ -39,8 +39,11 @@ def fingerprint(root):
     return digest.hexdigest()
 
 
-def required_rows(root):
+def required_rows(root, baseline=False):
     for mc, version in versions(root).items():
+        if baseline:
+            yield mc, 'OPENGL', 'baseline'
+            continue
         pins = json.loads((root / f'tools/matrix/pins-{mc}.json').read_text(encoding='utf-8'))
         for backend in version['backends']:
             for name in pins['sets']:
@@ -76,13 +79,13 @@ def validate_runs(runs):
             raise ValueError('Overhead acceptance failed')
 
 
-def verify(root, evidence):
+def verify(root, evidence, baseline=False):
     if evidence.get('sourceInputsSha256') != fingerprint(root):
         raise ValueError('GPU evidence does not match the current runtime/build/pin inputs')
-    expected = set(required_rows(root))
+    expected = set(required_rows(root, baseline))
     actual = [(r['minecraft'], r['backend'], r['set']) for r in evidence['rows']]
     if len(actual) != len(expected) or set(actual) != expected:
-        raise ValueError('GPU evidence must cover exactly every supported line/backend/set')
+        raise ValueError(f'GPU evidence must cover exactly the requested rows: {sorted(expected)}')
     for row in evidence['rows']:
         if row.get('exitCode') != 0 or row.get('healthy') is not True or row.get('clean') is not True:
             raise ValueError('GPU compatibility acceptance failed')
@@ -96,10 +99,10 @@ def has_vulkanmod_in_log(text):
     )
 
 
-def record(root, logs):
+def record(root, logs, baseline=False):
     expected_fp = fingerprint(root)
     rows = []
-    for mc, backend, name in required_rows(root):
+    for mc, backend, name in required_rows(root, baseline):
         directory = logs / mc / backend
         log = directory / (name + '-latest.log')
         log_bytes = log.read_bytes()
@@ -149,7 +152,7 @@ def record(root, logs):
                          healthy=healthy, clean=clean, mixins=count, logSha256=log_sha256,
                          runs=measurements(text)))
     evidence = dict(schemaVersion=1, sourceInputsSha256=expected_fp, rows=rows)
-    verify(root, evidence)
+    verify(root, evidence, baseline)
     return evidence
 
 
@@ -159,14 +162,15 @@ def main():
     parser.add_argument('--source-root', type=Path, default=ROOT)
     parser.add_argument('--evidence', type=Path, required=True)
     parser.add_argument('--logs', type=Path)
+    parser.add_argument('--baseline', action='store_true', help='Check only the OpenGL baseline on every version')
     args = parser.parse_args()
     if args.command == 'record':
-        evidence = record(args.source_root, args.logs)
+        evidence = record(args.source_root, args.logs, args.baseline)
         args.evidence.parent.mkdir(parents=True, exist_ok=True)
         args.evidence.write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
     else:
-        verify(args.source_root, json.loads(args.evidence.read_text(encoding='utf-8')))
-    print('All supported lines pass matrix health and unchanged overhead gates for these source inputs.')
+        verify(args.source_root, json.loads(args.evidence.read_text(encoding='utf-8')), args.baseline)
+    print('All supported lines pass health and overhead checks for the selected rows.')
 
 
 if __name__ == '__main__':

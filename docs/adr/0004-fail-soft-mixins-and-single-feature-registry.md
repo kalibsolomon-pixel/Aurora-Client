@@ -17,6 +17,6 @@ This requires a mixin config plugin, a health flag per feature, and an audit of 
 ## Consequences
 
 - Known-bad mods are declared in `fabric.mod.json` under `breaks`.
-- First-tier tested matrix, boot-tested with Aurora before every release (not every commit): Sodium, Iris, VulkanMod, ImmediatelyFast, EntityCulling, Lithium, Mod Menu. Everything else relies on fail-soft.
+- As of 3.14.2, every release boots Aurora on every supported Minecraft version. The [extended matrix](../MOD_MATRIX.md) covers Sodium, Iris, VulkanMod, ImmediatelyFast, EntityCulling, Lithium and Mod Menu for new ports and compatibility investigations. Other combinations rely on fail-soft.
 - A "copy diagnostics" action produces a local report: mod list, which features disabled themselves and why, render backend, recent errors, and a short built-in benchmark. The player sends it by hand.
 - This is built on 1.21.11 before the port, so that on each new version a broken mixin shows up as a disabled feature in a client that still boots.

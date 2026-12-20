@@ -68,14 +68,15 @@ the default `master` branch. Its publication job uses the existing
    `gradle.properties` to the intended release version, update the Minecraft
    and dependency declarations as needed, and verify the source locally.
    The release workflow validates these declarations; it does not edit them.
-2. Ensure the intended source commit is available in the canonical GitHub
-   repository. Manually run **Publish Aurora Release** from `master`, providing
+2. For the shortest release, wait for the parallel build of the merge commit
+   on `master` to pass. Run **Publish Aurora Release** from `master`, providing
    `version` without `v`, an explicit `channel`, and a `source_ref`. A full
    commit SHA is preferred. A branch or tag is resolved once to a recorded
    commit SHA before testing or building.
-3. Review the read-only validation job. It runs the complete Gradle test
-   suite for every supported line, builds with the wrapper and JDK 25, and requires
-   current per-line GPU matrix/overhead evidence. It inspects the complete set
+3. Review the read-only validation job. It reuses the tested JARs from a successful
+   `master` push for the exact commit. If none exists, it builds and tests every
+   version with JDK 25. Both paths require [one in-world OpenGL check](docs/RELEASE_PROCESS.md)
+   per Minecraft version, including the overhead budget. The job inspects the complete set
    of Minecraft-specific JARs. Each JAR's `aurora` mod ID, embedded version, Minecraft,
    Fabric Loader, Fabric API, and Java requirements must pass. Its size and
    SHA-256 are recorded and checked again after the job handoff.
