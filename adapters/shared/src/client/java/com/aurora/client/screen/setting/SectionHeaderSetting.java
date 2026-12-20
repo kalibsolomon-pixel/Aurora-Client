@@ -64,6 +64,43 @@ public class SectionHeaderSetting extends FeatureSetting {
     private final SemanticActionControl interactionControl;
 
     private final FeatureSetting titledRow;
+    private final java.util.ArrayList<String> examples = new java.util.ArrayList<>(3);
+    private int previewWidth = -1;
+    private long previewStyle;
+    private Component preview;
+    private int previewInk;
+
+    // Prepare a few recognizable control names at bind time, never by walking children during paint.
+    private void rememberExamples(FeatureSetting row) {
+        for (var part : row.rowParts()) {
+            String name = part.label;
+            if (examples.size() == 3 || name == null || name.isBlank() || name.equals(label)
+                    || name.equals("Enabled") || examples.contains(name)) continue;
+            examples.add(name.endsWith("\u2026") ? name.substring(0, name.length() - 1) : name);
+        }
+    }
+
+    private void drawExamples(GuiGraphicsExtractor g, Font font, int right, int room, int top, int height) {
+        if (!collapsed || !MaterialSurface.inspector() || examples.isEmpty() || room < 36) return;
+        long style = compactMeasurementKey();
+        if (room != previewWidth || style != previewStyle) {
+            previewWidth = room;
+            previewStyle = style;
+            preview = null;
+            for (int n = examples.size(); n > 0; n--) {
+                var candidate = AuroraFontRenderer.caption(String.join(", ", examples.subList(0, n)));
+                int w = font.width(candidate);
+                if (w <= room) {
+                    preview = candidate;
+                    previewInk = w;
+                    break;
+                }
+            }
+        }
+        if (preview != null) g.text(font, preview, right - previewInk,
+                AuroraFontRenderer.captionTextY(font, top, height),
+                MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+    }
 
     public SectionHeaderSetting(String label) {
         this(label, null);
@@ -104,10 +141,13 @@ public class SectionHeaderSetting extends FeatureSetting {
                 h.collapsed = COLLAPSED.getOrDefault(h.key, sections >= COLLAPSE_FROM && index > 0);
                 h.expandAnim.snap(h.collapsed ? 0 : 1, System.nanoTime());
                 h.section(null);
+                h.examples.clear();
+                h.previewWidth = -1;
                 current = h;
                 index++;
             } else {
                 s.section(current);
+                if (current != null && current.examples.size() < 3) current.rememberExamples(s);
             }
         }
     }
@@ -243,6 +283,12 @@ public class SectionHeaderSetting extends FeatureSetting {
         var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(tr, label,
                 Math.max(0, width - LABEL_PAD - 24), role), role);
         ctx.text(tr, title, x + LABEL_PAD, textY, titleColor, false);
+        int right = x + width - 26;
+        drawExamples(ctx, tr, right, right - (x + LABEL_PAD + tr.width(title) + 14), top, h);
+        if (over && titledRow == null && currentDescription() != null) {
+            trackLabelHover(tooltipKey(), this::currentDescription, x + LABEL_PAD, top,
+                    width - LABEL_PAD, h, mouseX, mouseY, false);
+        }
         if (titledRow != null && over) {
             trackLabelHover(titledRow.tooltipKey(), titledRow::currentDescription, x + LABEL_PAD, textY,
                     tr.width(title), tr.lineHeight, mouseX, mouseY, titledRow.isDisabled());

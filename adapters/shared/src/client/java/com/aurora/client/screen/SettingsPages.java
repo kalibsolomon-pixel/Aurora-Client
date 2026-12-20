@@ -65,11 +65,11 @@ public final class SettingsPages {
                 .description("Opens the HUD editor in game, where you move and resize HUD modules; its Aurora Settings button leads here. Also listed in Minecraft's Controls. Press ESC or Backspace while rebinding to clear it.");
         FeatureSetting keyPortability = ButtonSetting.semantic("Key Portability", "Check",
                 com.aurora.client.util.KeybindPortabilityReport::checkAndCopy)
-                .description("Checks Aurora keys and profile hotkeys on all three supported Minecraft versions. Copies any warnings to your clipboard.");
+                .description("Checks Aurora keys and profile hotkeys on every Minecraft version Aurora supports. Copies any warnings to your clipboard.");
         FeatureSetting searchInstant = new BooleanSetting("Instant Search",
                 () -> cfg.searchInstant, v -> { cfg.searchInstant = v; AuroraConfig.save(); }).resetDefault("searchInstant", () -> defaults.searchInstant)
                 .description("Focuses the search bar when the Aurora menu opens or you return to the Features tab, so you can type straight away.");
-        FeatureSetting searchTolerance = new SegmentedSetting<>("Search Typo Tolerance", SearchTolerance.class,
+        FeatureSetting searchTolerance = new SegmentedSetting<>("Typo Tolerance", SearchTolerance.class,
                 () -> SearchTolerance.of(cfg.searchTypoTolerance), v -> { cfg.searchTypoTolerance = v.ordinal(); AuroraConfig.save(); },
                 SearchTolerance::label).resetDefault(() -> SearchTolerance.of(defaults.searchTypoTolerance))
                 .description("Exact turns off typo matching. Longer words allow up to one typo at 4 letters, two at 7 and three at 10, up to your chosen limit.");
@@ -92,17 +92,18 @@ public final class SettingsPages {
                 () -> cfg.shareAuroraLogo, v -> cfg.shareAuroraLogo = v)
                 .resetDefault("shareAuroraLogo", () -> defaults.shareAuroraLogo)
                 .description("Tell servers you use Aurora at login and share your badge with players through skin settings. Applies across profiles. Reconnect after changing this to update both.");
-        // General: what you set once and rarely revisit, keys first.
+        // General: what you set once and rarely revisit. Input first (keys, search,
+        // typing), then sound, the server list, and what others see of you last.
         PAGES.add(new Page("General", List.of(
                 group("aurora_keys", "Aurora Keys", hudEditorKey, keyPortability).pageSummary("Keys that open Aurora's own screens."),
                 group("search", "Search", searchInstant, searchTolerance).pageSummary("How the search bar finds features and settings."),
-                group("nametag_logo", "Player Nametags", nametagLogo, shareLogo)
-                        .pageSummary("Show Aurora logos and choose whether to share yours."),
                 entry("text_editing").pageSummary("Keyboard and mouse editing in single-line fields, including chat."),
+                entry("sound_volumes").pageSummary("Lower or mute individual Minecraft sounds."),
                 group("startup_chime", "Startup Chime", startupChime, chimeSound, previewChime)
                         .pageSummary("A sound when the main menu is ready."),
-                entry("sound_volumes").pageSummary("Lower or mute individual Minecraft sounds."),
                 entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."),
+                group("nametag_logo", "Player Nametags", nametagLogo, shareLogo)
+                        .pageSummary("Show Aurora logos and choose whether to share yours."),
                 entry("streamer_mode").pageSummary("Hides your name, skin, coordinates and server address on screen."))));
 
         // Menu size and Text size (ADR 0011): machine settings kept out of profiles and defaults JSON.
@@ -171,37 +172,48 @@ public final class SettingsPages {
                 .disabled(nativeFullscreen);
         FeatureSetting windowed = ButtonSetting.semantic("Windowed", "Restore", WindowModes::windowed)
                 .description("Leave fullscreen or restore the size and position from before the first borderless change.");
+        // Appearance: Theme and Size open the page beside the preview (InspectorPage),
+        // then how Aurora's menus read and move, then the game window, which is a
+        // one-off action rather than a look.
         PAGES.add(new Page("Appearance", List.of(
-                group("window", "Window", borderless, maximized, windowed).pageSummary("Borderless window sizes for this session."),
+                entry("theme").pageSummary("The accent, window tint and glass of every Aurora screen."),
                 group("menu_scale", "Size", menuSize, textSize)
                         .pageSummary("The scale and text size of Aurora's windows, separate from Minecraft's GUI scale."),
-                entry("theme").pageSummary("The accent, window tint and glass of every Aurora screen."),
                 entry("text_fonts").pageSummary("The typeface and style of Aurora's text, and where it applies."),
-                entry("custom_title").pageSummary("Aurora's own title screen in place of the vanilla one."),
+                group("interface_motion", "Motion", reducedMotion, transitionSpeed).pageSummary("Animation and motion preferences for Aurora's menus."),
                 group("feature_cards", "Feature Order", categories, arrangeCards, resetCardOrder)
-                        .pageSummary("The order of features in the sidebar."),
-                group("interface_motion", "Motion", reducedMotion, transitionSpeed).pageSummary("Animation and motion preferences for Aurora's menus."))));
+                        .pageSummary("How features are grouped and ordered in the sidebar."),
+                entry("custom_title").pageSummary("Aurora's own title screen in place of the vanilla one."),
+                group("window", "Game Window", borderless, maximized, windowed)
+                        .pageSummary("Switch Minecraft's window between borderless and windowed for this session."))));
 
+        // World & HUD: the world first, then players in it, then how the HUD editor
+        // behaves while you place modules.
         List<FeatureMetadata> worldEntries = new ArrayList<>();
-        worldEntries.add(group("hud_alignment", "HUD Editor",
-                new BooleanSetting("Alignment Guides", () -> cfg.hudEditorAlignmentGuides,
-                        v -> cfg.hudEditorAlignmentGuides = v).resetDefault(() -> false)
-                        .description("Show matching screen and module edges and centers as you drag."),
-                new BooleanSetting("Snapping", () -> cfg.hudEditorSnapping,
-                        v -> cfg.hudEditorSnapping = v).resetDefault(() -> false)
-                        .description("Align nearby edges and centers when moving a module. Hold Shift for free placement.")));
         if (EphemeraOwnership.ownsWorldVisuals()) {
             worldEntries.add(group("world_visuals", "World Visuals", FeatureRegistry.mappingAction("Open Ephemera Settings",
                     "Adjust Gradient Dithering and Smooth Fog in Ephemera's Visuals tab.",
-                    com.aurora.client.compat.EphemeraBridge::openConfigScreen)));
+                    com.aurora.client.compat.EphemeraBridge::openConfigScreen))
+                    .pageSummary("Ephemera handles sky banding and fog while it is installed."));
         } else {
             worldEntries.add(entry("gradient_dither").pageSummary("Removes color banding from skies, fog and dark scenes."));
             worldEntries.add(entry("smooth_fog").pageSummary("Softens harsh distance fog edges across the horizon."));
         }
         worldEntries.add(entry("tab_list").pageSummary("Clean up and restyle the multiplayer player list."));
         worldEntries.add(entry("nametags").pageSummary("Your own nametag in third person, and nametag styling."));
+        worldEntries.add(group("hud_alignment", "HUD Editor",
+                new BooleanSetting("Alignment Guides", () -> cfg.hudEditorAlignmentGuides,
+                        v -> cfg.hudEditorAlignmentGuides = v).resetDefault(() -> false)
+                        .description("Show matching screen and module edges and centers as you drag."),
+                new BooleanSetting("Snapping", () -> cfg.hudEditorSnapping,
+                        v -> cfg.hudEditorSnapping = v).resetDefault(() -> false)
+                        .description("Align nearby edges and centers when moving a module. Hold Shift for free placement."))
+                .pageSummary("Help lining up HUD modules while you move them. Open the editor with the HUD Editor Key."));
         PAGES.add(new Page("World & HUD", List.copyOf(worldEntries)));
 
+        // Performance: the gameplay test as one flow (goal, live readings, test,
+        // results, advice, trial, history), then the switches a player changes,
+        // then reference lists of who handles what. Ephemera's engine groups follow.
         PAGES.add(new Page("Performance", List.of(
                 group("hardware", "Hardware Intelligence",
                         new EnumSetting<>("Performance Target", AuroraConfig.PerformanceTarget.class,
@@ -216,33 +228,38 @@ public final class SettingsPages {
                         StatusRow.summary("CPU (game process)", HardwareMonitor::liveCpu),
                         StatusRow.summary("GPU frame time", HardwareMonitor::liveGpu),
                         StatusRow.summary("Java heap", HardwareMonitor::memory),
-                        ButtonSetting.semantic("10-second gameplay test", "Measure", HardwareMonitor::measure)
+                        ButtonSetting.semantic("10-Second Gameplay Test", "Measure", HardwareMonitor::measure)
                                 .description("Closes this menu. Play for ten seconds, then return here to see your results."),
-                        new StatusRow("Last test", HardwareMonitor::result),
+                        new StatusRow("Last test", HardwareMonitor::result))
+                        .pageSummary("Measure ten seconds of play against your FPS goal."),
+                group("test_results", "Test Results",
+                        StatusRow.summary("Average / low / p95", () -> HardwareMonitor.entry(false)),
+                        new StatusRow("50 ms or longer", HardwareMonitor::spikes),
+                        StatusRow.summary("Test settings", () -> HardwareMonitor.entry(true)),
                         new StatusRow("Expected in similar play", () -> HardwareMonitor.advice().forecast()),
                         new StatusRow("Likely limit", () -> HardwareMonitor.advice().cause()),
-                        new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion()),
+                        new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion()))
+                        .pageSummary("Review frame times and see what may be limiting performance."),
+                group("trial", "Trial Settings",
                         StatusRow.summary("Trial change", HardwareMonitor::preview),
-                        ButtonSetting.semantic("Try one setting", "Apply", HardwareMonitor::tryChange)
+                        ButtonSetting.semantic("Try One Setting", "Apply", HardwareMonitor::tryChange)
                                 .disabled(() -> !HardwareMonitor.canTry())
                                 .description("Apply the displayed setting, then repeat the same route and measure again."),
-                        ButtonSetting.semantic("Keep trial setting", "Keep", HardwareMonitor::keep)
+                        ButtonSetting.semantic("Keep Trial Setting", "Keep", HardwareMonitor::keep)
                                 .disabled(() -> !HardwareMonitor.hasTrial())
                                 .description("Accept the current trial and discard the undo value."),
-                        ButtonSetting.semantic("Undo trial setting", "Revert", HardwareMonitor::revert)
+                        ButtonSetting.semantic("Undo Trial Setting", "Revert", HardwareMonitor::revert)
                                 .disabled(() -> !HardwareMonitor.hasTrial())
                                 .description("Restore the setting from before this trial unless you already changed it."),
-                        new StatusRow("50 ms or longer", HardwareMonitor::spikes),
-                        StatusRow.summary("Average / low / p95", () -> HardwareMonitor.entry(false)),
-                        StatusRow.summary("Test settings", () -> HardwareMonitor.entry(true)),
-                        ButtonSetting.semantic("Browse local tests", "Next", HardwareMonitor::cycle)
+                        ButtonSetting.semantic("Browse Local Tests", "Next", HardwareMonitor::cycle)
                                 .description("Cycle through the last ten successful gameplay tests. Compare the newest against the selected earlier run."),
-                        StatusRow.summary("Latest vs earlier", HardwareMonitor::comparison)),
-                compatibility(), optimizationOwners(cfg),
+                        StatusRow.summary("Latest vs earlier", HardwareMonitor::comparison))
+                        .pageSummary("Try one suggested change at a time and compare it with earlier tests."),
                 entry("decoupled_input").pageSummary("Applies mouse movement at the very start of each frame."),
-                group("debug_screen", "Debug Screen", MixinHealth.stoodDown("DebugScreenEntryCacheMixin")
+                group("debug_screen", "Debug Screen (F3)", MixinHealth.stoodDown("DebugScreenEntryCacheMixin")
                         ? new StatusRow("F3 updates", () -> "Managed by Ephemera") : shared.debugEntryCache()).pageSummary("Makes the F3 screen cheaper to draw."),
-                group("maps", "Maps", shared.minimapRefreshCap()).pageSummary("Limits how often the minimap redraws its terrain."))));
+                group("maps", "Minimap", shared.minimapRefreshCap()).pageSummary("Limits how often the minimap redraws its terrain."),
+                compatibility(), optimizationOwners(cfg))));
 
         FeatureSetting openScreenshots = FeatureRegistry.mappingAction("Open Screenshot Manager",
                 "Browse and organize Minecraft screenshots, or save cropped and redacted copies.",
@@ -279,13 +296,15 @@ public final class SettingsPages {
         PAGES.add(new Page("Tools", List.of(
                 group("screenshots", "Screenshots", openScreenshots).pageSummary("Browse, crop and redact screenshots."),
                 group("profile_sharing", "Profiles",
-                        ButtonSetting.semantic("Export active profile", "Copy", ProfileSharing::copy)
+                        ButtonSetting.semantic("Export Active Profile", "Copy", ProfileSharing::copy)
                                 .description("Share appearance, HUD positions and feature settings without locations, controls, pack names or server addresses."),
-                        ButtonSetting.semantic("Import from clipboard", "Import", ProfileSharing::paste)
+                        ButtonSetting.semantic("Import from Clipboard", "Import", ProfileSharing::paste)
                                 .description("Create a separate profile. Review settings before playing on a server."),
                         new StatusRow("Sharing", () -> ProfileSharing.status))
                         .pageSummary("Copy a profile or import one from the clipboard."),
-                group("resource_packs", "Resource Packs", resourcepackFolders, backgroundReload,
+                // The manager first, then reload behavior, then Modrinth updates
+                // with their privacy note directly above the switch it explains.
+                group("resource_packs", "Resource Packs", openPackManager, resourcepackFolders, backgroundReload,
                         new BooleanSetting("Restore Packs on Failure", () -> cfg.resourcepackRestore, v -> cfg.resourcepackRestore = v)
                                 .resetDefault("resourcepackRestore", () -> defaults.resourcepackRestore)
                                 .description("After a failed reload, try the last working pack order once.")
@@ -298,8 +317,8 @@ public final class SettingsPages {
                         ButtonSetting.semantic("Update Packs Now", "Update", () -> PackUpdater.check(false))
                                 .description("Check installed ZIPs on Modrinth and install newer compatible releases once.")
                                 .disabled(() -> MixinHealth.failed("PackRecoveryMixin")),
-                        new StatusRow("Pack updates", PackUpdater::status), openPackManager)
-                        .pageSummary("Organize resource packs into folders, with search and load order."),
+                        new StatusRow("Pack updates", PackUpdater::status))
+                        .pageSummary("Open the pack manager, and choose how packs reload, recover and update."),
                 group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)
                         .pageSummary("Collects a diagnostics report to attach to bug reports."))));
     }
@@ -369,7 +388,8 @@ public final class SettingsPages {
                 StatusRow.summary("Engine health", EphemeraBridge::healthSummary),
                 ButtonSetting.semantic("Open Ephemera Settings", () -> EphemeraBridge.openConfigScreen(
                         com.aurora.client.adapter.NativeUi.screen(net.minecraft.client.Minecraft.getInstance())))
-                        .description(EphemeraBridge::statusSummary)));
+                        .description(EphemeraBridge::statusSummary))
+                .pageSummary("Ephemera's health, with its rendering settings below."));
         var categories = new java.util.LinkedHashMap<String, List<FeatureSetting>>();
         for (var opt : EphemeraBridge.options()) {
             String category = opt.category().isBlank() ? "General" : opt.category();

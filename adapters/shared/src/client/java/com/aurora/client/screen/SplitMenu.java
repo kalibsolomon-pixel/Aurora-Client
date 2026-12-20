@@ -8,6 +8,7 @@ import com.aurora.client.feature.impl.WaypointFeature;
 import com.aurora.client.module.Module;
 import com.aurora.client.module.ModuleManager;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.aurora.client.screen.setting.SectionHeaderSetting;
 import com.aurora.client.search.SearchIndex;
 import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.theme.ThemeToken;
@@ -47,6 +48,7 @@ import static com.aurora.client.ui.util.SplitLayout.ROW;
 /** One navigation session. Only the detail host changes when a different feature is inspected. */
 final class SplitMenu {
     private static final String[] TABS = {"Features", "Settings", "Profiles"};
+    private static final List<FeatureGroup> GROUPS = List.of(FeatureGroup.values());
     private static final String[] PAGE_ICONS = {"tune", "palette", "map", "speed", "extension"};
     private final Map<String, FeatureMetadata> features = new HashMap<>();
     private final List<SettingsPages.Page> pages = List.copyOf(FeatureRegistry.settingsPages());
@@ -68,6 +70,9 @@ final class SplitMenu {
     private final Set<String> collapsed = new HashSet<>();
     private String query = "";
     private String selected;
+    private String selectedHit;
+    private SettingsPages.Page lastPage = pages.getFirst();
+    private final Map<String, Double> offsets = new HashMap<>();
     private int first;
     private SettingsPages.Page page;
     private boolean opened;
@@ -101,9 +106,9 @@ final class SplitMenu {
                 && indexedProfiles.equals(profiles))
             return cachedSearch.index;
         var builder = SearchIndex.<Module>builder();
-        for (var module : modules) addSearchEntry(builder, module, features.get(module.id));
+        for (var module : modules) addSearchEntry(builder, module, features.get(module.id), null);
         for (var p : pages) for (var entry : p.entries()) {
-            addSearchEntry(builder, new Module(entry.id, entry.displayName, entry.description), entry);
+            addSearchEntry(builder, new Module(entry.id, entry.displayName, entry.description), entry, p);
         }
         for (var p : pages) {
             builder.entry(new Module("page/" + p.label(), p.label(), "Settings")).field("Settings " + p.label(), 3, null);
@@ -128,9 +133,25 @@ final class SplitMenu {
                 .field(name, 5, null).field("Open " + name, 5, null).field(alias, 3, null);
     }
 
+    /** A page or feature named exactly like the query takes precedence over a section or manager. */
+    static List<SearchIndex.Hit<Module>> prioritizeDestination(List<SearchIndex.Hit<Module>> matches, String query) {
+        for (int i = 0; i < matches.size(); i++) {
+            var m = matches.get(i).value();
+            if ((m.id.startsWith("page/") || !m.id.contains("/") && !m.id.startsWith("settings_page."))
+                    && SearchMatcher.normalize(m.name).equals(query)) {
+                if (i == 0) break;
+                var ranked = new ArrayList<>(matches);
+                var exact = ranked.remove(i);
+                ranked.addFirst(new SearchIndex.Hit<>(m, ranked.getFirst().score(), exact.via()));
+                return ranked;
+            }
+        }
+        return matches;
+    }
+
     private List<SearchIndex.Hit<Module>> results() {
         int tolerance = SearchMatcher.configuredTolerance();
-        var general = searchIndex().search(query, tolerance);
+        var general = prioritizeDestination(searchIndex().search(query, tolerance), SearchMatcher.normalize(query));
         var feature = WaypointFeature.get();
         if (feature == null || Minecraft.getInstance().level == null) return general;
         String scope = WaypointFeature.scopeKey();
@@ -164,17 +185,40 @@ final class SplitMenu {
         return merged;
     }
 
-    private static void addSearchEntry(SearchIndex.Builder<Module> builder, Module module, FeatureMetadata feature) {
-        List<String> labels = new ArrayList<>();
-        if (feature != null) for (var row : feature.settings) {
-            for (var part : row.rowParts()) labels.add(part.label);
+    /** The row index belongs to the indexed registry, even if the inspector later rearranges it. */
+    static final class ControlResult extends Module {
+        final String ownerId;
+        final int row;
+
+        ControlResult(String ownerId, int row, int part, String label, String trail) {
+            super("control/" + ownerId + "/" + row + "." + part, label + " / " + trail, trail);
+            this.ownerId = ownerId;
+            this.row = row;
         }
-        builder.feature(module, module.name, module.description, List.of());
-        int index = 0;
-        for (String label : new java.util.LinkedHashSet<>(labels)) {
-            if (label == null || label.isBlank() || label.equals(module.name)) continue;
-            Module control = new Module("control/" + module.id + "/" + index++, label + " / " + module.name, module.name);
-            builder.entry(control).field(label, 3, label).field(module.name + " " + label, 2, label);
+    }
+
+    static void addSearchEntry(SearchIndex.Builder<Module> builder, Module module,
+                               FeatureMetadata feature, SettingsPages.Page owner) {
+        String context = owner == null ? FeatureGroup.of(module.id).label : owner.label();
+        var entry = builder.entry(module).field(module.name, 3, null).field(module.description, 1, null)
+                .field(context + " " + module.name, 2, null);
+        if (feature == null) return;
+        entry.field(feature.pageSummary, 1, null);
+        String section = "";
+        for (int i = 0; i < feature.settings.size(); i++) {
+            var row = feature.settings.get(i);
+            if (row instanceof SectionHeaderSetting) section = row.label;
+            int partIndex = 0;
+            for (var part : row.rowParts()) {
+                String label = part.label;
+                if (label == null || label.isBlank() || label.equals(module.name)) continue;
+                String trail = owner == null ? module.name : context + " / " + module.name;
+                if (!section.isEmpty() && !section.equals(label) && !section.equals(module.name))
+                    trail += " / " + section;
+                Module control = new ControlResult(module.id, i, partIndex++, label, trail);
+                builder.entry(control).field(label, 3, label).field(module.name + " " + label, 2, label)
+                        .field(trail + " " + label, 1, label);
+            }
         }
     }
 
@@ -201,19 +245,6 @@ final class SplitMenu {
         NativeUi.setScreen(Minecraft.getInstance(), screen);
     }
 
-    // Group by use when requested. New modules appear in More.
-    private static String group(String id) {
-        return switch (id) {
-            case "zoom", "crosshair", "full_bright", "free_look", "block_overlay", "no_fog" -> "Visuals";
-            case "pack_tweaks", "glint_color", "hit_color", "hitbox", "particles", "item_scale",
-                    "item_physics", "held_item_seams", "animations" -> "Rendering";
-            case "keystrokes", "armor_hud", "minimap", "cps", "inventory_hud", "scoreboard", "vanilla_hud",
-                    "ping", "tab_ping", "totem_pop", "info_module", "player_health", "saturation_bar",
-                    "potion_hud", "reach_display", "alerts" -> "HUD";
-            default -> "More";
-        };
-    }
-
     private record Row(String label, String glyph, Module module, SemanticActionControl open,
                        SemanticActionControl toggle, ToggleSwitch slider) {
         void available(boolean value) {
@@ -229,8 +260,14 @@ final class SplitMenu {
         private final List<Row> rows = new ArrayList<>();
         private final List<SemanticActionControl> tabs = new ArrayList<>();
         private final Map<String, Row> byId = new HashMap<>();
+        private final Map<Row, Component> captions = new java.util.IdentityHashMap<>();
         private final Map<String, String> via = new HashMap<>();
-        private SemanticActionControl order, hud, mainSwitch;
+        private SemanticActionControl order, hud, mainSwitch, clear, categories;
+        private boolean resultsVisible;
+        private boolean pageList() { return content.settings && !resultsVisible; }
+
+        void rememberScroll(double offset) { offsets.put(content.meta.id, offset); }
+        double savedScroll() { return offsets.getOrDefault(content.meta.id, 0.0); }
         private int held = -1, original = -1;
         private long lastStep;
         private final boolean profiles;
@@ -272,18 +309,55 @@ final class SplitMenu {
             }
         }
 
+        private String contextFor(Row row) {
+            if (pageList()) return switch (row.label) {
+                case "General" -> "Keys, sound, privacy";
+                case "Appearance" -> "Theme, text, layout";
+                case "World & HUD" -> "Fog, players, HUD";
+                case "Performance" -> "FPS, input, mods";
+                case "Tools" -> "Packs, profiles, help";
+                default -> "";
+            };
+            if (!resultsVisible) return null;
+            if (row.module instanceof ControlResult hit) {
+                String trail = hit.description;
+                int divider = trail.indexOf(" / ");
+                if (divider > 0 && AuroraFontRenderer.captionWidth(font, trail) > row.open.getWidth() - 31)
+                    return trail.substring(0, divider);
+                return trail;
+            }
+            if (row.module.id.startsWith("page/")) return "Settings";
+            var destination = destinations.get(row.module.id);
+            return destination == null ? null : "Settings / " + destination.label();
+        }
+
         // Keep short names in the body font. Measure longer ones once per font and layout.
         private void drawName(GuiGraphicsExtractor g, Row row, int color) {
             int left = x + 25, top = row.open.getY(), height = row.open.getHeight();
             List<Component> lines = fitted.get(row);
             if (lines == null) {
                 int room = Math.max(1, row.open.getWidth() - (arranging ? 50 : 31));
-                lines = font.width(row.label) <= room ? List.of()
+                String detail = contextFor(row);
+                String name = row.module == null ? row.label : via.getOrDefault(row.module.id, row.label);
+                if (detail != null) {
+                    captions.put(row, AuroraFontRenderer.caption(AuroraFontRenderer.ellipsizeCaption(font, detail, room)));
+                    lines = pageList() ? List.of(Component.literal(AuroraFontRenderer.ellipsize(font, name, room, 0)))
+                            : WordWrap.lines(name, room, 2, text -> AuroraFontRenderer.captionWidth(font, text))
+                                    .stream().map(AuroraFontRenderer::caption).toList();
+                } else lines = font.width(row.label) <= room ? List.of()
                         : WordWrap.lines(row.label, room, 2, text -> AuroraFontRenderer.captionWidth(font, text))
                                 .stream().map(AuroraFontRenderer::caption).toList();
                 fitted.put(row, lines);
             }
-            if (lines.isEmpty()) {
+            Component caption = captions.get(row);
+            if (caption != null) {
+                int pitch = Math.min(height / (lines.size() + 1), AuroraFontRenderer.captionPitch(font) + 1);
+                int band = height - lines.size() * pitch;
+                int ty = AuroraFontRenderer.captionTextY(font, top, band);
+                for (int i = 0; i < lines.size(); i++)
+                    g.text(font, lines.get(i), left, pageList() ? AuroraFontRenderer.textY(font, top, band) : ty + i * pitch, color, false);
+                g.text(font, caption, left, ty + lines.size() * pitch, color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
+            } else if (lines.isEmpty()) {
                 g.text(font, row.label, left, AuroraFontRenderer.textY(font, top, height), color, false);
             } else {
                 int pitch = Math.min(height / 2, AuroraFontRenderer.captionPitch(font));
@@ -296,6 +370,7 @@ final class SplitMenu {
         Sidebar(InspectorPage content) {
             opensWindow = !opened;
             opened = true;
+            if (page != null) lastPage = page;
             this.content = content;
             profiles = content == null;
         }
@@ -311,12 +386,12 @@ final class SplitMenu {
             this.font = font;
             thumbOffset = -1;
             fitted.clear();
+            captions.clear();
             x = bounds.frame().x() + 12;
             y = bounds.frame().y();
             width = bounds.sidebar() - 24;
-            top = y + (profiles || content.settings ? 78 : 100);
+            top = y + (profiles ? 78 : 96);
             viewportHeight = bounds.sidebarHeight(top);
-            count = SplitLayout.sidebarRows(viewportHeight);
             endDrag();
             rows.clear();
             tabs.clear();
@@ -332,11 +407,19 @@ final class SplitMenu {
             for (int i = 0; i < TABS.length; i++) {
                 int tab = i;
                 var control = action(TABS[i], () -> tab == tabIndex() ? "Selected" : "", () -> {
-                    if (tab == tabIndex()) return;
+                    if (tab == tabIndex()) {
+                        if (search != null && !query.isEmpty()) search.setValue("");
+                        return;
+                    }
+                    if (!query.isEmpty()) {
+                        query = "";
+                        selectedHit = null;
+                        first = 0;
+                    }
                     arranging = false;
                     if (tab == 2) show(new ProfileManagerScreen(host, profileSidebar()));
                     else {
-                        page = tab == 0 ? null : pages.get(1);
+                        page = tab == 0 ? null : lastPage;
                         focusSearch = tab == 0 && AuroraConfig.get().searchInstant;
                         show(detail());
                     }
@@ -352,16 +435,7 @@ final class SplitMenu {
             fitStyle = AuroraFontRenderer.styleKey();
             measureTabs();
             if (profiles) return;
-            if (content.settings) {
-                for (int i = 0; i < pages.size(); i++) {
-                    var p = pages.get(i);
-                    var open = action(p.label(), () -> p == page ? "Selected" : "", () -> {
-                        if (p != page) { page = p; show(detail()); }
-                    });
-                    rows.add(new Row(p.label(), IconCatalog.glyph(PAGE_ICONS[i]), null, open, null, null));
-                    register.accept(open);
-                }
-            } else {
+            if (!content.settings) {
                 var feature = content.meta;
                 if (!feature.noSettingsToggle) {
                     mainSwitch = action("Toggle " + feature.displayName, () -> feature.isEnabled() ? "Enabled" : "Disabled", () -> {
@@ -373,31 +447,76 @@ final class SplitMenu {
                     mainTrack = new ToggleSwitch(feature::isEnabled, feature::setEnabled).capsule();
                 }
                 if (arranging) {
+                    search = null;
                     filter(register);
                     return;
                 }
-                search = new EditBox(font, x, y + 67, width, 21, Component.literal("Search features and settings"));
-                search.setHint(Component.literal("Search all   Ctrl+K"));
-                search.setMaxLength(64);
-                search.setBordered(false);
-                search.setValue(query);
-                search.setResponder(text -> { query = text; first = 0; filter(register); });
-                register.accept(search);
-                filter(register);
-                // A shortcut or a resize can put the current feature beyond the visible page.
-                if (query.isEmpty()) {
-                    int index = rows.indexOf(byId.get(selected));
-                    if (index >= 0 && (index < first || index >= visibleEnd())) {
-                        first = Math.max(0, index - count / 2);
-                    }
-                }
-                // Direct entry into the item editor routes typing to its pinned field via resumeSearch.
-                // Ctrl+F, a live sidebar query and an explicit return to Features still win.
-                boolean localSearch = "item_scale".equals(content.meta.id) && query.isEmpty();
-                if (focusSearch || (AuroraConfig.get().searchInstant && !localSearch)) host.setFocused(search);
-                focusSearch = false;
             }
-            position();
+            search = new EditBox(font, x, y + 67, width, 22, Component.literal("Search features and settings"));
+            search.setMaxLength(64);
+            search.setBordered(false);
+            search.setHint(Component.literal("Search all"));
+            if (!query.isEmpty()) search.setWidth(width - 25);
+            search.setValue(query);
+            search.setResponder(text -> {
+                query = text;
+                selectedHit = null;
+                first = 0;
+                filter(register);
+                if (query.isEmpty()) revealSelection();
+            });
+            register.accept(search);
+            clear = action("Clear search", () -> "Escape", () -> {
+                search.setValue("");
+                host.setFocused(search);
+            });
+            clear.setBounds(x + width - 22, y + 67, 22, 22);
+            register.accept(clear);
+            categories = action("Feature categories", () -> allCollapsed() ? "Expand all" : "Collapse all", () -> {
+                if (allCollapsed()) collapsed.clear();
+                else for (var group : GROUPS) collapsed.add(group.label);
+                first = 0;
+                filter(register);
+                if (!allCollapsed()) revealSelection();
+            });
+            categories.setBounds(x + width - 22, y + 67, 22, 22);
+            register.accept(categories);
+            filter(register);
+            revealSelection();
+            // Typing in Item Scale adds an item unless the player explicitly targets global search.
+            boolean localSearch = "item_scale".equals(content.meta.id) && query.isEmpty();
+            if (focusSearch || (!content.settings && AuroraConfig.get().searchInstant && !localSearch)) host.setFocused(search);
+            focusSearch = false;
+        }
+
+        private void refreshHint() {
+            String hint = "Search all   Ctrl+K";
+            search.setHint(Component.literal(font.width(hint) <= search.getWidth() - 32 ? hint : "Search all"));
+        }
+
+        private boolean allCollapsed() { return collapsed.size() == GROUPS.size(); }
+
+        private void revealSelection() {
+            if (pageList()) return;
+            int index = rows.indexOf(byId.get(resultsVisible ? selectedHit : selected));
+            if (index >= 0 && (index < first || index >= visibleEnd())) {
+                first = Math.max(0, index - count / 2);
+                position();
+            }
+        }
+
+        private void addPages(Consumer<AbstractWidget> register) {
+            for (int i = 0; i < pages.size(); i++) {
+                var p = pages.get(i);
+                String glyph = PAGE_ICONS[i];
+                rows.add(byId.computeIfAbsent("pageRow/" + p.label(), key -> {
+                    var open = action(p.label(), () -> p == page ? "Selected" : "", () -> {
+                        if (p != page) { page = p; show(detail()); }
+                    });
+                    register.accept(open);
+                    return new Row(p.label(), IconCatalog.glyph(glyph), null, open, null, null);
+                }));
+            }
         }
 
         private void filter(Consumer<AbstractWidget> register) {
@@ -405,24 +524,44 @@ final class SplitMenu {
             rows.clear();
             endDrag();
             via.clear();
-            if (SearchMatcher.normalize(query).isEmpty()) {
+            resultsVisible = !SearchMatcher.normalize(query).isEmpty();
+            count = resultsVisible ? Math.max(1, viewportHeight / 36) : SplitLayout.sidebarRows(viewportHeight);
+            if (search != null) {
+                clear.setAvailable(!query.isEmpty());
+                categories.setAvailable(query.isEmpty() && !content.settings && AuroraConfig.get().moduleCategories);
+                int room = width - (categories.isAvailable() || clear.isAvailable() ? 25 : 0);
+                if (search.getWidth() != room) {
+                    search.setWidth(room);
+                    if (!query.isEmpty()) search.moveCursorToEnd(false);
+                }
+                refreshHint();
+            }
+            if (pageList()) {
+                addPages(register);
+            } else if (!resultsVisible) {
                 var manager = ModuleManager.getInstance();
                 var ordered = manager.getModules();
                 if (arranging || !AuroraConfig.get().moduleCategories) {
                     for (Module m : ordered) add(m, register);
                 } else {
-                    for (String name : List.of("Visuals", "HUD", "Rendering", "More")) {
+                    for (var group : GROUPS) {
+                        String name = group.label;
                         rows.add(byId.computeIfAbsent("group/" + name, key -> {
                             var open = action(name, () -> collapsed.contains(name) ? "Collapsed" : "Expanded", () -> {
-                                if (!collapsed.add(name)) collapsed.remove(name);
+                                boolean opening = !collapsed.add(name);
+                                if (opening) collapsed.remove(name);
                                 filter(register);
+                                if (opening) {
+                                    first = rows.indexOf(byId.get(key));
+                                    position();
+                                }
                             });
                             register.accept(open);
                             return new Row(name, "", null, open, null, null);
                         }));
                         if (collapsed.contains(name)) continue;
                         for (Module m : ordered) {
-                            if (group(m.id).equals(name)) add(m, register);
+                            if (FeatureGroup.of(m.id) == group) add(m, register);
                         }
                     }
                 }
@@ -437,12 +576,16 @@ final class SplitMenu {
 
         private void add(Module m, Consumer<AbstractWidget> register) {
             rows.add(byId.computeIfAbsent(m.id, id -> {
-                var open = action(m.name, () -> selected.equals(id) ? "Selected" : "", () -> { if (!arranging) inspect(m); });
+                var open = action(m.name, () -> id.equals(resultsVisible ? selectedHit : selected) ? "Selected" : "", () -> { if (!arranging) inspect(m); });
                 register.accept(open);
                 if (id.startsWith("manager/") || id.startsWith("waypoint/"))
                     return new Row(m.name, IconCatalog.glyph(id.startsWith("waypoint/") ? "location_on" : "folder_open"),
                             m, open, null, null);
-                if (id.startsWith("control/") || id.startsWith("profile/") || id.startsWith("page/"))
+                if (m instanceof ControlResult hit) {
+                    String icon = features.containsKey(hit.ownerId) ? FeatureIcons.get(hit.ownerId) : IconCatalog.glyph("settings");
+                    return new Row(m.name, icon, m, open, null, null);
+                }
+                if (id.startsWith("profile/") || id.startsWith("page/"))
                     return new Row(m.name, IconCatalog.glyph(id.startsWith("profile/") ? "person" : "settings"), m, open, null, null);
                 if (arranging || destinations.containsKey(id))
                     return new Row(m.name, arranging ? FeatureIcons.get(id) : IconCatalog.glyph("settings"), m, open, null, null);
@@ -455,6 +598,7 @@ final class SplitMenu {
 
         private void inspect(Module module) {
             String id = module.id;
+            selectedHit = id;
             Screen origin = NativeUi.screen(Minecraft.getInstance());
             if (id.startsWith("manager/")) {
                 show(switch (id.substring(8)) {
@@ -492,24 +636,32 @@ final class SplitMenu {
                 }
                 return;
             }
-            boolean control = id.startsWith("control/");
-            String target = control ? id.substring(8, id.lastIndexOf('/')) : id;
+            String target = module instanceof ControlResult hit ? hit.ownerId : id;
             if ("pulsar".equals(target)) {
                 var dashboard = new dev.phenomena.gui.screens.PhenomenaScreen(NativeUi.screen(Minecraft.getInstance()));
                 show(dashboard.showSetting(via.get(id)));
                 return;
             }
             page = destinations.get(target);
-            if (page == null) selected = target;
+            if (page == null) {
+                selected = target;
+                collapsed.remove(FeatureGroup.of(target).label);
+            }
             var screen = detail();
-            screen.revealMatch(via.get(id), page == null ? null : control ? module.description : module.name);
+            if (module instanceof ControlResult hit) {
+                var owner = page == null ? features.get(target) : page.entries().stream()
+                        .filter(entry -> entry.id.equals(target)).findFirst().orElseThrow();
+                screen.reveal(owner.settings.get(hit.row));
+            } else if ("settings_page.menu_scale".equals(id)) {
+                screen.reveal(page.entries().stream().filter(entry -> entry.id.equals(id)).findFirst().orElseThrow().settings.getFirst());
+            } else screen.revealMatch(via.get(id), page == null ? null : module.name);
             show(screen);
         }
 
-        private int start() { return content.settings ? 0 : first; }
+        private int start() { return pageList() ? 0 : first; }
 
         private boolean opensGroup(int index) {
-            if (content.settings || index < 0 || index + 1 >= rows.size()) return false;
+            if (pageList() || index < 0 || index + 1 >= rows.size()) return false;
             var row = rows.get(index);
             return row.module == null && rows.get(index + 1).module != null && !collapsed.contains(row.label);
         }
@@ -520,12 +672,13 @@ final class SplitMenu {
         }
 
         private void position() {
-            if (!content.settings) first = Math.clamp(first, 0, Math.max(0, rows.size() - count));
+            if (!pageList()) first = Math.clamp(first, 0, Math.max(0, rows.size() - count));
             int end = visibleEnd();
             // A short result list stays compact. A full page shares the available height,
             // including the slot saved for an expanded heading that moves to the next page.
-            int slots = rows.size() < count ? count : end - start();
-            int span = rows.size() < count ? Math.min(viewportHeight, slots * ROW) : viewportHeight;
+            int slots = pageList() ? rows.size() : rows.size() < count ? count : end - start();
+            int rowHeight = pageList() ? 38 : resultsVisible ? 36 : ROW;
+            int span = rows.size() < count ? Math.min(viewportHeight, slots * rowHeight) : viewportHeight;
             for (int i = 0; i < rows.size(); i++) {
                 Row row = rows.get(i);
                 int slot = i - start();
@@ -567,7 +720,6 @@ final class SplitMenu {
                 } else arrange();
                 return true;
             }
-            if (content.settings) return false;
             var current = host.getFocused();
             if (search != null && current == search) {
                 if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
@@ -601,7 +753,7 @@ final class SplitMenu {
             if (index == next || index < 0 && step < 0) return false;
             if (arranging && (event.hasControlDownWithQuirk() || event.hasShiftDown())) move(index, next);
             int reveal = count > 1 && opensGroup(next) ? next + 1 : next;
-            first = Math.clamp(first, Math.max(0, reveal - count + 1), next);
+            if (!pageList()) first = Math.clamp(first, Math.max(0, reveal - count + 1), next);
             position();
             var target = rows.get(next);
             boolean toggle = index >= 0 && rows.get(index).toggle == current && target.toggle != null;
@@ -616,7 +768,7 @@ final class SplitMenu {
         }
 
         boolean pageDown(double mx, double my) {
-            if (content.settings || visibleEnd() >= rows.size()
+            if (pageList() || visibleEnd() >= rows.size()
                     || !overPageArrow(x + width / 2, top + viewportHeight, mx, my)) return false;
             first = Math.max(first + 1, visibleEnd() - 1);
             position();
@@ -675,7 +827,7 @@ final class SplitMenu {
 
         boolean scroll(double mx, double dy) {
             if (mx < layout.frame().x() || mx >= layout.detail().x()) return false;
-            if (!content.settings && dy != 0) {
+            if (!pageList() && dy != 0) {
                 first -= (int) Math.copySign(Math.ceil(Math.abs(dy) * 2), dy);
                 position();
             }
@@ -700,7 +852,9 @@ final class SplitMenu {
             if (!button.isAvailable()) return;
             MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(name), button.getX() + 11, button.getY() + 11,
                     13, color(button.isFocused() || button.isMouseOver(mx, my) ? ThemeToken.ACCENT : ThemeToken.ON_BACKGROUND_SECONDARY));
-            if (button.isMouseOver(mx, my)) TooltipPresenter.offer(button, button.getMessage().getString(),
+            if (button.isMouseOver(mx, my)) TooltipPresenter.offer(button,
+                    button == categories ? (allCollapsed() ? "Expand all categories" : "Collapse all categories")
+                            : button.getMessage().getString(),
                     button.getX(), button.getY(), 22, 22);
         }
 
@@ -709,7 +863,9 @@ final class SplitMenu {
             if (fitStyle != style) {
                 fitStyle = style;
                 fitted.clear();
+                captions.clear();
                 measureTabs();
+                if (search != null) refreshHint();
             }
             int fg = color(ThemeToken.ON_BACKGROUND), muted = color(ThemeToken.ON_BACKGROUND_SECONDARY);
             int accent = MaterialSurface.inspectorInk();
@@ -740,23 +896,32 @@ final class SplitMenu {
                 g.text(font, AuroraFontRenderer.caption("Drag to reorder"), x + 6, y + 69, accent, false);
                 g.text(font, AuroraFontRenderer.caption("Ctrl + Up / Down"), x + 6, y + 82, muted, false);
             }
-            if (search != null) NativeGui.render(search, g, mx, my, delta);
-            if (rows.isEmpty()) g.text(font, "No matches", x + 8, top + 6, muted, false);
+            if (search != null) {
+                NativeGui.render(search, g, mx, my, delta);
+                icon(g, "close", clear, mx, my);
+                icon(g, allCollapsed() ? "unfold_more" : "unfold_less", categories, mx, my);
+            }
+            if (rows.isEmpty()) {
+                g.text(font, "No matches", x + 6, top + 6, fg, false);
+                g.text(font, AuroraFontRenderer.caption("Esc to clear search"), x + 6, top + 22, muted, false);
+            }
             for (int i = start(), end = visibleEnd(); i < end; i++) {
                 Row row = rows.get(i);
                 int ry = row.open.getY(), h = row.open.getHeight();
                 boolean focused = row.open.isFocused() || row.open.isMouseOver(mx, my);
-                if (!content.settings && row.module == null) {
+                if (!pageList() && row.module == null) {
                     // Bind following headings to their first feature without changing row hit targets.
                     int headingY = ry + (i > start() && opensGroup(i) ? 4 : 0);
-                    int tint = focused ? accent : color(ThemeToken.ON_BACKGROUND_SECONDARY);
+                    boolean currentGroup = FeatureGroup.of(selected).label.equals(row.label);
+                    int tint = focused || currentGroup ? accent : muted;
                     g.text(font, AuroraFontRenderer.role(row.label, AuroraFontRenderer.Role.HEADING), x + 6,
                             AuroraFontRenderer.roleTextY(font, headingY, h, AuroraFontRenderer.Role.HEADING), tint, false);
                     String icon = collapsed.contains(row.label) ? "expand_more" : "expand_less";
                     MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph(icon), x + width - 20, headingY + h / 2, 12, tint);
                     continue;
                 }
-                boolean active = arranging ? i == held : content.settings ? pages.get(i) == page : selected.equals(row.module.id);
+                boolean active = arranging ? i == held : pageList() ? pages.get(i) == page
+                        : resultsVisible ? row.module.id.equals(selectedHit) : selected.equals(row.module.id);
                 if (active || row.open.isFocused())
                     MaterialSurface.cached(g, x, ry + 1, width, h - 2, 8,
                             active ? MaterialSurface.inspectorSelection() : 0,
@@ -765,17 +930,19 @@ final class SplitMenu {
                 float centerY = ry + h / 2f;
                 MaterialIconRenderer.drawIcon(g, font, row.glyph, x + 14, centerY, 13,
                         active || focused ? accent : muted);
-                drawName(g, row, active || focused ? accent : muted);
+                drawName(g, row, active || focused ? accent : fg);
                 if (arranging) MaterialIconRenderer.drawIcon(g, font, IconCatalog.glyph("drag_indicator"),
                         x + width - 14, centerY, 13, active ? accent : muted);
                 if (row.toggle != null) {
                     row.slider.focusedVisual(row.toggle.isFocused()).renderOverlay(g, x + width - 34, centerY - 7, 28, 14, mx, my);
                 }
+                if (resultsVisible && row.open.isMouseOver(mx, my))
+                    TooltipPresenter.offer(row, row.module.name, x, ry, row.open.getWidth(), h);
                 if (!arranging && row.open.isFocused() && row.module != null)
                     TooltipPresenter.offerFocused(row, row.module.hoverText(), x, ry, row.open.getWidth(), h);
             }
             if (rows.size() > count) {
-                if (!content.settings && visibleEnd() < rows.size())
+                if (!pageList() && visibleEnd() < rows.size())
                     pageArrow(g, font, x + width / 2, top + viewportHeight, mx, my);
                 ScrollbarChrome.track(g, edge - 7, top, viewportHeight, ThemeToken.ON_BACKGROUND);
                 var thumb = ScrollbarChrome.thumb(top, viewportHeight, thumbHeight(),

@@ -1,6 +1,14 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.SourceTree;
+import com.aurora.client.feature.FeatureCatalog;
+import com.aurora.client.module.Module;
+import com.aurora.client.screen.setting.BooleanSetting;
+import com.aurora.client.screen.setting.PairSetting;
+import com.aurora.client.screen.setting.SectionHeaderSetting;
+import com.aurora.client.screen.setting.SliderSetting;
+import com.aurora.client.search.SearchIndex;
+import java.util.List;
 import com.aurora.client.ui.util.MenuScale;
 import com.aurora.client.ui.util.SplitLayout;
 import org.junit.jupiter.api.Test;
@@ -9,6 +17,48 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Regression boundaries for the only feature and settings host. */
 class SplitMenuTest {
+    @Test void eachCategoryCanBeReachedFromTheShortestSidebar() {
+        var layout = SplitLayout.resolve(500, 316);
+        var groups = java.util.EnumSet.noneOf(FeatureGroup.class);
+        for (var feature : FeatureCatalog.featuresOn(FeatureCatalog.Tab.MODULES))
+            groups.add(FeatureGroup.of(feature.id()));
+        assertEquals(java.util.EnumSet.allOf(FeatureGroup.class), groups);
+        assertTrue(groups.size() <= SplitLayout.sidebarRows(layout.sidebarHeight(layout.frame().y() + 96)));
+        for (String map : List.of("waypoints", "minimap", "world_map"))
+            assertEquals(FeatureGroup.MAPS, FeatureGroup.of(map));
+    }
+
+    @Test void exactDestinationBeatsSimilarlyNamedControlWithoutChangingCachedResults() {
+        var section = new SplitMenu.ControlResult("info_module", 0, 0, "Performance", "Info HUD");
+        var page = new Module("page/Performance", "Performance", "Settings");
+        var cached = List.of(new SearchIndex.Hit<Module>(section, 300, "Performance"),
+                new SearchIndex.Hit<>(page, 300, null));
+        assertSame(page, SplitMenu.prioritizeDestination(cached, "performance").getFirst().value());
+        assertSame(section, cached.getFirst().value());
+        assertSame(cached, SplitMenu.prioritizeDestination(cached, "perf"));
+    }
+
+    @Test void sectionAndPageSearchDistinguishRepeatedLabelsAndBothHalvesOfPairs() {
+        var pair = new PairSetting(new BooleanSetting("Outline", () -> true, v -> {}).resetDefault(() -> false),
+                SliderSetting.ofInt("Thickness", () -> 2, v -> {}, 1, 5).resetDefault(() -> 1));
+        var feature = new FeatureMetadata("example", "Style", "", () -> true, v -> {}, List.of(
+                new SectionHeaderSetting("Target"), pair, new SectionHeaderSetting("Others"),
+                new BooleanSetting("Outline", () -> false, v -> {}))).pageSummary("Highlight nearby players.");
+        var page = new SettingsPages.Page("World", List.of(feature));
+        var builder = SearchIndex.<Module>builder();
+        SplitMenu.addSearchEntry(builder, new Module(feature.id, feature.displayName, ""), feature, page);
+        var index = builder.build();
+        for (String query : List.of("target outline", "thickness world")) {
+            var found = assertInstanceOf(SplitMenu.ControlResult.class, index.search(query, 0).getFirst().value());
+            assertEquals(1, found.row);
+            assertEquals("example", found.ownerId);
+            assertEquals("World / Style / Target", found.description);
+        }
+        assertEquals(2, index.search("outline", 0).size());
+        assertEquals(3, ((SplitMenu.ControlResult) index.search("others outline", 0).getFirst().value()).row);
+        assertEquals("example", index.search("nearby", 0).getFirst().value().id);
+    }
+
     @Test void compactWindowsKeepBothPanesAndRoundTripPointerCoordinates() {
         for (int w : new int[]{320, 499, 500, 640, 749, 850, 1070, 1920}) {
             for (int h : new int[]{240, 315, 400, 520, 760, 1080}) {
@@ -76,7 +126,8 @@ class SplitMenuTest {
         assertTrue(menu.contains("screen.revealMatch(via.get(id)"));
         assertTrue(menu.contains("new ProfileOptionsScreen("));
         String add = menu.substring(menu.indexOf("private void add(Module"), menu.indexOf("m::toggle"));
-        for (String prefix : java.util.List.of("profile/", "page/", "control/", "waypoint/", "manager/"))
+        assertTrue(add.contains("if (m instanceof ControlResult hit)"));
+        for (String prefix : List.of("profile/", "page/", "waypoint/", "manager/"))
             assertTrue(add.contains(prefix), prefix);
     }
 

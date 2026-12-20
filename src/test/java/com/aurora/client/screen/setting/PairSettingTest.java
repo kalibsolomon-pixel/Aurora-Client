@@ -98,8 +98,6 @@ class PairSettingTest {
     }
 
     @Test void hostsReachPairedHalvesForSearchRevealPopupsAndFocus() throws Exception {
-        String screen = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/SplitMenu.java"));
-        assertTrue(screen.contains("for (var part : row.rowParts()) labels.add(part.label)"));
         String detail = Files.readString(SourceTree.resolve(SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureDetailScreen.java"));
         assertTrue(detail.contains("part.label.equals(match)") && detail.contains("reveal(row)"));
         assertTrue(detail.contains("pendingReveal = setting.row();"));

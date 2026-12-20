@@ -51,11 +51,22 @@ keep their colors. Fresh installs use mint (`#8DEECD`) on a deep green window
   Align the sidebar and detail scroll tracks at the bottom. Use whole rows
   and keep expanded headings with their first feature. For names that exceed
   the column width, use the caption font and wrap at a word boundary.
-  A feature name opens its settings. Its separate switch changes the feature
-  without navigating. A custom card order replaces
-  the default collapsible groups. Search matches settings as well as features.
-  Enter opens the first match. Arrow keys and Page Up and Page Down move along
+  A name opens its settings. Its switch changes the feature in place.
+  Group features by View, Combat, HUD, Maps, Items and Tools. Keep all six
+  headings visible together when folded. The control beside search collapses
+  or expands them together. Preserve the player's saved order within groups.
+- Keep search in the same place on Features and Settings. Show the destination
+  under each control result. Match page and section names as well as labels.
+  Selecting a result opens its section and reveals the actual row, including
+  when two sections use the same label. Enter opens the first match. Escape
+  or the clear button restores the list. Return to the last Settings page
+  and remember each detail pane's scroll offset for this menu session.
+  Arrow keys and Page Up and Page Down move along
   the sidebar, scrolling it independently.
+- Give each Settings page a short description in the sidebar. In a collapsed
+  section, show up to three control names that fit beside its heading. Keep the
+  heading and chevron clear. Put adjacent rows without a heading on a single
+  surface. A pinned list keeps its own body and header.
 - Reserve capsule shapes for actions, switches and segmented choices. Use
   smaller radii for recessed groups and numeric readouts. Keep the slider
   thumb vertical with the value at the right. Crosshair size, thickness and

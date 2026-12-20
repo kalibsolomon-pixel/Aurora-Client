@@ -40,6 +40,45 @@ final class InspectorPage {
     private int previewEnd, groupGap;
     private boolean paired;
 
+    /** Keep the header scannable at small menu widths. Full descriptions remain available on hover. */
+    static String summary(String id, String fallback) {
+        return switch (id) {
+            case "zoom" -> "Hold the zoom key to get a closer look without a spyglass.";
+            case "full_bright" -> "Brighten caves, underwater areas and night scenes.";
+            case "no_fog" -> "See farther by reducing distance fog.";
+            case "pack_tweaks" -> "Adjust overlays, camera effects, weather and skies.";
+            case "player_health" -> "Show health above players and mobs or on your HUD.";
+            case "free_look" -> "Look around without changing your direction of travel.";
+            case "block_overlay" -> "Choose the outline and fill of the block you target.";
+            case "toggle_sprint_sneak" -> "Press once to sprint or sneak, then press again to stop.";
+            case "alerts" -> "Get warnings for low durability and expiring effects.";
+            case "crosshair" -> "Choose a shape or draw your own crosshair.";
+            case "hitbox" -> "Style hitboxes, eye levels and sight lines.";
+            case "better_hitreg" -> "Adjust when you see and hear hit feedback.";
+            case "hit_color" -> "Change the flash when an entity takes damage.";
+            case "glint_color" -> "Change the shimmer on enchanted items and armor.";
+            case "info_module" -> "Choose which stats and coordinates appear on your HUD.";
+            case "armor_hud" -> "Track armor and held item durability.";
+            case "inventory_hud" -> "Check inventory slots without opening your inventory.";
+            case "potion_hud" -> "Show active effects and their remaining time.";
+            case "ping" -> "Show latency on your HUD, in the player list or on nametags.";
+            case "totem_pop" -> "Count how many Totems of Undying have activated.";
+            case "waypoints" -> "Mark places in the world and find them again.";
+            case "container_preview" -> "Hover over a shulker box or ender chest to see inside.";
+            case "item_physics" -> "Make dropped items lie flat where they land.";
+            case "particles" -> "Find a particle to hide it or change its size.";
+            case "held_item_seams" -> "Hide gaps between the faces of held items.";
+            case "keystrokes" -> "Show key presses and mouse clicks as you play.";
+            case "minimap" -> "Show nearby terrain, waypoints and entities on your HUD.";
+            case "scoreboard" -> "Move, resize and restyle the scoreboard.";
+            case "vanilla_hud" -> "Move, resize or hide Minecraft HUD elements.";
+            case "chat" -> "Customize chat messages, search and history.";
+            case "media_controls" -> "Control playback and show the current track.";
+            case "memory" -> "Save the last few minutes of play as a clip.";
+            default -> fallback;
+        };
+    }
+
     InspectorPage(FeatureMetadata feature) {
         settings = false;
         switch (feature.id) {
@@ -145,7 +184,7 @@ final class InspectorPage {
             case "General" -> "Customize keyboard shortcuts, search and sound.";
             case "Appearance" -> "Adjust the menu size, colors, text and glass.";
             case "World & HUD" -> "Choose how the world, player list and nametags look.";
-            case "Performance" -> "Check compatibility, review optimizations and tune performance.";
+            case "Performance" -> "Measure performance, tune input and check compatibility.";
             case "Tools" -> "Manage screenshots, resource packs and diagnostics.";
             default -> "";
         };
@@ -233,9 +272,11 @@ final class InspectorPage {
             var row = (FeatureSetting) header.key();
             if (!(row instanceof SectionHeaderSetting) && !standalone(row)) continue;
             var last = header;
-            while (row instanceof SectionHeaderSetting && i + 1 < layout.size()
-                    && !(layout.at(i + 1).key() instanceof SectionHeaderSetting))
+            while (i + 1 < layout.size()) {
+                var next = (FeatureSetting) layout.at(i + 1).key();
+                if (row instanceof SectionHeaderSetting ? next.section() != row : !standalone(next)) break;
                 last = layout.at(++i);
+            }
             int y = (int) header.y(scroll);
             int bottom = (int) (last.y(scroll) + last.height());
             boolean open = row instanceof SectionHeaderSetting section && section.expanded();
@@ -275,7 +316,8 @@ final class InspectorPage {
             // The search bar is pinned above the viewport. Leave room for the
             // preceding standalone card's lower inset before the first result.
             y += PAD + groupGap - gap;
-        } else if (header || standalone(row)) {
+        } else if (header || standalone(row) && (layout.size() == 0
+                || !standalone((FeatureSetting) layout.at(layout.size() - 1).key()))) {
             // A preview ends at its own edge. Groups also extend PAD below their last row.
             int previousPad = y == previewEnd ? 0 : PAD;
             y += y == origin ? PAD : previousPad + PAD + groupGap - gap;

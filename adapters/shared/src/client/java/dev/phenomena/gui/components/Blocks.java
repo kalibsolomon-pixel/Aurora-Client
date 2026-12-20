@@ -164,7 +164,7 @@ public final class Blocks {
       var f = font();
       var role = AuroraFontRenderer.Role.HEADING;
       var title = AuroraFontRenderer.role(AuroraFontRenderer.ellipsizeRole(f, text, w, role), role);
-      g.text(f, title, x, y + 2, Theme.accent(), false);
+      g.text(f, title, x, y + 2, Theme.ink(), false);
       int tw = f.width(title) + 6;
       if (right != null && !right.isEmpty()) {
         String r = fitCaption(f, right, Math.max(0, w - tw - 10));

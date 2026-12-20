@@ -677,7 +677,7 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
     int left = frame.x() + 16;
     var titleRole = AuroraFontRenderer.Role.TITLE;
     int baseline = AuroraFontRenderer.roleTextY(font, mid - 10, 20, titleRole);
-    MaterialIconRenderer.drawIcon(g, font, PULSE, left + 6, mid, 15, Theme.accent());
+    MaterialIconRenderer.drawIcon(g, font, PULSE, left + 6, mid, 15, Theme.ink());
     g.text(font, AuroraFontRenderer.role("Pulsar", titleRole), left + 19, baseline, Theme.TEXT(), false);
     g.fill(divider - 1, frame.y() + 9, divider, frame.bottom() - 9, Theme.BORDER_SOFT());
     int breakY = tabButtons.get(Tab.HISTORY.ordinal()).getY() - 8;
