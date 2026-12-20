@@ -1,7 +1,19 @@
 # Aurora Client status
 
-Updated 2026-12-19. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-20. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
+
+## Aurora Client 3.14.3
+
+The [feature list](SETTINGS_TREE.md) keeps every feature directly accessible, with
+optional headings and an enabled-only filter. Thirteen HUD features have live previews.
+Settings now has separate Keybinds, Multiplayer and Diagnostics pages. Animations
+adds first- and third-person options for food, drinks, brushes and goat horns.
+
+On Minecraft 26.4.1 OpenGL, the interface review covered all 39 feature destinations
+and eight Settings pages at 1074 × 720 and 756 × 480. No rows overlapped in the
+783 measured initial-layout rows. The review also covered key conflicts and reset,
+profile sharing, search and both feature list modes.
 
 ## Aurora Client 3.14.2
 
