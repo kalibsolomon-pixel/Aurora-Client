@@ -1841,10 +1841,15 @@ public class AuroraConfig implements Cloneable {
     }
 
     /** Copy on the client thread. Only the newest queued snapshot needs encoding. */
-    public static void save() {
+    public static void save() { save(true); }
+
+    /** A switch or rename changes the pointer without editing the profile's settings. */
+    public static void saveProfilePointer() { save(false); }
+
+    private static void save(boolean edited) {
         if (configWritesBlocked) return;
         try {
-            if (INSTANCE.profileBound) INSTANCE.advanceCheckpoint();
+            if (edited && INSTANCE.profileBound) INSTANCE.advanceCheckpoint();
             enqueue(new ConfigSnapshot(INSTANCE));
         } catch (RuntimeException e) {
             LOGGER.error("Failed to snapshot Aurora config", e);

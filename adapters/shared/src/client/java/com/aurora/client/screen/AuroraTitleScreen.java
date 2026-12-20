@@ -141,7 +141,7 @@ public class AuroraTitleScreen extends NativeGui.ScreenBase implements ThemedScr
 
         var aurora = composition.icon(0);
         addRenderableWidget(IconButton.brand(aurora.x(), aurora.y(), aurora.width(), Component.translatable("aurora.button.aurora_settings"),
-                () -> NativeUi.setScreen(this.minecraft, AuroraScreen.create())));
+                () -> NativeUi.setScreen(this.minecraft, AuroraScreen.openMenu())));
         int slot = 1;
         if (memory) {
             var library = composition.icon(slot++);

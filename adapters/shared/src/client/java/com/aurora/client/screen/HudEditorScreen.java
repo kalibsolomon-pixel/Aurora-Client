@@ -206,7 +206,7 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
                     AuroraClient.captureLayouts(AuroraClient.modules());
                     AuroraConfig.save();
                     if (this.minecraft != null) {
-                        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, AuroraScreen.create());
+                        com.aurora.client.adapter.NativeUi.setScreen(this.minecraft, AuroraScreen.openMenu());
                     }
                 }).primary(true));
 

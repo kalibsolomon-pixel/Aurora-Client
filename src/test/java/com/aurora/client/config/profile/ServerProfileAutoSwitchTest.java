@@ -70,12 +70,48 @@ class ServerProfileAutoSwitchTest {
         queue.poll(5, java.util.concurrent.TimeUnit.SECONDS).run();
         assertTrue(manual.join());
         assertTrue(manager.switchTo("default"));
+        var cancelled = manager.switchAsync(name, queue::add);
+        var delayed = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertFalse(manager.switchAsync("default", queue::add).join());
+        delayed.run();
+        assertFalse(cancelled.join());
         var stale = manager.switchAsync(name, queue::add);
         var old = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
         assertTrue(manager.delete(name));
         old.run();
         assertFalse(stale.join());
         assertEquals("default", manager.currentProfile());
+    }
+
+    @Test void aQueuedDeletionIsNeverBackedUpAsCorruption() throws Exception {
+        var manager = ProfileManager.getInstance();
+        String name = unique("pending-delete");
+        assertTrue(manager.create(name));
+        assertTrue(manager.flushPending(5000));
+        var writer = new AtomicJsonWriter("test-pending-delete");
+        var release = new java.util.concurrent.CountDownLatch(1);
+        manager.setWriterForTest(writer);
+        try {
+            var target = temporary.resolve("profiles/" + name + ".json");
+            assertTrue(Files.exists(target));
+            writer.submitLazy(temporary.resolve("hold.json"), () -> {
+                try { release.await(5, java.util.concurrent.TimeUnit.SECONDS); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                return "{}";
+            });
+            // Pause between scheduling deletion and the stale reader observing the tombstone.
+            writer.delete(target);
+            writer.delete(target.resolveSibling(name + ".json.last-good"));
+            assertFalse(manager.switchAsync(name, Runnable::run).get(3, java.util.concurrent.TimeUnit.SECONDS));
+            try (var files = Files.list(target.getParent())) {
+                assertFalse(files.anyMatch(file -> file.getFileName().toString().startsWith(name + ".json.corrupt-")));
+            }
+        } finally {
+            release.countDown();
+            assertTrue(writer.flush(5000));
+            manager.setWriterForTest(null);
+            com.aurora.client.config.ConfigRecoveryNotices.clear();
+        }
     }
 
     @Test

@@ -694,7 +694,7 @@ public final class FeatureRegistry {
                                 .visibleWhen(() -> cfg.crosshairIndicatorEnabled && cfg.crosshairIndicatorStyle == AuroraConfig.CrosshairStyle.CUSTOM)
                 ));
         addWithSettings("hitbox",
-                "Draws entity hitboxes with your own color, line width, and optional eye-level and look-direction lines — a cleaner, always-on replacement for vanilla's F3+B boxes. Seeing exact hitboxes helps you understand reach and where an entity can actually be hit. Movement smoothing is automatic: Aurora detects servers that bundle or throttle movement packets (like minemen.club's anticheat) and smooths the hitbox in real time, so it never stutters or jumps.",
+                "Draws entity hitboxes with your own color, line width, and optional eye-level and look-direction lines — a cleaner, always-on replacement for vanilla's F3+B boxes. Seeing exact hitboxes helps you understand reach and where an entity can actually be hit.",
                 () -> cfg.hitboxEnabled || cfg.hitboxTargetEnabled,
                 v -> { cfg.hitboxEnabled = v; cfg.hitboxTargetEnabled = v; },
                 List.of(

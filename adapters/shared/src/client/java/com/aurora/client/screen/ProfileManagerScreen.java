@@ -926,18 +926,16 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
             return true;
         }
 
-        // Click on the card body (not on a control) → switch if not active.
+        // Clicking the current card also supersedes a switch that is still loading.
         // (The base's band + X-extent test is what gives the body click its
         // horizontal bound.)
-        if (!name.equals(ProfileManager.getInstance().currentProfile())) {
-            commitEditors();
-            ProfileManager.getInstance().switchAsync(name, net.minecraft.client.Minecraft.getInstance()::execute)
-                    .thenAccept(applied -> {
-                        if (applied && com.aurora.client.config.ConfigRecoveryNotices.isEmpty()) flash("Switched to " + name);
-                    });
-            return true;
-        }
-        return false;
+        var profiles = ProfileManager.getInstance();
+        if (!name.equals(profiles.currentProfile())) commitEditors();
+        profiles.switchAsync(name, net.minecraft.client.Minecraft.getInstance()::execute)
+                .thenAccept(applied -> {
+                    if (applied && com.aurora.client.config.ConfigRecoveryNotices.isEmpty()) flash("Switched to " + name);
+                });
+        return true;
     }
 
     @Override

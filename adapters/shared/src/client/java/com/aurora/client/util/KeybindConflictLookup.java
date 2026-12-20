@@ -180,8 +180,11 @@ public final class KeybindConflictLookup {
             String other = first.putIfAbsent(binding, label);
             if (other != null) shared.add(other + " / " + label);
         };
-        profile.bindings().forEach((id, binding) -> add.accept(
-                id.replaceFirst("Key$", "").replaceAll("([a-z])([A-Z])", "$1 $2"), binding));
+        for (var entry : com.aurora.client.config.KeybindCatalog.ALL) {
+            var binding = profile.bindings().get(entry.field());
+            if (binding != null) add.accept(Component.translatable(entry.translationKey()).getString(), binding);
+        }
+        var vanillaDefaults = new java.util.HashSet<Integer>();
         ProfileManager.getInstance().hotkeys().forEach((name, binding) -> add.accept("Profile " + name, binding));
         for (var mapping : Minecraft.getInstance().options.keyMappings) {
             if (mapping.getCategory() == AuroraKeybinds.CATEGORY || isDebugChord(mapping)) continue;
@@ -195,11 +198,9 @@ public final class KeybindConflictLookup {
                 } catch (RuntimeException unknown) { /* apply also retains the current binding */ }
             }
             if (binding < 0) continue;
-            String label = Component.translatable(id).getString();
-            // F3 overlay and modifier intentionally share a key in the default controls.
-            if (id.equals("key.debug.modifier") && mapping.isDefault() && binding == VanillaKeyCombos.binding(mapping))
-                continue;
-            else add.accept(label, binding);
+            // Count intentional vanilla default pairs (e.g. F3) once, using the incoming key.
+            if (binding == VanillaKeyCombos.storedKey(mapping.getDefaultKey()) && !vanillaDefaults.add(binding)) continue;
+            add.accept(Component.translatable(id).getString(), binding);
         }
         return List.copyOf(shared);
     }

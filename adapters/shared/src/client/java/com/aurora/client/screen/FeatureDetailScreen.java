@@ -131,6 +131,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private int descriptionPitch() { return AuroraFontRenderer.captionPitch(this.font); }
 
     private final SplitMenu.Sidebar sidebar;
+    void openFilter(String filter) { sidebar.openFilter(filter); }
     private com.aurora.client.ui.util.SplitLayout split;
     @Override public boolean splitInspector() { return true; }
 
@@ -1182,6 +1183,16 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         });
     }
 
+    void recordEdits() {
+        var cfg = AuroraConfig.get();
+        if (initialValues == null || !java.util.Objects.equals(openedProfile, cfg.activeProfile)) return;
+        var values = meta.preferences().snapshot(cfg);
+        if (java.util.Arrays.equals(initialValues, values)) return;
+        com.aurora.client.config.FeaturePreferences.edited(cfg, meta.id);
+        initialValues = values;
+        AuroraConfig.save();
+    }
+
     /**
      * Minecraft may replace a screen without invoking its onClose() method.
      * The removed() hook is therefore the final capture-lifecycle boundary;
@@ -1189,13 +1200,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
      */
     @Override
     public void removed() {
-        var cfg = AuroraConfig.get();
-        if (initialValues != null && java.util.Objects.equals(openedProfile, cfg.activeProfile)
-                && !java.util.Arrays.equals(initialValues, meta.preferences().snapshot(cfg))) {
-            com.aurora.client.config.FeaturePreferences.edited(cfg, meta.id);
-            initialValues = meta.preferences().snapshot(cfg);
-            AuroraConfig.save();
-        }
+        recordEdits();
         sidebar.rememberScroll(scroll.current());
         closeTransientState();
         super.removed();

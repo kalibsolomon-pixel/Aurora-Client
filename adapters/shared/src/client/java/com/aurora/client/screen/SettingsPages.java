@@ -275,23 +275,23 @@ public final class SettingsPages {
                         new StatusRow("Last test", HardwareMonitor::result))
                         .pageSummary("Measure ten seconds of play against your FPS goal."),
                 group("test_results", "Test Results",
-                        StatusRow.summary("Average / low / p95", () -> HardwareMonitor.entry(false)),
+                        StatusRow.summary("Average / low / p95", () -> HardwareMonitor.entry(false), HardwareMonitor::summaryRevision),
                         new StatusRow("50 ms or longer", HardwareMonitor::spikes),
-                        StatusRow.summary("Test settings", () -> HardwareMonitor.entry(true)),
+                        StatusRow.summary("Test settings", () -> HardwareMonitor.entry(true), HardwareMonitor::summaryRevision),
                         new StatusRow("Expected in similar play", () -> HardwareMonitor.advice().forecast()),
                         new StatusRow("Likely limit", () -> HardwareMonitor.advice().cause()),
                         new StatusRow("Recommendation", () -> HardwareMonitor.advice().suggestion()))
                         .pageSummary("Review frame times and see what may be limiting performance."),
                 group("trial", "Trial Settings",
-                        StatusRow.summary("Next step", HardwareMonitor::nextStep),
-                        StatusRow.summary("Trial change", HardwareMonitor::preview),
+                        StatusRow.summary("Next step", HardwareMonitor::nextStep, HardwareMonitor::summaryRevision),
+                        StatusRow.summary("Trial change", HardwareMonitor::preview, HardwareMonitor::summaryRevision),
                         ButtonSetting.semantic("Try One Setting", "Apply", HardwareMonitor::tryChange)
                                 .disabled(() -> !HardwareMonitor.canTry())
                                 .description("Apply the displayed setting, then repeat the same route and measure again."),
                         ButtonSetting.semantic("Repeat Gameplay Test", "Retest", HardwareMonitor::measure)
                                 .disabled(() -> !HardwareMonitor.hasTrial())
                                 .description("Follow the same route for ten seconds. Keep the same resolution and other settings. Changing worlds undoes the trial."),
-                        StatusRow.summary("Change from baseline", HardwareMonitor::trialDelta),
+                        StatusRow.summary("Change from baseline", HardwareMonitor::trialDelta, HardwareMonitor::summaryRevision),
                         ButtonSetting.semantic("Keep Trial Setting", "Keep", HardwareMonitor::keep)
                                 .disabled(() -> !HardwareMonitor.canKeep())
                                 .description("Accept the current trial and discard the undo value."),
@@ -300,7 +300,7 @@ public final class SettingsPages {
                                 .description("Restore the setting from before this trial unless you already changed it."),
                         ButtonSetting.semantic("Browse Local Tests", "Next", HardwareMonitor::cycle)
                                 .description("Cycle through the last ten successful gameplay tests. Compare the newest against the selected earlier run."),
-                        StatusRow.summary("Latest vs earlier", HardwareMonitor::comparison))
+                        StatusRow.summary("Latest vs earlier", HardwareMonitor::comparison, HardwareMonitor::summaryRevision))
                         .pageSummary("Try one suggested change at a time and compare it with earlier tests."),
                 compatibility(), optimizationOwners(cfg),
                 group("support", "Support", copyDiagnostics, copyDiagnosticsDiff)

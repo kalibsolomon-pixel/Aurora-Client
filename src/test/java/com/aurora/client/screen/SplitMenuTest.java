@@ -17,6 +17,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Regression boundaries for the only feature and settings host. */
 class SplitMenuTest {
+    @Test void trialSummaryRefreshesOnTheNextReadAfterAChange() {
+        var revision = new java.util.concurrent.atomic.AtomicLong();
+        var value = new java.util.concurrent.atomic.AtomicReference<>("Apply");
+        var row = StatusRow.summary("Next step", value::get, revision::get);
+        assertEquals("Apply", row.currentDescription());
+        value.set("Retest");
+        revision.incrementAndGet();
+        assertEquals("Retest", row.currentDescription());
+        value.set("Measure again");
+        revision.incrementAndGet();
+        assertEquals("Measure again", row.currentDescription());
+    }
+
     @Test void eachCategoryCanBeReachedFromTheShortestSidebar() {
         var layout = SplitLayout.resolve(500, 316);
         var groups = java.util.EnumSet.noneOf(FeatureGroup.class);

@@ -28,6 +28,7 @@ public final class PortableProfile {
     private static void checkCanvas(JsonObject data, String name, int width, int height, boolean[] pixels) {
         if (!data.has(name + "Width") && !data.has(name + "Height") && !data.has(name + "Pixels")) return;
         if (width < 1 || width > GridDims.MAX_DIM || height < 1 || height > GridDims.MAX_DIM
+                || !data.has(name + "Width") || !data.has(name + "Height")
                 || !data.has(name + "Pixels") || pixels.length != width * height) {
             throw new IllegalArgumentException(name);
         }
@@ -61,6 +62,7 @@ public final class PortableProfile {
         String key = field.getName();
         Class<?> type = field.getType();
         return !Modifier.isStatic(field.getModifiers()) && ProfileFieldSet.isProfileScoped(key)
+                && !key.startsWith("streamer") && !key.equals("shareAuroraLogo")
                 && !key.equals("memoryEnabled") && !key.equals("memoryAutoRecord") && !key.equals("pulsarEnabled")
                 && !KeybindMigrator.KEY_FIELDS.contains(key) && !key.equals("keybindVersion")
                 && (type.isPrimitive() || type.isEnum() || type == Integer.class
@@ -75,11 +77,30 @@ public final class PortableProfile {
         boolean includes(String field) {
             if (this == ALL) return true;
             if (field.equals("moduleLayouts")) return this == HUD;
-            boolean appearance = field.startsWith("theme") || field.startsWith("crosshair")
-                    || field.startsWith("anim") || field.equals("activeFont")
-                    || field.startsWith("text") || field.startsWith("particle")
-                    || field.endsWith("Color") || field.endsWith("BgMode");
-            return appearance ? this == APPEARANCE : this == GAMEPLAY;
+            // Share whole feature families. A colour or background belongs with its feature.
+            if (this == APPEARANCE) return matches(field, VISUAL);
+            return this == GAMEPLAY && matches(field, PLAY);
+        }
+
+        private static final String[] VISUAL = {
+                "theme", "activeFont", "text", "crosshair", "anim", "smoothAnimations", "swing",
+                "viewBob", "idleSway", "particle", "hitColor", "glintColor", "blockOverlay", "customSky",
+                "customTitle", "motionBlur", "colorSaturation", "gradientDither", "smoothFog", "hudColor",
+                "fixHeldItemSeams", "heldItemInflation", "itemPhysics", "itemScale", "mainHand", "offHand"
+        };
+        private static final String[] PLAY = {
+                "zoom", "fullBright", "chat", "info", "showFps", "showCoords", "showTime", "pingHud",
+                "cps", "armor", "reach", "potion", "effectExpiry", "toolDurability", "freeLook",
+                "saturationBar", "tab", "nametag", "toggleSprint", "sprintHud", "totem", "shield",
+                "playerHealth", "noFog", "fogDistance", "underwater", "lava", "localTime", "localWeather",
+                "fireOverlay", "hurtCam", "keystrokes", "waypoint", "deathWaypoint", "minimap", "worldMap",
+                "hitbox", "damageTilt", "smoothFov", "hotbar", "containerPreview", "serverList",
+                "soundVolumes", "scoreboard", "hitreg", "media", "memory", "inputSampling"
+        };
+
+        private static boolean matches(String field, String[] prefixes) {
+            for (String prefix : prefixes) if (field.startsWith(prefix)) return true;
+            return false;
         }
     }
 
@@ -114,7 +135,7 @@ public final class PortableProfile {
         var data = JsonParser.parseString(text.substring(PREFIX.length())).getAsJsonObject();
         data.keySet().removeIf(key -> !section.includes(key));
         AuroraConfig checked = new AuroraConfig();
-        int count = 0;
+        var accepted = new JsonObject();
         for (Field field : AuroraConfig.class.getFields()) {
             String key = field.getName();
             if (!portable(field) || !data.has(key)) continue;
@@ -138,15 +159,14 @@ public final class PortableProfile {
             try {
                 field.set(checked, decoded);
             } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
-            copy.fields.put(key, JSON.toJsonTree(decoded, field.getGenericType()));
-            count++;
+            accepted.add(key, JSON.toJsonTree(decoded, field.getGenericType()));
         }
         // Dimensions and pixels can arrive in any order. Validate both canvases as units.
         checkCanvas(data, "crosshairCustom", checked.crosshairCustomWidth, checked.crosshairCustomHeight,
                 checked.crosshairCustomPixels);
         checkCanvas(data, "crosshairIndicatorCustom", checked.crosshairIndicatorCustomWidth,
                 checked.crosshairIndicatorCustomHeight, checked.crosshairIndicatorCustomPixels);
-        if (count == 0 || checked.theme.mode == null || checked.moduleLayouts.size() > 1024 || !Double.isFinite(checked.theme.backgroundOpacity)
+        if (accepted.size() == 0 || checked.theme.mode == null || checked.moduleLayouts.size() > 1024 || !Double.isFinite(checked.theme.backgroundOpacity)
                 || checked.theme.backgroundOpacity < 0 || checked.theme.backgroundOpacity > 1
                 || checked.theme.blurRadius < 0 || checked.theme.blurRadius > 10) throw new IllegalArgumentException();
         for (var layout : checked.moduleLayouts.values()) {
@@ -154,5 +174,6 @@ public final class PortableProfile {
                     || Math.abs((long) layout.offsetX) > 65536 || Math.abs((long) layout.offsetY) > 65536)
                 throw new IllegalArgumentException("Invalid layout");
         }
+        copy.fields.putAll(accepted.asMap());
     }
 }

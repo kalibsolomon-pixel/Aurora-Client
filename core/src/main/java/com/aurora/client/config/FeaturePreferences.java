@@ -13,7 +13,8 @@ public final class FeaturePreferences {
     private static final AuroraConfig DEFAULTS = AuroraConfig.defaults();
     private static final Field[] SCALARS = Arrays.stream(AuroraConfig.class.getFields())
             .filter(f -> !Modifier.isStatic(f.getModifiers()) && !Modifier.isTransient(f.getModifiers()))
-            .filter(f -> f.getType().isPrimitive() || f.getType().isEnum() || f.getType() == String.class)
+            .filter(f -> f.getType().isPrimitive() || f.getType() == Integer.class
+                    || f.getType().isEnum() || f.getType() == String.class)
             .toArray(Field[]::new);
     private final Field[] fields;
 

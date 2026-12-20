@@ -212,7 +212,7 @@ public final class PhenomenaClient {
       dev.phenomena.gui.ui.UiState.SESSION.openFight(fight.id());
       NativeUi.setScreen(mc, new PhenomenaScreen(parent));
     };
-    if (!history.isEmpty() || !store.submit(() -> mc.execute(show))) show.run();
+    if (history.stream().anyMatch(f -> !f.manual()) || !store.submit(() -> mc.execute(show))) show.run();
   }
 
   public static void openDashboard(Screen parent) {

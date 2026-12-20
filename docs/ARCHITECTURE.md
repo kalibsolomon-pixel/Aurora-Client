@@ -193,7 +193,10 @@ and the active profile name alongside the settings. A full profile save advances
 the same revision. At startup, a newer config for that same profile restores the
 saved settings while retaining profile metadata, vanilla bindings and pack order.
 A newer or equal profile wins, as do legacy profiles when no checkpoint exists.
-Changing the active profile starts from that profile's own revision.
+Switching binds the incoming name and revision before any controls or pack
+callback can save. A pointer-only save after a switch or rename keeps that
+revision. During recovery Aurora migrates legacy keys before copying current
+settings so that shared controls cannot mark old key codes as converted.
 
 Routine saves copy mutable configuration data, including Waypoints, HUD layouts,
 Pulsar settings and theme values, before leaving the client thread.
@@ -210,7 +213,10 @@ incoming file on a single reader. It resolves pending writes, checks recovery
 files, migrates settings and decodes a detached config. The client discards stale
 results after newer requests or changes to the source or destination profile.
 Only then does it snapshot the outgoing profile, install the new settings,
-update controls and packs, and notify listeners. Startup still loads synchronously.
+update controls and packs, and notify listeners. Selecting the active card
+cancels a pending switch. Listed unreadable files follow the same recovery
+path as at startup. A pending deletion or missing file never triggers a corrupt
+backup. Startup still loads synchronously.
 
 The same reader orders local history operations. Each activation can add a
 checkpoint of the incoming fields, controls and packs. Consecutive identical
@@ -219,8 +225,11 @@ the eight newest across all profiles in `profiles/.history/revisions.json`.
 These can contain private data such as waypoints. Deleting a profile removes
 its history. Restoring creates a new inactive profile without a server
 assignment or profile hotkey. Portable sharing never includes the archive.
-The preview compares effective scoped values on the reader. The adapter
-checks installed pack replacements and keyboard mappings on the client.
+The preview compares effective settings on the reader and counts game
+controls and ordered packs when the profile owns them. The adapter checks
+installed pack replacements and keyboard mappings on the client. Activation
+checks the profile identity, saved contents and ownership switches again.
+A changed target requires a fresh preview.
 
 Theme drags preview through the live setters and commit on release. Crosshair
 and Memory slider definitions supply labels, ranges, steps and bindings for
@@ -245,7 +254,11 @@ all. Profile icons come from the bundled Material Symbols font: `IconCatalog`
 whose evictions are freed at the next frame start.
 
 The core owns profile serialization and the portable sharing format. Imports overlay typed fields
-on a fresh local snapshot and reserve a new name. Only the adapter touches the clipboard. A separate
+on a fresh local snapshot and reserve a new name. Streamer Mode and logo sharing
+remain local to the recipient. Appearance and Gameplay keep a feature's colours
+with its switches. Custom crosshair canvases require both dimensions and all
+pixels. The overlay applies only after validation succeeds.
+Only the adapter touches the clipboard. A separate
 pack bridge captures the ordered selection in Minecraft options. It coalesces profile switches during
 reloads and waits for recovery and pack archiving before applying the latest request.
 The pack updater records old and new pack IDs in the backup directory before it

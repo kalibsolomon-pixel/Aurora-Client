@@ -24,13 +24,19 @@ final class StatusRow extends FeatureSetting {
 
     /** Avoid rebuilding bridge summaries at the display refresh rate. */
     static StatusRow summary(String label, Supplier<String> source) {
+        return summary(label, source, () -> 0L);
+    }
+
+    static StatusRow summary(String label, Supplier<String> source, java.util.function.LongSupplier revision) {
         return new StatusRow(label, new Supplier<>() {
             private String cached;
-            private long lastRead;
+            private long lastRead, lastRevision;
 
             @Override public String get() {
                 long now = System.nanoTime();
-                if (cached == null || now - lastRead >= 1_000_000_000L) {
+                long current = revision.getAsLong();
+                if (cached == null || current != lastRevision || now - lastRead >= 1_000_000_000L) {
+                    lastRevision = current;
                     cached = source.get();
                     lastRead = now;
                 }

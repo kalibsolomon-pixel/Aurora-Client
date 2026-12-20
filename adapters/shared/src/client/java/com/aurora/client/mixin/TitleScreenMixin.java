@@ -79,7 +79,7 @@ public abstract class TitleScreenMixin extends Screen {
 
         Button auroraButton = Button.builder(
                         Component.literal("Aurora Settings"),
-                        btn -> com.aurora.client.adapter.NativeUi.setScreen(Minecraft.getInstance(), AuroraScreen.create()))
+                        btn -> com.aurora.client.adapter.NativeUi.setScreen(Minecraft.getInstance(), AuroraScreen.openMenu()))
                 .bounds(x, y, btnWidth, btnHeight)
                 .build();
         this.addRenderableWidget(auroraButton);

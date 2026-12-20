@@ -9,7 +9,7 @@ final class ProfileSharing {
     private static final ProfileManager profiles = ProfileManager.getInstance();
     private static PortableProfile.Section scope = PortableProfile.Section.ALL;
     private static ProfileManager.Revision revision;
-    private static String previewName;
+    private static ProfileManager.Preview selection;
     private static int historyRequest, previewRequest;
     static String history = "Browse saved versions";
     static String changes = "Choose a profile to compare";
@@ -21,9 +21,9 @@ final class ProfileSharing {
             previewRequest++;
             revision = null;
             history = "Browse saved versions";
-            previewName = null;
+            selection = null;
             warnings = "No profile selected";
-            changes = "Active profile changed";
+            changes = "Switched to " + name;
         });
     }
 
@@ -63,21 +63,23 @@ final class ProfileSharing {
         revision = null;
     }
 
-    static boolean canSwitch() { return previewName != null; }
+    static boolean canSwitch() { return selection != null; }
 
     static void activate() {
-        String name = previewName;
-        if (name == null) return;
-        previewName = null;
-        profiles.switchAsync(name, Minecraft.getInstance()::execute).thenAccept(ok ->
-                changes = ok ? "Switched to " + name : "Profile unavailable");
+        var reviewed = selection;
+        if (reviewed == null) return;
+        selection = null;
+        int ticket = ++previewRequest;
+        profiles.switchPreview(reviewed, Minecraft.getInstance()::execute).thenAccept(ok -> {
+            if (ticket == previewRequest && !ok) changes = "Profile unavailable or changed. Preview again.";
+        });
     }
 
     private static int next;
     static void preview() {
         var names = profiles.listProfileNames();
         int ticket = ++previewRequest;
-        previewName = null;
+        selection = null;
         if (names.size() < 2) {
             changes = "Create a second profile first";
             warnings = "No profile selected";
@@ -99,12 +101,15 @@ final class ProfileSharing {
             var missing = com.aurora.client.modrinth.PackUpdater.replacements().resolve(preview.packs(), available)
                     .stream().filter(id -> !available.contains(id)).toList();
             var conflicts = com.aurora.client.util.KeybindConflictLookup.preview(preview);
-            previewName = preview.name();
+            selection = preview;
             var fields = preview.changed().stream().limit(6)
                     .map(key -> key.replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(java.util.Locale.ROOT)).toList();
-            changes = preview.name() + " / " + preview.changed().size() + " changes  " + String.join(", ", fields);
+            int count = preview.changed().size();
+            changes = preview.name() + " / " + count + (count == 1 ? " change" : " changes")
+                    + (fields.isEmpty() ? "" : "  " + String.join(", ", fields));
             warnings = (missing.isEmpty() ? "No missing packs" : "Missing " + missing.getFirst())
                     + " / " + (conflicts.isEmpty() ? "No duplicate keys"
+                    : conflicts.size() == 1 ? "Shared binding " + conflicts.getFirst()
                     : conflicts.size() + " shared bindings including " + conflicts.getFirst());
         }, mc::execute);
     }
