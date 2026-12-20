@@ -68,7 +68,10 @@ public final class HardwareMonitor {
     }
 
     public static void shutdown() {
-        arming = false;
+        if (arming) {
+            arming = false;
+            journal.clear();
+        }
         revert();
         journal.flush();
         if (history != null) history.flush();

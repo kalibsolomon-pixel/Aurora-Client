@@ -106,6 +106,13 @@ public final class MemoryRecorder {
 
     public static boolean awaitingProfile() { return awaitingProfile; }
 
+    /** A cancelled handshake has no PLAY disconnect. Proxies may reuse a live connection. */
+    public static void abortConfiguration(Connection c) {
+        if (c != connection) return;
+        MemoryRecording.onSessionEnd();
+        stop();
+    }
+
     public static void profileReady(net.minecraft.client.Minecraft mc, boolean ready) {
         if (!awaitingProfile) return;
         awaitingProfile = false;

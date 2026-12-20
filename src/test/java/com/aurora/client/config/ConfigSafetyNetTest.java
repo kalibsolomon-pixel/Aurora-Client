@@ -514,6 +514,31 @@ class ConfigSafetyNetTest {
         assertTrue(queue.isEmpty());
     }
 
+    @Test void connectionUsesSavedMemoryPreferenceAndWaitsForManualChoice() throws Exception {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        var live = AuroraConfig.get();
+        live.memoryEnabled = true;
+        assertTrue(profiles.create("Server"));
+        assertTrue(profiles.setServers("Server", List.of("play.local")));
+        live.memoryEnabled = false;
+        assertTrue(profiles.memoryForServer("play.local"));
+        assertTrue(profiles.joinServer("play.local", Runnable::run).get());
+        assertTrue(live.memoryEnabled);
+        live.memoryEnabled = false;
+        assertTrue(profiles.serverChanged(null, Runnable::run).get());
+        assertFalse(profiles.memoryForServer("play.local"));
+        var queue = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        var manual = profiles.switchAsync("Server", queue::add);
+        var join = profiles.joinServer("unbound.local", queue::add);
+        assertFalse(join.isDone());
+        queue.poll(5, java.util.concurrent.TimeUnit.SECONDS).run();
+        assertTrue(manual.get());
+        assertTrue(join.get());
+        assertEquals("Server", profiles.currentProfile());
+    }
+
     @Test void emptyProfilesCannotReplaceLastGood() throws Exception {
         AuroraConfig.load();
         var manager = ProfileManager.getInstance();
@@ -589,6 +614,8 @@ class ConfigSafetyNetTest {
             assertFalse(keys.contains("memoryContinueAcrossServers"));
             assertFalse(keys.contains("memoryExportAudio"));
             assertFalse(keys.contains("memoryExportHud"));
+            assertFalse(keys.contains("mediaControlsEnabled") || keys.contains("mediaNowPlayingHudEnabled")
+                    || keys.contains("mediaLocalMusic"));
             if (section == PortableProfile.Section.ALL) all.addAll(keys);
             else for (String name : keys) assertTrue(selected.add(name), name);
             if (section == PortableProfile.Section.APPEARANCE)
