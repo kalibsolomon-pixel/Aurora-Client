@@ -439,7 +439,7 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Idle Sway Curve**: dropdown Sine Breath / Lissajous / Smoothstep Drift / Double Sine / Pendulum / Circular · Sine Breath. `{idleSwayCurve}`
   - **Idle Sway Strength**: slider 0–10 · 1. `{idleSwayStrength}`
 - *Using & Switching Items*
-  - **Eating & Drinking** defaults to Vanilla. Compact keeps the item low. Detailed gives first-person bites, sips and bowl meals different movements. `{animEatStyle}`
+  - **Eating & Drinking** defaults to Vanilla. Compact keeps the item low with a gentle bob. Detailed draws food inward and up for each bite, with separate motions for drinks and bowls. This setting controls your first-person view. `{animEatStyle}`
   - **First-Person Brushing** · off. Sweep the brush and draw it back between strokes. `{animFirstPersonBrush}`
   - **First-Person Goat Horn** · off. Lift the horn at the start of a note and lower it at the end. `{animFirstPersonGoatHorn}`
   - **Block Pose**: segmented Vanilla / Classic · Vanilla. Non-shield items in a blocking use. `{animBlockStyle}`
@@ -459,7 +459,7 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Boat Rowing** · off. The driver follows the two paddles independently. `{animRowing}`
   - **Ladder Climbing** · off. Move hands and feet with vertical travel. `{animLadder}`
   - **Eating & Drinking Pose** · off. Players raise food to their mouths or tip their heads back to drink with either hand. `{animConsumePose}`
-  - **Detailed Bites & Sips** · off. With **Eating & Drinking** enabled, players nod with individual bites, tip drinks more slowly and support soup or stew with their free hand. `{animDetailedConsume}`
+  - **Detailed Bites & Sips** · off. With **Eating & Drinking Pose** enabled, players nod with individual bites, tip drinks more slowly and support soup or stew with their free hand. `{animDetailedConsume}`
   - **Brushing** · off. Sweep the brush across the block in time with the dust. `{animBrush}`
   - **Goat Horn** · off. Raise the horn and lean back slightly as the note sounds. `{animGoatHorn}`
   - **Shield Tracking** · off. Raised shields follow the player's gaze farther to the side. The blocking angle stays the same. `{animShieldTracking}`

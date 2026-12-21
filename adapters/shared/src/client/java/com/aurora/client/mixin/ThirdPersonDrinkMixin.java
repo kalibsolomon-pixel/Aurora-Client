@@ -40,9 +40,12 @@ public abstract class ThirdPersonDrinkMixin {
         ItemUseAnimation use = stack.getUseAnimation();
         boolean drink = use == ItemUseAnimation.DRINK;
         if (!drink && !(detailed && use == ItemUseAnimation.EAT)) return;
-        float lift = PlayerPose.ease(ticks / 5f);
+        float lift = PlayerPose.ease(ticks / 4f);
         PoseStackSink wrist = PoseStackSink.on(matrices);
         var meal = detailed ? ItemUsePose.meal(stack, drink) : PlayerPose.Meal.SIP;
+        float contact = detailed ? meal.contact(ticks, cfg.reducedMotion) : 0;
+        // The rigid arm cannot bend at the elbow. Draw the food back toward the face at contact.
+        if (meal == PlayerPose.Meal.BITE) wrist.translate(0, 0, 0.065f * contact * lift);
         if (meal == PlayerPose.Meal.BOWL) wrist.translate(0, 0.08f * lift, -0.08f * lift);
         float sign = side == HumanoidArm.LEFT ? -1 : 1;
         if (meal == PlayerPose.Meal.SIP) {
@@ -50,7 +53,7 @@ public abstract class ThirdPersonDrinkMixin {
             // Turn the neck toward the mouth before tipping the bottle.
             if (detailed) wrist.rotateY(-48f * sign * lift);
         }
-        float angle = detailed ? meal.wristDegrees(meal.contact(ticks, cfg.reducedMotion)) : 77f;
+        float angle = detailed ? meal.wristDegrees(contact) : 77f;
         wrist.rotateX(angle * lift);
         if (meal == PlayerPose.Meal.SIP) wrist.rotateY((detailed ? -90f : 50f) * sign * lift);
     }

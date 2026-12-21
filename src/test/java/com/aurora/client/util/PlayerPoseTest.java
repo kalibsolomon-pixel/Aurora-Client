@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerPoseTest {
     @Test void bitesAndSipsHaveDifferentCadencesAndSmoothContact() {
-        assertEquals(1f, BITE.contact(4, false));
-        assertEquals(0f, BITE.contact(6, false));
+        assertEquals(0f, BITE.contact(4, false));
+        assertEquals(0.5f, BITE.contact(6, false), 1e-5);
+        assertEquals(1f, BITE.contact(8, false));
+        assertEquals(0f, BITE.contact(12, false));
         assertEquals(0f, SIP.contact(5, false));
         assertEquals(1f, SIP.contact(10, false));
         assertEquals(0.5f, BOWL.contact(7.5f, false), 1e-5);
