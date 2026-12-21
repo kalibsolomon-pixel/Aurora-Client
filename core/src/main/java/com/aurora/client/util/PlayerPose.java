@@ -15,14 +15,14 @@ public final class PlayerPose {
     }
 
     public static float consumePitch(float ticks, float look, boolean drink) {
-        float nod = (float) Math.cos(ticks * (drink ? 0.65 : 1.55));
-        return (drink ? -1.59f : -1.56f) + nod * (drink ? 0.035f : 0.095f)
-                + Math.clamp(look, -0.55f, 0.7f) * 0.65f;
+        float pitch = drink ? -1.59f + 0.035f * (float) Math.cos(ticks * 0.65)
+                : -1.32f - 0.23f * Meal.BITE.contact(ticks, false);
+        return pitch + Math.clamp(look, -0.55f, 0.7f) * 0.65f;
     }
 
     /** Pitches in radians, wrist rotation in degrees. Both render passes share one contact curve. */
     public enum Meal {
-        BITE(4, 0, 0.12f, -1.42f, 0.20f, 12, 18),
+        BITE(8, 0, 0.065f, -1.28f, 0.32f, 12, 8),
         SIP(10, -0.15f, -0.17f, -1.58f, 0.20f, 65, 20),
         BOWL(10, 0.26f, -0.10f, -1.35f, 0.13f, 18, 24);
 
@@ -40,7 +40,8 @@ public final class PlayerPose {
 
         public float contact(float ticks, boolean reducedMotion) {
             if (reducedMotion) return 0.75f;
-            return ease(0.5f + 0.5f * (float) Math.cos(ticks * (2 * Math.PI / period)));
+            float phase = 0.5f + 0.5f * (float) Math.cos(ticks * (2 * Math.PI / period));
+            return this == BITE ? phase : ease(phase);
         }
 
         public float headPitch(float contact) { return head + nod * contact; }

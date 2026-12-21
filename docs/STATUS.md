@@ -207,6 +207,9 @@ Classic Damage Tilt and its strength now live only in Animations. Older Pack Twe
 no longer cancel or scale the 1.8 roll. Classic Damage Tilt uses its own strength even when
 Minecraft's Damage Tilt is zero. Turning off Classic Damage Tilt or Animations restores
 Minecraft's saved setting. The preview waits for item data before showing held items.
+The Animations preview also owns its held item models, so opening it with Ephemera
+leaves other players' empty hands empty. Custom eating animations bring food to the
+mouth on a slower rhythm without changing the time it takes to eat.
 
 Per-Sound Volume (Settings → General, cosmetic, 0–100% attenuation only) lets players lower or mute
 individual Minecraft sounds through a searchable mixer with customized, recently played, and

@@ -42,6 +42,23 @@ class HandPosesTest {
         for (var use : selected) assertFalse(ItemUsePose.customFirstPerson(cfg, use));
     }
 
+    @Test void biteLiftsFoodInwardAndUpBeforeDrawingBack() {
+        var away = new Pose();
+        var bite = new Pose();
+        HandPoses.meal(away, BITE, 4, 28, 1, false);
+        HandPoses.meal(bite, BITE, 8, 24, 1, false);
+        assertTrue(bite.x < away.x && bite.y > away.y + 0.1f);
+        assertTrue(bite.z > away.z);
+        assertTrue(Math.abs(bite.roll - away.roll) < 10);
+    }
+
+    @Test void compactEatNeverKicksBackBeforeTheFirstUseTick() {
+        var start = new Pose();
+        HandPoses.compactEat(start, 32.75f, 32, 1);
+        assertEquals(0, start.x);
+        assertEquals(0, start.yaw);
+    }
+
     @Test void mealsHaveDistinctTiltsAndMirrorAroundTheActiveHand() {
         var tilts = new java.util.HashSet<Float>();
         for (var meal : PlayerPose.Meal.values()) {

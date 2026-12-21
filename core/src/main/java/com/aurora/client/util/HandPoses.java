@@ -24,9 +24,8 @@ public final class HandPoses {
     }
 
     /**
-     * Compact Eat/Drink: the same timing as vanilla's consume motion (a quick
-     * approach once use starts, a bob until 80% of the use time), with less
-     * travel. Vanilla carries the item across to the screen centre and over
+     * Compact Eat/Drink: vanilla's quick approach with a smaller, eased bob
+     * and less travel. Vanilla carries the item across to the screen centre and over
      * the crosshair; this stops it short of the centre and lower, with a
      * smaller turn and a gentler bob, so the item still visibly comes up to
      * the face.
@@ -35,14 +34,12 @@ public final class HandPoses {
      * @param useDuration  the item's total use duration, in ticks
      */
     public static void compactEat(PoseSink pose, float usedTicks, int useDuration, int invert) {
-        float progress = useDuration > 0 ? usedTicks / useDuration : 1.0F;
-        if (progress < 0.8F) {
-            float bob = Math.abs((float) Math.cos(usedTicks / 4.0F * (float) Math.PI) * COMPACT_BOB);
-            pose.translate(0.0F, bob, 0.0F);
-        }
-        // Vanilla's approach curve: near 1 for almost the whole use, falling to 0 at its very end.
+        // The interpolated remaining time can exceed the duration on the first frame.
+        float progress = useDuration > 0 ? Math.clamp(usedTicks / useDuration, 0f, 1f) : 1.0F;
+        float elapsed = useDuration - usedTicks;
+        float bob = PlayerPose.ease(elapsed / 4) * PlayerPose.Meal.BITE.contact(elapsed, false) * COMPACT_BOB;
         float approach = 1.0F - (float) Math.pow(progress, 27.0);
-        pose.translate(approach * COMPACT_X * invert, approach * COMPACT_Y, approach * COMPACT_Z);
+        pose.translate(approach * COMPACT_X * invert, approach * COMPACT_Y + bob, approach * COMPACT_Z);
         pose.rotateY(invert * approach * COMPACT_YAW);
         pose.rotateX(approach * COMPACT_PITCH);
         pose.rotateZ(invert * approach * COMPACT_ROLL);
@@ -54,8 +51,8 @@ public final class HandPoses {
         float lift = PlayerPose.ease(ticks / 4) * PlayerPose.ease(remaining / 4);
         float contact = meal.contact(ticks, reduced);
         switch (meal) {
-            case BITE -> atHand(pose, side, lift, -0.39f - 0.06f * contact, -0.08f + 0.08f * contact,
-                    0.06f * contact, 4, 66, 8 + 10 * contact);
+            case BITE -> atHand(pose, side, lift, -0.32f - 0.14f * contact, -0.12f + 0.14f * contact,
+                    0.05f * contact, 4, 66, 9 + 5 * contact);
             case SIP -> atHand(pose, side, lift, -0.15f, 0.06f + 0.07f * contact,
                     -0.05f, 0, 74, 82 + 20 * contact);
             case BOWL -> atHand(pose, side, lift, -0.65f, 0.065f + 0.065f * contact,

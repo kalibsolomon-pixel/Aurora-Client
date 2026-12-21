@@ -29,6 +29,10 @@ import java.util.List;
 
 /** An isolated avatar. Preview controls never use an item or change the live player's pose. */
 final class AnimationPreview extends FeatureSetting {
+    // Ephemera shares empty hand and head models on vanilla states until entity extraction.
+    // A custom state gets private models for this preview's direct item resolver writes.
+    private static final class PreviewAvatar extends AvatarRenderState {}
+
     private static final Vector3f CENTER = new Vector3f(0, 0.92f, 0);
     private static final Vector3f PRONE = new Vector3f();
     private static final Quaternionf FACING = new Quaternionf().rotateZ((float) Math.PI);
@@ -83,7 +87,7 @@ final class AnimationPreview extends FeatureSetting {
         var rect = MenuScaleContext.scissorBounds(g.pose(), x, y, x + w, cy - 2);
         if (rect.width() <= 0 || rect.height() <= 0) return;
         // GuiGraphics records entity coordinates in native GUI units, outside the menu transform.
-        var avatar = new AvatarRenderState();
+        AvatarRenderState avatar = new PreviewAvatar();
         avatar.skin = mc.player == null || StreamerMode.hideOwnSkin() ? DefaultPlayerSkin.getDefaultSkin() : mc.player.getSkin();
         avatar.pose = Pose.STANDING;
         boolean prone = action == Action.SWIM || action == Action.GLIDE;
@@ -140,7 +144,7 @@ final class AnimationPreview extends FeatureSetting {
                     default -> ArmPose.ITEM;
                 };
             }
-            if (mc.player != null) {
+            if (mc.player != null && avatar.rightHandItemState != avatar.leftHandItemState) {
                 mc.getItemModelResolver().updateForLiving(avatar.rightHandItemState, avatar.rightHandItemStack,
                         ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, mc.player);
             }

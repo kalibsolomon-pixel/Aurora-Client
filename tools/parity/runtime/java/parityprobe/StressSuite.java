@@ -303,6 +303,13 @@ public final class StressSuite {
                 return;
             }
             checkSemanticGeometry(screen, tag + ":Detail:" + meta.id);
+            if (meta.id.equals("animations")) {
+                // A renderer may share the empty item model across all vanilla avatars.
+                var other = new net.minecraft.client.renderer.entity.state.AvatarRenderState();
+                if (!other.leftHandItemState.isEmpty() || !other.rightHandItemState.isEmpty()) {
+                    fail(tag + ": Animations preview left an item in a fresh avatar's empty hand");
+                }
+            }
             if (meta.id.equals("pack_tweaks") || meta.id.equals("animations") || meta.id.equals("minimap")) {
                 grab(mc, "stress-" + tag + "-detail-" + meta.id);
             }

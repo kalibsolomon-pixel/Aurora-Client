@@ -92,7 +92,8 @@ public abstract class ThirdPersonPoseMixin {
                 float contact = meal.contact(ticks, cfg.reducedMotion);
                 head.xRot += lift * meal.headPitch(contact);
                 float pitch = meal.armPitch(contact, head.xRot);
-                aurora$arm(arm, pitch, yaw * 0.65f - sign * 0.46f, -sign * 0.08f, lift);
+                float inward = meal == PlayerPose.Meal.BITE ? 0.46f + 0.16f * contact : 0.46f;
+                aurora$arm(arm, pitch, yaw * 0.65f - sign * inward, -sign * 0.08f, lift);
                 if (meal == PlayerPose.Meal.BOWL && player.getUseItemStackForArm(side.getOpposite()).isEmpty()
                         && !NativeUi.swinging(player)) {
                     ModelPart support = side == HumanoidArm.RIGHT ? leftArm : rightArm;
@@ -101,7 +102,7 @@ public abstract class ThirdPersonPoseMixin {
                 return;
             }
             head.xRot += lift * (drink ? -0.25f : 0.06f);
-            arm.xRot = PlayerPose.blend(arm.xRot, PlayerPose.consumePitch(ticks, head.xRot, drink), lift);
+            arm.xRot = PlayerPose.blend(arm.xRot, PlayerPose.consumePitch(cfg.reducedMotion ? 0 : ticks, head.xRot, drink), lift);
             arm.yRot = PlayerPose.blend(arm.yRot, yaw * 0.65f - sign * 0.46f, lift);
             arm.zRot = PlayerPose.blend(arm.zRot, -sign * 0.08f, lift);
         }
