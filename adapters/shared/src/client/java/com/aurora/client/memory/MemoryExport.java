@@ -86,6 +86,8 @@ public final class MemoryExport {
 
     private static State state = State.IDLE;
     private static boolean probing;
+    private static long probeGeneration;
+    static boolean busy() { return probing || active(); }
     private static Job job;
     /** Set when this frame's clock moved a whole video frame, so it is the next frame of the video. */
     private static boolean armed;
@@ -206,10 +208,12 @@ public final class MemoryExport {
             case RUNNING -> "Exporting " + Math.min(99, (int) (100 * progress)) + "%";
             case FINISHING -> "Finishing export";
         };
+        if (j.visit != null) status = "Shot " + (j.visit.index() + 1) + "/" + j.visit.project().cuts().size()
+                + MemoryText.SEPARATOR + status;
         String detail = "Footage " + MemoryTimelineView.formatPrecise(j.elapsedMs) + " / "
                 + MemoryTimelineView.formatPrecise(j.plan.playableMs()) + MemoryText.SEPARATOR
                 + j.captured + (j.captured == 1 ? " frame" : " frames");
-        return j.display = new Display(status, j.outputLabel, detail, progress, !done);
+        return j.display = new Display(status, j.outputLabel, detail, progress, !done || j.visit != null);
     }
 
     /** Folder exports are saved in: {@code memories/exports}. */
@@ -263,12 +267,15 @@ public final class MemoryExport {
             MemoryFfmpegPlan.ProbeResult probe = MemoryFfmpeg.cachedProbe(found);
             if (probe == null) {
                 probing = true;
+                long ticket = ++probeGeneration;
                 MemoryFfmpeg.probeAsync(found, mc,
                         ignored -> {
+                            if (ticket != probeGeneration) return;
                             probing = false;
-                            if (s == MemoryViewer.session()) start(mc, false, visit);
+                            if (s == MemoryViewer.session() && (visit == null || NativeUi.screen(mc) == null)) start(mc, false, visit);
                         },
                         error -> {
+                            if (ticket != probeGeneration) return;
                             probing = false;
                             MemoryNotices.record(error);
                         });
@@ -286,13 +293,14 @@ public final class MemoryExport {
         if (!checked) {
             int limit = cfg.memoryStorageGiB;
             probing = true;
+            long ticket = ++probeGeneration;
             java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                 try { return MemoryStorage.canStart(MemoryClips.directory(), limit); }
                 catch (IOException e) { return false; }
             }, MemoryRecording.preflight).whenCompleteAsync((allowed, error) -> {
-                if (!probing) return;
+                if (!probing || ticket != probeGeneration) return;
                 probing = false;
-                if (s != MemoryViewer.session() || state != State.IDLE) return;
+                if (s != MemoryViewer.session() || state != State.IDLE || visit != null && NativeUi.screen(mc) != null) return;
                 if (error != null || !Boolean.TRUE.equals(allowed)) {
                     MemoryNotices.record("Check free space and the Memory storage budget");
                     return;
@@ -309,9 +317,12 @@ public final class MemoryExport {
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
         job.visit = visit;
         Job active = job;
-        active.monitor = MemoryStorage.monitor(MemoryClips.directory(), () -> null,
-                () -> active.fail("Export stopped. Check free disk space"));
-        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output, cfg.memoryExportFrameRate.fps);
+        active.monitor = MemoryStorage.monitorSpace(MemoryClips.directory(), active.encoderProcess::remaining, () -> {
+            active.fail("Export stopped. Check free disk space");
+            active.encoderProcess.stop();
+        });
+        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output,
+                cfg.memoryExportFrameRate.fps, visit == null ? null : visit.movie());
         liftLimits(job, mc);
         state = State.PREPARING;
         armed = false;
@@ -328,16 +339,28 @@ public final class MemoryExport {
                 encoder == null ? format.label : encoder.ffmpegName, output);
     }
 
-    /** Stops the export and removes what it wrote so far. Once every frame is in, the export finishes regardless. */
+    /** Stops the export and removes what it wrote so far. A finishing reel must not start another shot. */
     public static void cancel() {
+        MemoryExportAudio.releaseRetained(Minecraft.getInstance());
         Job j = job;
-        if (j == null || state == State.FINISHING) return;
+        probeGeneration++;
+        probing = false;
+        if (j == null) return;
+        if (state == State.FINISHING) {
+            if (j.visit != null) {
+                j.cancelAdvance = true;
+                j.encoderProcess.stop();
+            }
+            return;
+        }
         j.fail("Export cancelled");
         abort(j);
     }
 
     /** Restores lifted frame-rate limits, resolution override and GPU buffers if the client shuts down mid-export. */
     public static void shutdown(Minecraft mc) {
+        MemoryExportAudio.releaseRetained(mc);
+        probeGeneration++;
         probing = false;
         Job j = job;
         clearOverride();
@@ -346,10 +369,11 @@ public final class MemoryExport {
         if (j == null) return;
         restoreLimits(j, mc);
         MemoryExportAudio.restoreDevice(j.audio, mc);
-        Process p = j.process;
-        if (p != null && p.isAlive()) p.destroyForcibly();
+        j.cancelAdvance = true;
+        j.monitor.cancel(false);
+        j.fail("Export cancelled");
+        j.encoderProcess.stop();
         if (state != State.FINISHING) {
-            j.fail("Export cancelled");
             abort(j);
             deleteLog(j);
         } else if (j.readback != null) {
@@ -508,7 +532,8 @@ public final class MemoryExport {
         if (j.failure == null && s.playback.positionMs() >= j.plan.endMs()) {
             state = State.FINISHING;
             restoreLimits(j, mc);
-            MemoryExportAudio.restoreDevice(j.audio, mc);
+            if (j.visit == null || j.visit.index() + 1 == j.visit.project().cuts().size())
+                MemoryExportAudio.restoreDevice(j.audio, mc);
             MemoryViewer.setPaused(true);
         }
     }
@@ -557,6 +582,7 @@ public final class MemoryExport {
     private static void abort(Job j) {
         if (job != j) return;
         j.monitor.cancel(false);
+        j.encoderProcess.stop();
         job = null;
         state = State.IDLE;
         armed = false;
@@ -614,10 +640,9 @@ public final class MemoryExport {
             // A GIF's frames go to an intermediate video first; gif() turns it into the GIF once they are all in.
             Path encodeTo = j.format == MemoryExportPlan.Format.GIF ? MemoryExportPlan.gifIntermediate(j.output) : j.output;
             List<String> command = j.plan.ffmpegCommand(j.ffmpeg.toString(), j.width, j.height, j.format, j.quality, j.encoder, encodeTo);
-            j.process = new ProcessBuilder(command)
+            j.process = j.encoderProcess.start(new ProcessBuilder(command)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(j.log.toFile())
-                    .start();
+                    .redirectError(j.log.toFile()));
             j.video = j.process.getOutputStream();
         } catch (IOException | RuntimeException e) {
             AuroraClient.LOGGER.warn("Memory could not start its export to {}", j.output, e);
@@ -680,10 +705,11 @@ public final class MemoryExport {
         j.releasePools();
         if (j.failure == null && j.format == MemoryExportPlan.Format.GIF) gif(j);
         if (j.failure == null) {
-            MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.format, j.output, j::fail);
+            MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.format, j.output, j.encoderProcess, j::fail);
         }
         j.monitor.cancel(false);
         if (j.failure != null) {
+            j.encoderProcess.stop();
             discard(j);
         } else {
             deleteLog(j);
@@ -692,10 +718,12 @@ public final class MemoryExport {
                 AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, saved);
                 if (j.visit != null) {
                     try {
-                        boolean done = j.visit.movie().add(j.visit.index(), saved, j.width, j.height, j.plan.fps(),
-                                j.audio != null, j.ffmpeg);
+                        var shape = new MemoryProjectMovie.Shape(j.width, j.height, j.plan.fps(),
+                                j.audio != null, j.encoder, j.quality);
+                        boolean done = j.visit.movie().add(j.visit.index(), saved, shape, j.captured,
+                                j.ffmpeg, j.encoderProcess);
                         j.projectSuccess = true;
-                        MemoryNotices.record(done ? "Reel saved in memories/exports" : "Shot " + (j.visit.index() + 1) + " exported");
+                        if (done) MemoryNotices.record("Reel saved in memories/exports");
                     } catch (IOException | RuntimeException failure) {
                         AuroraClient.LOGGER.warn("Memory could not assemble project", failure);
                         MemoryNotices.record("Couldn't join the reel. Finished shots kept in exports");
@@ -713,15 +741,23 @@ public final class MemoryExport {
         mc.execute(() -> {
             clearOverride();
             restoreLimits(j, mc);
-            MemoryExportAudio.restoreDevice(j.audio, mc);
             if (j.includeHud) mc.updateTitle();
             if (job == j) {
                 job = null;
                 state = State.IDLE;
                 var s = MemoryViewer.session();
-                if (j.projectSuccess && s != null && NativeUi.screen(mc) == null)
-                    j.visit.advance(mc, s);
+                if (j.projectSuccess && !j.cancelAdvance && s != null && NativeUi.screen(mc) == null) {
+                    boolean next = false;
+                    try {
+                        next = j.visit.advance(mc, s);
+                    } finally {
+                        if (next) MemoryExportAudio.retain(mc, j.audio, j.visit.movie());
+                        else MemoryExportAudio.restoreDevice(j.audio, mc);
+                    }
+                    return;
+                }
             }
+            MemoryExportAudio.restoreDevice(j.audio, mc);
         });
     }
 
@@ -730,12 +766,12 @@ public final class MemoryExport {
         Path part = MemoryExportPlan.gifIntermediate(j.output);
         Path palette = MemoryExportPlan.gifPalette(j.output);
         try {
+            j.encoderProcess.reserve(Files.size(part), j.output);
             for (List<String> pass : List.of(j.plan.gifPaletteCommand(j.ffmpeg.toString(), part, palette),
                     j.plan.gifEncodeCommand(j.ffmpeg.toString(), part, palette, j.output))) {
-                Process p = new ProcessBuilder(pass)
+                Process p = j.encoderProcess.start(new ProcessBuilder(pass)
                         .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                        .redirectError(ProcessBuilder.Redirect.appendTo(j.log.toFile()))
-                        .start();
+                        .redirectError(ProcessBuilder.Redirect.appendTo(j.log.toFile())));
                 if (!p.waitFor(10, TimeUnit.MINUTES)) {
                     p.destroyForcibly();
                     j.fail("FFmpeg took too long to make the GIF");
@@ -844,6 +880,8 @@ public final class MemoryExport {
         final ConcurrentLinkedQueue<MemoryPngWriter.Scratch> pngScratchPool = new ConcurrentLinkedQueue<>();
         MemoryProjects.Visit visit;
         boolean projectSuccess;
+        volatile boolean cancelAdvance;
+        final MemoryExportProcess encoderProcess = new MemoryExportProcess();
         java.util.concurrent.ScheduledFuture<?> monitor;
         volatile String failure;
         volatile boolean poolsClosed;

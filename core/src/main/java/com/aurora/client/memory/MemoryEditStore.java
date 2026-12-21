@@ -34,6 +34,10 @@ public final class MemoryEditStore {
 
     public Status status() { return status; }
 
+    static Opened detached(Path clip, String snapshot) {
+        return new Opened(MemoryEdits.parse(snapshot), new MemoryEditStore(clip));
+    }
+
     public static Opened open(Path clip) {
         var store = new MemoryEditStore(clip);
         try {

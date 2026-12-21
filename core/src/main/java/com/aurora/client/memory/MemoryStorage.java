@@ -55,6 +55,8 @@ public final class MemoryStorage {
 
     private static final MemoryUsageIndex INDEX = new MemoryUsageIndex();
 
+    public static void closeIndex() { INDEX.close(); }
+
     /** A start threshold, never a reason to discard an in-flight save. Skip the walk without a budget. */
     public static boolean canStart(Path dir, int limitGiB) throws IOException {
         Files.createDirectories(dir);
@@ -76,10 +78,18 @@ public final class MemoryStorage {
     /** Sample on a separate worker. Finishing a recording temporarily needs a second copy. */
     public static java.util.concurrent.ScheduledFuture<?> monitor(Path dir,
             java.util.function.Supplier<Path> pending, Runnable lowSpace) {
+        return monitorSpace(dir, () -> {
+            Path file = pending.get();
+            return file == null ? 0 : Files.size(file);
+        }, lowSpace);
+    }
+
+    @FunctionalInterface interface PendingBytes { long remaining() throws IOException; }
+
+    static java.util.concurrent.ScheduledFuture<?> monitorSpace(Path dir, PendingBytes pending, Runnable lowSpace) {
         return MONITOR.scheduleWithFixedDelay(() -> {
             try {
-                Path file = pending.get();
-                if (hasRoom(Files.getFileStore(dir).getUsableSpace(), file == null ? 0 : Files.size(file))) return;
+                if (hasRoom(Files.getFileStore(dir).getUsableSpace(), pending.remaining())) return;
             } catch (IOException | RuntimeException unavailable) {
                 // Losing access to the volume should stop new writes too.
             }

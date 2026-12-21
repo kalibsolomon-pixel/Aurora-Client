@@ -174,13 +174,44 @@ public final class MemoryExportAudio {
 
     // ---- Export lifecycle hooks (called from MemoryExport) ----
 
+    // Only the client thread can hand a loopback device to the next shot. A failed
+    // load, interrupted transition or stalled disk check must never leave the game muted.
+    private static MemoryExportAudio retained;
+    private static MemoryProjectMovie reel;
+    private static long generation;
+
+    static void retain(Minecraft mc, MemoryExportAudio audio, MemoryProjectMovie movie) {
+        if (audio == null || audio.restored.get()) return;
+        retained = audio;
+        reel = movie;
+        long ticket = ++generation;
+        java.util.concurrent.CompletableFuture.delayedExecutor(5, java.util.concurrent.TimeUnit.SECONDS, mc)
+                .execute(() -> { if (ticket == generation) releaseRetained(mc); });
+    }
+
+    static void releaseRetained(Minecraft mc) {
+        restoreDevice(retained, mc);
+        retained = null;
+        reel = null;
+        generation++;
+    }
+
+
     /**
      * Starts loopback audio capture for an export when {@code enabled} is true.
      * Returns {@code null} when audio is disabled or unavailable (with a player
      * toast in the unavailable case so video-only export continues cleanly).
      */
     static MemoryExportAudio start(Minecraft mc, boolean enabled,
-                                   MemoryExportPlan.Format format, Path output, int fps) {
+                                   MemoryExportPlan.Format format, Path output, int fps, MemoryProjectMovie movie) {
+        if (retained != null && enabled && movie == reel && loopbackRequested && loopbackDevice != 0L
+                && soundExecutor != null && retained.restored.compareAndSet(false, true)) {
+            retained = null;
+            reel = null;
+            generation++;
+            return new MemoryExportAudio(new MemoryExportAudioPlan(fps), format, output);
+        }
+        releaseRetained(mc);
         if (!enabled) return null;
         if (MixinHealth.failed("memory.MemoryExportAudioLibraryMixin")
                 || MixinHealth.failed("memory.MemoryExportAudioEngineMixin")
@@ -299,7 +330,7 @@ public final class MemoryExportAudio {
      * runs the stream-copy FFmpeg mux pass and replaces {@code output} atomically.
      */
     static void finishAndMux(MemoryExportAudio audio, Path ffmpeg, MemoryExportPlan.Format format,
-                             Path output, Consumer<String> onFail) {
+                             Path output, MemoryExportProcess encoderProcess, Consumer<String> onFail) {
         if (audio == null) return;
         try {
             audio.closeWriter();
@@ -323,10 +354,10 @@ public final class MemoryExportAudio {
             muxLog = Files.createTempFile("aurora-ffmpeg-mux", ".log");
             List<String> cmd = MemoryExportAudioPlan.muxCommand(
                     ffmpeg.toString(), output, audio.wavPath, format, muxTemp);
-            proc = new ProcessBuilder(cmd)
+            encoderProcess.reserve(Files.size(output) + Files.size(audio.wavPath), muxTemp);
+            proc = encoderProcess.start(new ProcessBuilder(cmd)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(muxLog.toFile())
-                    .start();
+                    .redirectError(muxLog.toFile()));
             if (!proc.waitFor(5, TimeUnit.MINUTES)) {
                 proc.destroyForcibly();
                 onFail.accept("FFmpeg took too long to add audio");

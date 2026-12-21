@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class FeatureSampleTest {
     @Test void boundedAndSortedWithIdleFastPath() {
         FeatureSample.start();
+        FeatureSample.record(FeatureSample.Stage.MENU, 9000);
+        FeatureSample.begin(1, true);
+        FeatureSample.record(FeatureSample.Stage.MENU, 9000);
         for (int tick = 0; tick < 200; tick++) {
             FeatureSample.begin(4, true);
             for (int i = 0; i < 4; i++) FeatureSample.record(i, "test" + i, i * 1500);

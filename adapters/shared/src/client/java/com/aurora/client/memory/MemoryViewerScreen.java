@@ -316,7 +316,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
 
     private void openProject(MemoryViewer.Session s, MemoryProjects.Action action) {
         Runnable open = () -> MemoryProjects.open(minecraft, s, action);
-        if (s.visit != null && s.projectEdit != s.savedEdit)
+        if (s.visit != null && MemoryProjects.dirty(s))
             NativeUi.setScreen(minecraft, MemoryConfirmScreen.project(this, s.file, open));
         else if (s.visit == null && (s.editStore.status() == MemoryEditStore.Status.FAILED
                 || s.editStore.status() == MemoryEditStore.Status.CONFLICT))
@@ -379,7 +379,6 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                             if (s.loading) return;
                             if (s.preview != null) MemoryViewer.previewRange(minecraft);
                             reel.toggle(s.timeline.gaps());
-                            if (s.visit != null) s.projectEdit++;
                         }), reel.chosen(), reel.index() >= 0),
                 new Control("Stats " + onOff(s.showStats),
                         "Show swing reach, fight accuracy and nearby jump timing in the viewer only.",
@@ -561,7 +560,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         if (s.visit != null) {
             leaving = MemoryProjects.busy();
             if (leaving) return;
-            if (s.projectEdit != s.savedEdit) NativeUi.setScreen(minecraft,
+            if (MemoryProjects.dirty(s)) NativeUi.setScreen(minecraft,
                     MemoryConfirmScreen.project(this, s.file, () -> MemoryViewer.leave(minecraft)));
             else MemoryViewer.leave(minecraft);
             return;
@@ -595,9 +594,8 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         redoButton.active = !s.redo.isEmpty();
         var status = s.editStore.status();
         if (s.visit != null) {
-            var saved = s.projectEdit == s.savedEdit ? MemoryEditStore.Status.SAVED : MemoryEditStore.Status.CLEAN;
-            if (shownSaveStatus != saved) {
-                shownSaveStatus = saved;
+            if (shownSaveStatus != MemoryEditStore.Status.SAVED) {
+                shownSaveStatus = MemoryEditStore.Status.SAVED;
                 saveIcon("save", "Save project shot", "Update this project shot. The source clip stays unchanged.", false);
             }
             editSave.active = MemoryProjects.ready();

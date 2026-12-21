@@ -13,61 +13,104 @@ final class MemoryProjectMovie {
     private final String stem = "Reel-" + UUID.randomUUID();
     private final int count;
     private final List<Path> finished = new ArrayList<>();
-    private record Shape(int width, int height, int fps, boolean audio) {}
+    private final Path destination;
+    private final List<Integer> frames = new ArrayList<>();
+    record Shape(int width, int height, int fps, boolean audio,
+                 MemoryFfmpegPlan.VideoEncoder encoder, MemoryExportPlan.Quality quality) {}
     private Shape shape;
 
-    MemoryProjectMovie(Path directory, int count) {
+    MemoryProjectMovie(Path directory, int count, String name) {
         this.directory = directory;
         this.count = count;
+        String safe = name.replaceAll("[^\\p{L}\\p{N} _-]", "_").strip();
+        var stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss"));
+        destination = directory.resolve("Reel " + safe + " " + stamp + ".mp4");
     }
 
-    Path part(int index) { return directory.resolve(stem + "-" + (index + 1) + ".mp4"); }
+    Path part(int index) {
+        return count == 1 ? destination : directory.resolve(stem + "-" + (index + 1) + ".mp4");
+    }
 
     // Called on the export writer after the segment has been finalized and muxed.
-    boolean add(int index, Path file, int width, int height, int fps, boolean audio, Path ffmpeg) throws IOException {
-        var current = new Shape(width, height, fps, audio);
-        if (index != finished.size() || !file.equals(part(index)) || shape != null && !shape.equals(current))
+    boolean add(int index, Path file, Shape current, int captured, Path ffmpeg,
+                MemoryExportProcess encoder) throws IOException {
+        if (index != finished.size() || (count > 1 && !file.equals(part(index)))
+                || captured <= 0 || shape != null && !shape.equals(current))
             throw new IOException("Reel output settings changed");
         shape = current;
         finished.add(file);
+        frames.add(captured);
         if (finished.size() < count) return false;
         if (count == 1) return true;
 
-        var movie = new MemoryExportFiles(directory.resolve(stem + ".mp4"), MemoryExportPlan.Format.MP4);
+        var movie = new MemoryExportFiles(destination, MemoryExportPlan.Format.MP4);
         movie.prepare();
         Path list = directory.resolve(stem + ".ffconcat");
+        Path log = movie.output.resolveSibling("join.log");
         boolean created = false;
         try {
             StringBuilder lines = new StringBuilder("ffconcat version 1.0\n");
-            for (Path path : finished) {
+            long bytes = 0;
+            for (int i = 0; i < finished.size(); i++) {
+                Path path = finished.get(i);
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing shot");
-                lines.append("file ").append(path.getFileName()).append('\n');
+                bytes = Math.addExact(bytes, Files.size(path));
+                // Align the next shot to video time. AAC padding is not part of the timeline.
+                lines.append("file ").append(path.getFileName()).append('\n')
+                        .append("duration ").append(frames.get(i) / (double) shape.fps()).append('\n');
             }
+            encoder.reserve(bytes, movie.output);
             Files.writeString(list, lines, StandardOpenOption.CREATE_NEW);
             created = true;
-            Process process = new ProcessBuilder(ffmpeg.toString(), "-nostdin", "-n", "-f", "concat", "-safe", "1",
-                    "-i", list.toString(), "-c", "copy", "-movflags", "+faststart", movie.output.toString())
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            var guard = MemoryStorage.monitor(directory, () -> null, process::destroyForcibly);
+            var guard = MemoryStorage.monitorSpace(directory, encoder::remaining, encoder::stop);
             try {
-                if (!process.waitFor(10, TimeUnit.MINUTES) || process.exitValue() != 0)
-                    throw new IOException("Could not join the reel");
-            } catch (InterruptedException stopped) {
-                Thread.currentThread().interrupt();
-                throw new IOException("Reel interrupted", stopped);
+                var command = new ArrayList<>(List.of(ffmpeg.toString(), "-nostdin", "-n",
+                        "-loglevel", "error", "-copyts", "-f", "concat", "-safe", "1", "-i", list.toString(), "-c:v", "copy"));
+                if (shape.audio()) {
+                    // Each AAC stream has its own encoder delay. Reconcile overlapping
+                    // samples at each splice and encode one continuous audio track.
+                    long samples = Math.round(frames.stream().mapToLong(Integer::longValue).sum()
+                            * (double) MemoryExportAudioPlan.SAMPLE_RATE / shape.fps());
+                    command.addAll(List.of("-af", "aresample=async=1:min_hard_comp=0.001:first_pts=0,apad,atrim=end_sample="
+                            + samples, "-c:a", "aac", "-b:a", "192k"));
+                }
+                command.addAll(List.of("-movflags", "+faststart", movie.output.toString()));
+                Process process = encoder.start(new ProcessBuilder(command)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(log.toFile()));
+                try {
+                    if (!process.waitFor(10, TimeUnit.MINUTES)) throw new IOException("Reel join timed out");
+                    if (process.exitValue() != 0 || encoder.stopped())
+                        throw new IOException("Reel join failed: " + diagnostic(log));
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Reel interrupted", stopped);
+                } finally {
+                    if (process.isAlive()) process.destroyForcibly().onExit().join();
+                }
             } finally {
                 guard.cancel(false);
-                if (process.isAlive()) process.destroyForcibly();
             }
+            if (encoder.stopped()) throw new IOException("Reel cancelled");
             movie.publish();
         } finally {
-            if (created) Files.deleteIfExists(list);
-            movie.cleanup();
+            try {
+                Files.deleteIfExists(log);
+                if (created) Files.deleteIfExists(list);
+            } finally {
+                movie.cleanup();
+            }
         }
         // On interruption, keep every completed shot. Only remove parts after publication.
         for (Path path : finished) {
             try { Files.deleteIfExists(path); } catch (IOException ignored) {}
         }
         return true;
+    }
+
+    private static String diagnostic(Path log) throws IOException {
+        try (var in = Files.newInputStream(log)) {
+            in.skipNBytes(Math.max(0, Files.size(log) - 2048));
+            return new String(in.readNBytes(2048), java.nio.charset.StandardCharsets.UTF_8).strip();
+        }
     }
 }

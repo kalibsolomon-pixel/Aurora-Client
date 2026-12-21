@@ -24,16 +24,30 @@ public final class ReleaseDefaults {
         }
     }
 
+    private record Setting(java.lang.reflect.Field field, Object scalar, com.google.gson.JsonElement mutable) {}
+
+    // Resolve the schema once. Reuse only immutable values across configurations.
+    private static final java.util.List<Setting> SETTINGS = VALUES.entrySet().stream().map(entry -> {
+        try {
+            var field = AuroraConfig.class.getField(entry.getKey());
+            if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers()))
+                throw new IllegalStateException("Invalid default field: " + entry.getKey());
+            var type = field.getType();
+            if (type.isPrimitive() || type.isEnum() || type == String.class || type == Integer.class)
+                return new Setting(field, GSON.fromJson(entry.getValue(), type), null);
+            return new Setting(field, null, entry.getValue());
+        } catch (NoSuchFieldException e) {
+            throw new IllegalStateException("Invalid Aurora release default: " + entry.getKey(), e);
+        }
+    }).toList();
+
     static void apply(AuroraConfig config) {
-        for (var entry : VALUES.entrySet()) {
+        for (var setting : SETTINGS) {
             try {
-                var field = AuroraConfig.class.getField(entry.getKey());
-                if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers()))
-                    throw new IllegalStateException("Invalid default field: " + entry.getKey());
-                // Deserialize afresh: never share mutable maps, arrays, layouts or theme objects.
-                field.set(config, GSON.fromJson(entry.getValue(), field.getGenericType()));
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException("Invalid Aurora release default: " + entry.getKey(), e);
+                setting.field.set(config, setting.mutable == null ? setting.scalar
+                        : GSON.fromJson(setting.mutable, setting.field.getGenericType()));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException("Invalid Aurora release default: " + setting.field.getName(), e);
             }
         }
     }

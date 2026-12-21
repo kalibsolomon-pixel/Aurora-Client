@@ -41,7 +41,8 @@ public final class PackUpdater {
         status = "Checking Modrinth";
         var client = Minecraft.getInstance();
         Path root = client.getResourcePackDirectory();
-        CompletableFuture.supplyAsync(() -> scan(root), ModrinthApi.IO_EXECUTOR)
+        var selected = java.util.Set.copyOf(client.getResourcePackRepository().getSelectedIds());
+        CompletableFuture.supplyAsync(() -> scan(root, selected), ModrinthApi.IO_EXECUTOR)
                 .whenCompleteAsync((batch, error) -> {
                     if (error != null) {
                         busy = false;
@@ -51,17 +52,21 @@ public final class PackUpdater {
                 }, client);
     }
 
-    private static Batch scan(Path root) {
+    private static Batch scan(Path root, java.util.Set<String> selected) {
         var changes = new ArrayList<PackUpdate>();
         int errors = 0;
-        var fingerprints = new java.util.LinkedHashMap<Path, String>();
+        var fingerprints = new java.util.LinkedHashMap<String, Path>();
         try (var files = Files.list(root)) {
             for (var file : files.toList()) {
                 try {
                     String hash = PackUpdate.fingerprint(file);
-                    if (!hash.isEmpty()) fingerprints.put(file, hash);
+                    if (!hash.isEmpty()) {
+                        if (selected.contains("file/" + file.getFileName())) fingerprints.put(hash, file);
+                        else fingerprints.putIfAbsent(hash, file);
+                    }
                 } catch (IOException | RuntimeException error) {
-                    if (++errors >= 3) break;
+                    AuroraClient.LOGGER.warn("Could not fingerprint a resource pack", error);
+                    errors++;
                 }
             }
         } catch (IOException error) { errors++; }
@@ -70,12 +75,12 @@ public final class PackUpdater {
         for (int start = 0; start < entries.size(); start += 50) {
             var group = entries.subList(start, Math.min(entries.size(), start + 50));
             try {
-                var updates = ModrinthApi.updates(group.stream().map(java.util.Map.Entry::getValue).distinct().toList());
+                var updates = ModrinthApi.updates(group.stream().map(java.util.Map.Entry::getKey).toList());
                 for (var entry : group) {
-                    var newer = updates.get(entry.getValue());
+                    var newer = updates.get(entry.getKey());
                     if (newer == null) continue;
                     try {
-                        var update = PackUpdate.stage(entry.getKey(), entry.getValue(), newer,
+                        var update = PackUpdate.stage(entry.getValue(), entry.getKey(), newer,
                                 () -> ModrinthApi.openDownload(newer.downloadUrl));
                         if (update != null) changes.add(update);
                         else errors++;

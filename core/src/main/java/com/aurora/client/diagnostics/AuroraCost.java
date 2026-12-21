@@ -24,8 +24,11 @@ public final class AuroraCost {
     }
 
     /** End of the entry point started by {@code start}. Nested brackets count once. */
-    public static void end(long start) {
-        if (--depth == 0) totalNanos += System.nanoTime() - start;
+    public static long end(long start) {
+        if (--depth != 0) return 0;
+        long elapsed = System.nanoTime() - start;
+        totalNanos += elapsed;
+        return elapsed;
     }
 
     /** Nanoseconds spent inside entry points since the game started. */

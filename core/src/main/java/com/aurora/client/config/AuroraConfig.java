@@ -1742,10 +1742,22 @@ public class AuroraConfig implements Cloneable {
         }
     }
 
+    private static boolean configSetting(String key) {
+        if (key.equals("keybindVersion")) return false;
+        if (key.equals("themePrimaryColor") || key.equals("themeSecondaryColor") || key.equals("lavaHideOverlay")
+                || key.equals("customTitlePanorama") || key.equals("shareAuroraLogo") || key.equals("effectExpiryExcludedEffects")) return true;
+        try {
+            int flags = AuroraConfig.class.getField(key).getModifiers();
+            return !java.lang.reflect.Modifier.isStatic(flags) && !java.lang.reflect.Modifier.isFinal(flags);
+        } catch (NoSuchFieldException unknown) {
+            return false;
+        }
+    }
+
     private static AuroraConfig parseConfigJson(String json, boolean allowPulsarBackup) {
         // Check before migrations add their own schema markers to an empty object.
         var original = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
-        if (original.entrySet().stream().noneMatch(e -> !e.getValue().isJsonNull()))
+        if (original.entrySet().stream().noneMatch(e -> configSetting(e.getKey()) && !e.getValue().isJsonNull()))
             throw new com.google.gson.JsonParseException("Config has no settings");
         // Theme pre-pass: fold legacy themePrimary/themeSecondary keys
         // into the structured "theme" object and drop malformed theme

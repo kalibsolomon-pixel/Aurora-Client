@@ -244,6 +244,7 @@ public final class MemoryRecording {
 
     /** Drain file finalization and its thumbnail callback without waiting indefinitely at exit. */
     public static void shutdown() {
+        MemoryProjects.shutdown();
         stop(false);
         var done = new java.util.concurrent.CompletableFuture<Void>();
         MemoryRecorder.BUFFER.afterPending(() -> MemoryRecorder.IO_WORKER.execute(() ->

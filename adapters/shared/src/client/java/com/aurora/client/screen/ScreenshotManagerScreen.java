@@ -208,7 +208,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
         bodyY = panelY + UiDensity.HEADER + 8;
         deleteBtn = cropBtn = redactBtn = addMaskBtn = saveEditBtn = null;
         if (editMode != EditMode.REDACT) {
-            buildRenameField(bh);
+            if (editMode == EditMode.NONE) buildRenameField(bh);
             buildFileActions(actionY, bh);
         } else {
             buildRedactionActions(actionY, bh);
@@ -269,13 +269,14 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
 
         this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[3], height,
                 Component.literal("Open"), "Opens this screenshot in your system image viewer.",
-                () -> { if (selected != null) NativeUi.openPath(selected.path()); }).glassBackground(true));
+                () -> { if (selected != null) NativeUi.openPath(selected.path()); }).glassBackground(true)).active = !cropping;
         x += widths[3] + gap;
 
         deleteBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[4], height,
                 Component.literal(deleteConfirm.isArmed() ? "Confirm delete" : "Delete"),
                 "Deletes this screenshot permanently. Press again to confirm.",
                 this::deleteSelected).destructive(true));
+        deleteBtn.active = !cropping;
         deleteBtnArmed = deleteConfirm.isArmed();
     }
 
@@ -349,6 +350,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     }
 
     private void openDetail(ScreenshotIndex.Entry entry) {
+        ScreenshotIO.invalidateDecodes();
         detailSession++;
         if (entry != null) focusedGridPath = entry.path();
         selected = entry;
@@ -372,7 +374,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     }
 
     private void commitRename() {
-        if (selected == null || renameField == null) return;
+        if (selected == null || renameField == null || editMode != EditMode.NONE) return;
         String raw = renameField.getValue();
         if (raw.equals(selected.displayName())) {
             this.setFocused(null);
@@ -415,7 +417,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     }
 
     private void cancelEdit() {
-        if (editMode == EditMode.CROP && savingEdit) return;
+        if (savingEdit) return;
         ++detailSession;
         clearEdit();
         rebuildWidgets();
@@ -474,7 +476,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     }
 
     private void deleteSelected() {
-        if (selected == null) return;
+        if (selected == null || editMode != EditMode.NONE) return;
         if (deleteConfirm.press()) {
             Path victim = selected.path();
             try {
@@ -730,7 +732,6 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        ScreenshotIO.pumpUploads();
         syncDeleteButton();
 
         float radius = MaterialSurface.WINDOW_RADIUS;
@@ -764,10 +765,11 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
 
         super.extractRenderState(ctx, mouseX, mouseY, delta);
 
-        if (editMode != EditMode.REDACT && renameError != null && renameField != null) {
+        if (editMode == EditMode.NONE && renameError != null && renameField != null) {
             FieldMessage.draw(ctx, this.font, renameError, renameField.getX(),
                     renameField.getY() + renameField.getHeight(), renameField.getWidth());
         }
+        ScreenshotIO.pumpUploads(); // Only upload images requested by this frame.
         toast.render(ctx, this.font, this.width, this.height, Math.round(MaterialSurface.FIELD_RADIUS));
     }
 

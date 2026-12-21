@@ -56,7 +56,17 @@ final class ProfileHistory {
 
     void remember(Profile p) { remember(p, false, System.currentTimeMillis()); }
 
-    void archive(Profile p, long time) { remember(p, true, time); }
+    void archiveIfChanged(Profile primary, java.util.function.Supplier<Profile> readPrevious, long time) {
+        submit(() -> {
+            try {
+                Profile prior = readPrevious.get();
+                if (!prior.fields.equals(primary.fields) || !java.util.Objects.equals(prior.packs, primary.packs)
+                        || !java.util.Objects.equals(prior.controls, primary.controls)) add(prior, true, time);
+            } catch (com.google.gson.JsonParseException ignored) {
+                // A valid primary can repair a broken backup.
+            }
+        });
+    }
 
     void checkpoint(Profile p, Runnable fill) {
         long time = System.currentTimeMillis();

@@ -80,7 +80,7 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
     @Override protected void init() {
         w = Math.min(300, width - 12);
         int pad = 10, bh = UiDensity.FIELD_H;
-        int hint = marker == null ? AuroraFontRenderer.captionLineHeight(font) + 6 : 0;
+        int hint = project || marker == null ? AuroraFontRenderer.captionLineHeight(font) + 6 : 0;
         h = pad * 2 + font.lineHeight + 14 + bh * 2 + hint;
         x = (width - w) / 2;
         y = height - h - 8;
@@ -93,7 +93,7 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
             input.setValue(initial);
             input.moveCursorToEnd(false);
             input.setHighlightPos(0);
-            if (marker == null) input.setResponder(this::validate);
+            if (project || marker == null) input.setResponder(this::validate);
         }
         input.setX(x + pad);
         input.setY(by - bh - 8 - hint);
@@ -105,11 +105,18 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
                 Component.literal(marker == null ? "Jump" : "Save"),
                 project ? "Create a project with this shot." : marker == null ? "Pause at this position." : "Save this name with the clip. Clear the field to reset it.",
                 this::submit).glassStyle(Button.GlassStyle.STAINED).primary(true));
-        if (marker == null) validate(input.getValue());
+        if (project || marker == null) validate(input.getValue());
         setInitialFocus(input);
     }
 
     private void validate(String draft) {
+        if (project) {
+            feedback = MemoryProjects.invalidName(draft);
+            if (feedback == null && session.outputRange() == null) feedback = "Choose a playable range first";
+            apply.active = feedback == null;
+            input.setMessage(Component.literal(feedback == null ? "Project name" : feedback));
+            return;
+        }
         var timeline = session.timeline;
         long offset = MemoryTimelineView.parseTime(draft);
         adjusted = false;
