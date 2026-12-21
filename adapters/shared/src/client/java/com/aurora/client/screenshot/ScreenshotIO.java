@@ -13,15 +13,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.ArrayDeque;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
@@ -58,15 +55,8 @@ public final class ScreenshotIO {
     private record DecodedResult(String key, NativeImage image, int sourceW, int sourceH) {}
 
     private static final Queue<LoadedTexture> RETIRED = new ConcurrentLinkedQueue<>();
-    private static final Object DECODE_LOCK = new Object();
-    private static long generation;
-    // A slot belongs to a decode until its image is uploaded or closed. Reserve
-    // one for a detail preview even when a full grid is scrolling.
-    private static final int THUMB_SLOTS = 6;
-    private static final ArrayDeque<DecodedResult> READY_UPLOADS = new ArrayDeque<>();
-    private static Set<String> requested = new HashSet<>(), previous = new HashSet<>();
-    private static final Set<String> IN_FLIGHT = new HashSet<>();
-    private static final Set<String> FAILED = new HashSet<>();
+    private static final ScreenshotDecodes<DecodedResult> DECODES =
+            new ScreenshotDecodes<>(result -> result.image().close());
 
     // Render-thread-only bounded LRU cache (access-ordered)
     private static final LinkedHashMap<String, LoadedTexture> CACHE = new LinkedHashMap<>(32, 0.75f, true);
@@ -93,27 +83,11 @@ public final class ScreenshotIO {
     public static void pumpUploads() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return;
-        synchronized (DECODE_LOCK) {
-            var reusable = previous;
-            previous = requested;
-            requested = reusable;
-            requested.clear();
-            for (var iterator = READY_UPLOADS.iterator(); iterator.hasNext();) {
-                var result = iterator.next();
-                if (previous.contains(result.key())) continue;
-                iterator.remove();
-                IN_FLIGHT.remove(result.key());
-                result.image().close();
-            }
-        }
+        DECODES.finishFrame();
         int budget = 3; // cap per-frame uploads so scrolling stays smooth
         while (budget-- > 0) {
-            DecodedResult ready;
-            synchronized (DECODE_LOCK) {
-                ready = READY_UPLOADS.poll();
-                if (ready == null) break;
-                IN_FLIGHT.remove(ready.key());
-            }
+            var ready = DECODES.poll();
+            if (ready == null) break;
             NativeImage img = ready.image();
             long seq = SEQ.incrementAndGet();
             Identifier texId = Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "screenshots/" + seq);
@@ -137,9 +111,7 @@ public final class ScreenshotIO {
     }
 
     public static boolean previewFailed(ScreenshotIndex.Entry entry) {
-        synchronized (DECODE_LOCK) {
-            return FAILED.contains(textureKey(entry, true));
-        }
+        return DECODES.failed(textureKey(entry, true));
     }
 
     private static String textureKey(ScreenshotIndex.Entry entry, boolean large) {
@@ -151,30 +123,14 @@ public final class ScreenshotIO {
         String key = textureKey(entry, large);
         LoadedTexture cached = CACHE.get(key);
         if (cached != null) return cached;
-        long requestGeneration;
-        synchronized (DECODE_LOCK) {
-            if (FAILED.contains(key)) return null;
-            if (IN_FLIGHT.contains(key)) {
-                requested.add(key);
-                return null;
-            }
-            if (IN_FLIGHT.size() >= THUMB_SLOTS + (large ? 1 : 0)) return null;
-            IN_FLIGHT.add(key);
-            requested.add(key);
-            requestGeneration = generation;
-        }
+        var ticket = DECODES.request(key, large);
+        if (ticket == null) return null;
 
         int maxW = large ? PREVIEW_MAX_W : THUMB_MAX_W;
         int maxH = large ? PREVIEW_MAX_H : THUMB_MAX_H;
         Path path = entry.path();
         (large ? PREVIEWS : IO_POOL).execute(() -> {
-            synchronized (DECODE_LOCK) {
-                if (requestGeneration != generation) return;
-                if (!requested.contains(key) && !previous.contains(key)) {
-                    IN_FLIGHT.remove(key);
-                    return;
-                }
-            }
+            if (!DECODES.wanted(ticket)) return;
             NativeImage scaled = null;
             try {
                 int srcW, srcH;
@@ -184,23 +140,10 @@ public final class ScreenshotIO {
                     srcH = raw.getHeight();
                     scaled = downscale(raw, maxW, maxH);
                 }
-                synchronized (DECODE_LOCK) {
-                    if (requestGeneration != generation) return;
-                    if (!requested.contains(key) && !previous.contains(key)) {
-                        IN_FLIGHT.remove(key);
-                        return;
-                    }
-                    var result = new DecodedResult(key, scaled, srcW, srcH);
-                    if (large) READY_UPLOADS.addFirst(result);
-                    else READY_UPLOADS.addLast(result);
-                    scaled = null; // ownership transferred to the upload queue
-                }
+                DECODES.complete(ticket, new DecodedResult(key, scaled, srcW, srcH));
+                scaled = null; // ownership transferred to the upload queue
             } catch (Throwable t) {
-                synchronized (DECODE_LOCK) {
-                    if (requestGeneration != generation) return;
-                    IN_FLIGHT.remove(key);
-                    FAILED.add(key);
-                }
+                if (!DECODES.fail(ticket)) return;
                 LOGGER.warn("[Screenshots] failed to decode {}: {}", path.getFileName(), t.getMessage());
             } finally {
                 if (scaled != null) scaled.close();
@@ -215,23 +158,11 @@ public final class ScreenshotIO {
             RETIRED.add(lt);
         }
         CACHE.clear();
-        synchronized (DECODE_LOCK) {
-            FAILED.clear();
-            invalidateDecodes();
-        }
+        DECODES.invalidate(true);
     }
 
     public static void invalidateDecodes() {
-        synchronized (DECODE_LOCK) {
-            generation++;
-            IN_FLIGHT.clear();
-            requested.clear();
-            previous.clear();
-            DecodedResult pending;
-            while ((pending = READY_UPLOADS.poll()) != null) {
-                pending.image().close();
-            }
-        }
+        DECODES.invalidate(false);
     }
 
     private static void evictIfOverCap() {
