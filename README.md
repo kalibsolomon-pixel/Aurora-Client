@@ -7,7 +7,7 @@ Fabric-compatible launcher and has no telemetry or paid cosmetics. See the
 
 By default, Aurora identifies itself to servers at login and shares its nametag logo
 through Minecraft's skin settings. To opt out of both, turn off **Share Aurora Logo**
-under **Settings → World & HUD → Player Nametags** before joining a server.
+under **Features → Nametags** before joining a server.
 **Show Aurora Logo** controls what you see.
 
 The current source supports Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 and requires Java 25. Build and test

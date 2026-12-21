@@ -62,6 +62,8 @@ class SplitMenuTest {
         assertEquals(FeatureGroup.VIEW, FeatureGroup.of("toggle_sprint_sneak"));
         assertEquals(FeatureGroup.WORLD, FeatureGroup.of("full_bright"));
         assertEquals(FeatureGroup.TRACKERS, FeatureGroup.of("cps"));
+        assertEquals(FeatureGroup.WORLD, FeatureGroup.of("nametags"));
+        assertEquals(FeatureGroup.MEDIA, FeatureGroup.of("streamer_mode"));
         assertEquals(FeatureGroup.MEDIA, FeatureGroup.of("memory"));
         assertEquals(FeatureGroup.HUD, FeatureGroup.of("inventory_hud"));
         assertTrue(groups.size() <= SplitLayout.sidebarRows(layout.sidebarHeight(layout.frame().y() + 96)));

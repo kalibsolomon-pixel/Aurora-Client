@@ -26,7 +26,7 @@ public abstract class PlayerTabLogoMixin {
 
     @Unique
     private static Component aurora$decorateRow(Component name, PlayerInfo entry) {
-        if (!AuroraConfig.get().nametagAuroraLogo || name == null || entry.getProfile() == null) return name;
+        if (!AuroraConfig.get().showAuroraLogo() || name == null || entry.getProfile() == null) return name;
         var client = Minecraft.getInstance();
         var level = client.level;
         var id = entry.getProfile().id();

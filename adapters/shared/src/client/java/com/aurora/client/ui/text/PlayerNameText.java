@@ -29,7 +29,7 @@ public record PlayerNameText(Component name, int filter) implements Component, F
     }
 
     public static int worldFilter(Minecraft client, double distanceSq) {
-        double height = 9 * NametagStyle.VANILLA_BASE_SCALE * NametagStyle.clampScale(AuroraConfig.get().nametagStyleScale);
+        double height = 9 * NametagStyle.VANILLA_BASE_SCALE * NametagStyle.clampScale(AuroraConfig.get().effectiveNametagScale());
         double halfFov = Math.toRadians(client.options.fov().get()) * 0.5;
         return filterFor(height * client.getWindow().getHeight() / (2 * Math.tan(halfFov) * Math.sqrt(distanceSq)));
     }

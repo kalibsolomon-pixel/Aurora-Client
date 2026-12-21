@@ -68,7 +68,7 @@ public abstract class PlayerEntityRendererMixin {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) return;
         boolean smooth = PlayerNameText.enabled();
-        int tier = smooth || AuroraConfig.get().nametagAuroraLogo
+        int tier = smooth || AuroraConfig.get().showAuroraLogo()
                 ? PlayerNameText.worldFilter(mc, state.distanceToCameraSq) : 0;
         aurora$decorate(player, state, mc, tier);
         if (smooth) state.nameTag = new PlayerNameText(state.nameTag, tier);
@@ -77,11 +77,11 @@ public abstract class PlayerEntityRendererMixin {
     @Unique
     private static void aurora$decorate(Player player, AvatarRenderState state, Minecraft mc, int tier) {
         AuroraConfig cfg = AuroraConfig.get();
-        boolean wantPing  = cfg.nametagPingEnabled;
-        boolean wantTotem = cfg.nametagTotemPopsEnabled;
+        boolean wantPing  = cfg.nametagsEnabled && cfg.nametagPingEnabled;
+        boolean wantTotem = cfg.nametagsEnabled && cfg.nametagTotemPopsEnabled;
         boolean hideSelf  = com.aurora.client.util.StreamerMode.hideOwnName();
         boolean hideOthers = com.aurora.client.util.StreamerMode.hideOtherNames();
-        boolean wantLogo = cfg.nametagAuroraLogo;
+        boolean wantLogo = cfg.showAuroraLogo();
         if (!wantLogo && !wantPing && !wantTotem && !hideSelf && !hideOthers) return;
 
         boolean isSelf = mc.player != null && player.getUUID().equals(mc.player.getUUID());

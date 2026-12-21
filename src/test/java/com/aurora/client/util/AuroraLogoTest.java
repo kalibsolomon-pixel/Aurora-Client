@@ -81,6 +81,21 @@ class AuroraLogoTest {
         }
     }
 
+    @Test void disablingDecorationsPreservesStylePrivacyAndSharing() {
+        var config = new AuroraConfig();
+        config.nametagStyleScale = 1.5;
+        config.streamerModeEnabled = true;
+        config.shareAuroraLogo = false;
+        config.nametagsEnabled = false;
+        assertFalse(config.showAuroraLogo());
+        assertEquals(1.0, config.effectiveNametagScale());
+        config.nametagsEnabled = true;
+        assertTrue(config.showAuroraLogo());
+        assertEquals(1.5, config.effectiveNametagScale());
+        assertTrue(config.streamerModeEnabled);
+        assertFalse(config.shareAuroraLogo);
+    }
+
     @Test void freshAndUpgradedInstallsShowAndShareUnlessTurnedOff() throws Exception {
         var defaults = new AuroraConfig();
         assertTrue(defaults.nametagAuroraLogo && defaults.shareAuroraLogo);
@@ -88,7 +103,7 @@ class AuroraLogoTest {
                 "src/client/resources/assets/aurora/defaults/3.2.0.json"))).getAsJsonObject();
         var old = JsonParser.parseString("{}").getAsJsonObject();
         NametagMigrator.migrateConfig(old.asMap());
-        for (String field : new String[]{"shareAuroraLogo", "nametagAuroraLogo"}) {
+        for (String field : new String[]{"shareAuroraLogo", "nametagAuroraLogo", "nametagsEnabled"}) {
             assertTrue(release.get(field).getAsBoolean());
             assertTrue(old.get(field).getAsBoolean());
             old.addProperty(field, false);

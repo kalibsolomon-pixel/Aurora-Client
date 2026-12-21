@@ -100,7 +100,7 @@ Ephemera 1.0.0 compatibility & optimization pass adds categorized Ephemera rende
 
 The Crosshair page is shorter since 2026-12-06 (`ui/crosshair-detail-compact`): two open sections, Crosshair and Indicators, each indicator's rows shown only while its switch is on, and short related settings paired in one row with `PairSetting` (Thickness | Gap, Color | Vanilla Blending, Attack Indicator | its size, Reach Indicator | its color, Indicator Thickness | Gap). Each half keeps its own reset, tooltip, keyboard focus, narration and search reveal; a window too narrow for whole-word labels stacks the halves.
 
-Aurora's Settings tab has five sub-tabs since 2026-12-06: General (Aurora Keys, Search, Per-Sound Volume, Server List, Streamer Mode), Appearance, World & HUD, Performance and Tools (Screenshots, Resource Packs, Support). Audio & Keys and Privacy are gone. Gradient Dithering, Smooth Fog and Custom Title now use Enabled rows like every other entry, and a page at rest may end on the next entry's heading. Checked in a disposable 26.3 dev client at 1280x720 and 854x480 (GUI scale 2), factory theme.
+The Features list includes Nametags under World and Streamer Mode under Chat & Media. Settings has eight pages covering General, Keybinds, Appearance, World & HUD, Multiplayer, Performance, Diagnostics and Tools.
 
 Pulsar's feature card opens its dashboard directly since 2026-12-10 (`feat/pulsar-dashboard-detail`): the dashboard is Pulsar's detail screen, its Settings tab holds every Pulsar setting, and a search hit on one opens that Settings section. A new Overview tab comes first: capture status with Turn on, Turn back on (crash quarantine) or Start/End recording, headline accuracy, reach, within-target and jump-candidate figures, accuracy and reach trends, and the five newest recordings. Tabs share the row by label width and keys 1–6 select them. Checked in a disposable 26.3 dev client: Pulsar off at the title screen, Turn on, ready and recording states in a world, 1120x1000 at GUI scale 2 and 3 and 854x480 at GUI scale 2, opening from the Features card and Escape back, factory theme.
 
@@ -132,7 +132,7 @@ Media Controls remains off by default. Desktop playback shortcuts continue to us
 
 Appearance includes session-only borderless window modes and Transition Speed. Pack Tweaks can use camera-directed sampling in place of temporal blur. Short custom-font labels share bounded per-thread layout and width caches keyed by source, style, language, font and reload generation. The cache yields when the font lifecycle hook is unavailable. [Validation notes](reports/2026-12-17-media-and-motion.md).
 
-The Settings tab has six pages since 2026-11-23: Appearance, World & HUD, Performance, Audio & Keys, Privacy and Tools. Display Settings (`miscellaneous`) is no longer one catalog feature: Decoupled Input, Tab List, Nametags, Per-Sound Volume, Streamer Mode and Server List each have their own fair-play class, mixin bindings, reset and page entry, and a feature whose mixin is not working shows its warning in place of its page summary. Config fields, defaults and profiles are unchanged for the remaining features.
+Each feature has its own fair-play class, mixin bindings and reset. When a mixin fails, the feature displays a warning.
 
 Aurora windows keep their 460×308 size; on screens under 300 px tall the margin to the screen edge is 6 px instead of 12, and a shrunk main window shows its sidebar as an icon rail so the content column gets the room (GUI scale 4 at 1080p: 396×202 instead of 334×190); since 2026-12-09 the icon rail is the sidebar at every size, so the full window's column is 396×252. `WindowViewportMatrixTest` checks every GUI scale on 768p, 1080p, 1440p and 4K (2026-11-23).
 
@@ -185,12 +185,7 @@ Vanilla. Inventory HUD, Scoreboard and Now Playing default to Solid. Loading a c
 or applying a profile changes unsupported Vanilla backgrounds to Solid while keeping
 the saved panel colors.
 
-Tab list and nametag polish expands existing Ping and Display Settings controls across 26.1.2,
-26.2, and 26.3 without adding a new feature: Ping's tab-list readout now widens the ping slot so
-3-digit latencies never overlap player names and supports an optional `"ms"` suffix and text
-shadow, while Settings → World & HUD gains Tab List (hide server header/footer/player heads, highlight
-own row, custom background opacity) and Nametags (show own nametag in third person, text shadow,
-custom background opacity, and scale).
+Nametags groups third-person visibility, shadow, background, scale, ping, totem counts and Aurora logos. The master switch preserves these preferences and only controls local display. Share Aurora Logo stays installation-wide. The Ping and Totem Pop Counter features retain their own HUD settings. Ping's tab-list readout widens its slot for three-digit latencies and supports an optional "ms" suffix and text shadow. Tab List stays under Settings → World & HUD, with header, footer, player head, highlighting and background controls.
 
 Pack Tweaks additions bring Blaze3D world post-processing (frame-rate-independent temporal motion
 blur and colour saturation, zero shader cost at neutral defaults), client-side Local Time and
@@ -203,8 +198,7 @@ individual Minecraft sounds through a searchable mixer with customized, recently
 common-sound lists across 26.1.2, 26.2, and 26.3, strictly clamped to 0–100% so sounds can never
 be amplified above vanilla.
 
-Streamer Mode (Settings → Multiplayer, off by default, local display-only privacy masking under Display
-Settings) masks your username (with a custom alias across title screen, tab list, chat, and
+Streamer Mode (Features → Streamer Mode, off by default) masks your username (with a custom alias across title screen, tab list, chat, and
 nametag), replaces your own skin with the default Steve skin, masks server addresses on Direct
 Connection, Edit Server, ConnectScreen, raw-IP server list entries and chat, hides coordinates on
 Info HUD and Minimap, and optionally replaces other players' nametags, tab-list entries, and chat

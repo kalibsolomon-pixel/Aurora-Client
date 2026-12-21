@@ -22,7 +22,8 @@ public abstract class LivingEntityRendererNameTagMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;getCameraEntity()Lnet/minecraft/world/entity/Entity;")
     )
     private Entity aurora$allowSelfNameTagInThirdPerson(Entity cameraEntity, LivingEntity entity) {
-        if (!AuroraConfig.get().nametagStyleShowSelf) return cameraEntity;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.nametagsEnabled || !cfg.nametagStyleShowSelf) return cameraEntity;
         if (entity == null || entity != cameraEntity) return cameraEntity;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || entity != mc.player) return cameraEntity;

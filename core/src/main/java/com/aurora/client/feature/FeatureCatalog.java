@@ -249,7 +249,9 @@ public final class FeatureCatalog {
         module("inventory_hud", "Inventory HUD", "Displays your main inventory grid on the HUD — and optionally your hotbar — so you can check supplies at a glance.");
         module("reach_display", "Reach Display", "Shows your last attack distance for five seconds.");
         module("potion_hud", "Potion HUD", "A cleaner replacement for the default status-effect icons, listing your active potion effects with a readable countdown timer.");
-        module("ping", "Ping", "Surfaces connection latency as real numbers — as a HUD readout, as a value in the tab list, and optionally under player nametags.");
+        module("nametags", "Nametags", "Style player names and show ping, totem pops and Aurora logos.");
+        module("streamer_mode", "Streamer Mode", "Hide names, your skin, coordinates and server addresses on screen.");
+        module("ping", "Ping", "Show numeric ping on your HUD or in the tab list.");
         module("totem_pop", "Totem Pop Counter", "Counts how many Totems of Undying you've popped, and optionally tracks nearby players' pops too.");
         module("waypoints", "Waypoints", "Place persistent world markers rendered as beacon beams and/or block highlights.");
         module("container_preview", "Container Preview", "Hover over a shulker box (or your ender chest) in any inventory to see its full contents in a grid tooltip.");
@@ -282,10 +284,8 @@ public final class FeatureCatalog {
         // health note and reset, and its own entry on a Settings-tab page.
         setting("decoupled_input", "Decoupled Input");
         setting("tab_list", "Tab List");
-        setting("nametags", "Nametags");
         setting("text_editing", "Text Editing");
         setting("sound_volumes", "Per-Sound Volume");
-        setting("streamer_mode", "Streamer Mode");
         setting("server_list", "Server List");
         // Client optimizations Aurora owns (ADR 0009). Most have no row of
         // their own; the Settings tab's Performance page shows the few with
@@ -320,7 +320,7 @@ public final class FeatureCatalog {
         classify("reach_display", FairPlay.VANILLA_INFORMATION, "Shows the distance of your own last hit.");
         classify("potion_hud", FairPlay.VANILLA_INFORMATION, "Lists your own active effects, as the vanilla effect icons do.");
         classify("ping", FairPlay.VANILLA_INFORMATION, "Shows latency as numbers: your own, and other players' as the tab list already reports it.");
-        classify("totem_pop", FairPlay.VANILLA_INFORMATION, "Counts your own totem pops. Counting other players' pops, on the HUD or on their nametags, is an information advantage and ships off.", "totemShowOthers", "nametagTotemPopsEnabled");
+        classify("totem_pop", FairPlay.VANILLA_INFORMATION, "Counts your own totem pops. Counting other players' pops on the HUD is an information advantage and ships off.", "totemShowOthers");
         classify("waypoints", FairPlay.VANILLA_INFORMATION, "Marks positions you chose, and where you died, from your own coordinates.");
         classify("container_preview", FairPlay.VANILLA_INFORMATION, "Shows a shulker box's contents as a grid instead of vanilla's text list, and your ender chest as you last saw it.");
         classify("item_physics", FairPlay.COSMETIC, "Changes how dropped items lie and tumble on your screen.");
@@ -339,7 +339,7 @@ public final class FeatureCatalog {
         classify("media_controls", FairPlay.COSMETIC, "Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio.");
         classify("decoupled_input", FairPlay.LOCAL_TIMING, "Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged.");
         classify("tab_list", FairPlay.COSMETIC, "Hides the server header, footer or player heads, highlights your own row and sets background opacity. Shows shared Aurora logos beside names when the player is loaded.");
-        classify("nametags", FairPlay.COSMETIC, "Nametag styling and your own tag in third person. Show and share the Aurora logo using Minecraft's skin settings. Both switches start on and can be turned off separately.");
+        classify("nametags", FairPlay.COSMETIC, "Style names, show your own tag in third person and add numeric ping. Showing other players' totem pops is an information advantage and ships off. Logo display and sharing start on and have separate switches.", "nametagTotemPopsEnabled");
         classify("text_editing", FairPlay.VANILLA_INFORMATION, "Adds optional Unicode navigation and undo and redo in single-line text fields, including chat drafts.");
         classify("sound_volumes", FairPlay.COSMETIC, "Lowers or mutes individual sounds (0–100% attenuation only); nothing is made louder than vanilla.");
         classify("streamer_mode", FairPlay.COSMETIC, "Masks your own name, skin, coordinates and server address on your screen, and can replace other players' names with labels. It hides information; it never adds any.", "streamerModeEnabled");
@@ -418,7 +418,7 @@ public final class FeatureCatalog {
         mixin("AuroraLoginBrandMixin", "including Aurora in the login brand", "nametags").gates("shareAuroraLogo");
         mixin("AuroraLogoOptionsMixin", "sharing your Aurora logo", "nametags").gates("shareAuroraLogo");
         mixin("AvatarSkinPartsAccessor", "reading shared Aurora logos", "nametags").gates("nametagAuroraLogo");
-        mixin("PlayerEntityRendererMixin", "smooth nametags, Aurora logos, ping, totem pops and Streamer Mode masking", "nametags", "ping", "totem_pop", "streamer_mode", "text_fonts")
+        mixin("PlayerEntityRendererMixin", "smooth nametags, Aurora logos, ping, totem pops and Streamer Mode masking", "nametags", "streamer_mode", "text_fonts")
                 .gates("nametagAuroraLogo", "nametagPingEnabled", "nametagTotemPopsEnabled", "streamerModeEnabled");
         mixin("LivingEntityRendererNameTagMixin", "showing your own nametag in third person", "nametags")
                 .gates("nametagStyleShowSelf");
@@ -446,7 +446,7 @@ public final class FeatureCatalog {
         mixin("PlayerHealthLabelMixin", "entity health labels", "player_health").gates("playerHealthIndicators");
         mixin("ParticleAccessor", "resizing and recoloring particles", "particles", "pack_tweaks")
                 .gates("particleControlsEnabled", "totemTweaksEnabled");
-        mixin("ClientPacketListenerEntityEventMixin", "counting totem pops", "totem_pop").gates("totemPopEnabled");
+        mixin("ClientPacketListenerEntityEventMixin", "counting totem pops", "totem_pop", "nametags").gates("totemPopEnabled", "nametagTotemPopsEnabled");
         mixin("ItemTooltipImageMixin", "container previews in tooltips", "container_preview").gates("containerPreviewEnabled");
         mixin("ItemContainerContentsTooltipMixin", "container previews in tooltips", "container_preview")
                 .gates("containerPreviewEnabled");
@@ -698,8 +698,8 @@ public final class FeatureCatalog {
         featureGates("inventory_hud", "inventoryHudEnabled");
         featureGates("reach_display", "reachEnabled");
         featureGates("potion_hud", "potionHudEnabled");
-        featureGates("ping", "pingHudEnabled", "tabPingEnabled", "nametagPingEnabled");
-        featureGates("totem_pop", "totemPopEnabled", "totemShowOthers", "nametagTotemPopsEnabled");
+        featureGates("ping", "pingHudEnabled", "tabPingEnabled");
+        featureGates("totem_pop", "totemPopEnabled", "totemShowOthers");
         featureGates("waypoints", "waypointsEnabled");
         featureGates("container_preview", "containerPreviewEnabled");
         featureGates("item_physics", "itemPhysicsEnabled");
@@ -728,7 +728,7 @@ public final class FeatureCatalog {
         featureGates("decoupled_input", "inputSamplingDecoupled");
         featureGates("tab_list", "tabListHideHeader", "tabListHideFooter", "tabListHideHeads",
                 "tabListHighlightSelf", "tabListCustomBackground");
-        featureGates("nametags", "nametagAuroraLogo", "shareAuroraLogo", "nametagStyleShowSelf", "nametagStyleTextShadow", "nametagStyleCustomBackground");
+        featureGates("nametags", "nametagsEnabled", "nametagPingEnabled", "nametagTotemPopsEnabled", "nametagAuroraLogo", "shareAuroraLogo", "nametagStyleShowSelf", "nametagStyleTextShadow", "nametagStyleCustomBackground");
         featureGates("text_editing", "textEditingUnicode", "textEditingUndo");
         featureGates("sound_volumes", "soundVolumesEnabled");
         featureGates("streamer_mode", "streamerModeEnabled");

@@ -24,6 +24,8 @@ public final class NametagMigrator {
     }
 
     private static void migrateDisplay(Map<String, JsonElement> fields) {
+        // Older profiles already apply their individual nametag preferences.
+        fields.putIfAbsent("nametagsEnabled", new JsonPrimitive(true));
         var logo = fields.get("nametagAuroraLogo");
         if (logo == null || !logo.isJsonPrimitive() || !logo.getAsJsonPrimitive().isBoolean()) {
             fields.put("nametagAuroraLogo", new JsonPrimitive(true));

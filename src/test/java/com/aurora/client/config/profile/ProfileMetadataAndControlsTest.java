@@ -250,14 +250,22 @@ class ProfileMetadataAndControlsTest {
         var live = AuroraConfig.get();
         boolean share = live.shareAuroraLogo;
         boolean show = live.nametagAuroraLogo;
+        boolean enabled = live.nametagsEnabled;
         try {
             live.shareAuroraLogo = false;
+            live.nametagsEnabled = false;
             var profile = GSON.fromJson("""
                     {"name":"logos","fields":{"shareAuroraLogo":true,"nametagAuroraLogo":false}}
                     """, Profile.class);
             manager.applyProfile(profile);
             assertFalse(live.shareAuroraLogo);
             assertFalse(live.nametagAuroraLogo);
+            assertTrue(live.nametagsEnabled, "Older profiles retain their individual decorations");
+            live.nametagsEnabled = false;
+            var saved = manager.captureCurrent();
+            live.nametagsEnabled = true;
+            manager.applyProfile(saved);
+            assertFalse(live.nametagsEnabled);
             assertFalse(manager.captureCurrent().fields.containsKey("shareAuroraLogo"));
             profile.fields.clear();
             manager.applyProfile(profile);
@@ -266,6 +274,7 @@ class ProfileMetadataAndControlsTest {
         } finally {
             live.shareAuroraLogo = share;
             live.nametagAuroraLogo = show;
+            live.nametagsEnabled = enabled;
         }
     }
 
