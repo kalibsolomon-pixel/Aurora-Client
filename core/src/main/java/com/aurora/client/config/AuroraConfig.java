@@ -637,6 +637,22 @@ public class AuroraConfig implements Cloneable {
     public boolean showFps    = true;
     public boolean showCoords = true;
     public boolean infoSplit = false;
+    public int infoKey = -1;
+    public boolean infoHold = false;
+    public boolean infoCompact = false;
+    public boolean infoPanelStyles = false;
+    public int infoPerformanceOrder = 123456;
+    public int infoPerformanceColor = -31987;
+    public HudBackground infoPerformanceBgMode = HudBackground.NONE;
+    public int infoPerformanceBgColor = -2147483648;
+    public int infoPositionOrder = 12345;
+    public int infoPositionColor = -31987;
+    public HudBackground infoPositionBgMode = HudBackground.NONE;
+    public int infoPositionBgColor = -2147483648;
+    public int infoWorldOrder = 1234;
+    public int infoWorldColor = -31987;
+    public HudBackground infoWorldBgMode = HudBackground.NONE;
+    public int infoWorldBgColor = -2147483648;
     public boolean infoPerformance = true;
     public boolean infoPosition = true;
     public boolean infoWorld = true;
@@ -1771,8 +1787,11 @@ public class AuroraConfig implements Cloneable {
 
     /** Restores mutable empty collections where persisted data explicitly supplied null. */
     public void normalizeCollections() {
-        if (favoriteFeatureIds == null) favoriteFeatureIds = new ArrayList<>();
-        if (recentFeatureIds == null) recentFeatureIds = new ArrayList<>();
+        favoriteFeatureIds = DisplayMigrator.destinations(favoriteFeatureIds);
+        recentFeatureIds = DisplayMigrator.destinations(recentFeatureIds);
+        if (!InfoHud.validOrder(infoPerformanceOrder, 6)) infoPerformanceOrder = 123456;
+        if (!InfoHud.validOrder(infoPositionOrder, 5)) infoPositionOrder = 12345;
+        if (!InfoHud.validOrder(infoWorldOrder, 4)) infoWorldOrder = 1234;
         if (memoryPresets == null) memoryPresets = new HashMap<>();
         if (moduleLayouts == null) moduleLayouts = new HashMap<>();
         if (particleVisibility == null) particleVisibility = new HashMap<>();

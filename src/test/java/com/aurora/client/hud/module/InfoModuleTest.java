@@ -6,6 +6,29 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class InfoModuleTest {
+    @Test void holdRequiresAKeyAndNeverOverridesTheMaster() {
+        var cfg = new AuroraConfig();
+        cfg.infoEnabled = cfg.infoHold = true;
+        assertEquals(true, InfoModule.active(cfg, false));
+        cfg.infoKey = 10;
+        assertEquals(false, InfoModule.active(cfg, false));
+        assertEquals(true, InfoModule.active(cfg, true));
+        cfg.infoEnabled = false;
+        assertEquals(false, InfoModule.active(cfg, true));
+        cfg.infoHold = false;
+        cfg.infoEnabled = true;
+        assertEquals(true, InfoModule.active(cfg, false));
+    }
+
+    @Test void hidingPerformanceNeverHidesTheCombinedLayout() {
+        var main = new InfoModule();
+        var perf = new InfoModule(InfoModule.Panel.PERFORMANCE);
+        perf.enabled = false;
+        assertEquals(true, main.enabled);
+        assertEquals("info", main.id());
+        assertEquals("info_performance", perf.id());
+    }
+
     @Test void splitPanelsFollowTheMasterAndKeepSelections() {
         var cfg = AuroraConfig.get();
         boolean enabled = cfg.infoEnabled, split = cfg.infoSplit, position = cfg.infoPosition, coords = cfg.showCoords;

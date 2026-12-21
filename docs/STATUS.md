@@ -3,6 +3,15 @@
 Updated 2026-12-21. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
+## Aurora Client 3.15.0
+
+[Info HUD](releases/RELEASE_NOTES_3.15.0.md) has optional split panels,
+four reading presets, compact labels, row ordering and an unbound toggle
+or hold key. The original combined layout remains independent of split layouts.
+Search recognizes older feature names. Related menus share Ping and CPS
+display switches. Overlays, Visual Effects and Particles now own the settings
+previously grouped under Pack Tweaks. Animations owns Classic Damage Tilt.
+
 ## Aurora Client 3.14.4
 
 [Nametags and Streamer Mode](SETTINGS_TREE.md) have independent controls.

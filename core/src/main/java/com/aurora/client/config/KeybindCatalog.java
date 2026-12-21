@@ -23,6 +23,7 @@ public final class KeybindCatalog {
             new Binding("key.aurora.waypoint_drop", "waypointDropKey", c -> c.waypointDropKey, (c, v) -> c.waypointDropKey = v),
             new Binding("key.aurora.waypoint_manager", "waypointManagerKey", c -> c.waypointManagerKey, (c, v) -> c.waypointManagerKey = v),
             new Binding("key.aurora.world_map", "worldMapKey", c -> c.worldMapKey, (c, v) -> c.worldMapKey = v),
+            new Binding("key.aurora.info", "infoKey", c -> c.infoKey, (c, v) -> c.infoKey = v),
             new Binding("key.aurora.minimap_toggle", "minimapToggleKey", c -> c.minimapToggleKey, (c, v) -> c.minimapToggleKey = v),
             new Binding("key.aurora.blur_test", "blurTestKey", c -> c.blurTestKey, (c, v) -> c.blurTestKey = v),
             new Binding("key.aurora.chat_peek", "chatPeekKey", c -> c.chatPeekKey, (c, v) -> c.chatPeekKey = v),

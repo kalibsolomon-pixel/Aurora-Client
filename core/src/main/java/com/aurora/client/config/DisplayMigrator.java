@@ -9,6 +9,17 @@ import java.util.Map;
 public final class DisplayMigrator {
     private DisplayMigrator() {}
 
+    static java.util.List<String> destinations(java.util.List<String> ids) {
+        if (ids == null) return new java.util.ArrayList<>();
+        if (!ids.contains("pack_tweaks") && !ids.contains("no_fog")) return ids;
+        var result = new java.util.LinkedHashSet<String>();
+        for (var id : ids) {
+            if ("pack_tweaks".equals(id) || "no_fog".equals(id)) result.add("overlays");
+            else result.add(id);
+        }
+        return new java.util.ArrayList<>(result);
+    }
+
     public static void migrate(Map<String, JsonElement> fields) {
         boolean active = false;
         for (String key : new String[]{"noFogEnabled", "underwaterClarityEnabled", "lavaClarityEnabled",

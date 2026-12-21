@@ -38,7 +38,9 @@ public class ItemContainerContentsTooltipMixin {
                 && !(block.getBlock() instanceof net.minecraft.world.level.block.EnderChestBlock)
                 && (block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock
                     ? cfg.containerPreviewShulker : cfg.containerPreviewOtherBlocks)) {
-            ci.cancel();
+            boolean shulker = block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock;
+            if (!com.aurora.client.hud.preview.ContainerPreviewGrid.items((ItemContainerContents) (Object) this, shulker).isEmpty())
+                ci.cancel();
         }
     }
 }

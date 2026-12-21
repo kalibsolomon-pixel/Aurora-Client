@@ -2,6 +2,8 @@ package com.aurora.client.hud.module;
 
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.InfoHud;
+import com.aurora.client.config.InfoHud.Row;
 import com.aurora.client.diagnostics.HardwareMonitor;
 import com.aurora.client.hud.HudAnchor;
 import com.aurora.client.util.CachedValue;
@@ -32,7 +34,38 @@ public class InfoModule extends HudModule {
     private static final int XYZ = 1, CHUNK_LOCAL = 2, CHUNK = 4, RELATIVE_Y = 8;
     private int coordinateRows;
 
-    public enum Panel { MAIN, POSITION, WORLD }
+    public enum Panel { MAIN, PERFORMANCE, POSITION, WORLD }
+    private int graphIndex = -1;
+    private static boolean held;
+
+    public static void tick(Minecraft client) {
+        var cfg = AuroraConfig.get();
+        boolean pressed = com.aurora.client.util.AuroraKeybinds.consumePress("key.aurora.info");
+        boolean playing = client.player != null && com.aurora.client.adapter.NativeUi.screen(client) == null;
+        held = cfg.infoHold && (playing && com.aurora.client.util.AuroraKey.isDown(cfg.infoKey)
+                || com.aurora.client.adapter.NativeUi.screen(client) instanceof com.aurora.client.screen.HudEditorScreen);
+        if (playing && !cfg.infoHold && pressed) {
+            cfg.infoEnabled = !cfg.infoEnabled;
+            AuroraConfig.save();
+        }
+    }
+
+    public static boolean active(AuroraConfig cfg) {
+        return active(cfg, held);
+    }
+
+    static boolean active(AuroraConfig cfg, boolean down) {
+        return cfg.infoEnabled && (!cfg.infoHold || cfg.infoKey < 0 || down);
+    }
+
+    private InfoHud.Group group() {
+        return switch (panel) {
+            case POSITION -> InfoHud.Group.POSITION;
+            case WORLD -> InfoHud.Group.WORLD;
+            default -> InfoHud.Group.PERFORMANCE;
+        };
+    }
+
     private final Panel panel;
 
     public InfoModule() { this(Panel.MAIN); }
@@ -40,6 +73,7 @@ public class InfoModule extends HudModule {
     public InfoModule(Panel panel) {
         super(switch (panel) {
             case MAIN -> ID;
+            case PERFORMANCE -> "info_performance";
             case POSITION -> "info_position";
             case WORLD -> "info_world";
         });
@@ -51,14 +85,15 @@ public class InfoModule extends HudModule {
     @Override public String displayName() {
         if (!AuroraConfig.get().infoSplit) return "Info HUD";
         return switch (panel) {
-            case MAIN -> "Performance";
+            case MAIN -> "Info HUD";
+            case PERFORMANCE -> "Performance";
             case POSITION -> "Position";
             case WORLD -> "World";
         };
     }
 
     private boolean performance(AuroraConfig cfg) {
-        return panel == Panel.MAIN && cfg.infoPerformance;
+        return cfg.infoPerformance && panel == (cfg.infoSplit ? Panel.PERFORMANCE : Panel.MAIN);
     }
 
     private boolean position(AuroraConfig cfg) {
@@ -86,6 +121,7 @@ public class InfoModule extends HudModule {
         var cfg = AuroraConfig.get();
         int visible = position(cfg) ? visibleCoordinates(cfg, com.aurora.client.util.StreamerMode.hideCoords()) : 0;
         if (performance(cfg)) visible |= 16;
+        if (graph(cfg)) visible |= 128;
         if (world(cfg)) visible |= 32;
         if (position(cfg)) visible |= 64;
         if (coordinateRows != visible) {
@@ -103,68 +139,71 @@ public class InfoModule extends HudModule {
         ClientLevel level = client.level;
 
         List<String> lines = new ArrayList<>(8);
-        if (performance(cfg) && cfg.showFps) lines.add("FPS: " + client.getFps());
+        var sample = new InfoHud.Lines(cfg);
+        if (performance(cfg) && cfg.showFps) sample.add(Row.FPS, "FPS: " + client.getFps());
 
         if (performance(cfg) && cfg.infoShowFrameTime) {
             int fps = client.getFps();
             int tenths = fps > 0 ? (int) Math.round(10_000.0 / fps) : 0;
-            lines.add("Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
+            sample.add(Row.FRAME, "Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
         }
-        if (graph(cfg)) lines.add("Frame time");
-        if (performance(cfg) && cfg.infoShowCpu) lines.add("CPU: " + HardwareMonitor.cpu());
-        if (performance(cfg) && cfg.infoShowGpu) lines.add("GPU frame: " + HardwareMonitor.gpu());
+        if (graph(cfg)) sample.add(Row.GRAPH, "Frame time");
+        if (performance(cfg) && cfg.infoShowCpu) sample.add(Row.CPU, "CPU: " + HardwareMonitor.cpu());
+        if (performance(cfg) && cfg.infoShowGpu) sample.add(Row.GPU, "GPU frame: " + HardwareMonitor.gpu());
         if (performance(cfg) && cfg.infoShowMemory) {
             Runtime rt = Runtime.getRuntime();
             long max = rt.maxMemory();
             long used = rt.totalMemory() - rt.freeMemory();
             long pct = max > 0 ? used * 100L / max : 0L;
-            lines.add("Mem: " + pct + "% (" + (used >> 20) + "/" + (max >> 20) + " MB)");
+            sample.add(Row.MEMORY, "Mem: " + pct + "% (" + (used >> 20) + "/" + (max >> 20) + " MB)");
         }
+        sample.flush(lines);
         if ((coordinateRows & XYZ) != 0 && player != null) {
             BlockPos p = player.blockPosition();
-            lines.add("XYZ: " + p.getX() + " / " + p.getY() + " / " + p.getZ());
+            sample.add(Row.XYZ, "XYZ: " + p.getX() + " / " + p.getY() + " / " + p.getZ());
         }
 
         // Survival QoL rows — every line guarded on the toggle AND on
         // having a live player + level, so the module never NPEs while
         // the player is on the title screen / mid-dimension-change.
         if (position(cfg) && cfg.infoShowFacing && player != null) {
-            lines.add(formatFacing(player.getYRot(), player.getDirection()));
+            sample.add(Row.FACING, formatFacing(player.getYRot(), player.getDirection()));
         }
         if ((coordinateRows & CHUNK_LOCAL) != 0 && player != null) {
             BlockPos p = player.blockPosition();
             // Mojang's chunk-local arithmetic: bottom 4 bits of world coord.
             // Works for both positive and negative world coords because it's
             // a bitmask, not a modulo.
-            lines.add("In-chunk: " + (p.getX() & 15) + ", " + (p.getZ() & 15));
+            sample.add(Row.LOCAL, "In-chunk: " + (p.getX() & 15) + ", " + (p.getZ() & 15));
         }
         if ((coordinateRows & CHUNK) != 0 && player != null) {
             ChunkPos cp = player.chunkPosition();
-            lines.add("Chunk: " + cp.x() + ", " + cp.z());
+            sample.add(Row.CHUNK, "Chunk: " + cp.x() + ", " + cp.z());
         }
         if ((coordinateRows & RELATIVE_Y) != 0 && player != null && level != null) {
             int y = player.blockPosition().getY();
             int sea = level.getSeaLevel();
             int delta = y - sea;
             String sign = delta >= 0 ? "+" : "";
-            lines.add("Y: " + y + " (" + sign + delta + ")");
+            sample.add(Row.HEIGHT, "Y: " + y + " (" + sign + delta + ")");
         }
+        sample.flush(lines);
         if (world(cfg) && cfg.infoShowBiome && player != null && level != null) {
             Holder<Biome> biome = level.getBiome(player.blockPosition());
             String name = biome.unwrapKey()
                     .map(k -> shortId(k.identifier()))
                     .orElse("?");
-            lines.add("Biome: " + name);
+            sample.add(Row.BIOME, "Biome: " + name);
         }
         if (world(cfg) && cfg.infoShowDimension && level != null) {
-            lines.add("Dim: " + shortId(level.dimension().identifier()));
+            sample.add(Row.DIMENSION, "Dim: " + shortId(level.dimension().identifier()));
         }
         if (world(cfg) && cfg.infoShowLightAtFeet && player != null && level != null) {
             BlockPos p = player.blockPosition();
             int sky   = level.getBrightness(LightLayer.SKY,   p);
             int block = level.getBrightness(LightLayer.BLOCK, p);
             int max   = Math.max(sky, block);
-            lines.add("Light: " + max + " (sky " + sky + " / block " + block + ")");
+            sample.add(Row.LIGHT, "Light: " + max + " (sky " + sky + " / block " + block + ")");
         }
 
         // Performance & input telemetry.
@@ -176,9 +215,11 @@ public class InfoModule extends HudModule {
             } else {
                 ms = cfg.playtimeTotalMs;
             }
-            lines.add("Played: " + formatDuration(ms));
+            sample.add(Row.PLAYED, "Played: " + formatDuration(ms));
         }
 
+        sample.flush(lines);
+        graphIndex = sample.graphIndex;
         return lines;
     }
 
@@ -227,10 +268,18 @@ public class InfoModule extends HudModule {
 
     @Override protected int anchoredY(int screenH, int height) {
         int y = super.anchoredY(screenH, height);
-        var cfg = AuroraConfig.get();
-        if (!performance(cfg) || anchor != HudAnchor.TOP_LEFT || offsetX != 4 || offsetY != 4
-                || !(cfg.infoShowCpu || cfg.infoShowGpu || cfg.infoShowMemory || cfg.infoFrameGraph)) return y;
         var manager = AuroraClient.modules();
+        if (panel == Panel.WORLD && anchor == HudAnchor.MIDDLE_LEFT && offsetX == 4 && offsetY == 0 && manager != null) {
+            var above = manager.get("info_performance");
+            if (above != null && above.enabled && above.isConfigEnabled() && above.anchor == HudAnchor.TOP_LEFT
+                    && above.offsetX < offsetX + getScaledWidth()) {
+                int h = above.getScaledHeight();
+                int below = above.screenY(screenH, h) + h + 4;
+                if (below > y && below + height <= screenH) return below;
+            }
+        }
+        if (panel == Panel.POSITION || panel == Panel.WORLD
+                || anchor != HudAnchor.TOP_LEFT || offsetX != 4 || offsetY != 4) return y;
         var keys = manager == null ? null : manager.get(KeystrokesModule.ID);
         if (keys == null || !keys.enabled || !keys.isConfigEnabled() || keys.anchor != HudAnchor.TOP_LEFT
                 || keys.offsetX >= offsetX + getScaledWidth() || keys.offsetY >= y + height) return y;
@@ -240,13 +289,13 @@ public class InfoModule extends HudModule {
 
     @Override public boolean showsNothing() { return lines().isEmpty(); }
     @Override protected float backgroundAlpha() { return showsNothing() ? 0f : 1f; }
-    @Override protected AuroraConfig.HudBackground backgroundMode() { return AuroraConfig.get().infoBgMode; }
-    @Override protected int backgroundColor() { return AuroraConfig.get().infoBgColor; }
+    @Override protected AuroraConfig.HudBackground backgroundMode() { return group().background(AuroraConfig.get()); }
+    @Override protected int backgroundColor() { return group().fill(AuroraConfig.get()); }
 
     @Override
     public boolean isConfigEnabled() {
         var cfg = AuroraConfig.get();
-        return cfg.infoEnabled && (performance(cfg) || position(cfg) || world(cfg));
+        return active(cfg) && (performance(cfg) || position(cfg) || world(cfg));
     }
 
     private List<String> widthLinesRef;
@@ -288,14 +337,14 @@ public class InfoModule extends HudModule {
     @Override
     protected void renderContent(GuiGraphicsExtractor ctx, Minecraft client, int x, int y) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.infoEnabled) return;
+        if (!active(cfg)) return;
         Font tr = client.font;
         if (tr == null) return;
-        int color = com.aurora.client.theme.HudText.color(cfg.infoModuleTextColor, cfg.hudColor);
+        int color = com.aurora.client.theme.HudText.color(group().color(cfg), cfg.hudColor);
         int lh = tr.lineHeight + 1;
         List<String> lines = lines();
-        if (graph(cfg)) {
-            int bottom = y + lines.size() * lh + 20;
+        if (graphIndex >= 0) {
+            int bottom = y + (graphIndex + 1) * lh + 20;
             var target = cfg.perfTarget == null ? AuroraConfig.PerformanceTarget.BALANCED : cfg.perfTarget;
             int goal = 1_000_000 / target.fps(cfg.perfCustomFps);
             for (int i = 0; i < 60; i++) {
@@ -307,7 +356,7 @@ public class InfoModule extends HudModule {
             }
         }
         for (int i = 0; i < lines.size(); i++) {
-            com.aurora.client.hud.HudTextPainter.draw(ctx,tr, lines.get(i), x, y + i * lh, color);
+            com.aurora.client.hud.HudTextPainter.draw(ctx,tr, lines.get(i), x, y + i * lh + (graphIndex >= 0 && i > graphIndex ? 21 : 0), color);
         }
     }
     @Override public String featureRegistryId() { return "info_module"; }
