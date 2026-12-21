@@ -350,6 +350,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     }
 
     private void openDetail(ScreenshotIndex.Entry entry) {
+        ScreenshotIO.invalidateDecodes();
         detailSession++;
         if (entry != null) focusedGridPath = entry.path();
         selected = entry;
@@ -731,7 +732,6 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        ScreenshotIO.pumpUploads();
         syncDeleteButton();
 
         float radius = MaterialSurface.WINDOW_RADIUS;
@@ -769,6 +769,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
             FieldMessage.draw(ctx, this.font, renameError, renameField.getX(),
                     renameField.getY() + renameField.getHeight(), renameField.getWidth());
         }
+        ScreenshotIO.pumpUploads(); // Only upload images requested by this frame.
         toast.render(ctx, this.font, this.width, this.height, Math.round(MaterialSurface.FIELD_RADIUS));
     }
 

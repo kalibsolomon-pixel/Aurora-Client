@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.diagnostics.FeatureSample;
+
 import com.aurora.client.adapter.NativeGui;
 
 import com.aurora.client.ui.util.MenuScaleContext;
@@ -619,6 +621,15 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        long start = FeatureSample.sampling() ? System.nanoTime() : 0;
+        try {
+            extractMenu(ctx, mouseX, mouseY, delta);
+        } finally {
+            if (start != 0) FeatureSample.record(FeatureSample.Stage.MENU, System.nanoTime() - start);
+        }
+    }
+
+    private void extractMenu(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         syncResetButton(); // the confirm timeout restores the label with no timer
         if (pendingReveal instanceof com.aurora.client.screen.setting.SectionHeaderSetting header) header.expandForReveal();
         else if (pendingReveal != null && pendingReveal.section() != null) {

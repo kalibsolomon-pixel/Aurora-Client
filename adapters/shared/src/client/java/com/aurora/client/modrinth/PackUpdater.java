@@ -41,7 +41,8 @@ public final class PackUpdater {
         status = "Checking Modrinth";
         var client = Minecraft.getInstance();
         Path root = client.getResourcePackDirectory();
-        CompletableFuture.supplyAsync(() -> scan(root), ModrinthApi.IO_EXECUTOR)
+        var selected = java.util.Set.copyOf(client.getResourcePackRepository().getSelectedIds());
+        CompletableFuture.supplyAsync(() -> scan(root, selected), ModrinthApi.IO_EXECUTOR)
                 .whenCompleteAsync((batch, error) -> {
                     if (error != null) {
                         busy = false;
@@ -51,31 +52,52 @@ public final class PackUpdater {
                 }, client);
     }
 
-    private static Batch scan(Path root) {
+    private static Batch scan(Path root, java.util.Set<String> selected) {
         var changes = new ArrayList<PackUpdate>();
         int errors = 0;
+        var fingerprints = new java.util.LinkedHashMap<String, Path>();
         try (var files = Files.list(root)) {
             for (var file : files.toList()) {
                 try {
                     String hash = PackUpdate.fingerprint(file);
-                    if (hash.isEmpty()) continue;
-                    var newer = ModrinthApi.updateFor(hash);
-                    if (newer.isEmpty()) continue;
-                    var update = PackUpdate.stage(file, hash, newer.get(),
-                            () -> ModrinthApi.openDownload(newer.get().downloadUrl));
-                    if (update != null) changes.add(update);
-                    else errors++;
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    errors++;
-                    break;
+                    if (!hash.isEmpty()) {
+                        if (selected.contains("file/" + file.getFileName())) fingerprints.put(hash, file);
+                        else fingerprints.putIfAbsent(hash, file);
+                    }
                 } catch (IOException | RuntimeException error) {
-                    AuroraClient.LOGGER.warn("Could not check a resource pack", error);
-                    if (++errors >= 3) break;
+                    AuroraClient.LOGGER.warn("Could not fingerprint a resource pack", error);
+                    errors++;
                 }
             }
-        } catch (IOException error) {
-            errors++;
+        } catch (IOException error) { errors++; }
+
+        var entries = List.copyOf(fingerprints.entrySet());
+        for (int start = 0; start < entries.size(); start += 50) {
+            var group = entries.subList(start, Math.min(entries.size(), start + 50));
+            try {
+                var updates = ModrinthApi.updates(group.stream().map(java.util.Map.Entry::getKey).toList());
+                for (var entry : group) {
+                    var newer = updates.get(entry.getKey());
+                    if (newer == null) continue;
+                    try {
+                        var update = PackUpdate.stage(entry.getValue(), entry.getKey(), newer,
+                                () -> ModrinthApi.openDownload(newer.downloadUrl));
+                        if (update != null) changes.add(update);
+                        else errors++;
+                    } catch (IOException | RuntimeException failure) {
+                        AuroraClient.LOGGER.warn("Could not stage a resource pack", failure);
+                        errors++;
+                    }
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                errors++;
+                break;
+            } catch (IOException | RuntimeException error) {
+                AuroraClient.LOGGER.warn("Could not check resource packs", error);
+                errors++;
+                break;
+            }
         }
         return new Batch(changes, errors);
     }
@@ -103,8 +125,10 @@ public final class PackUpdater {
         var repo = mc.getResourcePackRepository();
         var before = List.copyOf(repo.getSelectedIds());
         var after = PackUpdate.substitute(before, changes);
-        repo.reload();
-        var available = repo.getAvailableIds();
+        // A manager opened during the download may already have scanned every new ZIP.
+        var known = java.util.Set.copyOf(repo.getAvailableIds());
+        if (changes.stream().anyMatch(change -> !known.contains(change.nextId()))) repo.reload();
+        var available = java.util.Set.copyOf(repo.getAvailableIds());
         if ((automatic && !AuroraConfig.get().resourcepackAutoUpdate)
                 || changes.stream().anyMatch(change -> !available.contains(change.nextId())
                 || before.contains(change.nextId()))) {

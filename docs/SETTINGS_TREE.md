@@ -656,6 +656,8 @@ Machine settings below (ADR 0009): kept out of profiles and out of the defaults 
 
 #### Page: Diagnostics `{subtab:diagnostics}`
 
+Feature Tick Costs also reports average CPU microseconds per HUD, world and menu callback during the sample. Menu coverage includes feature settings and manager lists. A dash means no calls were observed. Time spent on the GPU is excluded.
+
 - *Hardware Intelligence* shows game CPU usage, GPU frame time and Java heap use.
   - **Performance Target** compares the last measurement with Quality (60 FPS), Balanced (120 FPS, default), Competitive (240 FPS) or Custom (30 to 1,000 FPS). The goal stays on this machine. Changing it reevaluates the last test without changing Minecraft settings or frame pacing. `{perfTarget}` `{perfCustomFps}`
   - Choose **Measure** in a world and play with the game focused for ten seconds. After a two-second warmup, Aurora measures eight seconds of frame times. It reports average FPS and 1% lows, checks recent one-second samples against earlier ones and suggests one change to try. The estimate applies only to similar play at the same settings. Unstable, interrupted or temporarily throttled runs do not produce a prediction. Measurements stay local.
@@ -795,3 +797,5 @@ In Tools, select Check Storage to see usage by clips, unfinished recordings, exp
 - Tools → Local Profile History keeps up to eight checkpoints per profile and 32 total, including feature toggles and committed feature detail edits. Browsing skips the current settings. Use Saved Version switches to a recovered copy so you can return to the original. Restore as New Profile leaves that copy inactive.
 - Diagnostics → Recovery Center checks affected features and profile shortcuts. Browse Profile Backups can restore a readable launch backup of an inactive profile, too.
 - Diagnostics → Feature Tick Costs samples 200 client ticks on request while playing with menus closed. The three displayed values are average microseconds spent per tick in Aurora feature handlers. They exclude rendering, other mods and vanilla work.
+
+Feature Tick Costs reports HUD and world CPU time per callback, including idle callbacks. Menu covers manager lists and feature details. These averages exclude glass and GPU work and do not represent a frame total.

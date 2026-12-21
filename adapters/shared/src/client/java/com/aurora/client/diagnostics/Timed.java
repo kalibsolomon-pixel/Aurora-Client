@@ -20,26 +20,31 @@ public final class Timed {
         try { body.run(); } finally { AuroraCost.end(t); }
     }
 
+    private static void finish(long start, FeatureSample.Stage stage) {
+        long elapsed = AuroraCost.end(start);
+        if (start != 0 && FeatureSample.sampling()) FeatureSample.record(stage, elapsed);
+    }
+
     public static HudElement hud(com.aurora.client.adapter.NativeGui.Hud body) {
         return com.aurora.client.adapter.NativeGui.hud((graphics, delta) -> {
             // A Memory export recording the interface keeps Aurora's own HUD out of the video.
             if (com.aurora.client.memory.MemoryExport.interfaceExport()) return;
             long t = AuroraCost.begin();
-            try { body.extractRenderState(graphics, delta); } finally { AuroraCost.end(t); }
+            try { body.extractRenderState(graphics, delta); } finally { finish(t, FeatureSample.Stage.HUD); }
         });
     }
 
     public static Consumer<NativeWorld> world(Consumer<NativeWorld> body) {
         return ctx -> {
             long t = AuroraCost.begin();
-            try { body.accept(ctx); } finally { AuroraCost.end(t); }
+            try { body.accept(ctx); } finally { finish(t, FeatureSample.Stage.WORLD); }
         };
     }
 
     public static LevelRenderEvents.BeforeBlockOutline beforeBlockOutline(LevelRenderEvents.BeforeBlockOutline body) {
         return (ctx, outline) -> {
             long t = AuroraCost.begin();
-            try { return body.beforeBlockOutline(ctx, outline); } finally { AuroraCost.end(t); }
+            try { return body.beforeBlockOutline(ctx, outline); } finally { finish(t, FeatureSample.Stage.WORLD); }
         };
     }
 

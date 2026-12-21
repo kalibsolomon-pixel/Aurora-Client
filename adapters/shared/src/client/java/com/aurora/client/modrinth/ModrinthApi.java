@@ -232,34 +232,75 @@ public final class ModrinthApi {
         }, IO_EXECUTOR);
     }
 
-    /** Worker-only lookup. Compare publication times to avoid downgrading a newer installed beta. */
-    static Optional<ModrinthVersion> updateFor(String hash) throws IOException, InterruptedException {
-        var installed = HTTP.send(newRequest(BASE_URL + "/version_file/" + hash + "?algorithm=sha512").GET().build(),
-                HttpResponse.BodyHandlers.ofString());
-        if (installed.statusCode() == 404) return Optional.empty();
-        if (installed.statusCode() != 200) throw new IOException("Modrinth lookup HTTP " + installed.statusCode());
-        var current = JsonParser.parseString(installed.body()).getAsJsonObject();
-        var primary = extractVersion(current);
-        String project = optString(current, "project_id");
-        if (!project.matches("[a-zA-Z0-9]+") || primary == null || !hash.equalsIgnoreCase(primary.sha512))
-            return Optional.empty();
-        var published = java.time.Instant.parse(optString(current, "date_published"));
-        String url = BASE_URL + "/project/" + project + "/version?game_versions=%5B%22"
-                + resolveMinecraftVersion() + "%22%5D&loaders=%5B%22minecraft%22%5D";
-        var resp = HTTP.send(newRequest(url).GET().build(), HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() != 200) throw new IOException("Modrinth versions HTTP " + resp.statusCode());
-        ModrinthVersion newest = null;
-        for (JsonElement item : JsonParser.parseString(resp.body()).getAsJsonArray()) {
-            var v = item.getAsJsonObject();
-            if (!"release".equals(optString(v, "version_type")) || !project.equals(optString(v, "project_id"))) continue;
-            var date = java.time.Instant.parse(optString(v, "date_published"));
-            var candidate = extractVersion(v);
-            if (date.isAfter(published) && candidate != null && candidate.downloadUrl.startsWith("https://cdn.modrinth.com/")) {
-                newest = candidate;
-                published = date;
+    /** Two requests per batch, including the installed version to prevent beta downgrades. */
+    static java.util.Map<String, ModrinthVersion> updates(List<String> hashes) throws IOException, InterruptedException {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("algorithm", "sha512");
+        JsonArray files = new JsonArray();
+        hashes.forEach(files::add);
+        payload.add("hashes", files);
+        var installed = lookup("/version_files", payload);
+        var known = installedHashes(hashes, installed);
+        if (known.isEmpty()) return java.util.Map.of();
+        JsonArray recognized = new JsonArray();
+        known.forEach(recognized::add);
+        payload.add("hashes", recognized);
+        payload.add("loaders", only("minecraft"));
+        payload.add("game_versions", only(resolveMinecraftVersion()));
+        payload.add("version_types", only("release"));
+        var latest = lookup("/version_files/update", payload);
+        return selectUpdates(known, installed, latest);
+    }
+
+    static List<String> installedHashes(List<String> hashes, JsonObject installed) {
+        return hashes.stream().distinct().filter(hash -> {
+            if (!(installed.get(hash) instanceof JsonObject current)) return false;
+            try {
+                var primary = extractVersion(current);
+                java.time.Instant.parse(optString(current, "date_published"));
+                return primary != null && hash.equalsIgnoreCase(primary.sha512)
+                        && optString(current, "project_id").matches("[a-zA-Z0-9]+");
+            } catch (RuntimeException malformed) {
+                return false;
+            }
+        }).toList();
+    }
+
+    static java.util.Map<String, ModrinthVersion> selectUpdates(List<String> hashes, JsonObject installed, JsonObject latest) {
+        var updates = new java.util.HashMap<String, ModrinthVersion>();
+        for (String hash : hashes) {
+            if (!(installed.get(hash) instanceof JsonObject current)
+                    || !(latest.get(hash) instanceof JsonObject next)) continue;
+            try {
+                var primary = extractVersion(current);
+                var candidate = extractVersion(next);
+                String project = optString(current, "project_id");
+                if (!project.matches("[a-zA-Z0-9]+") || !project.equals(optString(next, "project_id"))
+                        || primary == null || !hash.equalsIgnoreCase(primary.sha512) || candidate == null
+                        || hash.equalsIgnoreCase(candidate.sha512) || !"release".equals(candidate.versionType)
+                        || !candidate.downloadUrl.startsWith("https://cdn.modrinth.com/")) continue;
+                if (java.time.Instant.parse(optString(next, "date_published"))
+                        .isAfter(java.time.Instant.parse(optString(current, "date_published"))))
+                    updates.put(hash, candidate);
+            } catch (RuntimeException malformed) {
+                // A malformed file or timestamp affects only its own hash.
             }
         }
-        return Optional.ofNullable(newest);
+        return updates;
+    }
+
+    private static JsonArray only(String value) {
+        var array = new JsonArray();
+        array.add(value);
+        return array;
+    }
+
+    private static JsonObject lookup(String path, JsonObject payload) throws IOException, InterruptedException {
+        var request = newRequest(BASE_URL + path).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
+        var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) throw new IOException("Modrinth lookup HTTP " + response.statusCode());
+        return JsonParser.parseString(response.body()).getAsJsonObject();
     }
 
     static InputStream openDownload(String url) throws IOException, InterruptedException {

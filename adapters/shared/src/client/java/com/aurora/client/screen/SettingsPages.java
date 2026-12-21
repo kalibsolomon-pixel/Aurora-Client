@@ -313,8 +313,9 @@ public final class SettingsPages {
                         .pageSummary("Try one suggested change at a time and compare it with earlier tests."),
                 group("feature_cost", "Feature Tick Costs",
                         ButtonSetting.semantic("Measure Feature Ticks", "Start", FeatureSample::start)
-                                .description("Close the menu and play for 200 client ticks. Compare the three slowest Aurora tick handlers in microseconds per tick. Rendering and other mods are excluded."),
-                        new StatusRow("Top three (µs/tick)", FeatureSample::result))
+                                .description("Close the menu and play for 200 client ticks. Compare the three slowest Aurora tick handlers in microseconds per tick. CPU averages include idle callbacks. Menu covers manager lists and feature details. Glass and GPU work are excluded."),
+                        new StatusRow("Top three (µs/tick)", FeatureSample::result),
+                        new StatusRow("HUD / world / menu (µs/call)", FeatureSample::rendering))
                         .pageSummary("Measure Aurora tick handlers while playing."),
                 group("recovery_center", "Recovery Center",
                         ButtonSetting.semantic("Check Features and Keys", "Check", ProfileTools::inspect)

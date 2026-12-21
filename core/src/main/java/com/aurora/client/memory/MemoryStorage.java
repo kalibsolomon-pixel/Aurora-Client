@@ -27,7 +27,7 @@ public final class MemoryStorage {
         return measure(dir, Long.MAX_VALUE, Files.getFileStore(dir).getUsableSpace());
     }
 
-    private static Usage measure(Path dir, long limit, long free) throws IOException {
+    static Usage measure(Path dir, long limit, long free) throws IOException {
         Path trash = dir.resolve(TRASH), exports = dir.resolve("exports");
         class Counter extends java.nio.file.SimpleFileVisitor<Path> {
             long clips, pending, exported, deleted;
@@ -53,12 +53,18 @@ public final class MemoryStorage {
         return new Usage(sizes.clips, sizes.pending, sizes.exported, sizes.deleted, free);
     }
 
+    private static final MemoryUsageIndex INDEX = new MemoryUsageIndex();
+
+    public static void closeIndex() { INDEX.close(); }
+
     /** A start threshold, never a reason to discard an in-flight save. Skip the walk without a budget. */
     public static boolean canStart(Path dir, int limitGiB) throws IOException {
         Files.createDirectories(dir);
         long free = Files.getFileStore(dir).getUsableSpace();
         if (free <= RESERVE) return false;
-        return limitGiB <= 0 || measure(dir, (long) limitGiB << 30, free).allowance(limitGiB) > 0;
+        if (limitGiB <= 0) return true;
+        long limit = (long) limitGiB << 30;
+        return INDEX.bytes(dir, limit) < limit;
     }
 
     static boolean hasRoom(long free, long pending) {
