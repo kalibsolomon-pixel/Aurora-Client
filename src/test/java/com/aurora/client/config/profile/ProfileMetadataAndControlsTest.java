@@ -137,6 +137,15 @@ class ProfileMetadataAndControlsTest {
         }
     }
 
+    @Test void oldProfilesKeepTurningSwayAndDiscardIdleMotion() {
+        var target = new Profile();
+        PortableProfile.overlay("""
+                Aurora-1:{"animHandSway":0.35,"idleSwayEnabled":true,"idleSwayCurve":"CIRCULAR","idleSwayStrength":10}
+                """.strip(), target);
+        assertEquals(0.35, target.fields.get("animHandSway").getAsDouble());
+        assertFalse(target.fields.keySet().stream().anyMatch(key -> key.startsWith("idleSway")));
+    }
+
     @Test void sharingNeverExportsLocationsControlsNamesOrPackFiles() {
         var manager = ProfileManager.getInstance();
         Profile source = manager.captureCurrent();

@@ -813,7 +813,7 @@ public final class StressSuite {
             cfg.particleControlsEnabled = true;
             cfg.itemScaleEnabled = true;
             cfg.fixHeldItemSeams = true;
-            cfg.smoothAnimationsEnabled = true; cfg.idleSwayEnabled = true; cfg.hotbarBounceEnabled = true; cfg.damageTiltEnabled = true;
+            cfg.smoothAnimationsEnabled = true; cfg.hotbarBounceEnabled = true; cfg.damageTiltEnabled = true;
             cfg.damageTiltStrength = 0.5;
             cfg.keystrokesEnabled = true; cfg.keystrokesShowMovement = true; cfg.keystrokesShowMouse = true; cfg.keystrokesShowSpacebar = true;
             cfg.minimapEnabled = true; cfg.minimapShowTerrain = true; cfg.minimapShowEntities = true; cfg.minimapShowWaypoints = true;

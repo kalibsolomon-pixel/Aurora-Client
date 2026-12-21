@@ -98,7 +98,6 @@ public final class PortableProfile {
             case "scoreboardScale" -> value >= 0.5 && value <= 3.0;
             case "mainHandDefaultScale", "offHandDefaultScale" -> value >= 0.5 && value <= 1.5;
             case "mediaHudMaxWidth" -> value >= 120 && value <= 280;
-            case "idleSwayStrength" -> value >= 0.0 && value <= 10.0;
             case "chatCompactWindow" -> value >= 1 && value <= 50;
             case "chatHistoryLimit" -> value >= 100 && value <= 5000;
             case "nametagStyleScale" -> value >= 0.5 && value <= 2.0;
@@ -138,7 +137,7 @@ public final class PortableProfile {
 
         private static final String[] VISUAL = {
                 "theme", "activeFont", "text", "crosshair", "reducedMotion", "transitionSpeed", "anim", "smoothAnimations", "swing",
-                "viewBob", "idleSway", "particle", "hitColor", "glintColor", "blockOverlay", "customSky",
+                "viewBob", "particle", "hitColor", "glintColor", "blockOverlay", "customSky",
                 "customTitle", "motionBlur", "colorSaturation", "gradientDither", "smoothFog", "hudColor",
                 "fixHeldItemSeams", "heldItemInflation", "itemPhysics", "itemScale", "mainHand", "offHand"
         };

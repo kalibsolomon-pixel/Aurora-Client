@@ -430,14 +430,11 @@ Hides hairline seams on held items.
 These controls change only how the game looks. The factory settings match **Vanilla**.
 
 - **Player preview** shows an isolated model. Move the pointer across it to turn the model. Choose a movement or item action and compare **Current** settings with the full **Preview** pose. Try **Eat food**, **Drink**, **Eat stew**, **Brush** or **Goat horn** to see the item motions. In a world the model can also show held items. Previewing never changes a setting.
-- **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds idle sway, detailed first-person meals, brushing and goat horn use, and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
+- **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds detailed first-person meals, brushing and goat horn use, and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
 
 - *Hands & Held Items*
   - **Swing Curve** defaults to Linear. Quick Strike accelerates early and eases back to rest. Heavy Strike builds up to a late strike. Sine, Smoothstep, Quartic, Quintic, Cubic Out and Quartic Out are also available. Curves affect first-person visuals only. `{swingAnimationCurve}`
   - **Hand Sway**: slider 0–100% · 100%. View-lag sway kept when turning. `{animHandSway}`
-  - **Idle Sway**: toggle · off. `{idleSwayEnabled}`
-  - **Idle Sway Curve**: dropdown Sine Breath / Lissajous / Smoothstep Drift / Double Sine / Pendulum / Circular · Sine Breath. `{idleSwayCurve}`
-  - **Idle Sway Strength**: slider 0–10 · 1. `{idleSwayStrength}`
 - *Using & Switching Items*
   - **Eating & Drinking** defaults to Vanilla. Compact keeps the item low with a gentle bob. Detailed draws food inward and up for each bite, with separate motions for drinks and bowls. This setting controls your first-person view. `{animEatStyle}`
   - **First-Person Brushing** · off. Sweep the brush and draw it back between strokes. `{animFirstPersonBrush}`
