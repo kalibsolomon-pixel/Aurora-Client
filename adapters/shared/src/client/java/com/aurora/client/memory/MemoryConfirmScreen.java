@@ -55,6 +55,12 @@ public final class MemoryConfirmScreen extends NativeGui.ScreenBase implements T
                 + "The recording stays untouched.", Prompt.BACKUP, save);
     }
 
+    static MemoryConfirmScreen project(Screen parent, java.nio.file.Path file, Runnable leave) {
+        return new MemoryConfirmScreen(parent, file, "Unsaved project shot",
+                "Leaving discards your changes to this shot. Stay and choose Save Shot to update the project.",
+                Prompt.DISCARD, leave);
+    }
+
     static MemoryConfirmScreen unsaved(Screen parent, java.nio.file.Path file, boolean conflict, Runnable leave) {
         return new MemoryConfirmScreen(parent, file, "Unsaved changes",
                 (conflict ? "The edits file changed outside Memory. " : "Memory could not save your latest edits. ")

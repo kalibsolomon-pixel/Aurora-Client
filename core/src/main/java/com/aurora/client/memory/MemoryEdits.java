@@ -1,7 +1,6 @@
 package com.aurora.client.memory;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 
 import java.io.IOException;
@@ -24,7 +23,7 @@ import java.util.function.ToLongFunction;
  */
 public final class MemoryEdits {
     public static final String SUFFIX = ".edits.json";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON = new Gson();
 
     public static final int MAX_MARKER_NAME = 64;
 

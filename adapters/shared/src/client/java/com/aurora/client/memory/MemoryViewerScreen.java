@@ -114,6 +114,15 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     }
 
     private static Tab tab = Tab.CAMERA;
+    private boolean projectView, removingShot, projectWaiting;
+    private long projectRevision;
+
+    static MemoryViewerScreen projects() {
+        var controls = edit();
+        controls.projectView = true;
+        MemoryProjects.load();
+        return controls;
+    }
 
     static MemoryViewerScreen edit() {
         tab = Tab.EDIT;
@@ -163,9 +172,11 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         int inner = w - 2 * PAD;
         // A row too wide for a narrow window wraps between whole buttons, and the strip grows to hold it.
         List<Control[]> lines = new ArrayList<>();
-        for (Control[] r : tabRows(s)) wrap(r, inner, lines);
-        if (tab == Tab.EDIT && !s.attacks.isEmpty()) wrap(reviewRow(s), inner, lines);
-        if (tab == Tab.EXPORT) wrap(presets(s), inner, lines);
+        projectRevision = MemoryProjects.revision();
+        projectWaiting = s.visit == null && s.editStore.status() == MemoryEditStore.Status.SAVING;
+        for (Control[] r : projectView ? projectRows(s, inner) : tabRows(s)) wrap(r, inner, lines);
+        if (!projectView && tab == Tab.EDIT && (!s.attacks.isEmpty() || s.reel.size() > 0)) wrap(reviewRow(s), inner, lines);
+        if (!projectView && tab == Tab.EXPORT) wrap(presets(s), inner, lines);
         h = PAD + bh + GAP + TIMELINE_H + GAP + bh + lines.size() * (GAP + bh) + PAD;
         x = (width - w) / 2;
         y = height - h - 4;
@@ -256,12 +267,62 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                                 speedKeyAction),
                         new Control(timeKeyLabel(), "Add a time key here. Choose the sky with Time on the Look tab. The sky moves forward between keys. Right-click a key to remove it.",
                                 timeKeyAction),
+                        new Control("Projects", "Collect shots from several clips, save edits and export a reel.",
+                                act(() -> { projectView = true; MemoryProjects.load(); })),
                         new Control("Clear Keys", "Removes every speed and time key; the speed and the Time option apply again.",
                                 act(MemoryKeys::clearKeys)),
                 },
             };
             case EXPORT -> exportRows(s);
         };
+    }
+
+    private Control[][] projectRows(MemoryViewer.Session s, int inner) {
+        var selected = MemoryProjects.selected();
+        boolean ready = MemoryProjects.ready() && !s.loading
+                && (s.visit != null || s.editStore.status() != MemoryEditStore.Status.SAVING);
+        boolean has = ready && selected != null;
+        int index = MemoryProjects.index();
+        boolean editing = s.visit != null;
+        String name = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, MemoryProjects.label(), inner - 2 * LABEL_PAD, 1);
+        String clip = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, MemoryProjects.shotLabel(), inner - 2 * LABEL_PAD, 1);
+        return new Control[][]{
+                { new Control(name, "Next project. A project keeps its own copies of edits and camera paths.",
+                        act(() -> { removingShot = false; MemoryProjects.nextProject(); }), true) },
+                { new Control(clip, "Next shot in playback order.",
+                        act(() -> { removingShot = false; MemoryProjects.nextShot(); }), false, has) },
+                { new Control("New Project", "Start a named project with this scene selection, range or full clip.",
+                        () -> NativeUi.setScreen(minecraft, MemoryInputScreen.project(this, s)), false, ready),
+                  new Control("Add Shot", "Append the current clip and its edits to this project.",
+                        act(() -> MemoryProjects.append(s)), false, has),
+                  new Control("Save Shot", "Update the opened shot with your current position, scenes, camera and edits.",
+                        act(() -> MemoryProjects.update(s)), false, ready && editing),
+                  new Control("Open Shot", "Resume editing the selected shot. Changes stay in this project.",
+                        () -> openProject(s, MemoryProjects.Action.EDIT), false, has) },
+                { new Control("Earlier", "Move the selected shot one place earlier.", act(() -> MemoryProjects.move(-1)), false, has && index > 0),
+                  new Control("Later", "Move the selected shot one place later.", act(() -> MemoryProjects.move(1)), false,
+                        has && index + 1 < selected.cuts().size()),
+                  new Control(removingShot ? "Confirm removal" : "Remove Shot",
+                        "Remove only this shot. Removing the last shot removes its project. Clips are kept.",
+                        act(() -> {
+                            if (removingShot) MemoryProjects.remove();
+                            removingShot = !removingShot;
+                        }), false, has) },
+                { new Control("Play Reel", "Preview every shot in order.", () -> openProject(s, MemoryProjects.Action.PLAY), false, has),
+                  new Control("Export MP4", "Render the whole project using FFmpeg and your current video, audio and HUD settings.",
+                        () -> openProject(s, MemoryProjects.Action.EXPORT), true, has) }
+        };
+    }
+
+    private void openProject(MemoryViewer.Session s, MemoryProjects.Action action) {
+        Runnable open = () -> MemoryProjects.open(minecraft, s, action);
+        if (s.visit != null && MemoryProjects.dirty(s))
+            NativeUi.setScreen(minecraft, MemoryConfirmScreen.project(this, s.file, open));
+        else if (s.visit == null && (s.editStore.status() == MemoryEditStore.Status.FAILED
+                || s.editStore.status() == MemoryEditStore.Status.CONFLICT))
+            NativeUi.setScreen(minecraft, MemoryConfirmScreen.unsaved(this, s.file,
+                    s.editStore.status() == MemoryEditStore.Status.CONFLICT, open));
+        else open.run();
     }
 
     private Control[] cameras(MemoryViewer.Session s) {
@@ -484,7 +545,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         int undoX = redoX - GAP - ICON_W;
         int saveX = undoX - GAP - ICON_W;
         Control[] tabs = new Control[Tab.values().length];
-        for (Tab t : Tab.values()) tabs[t.ordinal()] = new Control(t.label, null, () -> { tab = t; rebuildWidgets(); }, t == tab);
+        for (Tab t : Tab.values()) tabs[t.ordinal()] = new Control(t.label, null, () -> { projectView = removingShot = false; tab = t; rebuildWidgets(); }, t == tab && !projectView);
         row(tabs, left, top, saveX - 2 * GAP - left, bh);
         editSave = addRenderableWidget(iconButton(new Control("Save edits", "", () -> retry(s)), "save", saveX, top, bh));
         undoButton = addRenderableWidget(iconButton(new Control("Undo", "Step back one change (Ctrl+Z).",
@@ -496,6 +557,14 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     }
 
     private void requestLeave(MemoryViewer.Session s) {
+        if (s.visit != null) {
+            leaving = MemoryProjects.busy();
+            if (leaving) return;
+            if (MemoryProjects.dirty(s)) NativeUi.setScreen(minecraft,
+                    MemoryConfirmScreen.project(this, s.file, () -> MemoryViewer.leave(minecraft)));
+            else MemoryViewer.leave(minecraft);
+            return;
+        }
         var status = s.editStore.status();
         leaving = status == MemoryEditStore.Status.SAVING;
         if (leaving) return;
@@ -506,6 +575,10 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     }
 
     private void retry(MemoryViewer.Session s) {
+        if (s.visit != null) {
+            MemoryProjects.update(s);
+            return;
+        }
         switch (s.editStore.status()) {
             case FAILED -> MemoryViewer.writeEdits(s, false);
             case CONFLICT -> NativeUi.setScreen(minecraft, MemoryConfirmScreen.backup(this, s.file, () -> {
@@ -520,6 +593,14 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         undoButton.active = !s.undo.isEmpty();
         redoButton.active = !s.redo.isEmpty();
         var status = s.editStore.status();
+        if (s.visit != null) {
+            if (shownSaveStatus != MemoryEditStore.Status.SAVED) {
+                shownSaveStatus = MemoryEditStore.Status.SAVED;
+                saveIcon("save", "Save project shot", "Update this project shot. The source clip stays unchanged.", false);
+            }
+            editSave.active = MemoryProjects.ready();
+            return;
+        }
         if (shownSaveStatus == status) return;
         shownSaveStatus = status;
         switch (status) {
@@ -675,6 +756,11 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         var s = MemoryViewer.session();
         if (s == null) return;
         editStatus(s);
+        if (projectView && (projectRevision != MemoryProjects.revision() || projectWaiting !=
+                (s.visit == null && s.editStore.status() == MemoryEditStore.Status.SAVING))) {
+            removingShot = false;
+            rebuildWidgets();
+        }
         if (leaving) {
             requestLeave(s);
             return;
