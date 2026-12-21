@@ -64,7 +64,7 @@ public final class PortableProfile {
             case "worldMapCaptureBudget" -> value >= 1 && value <= 8;
             case "worldMapCacheRegions" -> value >= 8 && value <= 192;
             case "zoomLevel" -> value >= 1.5 && value <= 25.0;
-            case "zoomSmoothness", "hurtCamStrength", "colorSaturation", "itemPhysicsTumbleStrength", "viewBobAmplitude" -> value >= 0.0 && value <= 2.0;
+            case "zoomSmoothness", "colorSaturation", "itemPhysicsTumbleStrength", "viewBobAmplitude" -> value >= 0.0 && value <= 2.0;
             case "fullBrightGamma" -> value >= 100 && value <= 1500;
             case "fogDistanceMultiplier", "underwaterFogMultiplier" -> value >= 1.0 && value <= 20.0;
             case "fireOverlayHeight" -> value >= -0.50 && value <= 0.20;
@@ -147,7 +147,7 @@ public final class PortableProfile {
                 "cps", "armor", "reach", "potion", "effectExpiry", "toolDurability", "freeLook",
                 "saturationBar", "tab", "nametag", "toggleSprint", "sprintHud", "totem", "shield",
                 "playerHealth", "noFog", "fogDistance", "underwater", "lava", "localTime", "localWeather",
-                "fireOverlay", "hurtCam", "keystrokes", "waypoint", "deathWaypoint", "minimap", "worldMap",
+                "fireOverlay", "keystrokes", "waypoint", "deathWaypoint", "minimap", "worldMap",
                 "hitbox", "damageTilt", "smoothFov", "hotbar", "containerPreview", "serverList",
                 "soundVolumes", "scoreboard", "hitreg", "media", "memory", "inputSampling",
                 "vanillaHud", "inventoryHud", "resourcepack"

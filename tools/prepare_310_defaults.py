@@ -12,7 +12,7 @@ zoom fullBright smoothAnimations swing viewBob idleSway animationCurve anim
 hitColor glintColor info armor effectExpiry toolDurability freeLook saturationBar
 tabPing tabList nametagStyle toggleSprint toggleSneak blockOverlay potion totem shield itemScale
 mainHand offHand playerHealth noFog fogDistance underwater lava
-motionBlur colorSaturation localTime localWeather customSky fireOverlay hurtCam
+motionBlur colorSaturation localTime localWeather customSky fireOverlay
 cps reach sprintHud waypointDisplay waypointBeam waypointLabel waypointBlock
 waypointShow deathWaypoint crosshair hitbox particle containerPreview itemPhysics
 keystrokes minimap worldMapShow resourcepackBrowser resourcepackFolders media memory pulsar scoreboard vanillaHud inventoryHud soundVolumes streamer chat

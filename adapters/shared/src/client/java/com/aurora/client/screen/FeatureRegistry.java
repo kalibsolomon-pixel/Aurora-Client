@@ -188,11 +188,11 @@ public final class FeatureRegistry {
 
         // ---- Pack Tweaks ----
         addWithSettings("pack_tweaks",
-                "Quality-of-life visual tweaks — low fire, hurt camera, shield position, totem particles, motion blur, color saturation, custom time, weather, skies, and liquid clarity.",
+                "Quality-of-life visual tweaks — low fire, shield position, totem particles, motion blur, color saturation, custom time, weather, skies, and liquid clarity.",
                 () -> PackTweaksSettings.isEnabled(cfg),
                 v -> PackTweaksSettings.setEnabled(cfg, v),
                 java.util.Arrays.asList(
-                        new SectionHeaderSetting("Fire & Hurt Camera"),
+                        new SectionHeaderSetting("Fire Overlay"),
                         new BooleanSetting("Hide Fire",
                                 () -> cfg.fireOverlayHide,
                                 v -> cfg.fireOverlayHide = v).resetDefault("fireOverlayHide", () -> defaults.fireOverlayHide)
@@ -208,15 +208,6 @@ public final class FeatureRegistry {
                                 v -> cfg.fireOverlayOpacity = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.fireOverlayOpacity).percent()
                                 .disabled(() -> cfg.fireOverlayHide)
                                 .description("Opacity of the first-person fire overlay (90% is vanilla)."),
-                        new BooleanSetting("Hurt Camera",
-                                () -> cfg.hurtCamEnabled,
-                                v -> cfg.hurtCamEnabled = v).resetDefault("hurtCamEnabled", () -> defaults.hurtCamEnabled)
-                                .description("Turn off to remove camera shake whenever you take damage."),
-                        SliderSetting.of("Hurt Camera Strength",
-                                () -> cfg.hurtCamStrength,
-                                v -> cfg.hurtCamStrength = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.hurtCamStrength).percent()
-                                .disabled(() -> !cfg.hurtCamEnabled)
-                                .description("Scales the damage camera shake (100% is vanilla)."),
 
                         new SectionHeaderSetting("Shield & Totem"),
                         new BooleanSetting("Custom Shield Position",
@@ -381,7 +372,7 @@ public final class FeatureRegistry {
                         "underwaterClarity", "underwaterFog",
                         "lavaClarity", "lavaFog",
                         "motionBlur", "colorSaturation", "localTime", "localWeather",
-                        "customSky", "fireOverlay", "hurtCam"));
+                        "customSky", "fireOverlay"));
 
         addWithSettings("player_health",
                 "Shows how much health nearby mobs and players have left, either as a precise number or as vanilla's own heart bar, and your own health to two decimals on the HUD. Each has its own switch. Great for judging whether one more hit will finish a target — in PvP and against tanky mobs alike.",
@@ -1912,11 +1903,11 @@ public final class FeatureRegistry {
                                 .description("Scales the camera head-bob strength. 100% is vanilla, 0% cancels the bob, 200% doubles it. Requires vanilla View Bobbing to be on."),
                         new BooleanSetting("Classic Damage Tilt",
                                 () -> cfg.damageTiltEnabled, v -> cfg.damageTiltEnabled = v).resetDefault("damageTiltEnabled", () -> defaults.damageTiltEnabled)
-                                .description("When you are hurt, the camera always rolls the same way, as in 1.7 and 1.8, instead of toward the hit."),
+                                .description("Rolls the camera in one direction like 1.8. Overrides Minecraft's Damage Tilt slider, even at 0%."),
                         SliderSetting.of("Damage Tilt Strength",
                                 () -> cfg.damageTiltStrength,
                                 v -> cfg.damageTiltStrength = v, 0.0, 1.0, 0.1).resetDefault(() -> defaults.damageTiltStrength).percent()
-                                .description("How far the classic tilt rolls. 100% is the full 1.8 roll; Minecraft's own Damage Tilt option still scales it.")
+                                .description("Sets the camera roll when you take damage. 0% disables the tilt and 100% gives the full 1.8 roll.")
                                 .disabled(() -> !cfg.damageTiltEnabled),
                         new ToggleGroupSetting("Player Models", List.of(
                                 new ToggleGroupSetting.Toggle("1.8 Backwards Walk", () -> cfg.animRetroBackwardsWalk, v -> { cfg.animRetroBackwardsWalk = v; AuroraConfig.save(); }),

@@ -219,8 +219,6 @@
   "fireOverlayHide": false,
   "fireOverlayHeight": 0.0,
   "fireOverlayOpacity": 0.9,
-  "hurtCamEnabled": true,
-  "hurtCamStrength": 1.0,
   "infoBgMode": "NONE",
   "infoBgColor": -2147483648,
   "keystrokesBgMode": "SOLID",

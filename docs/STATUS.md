@@ -202,8 +202,11 @@ Nametags groups third-person visibility, shadow, background, scale, ping, totem 
 Pack Tweaks additions bring Blaze3D world post-processing (frame-rate-independent temporal motion
 blur and colour saturation, zero shader cost at neutral defaults), client-side Local Time and
 Local Weather (vanilla-equivalent, off by default), Custom Skies (sky presets/color, celestial
-toggles, star brightness, void dark-disc hiding), first-person Fire Overlay height/opacity/hide,
-and Hurt Camera toggle/strength across 26.1.2, 26.2, and 26.3.
+toggles, star brightness, void dark-disc hiding), and first-person Fire Overlay controls.
+Classic Damage Tilt and its strength now live only in Animations. Older Pack Tweaks settings
+no longer cancel or scale the 1.8 roll. Classic Damage Tilt uses its own strength even when
+Minecraft's Damage Tilt is zero. Turning off Classic Damage Tilt or Animations restores
+Minecraft's saved setting. The preview waits for item data before showing held items.
 
 Per-Sound Volume (Settings → General, cosmetic, 0–100% attenuation only) lets players lower or mute
 individual Minecraft sounds through a searchable mixer with customized, recently played, and

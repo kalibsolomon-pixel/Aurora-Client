@@ -133,7 +133,7 @@ Pushes distance fog back.
 Turning the card on enables totem and shield tweaks. Water and lava clarity, local time
 and local weather each require a separate choice. Turning the card off disables all its
 effects. Star Brightness also counts toward the card's on/off state.
-- *Fire & Hurt Camera* controls the height and opacity of flames and how much the camera moves when hurt.
+- *Fire Overlay* lets you hide the first-person flames or adjust their height and opacity.
 - *Shield & Totem*
   - **Resize Totem Particles** controls the particle size slider. It starts off. `{totemTweaksEnabled}`
   - **Totem Particle Size**: slider 25–100 · 56% · size of the totem pop burst. `{totemParticleScale}`
@@ -450,7 +450,7 @@ These controls change only how the game looks. The factory settings match **Vani
 - *Camera & Body*
   - **View Bob Amplitude**: slider 0–200% · 100%. `{viewBobAmplitude}`
   - **Classic Damage Tilt**: toggle · off · the hurt roll always rolls one way, as in 1.8. `{damageTiltEnabled}`
-  - **Damage Tilt Strength**: slider 0–100% · 100%; disabled while Classic Damage Tilt is off. `{damageTiltStrength}`
+  - **Damage Tilt Strength**: slider 0–100% · 100% · overrides Minecraft's Damage Tilt slider while Animations and Classic Damage Tilt are on, even if Minecraft's slider is at zero. `{damageTiltStrength}`
   - **Player Models**: toggle group 1.8 Backwards Walk (every player) / 1.8 Sneak (your own model) · both off. `{animRetroBackwardsWalk}` `{animClassicSneak}`
 - *Third Person* — Aurora includes these poses and credits [Not Enough Animations](https://github.com/tr7zw/NotEnoughAnimations) for inspiration below the toggles. If you install that mod separately, it takes over the poses and Aurora hides the preview.
   - **Sprinting**, **Swimming** and **Elytra Gliding** are off by default. Try the Immersive preset or enable them individually. `{animSprint}` `{animSwim}` `{animGlide}`

@@ -779,7 +779,6 @@ public final class StressSuite {
             cfg.localWeatherEnabled = true; cfg.localWeatherMode = AuroraConfig.LocalWeather.RAIN;
             cfg.customSkyMode = AuroraConfig.CustomSkyMode.AURORA_NIGHT;
             cfg.fireOverlayHide = false; cfg.fireOverlayHeight = 0.5; cfg.fireOverlayOpacity = 0.6;
-            cfg.hurtCamEnabled = true; cfg.hurtCamStrength = 0.5;
             cfg.playerHealthIndicators = true; cfg.playerHealthHudEnabled = true;
             cfg.freeLookEnabled = true;
             cfg.saturationBarEnabled = true;
@@ -808,6 +807,7 @@ public final class StressSuite {
             cfg.itemScaleEnabled = true;
             cfg.fixHeldItemSeams = true;
             cfg.smoothAnimationsEnabled = true; cfg.idleSwayEnabled = true; cfg.hotbarBounceEnabled = true; cfg.damageTiltEnabled = true;
+            cfg.damageTiltStrength = 0.5;
             cfg.keystrokesEnabled = true; cfg.keystrokesShowMovement = true; cfg.keystrokesShowMouse = true; cfg.keystrokesShowSpacebar = true;
             cfg.minimapEnabled = true; cfg.minimapShowTerrain = true; cfg.minimapShowEntities = true; cfg.minimapShowWaypoints = true;
             cfg.scoreboardEnabled = true;
