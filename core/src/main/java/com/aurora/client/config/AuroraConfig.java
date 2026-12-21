@@ -1743,6 +1743,10 @@ public class AuroraConfig implements Cloneable {
     }
 
     private static AuroraConfig parseConfigJson(String json, boolean allowPulsarBackup) {
+        // Check before migrations add their own schema markers to an empty object.
+        var original = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+        if (original.entrySet().stream().noneMatch(e -> !e.getValue().isJsonNull()))
+            throw new com.google.gson.JsonParseException("Config has no settings");
         // Theme pre-pass: fold legacy themePrimary/themeSecondary keys
         // into the structured "theme" object and drop malformed theme
         // members so one bad field can't take the whole config down.

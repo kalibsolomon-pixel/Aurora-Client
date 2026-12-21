@@ -9,6 +9,26 @@ public final class StorageManager {
     private StorageManager() {}
     private static MemoryStorage.Usage usage;
     private static boolean busy;
+    private static java.util.List<java.nio.file.Path> deleted = java.util.List.of();
+    private static int selected;
+    private static String rename = "";
+
+    public static String selection() {
+        if (deleted.isEmpty()) return usage == null ? "Scan to browse" : "Trash is empty";
+        String file = deleted.get(selected).getFileName().toString();
+        return (selected + 1) + "/" + deleted.size() + "  " + file.substring(0, file.length() - MemoryClipFile.EXTENSION.length());
+    }
+
+    public static void next() {
+        if (busy) return;
+        if (deleted.isEmpty()) scan();
+        else selected = (selected + 1) % deleted.size();
+    }
+
+    public static String rename() { return rename; }
+    public static void rename(String name) { rename = name; }
+
+    private record Scan(MemoryStorage.Usage usage, java.util.List<java.nio.file.Path> deleted) {}
     private static String status = "Scan to see usage";
 
     public static String summary() {
@@ -50,29 +70,39 @@ public final class StorageManager {
 
     private static void run(boolean restore) {
         if (busy) return;
+        var clip = deleted.isEmpty() ? null : deleted.get(selected);
+        String name = rename.strip();
+        if (restore && !name.isEmpty() && MemoryLibrary.nameProblem(name) != null) {
+            status = MemoryLibrary.nameProblem(name);
+            return;
+        }
         busy = true;
         status = "Checking storage";
         var dir = MemoryClips.directory();
         CompletableFuture.supplyAsync(() -> {
             try {
                 if (restore) {
-                    var restored = MemoryStorage.restoreLatest(dir);
+                    var target = clip == null ? MemoryStorage.deleted(dir).stream().findFirst().orElse(null) : clip;
+                    var restored = target == null ? null : MemoryStorage.restore(dir, target, name);
                     if (restored == null) return null;
                     MemoryThumbnails.notifyWritten(restored);
                     MemoryClips.changed();
                 }
-                return MemoryStorage.inspect(dir);
+                return new Scan(MemoryStorage.inspect(dir), MemoryStorage.deleted(dir));
             } catch (IOException e) { throw new java.util.concurrent.CompletionException(e); }
         }, MemoryRecorder.IO_WORKER).whenCompleteAsync((result, error) -> {
             busy = false;
             if (error != null) {
                 status = error.getCause() instanceof java.nio.file.FileAlreadyExistsException
-                        ? "Name in use. Rename that clip first." : "Check file names and permissions";
+                        ? "Name in use. Enter a new restore name." : "Check file names and permissions";
                 return;
             }
             if (result == null) { status = "Trash is empty"; return; }
-            usage = result;
-            status = restore ? "Clip restored" : usage.trash() > 0 ? "Review .trash in the folder"
+            usage = result.usage();
+            deleted = result.deleted();
+            selected = 0;
+            if (restore && rename.strip().equals(name)) rename = "";
+            status = restore ? "Clip restored" : usage.trash() > 0 ? "Choose a deleted clip to restore"
                     : usage.exports() > usage.clips() ? "Review large exports" : "Review clips in the library";
         }, Minecraft.getInstance()::execute);
     }

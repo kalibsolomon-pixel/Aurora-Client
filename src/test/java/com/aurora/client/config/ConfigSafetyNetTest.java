@@ -885,6 +885,25 @@ class ConfigSafetyNetTest {
     }
 
     @Test
+    void emptyConfigAndUndecodableProfileDoNotDisplaceBackups() throws Exception {
+        Path config = tempDir.resolve("aurora.json");
+        Files.writeString(config, "{\"memoryStorageGiB\":25,\"activeProfile\":\"Spare\"}");
+        AuroraConfig.load();
+        Files.writeString(config, "{}");
+        AuroraConfig.load();
+        assertEquals(25, AuroraConfig.get().memoryStorageGiB);
+        assertEquals("Spare", AuroraConfig.get().activeProfile);
+        Path profiles = Files.createDirectories(tempDir.resolve("profiles"));
+        Files.writeString(profiles.resolve("Spare.json.last-good"), "{\"fields\":{\"zoomLevel\":9}}");
+        Files.writeString(profiles.resolve("Spare.json"), "{\"fields\":{\"zoomLevel\":\"oops\",\"reducedMotion\":true}}");
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertEquals(9f, AuroraConfig.get().zoomLevel);
+        manager.flushPending(5000);
+        assertFalse(Files.readString(profiles.resolve("Spare.json.last-good")).contains("oops"));
+    }
+
+    @Test
     void corruptConfigRestoresFromLastGoodKeepsCorruptBackupAndQueuesNotice() throws Exception {
         Path config = tempDir.resolve("aurora.json");
         Path lastGood = tempDir.resolve("aurora.json.last-good");

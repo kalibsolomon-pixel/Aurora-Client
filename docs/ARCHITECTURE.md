@@ -363,3 +363,7 @@ The recording handoff detaches thumbnail delivery before moving the file, then b
 Feature edits detach a settings snapshot for the ordered history worker. The worker serializes profile fields and suppresses unchanged revisions. Combined copies use the reviewed values, checking profile identity, ownership and the live baseline before saving. Restores and combined copies inherit no server assignments or profile hotkeys.
 
 The opt-in tick measurement uses the existing timed dispatcher. It only reads per-handler clocks during a bounded sample. It ranks totals once at the end and caches the label for Diagnostics.
+
+### Recovery checks
+
+An empty or all-null configuration enters recovery before migration can add format markers. Profile reads validate known settings through the migrated decoder on a separate copy before promoting a launch backup. Malformed settings follow the same fallback as damaged JSON. Screenshot Manager closes the original detail view on a successful crop or redaction and selects the new file only after a matching scan completes.

@@ -1293,14 +1293,21 @@ public class ProfileManager {
                 int mod = f.getModifiers();
                 if (Modifier.isStatic(mod) || Modifier.isFinal(mod)) continue;
                 Type t = f.getGenericType();
-                Object value = GSON.fromJson(e.getValue(), t);
+                JsonElement raw = e.getValue();
+                if (f.getType() == boolean.class && (raw == null || !raw.isJsonPrimitive()
+                        || !raw.getAsJsonPrimitive().isBoolean()))
+                    throw new JsonParseException("Expected a boolean");
+                Object value = GSON.fromJson(raw, t);
+                if (value == null && raw != null && !raw.isJsonNull()
+                        || value instanceof Float v && !Float.isFinite(v)
+                        || value instanceof Double d && !Double.isFinite(d))
+                    throw new JsonParseException("Invalid setting");
                 f.set(settings, value);
             } catch (NoSuchFieldException nsfe) {
                 LOGGER.warn(
                         "ProfileManager: field '{}' removed since profile was saved; skipped", fieldName);
-            } catch (Throwable t) {
-                LOGGER.warn(
-                        "ProfileManager: failed to restore field '{}'; skipped", fieldName, t);
+            } catch (IllegalAccessException | RuntimeException t) {
+                throw new JsonParseException("Invalid profile field " + fieldName, t);
             }
         }
 
@@ -1463,6 +1470,15 @@ public class ProfileManager {
         if (p.fields == null || p.fields.entrySet().stream().noneMatch(entry ->
                 profileFieldNames().contains(entry.getKey()) && entry.getValue() != null && !entry.getValue().isJsonNull()))
             throw new JsonParseException("Profile has no recognizable settings");
+        // A recognized key alone is insufficient for recovery. Run migrations on
+        // a detached copy so validation cannot rewrite the original history entry.
+        Profile probe = new Profile(fallbackName);
+        p.fields.forEach((key, value) -> probe.fields.put(key, value == null ? null : value.deepCopy()));
+        try {
+            decode(probe);
+        } catch (RuntimeException invalid) {
+            throw new JsonParseException("Unreadable profile settings", invalid);
+        }
         // A file copied or renamed outside Aurora can still name its original.
         // Keep a display name like "Day/Night" only if it maps back to this file.
         if (p.name == null || p.name.isBlank()

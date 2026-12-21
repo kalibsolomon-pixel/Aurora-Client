@@ -246,7 +246,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
         int x = bodyX;
         this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[0], height,
                 Component.literal("Copy"), "Copies this screenshot image to your system clipboard.", this::copySelected)
-                .glassBackground(true));
+                .glassBackground(true)).active = !cropping;
         x += widths[0] + gap;
 
         cropBtn = this.addRenderableWidget(ButtonWidget.semantic(x, y, widths[1], height,
@@ -396,7 +396,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
     }
 
     private void copySelected() {
-        if (selected == null) return;
+        if (selected == null || editMode != EditMode.NONE) return;
         ScreenshotIO.copyImageToClipboardAsync(selected.path()).thenAccept(msg -> {
             if (this.minecraft != null) this.minecraft.execute(() -> toast.flash(msg, 1800L));
         });
@@ -464,8 +464,8 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
                     toast.flash((redact ? "Redaction failed: " : "Crop failed: ") + cause.getMessage(), 2200L);
                     saveEditBtn.setMessage(Component.literal(redact ? "Save redacted copy" : "Save crop"));
                 } else {
-                    clearEdit();
-                    rebuildWidgets();
+                    // Drop all actions bound to the original before the edited copy is indexed.
+                    openDetail(null);
                     toast.flash("Saved " + out.getFileName(), 2000L);
                     rescanAsync(out);
                 }

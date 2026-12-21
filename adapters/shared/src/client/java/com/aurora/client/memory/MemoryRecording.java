@@ -111,6 +111,12 @@ public final class MemoryRecording {
         byte[] header = MemoryRecorder.BUFFER.header();
         Run run = new Run(part, MemoryThumbnails.requestCapture(waitForWorld));
         current = run;
+        run.monitor = MemoryStorage.monitor(MemoryClips.directory(),
+                () -> run.file == null ? null : run.file.file(), () -> mc.execute(() -> {
+                    if (current != run) return;
+                    stop(false);
+                    MemoryNotices.record("Low disk space. Finishing recording");
+                }));
         MemoryRecorder.WORKER.execute(() -> {
             try {
                 run.file = MemoryRecordingFile.create(MemoryClips.directory(), meta, header, requestedMs);
@@ -137,6 +143,7 @@ public final class MemoryRecording {
         Run run = current;
         if (run == null) return;
         current = null;
+        run.monitor.cancel(false);
         MemoryNotices.recordingStatus(null);
         continueOnNextSession = false;
         MemoryRecorder.BUFFER.listen(null);
@@ -272,7 +279,8 @@ public final class MemoryRecording {
 
     /** One recording part: writes each segment from its first keyframe on, on the compressor thread. */
     private static final class Run implements MemoryBuffer.SegmentListener {
-        MemoryRecordingFile file;
+        volatile MemoryRecordingFile file;
+        java.util.concurrent.ScheduledFuture<?> monitor;
         final int part;
         final MemoryThumbnails.CaptureHandle thumbnail;
         volatile boolean paused;

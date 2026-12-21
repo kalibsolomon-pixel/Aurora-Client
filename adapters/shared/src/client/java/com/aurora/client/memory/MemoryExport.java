@@ -302,6 +302,9 @@ public final class MemoryExport {
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.selectedSpeed(), s.outputGaps(), s.edits.speedKeys),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
+        Job active = job;
+        active.monitor = MemoryStorage.monitor(MemoryClips.directory(), () -> null,
+                () -> active.fail("Export stopped. Check free disk space"));
         job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
         state = State.PREPARING;
@@ -547,6 +550,7 @@ public final class MemoryExport {
     /** Back to the wall clock with the clip paused; the writer removes the partial output. */
     private static void abort(Job j) {
         if (job != j) return;
+        j.monitor.cancel(false);
         job = null;
         state = State.IDLE;
         armed = false;
@@ -672,6 +676,7 @@ public final class MemoryExport {
         if (j.failure == null) {
             MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.format, j.output, j::fail);
         }
+        j.monitor.cancel(false);
         if (j.failure != null) {
             discard(j);
         } else {
@@ -818,6 +823,7 @@ public final class MemoryExport {
         final CountDownLatch opened = new CountDownLatch(1);
         final ConcurrentLinkedQueue<byte[]> framePool = new ConcurrentLinkedQueue<>();
         final ConcurrentLinkedQueue<MemoryPngWriter.Scratch> pngScratchPool = new ConcurrentLinkedQueue<>();
+        java.util.concurrent.ScheduledFuture<?> monitor;
         volatile String failure;
         volatile boolean poolsClosed;
         boolean overrideLocked;

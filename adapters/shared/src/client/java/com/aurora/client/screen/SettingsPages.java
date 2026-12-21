@@ -385,8 +385,14 @@ public final class SettingsPages {
                         new StatusRow("Start budget", StorageManager::budget),
                         ButtonSetting.semantic("Storage Budget", "Next", StorageManager::cycle)
                                 .description("Block new saves, recordings and exports at this usage. Existing recordings may finish. Keep at least 256 MiB free to start."),
-                        ButtonSetting.semantic("Restore Last Deleted Clip", "Restore", StorageManager::restore)
-                                .description("Recover the last deleted clip with its thumbnail and edits. Rename any conflicting clip first."),
+                        new StatusRow("Deleted clip", StorageManager::selection),
+                        ButtonSetting.semantic("Browse Trash", "Next", StorageManager::next)
+                                .description("Scan first, then cycle through deleted clips, newest first."),
+                        new TextSetting("Restore As", StorageManager::rename, StorageManager::rename)
+                                .placeholder("Original name").maxLength(120)
+                                .description("Optional new name for the clip, thumbnail and edits."),
+                        ButtonSetting.semantic("Restore Deleted Clip", "Restore", StorageManager::restore)
+                                .description("Restore the selected clip or the most recent deletion. Existing files are kept."),
                         ButtonSetting.semantic("Open Memory Folder", "Open", StorageManager::open)
                                 .description("Review exports and the .trash folder. Trashed clips occupy space until manually removed."),
                         new StatusRow("Storage advice", StorageManager::status))
