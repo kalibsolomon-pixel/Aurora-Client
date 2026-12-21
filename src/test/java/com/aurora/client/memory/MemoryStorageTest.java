@@ -41,6 +41,24 @@ class MemoryStorageTest {
         assertTrue(MemoryStorage.hasRoom(300L << 20, 43L << 20));
     }
 
+    @Test void indexReconcilesGrowthDeletionAndIncompleteScans(@TempDir Path dir) throws Exception {
+        try (var index = new MemoryUsageIndex()) {
+            Path clip = Files.writeString(dir.resolve("clip"), "1234");
+            assertEquals(4, index.bytes(dir, 2));
+            Files.writeString(dir.resolve("other"), "123");
+            assertEquals(7, index.bytes(dir, 100));
+            Files.writeString(clip, "123456");
+            awaitBytes(index, dir, 9);
+            Files.delete(clip);
+            awaitBytes(index, dir, 3);
+        }
+    }
+
+    private static void awaitBytes(MemoryUsageIndex index, Path dir, long expected) throws Exception {
+        for (int i = 0; i < 100 && index.bytes(dir, 100) != expected; i++) Thread.sleep(10);
+        assertEquals(expected, index.bytes(dir, 100));
+    }
+
     @Test void budgetCountsTrashAndKeepsFreeReserve() {
         var usage = new MemoryStorage.Usage(0, 0, 0, 1L << 30, 512L << 20);
         assertEquals(0, usage.allowance(1));

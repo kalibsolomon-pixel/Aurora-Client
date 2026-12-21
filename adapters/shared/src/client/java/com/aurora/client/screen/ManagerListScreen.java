@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.diagnostics.FeatureSample;
+
 import com.aurora.client.adapter.NativeGui;
 
 import com.aurora.client.config.AuroraConfig;
@@ -518,6 +520,15 @@ public abstract class ManagerListScreen<T> extends NativeGui.ScreenBase implemen
      */
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        long start = FeatureSample.sampling() ? System.nanoTime() : 0;
+        try {
+            extractMenu(ctx, mouseX, mouseY, delta);
+        } finally {
+            if (start != 0) FeatureSample.record(FeatureSample.Stage.MENU, System.nanoTime() - start);
+        }
+    }
+
+    private void extractMenu(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         int listX = listX();
         List<T> rows = currentRows();
         // One list fetch per frame drives everything below — the easing

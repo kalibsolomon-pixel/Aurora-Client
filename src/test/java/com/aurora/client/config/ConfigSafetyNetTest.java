@@ -885,6 +885,20 @@ class ConfigSafetyNetTest {
     }
 
     @Test
+    void unchangedProfileBackupIsNotRewrittenAtLaunch() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        assertTrue(manager.create("Same"));
+        assertTrue(manager.flushPending(5000));
+        Path backup = tempDir.resolve("profiles/Same.json.last-good");
+        Files.setLastModifiedTime(backup, FileTime.fromMillis(100000));
+        manager.load();
+        assertTrue(manager.flushPending(5000));
+        assertEquals(100000, Files.getLastModifiedTime(backup).toMillis());
+    }
+
+    @Test
     void emptyConfigAndUndecodableProfileDoNotDisplaceBackups() throws Exception {
         Path config = tempDir.resolve("aurora.json");
         Files.writeString(config, "{\"memoryStorageGiB\":25,\"activeProfile\":\"Spare\"}");

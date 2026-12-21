@@ -12,7 +12,23 @@ public final class FeatureSample {
     private static int remaining;
     private static String result = "Start a sample in a world";
 
+    public enum Stage { HUD, WORLD, MENU }
+    private static final Stage[] STAGES = Stage.values();
+    private static final long[] elapsed = new long[STAGES.length], calls = new long[STAGES.length];
+    private static String rendering = "Start a sample in a world";
+
+    public static String rendering() { return rendering; }
+
+    public static void record(Stage stage, long duration) {
+        if (!sampling()) return;
+        elapsed[stage.ordinal()] += duration;
+        calls[stage.ordinal()]++;
+    }
+
     public static void start() {
+        Arrays.fill(elapsed, 0);
+        Arrays.fill(calls, 0);
+        rendering = "Sampling";
         remaining = TICKS;
         nanos = null;
         result = "Close menus and play for 10 seconds";
@@ -26,7 +42,7 @@ public final class FeatureSample {
             remaining = 0;
             names = null;
             nanos = null;
-            result = "Join a world and try again";
+            rendering = result = "Join a world and try again";
         } else if (nanos == null || count != nanos.length) {
             remaining = TICKS;
             names = new String[count];
@@ -52,6 +68,10 @@ public final class FeatureSample {
                     nanos[index] / (TICKS * 1000.0)));
         }
         result = String.join(" / ", lines);
+        lines.clear();
+        for (int i = 0; i < STAGES.length; i++)
+            lines.add(calls[i] == 0 ? "-" : String.format(Locale.ROOT, "%.1f", elapsed[i] / (calls[i] * 1000.0)));
+        rendering = String.join(" / ", lines);
         names = null;
         nanos = null;
     }

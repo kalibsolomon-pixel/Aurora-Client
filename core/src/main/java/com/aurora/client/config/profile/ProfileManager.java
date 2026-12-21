@@ -80,7 +80,7 @@ public class ProfileManager {
     synchronized void setWriterForTest(com.aurora.client.config.AtomicJsonWriter testWriter) {
         this.writer = testWriter != null ? testWriter : DEFAULT_WRITER;
         backedUpCorrupt.clear();
-        reloadMetadata();
+        reloadMetadata(false);
     }
 
     /** Flushes pending async profile writes (tests and shutdown). */
@@ -290,22 +290,19 @@ public class ProfileManager {
             LOGGER.error("ProfileManager: could not create profiles dir", e);
         }
         backedUpCorrupt.clear();
-        // Temp files left by a crash mid-write never affect the real profile; tidy them.
-        for (String name : scanNames()) {
-            com.aurora.client.config.AtomicJsonWriter.deleteStaleTemps(pathFor(name));
-            com.aurora.client.config.AtomicJsonWriter.deleteStaleTemps(lastGoodPathFor(name));
-        }
-
         history.load(profilesDir().resolve(".history/revisions.json"));
         ensureDefaultProfileExists();
-        snapshotLastGoodOnLaunch();
+        try {
+            reloadMetadata(true);
+        } catch (java.util.concurrent.CompletionException e) {
+            LOGGER.error("ProfileManager: cannot index profiles", e);
+        }
 
         String target = AuroraConfig.get().activeProfile;
         if (target == null || target.isEmpty() || !profileOrLastGoodExists(target)) {
             target = "default";
         }
         applyProfileOnStartup(target);
-        reloadMetadata();
     }
 
     /**
@@ -323,36 +320,29 @@ public class ProfileManager {
         LOGGER.info("ProfileManager: created default profile");
     }
 
-    /**
-     * Once per launch, refresh {@code <profile>.json.last-good} for every
-     * profile whose primary JSON file parses cleanly. Unreadable profiles are
-     * skipped so their existing {@code .last-good} snapshots stay intact.
-     */
-    private void snapshotLastGoodOnLaunch() {
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(profilesDir(), "*.json")) {
-            for (Path file : ds) {
+    private void snapshotOnLaunch(Path path, String fallback, Profile profile, String json) {
+        Path backup = path.resolveSibling(path.getFileName() + ".last-good");
+        try {
+            String previous = writer.latest(backup);
+            if (previous == null && Files.isRegularFile(backup)) previous = Files.readString(backup);
+            if (json.equals(previous)) return;
+            String clean = serializeProfile(profile);
+            if (clean == null || clean.equals(previous)) return;
+            if (previous != null && previous != com.aurora.client.config.AtomicJsonWriter.DELETED) {
                 try {
-                    String json = Files.readString(file);
-                    String fallbackName = stripJsonExt(file.getFileName().toString());
-                    Profile parsed = parseProfile(json, fallbackName);
-                    String clean = serializeProfile(parsed);
-                    if (clean != null) {
-                        Path backup = file.resolveSibling(file.getFileName() + ".last-good");
-                        Profile prior = readProfilePath(backup, fallbackName, false);
-                        if (prior != null && (!prior.fields.equals(parsed.fields)
-                                || !Objects.equals(prior.packs, parsed.packs)
-                                || !Objects.equals(prior.controls, parsed.controls))) {
-                            history.archive(prior, Files.getLastModifiedTime(backup).toMillis());
-                        }
-                        writer.submit(backup, clean);
+                    Profile prior = parseProfile(previous, fallback);
+                    if (!prior.fields.equals(profile.fields) || !Objects.equals(prior.packs, profile.packs)
+                            || !Objects.equals(prior.controls, profile.controls)) {
+                        history.archive(prior, Files.isRegularFile(backup)
+                                ? Files.getLastModifiedTime(backup).toMillis() : System.currentTimeMillis());
                     }
-                } catch (Exception e) {
-                    LOGGER.warn("ProfileManager: skipping last-good snapshot for unreadable profile {}",
-                            file.getFileName(), e);
+                } catch (JsonParseException ignored) {
+                    // A valid primary can repair a broken backup.
                 }
             }
+            writer.submit(backup, clean);
         } catch (IOException e) {
-            LOGGER.error("ProfileManager: failed to scan profiles dir for last-good snapshots", e);
+            LOGGER.warn("Could not read previous snapshot for {}", fallback, e);
         }
     }
 
@@ -823,7 +813,8 @@ public class ProfileManager {
     private final Executor reader = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Aurora-ProfileRead").factory());
 
-    private final ProfileHistory history = new ProfileHistory(reader);
+    private final ProfileHistory history = new ProfileHistory(java.util.concurrent.Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("Aurora-ProfileHistory").factory()));
 
     /** Checkpoint once per committed edit. The history worker serializes detached values. */
     public synchronized void checkpointEdits() {
@@ -1588,70 +1579,33 @@ public class ProfileManager {
     //  Name helpers
     // ------------------------------------------------------------------
 
-    private List<String> scanNames() {
-        // Snapshot the writer BEFORE reading the directory. Taken afterwards,
-        // an operation the worker finished between the two reads was in
-        // neither view: a just-created profile was missing and a just-deleted
-        // one stayed listed. In this order anything absent from the snapshot
-        // had already reached the disk when the directory was read.
-        var pending = writer.latestAll();
-        Set<String> uniqueNames = new LinkedHashSet<>();
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(profilesDir(), "*.json")) {
-            for (Path p : ds) {
-                if (pending.containsKey(p)) continue; // the writer's snapshot below owns this path
-                String fallbackName = stripJsonExt(p.getFileName().toString());
-                try {
-                    uniqueNames.add(parseProfile(Files.readString(p), fallbackName).name);
-                } catch (Exception e) {
-                    LOGGER.warn("ProfileManager: unreadable profile {}; keeping listed for recovery/refusal", p.getFileName(), e);
-                    Profile lg = readProfilePath(p.resolveSibling(p.getFileName() + ".last-good"), fallbackName, false);
-                    uniqueNames.add(lg != null && lg.name != null && !lg.name.isEmpty() ? lg.name : fallbackName);
-                }
-            }
-        } catch (IOException e) {
-            LOGGER.error("ProfileManager: failed to scan profiles dir", e);
-        }
-        // Overlay queued writes/deletes so a just-created profile exists and a
-        // just-deleted one does not, before the disk catches up.
-        for (var e : pending.entrySet()) {
-            if (!profilesDir().equals(e.getKey().getParent())) continue;
-            String fileName = e.getKey().getFileName().toString();
-            if (!fileName.endsWith(".json")) continue; // ignore .json.last-good snapshots
-            if (e.getValue() == com.aurora.client.config.AtomicJsonWriter.DELETED) continue;
-            try {
-                uniqueNames.add(parseProfile(e.getValue(), stripJsonExt(fileName)).name);
-            } catch (JsonParseException ignored) {
-                uniqueNames.add(stripJsonExt(fileName));
-            }
-        }
-
-        List<String> names = new ArrayList<>(uniqueNames);
-        Collections.sort(names);
-        return names;
-    }
-
-    private void reloadMetadata() {
+    private void reloadMetadata(boolean launch) {
         invalidateCache();
         metadata.clear();
         unreadable.clear();
-        for (String name : scanNames()) {
-            if (isRenameTarget(name)) continue;
-            Profile profile = readProfileReadable(name);
-            if (profile != null) cacheMetadata(profile);
-            else unreadable.add(name);
-        }
+        scanIndex(indexVersion, launch).forEach((name, entry) -> {
+            if (entry == null) unreadable.add(name);
+            else metadata.put(name, entry);
+        });
     }
 
     private volatile long indexVersion;
     private static final Executor scanner = java.util.concurrent.Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("Aurora-ProfileIndex-", 0).factory());
 
-    private Map<String, Metadata> scanIndex(long version) {
+    private Map<String, Metadata> scanIndex(long version, boolean launch) {
         Map<String, Metadata> found = new TreeMap<>();
         var pending = writer.latestAll();
         var paths = new LinkedHashSet<Path>();
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(profilesDir(), "*.json")) {
-            for (var file : files) paths.add(file);
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(profilesDir())) {
+            for (var file : files) {
+                String leaf = file.getFileName().toString();
+                if (leaf.endsWith(".json")) paths.add(file);
+                else if (launch && leaf.endsWith(".tmp") && leaf.matches(".+\\.json(?:\\.last-good)?(?:\\.\\d+)?\\.tmp")) {
+                    try { if (Files.isRegularFile(file)) Files.deleteIfExists(file); }
+                    catch (IOException ignored) {}
+                }
+            }
         } catch (IOException e) { throw new java.util.concurrent.CompletionException(e); }
         for (var path : pending.keySet()) {
             if (profilesDir().equals(path.getParent()) && path.getFileName().toString().endsWith(".json")) paths.add(path);
@@ -1660,7 +1614,15 @@ public class ProfileManager {
             if (version != indexVersion) break;
             if (pending.get(path) == com.aurora.client.config.AtomicJsonWriter.DELETED) continue;
             String fallback = stripJsonExt(path.getFileName().toString());
-            Profile profile = readProfilePath(path, fallback, false);
+            Profile profile = null;
+            try {
+                String json = pending.get(path);
+                if (json == null) json = Files.readString(path);
+                profile = parseProfile(json, fallback);
+                if (launch) snapshotOnLaunch(path, fallback, profile, json);
+            } catch (IOException | JsonParseException ignored) {
+                // Metadata may still be recoverable from the last clean snapshot.
+            }
             if (profile == null) {
                 if (!pending.containsKey(path) && Files.notExists(path)) continue;
                 profile = readProfilePath(lastGoodPathFor(fallback), fallback, false);
@@ -1675,7 +1637,7 @@ public class ProfileManager {
     public synchronized CompletableFuture<Boolean> refreshIndex(Executor client) {
         if (!pendingRenames.isEmpty()) return CompletableFuture.completedFuture(false);
         long version = ++indexVersion;
-        return CompletableFuture.supplyAsync(() -> scanIndex(version), scanner).thenApplyAsync(found -> {
+        return CompletableFuture.supplyAsync(() -> scanIndex(version, false), scanner).thenApplyAsync(found -> {
             synchronized (this) {
                 if (version != indexVersion || !pendingRenames.isEmpty() || !found.containsKey(currentProfileName))
                     return false;

@@ -367,3 +367,9 @@ The opt-in tick measurement uses the existing timed dispatcher. It only reads pe
 ### Recovery checks
 
 An empty or all-null configuration enters recovery before migration can add format markers. Profile reads validate known settings through the migrated decoder on a separate copy before promoting a launch backup. Malformed settings follow the same fallback as damaged JSON. Screenshot Manager closes the original detail view on a successful crop or redaction and selects the new file only after a matching scan completes.
+
+### Startup and background work
+
+Profile startup collects paths and pending writes together. One validated primary supplies metadata and the launch snapshot. Matching backups stay untouched. The active profile is applied separately, and history serialization runs on its own ordered worker. Screenshot Manager admits six thumbnail requests and reserves a seventh slot for the preview. A request holds its slot through upload or disposal.
+
+With a Memory budget, a worker builds a file-size index and reconciles filesystem notifications on subsequent checks. It rebuilds after 30 seconds, lost events or directory changes. Unsupported watches fall back to a walk. Check Storage always measures directly. Free space is queried on every preflight. Pack updates use two hash lookups per group of up to 50 ZIPs, matching the primary file, project and publication time before staging releases.
