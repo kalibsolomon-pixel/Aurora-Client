@@ -12,9 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Memory's camera path rolls the view as its keyframes ask, where the hurt
- * camera tilts it. Ahead of the hurt camera's own hooks (priority), so turning
- * the hurt camera off in Pack Tweaks does not take the roll with it.
+ * Apply Memory's keyframed roll before the normal damage tilt.
  * Harmless alone: it acts only while a clip is flying a camera path.
  */
 @Mixin(value = GameRenderer.class, priority = 900)

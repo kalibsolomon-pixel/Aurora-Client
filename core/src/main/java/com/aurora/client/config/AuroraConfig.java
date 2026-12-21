@@ -1043,7 +1043,7 @@ public class AuroraConfig implements Cloneable {
     public boolean lavaClarityEnabled = false;
     public double  lavaFogMultiplier = 8.0;
 
-    // ---- Pack Tweaks additions: post-processing, local time/weather, custom skies, fire, hurt cam ----
+    // ---- Pack Tweaks additions: post-processing, local time/weather, custom skies, fire ----
     /** World motion blur strength (0.0 Off .. 0.85). Cosmetic. */
     public double motionBlurStrength = 0.0;
     public boolean motionBlurDirectional = false;
@@ -1083,11 +1083,6 @@ public class AuroraConfig implements Cloneable {
     public double fireOverlayHeight = 0.0;
     /** Opacity of the first-person fire overlay (0.0..1.0; 0.9 = vanilla). */
     public double fireOverlayOpacity = 0.9;
-
-    /** Enable/disable camera hurt shake (false cancels hurt camera shake completely). */
-    public boolean hurtCamEnabled = true;
-    /** Strength multiplier on camera hurt shake (0.0..2.0; 1.0 = vanilla). */
-    public double hurtCamStrength = 1.0;
 
     // Per-module background settings
     /** Default plain HUD backdrop; legacy AURORA modes migrate to SOLID. */
@@ -1361,7 +1356,13 @@ public class AuroraConfig implements Cloneable {
 
     // Smooth feel features
     public boolean damageTiltEnabled = false;
-    public double damageTiltStrength = 1.0; // multiplier on tilt magnitude
+    public double damageTiltStrength = 1.0; // fraction of the full 1.8 roll
+
+    public boolean classicDamageTiltActive() { return smoothAnimationsEnabled && damageTiltEnabled; }
+
+    public double effectiveDamageTiltStrength(double vanillaStrength) {
+        return classicDamageTiltActive() ? Math.clamp(damageTiltStrength, 0.0, 1.0) : vanillaStrength;
+    }
 
     // Save-compat stubs — the Smooth FOV feature was removed; these
     // fields exist only so older config files deserialize cleanly.

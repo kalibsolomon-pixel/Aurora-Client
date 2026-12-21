@@ -16,8 +16,7 @@ public final class PackTweaksSettings {
                 || !cfg.customSkyShowSun || !cfg.customSkyShowMoon || !cfg.customSkyShowStars
                 || cfg.customSkyHideVoid || Math.abs(cfg.customSkyStarBrightness - 1.0) > 1e-4
                 || cfg.fireOverlayHide || Math.abs(cfg.fireOverlayHeight) > 1e-4
-                || Math.abs(cfg.fireOverlayOpacity - 0.9) > 1e-4
-                || !cfg.hurtCamEnabled || Math.abs(cfg.hurtCamStrength - 1.0) > 1e-4;
+                || Math.abs(cfg.fireOverlayOpacity - 0.9) > 1e-4;
     }
 
     public static void setEnabled(AuroraConfig cfg, boolean enabled) {
@@ -42,7 +41,5 @@ public final class PackTweaksSettings {
         cfg.fireOverlayHide = false;
         cfg.fireOverlayHeight = 0.0;
         cfg.fireOverlayOpacity = 0.9;
-        cfg.hurtCamEnabled = true;
-        cfg.hurtCamStrength = 1.0;
     }
 }

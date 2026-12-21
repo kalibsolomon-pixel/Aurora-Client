@@ -4,8 +4,7 @@ import com.aurora.client.config.AuroraConfig;
 
 /**
  * Pure math and clamping for Pack Tweaks additions: motion blur, colour
- * saturation, local time, local weather, custom skies, fire overlay, and hurt
- * camera scaling.
+ * saturation, local time, local weather, custom skies, and fire overlay.
  *
  * <p>Lives in the Minecraft-free core (ADR 0003).
  */
@@ -17,8 +16,6 @@ public final class PackTweaksMath {
     public static final double MIN_FIRE_HEIGHT = -0.50;
     public static final double MAX_FIRE_HEIGHT = 0.20;
     public static final double DEFAULT_FIRE_OPACITY = 0.9;
-    public static final double MIN_HURT_CAM = 0.0;
-    public static final double MAX_HURT_CAM = 2.0;
     public static final double MAX_STAR_BRIGHTNESS = 3.0;
 
     private PackTweaksMath() {}
@@ -126,12 +123,5 @@ public final class PackTweaksMath {
     public static int fireColor(double opacity) {
         int alpha = (int) Math.round(clampFireOpacity(opacity) * 255.0);
         return ((alpha & 0xFF) << 24) | 0x00FFFFFF;
-    }
-
-    /** Clamps hurt camera strength multiplier to {@code [0.0, 2.0]}. */
-    public static double clampHurtCamStrength(double strength) {
-        if (Double.isNaN(strength)) return 1.0;
-        if (strength <= MIN_HURT_CAM) return MIN_HURT_CAM;
-        return Math.min(MAX_HURT_CAM, strength);
     }
 }

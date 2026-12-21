@@ -234,6 +234,24 @@ class ConfigSafetyNetTest {
         }
     }
 
+    @Test void legacyPackTweaksCannotSuppressClassicDamageTilt() {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        var copy = manager.importCopy("""
+                Aurora-1:{"hurtCamEnabled":false,"hurtCamStrength":0,
+                          "smoothAnimationsEnabled":true,"damageTiltEnabled":true,"damageTiltStrength":0.7}
+                """, PortableProfile.Section.ALL);
+        assertTrue(manager.switchTo(copy));
+        var cfg = AuroraConfig.get();
+        assertFalse(PackTweaksSettings.isEnabled(cfg));
+        assertFalse(manager.exportActive(PortableProfile.Section.ALL).contains("hurtCam"));
+        PackTweaksSettings.setEnabled(cfg, true);
+        PackTweaksSettings.setEnabled(cfg, false);
+        assertTrue(cfg.smoothAnimationsEnabled && cfg.damageTiltEnabled);
+        assertEquals(0.7, cfg.damageTiltStrength);
+    }
+
     @Test void portableSectionsKeepPrivacyLocalAndGroupFeatureColors() {
         AuroraConfig.load();
         var manager = ProfileManager.getInstance();

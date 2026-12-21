@@ -39,6 +39,13 @@ class UnboundItemComponentsTest {
     }
 
     @Test
+    void animationPreviewWaitsForItemComponents() throws Exception {
+        String src = readShared("screen/AnimationPreview.java");
+        int guard = src.indexOf("holder.areComponentsBound()");
+        assertTrue(guard > 0 && guard < src.indexOf("new ItemStack(item)"));
+    }
+
+    @Test
     void inventoryModuleGuardsSampleStacksBeforeComponentsBind() throws Exception {
         String src = readShared("hud/module/InventoryModule.java");
 

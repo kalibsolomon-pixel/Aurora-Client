@@ -67,7 +67,6 @@
     "LocalTimeMixin",
     "LocalWeatherMixin",
     "CustomSkyMixin",
-    "HurtCamMixin",
     "ClientPlayerAttackMixin",
     "ClientPlayNetworkHandlerWorldJoinMixin",
     "TotemParticleMixin",

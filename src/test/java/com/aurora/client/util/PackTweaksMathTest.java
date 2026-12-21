@@ -46,13 +46,11 @@ class PackTweaksMathTest {
         assertTrue(PackTweaksMath.starBrightness(0.0f, AuroraConfig.CustomSkyMode.AURORA_NIGHT, 1.0, true) >= 0.69f);
     }
 
-    @Test void fireAndHurtCamClampCleanly() {
+    @Test void fireSettingsClampCleanly() {
         assertEquals(-0.50, PackTweaksMath.clampFireHeight(-2.0));
         assertEquals(0.20, PackTweaksMath.clampFireHeight(1.0));
         assertEquals(0x00FFFFFF, PackTweaksMath.fireColor(0.0));
         assertEquals(0xFFFFFFFF, PackTweaksMath.fireColor(1.0));
         assertEquals(0xE6FFFFFF, PackTweaksMath.fireColor(0.9));
-        assertEquals(0.0, PackTweaksMath.clampHurtCamStrength(-1.0));
-        assertEquals(2.0, PackTweaksMath.clampHurtCamStrength(5.0));
     }
 }

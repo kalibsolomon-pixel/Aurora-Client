@@ -6,6 +6,20 @@ import static com.aurora.client.config.AnimationPreset.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AnimationPresetTest {
+    @Test void classicTiltOverridesVanillaOnlyWhileBothSwitchesAreOn() {
+        AuroraConfig config = new AuroraConfig();
+        CLASSIC_PVP.apply(config, false);
+        assertEquals(1.0, config.effectiveDamageTiltStrength(0.0));
+        config.damageTiltStrength = 0.5;
+        assertEquals(0.5, config.effectiveDamageTiltStrength(0.4));
+        config.damageTiltStrength = 0;
+        assertEquals(0.0, config.effectiveDamageTiltStrength(1.0));
+        config.smoothAnimationsEnabled = false;
+        assertEquals(0.4, config.effectiveDamageTiltStrength(0.4));
+        VANILLA.apply(config, false);
+        assertEquals(0.4, config.effectiveDamageTiltStrength(0.4));
+    }
+
     @Test void factoryMatchesVanillaAndRecipesRoundTrip() {
         AuroraConfig config = new AuroraConfig();
         assertEquals(VANILLA, AnimationPreset.current(config, false));
