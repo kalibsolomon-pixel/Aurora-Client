@@ -135,13 +135,18 @@ public final class FeatureMetadata {
     }
 
     public boolean isEnabled() { return getEnabled.getAsBoolean(); }
-    public void setEnabled(boolean v) {
+    public void setEnabled(boolean v) { setEnabled(v, true); }
+
+    void setEnabled(boolean v, boolean checkpoint) {
         boolean before = isEnabled();
         setEnabled.accept(v);
         // A switch held off because its mixin is not working goes straight
         // back off, in the same call, so the UI never shows it on for a tick.
         com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get());
-        if (!pageGroup && before != isEnabled()) FeaturePreferences.edited(AuroraConfig.get(), id);
+        if (!pageGroup && before != isEnabled()) {
+            FeaturePreferences.edited(AuroraConfig.get(), id);
+            if (checkpoint) com.aurora.client.config.profile.ProfileManager.getInstance().checkpointEdits();
+        }
     }
 
     private FeaturePreferences preferences;

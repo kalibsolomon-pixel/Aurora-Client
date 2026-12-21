@@ -194,14 +194,33 @@ public class ProfileManager {
         return createCopy(capture(starter.settings()), starter.label());
     }
 
+    public synchronized String createGuided(boolean recording) {
+        var settings = StarterProfile.MINIMAL.settings();
+        settings.memoryEnabled = recording;
+        settings.memoryAutoRecord = false;
+        settings.memoryContinueAcrossServers = false;
+        settings.showFps = !recording;
+        settings.infoEnabled = !recording;
+        settings.showCoords = false;
+        settings.hitboxEnabled = false;
+        settings.hitboxTargetEnabled = false;
+        settings.worldMapEnabled = false;
+        settings.deathWaypointEnabled = false;
+        return createCopy(capture(settings), recording ? "Recording" : "Performance");
+    }
+
     private String createCopy(Profile copy, String name) {
         List<String> names = namesForCreation();
         copy.name = ProfileNameValidator.problem(name, names, null) == null && !profileOrLastGoodExists(name)
                 ? name : ProfileNameValidator.copyName(name, names, this::profileOrLastGoodExists);
         copy.createdAtMs = System.currentTimeMillis();
-        if (ProfileNameValidator.problem(copy.name, names, null) != null || profileOrLastGoodExists(copy.name) || !writeProfileFile(copy))
+        if (ProfileNameValidator.problem(copy.name, names, null) != null || profileOrLastGoodExists(copy.name))
             throw new IllegalStateException("Cannot create profile");
-        writeLastGoodFile(copy);
+        String json = serializeProfile(copy);
+        if (json == null) throw new IllegalStateException("Cannot serialize profile");
+        writer.submit(pathFor(copy.name), json);
+        writer.submit(lastGoodPathFor(copy.name), json);
+        cacheMetadata(copy);
         invalidateCache();
         return copy.name;
     }
@@ -806,9 +825,44 @@ public class ProfileManager {
 
     private final ProfileHistory history = new ProfileHistory(reader);
 
+    /** Checkpoint once per committed edit. The history worker serializes detached values. */
+    public synchronized void checkpointEdits() {
+        checkpointEdits(new ConfigSnapshot(AuroraConfig.get()));
+    }
+
+    public synchronized void saveEdits() {
+        checkpointEdits(AuroraConfig.profileSnapshot(true));
+    }
+
+    private void checkpointEdits(ConfigSnapshot snapshot) {
+        if (!metadata.containsKey(currentProfileName) || !AuroraConfig.canSaveConfig()) return;
+        var profile = captureBindings();
+        history.checkpoint(profile, () -> {
+            for (Field field : profileFields()) profile.fields.put(field.getName(), snapshot.field(field));
+        });
+    }
+
+    public synchronized CompletableFuture<Revision> backup(String name) {
+        if (!nameExists(name)) return CompletableFuture.completedFuture(null);
+        return CompletableFuture.supplyAsync(() -> {
+            var path = lastGoodPathFor(name);
+            Profile p = readProfilePath(path, name, false);
+            if (p == null) return null;
+            long time;
+            try { time = Files.getLastModifiedTime(path).toMillis(); }
+            catch (IOException pending) { time = System.currentTimeMillis(); }
+            return new Revision(new ProfileHistory.Entry(name, time, p.fields, p.packs, p.controls), true);
+        }, reader);
+    }
+
     public static final class Revision {
         private final ProfileHistory.Entry entry;
-        private Revision(ProfileHistory.Entry entry) { this.entry = entry; }
+        private final boolean backup;
+        private Revision(ProfileHistory.Entry entry) { this(entry, false); }
+        private Revision(ProfileHistory.Entry entry, boolean backup) {
+            this.entry = entry;
+            this.backup = backup;
+        }
         public String name() { return entry.name(); }
         public long time() { return entry.time(); }
         public boolean sameEntry(Revision other) { return other != null && entry == other.entry; }
@@ -818,9 +872,19 @@ public class ProfileManager {
         return history.revisions(currentProfileName).thenApply(list -> list.stream().map(Revision::new).toList());
     }
 
+    public synchronized CompletableFuture<List<Revision>> earlierRevisions() {
+        var baseline = new ConfigSnapshot(AuroraConfig.get());
+        var current = captureBindings();
+        return history.revisions(currentProfileName).thenApplyAsync(entries -> {
+            for (Field field : profileFields()) current.fields.put(field.getName(), baseline.field(field));
+            return entries.stream().filter(entry -> !ProfileHistory.sameSettings(entry, current))
+                    .map(Revision::new).toList();
+        }, reader);
+    }
+
     /** Restoring always creates an inactive copy. Server assignments and hotkeys stay unique. */
     public synchronized String restoreCopy(Revision revision) {
-        if (!currentProfileName.equals(revision.name())) throw new IllegalStateException("Profile changed");
+        if (!currentProfileName.equals(revision.name()) && !revision.backup) throw new IllegalStateException("Profile changed");
         var copy = new Profile();
         copy.fields.putAll(revision.entry.fields());
         copy.controls = revision.entry.controls();
@@ -829,7 +893,7 @@ public class ProfileManager {
     }
 
     private record PreviewSource(Metadata identity, String json, boolean controls, boolean packs,
-                                 ConfigSnapshot baseline, Profile current) {
+                                 ConfigSnapshot baseline, Profile current, Map<String, JsonElement> incoming) {
         boolean stillCurrent(String outgoing, Profile bindings) {
             AuroraConfig live = AuroraConfig.get();
             if (!current.name.equals(outgoing) || controls != controlsOwned() || packs != live.profilesOwnPacks
@@ -857,7 +921,8 @@ public class ProfileManager {
         return CompletableFuture.supplyAsync(() -> {
             var loaded = readProfileReadable(name);
             if (loaded == null) throw new IllegalStateException("Unreadable profile");
-            var source = new PreviewSource(identity, GSON.toJson(loaded), controls, packs, snapshot, current);
+            var incoming = new LinkedHashMap<String, JsonElement>();
+            var source = new PreviewSource(identity, GSON.toJson(loaded), controls, packs, snapshot, current, incoming);
             var settings = decode(loaded);
             var changed = new ArrayList<String>();
             if (packs && loaded.packs != null && !loaded.packs.equals(current.packs)) changed.add("resourcePacks");
@@ -871,7 +936,13 @@ public class ProfileManager {
                 if (!controls && isControlField(key)) continue;
                 try {
                     Object value = field.get(settings);
-                    if (!snapshot.field(field).equals(GSON.toJsonTree(value, field.getGenericType()))) changed.add(key);
+                    var next = GSON.toJsonTree(value, field.getGenericType());
+                    var before = snapshot.field(field);
+                    current.fields.put(key, before);
+                    if (!before.equals(next)) {
+                        changed.add(key);
+                        incoming.put(key, next);
+                    }
                     if (isControlField(key) && value instanceof Integer binding && binding >= 0)
                         bindings.put(key, binding);
                 } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
@@ -880,6 +951,44 @@ public class ProfileManager {
                     ? List.copyOf(loaded.packs) : List.of(), java.util.Collections.unmodifiableMap(bindings),
                     controls && loaded.controls != null ? Map.copyOf(loaded.controls) : Map.of(), source);
         }, reader);
+    }
+
+    public String difference(Preview preview, String key) {
+        var value = preview.source.incoming.get(key);
+        String label = key.replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(java.util.Locale.ROOT);
+        if (value == null || (!value.isJsonNull() && !value.isJsonPrimitive())) return label;
+        return label + " " + describe(preview.source.current.fields.get(key)) + " -> " + describe(value);
+    }
+
+    /** Apply only reviewed differences to a new profile. A pixel canvas is one indivisible edit. */
+    public synchronized String combine(Preview preview, Set<String> keys) {
+        var source = preview.source;
+        if (keys.isEmpty() || !preview.changed.containsAll(keys)
+                || metadata.get(preview.name) != source.identity || !source.stillCurrent(currentProfileName, captureBindings()))
+            throw new IllegalStateException("Preview changed");
+        Profile copy = captureBindings();
+        copy.fields.putAll(source.current.fields);
+        if (!source.controls) {
+            for (Field field : profileFields()) {
+                if (!isControlField(field.getName())) continue;
+                try { copy.fields.put(field.getName(), GSON.toJsonTree(field.get(AuroraConfig.get()))); }
+                catch (IllegalAccessException e) { throw new IllegalStateException(e); }
+            }
+        }
+        for (String key : keys) {
+            if (key.equals("resourcePacks")) copy.packs = new ArrayList<>(preview.packs);
+            else if (key.equals("gameControls")) {
+                if (copy.controls == null) copy.controls = new LinkedHashMap<>();
+                copy.controls.putAll(preview.controls);
+            }
+            else copy.fields.put(key, source.incoming.get(key));
+            for (String prefix : List.of("crosshairCustom", "crosshairIndicatorCustom")) {
+                if (key.startsWith(prefix)) source.incoming.forEach((field, value) -> {
+                    if (field.startsWith(prefix)) copy.fields.put(field, value);
+                });
+            }
+        }
+        return createCopy(copy, "Combined");
     }
 
     /** Called from the client. A newer request supersedes a read still in progress. */

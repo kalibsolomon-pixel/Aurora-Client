@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit;
 /** Local activation checkpoints. All history operations run in order off the client thread. */
 final class ProfileHistory {
     private static final Gson JSON = new Gson();
-    private static final int LIMIT = 8;
+    private static final int PER_PROFILE = 8;
+    private static final int LIMIT = 32;
     record Entry(String name, long time, Map<String, JsonElement> fields, List<String> packs,
                  Map<String, String> controls) {
         Entry renamed(String target) { return new Entry(target, time, fields, packs, controls); }
@@ -57,28 +58,53 @@ final class ProfileHistory {
 
     void archive(Profile p, long time) { remember(p, true, time); }
 
+    void checkpoint(Profile p, Runnable fill) {
+        long time = System.currentTimeMillis();
+        submit(() -> {
+            fill.run();
+            add(p, false, time);
+        });
+    }
+
     private void remember(Profile p, boolean archive, long time) {
+        submit(() -> add(p, archive, time));
+    }
+
+    static boolean sameSettings(Entry entry, Profile profile) {
+        if (!java.util.Objects.equals(entry.packs, profile.packs)
+                || !java.util.Objects.equals(entry.controls, profile.controls)) return false;
+        for (var field : profile.fields.entrySet()) {
+            JsonElement previous = entry.fields.get(field.getKey());
+            if (previous == null && field.getValue().isJsonNull()) continue;
+            if (!field.getValue().equals(previous)
+                    && !JSON.toJson(field.getValue()).equals(JSON.toJson(previous))) return false;
+        }
+        return entry.fields.entrySet().stream().noneMatch(field ->
+                !field.getValue().isJsonNull() && !profile.fields.containsKey(field.getKey()));
+    }
+
+    private void add(Profile p, boolean archive, long time) {
         // The incoming JSON belongs to this activation. Live fields were decoded into separate objects.
         var entry = new Entry(p.name, time, p.fields,
                 p.packs == null ? null : new ArrayList<>(p.packs),
                 p.controls == null ? null : new java.util.LinkedHashMap<>(p.controls));
-        submit(() -> {
-            if (path == null) return;
-            for (var old : entries) {
-                if (!entry.name.equals(old.name)) continue;
-                // A newer config checkpoint uses Java floats and explicit nulls. Compare their
-                // persisted form with parsed numbers and omitted nulls from the profile file.
-                if ((entry.fields.equals(old.fields) || JSON.toJson(entry.fields).equals(JSON.toJson(old.fields)))
-                        && java.util.Objects.equals(entry.packs, old.packs)
-                        && java.util.Objects.equals(entry.controls, old.controls)) return;
-                if (!archive) break;
-            }
-            int position = 0;
-            if (archive) while (position < entries.size() && entries.get(position).time >= time) position++;
-            entries.add(position, entry);
-            if (entries.size() > LIMIT) entries.removeLast();
-            save();
-        });
+        if (path == null) return;
+        for (var old : entries) {
+            if (!entry.name.equals(old.name)) continue;
+            // A newer config checkpoint uses Java floats and explicit nulls. Compare their
+            // persisted form with parsed numbers and omitted nulls from the profile file.
+            if (sameSettings(old, p)) return;
+            if (!archive) break;
+        }
+        int position = 0;
+        if (archive) while (position < entries.size() && entries.get(position).time >= time) position++;
+        entries.add(position, entry);
+        int count = 0;
+        for (var iterator = entries.iterator(); iterator.hasNext();) {
+            if (entry.name.equals(iterator.next().name) && ++count > PER_PROFILE) iterator.remove();
+        }
+        if (entries.size() > LIMIT) entries.removeLast();
+        save();
     }
 
     void rename(String from, String to) {

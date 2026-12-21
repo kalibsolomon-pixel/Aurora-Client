@@ -514,6 +514,55 @@ class ConfigSafetyNetTest {
         assertTrue(queue.isEmpty());
     }
 
+    @Test void combinedCopyOnlyUsesReviewedDifferencesAndRejectsStaleSettings() throws Exception {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        var live = AuroraConfig.get();
+        live.zoomLevel = 7;
+        live.crosshairSize = 12;
+        assertTrue(profiles.create("Target"));
+        live.zoomLevel = 3;
+        live.crosshairSize = 9;
+        var preview = profiles.preview("Target").get();
+        assertTrue(profiles.difference(preview, "zoomLevel").contains("7"));
+        var picked = java.util.Set.of("zoomLevel");
+        String combined = profiles.combine(preview, picked);
+        assertEquals(3, live.zoomLevel);
+        live.crosshairSize = 11;
+        assertThrows(IllegalStateException.class, () -> profiles.combine(preview, picked));
+        assertTrue(profiles.switchTo(combined));
+        assertEquals(7, live.zoomLevel);
+        assertEquals(9, live.crosshairSize);
+    }
+
+    @Test void editCheckpointsAreDetachedAndBackupRestoreIsInactive() throws Exception {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        var live = AuroraConfig.get();
+        live.zoomLevel = 8;
+        profiles.checkpointEdits();
+        var justSaved = profiles.revisions().get().getFirst();
+        assertTrue(profiles.earlierRevisions().get().stream().noneMatch(v -> v.sameEntry(justSaved)));
+        live.zoomLevel = 10;
+        var copy = profiles.restoreCopy(profiles.revisions().get().getFirst());
+        assertEquals(10, live.zoomLevel);
+        assertTrue(profiles.switchTo(copy));
+        assertEquals(8, live.zoomLevel);
+        var backup = profiles.backup("default").get();
+        assertNotNull(backup);
+        assertNotNull(profiles.restoreCopy(backup));
+        assertEquals(copy, profiles.currentProfile());
+        var recording = profiles.createGuided(true);
+        assertTrue(profiles.switchTo(recording));
+        assertTrue(live.memoryEnabled);
+        assertFalse(live.memoryAutoRecord || live.memoryContinueAcrossServers);
+        assertFalse(live.hitboxEnabled || live.hitboxTargetEnabled || live.worldMapEnabled);
+        assertTrue(profiles.switchTo(profiles.createGuided(false)));
+        assertFalse(live.hitboxEnabled || live.hitboxTargetEnabled || live.worldMapEnabled || live.memoryEnabled);
+    }
+
     @Test void indexReconcilesExternalFilesAndRejectsStaleReads() throws Exception {
         AuroraConfig.load();
         var profiles = ProfileManager.getInstance();

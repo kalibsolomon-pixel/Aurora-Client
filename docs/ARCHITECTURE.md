@@ -227,10 +227,10 @@ the deferred return to the pre-server profile. Listed unreadable files follow th
 path as at startup. A pending deletion or missing file never triggers a corrupt
 backup. Startup still loads synchronously.
 
-The same reader orders local history operations. Each activation can add a
-checkpoint of the incoming fields, controls and packs. Consecutive identical
+The same reader orders local history operations. Activations and committed edits
+can add a checkpoint of the fields, controls and packs. Consecutive identical
 versions of a profile share a checkpoint. A separate atomic writer retains
-the eight newest across all profiles in `profiles/.history/revisions.json`.
+up to eight per profile and 32 total in `profiles/.history/revisions.json`.
 These can contain private data such as waypoints. Deleting a profile removes
 its history. Restoring creates a new inactive profile without a server
 assignment or profile hotkey. Portable sharing never includes the archive.
@@ -357,3 +357,9 @@ Profile names come from the metadata index plus unreadable names retained for re
 Recording finalization hands the segment stream to the storage worker after the compression queue barrier. Thumbnail callbacks return to the compressor. A separate start check keeps recording available while a previous file finishes. The optional machine-wide budget and 256 MiB free-space threshold gate new operations only. In-flight captures can exceed the budget and are never purged. Deleted clips and sidecars stay in timestamped folders under memories/.trash until restored or removed by the player.
 
 The recording handoff detaches thumbnail delivery before moving the file, then binds any late image to the finished clip. On exit Aurora waits up to four seconds for pending segment, file and thumbnail work. Storage checks stop walking as soon as the budget is reached. The budget also covers trimmed copies. A reset of the Memory feature preserves the device budget.
+
+## Editing and measurement
+
+Feature edits detach a settings snapshot for the ordered history worker. The worker serializes profile fields and suppresses unchanged revisions. Combined copies use the reviewed values, checking profile identity, ownership and the live baseline before saving. Restores and combined copies inherit no server assignments or profile hotkeys.
+
+The opt-in tick measurement uses the existing timed dispatcher. It only reads per-handler clocks during a bounded sample. It ranks totals once at the end and caches the label for Diagnostics.
