@@ -52,8 +52,8 @@ final class InspectorPage {
             case "item_scale" -> "Resize and position items in each hand.";
             case "zoom" -> "Hold the zoom key to get a closer look without a spyglass.";
             case "full_bright" -> "Brighten caves, underwater areas and night scenes.";
-            case "no_fog" -> "See farther by reducing distance fog.";
-            case "pack_tweaks" -> "Adjust overlays, camera effects, weather and skies.";
+            case "visual_effects" -> "Adjust world motion blur and saturation.";
+            case "overlays" -> "Adjust fire, shields, fog, weather and skies.";
             case "player_health" -> "Show health above players and mobs or on your HUD.";
             case "free_look" -> "Look around without changing your direction of travel.";
             case "block_overlay" -> "Choose the outline and fill of the block you target.";
@@ -153,7 +153,7 @@ final class InspectorPage {
                 switch (feature.id) {
                     case "player_health", "block_overlay", "toggle_sprint_sneak", "armor_hud",
                             "inventory_hud", "nametags", "streamer_mode", "ping", "totem_pop", "keystrokes", "world_map",
-                            "info_module", "pack_tweaks" -> pairSections();
+                            "info_module", "overlays" -> pairSections();
                 }
             }
         }

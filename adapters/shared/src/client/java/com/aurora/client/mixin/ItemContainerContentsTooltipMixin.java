@@ -33,8 +33,11 @@ public class ItemContainerContentsTooltipMixin {
                                               CallbackInfo ci) {
         AuroraConfig cfg = AuroraConfig.get();
         if (cfg.containerPreviewEnabled
-                && cfg.containerPreviewShulker
-                && !cfg.containerPreviewShowCounts) {
+                && !cfg.containerPreviewShowCounts && getter instanceof net.minecraft.world.item.ItemStack stack
+                && stack.getItem() instanceof net.minecraft.world.item.BlockItem block
+                && !(block.getBlock() instanceof net.minecraft.world.level.block.EnderChestBlock)
+                && (block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock
+                    ? cfg.containerPreviewShulker : cfg.containerPreviewOtherBlocks)) {
             ci.cancel();
         }
     }

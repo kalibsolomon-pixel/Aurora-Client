@@ -141,8 +141,8 @@ class RolloutStatesTest {
             String src = new String(java.nio.file.Files.readAllBytes(SourceTree.resolve(
                     SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java")));
             int count = src.split("new ColorSetting", -1).length - 1;
-            assertEquals(46, count,
-                    "production ColorSetting construction sites (inventory drift guard; 41→42 Inventory HUD, 42→43 Pack Tweaks, 43→44 Streamer Mode, 44→46 Media Controls, 2026-11-21/22)");
+            assertEquals(47, count,
+                    "production ColorSetting construction sites (inventory drift guard; 41→42 Inventory HUD, 42→43 Pack Tweaks, 43→44 Streamer Mode, 44→46 Media Controls, then Waypoint Block Outline)");
         } catch (java.io.IOException e) {
             fail("FeatureRegistry.java not readable from the test working dir: " + e.getMessage());
         }

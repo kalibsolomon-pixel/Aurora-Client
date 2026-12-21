@@ -69,7 +69,6 @@ public final class PortableProfile {
             case "fogDistanceMultiplier", "underwaterFogMultiplier" -> value >= 1.0 && value <= 20.0;
             case "fireOverlayHeight" -> value >= -0.50 && value <= 0.20;
             case "fireOverlayOpacity", "minimapTerrainAlpha", "animHandSway", "damageTiltStrength", "keystrokesBgOpacity", "tabListBgOpacity", "nametagStyleBgOpacity" -> value >= 0.0 && value <= 1.0;
-            case "totemParticleScale" -> value >= 25 && value <= 100;
             case "motionBlurStrength" -> value >= 0.0 && value <= 0.85;
             case "lavaFogMultiplier" -> value >= 1.0 && value <= 50.0;
             case "localTimeTicks" -> value >= 0 && value <= 23500;
@@ -102,7 +101,6 @@ public final class PortableProfile {
             case "chatHistoryLimit" -> value >= 100 && value <= 5000;
             case "nametagStyleScale" -> value >= 0.5 && value <= 2.0;
             case "heldItemInflation" -> value >= 1 && value <= 1.05;
-            case "smoothFovSpeed" -> value >= 0 && value <= 1;
             default -> true;
         };
     }
@@ -138,16 +136,16 @@ public final class PortableProfile {
         private static final String[] VISUAL = {
                 "theme", "activeFont", "text", "crosshair", "reducedMotion", "transitionSpeed", "anim", "smoothAnimations", "swing",
                 "viewBob", "particle", "hitColor", "glintColor", "blockOverlay", "customSky",
-                "customTitle", "motionBlur", "colorSaturation", "gradientDither", "smoothFog", "hudColor",
+                "customTitle", "visualEffects", "motionBlur", "colorSaturation", "gradientDither", "smoothFog", "hudColor",
                 "fixHeldItemSeams", "heldItemInflation", "itemPhysics", "itemScale", "mainHand", "offHand"
         };
         private static final String[] PLAY = {
-                "zoom", "fullBright", "chat", "info", "showFps", "showCoords", "showTime", "pingHud",
+                "zoom", "fullBright", "chat", "info", "showFps", "showCoords", "pingHud",
                 "cps", "armor", "reach", "potion", "effectExpiry", "toolDurability", "freeLook",
                 "saturationBar", "tab", "nametag", "toggleSprint", "sprintHud", "totem", "shield",
-                "playerHealth", "noFog", "fogDistance", "underwater", "lava", "localTime", "localWeather",
+                "playerHealth", "overlays", "noFog", "fogDistance", "underwater", "lava", "localTime", "localWeather",
                 "fireOverlay", "keystrokes", "waypoint", "deathWaypoint", "minimap", "worldMap",
-                "hitbox", "damageTilt", "smoothFov", "hotbar", "containerPreview", "serverList",
+                "hitbox", "damageTilt", "hotbar", "containerPreview", "serverList",
                 "soundVolumes", "scoreboard", "hitreg", "media", "memory", "inputSampling",
                 "vanillaHud", "inventoryHud", "resourcepack"
         };

@@ -50,7 +50,7 @@ public final class HeldItemTweaks {
             }
         }
 
-        if (cfg.shieldTweaksEnabled && isShield) {
+        if (cfg.overlaysEnabled && cfg.shieldTweaksEnabled && isShield) {
             applyShieldStyle(matrices, pose, cfg.shieldStyle, hand, mainArm, blocking);
         }
 

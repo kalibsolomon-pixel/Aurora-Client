@@ -71,7 +71,7 @@ class FeatureHealthTest {
         assertNotNull(note);
         assertTrue(note.contains("zooming the view"), note);
         assertEquals("Not working in this session: zooming the view", FeatureHealth.headlineFor("zoom"));
-        assertNull(FeatureHealth.noteFor("no_fog"));
+        assertNull(FeatureHealth.noteFor("overlays"));
         assertEquals(java.util.List.of("zoom"), FeatureHealth.affectedFeatures());
     }
 

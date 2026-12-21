@@ -27,6 +27,7 @@ public abstract class LavaClarityMixin {
                                         ClientLevel world, float viewDistance,
                                         DeltaTracker tickCounter, CallbackInfo ci) {
         AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.overlaysEnabled) return;
         if (!cfg.lavaClarityEnabled) return;
         float mult = (float) Math.max(1.0, cfg.lavaFogMultiplier);
         data.environmentalStart  *= mult;

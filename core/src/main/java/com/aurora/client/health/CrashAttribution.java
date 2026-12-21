@@ -287,7 +287,7 @@ public final class CrashAttribution {
             case "com.aurora.client.feature.impl.ItemPhysicsFeature" -> "item_physics";
             case "com.aurora.client.feature.impl.ParticleControlFeature" -> "particles";
             case "com.aurora.client.feature.impl.HotbarBounceTracker" -> "animations";
-            case "com.aurora.client.feature.impl.ShieldStatusFeature" -> "pack_tweaks";
+            case "com.aurora.client.feature.impl.ShieldStatusFeature" -> "overlays";
             case "com.aurora.client.hud.SaturationOverlay" -> "saturation_bar";
             case "com.aurora.client.hud.module.KeystrokesModule",
                  "com.aurora.client.hud.KeycapRenderer" -> "keystrokes";

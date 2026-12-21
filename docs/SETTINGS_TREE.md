@@ -1,6 +1,6 @@
 # Aurora Client: settings and features tree
 
-A guide to the feature list, settings pages and controls in Aurora, updated 2026-12-20.
+A guide to the feature list, settings pages and controls in Aurora, updated 2026-12-21.
 
 ## How to edit this file
 
@@ -102,7 +102,7 @@ Other things drawn on the HUD that are not movable modules:
 | Group | Features |
 |---|---|
 | View & Motion | Zoom, Free Look, Sprint & Sneak, Animations |
-| World | Full Bright, No Fog, Pack Tweaks, Block Overlay, Particles, Nametags |
+| World | Full Bright, Overlays, Visual Effects, Block Overlay, Particles, Nametags |
 | Combat | Health Indicators, Crosshair, Hitbox, Better Hitreg, Hit Color, Pulsar |
 | HUD | Saturation Bar, Alerts, Armor HUD, Inventory HUD, Potion HUD, Scoreboard HUD, Vanilla HUD |
 | Trackers | Info HUD, CPS, Reach Display, Ping, Totem Pop Counter, Keystrokes |
@@ -125,33 +125,39 @@ Narrow your view while a key is held, like a spyglass.
 Brightness past the vanilla maximum.
 - **Brightness**: slider 100–1500 · 500%. `{fullBrightGamma}`
 
-#### No Fog · off `{card:no_fog}`
-Pushes distance fog back.
-- **Fog Distance**: slider 1–20 (step 1) · 4×. `{fogDistanceMultiplier}`
+#### Visual Effects · off `{card:visual_effects}`
+The master switch pauses both effects and keeps your values. `{visualEffectsEnabled}`
+- **Motion Blur** blurs the world only, from off to 85%. `{motionBlurStrength}`
+- **Directional Blur** limits blur to camera turns. `{motionBlurDirectional}`
+- **Color Saturation** ranges from grayscale to double saturation. `{colorSaturation}`
 
-#### Pack Tweaks · off · combined `{card:pack_tweaks}`
-Turning the card on enables totem and shield tweaks. Water and lava clarity, local time
-and local weather each require a separate choice. Turning the card off disables all its
-effects. Star Brightness also counts toward the card's on/off state.
-- *Fire Overlay* lets you hide the first-person flames or adjust their height and opacity.
-- *Shield & Totem*
-  - **Resize Totem Particles** controls the particle size slider. It starts off. `{totemTweaksEnabled}`
-  - **Totem Particle Size**: slider 25–100 · 56% · size of the totem pop burst. `{totemParticleScale}`
+#### Overlays · off `{card:overlays}`
+Pause all overrides without resetting them. `{overlaysEnabled}`
+- *Fire Overlay*
+  - **Hide Fire** hides first-person flames. `{fireOverlayHide}`
+  - **Fire Height** moves the flames up or down. `{fireOverlayHeight}`
+  - **Fire Opacity** adjusts how much you can see through the flames. `{fireOverlayOpacity}`
+- *Shields*
   - **Custom Shield Position**: toggle · off · moves your first-person shield. `{shieldTweaksEnabled}`
   - **Shield Style**: dropdown Vanilla / Lowered / Side / Compact · Side. `{shieldStyle}`
   - **Shield Status Tint**: toggle · off · tints shields by cooldown state. `{shieldStatusEnabled}`
   - **Available Color**: color · green, 40% opacity. `{shieldStatusAvailableColor}`
   - **Disabled Color**: color · red, 40% opacity · shown after an axe disables your shield. `{shieldStatusDisabledColor}`
-- *Camera Effects*
-  - **Motion Blur** controls world blur from off to 85%. The HUD stays sharp. `{motionBlurStrength}`
-  - **Directional Blur** appears above 0%. Enable it to blur only while turning the camera. It starts off, keeping the existing temporal effect. `{motionBlurDirectional}`
-- *Liquid Clarity*
+- *Fog & Clarity*
+  - **Distance Fog** lets you adjust how far away fog starts. `{noFogEnabled}`
+  - **Fog Distance** ranges from 1× to 20× within your render distance. `{fogDistanceMultiplier}`
   - **Underwater Clarity** enables a custom underwater fog distance. It starts off. `{underwaterClarityEnabled}`
   - **Underwater View Distance**: slider 1–20 (step 1) · 8×. `{underwaterFogMultiplier}`
   - **Lava Clarity** enables a custom lava fog distance. It starts off. `{lavaClarityEnabled}`
   - **Lava View Distance**: slider 1–50 (step 1) · 8×. `{lavaFogMultiplier}`
-- *Time & Weather* changes the local view of the day and weather.
-- *Sky* groups the sky style, color and stars.
+- *Time & Weather*
+  - **Custom Time** and **Time of Day** change the time you see locally. `{localTimeEnabled}` `{localTimeTicks}`
+  - **Custom Weather** and **Weather** change the weather you see locally. `{localWeatherEnabled}` `{localWeatherMode}`
+- *Sky*
+  - **Sky Style** can use a **Custom Sky Color**. `{customSkyMode}` `{customSkyColor}`
+  - **Show Sun**, **Show Moon** and **Show Stars** work independently. `{customSkyShowSun}` `{customSkyShowMoon}` `{customSkyShowStars}`
+  - **Star Brightness** adjusts the intensity of stars. `{customSkyStarBrightness}`
+  - **Hide Dark Void** hides the dark lower sky. `{customSkyHideVoid}`
 
 #### Health Indicators · off · combined `{card:player_health}`
 Health shown above mobs (and optionally players), and your own on the HUD; each part has its own switch. Named Entity Health until 2026-11-18.
@@ -277,35 +283,25 @@ Recolors the enchantment glint.
 - **Tint Armor**: toggle · on. `{glintColorTintArmor}`
 
 #### Info HUD · off `{card:info_module}`
-Corner readout of FPS, coordinates and more.
-- *Performance*
-  - **FPS**: toggle · on. `{showFps}`
-  - **Ping**: toggle · off. `{infoShowPing}`
-  - **CPS**: toggle · off. `{infoShowCps}`
-  - **Frame Time Graph** shows the last 60 frame intervals. Amber marks frames above the target time and red marks frames of 50 ms or more. Off by default. `{infoFrameGraph}`
-  - **Frame Time**: toggle · off. `{infoShowFrameTime}`
-  - **CPU** and **GPU** are off by default. CPU is the game process share of available logical processors. GPU shows how much of each frame Minecraft spends on the GPU. Unsupported timers show Unavailable. At the original top-left position the hardware rows move below Keystrokes if both would overlap. You can move the panel in the HUD Editor. `{infoShowCpu}` `{infoShowGpu}`
-  - **Memory**: toggle · off. `{infoShowMemory}`
-- *Position*
-  - **Coordinates**: toggle · off. `{showCoords}`
-  - **Facing**: toggle · off. `{infoShowFacing}`
-  - **In-Chunk Position**: toggle · off. `{infoShowChunkLocal}`
-  - **Chunk Coordinates**: toggle · off. `{infoShowChunkCoords}`
-  - **Height vs Sea Level**: toggle · off. `{infoShowYRelSea}`
-- *World & Playtime*
-  - **World Time**: toggle · off. `{showTime}`
-  - **Biome**: toggle · off. `{infoShowBiome}`
-  - **Dimension**: toggle · off. `{infoShowDimension}`
-  - **Light Level**: toggle · off. `{infoShowLightAtFeet}`
-  - **Playtime**: toggle · off. `{infoShowPlaytime}`
-  - **Per-World Playtime**: toggle · on · this world only vs lifetime total. `{infoPlaytimePerWorld}`
+Use the main switch to pause all panels. **Separate Panels** lets you move and resize each group in the HUD Editor. Turn it off for one readout in the original position. Group switches keep your row selections. `{infoEnabled}` `{infoSplit}`
+
+- **Performance** groups frame and hardware readings. `{infoPerformance}`
+  - **Frames** shows FPS, average frame time and a graph of the last 60 frames. `{showFps}` `{infoShowFrameTime}` `{infoFrameGraph}`
+  - **Hardware** shows CPU usage, GPU frame time and Java heap memory. `{infoShowCpu}` `{infoShowGpu}` `{infoShowMemory}`
+- **Position** groups location and chunks. Streamer Mode hides coordinates in both layouts. `{infoPosition}`
+  - **Location** shows XYZ, facing with yaw and height relative to sea level. `{showCoords}` `{infoShowFacing}` `{infoShowYRelSea}`
+  - **Chunks** shows chunk coordinates and your block position inside that chunk. `{infoShowChunkCoords}` `{infoShowChunkLocal}`
+- **World** groups environmental readings and time played. `{infoWorld}`
+  - **Environment** shows biome, light and dimension. `{infoShowBiome}` `{infoShowLightAtFeet}` `{infoShowDimension}`
+  - **Playtime** offers Off, World and Total. `{infoShowPlaytime}` `{infoPlaytimePerWorld}`
+
 - *Appearance*
   - **Text Color**: color · orange. `{infoModuleTextColor}`
   - **Background**: dropdown None / Solid · None. `{infoBgMode}` *(VANILLA folded to Solid; see Armor HUD.)*
   - **Background Color**: color · black, 50%. `{infoBgColor}`
 
 #### CPS · off `{card:cps}`
-Clicks-per-second counter.
+The main switch controls the standalone counter. **CPS in Keystrokes** edits the same choice as Keystrokes.
 - **Text Color**: color · HUD default. `{cpsTextColor}`
 - **Background**: dropdown · None. `{cpsBgMode}`
 - **Background Color**: color · black, 50%. `{cpsBgColor}`
@@ -344,7 +340,7 @@ Active effects with timers (replaces vanilla's effect icons). It grows from the 
 The switch controls local nametag styling, player details and logo display. Turning it off keeps your choices and leaves Streamer Mode and logo sharing alone. Reset restores local defaults. Reset sharing on its own row. `{nametagsEnabled}`
 
 - **Appearance** includes Show Own Nametag in third person, Text Shadow and Custom Background, all off by default. Background Opacity starts at 25% and Nametag Scale at 1×. `{nametagStyleShowSelf}` `{nametagStyleTextShadow}` `{nametagStyleCustomBackground}` `{nametagStyleBgOpacity}` `{nametagStyleScale}`
-- **Show Ping** and **Show Totem Pops** add details to other players' names. Both start off and work independently of the HUD counters. `{nametagPingEnabled}` `{nametagTotemPopsEnabled}`
+- **Ping on Nametags** and **Show Totem Pops** add details to other players' names. Both start off and work independently of the HUD counters. `{nametagPingEnabled}` `{nametagTotemPopsEnabled}`
 - **Show Aurora Logo** displays shared logos beside nametags and in the tab list. On by default. Only players loaded in your world have badge data. Streamer Mode hides the logo when it masks a name. `{nametagAuroraLogo}`
 - **Share Aurora Logo** identifies Aurora to the server at login and shares a badge through skin settings. On by default across profiles. The badge updates at the next Minecraft settings sync. Reconnect to update the login brand too. `{shareAuroraLogo}`
 
@@ -356,12 +352,12 @@ Hide identifying details on your screen. Your privacy choices stay local when sh
 - **Other Players** includes Hide Opponent Names, Opponent Nametag, Number Opponents, Custom Opponent Color and Opponent Tag Color.
 
 #### Ping · off · combined `{card:ping}`
-Latency as numbers.
+The main switch controls the standalone HUD. **Ping on Nametags** and **Ping in Tab List** are independent and stay synchronized with Nametags and Tab List.
 - **Text Color**: color · follows latency (green, yellow, red) until set. `{pingHudTextColor}`
 - **Background**: dropdown None / Solid · None. `{pingHudBgMode}`
 - **Background Color**: color · 50% black. `{pingHudBgColor}`
-- **Show Ping HUD**: toggle · off. `{pingHudEnabled}`
-- **Show in Tab List**: toggle · off. `{tabPingEnabled}`
+- **Ping HUD**: card switch · off. `{pingHudEnabled}`
+- **Ping in Tab List**: toggle · off. `{tabPingEnabled}`
 
 #### Totem Pop Counter · off `{card:totem_pop}`
 Counts totem pops.
@@ -386,6 +382,7 @@ Markers in the world, plus automatic death waypoints.
   - **Display Style**: dropdown Beam / Block / Both · Beam. `{waypointDisplay}`
   - **Beam Width**: slider 0.1–1 · 0.3. `{waypointBeamWidth}`
   - **Block Highlight Radius**: slider 0–4 · 0. `{waypointBlockRadius}`
+  - **Block Outline** sets one outline color. Reset to follow each waypoint. `{waypointBlockOutlineColorOverride}`
   - **Show Label**: toggle · on. `{waypointShowLabel}`
   - **Label Scale**: slider 0.5–2.5 · 1. `{waypointLabelScale}`
   - **Visible Marker Limit**: slider 8–128 · 64. `{waypointMaxVisible}`
@@ -401,7 +398,7 @@ Markers in the world, plus automatic death waypoints.
   - **Death Waypoint Color**: color · red. `{deathWaypointColor}`
 
 #### Container Preview · on `{card:container_preview}`
-Shulker and ender chest contents as a grid tooltip.
+Preview container items as a grid. **Other Containers** shows data stored on carried blocks with up to six rows. `{containerPreviewOtherBlocks}`
 - **Shulker Boxes**: toggle · on. `{containerPreviewShulker}`
 - **Ender Chest**: toggle · on. `{containerPreviewEnderChest}`
 - **Show Stack Counts**: toggle · on. `{containerPreviewShowCounts}`
@@ -412,7 +409,7 @@ Dropped items lie flat and tumble.
 - **Air Tumble Strength**: slider 0–2 · 1. `{itemPhysicsTumbleStrength}`
 
 #### Particles · on `{card:particles}`
-Per-particle controls, with a search bar.
+Search by particle name. **Totem of Undying** now owns the whole particle scale. Older settings combine once on load. If Particles was disabled, the migrated size takes effect when enabled.
 - **Particle list**: one card per vanilla particle type: name, a summary line (Vanilla look / Size 75% / Tinted / Hidden), an On/Off switch for visibility and a chevron. Defaults: Enchanted Hit hidden and 22%; Crit 75%. `{particleVisibility}`
   - *Card → particle screen*: **Visible** toggle, **Scale** 0–150%, **Color Overlay**; Reset clears only that particle. `{particleScale}` `{particleColor}`
 
@@ -433,12 +430,13 @@ These controls change only how the game looks. The factory settings match **Vani
 - **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds detailed first-person meals, brushing and goat horn use, and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
 
 - *Hands & Held Items*
+  - **Swing Style** selects Vanilla or Classic 1.8 independently of timing. `{swingStyle}`
   - **Swing Curve** defaults to Linear. Quick Strike accelerates early and eases back to rest. Heavy Strike builds up to a late strike. Sine, Smoothstep, Quartic, Quintic, Cubic Out and Quartic Out are also available. Curves affect first-person visuals only. `{swingAnimationCurve}`
   - **Hand Sway**: slider 0–100% · 100%. View-lag sway kept when turning. `{animHandSway}`
 - *Using & Switching Items*
   - **Eating & Drinking** defaults to Vanilla. Compact keeps the item low with a gentle bob. Detailed draws food inward and up for each bite, with separate motions for drinks and bowls. This setting controls your first-person view. `{animEatStyle}`
-  - **First-Person Brushing** · off. Sweep the brush and draw it back between strokes. `{animFirstPersonBrush}`
-  - **First-Person Goat Horn** · off. Lift the horn at the start of a note and lower it at the end. `{animFirstPersonGoatHorn}`
+  - **Brushing** and **Goat Horn** have independent first-person and third-person switches. When Not Enough Animations handles third person, only first person is editable. `{animFirstPersonBrush}` `{animBrush}` `{animFirstPersonGoatHorn}` `{animGoatHorn}`
+
   - **Block Pose**: segmented Vanilla / Classic · Vanilla. Non-shield items in a blocking use. `{animBlockStyle}`
   - **Block-Hit Swing**: toggle · off. `{animBlockHitSwing}`
   - **Skip Hand Dip**: toggle group After Use / On Cooldown · both off. `{animNoUseDip}` `{animNoCooldownDip}`
@@ -455,10 +453,8 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Map Reading** · off. Hold a map with both hands when the other hand is empty. `{animMapReading}`
   - **Boat Rowing** · off. The driver follows the two paddles independently. `{animRowing}`
   - **Ladder Climbing** · off. Move hands and feet with vertical travel. `{animLadder}`
-  - **Eating & Drinking Pose** · off. Players raise food to their mouths or tip their heads back to drink with either hand. `{animConsumePose}`
-  - **Detailed Bites & Sips** · off. With **Eating & Drinking Pose** enabled, players nod with individual bites, tip drinks more slowly and support soup or stew with their free hand. `{animDetailedConsume}`
-  - **Brushing** · off. Sweep the brush across the block in time with the dust. `{animBrush}`
-  - **Goat Horn** · off. Raise the horn and lean back slightly as the note sounds. `{animGoatHorn}`
+  - **Third-Person Eating** offers Vanilla, Classic and Detailed. Detailed adds bite and sip motion and supports bowls with a free hand. `{animConsumePose}` `{animDetailedConsume}`
+
   - **Shield Tracking** · off. Raised shields follow the player's gaze farther to the side. The blocking angle stays the same. `{animShieldTracking}`
   - **Crawling** · off. Alternate arms and legs on dry land. Swimming in water stays the same. `{animCrawl}`
 
@@ -469,7 +465,7 @@ Shows your key and mouse presses.
 - **Show WASD Keys**: toggle · on. `{keystrokesShowMovement}`
 - **Show Mouse Buttons**: toggle · on. `{keystrokesShowMouse}`
 - **Show Middle Mouse**: toggle · off. `{keystrokesShowMiddleMouse}`
-- **Show CPS Counter**: toggle · off. `{keystrokesShowCps}`
+- **CPS in Keystrokes**: toggle · off. `{keystrokesShowCps}`
 - **Show Spacebar**: toggle · on. `{keystrokesShowSpacebar}`
 - **Show Sneak/Sprint**: toggle · off. `{keystrokesShowExtra}`
 - **Extra Keys**: key list · none · "+ Add Key". `{keystrokesExtraKeys}`
@@ -500,6 +496,7 @@ Top-down map in a HUD corner.
   - **Show Biome**: toggle · off. `{minimapShowBiome}`
 - *Terrain & Colors*
   - **Show Terrain**: toggle · on. `{minimapShowTerrain}`
+  - **Map Backdrop** keeps a dark background when terrain is hidden. `{minimapBgMode}`
   - **Terrain Opacity**: slider 0–100% · 100%. `{minimapTerrainAlpha}`
   - **Border Color**: color · follows theme accent. `{minimapBorderColor}`
   - **Coordinate Text Color**: color · white. `{minimapCoordColor}`
@@ -761,15 +758,11 @@ use both, you can assign a different key or combo to either one.
 
 Listed so you can decide whether any should get a control, or be removed.
 
-- **Swing Style** (Vanilla / Legacy 1.8 arc) · Vanilla. Its row was removed 2026-10-30, but a saved choice still applies. `{swingStyle}`
 - **Theme Mode** (Dark / Light) · Dark. Production is Dark only. `{theme.mode}`
-- **Smooth FOV** and its speed · off, 0.15. `{smoothFovEnabled}` `{smoothFovSpeed}`
-- **Container Preview: other blocks** · on. `{containerPreviewOtherBlocks}`
-- **Minimap background mode** · Solid. `{minimapBgMode}`
-- **Minimap uses world map cache** · on. `{minimapUseWorldMapCache}`
-- **Waypoint block outline color override** · 0 (none). `{waypointBlockOutlineColorOverride}`
+- The Minimap and World Map share terrain automatically. Older profiles retain `{minimapUseWorldMapCache}` for compatibility.
+
 - **Global HUD color** · 0 (theme). Fallback for each HUD's Text Color. `{hudColor}`
-- **Legacy animation curve** · Smoothstep. `{animationCurve}`
+
 - Internal bookkeeping, not settings: active profile, keybind format version, migration markers, playtime totals, per-world waypoint storage, the old effect-exclusion list.
 
 ---

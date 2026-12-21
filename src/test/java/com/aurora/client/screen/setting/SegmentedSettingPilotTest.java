@@ -141,8 +141,8 @@ class SegmentedSettingPilotTest {
                 SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java"))
                 + java.nio.file.Files.readString(SourceTree.resolve(
                 SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/SettingsPages.java"));
-        assertEquals(10, registry.split("new SegmentedSetting\\<>\\(", -1).length - 1,
-                "Both Crosshair styles, Text Size, Case, HUD Text Shadow, Search Typo Tolerance, Animations' Eating & Drinking, Block Pose and Re-equip On, and the Potion HUD's Vanilla Layout");
+        assertEquals(13, registry.split("new SegmentedSetting\\<>\\(", -1).length - 1,
+                "Both Crosshair styles, Text Size, Case, HUD Text Shadow, Search Typo Tolerance, Animations' Eating & Drinking, Block Pose and Re-equip On, the Potion HUD's Vanilla Layout, Playtime, Swing Style and Third-Person Eating");
         assertFalse(registry.contains("ThemeMode.class"));
         assertFalse(registry.contains("ThemeRoundness.class"));
         assertFalse(registry.contains("GlassStyle.class"));

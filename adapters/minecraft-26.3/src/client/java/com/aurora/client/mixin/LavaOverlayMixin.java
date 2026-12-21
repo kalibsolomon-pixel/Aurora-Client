@@ -28,6 +28,7 @@ public abstract class LavaOverlayMixin {
     private static void aurora$cancelFireOverlay(PoseStack matrices, SubmitNodeCollector vcp,
                                                  TextureAtlasSprite sprite, CallbackInfo ci) {
         AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.overlaysEnabled) return;
         if (cfg.fireOverlayHide
                 || PackTweaksMath.clampFireOpacity(cfg.fireOverlayOpacity) <= 0.001) {
             ci.cancel();
@@ -42,6 +43,7 @@ public abstract class LavaOverlayMixin {
                                                 RenderType renderType,
                                                 SubmitNodeCollector.CustomGeometryRenderer renderer,
                                                 Operation<Void> original) {
+        if (!AuroraConfig.get().overlaysEnabled) return;
         double offset = PackTweaksMath.clampFireHeight(AuroraConfig.get().fireOverlayHeight);
         if (Math.abs(offset) < 1e-4) {
             original.call(collector, matrices, renderType, renderer);
@@ -58,6 +60,7 @@ public abstract class LavaOverlayMixin {
 
     @ModifyConstant(method = "buildFireQuad", constant = @Constant(intValue = -436207617))
     private static int aurora$fireOpacity(int vanillaColor) {
+        if (!AuroraConfig.get().overlaysEnabled) return vanillaColor;
         double opacity = PackTweaksMath.clampFireOpacity(AuroraConfig.get().fireOverlayOpacity);
         if (Math.abs(opacity - PackTweaksMath.DEFAULT_FIRE_OPACITY) < 1e-4) return vanillaColor;
         return PackTweaksMath.fireColor(opacity);

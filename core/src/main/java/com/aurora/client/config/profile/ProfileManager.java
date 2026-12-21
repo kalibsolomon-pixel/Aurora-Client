@@ -1265,6 +1265,7 @@ public class ProfileManager {
             PlayerHealthMigrator.migrateProfileFields(p.fields, LOGGER);
             com.aurora.client.config.NametagMigrator.migrateProfile(p.fields);
             com.aurora.client.config.FireOverlayMigrator.migrateProfileFields(p.fields, LOGGER);
+            com.aurora.client.config.DisplayMigrator.migrate(p.fields);
             com.aurora.client.config.KeybindMigrator.migrateProfileFields(p.fields, LOGGER);
             com.aurora.client.config.TextStyleMigrator.migrateProfileFields(p.fields, LOGGER);
             com.aurora.client.config.TitleBackdrop.migrate(p.fields);

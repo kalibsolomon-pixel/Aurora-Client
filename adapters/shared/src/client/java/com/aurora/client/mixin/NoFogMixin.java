@@ -28,6 +28,7 @@ public abstract class NoFogMixin {
                                     ClientLevel world, float viewDistance,
                                     DeltaTracker tickCounter, CallbackInfo ci) {
         AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.overlaysEnabled) return;
         if (!cfg.noFogEnabled) return;
         float mult = (float) Math.max(1.0, cfg.fogDistanceMultiplier);
         data.environmentalStart *= mult;

@@ -5,7 +5,6 @@ import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.AnimationPreset;
 import com.aurora.client.config.CrosshairSettings;
 import com.aurora.client.config.MemorySettings;
-import com.aurora.client.config.PackTweaksSettings;
 import com.aurora.client.feature.FeatureCatalog;
 import com.aurora.client.media.MediaPlayback;
 import com.aurora.client.config.profile.ProfileManager;
@@ -33,6 +32,9 @@ import java.util.function.Consumer;
  * </ul>
  */
 public final class FeatureRegistry {
+
+    private enum Playtime { OFF, WORLD, TOTAL }
+    private enum ThirdPersonEating { VANILLA, CLASSIC, DETAILED }
 
     private static final List<FeatureMetadata> MODULES = new ArrayList<>();
     private static final List<FeatureMetadata> SETTINGS = new ArrayList<>();
@@ -174,24 +176,29 @@ public final class FeatureRegistry {
                                 .description("How much darkness is lifted. 100% is vanilla Bright; most players prefer 500–1000% to light up caves without washing out contrast.")
                 ));
 
-        addWithSettings("no_fog",
-                "Pushes back the distance fog that normally hides far terrain. You see further across oceans and open landscapes, but the game has to render more of the world each frame — so higher settings cost FPS.",
-                () -> cfg.noFogEnabled, v -> cfg.noFogEnabled = v,
+        addWithSettings("visual_effects",
+                "Adjust motion blur and color saturation in the world while keeping menus and the HUD sharp.",
+                () -> cfg.visualEffectsEnabled, v -> cfg.visualEffectsEnabled = v,
                 List.of(
-                        SliderSetting.of("Fog Distance",
-                                () -> cfg.fogDistanceMultiplier,
-                                v -> cfg.fogDistanceMultiplier = v, 1.0, 20.0, 1.0).resetDefault(() -> defaults.fogDistanceMultiplier)
-                                .valueFormatter(v -> Math.round(v) + "x")
-                                .description("Pushes distance fog farther out. 1x is vanilla; visible terrain is still capped by your Render Distance.")
-                ),
-                List.of("noFog", "fogDistanceMultiplier"));
+                        SliderSetting.of("Motion Blur",
+                                () -> cfg.motionBlurStrength,
+                                v -> cfg.motionBlurStrength = v, 0.0, 0.85, 0.05).resetDefault(() -> defaults.motionBlurStrength)
+                                .valueFormatter(v -> v <= 0.001 ? "Off" : Math.round(v * 100.0) + "%")
+                                .description("Smooth motion blur on the world only — HUD and menus stay sharp. Off has zero cost."),
+                        new BooleanSetting("Directional Blur", () -> cfg.motionBlurDirectional, v -> cfg.motionBlurDirectional = v)
+                                .resetDefault(() -> defaults.motionBlurDirectional)
+                                .visibleWhen(() -> cfg.motionBlurStrength > .001)
+                                .description("Blurs along camera turns using the current frame, with no trails when you stop turning."),
+                        SliderSetting.of("Color Saturation",
+                                () -> cfg.colorSaturation,
+                                v -> cfg.colorSaturation = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.colorSaturation).percent()
+                                .description("World color vibrance from 0% (grayscale) through 100% (vanilla) up to 200% (vivid). Leaves HUD and menus untouched.")
+                ), List.of("visualEffects", "motionBlur", "colorSaturation"));
 
-        // ---- Pack Tweaks ----
-        addWithSettings("pack_tweaks",
-                "Quality-of-life visual tweaks — low fire, shield position, totem particles, motion blur, color saturation, custom time, weather, skies, and liquid clarity.",
-                () -> PackTweaksSettings.isEnabled(cfg),
-                v -> PackTweaksSettings.setEnabled(cfg, v),
-                java.util.Arrays.asList(
+        addWithSettings("overlays",
+                "Adjust fire, shield position and tint, fog, liquid clarity, time, weather and skies. Switch off to pause all overrides.",
+                () -> cfg.overlaysEnabled, v -> cfg.overlaysEnabled = v,
+                List.of(
                         new SectionHeaderSetting("Fire Overlay"),
                         new BooleanSetting("Hide Fire",
                                 () -> cfg.fireOverlayHide,
@@ -209,7 +216,7 @@ public final class FeatureRegistry {
                                 .disabled(() -> cfg.fireOverlayHide)
                                 .description("Opacity of the first-person fire overlay (90% is vanilla)."),
 
-                        new SectionHeaderSetting("Shield & Totem"),
+                        new SectionHeaderSetting("Shields"),
                         new BooleanSetting("Custom Shield Position",
                                 () -> cfg.shieldTweaksEnabled,
                                 v -> cfg.shieldTweaksEnabled = v).resetDefault("shieldTweaksEnabled", () -> defaults.shieldTweaksEnabled)
@@ -218,7 +225,7 @@ public final class FeatureRegistry {
                                 AuroraConfig.ShieldStyle.class,
                                 () -> cfg.shieldStyle,
                                 v -> cfg.shieldStyle = v).resetDefault(() -> defaults.shieldStyle)
-                                .glassButton(true) // glass pilot: pack_tweaks detail screen
+                                .glassButton(true) // glass pilot: overlays detail screen
                                 .valueDescriptions(style -> switch (style) {
                                     case VANILLA -> "Default first-person shield position.";
                                     case LOWERED -> "Pulls the shield downward to clear your view while still protecting you.";
@@ -237,33 +244,17 @@ public final class FeatureRegistry {
                                 () -> cfg.shieldStatusDisabledColor,
                                 v -> cfg.shieldStatusDisabledColor = v).resetDefault(() -> defaults.shieldStatusDisabledColor)
                                 .description("Tint applied to your shield during the cooldown after an axe disables it."),
-                        new BooleanSetting("Resize Totem Particles",
-                                () -> cfg.totemTweaksEnabled,
-                                v -> cfg.totemTweaksEnabled = v).resetDefault("totemTweaksEnabled", () -> defaults.totemTweaksEnabled)
-                                .description("Use a custom particle size when a Totem of Undying activates."),
-                        SliderSetting.ofInt("Totem Particle Size",
-                                () -> cfg.totemParticleScale,
-                                v -> cfg.totemParticleScale = v, 25, 100, 5).resetDefault(() -> defaults.totemParticleScale)
-                                .valueFormatter(v -> Math.round(v) + "%")
-                                .disabled(() -> !cfg.totemTweaksEnabled)
-                                .description("Shrinks the burst of particles after a totem pop so your view clears faster (100% is vanilla)."),
 
-                        new SectionHeaderSetting("Camera Effects"),
-                        SliderSetting.of("Motion Blur",
-                                () -> cfg.motionBlurStrength,
-                                v -> cfg.motionBlurStrength = v, 0.0, 0.85, 0.05).resetDefault(() -> defaults.motionBlurStrength)
-                                .valueFormatter(v -> v <= 0.001 ? "Off" : Math.round(v * 100.0) + "%")
-                                .description("Smooth motion blur on the world only — HUD and menus stay sharp. Off has zero cost."),
-                        new BooleanSetting("Directional Blur", () -> cfg.motionBlurDirectional, v -> cfg.motionBlurDirectional = v)
-                                .resetDefault(() -> defaults.motionBlurDirectional)
-                                .visibleWhen(() -> cfg.motionBlurStrength > .001)
-                                .description("Blurs along camera turns using the current frame, with no trails when you stop turning."),
-                        SliderSetting.of("Color Saturation",
-                                () -> cfg.colorSaturation,
-                                v -> cfg.colorSaturation = v, 0.0, 2.0, 0.1).resetDefault(() -> defaults.colorSaturation).percent()
-                                .description("World color vibrance from 0% (grayscale) through 100% (vanilla) up to 200% (vivid). Leaves HUD and menus untouched."),
-
-                        new SectionHeaderSetting("Liquid Clarity"),
+                        new SectionHeaderSetting("Fog & Clarity"),
+                        new BooleanSetting("Distance Fog", () -> cfg.noFogEnabled, v -> cfg.noFogEnabled = v)
+                                .resetDefault("noFogEnabled", () -> defaults.noFogEnabled)
+                                .description("Push atmospheric fog farther away within your render distance."),
+                        SliderSetting.of("Fog Distance",
+                                () -> cfg.fogDistanceMultiplier,
+                                v -> cfg.fogDistanceMultiplier = v, 1.0, 20.0, 1.0).resetDefault(() -> defaults.fogDistanceMultiplier)
+                                .valueFormatter(v -> Math.round(v) + "x")
+                                .disabled(() -> !cfg.noFogEnabled)
+                                .description("Pushes distance fog farther out. 1x is vanilla; visible terrain is still capped by your Render Distance."),
                         new BooleanSetting("Underwater Clarity",
                                 () -> cfg.underwaterClarityEnabled,
                                 v -> cfg.underwaterClarityEnabled = v).resetDefault("underwaterClarityEnabled", () -> defaults.underwaterClarityEnabled)
@@ -361,17 +352,10 @@ public final class FeatureRegistry {
                                 v -> cfg.customSkyHideVoid = v).resetDefault("customSkyHideVoid", () -> defaults.customSkyHideVoid)
                                 .description("Hides the pitch-black lower sky disc that appears below sea level.")
                 ),
-                // Prefixes match camelCase config field names via
-                // AuroraConfig.resetByPrefix (String.startsWith). The broad
-                // "shield" prefix is safe — every shield* field belongs to
-                // Pack Tweaks. For totem we must be specific ("totemTweaks"
-                // and "totemParticle") because the Totem Pop Counter module
-                // also has totem* fields that must NOT be reset here.
-                java.util.Arrays.asList(
-                        "totemTweaks", "totemParticle", "shield",
+                List.of("overlays", "noFog", "fogDistanceMultiplier", "shield",
                         "underwaterClarity", "underwaterFog",
                         "lavaClarity", "lavaFog",
-                        "motionBlur", "colorSaturation", "localTime", "localWeather",
+                        "localTime", "localWeather",
                         "customSky", "fireOverlay"));
 
         addWithSettings("player_health",
@@ -781,69 +765,59 @@ public final class FeatureRegistry {
         // HUD MODULES â€” each has Background mode + Background Color
 
         addWithSettings("info_module",
-                "A configurable corner readout of useful at-a-glance info — FPS, coordinates, time of day, facing, biome, dimension, light level, playtime and more. Toggle exactly the rows you want so you get the data you care about without opening the F3 debug screen.",
+                "Build a debug display. The main switch pauses every panel without changing your selected rows.",
                 () -> cfg.infoEnabled, v -> cfg.infoEnabled = v,
                 List.of(
+                        new BooleanSetting("Separate Panels", () -> cfg.infoSplit, v -> cfg.infoSplit = v)
+                                .resetDefault("infoSplit", () -> defaults.infoSplit)
+                                .description("Move and resize Performance, Position and World separately in the HUD Editor. Off keeps one panel."),
                         new SectionHeaderSetting("Performance"),
-                        new BooleanSetting("FPS", () -> cfg.showFps, v -> cfg.showFps = v).resetDefault("showFps", () -> defaults.showFps)
-                                .description("Shows your current frames per second."),
-                        new BooleanSetting("Ping",
-                                () -> cfg.infoShowPing, v -> cfg.infoShowPing = v).resetDefault("infoShowPing", () -> defaults.infoShowPing)
-                                .description("Server latency in milliseconds (multiplayer only)."),
-                        new BooleanSetting("CPS",
-                                () -> cfg.infoShowCps, v -> cfg.infoShowCps = v).resetDefault("infoShowCps", () -> defaults.infoShowCps)
-                                .description("Left and right mouse clicks per second over the last second."),
-                        new BooleanSetting("Frame Time",
-                                () -> cfg.infoShowFrameTime, v -> cfg.infoShowFrameTime = v).resetDefault("infoShowFrameTime", () -> defaults.infoShowFrameTime)
-                                .description("Average milliseconds per frame. Lower is smoother; spikes reveal stutter."),
-                        new BooleanSetting("Frame Time Graph", () -> cfg.infoFrameGraph, v -> cfg.infoFrameGraph = v)
-                                .resetDefault("infoFrameGraph", () -> defaults.infoFrameGraph)
-                                .description("Last 60 frames. Bars above the FPS goal turn amber. Red marks 50 ms or longer."),
-                        new BooleanSetting("CPU", () -> cfg.infoShowCpu, v -> cfg.infoShowCpu = v)
-                                .resetDefault("infoShowCpu", () -> defaults.infoShowCpu)
-                                .description("Minecraft process CPU usage across all cores."),
-                        new BooleanSetting("GPU", () -> cfg.infoShowGpu, v -> cfg.infoShowGpu = v)
-                                .resetDefault("infoShowGpu", () -> defaults.infoShowGpu)
-                                .description("GPU render time as a share of frame time."),
-                        new BooleanSetting("Memory",
-                                () -> cfg.infoShowMemory, v -> cfg.infoShowMemory = v).resetDefault("infoShowMemory", () -> defaults.infoShowMemory)
-                                .description("Memory usage as a percentage and used/max in MB."),
-
+                        new BooleanSetting("Show Performance", () -> cfg.infoPerformance, v -> cfg.infoPerformance = v)
+                                .resetDefault("infoPerformance", () -> defaults.infoPerformance)
+                                .description("Pause frame and hardware readings while keeping your selections."),
+                        new ToggleGroupSetting("Frames", List.of(
+                                new ToggleGroupSetting.Toggle("FPS", () -> cfg.showFps, v -> { cfg.showFps = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("Time", () -> cfg.infoShowFrameTime, v -> { cfg.infoShowFrameTime = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("Graph", () -> cfg.infoFrameGraph, v -> { cfg.infoFrameGraph = v; AuroraConfig.save(); })))
+                                .description("Frames per second, average frame time in milliseconds and a graph of the last 60 frames.")
+                                .visibleWhen(() -> cfg.infoPerformance),
+                        new ToggleGroupSetting("Hardware", List.of(
+                                new ToggleGroupSetting.Toggle("CPU", () -> cfg.infoShowCpu, v -> { cfg.infoShowCpu = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("GPU", () -> cfg.infoShowGpu, v -> { cfg.infoShowGpu = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("RAM", () -> cfg.infoShowMemory, v -> { cfg.infoShowMemory = v; AuroraConfig.save(); })))
+                                .description("Game CPU usage, GPU frame time and Java heap memory usage.")
+                                .visibleWhen(() -> cfg.infoPerformance),
                         new SectionHeaderSetting("Position"),
-                        new BooleanSetting("Coordinates", () -> cfg.showCoords, v -> cfg.showCoords = v).resetDefault("showCoords", () -> defaults.showCoords)
-                                .description("Shows your current X, Y, Z block coordinates."),
-                        new BooleanSetting("Facing",
-                                () -> cfg.infoShowFacing, v -> cfg.infoShowFacing = v).resetDefault("infoShowFacing", () -> defaults.infoShowFacing)
-                                .description("Shows your compass facing direction and axis (+/-X, +/-Z)."),
-                        new BooleanSetting("Chunk Coordinates",
-                                () -> cfg.infoShowChunkCoords, v -> cfg.infoShowChunkCoords = v).resetDefault("infoShowChunkCoords", () -> defaults.infoShowChunkCoords)
-                                .description("Shows the chunk coordinates you are standing in."),
-                        new BooleanSetting("In-Chunk Position",
-                                () -> cfg.infoShowChunkLocal, v -> cfg.infoShowChunkLocal = v).resetDefault("infoShowChunkLocal", () -> defaults.infoShowChunkLocal)
-                                .description("Shows your 0–15 block offset inside the current chunk."),
-                        new BooleanSetting("Height vs Sea Level",
-                                () -> cfg.infoShowYRelSea, v -> cfg.infoShowYRelSea = v).resetDefault("infoShowYRelSea", () -> defaults.infoShowYRelSea)
-                                .description("Shows your height relative to Overworld sea level (Y=63)."),
-
-                        new SectionHeaderSetting("World & Playtime"),
-                        new BooleanSetting("World Time", () -> cfg.showTime, v -> cfg.showTime = v).resetDefault("showTime", () -> defaults.showTime)
-                                .description("Shows the current in-game time of day."),
-                        new BooleanSetting("Biome",
-                                () -> cfg.infoShowBiome, v -> cfg.infoShowBiome = v).resetDefault("infoShowBiome", () -> defaults.infoShowBiome)
-                                .description("Shows the biome at your current position."),
-                        new BooleanSetting("Dimension",
-                                () -> cfg.infoShowDimension, v -> cfg.infoShowDimension = v).resetDefault("infoShowDimension", () -> defaults.infoShowDimension)
-                                .description("Shows your current dimension (Overworld, Nether, End)."),
-                        new BooleanSetting("Light Level",
-                                () -> cfg.infoShowLightAtFeet, v -> cfg.infoShowLightAtFeet = v).resetDefault("infoShowLightAtFeet", () -> defaults.infoShowLightAtFeet)
-                                .description("Shows block and sky light levels at your feet."),
-                        new BooleanSetting("Playtime",
-                                () -> cfg.infoShowPlaytime, v -> cfg.infoShowPlaytime = v).resetDefault("infoShowPlaytime", () -> defaults.infoShowPlaytime)
-                                .description("Tracks real time spent playing. Pauses when the game is paused or no world is loaded."),
-                        new BooleanSetting("Per-World Playtime",
-                                () -> cfg.infoPlaytimePerWorld, v -> cfg.infoPlaytimePerWorld = v).resetDefault("infoPlaytimePerWorld", () -> defaults.infoPlaytimePerWorld)
-                                .description("On shows time spent in the current world or server; Off shows your lifetime total."),
-
+                        new BooleanSetting("Show Position", () -> cfg.infoPosition, v -> cfg.infoPosition = v)
+                                .resetDefault("infoPosition", () -> defaults.infoPosition)
+                                .description("Pause position readings. Streamer Mode still hides coordinates."),
+                        new ToggleGroupSetting("Location", List.of(
+                                new ToggleGroupSetting.Toggle("XYZ", () -> cfg.showCoords, v -> { cfg.showCoords = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("Facing", () -> cfg.infoShowFacing, v -> { cfg.infoShowFacing = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("Height", () -> cfg.infoShowYRelSea, v -> { cfg.infoShowYRelSea = v; AuroraConfig.save(); })))
+                                .description("Block coordinates, direction with yaw, and height relative to sea level.")
+                                .visibleWhen(() -> cfg.infoPosition),
+                        new ToggleGroupSetting("Chunks", List.of(
+                                new ToggleGroupSetting.Toggle("Chunk", () -> cfg.infoShowChunkCoords, v -> { cfg.infoShowChunkCoords = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("In chunk", () -> cfg.infoShowChunkLocal, v -> { cfg.infoShowChunkLocal = v; AuroraConfig.save(); })))
+                                .description("Chunk coordinates and block position inside the current chunk.")
+                                .visibleWhen(() -> cfg.infoPosition),
+                        new SectionHeaderSetting("World"),
+                        new BooleanSetting("Show World", () -> cfg.infoWorld, v -> cfg.infoWorld = v)
+                                .resetDefault("infoWorld", () -> defaults.infoWorld)
+                                .description("Pause world details and playtime without resetting your layout."),
+                        new ToggleGroupSetting("Environment", List.of(
+                                new ToggleGroupSetting.Toggle("Biome", () -> cfg.infoShowBiome, v -> { cfg.infoShowBiome = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("Light", () -> cfg.infoShowLightAtFeet, v -> { cfg.infoShowLightAtFeet = v; AuroraConfig.save(); }),
+                                new ToggleGroupSetting.Toggle("Dimension", () -> cfg.infoShowDimension, v -> { cfg.infoShowDimension = v; AuroraConfig.save(); })))
+                                .description("Current biome, sky and block light, and dimension.")
+                                .visibleWhen(() -> cfg.infoWorld),
+                        new SegmentedSetting<>("Playtime", Playtime.class,
+                                () -> !cfg.infoShowPlaytime ? Playtime.OFF : cfg.infoPlaytimePerWorld ? Playtime.WORLD : Playtime.TOTAL,
+                                v -> { cfg.infoShowPlaytime = v != Playtime.OFF; cfg.infoPlaytimePerWorld = v != Playtime.TOTAL; AuroraConfig.save(); })
+                                .resetDefault(() -> Playtime.OFF)
+                                .description("Show time played in this world or server, or across all worlds.")
+                                .visibleWhen(() -> cfg.infoWorld),
                         new SectionHeaderSetting("Appearance"),
                         new ColorSetting("Text Color", () -> cfg.infoModuleTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.infoModuleTextColor, v -> cfg.infoModuleTextColor = v).resetDefault(() -> cfg.infoModuleTextColor, () -> defaults.infoModuleTextColor, () -> defaults.infoModuleTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.infoModuleTextColor)
                                 .description("Text color for this HUD only. Reset restores its default color."),
@@ -855,13 +829,14 @@ public final class FeatureRegistry {
                                 .disabled(() -> cfg.infoBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Info HUD panel when Background is Solid.")
                 ),
-                List.of("info", "showCoords", "showFps", "showTime"));
+                List.of("info", "showCoords", "showFps"));
 
         addWithSettings("cps",
                 "Shows your current clicks-per-second as a HUD counter. Handy for practicing a consistent attack rhythm in PvP, verifying a clicking technique, or just satisfying curiosity about your click speed.",
                 () -> cfg.cpsEnabled, v -> cfg.cpsEnabled = v,
                 List.of(
                         new SectionHeaderSetting("Appearance"),
+                        keystrokesCps(cfg, defaults),
                         new ColorSetting("Text Color", () -> cfg.cpsTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.cpsTextColor, v -> cfg.cpsTextColor = v).resetDefault(() -> cfg.cpsTextColor, () -> defaults.cpsTextColor, () -> defaults.cpsTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.cpsTextColor)
                                 .description("Text color for this HUD only. Reset restores its default color."),
                         new EnumSetting<>("Background", FLAT_BACKGROUNDS,
@@ -1024,10 +999,7 @@ public final class FeatureRegistry {
                         new SectionHeaderSetting("Appearance"),
                         nametagShowSelf, nametagScale, nametagTextShadow, nametagCustomBg, nametagBgOpacity,
                         new SectionHeaderSetting("Player Details"),
-                        new BooleanSetting("Show Ping",
-                                () -> cfg.nametagPingEnabled, v -> cfg.nametagPingEnabled = v)
-                                .resetDefault("nametagPingEnabled", () -> defaults.nametagPingEnabled)
-                                .description("Shows each player's ping next to their name."),
+                        nametagPing(cfg, defaults),
                         new BooleanSetting("Show Totem Pops",
                                 () -> cfg.nametagTotemPopsEnabled, v -> cfg.nametagTotemPopsEnabled = v)
                                 .resetDefault("nametagTotemPopsEnabled", () -> defaults.nametagTotemPopsEnabled)
@@ -1100,19 +1072,12 @@ public final class FeatureRegistry {
                 List.of("streamer"));
 
         addWithSettings("ping",
-                "Show numeric ping on your HUD or in the tab list.",
-                () -> cfg.pingHudEnabled || cfg.tabPingEnabled,
-                v -> { cfg.pingHudEnabled = v; cfg.tabPingEnabled = v; },
+                "Toggle the Ping HUD. Tab List and Nametags have their own linked display switches.",
+                () -> cfg.pingHudEnabled, v -> cfg.pingHudEnabled = v,
                 List.of(
-                        new SectionHeaderSetting("Display"),
-                        new BooleanSetting("Show Ping HUD",
-                                () -> cfg.pingHudEnabled,
-                                v -> cfg.pingHudEnabled = v).resetDefault("pingHudEnabled", () -> defaults.pingHudEnabled)
-                                .description("Shows your ping as a corner HUD module."),
-                        new BooleanSetting("Show in Tab List",
-                                () -> cfg.tabPingEnabled,
-                                v -> cfg.tabPingEnabled = v).resetDefault("tabPingEnabled", () -> defaults.tabPingEnabled)
-                                .description("Replaces the signal bars with numeric ping in the tab list."),
+                        new SectionHeaderSetting("Other Displays"),
+                        nametagPing(cfg, defaults),
+                        tabPing(cfg, defaults),
                         new BooleanSetting("Show \"ms\" Suffix",
                                 () -> cfg.tabPingShowMs,
                                 v -> cfg.tabPingShowMs = v).resetDefault("tabPingShowMs", () -> defaults.tabPingShowMs)
@@ -1245,6 +1210,11 @@ public final class FeatureRegistry {
                                 () -> cfg.waypointBlockRadius, v -> cfg.waypointBlockRadius = v, 0, 4).resetDefault(() -> defaults.waypointBlockRadius)
                                 .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BEAM)
                                 .description("Size of the floor highlight around the block (0 = single block, 1 = 3×3)."),
+                        new ColorSetting("Block Outline", () -> cfg.waypointBlockOutlineColorOverride,
+                                v -> cfg.waypointBlockOutlineColorOverride = v)
+                                .resetDefault(() -> defaults.waypointBlockOutlineColorOverride).opaqueOnly()
+                                .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BEAM)
+                                .description("Set one outline color. Reset to follow each waypoint's color."),
                         new BooleanSetting("Show Label",
                                 () -> cfg.waypointShowLabel, v -> cfg.waypointShowLabel = v).resetDefault("waypointShowLabel", () -> defaults.waypointShowLabel)
                                 .description("Shows waypoint names, distances and off-screen directions. Your destination also shows height difference."),
@@ -1335,6 +1305,11 @@ public final class FeatureRegistry {
                         new BooleanSetting("Show Terrain",
                                 () -> cfg.minimapShowTerrain, v -> cfg.minimapShowTerrain = v).resetDefault("minimapShowTerrain", () -> defaults.minimapShowTerrain)
                                 .description("Draws terrain from explored chunks. Turn off for a blank map with overlays only."),
+                        new BooleanSetting("Map Backdrop", () -> cfg.minimapBgMode != AuroraConfig.HudBackground.NONE,
+                                v -> cfg.minimapBgMode = v ? AuroraConfig.HudBackground.SOLID : AuroraConfig.HudBackground.NONE)
+                                .resetDefault(() -> defaults.minimapBgMode != AuroraConfig.HudBackground.NONE)
+                                .description("Keep a dark backdrop behind markers when terrain is hidden.")
+                                .visibleWhen(() -> !cfg.minimapShowTerrain),
                         SliderSetting.of("Terrain Opacity",
                                 () -> cfg.minimapTerrainAlpha, v -> cfg.minimapTerrainAlpha = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.minimapTerrainAlpha).percent()
                                 .description("Opacity of the terrain layer behind overlays."),
@@ -1420,6 +1395,9 @@ public final class FeatureRegistry {
                                 () -> cfg.containerPreviewShulker,
                                 v -> cfg.containerPreviewShulker = v).resetDefault("containerPreviewShulker", () -> defaults.containerPreviewShulker)
                                 .description("Shows a 3x9 slot grid preview when hovering over a Shulker Box in any inventory."),
+                        new BooleanSetting("Other Containers", () -> cfg.containerPreviewOtherBlocks,
+                                v -> cfg.containerPreviewOtherBlocks = v).resetDefault("containerPreviewOtherBlocks", () -> defaults.containerPreviewOtherBlocks)
+                                .description("Show contents stored on other carried container blocks, up to six rows."),
                         new BooleanSetting("Ender Chest",
                                 () -> cfg.containerPreviewEnderChest,
                                 v -> cfg.containerPreviewEnderChest = v).resetDefault("containerPreviewEnderChest", () -> defaults.containerPreviewEnderChest)
@@ -1824,6 +1802,11 @@ public final class FeatureRegistry {
                                 .resetDefault(() -> AnimationPreset.VANILLA).labels(preset -> preset.label)
                                 .description("Replace animation settings with a preset. Manual changes show as Custom."),
                         new SectionHeaderSetting("Hands & Held Items"),
+                        new SegmentedSetting<>("Swing Style", AuroraConfig.SwingStyle.class,
+                                () -> cfg.swingStyle, v -> { cfg.swingStyle = v; AuroraConfig.save(); },
+                                v -> v == AuroraConfig.SwingStyle.VANILLA ? "Vanilla" : "Classic 1.8")
+                                .resetDefault(() -> defaults.swingStyle)
+                                .description("Choose the hand arc. Swing Curve controls timing independently."),
                         new EnumSetting<>("Swing Curve",
                                 AuroraConfig.AnimationCurve.class,
                                 () -> cfg.swingAnimationCurve,
@@ -1867,12 +1850,10 @@ public final class FeatureRegistry {
                                 .description("When the main-hand item lowers and raises again. Item Change is vanilla. Slot Change re-equips whenever you change hotbar slots, even between two identical stacks, and shows count or durability changes in the same slot at once."),
                         new BooleanSetting("Hotbar Bounce", () -> cfg.hotbarBounceEnabled, v -> cfg.hotbarBounceEnabled = v).resetDefault("hotbarBounceEnabled", () -> defaults.hotbarBounceEnabled)
                                 .description("Pulses the hotbar slot when a pickup adds an item or grows its stack."),
-                        new BooleanSetting("First-Person Brushing", () -> cfg.animFirstPersonBrush, v -> cfg.animFirstPersonBrush = v)
-                                .resetDefault("animFirstPersonBrush", () -> defaults.animFirstPersonBrush)
-                                .description("Sweep the brush across the block and pull it back between strokes."),
-                        new BooleanSetting("First-Person Goat Horn", () -> cfg.animFirstPersonGoatHorn, v -> cfg.animFirstPersonGoatHorn = v)
-                                .resetDefault("animFirstPersonGoatHorn", () -> defaults.animFirstPersonGoatHorn)
-                                .description("Lift the horn as you start playing and lower it as the note ends."),
+                        cameraAction("Brushing", externalPoses, () -> cfg.animFirstPersonBrush,
+                                v -> cfg.animFirstPersonBrush = v, () -> cfg.animBrush, v -> cfg.animBrush = v),
+                        cameraAction("Goat Horn", externalPoses, () -> cfg.animFirstPersonGoatHorn,
+                                v -> cfg.animFirstPersonGoatHorn = v, () -> cfg.animGoatHorn, v -> cfg.animGoatHorn = v),
 
                         new SectionHeaderSetting("Camera & Body"),
                         SliderSetting.of("View Bob Amplitude",
@@ -1921,21 +1902,15 @@ public final class FeatureRegistry {
                                 .resetDefault("animLadder", () -> defaults.animLadder)
                                 .description("Alternate hand and foot placement as you climb up or down a ladder.")
                                 .disabled(() -> externalPoses),
-                        new BooleanSetting("Eating & Drinking Pose", () -> cfg.animConsumePose, v -> cfg.animConsumePose = v)
-                                .resetDefault("animConsumePose", () -> defaults.animConsumePose)
-                                .description("Raise food to the mouth for each bite and tilt the head back when drinking.")
-                                .disabled(() -> externalPoses),
-                        new BooleanSetting("Detailed Bites & Sips", () -> cfg.animDetailedConsume, v -> cfg.animDetailedConsume = v)
-                                .resetDefault("animDetailedConsume", () -> defaults.animDetailedConsume)
-                                .description("Add a nod with each bite, tip drinks between sips and cradle soup or stew with a free hand. Requires Eating & Drinking Pose.")
-                                .disabled(() -> externalPoses || !cfg.animConsumePose),
-                        new BooleanSetting("Brushing", () -> cfg.animBrush, v -> cfg.animBrush = v)
-                                .resetDefault("animBrush", () -> defaults.animBrush)
-                                .description("Sweep the brush across the block in time with each stroke.")
-                                .disabled(() -> externalPoses),
-                        new BooleanSetting("Goat Horn", () -> cfg.animGoatHorn, v -> cfg.animGoatHorn = v)
-                                .resetDefault("animGoatHorn", () -> defaults.animGoatHorn)
-                                .description("Lift the horn to the mouth and lean the head back as the note sounds.")
+                        new SegmentedSetting<>("Third-Person Eating", ThirdPersonEating.class,
+                                () -> !cfg.animConsumePose ? ThirdPersonEating.VANILLA
+                                        : cfg.animDetailedConsume ? ThirdPersonEating.DETAILED : ThirdPersonEating.CLASSIC,
+                                v -> {
+                                    cfg.animConsumePose = v != ThirdPersonEating.VANILLA;
+                                    cfg.animDetailedConsume = v == ThirdPersonEating.DETAILED;
+                                    AuroraConfig.save();
+                                }).resetDefault(() -> ThirdPersonEating.VANILLA)
+                                .description("Classic raises food and drinks. Detailed adds bites, sips and a free hand for bowls.")
                                 .disabled(() -> externalPoses),
                         new BooleanSetting("Shield Tracking", () -> cfg.animShieldTracking, v -> cfg.animShieldTracking = v)
                                 .resetDefault("animShieldTracking", () -> defaults.animShieldTracking)
@@ -1972,10 +1947,7 @@ public final class FeatureRegistry {
                                 v -> cfg.keystrokesShowMiddleMouse = v).resetDefault("keystrokesShowMiddleMouse", () -> defaults.keystrokesShowMiddleMouse)
                                 .description("Also show the middle (pick-block) mouse button.")
                                 .disabled(() -> !cfg.keystrokesShowMouse),
-                        new BooleanSetting("Show CPS Counter",
-                                () -> cfg.keystrokesShowCps,
-                                v -> cfg.keystrokesShowCps = v).resetDefault("keystrokesShowCps", () -> defaults.keystrokesShowCps)
-                                .description("Rolling clicks-per-second readout under the mouse buttons (left / right, 1-second window)."),
+                        keystrokesCps(cfg, defaults),
                         new BooleanSetting("Show Spacebar",
                                 () -> cfg.keystrokesShowSpacebar,
                                 v -> cfg.keystrokesShowSpacebar = v).resetDefault("keystrokesShowSpacebar", () -> defaults.keystrokesShowSpacebar)
@@ -2184,7 +2156,7 @@ public final class FeatureRegistry {
                         cfg.tabListCustomBackground = false;
                     }
                 },
-                List.of(tabListHighlightSelf, tabListHideHeader, tabListHideFooter,
+                List.of(tabPing(cfg, defaults), tabListHighlightSelf, tabListHideHeader, tabListHideFooter,
                         tabListHideHeads, tabListCustomBg, tabListBgOpacity),
                 List.of("tabList"))
                 .noSettingsToggle(true).pageGroup(true);
@@ -2265,6 +2237,38 @@ public final class FeatureRegistry {
     }
 
 
+
+    private static FeatureSetting keystrokesCps(AuroraConfig cfg, AuroraConfig defaults) {
+        return new BooleanSetting("CPS in Keystrokes",
+                () -> cfg.keystrokesShowCps,
+                v -> cfg.keystrokesShowCps = v).resetDefault("keystrokesShowCps", () -> defaults.keystrokesShowCps)
+                .description("Rolling clicks-per-second readout under the mouse buttons (left / right, 1-second window).");
+    }
+
+    private static FeatureSetting nametagPing(AuroraConfig cfg, AuroraConfig defaults) {
+        return new BooleanSetting("Ping on Nametags",
+                () -> cfg.nametagPingEnabled, v -> cfg.nametagPingEnabled = v)
+                .resetDefault("nametagPingEnabled", () -> defaults.nametagPingEnabled)
+                .description("Shows each player's ping next to their name.");
+    }
+
+    private static FeatureSetting cameraAction(String label, boolean external, BooleanSupplier first,
+                                               Consumer<Boolean> setFirst, BooleanSupplier third, Consumer<Boolean> setThird) {
+        if (external) return new BooleanSetting("First-Person " + label, first, setFirst)
+                .resetDefault(() -> false)
+                .description("Change first-person motion. Not Enough Animations handles third person.");
+        return new ToggleGroupSetting(label, List.of(
+                new ToggleGroupSetting.Toggle("First person", first, v -> { setFirst.accept(v); AuroraConfig.save(); }),
+                new ToggleGroupSetting.Toggle("Third person", third, v -> { setThird.accept(v); AuroraConfig.save(); })))
+                .description("Choose which views use the custom " + label.toLowerCase(java.util.Locale.ROOT) + " motion.");
+    }
+
+    private static FeatureSetting tabPing(AuroraConfig cfg, AuroraConfig defaults) {
+        return new BooleanSetting("Ping in Tab List",
+                () -> cfg.tabPingEnabled,
+                v -> cfg.tabPingEnabled = v).resetDefault("tabPingEnabled", () -> defaults.tabPingEnabled)
+                .description("Replaces the signal bars with numeric ping in the tab list.");
+    }
 
     /** Boolean row bound to one Better Hitreg {@code Toggle} (raw stored value, not the master-gated read). */
     private static BooleanSetting hitregToggle(com.aurora.client.hitreg.settings.Toggle toggle, String label, BooleanSupplier defaultValue) {

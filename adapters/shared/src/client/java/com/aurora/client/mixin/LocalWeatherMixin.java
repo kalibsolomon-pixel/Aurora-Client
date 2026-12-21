@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Client-side local weather override (Pack Tweaks, off by default).
+ * Client-side local weather override (Overlays, off by default).
  * Only affects {@link ClientLevel} rendering — integrated servers and
  * server-side weather mechanics are untouched.
  */
@@ -21,6 +21,7 @@ public abstract class LocalWeatherMixin {
     private void aurora$overrideRainLevel(float partialTick, CallbackInfoReturnable<Float> cir) {
         if (!((Object) this instanceof ClientLevel)) return;
         AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.overlaysEnabled) return;
         if (!cfg.localWeatherEnabled || com.aurora.client.memory.MemoryViewer.watching()) return;
         cir.setReturnValue(PackTweaksMath.rainLevel(cfg.localWeatherMode));
     }
@@ -29,6 +30,7 @@ public abstract class LocalWeatherMixin {
     private void aurora$overrideThunderLevel(float partialTick, CallbackInfoReturnable<Float> cir) {
         if (!((Object) this instanceof ClientLevel)) return;
         AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.overlaysEnabled) return;
         if (!cfg.localWeatherEnabled || com.aurora.client.memory.MemoryViewer.watching()) return;
         cir.setReturnValue(PackTweaksMath.thunderLevel(cfg.localWeatherMode));
     }
