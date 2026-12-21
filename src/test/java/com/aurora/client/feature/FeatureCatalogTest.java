@@ -176,7 +176,8 @@ class FeatureCatalogTest {
         // ADR 0007's first default-off list, by the switch that implements each item.
         assertTrue(FeatureCatalog.require("free_look").offByDefault().contains("freeLookEnabled"));
         assertTrue(FeatureCatalog.require("player_health").offByDefault().contains("playerHealthIndicators"));
-        assertTrue(FeatureCatalog.require("totem_pop").offByDefault().containsAll(List.of("totemShowOthers", "nametagTotemPopsEnabled")));
+        assertTrue(FeatureCatalog.require("totem_pop").offByDefault().contains("totemShowOthers"));
+        assertTrue(FeatureCatalog.require("nametags").offByDefault().contains("nametagTotemPopsEnabled"));
         assertTrue(FeatureCatalog.require("minimap").offByDefault().contains("minimapShowPlayers"));
         assertEquals(FeatureCatalog.FairPlay.LOCAL_TIMING, FeatureCatalog.require("better_hitreg").fairPlay());
     }
@@ -228,6 +229,17 @@ class FeatureCatalogTest {
         assertFalse(attack.contains("cancellable"));
     }
 
+    @Test void nametagsAndStreamerModeAreIndependentModules() {
+        for (String id : List.of("nametags", "streamer_mode"))
+            assertEquals(FeatureCatalog.Tab.MODULES, FeatureCatalog.require(id).tab());
+        var tags = FeatureCatalog.gatesForFeature("nametags");
+        assertTrue(tags.containsAll(List.of("nametagsEnabled", "nametagPingEnabled",
+                "nametagTotemPopsEnabled", "nametagAuroraLogo", "shareAuroraLogo")));
+        assertFalse(FeatureCatalog.gatesForFeature("ping").contains("nametagPingEnabled"));
+        assertFalse(FeatureCatalog.gatesForFeature("totem_pop").contains("nametagTotemPopsEnabled"));
+        assertEquals(List.of("streamerModeEnabled"), FeatureCatalog.gatesForFeature("streamer_mode"));
+    }
+
     @Test void gridCardsHaveASummaryAndSettingsEntriesDoNot() {
         for (FeatureCatalog.Feature f : FeatureCatalog.features()) {
             assertFalse(f.name().isBlank(), f.id());
@@ -238,10 +250,11 @@ class FeatureCatalogTest {
         // Vanilla HUD, Inventory HUD, Chat Suite, and Media Controls joined the Modules grid (2026-11-21/22).
         // The Resourcepack Browser card became the unlisted Resource Pack Manager (2026-12-07).
         // Memory joined the Modules grid (2026-12-09).
-        assertEquals(39, FeatureCatalog.featuresOn(FeatureCatalog.Tab.MODULES).size());
+        // Nametags and Streamer Mode now have standalone feature cards.
+        assertEquals(41, FeatureCatalog.featuresOn(FeatureCatalog.Tab.MODULES).size());
         // Gradient Dithering and Smooth Fog joined the Display page (2026-11-20/21); Display Settings
         // split into its features (2026-11-23), and frame_pacing + interface were removed.
         // Text Editing adds independent input controls on General.
-        assertEquals(14, FeatureCatalog.featuresOn(FeatureCatalog.Tab.SETTINGS).size());
+        assertEquals(12, FeatureCatalog.featuresOn(FeatureCatalog.Tab.SETTINGS).size());
     }
 }

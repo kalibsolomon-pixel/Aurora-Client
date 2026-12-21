@@ -21,6 +21,7 @@ public abstract class NameTagShadowMixin {
             index = 3
     )
     private static boolean aurora$nameTagShadow(boolean original) {
-        return AuroraConfig.get().nametagStyleTextShadow ? true : original;
+        AuroraConfig cfg = AuroraConfig.get();
+        return original || (cfg.nametagsEnabled && cfg.nametagStyleTextShadow);
     }
 }

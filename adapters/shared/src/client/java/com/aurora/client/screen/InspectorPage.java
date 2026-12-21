@@ -68,7 +68,9 @@ final class InspectorPage {
             case "armor_hud" -> "Track armor and held item durability.";
             case "inventory_hud" -> "Check inventory slots without opening your inventory.";
             case "potion_hud" -> "Show active effects and their remaining time.";
-            case "ping" -> "Show latency on your HUD, in the player list or on nametags.";
+            case "nametags" -> "Style names, display player details and manage Aurora logos.";
+            case "streamer_mode" -> "Hide identifying details on your screen.";
+            case "ping" -> "Show latency on your HUD or in the player list.";
             case "totem_pop" -> "Count how many Totems of Undying have activated.";
             case "waypoints" -> "Mark places in the world and find them again.";
             case "container_preview" -> "Hover over a shulker box or ender chest to see inside.";
@@ -150,7 +152,7 @@ final class InspectorPage {
                 rows.addAll(feature.settings);
                 switch (feature.id) {
                     case "player_health", "block_overlay", "toggle_sprint_sneak", "armor_hud",
-                            "inventory_hud", "ping", "totem_pop", "keystrokes", "world_map",
+                            "inventory_hud", "nametags", "streamer_mode", "ping", "totem_pop", "keystrokes", "world_map",
                             "info_module", "pack_tweaks" -> pairSections();
                 }
             }
@@ -214,9 +216,9 @@ final class InspectorPage {
         String summary = switch (page.label()) {
             case "General" -> "Set up Aurora, find features and adjust menu preferences.";
             case "Appearance" -> "Adjust the menu size, colors, text and glass.";
-            case "World & HUD" -> "Choose how the world, player list and nametags look.";
+            case "World & HUD" -> "Adjust world visuals, HUD alignment and the player list.";
             case "Keybinds" -> "Choose a shortcut to rebind it. Escape clears a binding.";
-            case "Multiplayer" -> "Organize servers and protect your privacy on screen.";
+            case "Multiplayer" -> "Organize your multiplayer server list.";
             case "Performance" -> "Tune input, rendering and background work.";
             case "Diagnostics" -> "Measure performance, compare tests and check compatibility.";
             case "Tools" -> "Manage screenshots, resource packs and profile sharing.";

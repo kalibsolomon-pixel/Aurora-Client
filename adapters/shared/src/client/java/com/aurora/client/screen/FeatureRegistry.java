@@ -26,7 +26,7 @@ import java.util.function.Consumer;
  * <ul>
  *   <li><b>Modules</b> - Aurora's gameplay/visual features (the grid)</li>
  *   <li><b>Settings</b> - global client settings: title screen, fonts,
- *       theme, input, tab list, nametags, sound, Streamer Mode and the
+ *       theme, input, tab list, sound and the
  *       server list. The tab draws them as {@link #settingsPages() pages}
  *       behind sub-tabs ({@link SettingsPages}) rather than one entry per
  *       feature.</li>
@@ -999,8 +999,117 @@ public final class FeatureRegistry {
                 ),
                 List.of("potion"));
 
+        FeatureSetting nametagShowSelf = new BooleanSetting("Show Own Nametag",
+                () -> cfg.nametagStyleShowSelf, v -> cfg.nametagStyleShowSelf = v).resetDefault("nametagStyleShowSelf", () -> defaults.nametagStyleShowSelf)
+                .description("Shows your own nametag above your head in third-person views (F5).");
+        FeatureSetting nametagTextShadow = new BooleanSetting("Text Shadow",
+                () -> cfg.nametagStyleTextShadow, v -> cfg.nametagStyleTextShadow = v).resetDefault("nametagStyleTextShadow", () -> defaults.nametagStyleTextShadow)
+                .description("Draws a drop shadow behind floating nametag text for extra readability, especially with low background opacity.");
+        FeatureSetting nametagCustomBg = new BooleanSetting("Custom Background",
+                () -> cfg.nametagStyleCustomBackground, v -> cfg.nametagStyleCustomBackground = v).resetDefault("nametagStyleCustomBackground", () -> defaults.nametagStyleCustomBackground)
+                .description("Overrides vanilla's nametag background box opacity instead of using Minecraft's global Text Background Opacity.");
+        FeatureSetting nametagBgOpacity = SliderSetting.of("Background Opacity",
+                () -> cfg.nametagStyleBgOpacity, v -> cfg.nametagStyleBgOpacity = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.nametagStyleBgOpacity).percent()
+                .disabled(() -> !cfg.nametagStyleCustomBackground)
+                .description("Opacity of the dark plate behind floating nametags. 0% hides the box completely; 25% matches vanilla.");
+        FeatureSetting nametagScale = SliderSetting.of("Nametag Scale",
+                () -> cfg.nametagStyleScale, v -> cfg.nametagStyleScale = v, 0.5, 2.0, 0.1).resetDefault(() -> defaults.nametagStyleScale)
+                .valueFormatter(v -> String.format(java.util.Locale.ROOT, "%.1fx", v))
+                .description("Uniform size multiplier for floating entity and player nametags.");
+        FeatureSetting nametagLogo = new BooleanSetting("Show Aurora Logo",
+                () -> cfg.nametagAuroraLogo, v -> cfg.nametagAuroraLogo = v)
+                .resetDefault("nametagAuroraLogo", () -> defaults.nametagAuroraLogo)
+                .description("Show shared Aurora logos on nametags and in the tab list for players loaded in your world. Streamer Mode hides the logo with the name.");
+        FeatureSetting shareLogo = new BooleanSetting("Share Aurora Logo",
+                () -> cfg.shareAuroraLogo, v -> cfg.shareAuroraLogo = v)
+                .resetDefault("shareAuroraLogo", () -> defaults.shareAuroraLogo)
+                .description("Tell servers you use Aurora at login and share your badge with players through skin settings. Applies across profiles. Reconnect after changing this to update both.");
+        // The master switch and profile reset affect local decorations only.
+        // Share Aurora Logo is an installation preference with its own row reset.
+        addWithSettings("nametags",
+                "Style floating names, show player details and manage Aurora logos. Turning off Nametags leaves logo sharing unchanged.",
+                () -> cfg.nametagsEnabled, v -> cfg.nametagsEnabled = v,
+                List.of(
+                        new SectionHeaderSetting("Appearance"),
+                        nametagShowSelf, nametagScale, nametagTextShadow, nametagCustomBg, nametagBgOpacity,
+                        new SectionHeaderSetting("Player Details"),
+                        new BooleanSetting("Show Ping",
+                                () -> cfg.nametagPingEnabled, v -> cfg.nametagPingEnabled = v)
+                                .resetDefault("nametagPingEnabled", () -> defaults.nametagPingEnabled)
+                                .description("Shows each player's ping next to their name."),
+                        new BooleanSetting("Show Totem Pops",
+                                () -> cfg.nametagTotemPopsEnabled, v -> cfg.nametagTotemPopsEnabled = v)
+                                .resetDefault("nametagTotemPopsEnabled", () -> defaults.nametagTotemPopsEnabled)
+                                .description("Shows other players' totem pop counts on their nametags."),
+                        nametagLogo, shareLogo),
+                List.of("nametag"));
+
+        FeatureSetting streamerHideOwnName = new BooleanSetting("Hide Own Name",
+                () -> cfg.streamerHideOwnName,
+                v -> cfg.streamerHideOwnName = v).resetDefault("streamerHideOwnName", () -> defaults.streamerHideOwnName)
+                .description("Replaces your Minecraft username with your chosen alias on the title screen, tab list, chat, and nametag.")
+                .disabled(() -> !cfg.streamerModeEnabled);
+        FeatureSetting streamerSelfAlias = new TextSetting("Own Alias",
+                () -> cfg.streamerSelfAlias,
+                v -> cfg.streamerSelfAlias = v).resetDefault(() -> defaults.streamerSelfAlias)
+                .placeholder("You")
+                .maxLength(com.aurora.client.util.StreamerPrivacy.MAX_ALIAS_LENGTH)
+                .description("Replacement name shown in place of your username while Hide Own Name is enabled.")
+                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOwnName);
+        FeatureSetting streamerHideOwnSkin = new BooleanSetting("Hide Own Skin",
+                () -> cfg.streamerHideOwnSkin,
+                v -> cfg.streamerHideOwnSkin = v).resetDefault("streamerHideOwnSkin", () -> defaults.streamerHideOwnSkin)
+                .description("Replaces your own player skin with the default Steve skin in-world, in the tab list, and on the title screen.")
+                .disabled(() -> !cfg.streamerModeEnabled);
+        FeatureSetting streamerHideServerAddress = new BooleanSetting("Hide Server Address",
+                () -> cfg.streamerHideServerAddress,
+                v -> cfg.streamerHideServerAddress = v).resetDefault("streamerHideServerAddress", () -> defaults.streamerHideServerAddress)
+                .description("Masks server IP fields on Direct Connection and Edit Server screens, redacts connecting status addresses, hides raw IP titles in the server list, and redacts server addresses in chat.")
+                .disabled(() -> !cfg.streamerModeEnabled);
+        FeatureSetting streamerHideCoords = new BooleanSetting("Hide Coordinates",
+                () -> cfg.streamerHideCoords,
+                v -> cfg.streamerHideCoords = v).resetDefault("streamerHideCoords", () -> defaults.streamerHideCoords)
+                .description("Hides XYZ, chunk coordinates, relative height, and minimap coordinates from Aurora's Info HUD and Minimap while streaming.")
+                .disabled(() -> !cfg.streamerModeEnabled);
+        FeatureSetting streamerHideOtherNames = new BooleanSetting("Hide Opponent Names",
+                () -> cfg.streamerHideOtherNames,
+                v -> cfg.streamerHideOtherNames = v).resetDefault("streamerHideOtherNames", () -> defaults.streamerHideOtherNames)
+                .description("Replaces other players' nametags, tab-list names, and chat mentions with customizable anonymous labels.")
+                .disabled(() -> !cfg.streamerModeEnabled);
+        FeatureSetting streamerOpponentLabel = new TextSetting("Opponent Nametag",
+                () -> cfg.streamerOpponentLabel,
+                v -> cfg.streamerOpponentLabel = v).resetDefault(() -> defaults.streamerOpponentLabel)
+                .placeholder("Opponent")
+                .maxLength(com.aurora.client.util.StreamerPrivacy.MAX_ALIAS_LENGTH)
+                .description("Custom label prefix shown for other players while Hide Opponent Names is enabled (for example, Opponent, Player, or Rival).")
+                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOtherNames);
+        FeatureSetting streamerOpponentNumbered = new BooleanSetting("Number Opponents",
+                () -> cfg.streamerOpponentNumbered,
+                v -> cfg.streamerOpponentNumbered = v).resetDefault("streamerOpponentNumbered", () -> defaults.streamerOpponentNumbered)
+                .description("Appends a consistent per-session number to each masked opponent (Opponent 1, Opponent 2, ...) so you can still tell players apart.")
+                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOtherNames);
+        FeatureSetting streamerOpponentColorEnabled = new BooleanSetting("Custom Opponent Color",
+                () -> cfg.streamerOpponentColorEnabled,
+                v -> cfg.streamerOpponentColorEnabled = v).resetDefault("streamerOpponentColorEnabled", () -> defaults.streamerOpponentColorEnabled)
+                .description("Applies a custom text color to masked opponent nametags and tab-list names.")
+                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOtherNames);
+        FeatureSetting streamerOpponentColor = new ColorSetting("Opponent Tag Color",
+                () -> cfg.streamerOpponentColor,
+                v -> cfg.streamerOpponentColor = v).resetDefault(() -> defaults.streamerOpponentColor)
+                .description("Text color used for masked opponent nametags when Custom Opponent Color is enabled.")
+                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOtherNames || !cfg.streamerOpponentColorEnabled);
+        addWithSettings("streamer_mode",
+                "Hide identifying details on your screen without changing what the server sees.",
+                () -> cfg.streamerModeEnabled, v -> cfg.streamerModeEnabled = v,
+                List.of(new SectionHeaderSetting("Your Privacy"),
+                        streamerHideOwnName, streamerSelfAlias, streamerHideOwnSkin, streamerHideServerAddress, streamerHideCoords,
+                        new SectionHeaderSetting("Other Players"),
+                        streamerHideOtherNames, streamerOpponentLabel, streamerOpponentNumbered,
+                        streamerOpponentColorEnabled, streamerOpponentColor),
+                List.of("streamer"));
+
         addWithSettings("ping",
-                "Surfaces connection latency as real numbers instead of the vague signal-bar icon — as a HUD readout, as a value in the tab list, and optionally under player nametags. Knowing actual ping helps you account for hit registration delay on a server and spot laggy players.",
+                "Show numeric ping on your HUD or in the tab list.",
                 () -> cfg.pingHudEnabled || cfg.tabPingEnabled,
                 v -> { cfg.pingHudEnabled = v; cfg.tabPingEnabled = v; },
                 List.of(
@@ -1023,10 +1132,6 @@ public final class FeatureRegistry {
                                 v -> cfg.tabPingShadow = v).resetDefault("tabPingShadow", () -> defaults.tabPingShadow)
                                 .disabled(() -> !cfg.tabPingEnabled)
                                 .description("Draws a drop shadow behind numeric ping in the tab list so it matches player names."),
-                        new BooleanSetting("Show in Nametags",
-                                () -> cfg.nametagPingEnabled,
-                                v -> cfg.nametagPingEnabled = v).resetDefault("nametagPingEnabled", () -> defaults.nametagPingEnabled)
-                                .description("Shows a colored ping readout next to each player's nametag."),
                         new SectionHeaderSetting("HUD Appearance"),
                         new ColorSetting("Text Color", () -> cfg.pingHudTextColor == null ? com.aurora.client.theme.HudText.color(cfg.hudColor) : cfg.pingHudTextColor, v -> cfg.pingHudTextColor = v).resetDefault(() -> cfg.pingHudTextColor, () -> defaults.pingHudTextColor, () -> defaults.pingHudTextColor == null ? (defaults.hudColor == 0 ? defaultTheme.color(com.aurora.client.theme.ThemeToken.ACCENT) : defaults.hudColor) : defaults.pingHudTextColor)
                                 .description("Text color for the Ping HUD. Default follows your latency (green, yellow, red)."),
@@ -1038,7 +1143,7 @@ public final class FeatureRegistry {
                                 .disabled(() -> cfg.pingHudBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Ping HUD panel when Background is Solid.")
                 ),
-                List.of("pingHud", "tabPing", "nametagPing"));
+                List.of("pingHud", "tabPing"));
 
         addWithSettings("totem_pop",
                 "Counts how many Totems of Undying you've popped, and optionally tracks nearby players' pops too. In crystal PvP and similar fights, knowing how many totems an opponent has burned through tells you how close they are to being finishable.",
@@ -1052,9 +1157,6 @@ public final class FeatureRegistry {
                                 () -> cfg.totemTopOthers, v -> cfg.totemTopOthers = v, 1, 10).resetDefault(() -> defaults.totemTopOthers)
                                 .disabled(() -> !cfg.totemShowOthers)
                                 .description("Maximum number of other players shown on the Totem Pop HUD."),
-                        new BooleanSetting("Show in Nametags",
-                                () -> cfg.nametagTotemPopsEnabled, v -> cfg.nametagTotemPopsEnabled = v).resetDefault("nametagTotemPopsEnabled", () -> defaults.nametagTotemPopsEnabled)
-                                .description("Shows each player's pop count under their nametag."),
                         new BooleanSetting("Reset on Death",
                                 () -> cfg.totemResetOnDeath, v -> cfg.totemResetOnDeath = v).resetDefault("totemResetOnDeath", () -> defaults.totemResetOnDeath)
                                 .description("Resets your own counter to 0 whenever you die."),
@@ -1079,7 +1181,7 @@ public final class FeatureRegistry {
                                 .disabled(() -> cfg.totemPopBgMode != AuroraConfig.HudBackground.SOLID)
                                 .description("Fill color and opacity of the Totem Pop HUD panel when Background is Solid.")
                 ),
-                List.of("totemPop", "totemShowOthers", "totemTopOthers", "totemReset", "nametagTotemPops"));
+                List.of("totemPop", "totemShowOthers", "totemTopOthers", "totemReset"));
 
         // ---- Better Hitreg (BetterHitreg by Jass, integrated with permission) ----
         // Only the custom client-side hitreg remains (owner direction
@@ -2027,13 +2129,6 @@ public final class FeatureRegistry {
                 ),
                 List.of("chat"));
 
-        // ---- Former Display Settings ----
-        // Decoupled input, tab list, nametags, per-sound volume, Streamer Mode
-        // and server-list dragging were one catalog feature ("miscellaneous")
-        // until 2026-11-23; each is now its own feature with its own fair-play
-        // class, health note and reset, shown as an entry on a Settings-tab
-        // page. The rows are built once and shared, so a detail screen (opened
-        // from search) and the page edit the same values.
         FeatureSetting decoupledInputEnabled = new BooleanSetting("Enabled",
                 () -> cfg.inputSamplingDecoupled,
                 v -> cfg.inputSamplingDecoupled = v).resetDefault("inputSamplingDecoupled", () -> defaults.inputSamplingDecoupled)
@@ -2062,23 +2157,7 @@ public final class FeatureRegistry {
                 .disabled(() -> !cfg.tabListCustomBackground)
                 .description("Opacity of the tab-list container and row fills. 0% removes the backing panels completely; 50% matches vanilla.");
 
-        FeatureSetting nametagShowSelf = new BooleanSetting("Show Own Nametag",
-                () -> cfg.nametagStyleShowSelf, v -> cfg.nametagStyleShowSelf = v).resetDefault("nametagStyleShowSelf", () -> defaults.nametagStyleShowSelf)
-                .description("Shows your own nametag above your head in third-person views (F5).");
-        FeatureSetting nametagTextShadow = new BooleanSetting("Text Shadow",
-                () -> cfg.nametagStyleTextShadow, v -> cfg.nametagStyleTextShadow = v).resetDefault("nametagStyleTextShadow", () -> defaults.nametagStyleTextShadow)
-                .description("Draws a drop shadow behind floating nametag text for extra readability, especially with low background opacity.");
-        FeatureSetting nametagCustomBg = new BooleanSetting("Custom Background",
-                () -> cfg.nametagStyleCustomBackground, v -> cfg.nametagStyleCustomBackground = v).resetDefault("nametagStyleCustomBackground", () -> defaults.nametagStyleCustomBackground)
-                .description("Overrides vanilla's nametag background box opacity instead of using Minecraft's global Text Background Opacity.");
-        FeatureSetting nametagBgOpacity = SliderSetting.of("Background Opacity",
-                () -> cfg.nametagStyleBgOpacity, v -> cfg.nametagStyleBgOpacity = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.nametagStyleBgOpacity).percent()
-                .disabled(() -> !cfg.nametagStyleCustomBackground)
-                .description("Opacity of the dark plate behind floating nametags. 0% hides the box completely; 25% matches vanilla.");
-        FeatureSetting nametagScale = SliderSetting.of("Nametag Scale",
-                () -> cfg.nametagStyleScale, v -> cfg.nametagStyleScale = v, 0.5, 2.0, 0.1).resetDefault(() -> defaults.nametagStyleScale)
-                .valueFormatter(v -> String.format(java.util.Locale.ROOT, "%.1fx", v))
-                .description("Uniform size multiplier for floating entity and player nametags.");
+
 
         FeatureSetting soundVolumesEnabled = new BooleanSetting("Enabled",
                 () -> cfg.soundVolumesEnabled, v -> cfg.soundVolumesEnabled = v).resetDefault("soundVolumesEnabled", () -> defaults.soundVolumesEnabled)
@@ -2114,64 +2193,6 @@ public final class FeatureRegistry {
                 .disabled(() -> cfg.soundVolumes == null || cfg.soundVolumes.isEmpty())
                 .description("Restores every customized sound back to 100% vanilla volume.");
 
-        FeatureSetting streamerModeEnabled = new BooleanSetting("Enabled",
-                () -> cfg.streamerModeEnabled,
-                v -> cfg.streamerModeEnabled = v).resetDefault("streamerModeEnabled", () -> defaults.streamerModeEnabled)
-                .description("Master switch for Streamer Mode. Masks identifying details on your screen without affecting what the game sends to servers.");
-        FeatureSetting streamerHideOwnName = new BooleanSetting("Hide Own Name",
-                () -> cfg.streamerHideOwnName,
-                v -> cfg.streamerHideOwnName = v).resetDefault("streamerHideOwnName", () -> defaults.streamerHideOwnName)
-                .description("Replaces your Minecraft username with your chosen alias on the title screen, tab list, chat, and nametag.")
-                .disabled(() -> !cfg.streamerModeEnabled);
-        FeatureSetting streamerSelfAlias = new TextSetting("Own Alias",
-                () -> cfg.streamerSelfAlias,
-                v -> cfg.streamerSelfAlias = v).resetDefault(() -> defaults.streamerSelfAlias)
-                .placeholder("You")
-                .maxLength(com.aurora.client.util.StreamerPrivacy.MAX_ALIAS_LENGTH)
-                .description("Replacement name shown in place of your username while Hide Own Name is enabled.")
-                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOwnName);
-        FeatureSetting streamerHideOwnSkin = new BooleanSetting("Hide Own Skin",
-                () -> cfg.streamerHideOwnSkin,
-                v -> cfg.streamerHideOwnSkin = v).resetDefault("streamerHideOwnSkin", () -> defaults.streamerHideOwnSkin)
-                .description("Replaces your own player skin with the default Steve skin in-world, in the tab list, and on the title screen.")
-                .disabled(() -> !cfg.streamerModeEnabled);
-        FeatureSetting streamerHideServerAddress = new BooleanSetting("Hide Server Address",
-                () -> cfg.streamerHideServerAddress,
-                v -> cfg.streamerHideServerAddress = v).resetDefault("streamerHideServerAddress", () -> defaults.streamerHideServerAddress)
-                .description("Masks server IP fields on Direct Connection and Edit Server screens, redacts connecting status addresses, hides raw IP titles in the server list, and redacts server addresses in chat.")
-                .disabled(() -> !cfg.streamerModeEnabled);
-        FeatureSetting streamerHideCoords = new BooleanSetting("Hide Coordinates",
-                () -> cfg.streamerHideCoords,
-                v -> cfg.streamerHideCoords = v).resetDefault("streamerHideCoords", () -> defaults.streamerHideCoords)
-                .description("Hides XYZ, chunk coordinates, relative height, and minimap coordinates from Aurora's Info HUD and Minimap while streaming.")
-                .disabled(() -> !cfg.streamerModeEnabled);
-        FeatureSetting streamerHideOtherNames = new BooleanSetting("Hide Opponent Names",
-                () -> cfg.streamerHideOtherNames,
-                v -> cfg.streamerHideOtherNames = v).resetDefault("streamerHideOtherNames", () -> defaults.streamerHideOtherNames)
-                .description("Replaces other players' nametags, tab-list names, and chat mentions with customizable anonymous labels.")
-                .disabled(() -> !cfg.streamerModeEnabled);
-        FeatureSetting streamerOpponentLabel = new TextSetting("Opponent Nametag",
-                () -> cfg.streamerOpponentLabel,
-                v -> cfg.streamerOpponentLabel = v).resetDefault(() -> defaults.streamerOpponentLabel)
-                .placeholder("Opponent")
-                .maxLength(com.aurora.client.util.StreamerPrivacy.MAX_ALIAS_LENGTH)
-                .description("Custom label prefix shown for other players while Hide Opponent Names is enabled (for example, Opponent, Player, or Rival).")
-                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOtherNames);
-        FeatureSetting streamerOpponentNumbered = new BooleanSetting("Number Opponents",
-                () -> cfg.streamerOpponentNumbered,
-                v -> cfg.streamerOpponentNumbered = v).resetDefault("streamerOpponentNumbered", () -> defaults.streamerOpponentNumbered)
-                .description("Appends a consistent per-session number to each masked opponent (Opponent 1, Opponent 2, ...) so you can still tell players apart.")
-                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOtherNames);
-        FeatureSetting streamerOpponentColorEnabled = new BooleanSetting("Custom Opponent Color",
-                () -> cfg.streamerOpponentColorEnabled,
-                v -> cfg.streamerOpponentColorEnabled = v).resetDefault("streamerOpponentColorEnabled", () -> defaults.streamerOpponentColorEnabled)
-                .description("Applies a custom text color to masked opponent nametags and tab-list names.")
-                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOtherNames);
-        FeatureSetting streamerOpponentColor = new ColorSetting("Opponent Tag Color",
-                () -> cfg.streamerOpponentColor,
-                v -> cfg.streamerOpponentColor = v).resetDefault(() -> defaults.streamerOpponentColor)
-                .description("Text color used for masked opponent nametags when Custom Opponent Color is enabled.")
-                .disabled(() -> !cfg.streamerModeEnabled || !cfg.streamerHideOtherNames || !cfg.streamerOpponentColorEnabled);
         // A page entry's rows carry each switch, so these entries draw no header
         // toggle and no detail link (pageGroup), exactly as their groups did; the
         // getter, setter and detail screen remain for search and the GUI audit.
@@ -2198,21 +2219,6 @@ public final class FeatureRegistry {
                         tabListHideHeads, tabListCustomBg, tabListBgOpacity),
                 List.of("tabList"))
                 .noSettingsToggle(true).pageGroup(true);
-        addWithSettings("nametags",
-                "Your own nametag in third person, and the scale, shadow and background of floating nametags.",
-                () -> cfg.nametagStyleShowSelf || cfg.nametagStyleTextShadow || cfg.nametagStyleCustomBackground
-                        || Math.abs(cfg.nametagStyleScale - 1.0) > 1e-4,
-                v -> {
-                    if (!v) {
-                        cfg.nametagStyleShowSelf = false;
-                        cfg.nametagStyleTextShadow = false;
-                        cfg.nametagStyleCustomBackground = false;
-                        cfg.nametagStyleScale = 1.0;
-                    }
-                },
-                List.of(nametagShowSelf, nametagScale, nametagTextShadow, nametagCustomBg, nametagBgOpacity),
-                List.of("nametagStyle"))
-                .noSettingsToggle(true).pageGroup(true);
         boolean modernUi = com.aurora.client.health.MixinHealth.stoodDown("TextEditingMixin");
         addWithSettings("text_editing",
                 "Choose how single-line fields handle characters, words and editing shortcuts.",
@@ -2237,15 +2243,6 @@ public final class FeatureRegistry {
                 () -> cfg.soundVolumesEnabled, v -> cfg.soundVolumesEnabled = v,
                 List.of(soundVolumesEnabled, openSoundMixer, clearSoundOverrides),
                 List.of("soundVolumes"))
-                .noSettingsToggle(true).pageGroup(true);
-        addWithSettings("streamer_mode",
-                "Masks your username, skin, coordinates and server address on your screen, and can replace other players' names with labels.",
-                () -> cfg.streamerModeEnabled, v -> cfg.streamerModeEnabled = v,
-                List.of(streamerModeEnabled, streamerHideOwnName, streamerSelfAlias,
-                        streamerHideOwnSkin, streamerHideServerAddress, streamerHideCoords,
-                        streamerHideOtherNames, streamerOpponentLabel, streamerOpponentNumbered,
-                        streamerOpponentColorEnabled, streamerOpponentColor),
-                List.of("streamer"))
                 .noSettingsToggle(true).pageGroup(true);
         addWithSettings("server_list",
                 "Reorder servers in the Multiplayer list by dragging them.",

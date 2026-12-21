@@ -20,7 +20,7 @@ and shares a badge with nearby players through Minecraft's skin settings. It lea
 the Aurora version. Both signals are self-reported. Servers can change the skin flag and
 other mods can set it, so a logo cannot verify someone's client.
 
-Turn off **Settings → World & HUD → Player Nametags → Share Aurora Logo** to opt out across
+Turn off **Nametags → Share Aurora Logo** to opt out across
 profiles. The skin flag updates at the next Minecraft settings sync. Reconnect to change
 the login brand too. **Show Aurora Logo** controls only what you see.
 
@@ -58,8 +58,9 @@ start off. Existing players keep their saved preferences.
 |---|---|
 | Health Indicators | Show Above Entities, Show Players, Show on HUD |
 | Minimap | Show Players |
+| Nametags | Show Totem Pops |
 | Pack Tweaks | Underwater clarity, Lava clarity, Override Local Time, Override Local Weather |
-| Totem Pop Counter | Show Other Players, Show in Player Nametags |
+| Totem Pop Counter | Show Other Players |
 
 ## On in a fresh install, and worth knowing
 
@@ -92,7 +93,7 @@ start off. Existing players keep their saved preferences.
 | Reach Display | Vanilla equivalent | Shows the distance of your own last hit. |
 | Potion HUD | Vanilla equivalent | Lists your own active effects, as the vanilla effect icons do. |
 | Ping | Vanilla equivalent | Shows latency as numbers: your own, and other players' as the tab list already reports it. |
-| Totem Pop Counter | Vanilla equivalent | Counts your own totem pops. Counting other players' pops, on the HUD or on their nametags, is an information advantage and ships off. |
+| Totem Pop Counter | Vanilla equivalent | Counts your own totem pops. Counting other players' pops on the HUD is an information advantage and ships off. |
 | Waypoints | Vanilla equivalent | Marks positions you chose, and where you died, from your own coordinates. |
 | Container Preview | Vanilla equivalent | Shows a shulker box's contents as a grid instead of vanilla's text list, and your ender chest as you last saw it. |
 | Item Physics | Cosmetic | Changes how dropped items lie and tumble on your screen. |
@@ -111,7 +112,7 @@ start off. Existing players keep their saved preferences.
 | Media Controls | Cosmetic | Plays local music or controls desktop media. The optional visualizer analyzes local tracks or, with separate permission, Windows playback audio. |
 | Decoupled Input | Local timing | Applies mouse movement at the start of each frame instead of later in it. What is sent to the server, and when, is unchanged. |
 | Tab List | Cosmetic | Hides the server header, footer or player heads, highlights your own row and sets background opacity. Shows shared Aurora logos beside names when the player is loaded. |
-| Nametags | Cosmetic | Nametag styling and your own tag in third person. Show and share the Aurora logo using Minecraft's skin settings. Both switches start on and can be turned off separately. |
+| Nametags | Cosmetic | Style names, show your own tag in third person and add numeric ping. Showing other players' totem pops is an information advantage and ships off. Logo display and sharing start on and have separate switches. |
 | Text Editing | Vanilla equivalent | Adds optional Unicode navigation and undo and redo in single-line text fields, including chat drafts. |
 | Per-Sound Volume | Cosmetic | Lowers or mutes individual sounds (0–100% attenuation only); nothing is made louder than vanilla. |
 | Streamer Mode | Cosmetic | Masks your own name, skin, coordinates and server address on your screen, and can replace other players' names with labels. It hides information; it never adds any. |

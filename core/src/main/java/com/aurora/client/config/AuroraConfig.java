@@ -848,6 +848,12 @@ public class AuroraConfig implements Cloneable {
     /** Custom tab-list backdrop opacity (0.0 transparent .. 1.0 opaque; vanilla is 0.5). */
     public double tabListBgOpacity       = 0.5;
 
+    /** Local decorations only. Sharing the logo and masking names remain independent. */
+    public boolean nametagsEnabled = true;
+
+    public double effectiveNametagScale() { return nametagsEnabled ? nametagStyleScale : 1.0; }
+    public boolean showAuroraLogo() { return nametagsEnabled && nametagAuroraLogo; }
+
     /** Display the Aurora mark on visible player nametags with an Aurora identity. */
     public boolean nametagAuroraLogo = true;
     /** Installation-wide. Profiles cannot change whether we share the badge with a server. */

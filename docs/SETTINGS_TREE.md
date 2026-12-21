@@ -102,13 +102,13 @@ Other things drawn on the HUD that are not movable modules:
 | Group | Features |
 |---|---|
 | View & Motion | Zoom, Free Look, Sprint & Sneak, Animations |
-| World | Full Bright, No Fog, Pack Tweaks, Block Overlay, Particles |
+| World | Full Bright, No Fog, Pack Tweaks, Block Overlay, Particles, Nametags |
 | Combat | Health Indicators, Crosshair, Hitbox, Better Hitreg, Hit Color, Pulsar |
 | HUD | Saturation Bar, Alerts, Armor HUD, Inventory HUD, Potion HUD, Scoreboard HUD, Vanilla HUD |
 | Trackers | Info HUD, CPS, Reach Display, Ping, Totem Pop Counter, Keystrokes |
 | Maps | Waypoints, Minimap, World Map |
 | Items | Glint Color, Container Preview, Item Physics, Item Scale, Held Item Seam Fix |
-| Chat & Media | Chat, Media Controls, Memory |
+| Chat & Media | Streamer Mode, Chat, Media Controls, Memory |
 
 HUD previews use your current display choices and sample items or values. Change the scene to check visibility against different backgrounds. You can preview a feature while it is off.
 
@@ -339,6 +339,22 @@ Active effects with timers (replaces vanilla's effect icons). It grows from the 
 - **Effects per Line**: slider 1–12 · 6 · effects before the list wraps; also capped to what fits on screen. `{potionMaxPerLine}`
 - **Background Color**: color · black, 50%. `{potionBgColor}`
 
+#### Nametags · on `{card:nametags}`
+
+The switch controls local nametag styling, player details and logo display. Turning it off keeps your choices and leaves Streamer Mode and logo sharing alone. Reset restores local defaults. Reset sharing on its own row. `{nametagsEnabled}`
+
+- **Appearance** includes Show Own Nametag in third person, Text Shadow and Custom Background, all off by default. Background Opacity starts at 25% and Nametag Scale at 1×. `{nametagStyleShowSelf}` `{nametagStyleTextShadow}` `{nametagStyleCustomBackground}` `{nametagStyleBgOpacity}` `{nametagStyleScale}`
+- **Show Ping** and **Show Totem Pops** add details to other players' names. Both start off and work independently of the HUD counters. `{nametagPingEnabled}` `{nametagTotemPopsEnabled}`
+- **Show Aurora Logo** displays shared logos beside nametags and in the tab list. On by default. Only players loaded in your world have badge data. Streamer Mode hides the logo when it masks a name. `{nametagAuroraLogo}`
+- **Share Aurora Logo** identifies Aurora to the server at login and shares a badge through skin settings. On by default across profiles. The badge updates at the next Minecraft settings sync. Reconnect to update the login brand too. `{shareAuroraLogo}`
+
+#### Streamer Mode · off `{card:streamer_mode}`
+
+Hide identifying details on your screen. Your privacy choices stay local when sharing profiles. `{streamerModeEnabled}`
+
+- **Your Privacy** includes Hide Own Name, Own Alias, Hide Own Skin, Hide Server Address and Hide Coordinates.
+- **Other Players** includes Hide Opponent Names, Opponent Nametag, Number Opponents, Custom Opponent Color and Opponent Tag Color.
+
 #### Ping · off · combined `{card:ping}`
 Latency as numbers.
 - **Text Color**: color · follows latency (green, yellow, red) until set. `{pingHudTextColor}`
@@ -346,7 +362,6 @@ Latency as numbers.
 - **Background Color**: color · 50% black. `{pingHudBgColor}`
 - **Show Ping HUD**: toggle · off. `{pingHudEnabled}`
 - **Show in Tab List**: toggle · off. `{tabPingEnabled}`
-- **Show in Nametags**: toggle · off. `{nametagPingEnabled}`
 
 #### Totem Pop Counter · off `{card:totem_pop}`
 Counts totem pops.
@@ -355,7 +370,6 @@ Counts totem pops.
 - **Show Other Players**: toggle · off. `{totemShowOthers}`
 - **Max Other Players**: slider 1–10 · 3. `{totemTopOthers}`
 - **Reset on Death**: toggle · on. `{totemResetOnDeath}`
-- **Show in Nametags**: toggle · off. `{nametagTotemPopsEnabled}`
 - **Background**: dropdown · None. `{totemPopBgMode}`
 - **Background Color**: color · black, 50%. `{totemPopBgColor}`
 - **Reset Now**: button · clears all counts. `{action:totemResetNow}`
@@ -549,7 +563,7 @@ No longer a card (2026-12-07). The Modrinth browser opens from global search or 
 The Modrinth browser uses the same window and sidebar dimensions as Settings. Filter by category on the left and search above the results on the right. Each pack has its own row with an Install button. Select the rest of the row to see its details.
 
 #### Display Settings: split `{card:miscellaneous}`
-No longer a card or a feature. Until 2026-11-23 it was one catalog feature holding Frame Pacing (since removed — handled by Ephemera), Decoupled Input, Tab List, Nametags, Per-Sound Volume, Streamer Mode and Server List; each remaining feature (`{card:decoupled_input}` … `{card:server_list}`) now has its own fair-play class, health note and reset, shown as an entry on a Settings sub-tab (4.3). Each keeps its own Enabled toggle in its rows.
+Nametags and Streamer Mode now have their own cards in Features. Decoupled Input, Tab List, Per-Sound Volume and Server List remain on the Settings pages below.
 
 ### 4.3 Settings pages
 
@@ -621,12 +635,6 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
 - *Smooth Fog* `{card:smooth_fog}`
   - **Enabled**: toggle · off. `{smoothFog}`
 - *HUD Editor* lets you turn Alignment Guides and Snapping on or off.
-- *Nametags* `{card:nametags}`
-  - **Show Own Nametag** / **Text Shadow** / **Custom Background**: toggles · off. `{nametagStyleShowSelf}` `{nametagStyleTextShadow}` `{nametagStyleCustomBackground}`
-  - **Background Opacity**: slider · 25%; **Nametag Scale**: slider · 1.0x. `{nametagStyleBgOpacity}` `{nametagStyleScale}`
-- *Player Nametags*
-  - **Show Aurora Logo** displays shared logos beside nametags and in the tab list. On by default. Only players loaded in your world have badge data. Streamer Mode hides the logo when it masks a name. `{nametagAuroraLogo}`
-  - **Share Aurora Logo** identifies Aurora to the server at login and shares a badge through skin settings. On by default across profiles. The badge updates at the next Minecraft settings sync. Reconnect to update the login brand too. `{shareAuroraLogo}`
 - *Tab List* `{card:tab_list}`
   - **Hide Server Header** / **Hide Server Footer** / **Hide Player Heads** / **Highlight Own Row**: toggles · off. `{tabListHideHeader}` `{tabListHideFooter}` `{tabListHideHeads}` `{tabListHighlightSelf}`
   - **Custom Background**: toggle · off; **Background Opacity**: slider · 50%. `{tabListCustomBackground}` `{tabListBgOpacity}`
@@ -635,8 +643,6 @@ Builds advertising Ephemera world shader ownership show one *World Visuals* entr
 
 - *Server List* `{card:server_list}`
   - **Enabled**: toggle · on · reorder the Multiplayer list by dragging: the server's row lifts on a glazed card and the others part to open its gap (2026-12-07). `{serverListDragReorder}`
-- *Streamer Mode* `{card:streamer_mode}`
-  - **Enabled**: toggle · off; **Hide Own Name**, **Own Alias**, **Hide Own Skin**, **Hide Server Address**, **Hide Coordinates**, **Hide Opponent Names**, **Opponent Nametag**, **Number Opponents**, **Custom Opponent Color**, **Opponent Tag Color**. `{streamerModeEnabled}`
 
 #### Page: Performance `{subtab:performance}`
 

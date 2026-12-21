@@ -20,7 +20,7 @@ public abstract class NameTagStyleMixin {
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;scale(FFF)V")
     )
     private void aurora$scaleNameTag(Args args) {
-        double scale = AuroraConfig.get().nametagStyleScale;
+        double scale = AuroraConfig.get().effectiveNametagScale();
         if (Math.abs(scale - 1.0) < 1e-4) return;
         args.set(0, NametagStyle.scaledComponent((Float) args.get(0), scale));
         args.set(1, NametagStyle.scaledComponent((Float) args.get(1), scale));
@@ -33,7 +33,7 @@ public abstract class NameTagStyleMixin {
     )
     private float aurora$customBackgroundOpacity(float original) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.nametagStyleCustomBackground) return original;
+        if (!cfg.nametagsEnabled || !cfg.nametagStyleCustomBackground) return original;
         return (float) NametagStyle.clampOpacity(cfg.nametagStyleBgOpacity);
     }
 }

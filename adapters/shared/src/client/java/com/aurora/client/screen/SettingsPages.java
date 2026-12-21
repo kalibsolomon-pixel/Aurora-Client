@@ -25,8 +25,8 @@ import java.util.List;
  * features. The rest are {@link FeatureMetadata#pageGroup groups}
  * of rows owned by Performance, or by no feature at all. Eight pages since
  * 2026-12-20: General (search, text editing, sound), Keybinds (Aurora keys and
- * a mirror of every feature key), Appearance, World &amp; HUD (incl. nametags
- * and the tab list), Multiplayer (server list, Streamer Mode), Performance
+ * a mirror of every feature key), Appearance, World &amp; HUD (including
+ * the tab list), Multiplayer (server list), Performance
  * (switches, then Ephemera), Diagnostics (tests, compatibility, owners,
  * support report) and Tools (screenshots, packs, profile sharing).
  * Every entry's on/off is an Enabled row, never a header switch.
@@ -90,14 +90,6 @@ public final class SettingsPages {
         FeatureSetting previewChime = ButtonSetting.semantic("Test Chime", "Preview",
                 () -> com.aurora.client.hud.AlertManager.playSound(cfg.startupChimeSound))
                 .description("Hear the selected chime now, even if the startup chime is off.");
-        FeatureSetting nametagLogo = new BooleanSetting("Show Aurora Logo",
-                () -> cfg.nametagAuroraLogo, v -> cfg.nametagAuroraLogo = v)
-                .resetDefault("nametagAuroraLogo", () -> defaults.nametagAuroraLogo)
-                .description("Show shared Aurora logos on nametags and in the tab list for players loaded in your world. Streamer Mode hides the logo with the name.");
-        FeatureSetting shareLogo = new BooleanSetting("Share Aurora Logo",
-                () -> cfg.shareAuroraLogo, v -> cfg.shareAuroraLogo = v)
-                .resetDefault("shareAuroraLogo", () -> defaults.shareAuroraLogo)
-                .description("Tell servers you use Aurora at login and share your badge with players through skin settings. Applies across profiles. Reconnect after changing this to update both.");
         // General: how Aurora's menus take input, then sound.
         PAGES.add(new Page("General", List.of(
                 group("quick_start", "Quick Start",
@@ -219,7 +211,7 @@ public final class SettingsPages {
                         .pageSummary("Switch Minecraft's window between borderless and windowed for this session."))));
 
         // World & HUD: the world first, then how the HUD editor behaves while you
-        // place modules, then players in it: nametags, their logos, the tab list.
+        // place modules, then the tab list.
         List<FeatureMetadata> worldEntries = new ArrayList<>();
         if (EphemeraOwnership.ownsWorldVisuals()) {
             worldEntries.add(group("world_visuals", "World Visuals", FeatureRegistry.mappingAction("Open Ephemera Settings",
@@ -238,15 +230,11 @@ public final class SettingsPages {
                         v -> cfg.hudEditorSnapping = v).resetDefault(() -> false)
                         .description("Align nearby edges and centers when moving a module. Hold Shift for free placement."))
                 .pageSummary("Help lining up HUD modules while you move them. Open the editor with the HUD Editor Key."));
-        worldEntries.add(entry("nametags").pageSummary("Your own nametag in third person, and nametag styling."));
-        worldEntries.add(group("nametag_logo", "Player Nametags", nametagLogo, shareLogo)
-                .pageSummary("Show Aurora logos and choose whether to share yours."));
         worldEntries.add(entry("tab_list").pageSummary("Clean up and restyle the multiplayer player list."));
         PAGES.add(new Page("World & HUD", List.copyOf(worldEntries)));
 
         PAGES.add(new Page("Multiplayer", List.of(
-                entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."),
-                entry("streamer_mode").pageSummary("Hides your name, skin, coordinates and server address on screen."))));
+                entry("server_list").pageSummary("Reorder servers in the Multiplayer list by dragging."))));
 
         // Performance: the switches a player changes. Ephemera's engine groups
         // follow once it reports them (attachEphemeraSettings).
