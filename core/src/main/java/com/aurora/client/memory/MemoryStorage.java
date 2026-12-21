@@ -61,6 +61,36 @@ public final class MemoryStorage {
         return limitGiB <= 0 || measure(dir, (long) limitGiB << 30, free).allowance(limitGiB) > 0;
     }
 
+    static boolean hasRoom(long free, long pending) {
+        return free > RESERVE && free - RESERVE > pending;
+    }
+
+    private static final java.util.concurrent.ScheduledExecutorService MONITOR =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+                    Thread.ofPlatform().daemon().name("Aurora-Memory-Reserve").factory());
+
+    /** Sample on a separate worker. Finishing a recording temporarily needs a second copy. */
+    public static java.util.concurrent.ScheduledFuture<?> monitor(Path dir,
+            java.util.function.Supplier<Path> pending, Runnable lowSpace) {
+        return monitorSpace(dir, () -> {
+            Path file = pending.get();
+            return file == null ? 0 : Files.size(file);
+        }, lowSpace);
+    }
+
+    @FunctionalInterface interface PendingBytes { long remaining() throws IOException; }
+
+    static java.util.concurrent.ScheduledFuture<?> monitorSpace(Path dir, PendingBytes pending, Runnable lowSpace) {
+        return MONITOR.scheduleWithFixedDelay(() -> {
+            try {
+                if (hasRoom(Files.getFileStore(dir).getUsableSpace(), pending.remaining())) return;
+            } catch (IOException | RuntimeException unavailable) {
+                // Losing access to the volume should stop new writes too.
+            }
+            lowSpace.run();
+        }, 1, 1, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
     private static final java.util.concurrent.atomic.AtomicLong lastDeletion = new java.util.concurrent.atomic.AtomicLong();
 
     public static Path trash(Path file) throws IOException {
@@ -77,18 +107,36 @@ public final class MemoryStorage {
         }
     }
 
-    public static Path restoreLatest(Path dir) throws IOException {
+    public static java.util.List<Path> deleted(Path dir) throws IOException {
         Path root = dir.resolve(TRASH);
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return null;
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return java.util.List.of();
         try (var paths = Files.walk(root, 2)) {
-            Path clip = paths.filter(p -> p.getNameCount() == root.getNameCount() + 2)
+            return paths.filter(p -> p.getNameCount() == root.getNameCount() + 2)
                     .filter(p -> p.getFileName().toString().endsWith(MemoryClipFile.EXTENSION))
                     .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
-                    .max(Comparator.naturalOrder()).orElse(null);
-            if (clip == null) return null;
-            Path restored = MemoryLibrary.moveClip(clip, dir.resolve(clip.getFileName()));
-            try { Files.delete(clip.getParent()); } catch (IOException ignored) {}
-            return restored;
+                    .sorted(Comparator.reverseOrder()).toList();
         } catch (java.io.UncheckedIOException e) { throw e.getCause(); }
+    }
+
+    public static Path restoreLatest(Path dir) throws IOException {
+        var clips = deleted(dir);
+        return clips.isEmpty() ? null : restore(dir, clips.getFirst(), "");
+    }
+
+    public static Path restore(Path dir, Path clip, String name) throws IOException {
+        Path root = dir.resolve(TRASH);
+        if (!root.equals(clip.getParent() == null ? null : clip.getParent().getParent())
+                || !clip.equals(clip.normalize()) || Files.isSymbolicLink(root)
+                || Files.isSymbolicLink(clip.getParent()) || !Files.isRegularFile(clip, LinkOption.NOFOLLOW_LINKS)
+                || !clip.getFileName().toString().endsWith(MemoryClipFile.EXTENSION))
+            throw new IOException("Invalid deleted clip");
+        String target = clip.getFileName().toString();
+        if (!name.isBlank()) {
+            if (MemoryLibrary.nameProblem(name.strip()) != null) throw new IOException("Invalid clip name");
+            target = name.strip() + MemoryClipFile.EXTENSION;
+        }
+        Path restored = MemoryLibrary.moveClip(clip, dir.resolve(target));
+        try { Files.delete(clip.getParent()); } catch (IOException ignored) {}
+        return restored;
     }
 }

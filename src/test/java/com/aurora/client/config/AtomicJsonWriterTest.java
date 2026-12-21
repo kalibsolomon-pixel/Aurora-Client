@@ -20,6 +20,22 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class AtomicJsonWriterTest {
     @TempDir Path dir;
+    @Test void slowBackupComparisonCannotResurrectADeletedProfile() throws Exception {
+        var writer = new AtomicJsonWriter("backup-order");
+        var target = Files.writeString(dir.resolve("old.last-good"), "old");
+        var changed = new java.util.concurrent.CompletableFuture<Boolean>();
+        writer.submitSnapshot(target, "validated", changed);
+        assertEquals("validated", writer.latest(target));
+        writer.delete(target);
+        changed.complete(true);
+        assertTrue(writer.flush(5000));
+        assertFalse(Files.exists(target));
+        var current = Files.writeString(dir.resolve("same.last-good"), "original");
+        writer.submitSnapshot(current, "unused", java.util.concurrent.CompletableFuture.completedFuture(false));
+        assertTrue(writer.flush(5000));
+        assertEquals("original", Files.readString(current));
+    }
+
     @Test void badSnapshotsNeverDeleteTheFileOrStopTheQueue() throws Exception {
         var writer = new AtomicJsonWriter("serialization-test");
         var old = Files.writeString(dir.resolve("existing.json"), "old");

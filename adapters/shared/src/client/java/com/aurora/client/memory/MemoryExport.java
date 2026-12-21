@@ -302,6 +302,11 @@ public final class MemoryExport {
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.selectedSpeed(), s.outputGaps(), s.edits.speedKeys),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
+        Job active = job;
+        active.monitor = MemoryStorage.monitorSpace(MemoryClips.directory(), active.encoderProcess::remaining, () -> {
+            active.fail("Export stopped. Check free disk space");
+            active.encoderProcess.stop();
+        });
         job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output, cfg.memoryExportFrameRate.fps);
         liftLimits(job, mc);
         state = State.PREPARING;
@@ -337,10 +342,10 @@ public final class MemoryExport {
         if (j == null) return;
         restoreLimits(j, mc);
         MemoryExportAudio.restoreDevice(j.audio, mc);
-        Process p = j.process;
-        if (p != null && p.isAlive()) p.destroyForcibly();
+        j.monitor.cancel(false);
+        j.fail("Export cancelled");
+        j.encoderProcess.stop();
         if (state != State.FINISHING) {
-            j.fail("Export cancelled");
             abort(j);
             deleteLog(j);
         } else if (j.readback != null) {
@@ -547,6 +552,8 @@ public final class MemoryExport {
     /** Back to the wall clock with the clip paused; the writer removes the partial output. */
     private static void abort(Job j) {
         if (job != j) return;
+        j.monitor.cancel(false);
+        j.encoderProcess.stop();
         job = null;
         state = State.IDLE;
         armed = false;
@@ -604,10 +611,9 @@ public final class MemoryExport {
             // A GIF's frames go to an intermediate video first; gif() turns it into the GIF once they are all in.
             Path encodeTo = j.format == MemoryExportPlan.Format.GIF ? MemoryExportPlan.gifIntermediate(j.output) : j.output;
             List<String> command = j.plan.ffmpegCommand(j.ffmpeg.toString(), j.width, j.height, j.format, j.quality, j.encoder, encodeTo);
-            j.process = new ProcessBuilder(command)
+            j.process = j.encoderProcess.start(new ProcessBuilder(command)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(j.log.toFile())
-                    .start();
+                    .redirectError(j.log.toFile()));
             j.video = j.process.getOutputStream();
         } catch (IOException | RuntimeException e) {
             AuroraClient.LOGGER.warn("Memory could not start its export to {}", j.output, e);
@@ -670,9 +676,11 @@ public final class MemoryExport {
         j.releasePools();
         if (j.failure == null && j.format == MemoryExportPlan.Format.GIF) gif(j);
         if (j.failure == null) {
-            MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.format, j.output, j::fail);
+            MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.format, j.output, j.encoderProcess, j::fail);
         }
+        j.monitor.cancel(false);
         if (j.failure != null) {
+            j.encoderProcess.stop();
             discard(j);
         } else {
             deleteLog(j);
@@ -706,12 +714,12 @@ public final class MemoryExport {
         Path part = MemoryExportPlan.gifIntermediate(j.output);
         Path palette = MemoryExportPlan.gifPalette(j.output);
         try {
+            j.encoderProcess.reserve(Files.size(part), j.output);
             for (List<String> pass : List.of(j.plan.gifPaletteCommand(j.ffmpeg.toString(), part, palette),
                     j.plan.gifEncodeCommand(j.ffmpeg.toString(), part, palette, j.output))) {
-                Process p = new ProcessBuilder(pass)
+                Process p = j.encoderProcess.start(new ProcessBuilder(pass)
                         .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                        .redirectError(ProcessBuilder.Redirect.appendTo(j.log.toFile()))
-                        .start();
+                        .redirectError(ProcessBuilder.Redirect.appendTo(j.log.toFile())));
                 if (!p.waitFor(10, TimeUnit.MINUTES)) {
                     p.destroyForcibly();
                     j.fail("FFmpeg took too long to make the GIF");
@@ -818,6 +826,8 @@ public final class MemoryExport {
         final CountDownLatch opened = new CountDownLatch(1);
         final ConcurrentLinkedQueue<byte[]> framePool = new ConcurrentLinkedQueue<>();
         final ConcurrentLinkedQueue<MemoryPngWriter.Scratch> pngScratchPool = new ConcurrentLinkedQueue<>();
+        final MemoryExportProcess encoderProcess = new MemoryExportProcess();
+        java.util.concurrent.ScheduledFuture<?> monitor;
         volatile String failure;
         volatile boolean poolsClosed;
         boolean overrideLocked;

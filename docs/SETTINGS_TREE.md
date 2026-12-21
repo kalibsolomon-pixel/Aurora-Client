@@ -785,7 +785,7 @@ The incoming server's indexed Memory preference gates configuration capture. Aut
 
 ## Memory Storage
 
-In Tools, select Check Storage to see usage by clips, unfinished recordings, exports and trash. Storage Budget cycles through free-space checks alone or 5, 10, 25, 50 and 100 GiB. The budget applies when starting a recording, clip save or export. Restore Last Deleted Clip brings back a clip and its edits without overwriting an existing name. Use Open Memory Folder to manage exports and permanently remove unwanted trash.
+In Tools, select Check Storage to see usage by clips, unfinished recordings, exports and trash. Storage Budget cycles through free-space checks alone or 5, 10, 25, 50 and 100 GiB. The budget applies when starting a recording, clip save or export. During recording and export, Aurora checks disk space every second, reserving 256 MiB plus room to finish an active recording. Low space ends the recording or cancels the unfinished export. Use Check Storage and Browse Trash to choose a deletion, then Restore Deleted Clip to recover it with its edits and thumbnail. Restore As lets you supply a different name if the original is taken. Use Open Memory Folder to manage exports and permanently remove unwanted trash.
 
 ## Setup, recovery and comparisons
 

@@ -27,7 +27,7 @@ final class ProfileHistory {
     private final Executor executor;
     private final AtomicJsonWriter writer = new AtomicJsonWriter("Aurora-ProfileHistory");
     private final List<Entry> entries = new ArrayList<>();
-    private volatile CompletableFuture<Void> pending = CompletableFuture.completedFuture(null);
+    private volatile CompletableFuture<?> pending = CompletableFuture.completedFuture(null);
     private Path path;
 
     ProfileHistory(Executor executor) { this.executor = executor; }
@@ -56,7 +56,30 @@ final class ProfileHistory {
 
     void remember(Profile p) { remember(p, false, System.currentTimeMillis()); }
 
-    void archive(Profile p, long time) { remember(p, true, time); }
+    /** The profile writer waits for this independent comparison before replacing the backup. */
+    CompletableFuture<Boolean> compareSnapshot(Path backup, String queued, Profile primary, String json,
+                                               java.util.function.Function<String, Profile> parse) {
+        var comparison = CompletableFuture.supplyAsync(() -> {
+            try {
+                String previous = queued == null ? Files.readString(backup) : queued;
+                if (previous.equals(json)) return false;
+                if (previous == AtomicJsonWriter.DELETED) return true;
+                Profile prior = parse.apply(previous);
+                if (!prior.fields.equals(primary.fields) || !java.util.Objects.equals(prior.packs, primary.packs)
+                        || !java.util.Objects.equals(prior.controls, primary.controls)) {
+                    long time = queued == null ? Files.getLastModifiedTime(backup).toMillis() : System.currentTimeMillis();
+                    add(prior, true, time);
+                }
+            } catch (java.nio.file.NoSuchFileException | com.google.gson.JsonParseException ignored) {
+                // A valid primary can repair a missing or broken backup.
+            } catch (java.io.IOException unreadable) {
+                throw new java.util.concurrent.CompletionException(unreadable);
+            }
+            return true;
+        }, executor);
+        pending = comparison;
+        return comparison;
+    }
 
     void checkpoint(Profile p, Runnable fill) {
         long time = System.currentTimeMillis();
