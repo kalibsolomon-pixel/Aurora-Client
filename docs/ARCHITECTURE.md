@@ -349,3 +349,11 @@ The earlier UI investigations and acceptance history are preserved in
 Tools → Profiles previews clipboard changes before creating a separate copy. Chat Suite activation, per-server history, media controls, local music and Now Playing activation stay local. Imported scalar controls are checked against UI ranges. An empty or unrecognized profile is treated as unreadable. On launch, changed prior backups enter bounded local profile history, where Restore creates an inactive copy.
 
 The incoming server's indexed Memory preference gates configuration capture. Auto-Record and chat history wait for the current connection's profile to finish loading. A failed switch suppresses both. Diagnostics records a pending trial before changing vanilla options. On the next launch it restores the original value only if the option still matches the trial.
+
+## Profile index and Memory storage
+
+Profile names come from the metadata index plus unreadable names retained for recovery. Opening the manager reconciles external files in the background. Local writes invalidate any in-flight scan. New names are also checked against pending and on-disk profiles.
+
+Recording finalization hands the segment stream to the storage worker after the compression queue barrier. Thumbnail callbacks return to the compressor. A separate start check keeps recording available while a previous file finishes. The optional machine-wide budget and 256 MiB free-space threshold gate new operations only. In-flight captures can exceed the budget and are never purged. Deleted clips and sidecars stay in timestamped folders under memories/.trash until restored or removed by the player.
+
+The recording handoff detaches thumbnail delivery before moving the file, then binds any late image to the finished clip. On exit Aurora waits up to four seconds for pending segment, file and thumbnail work. Storage checks stop walking as soon as the budget is reached. The budget also covers trimmed copies. A reset of the Memory feature preserves the device budget.

@@ -66,7 +66,7 @@ public final class MemoryRecorder {
     /** Independent background I/O worker for library scans, clip writes, thumbnails, and recovery. */
     static final ExecutorService IO_WORKER = createWorker("Aurora-Memory-IO", Thread.MIN_PRIORITY);
 
-    private static ExecutorService createWorker(String name, int priority) {
+    static ExecutorService createWorker(String name, int priority) {
         ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 60L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
             Thread t = new Thread(r, name);
             t.setDaemon(true);

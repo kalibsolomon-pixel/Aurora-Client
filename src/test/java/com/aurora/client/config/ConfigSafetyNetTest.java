@@ -514,6 +514,41 @@ class ConfigSafetyNetTest {
         assertTrue(queue.isEmpty());
     }
 
+    @Test void indexReconcilesExternalFilesAndRejectsStaleReads() throws Exception {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        assertTrue(profiles.flushPending(5000));
+        Path dir = tempDir.resolve("profiles");
+        Files.copy(dir.resolve("default.json"), dir.resolve("External.json"));
+        assertFalse(profiles.listProfileNames().contains("External"));
+        assertTrue(profiles.refreshIndex(Runnable::run).get());
+        assertTrue(profiles.listProfileNames().contains("External"));
+        var queue = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        var stale = profiles.refreshIndex(queue::add);
+        var apply = queue.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertNotNull(apply);
+        assertTrue(profiles.create("New"));
+        apply.run();
+        assertFalse(stale.get());
+        assertTrue(profiles.listProfileNames().contains("New"));
+    }
+
+    @Test void copiesSkipUnindexedExternalNamesAndOrphanBackups() throws Exception {
+        AuroraConfig.load();
+        var profiles = ProfileManager.getInstance();
+        profiles.load();
+        assertTrue(profiles.flushPending(5000));
+        Path dir = tempDir.resolve("profiles");
+        Files.writeString(dir.resolve("imported.json.last-good"), "reserved");
+        Files.writeString(dir.resolve("default Copy.json"), "reserved");
+        assertEquals("Imported Copy", profiles.importCopy("Aurora-1:{\"zoomLevel\":9}"));
+        assertEquals("default Copy 2", profiles.duplicate("default"));
+        AuroraConfig.get().memoryStorageGiB = 25;
+        AuroraConfig.resetByPrefix("memory");
+        assertEquals(25, AuroraConfig.get().memoryStorageGiB);
+    }
+
     @Test void connectionUsesSavedMemoryPreferenceAndWaitsForManualChoice() throws Exception {
         AuroraConfig.load();
         var profiles = ProfileManager.getInstance();

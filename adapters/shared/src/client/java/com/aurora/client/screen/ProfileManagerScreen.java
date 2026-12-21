@@ -171,6 +171,7 @@ public class ProfileManagerScreen extends ManagerListScreen<String> {
 
     ProfileManagerScreen(Screen parent, SplitMenu.Sidebar sidebar) {
         super(Component.literal("Profiles"), parent);
+        ProfileManager.getInstance().refreshIndex(net.minecraft.client.Minecraft.getInstance()::execute);
         this.sidebar = sidebar;
         // Constructed directly (not via SemanticAction.button): this form's
         // keyboard commit belongs to the field's Enter, so the button is

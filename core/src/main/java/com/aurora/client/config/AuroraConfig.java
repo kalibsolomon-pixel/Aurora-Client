@@ -107,6 +107,7 @@ public class AuroraConfig implements Cloneable {
             int mod = field.getModifiers();
             if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isFinal(mod)) continue;
             if (!field.getName().startsWith(camelCasePrefix)) continue;
+            if (field.getName().equals("memoryStorageGiB")) continue;
             // Waypoint records and navigation are user data, not appearance defaults.
             if (field.getName().equals("waypointsByWorld") || field.getName().equals("waypointNavigationByWorld")) continue;
             try {
@@ -1661,6 +1662,7 @@ public class AuroraConfig implements Cloneable {
     public int mediaVolDownKey = -1;
 
     // ---- Memory (ADR 0012) ----
+    public int memoryStorageGiB = 0;
     /** Keeps the last few minutes of play in memory so they can be saved as a clip. */
     public boolean memoryEnabled = false;
     /** How much a clip covers, in seconds; a clip starts at the keyframe before it, up to 30 s earlier. */

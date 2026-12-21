@@ -36,6 +36,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
     private final Screen parent;
     private int x, y, w, h;
     private ButtonWidget clip;
+    private boolean checking;
     private boolean active, paused, playing;
     private int ticks;
     private String length, detail, recording;
@@ -86,6 +87,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
                 Component.literal("Done"), "Back to the game menu.", this::onClose)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
 
+        checking = MemoryRecording.checking();
         active = MemoryRecording.active();
         paused = MemoryRecording.paused();
         playing = MemoryRecorder.playing();
@@ -115,8 +117,8 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
                     refresh();
                 }).icon(IconCatalog.glyph("bookmark"))).active = playing;
         addRenderableWidget(ButtonWidget.semantic(left, bottom, half, bh,
-                Component.literal(active ? "Stop Recording" : "Start Recording"),
-                active ? "Stop and save this recording." : "Save a full session to disk until you stop.",
+                Component.literal(MemoryRecording.checking() ? "Cancel Start" : active ? "Stop Recording" : "Start Recording"),
+                checking ? "Cancel the storage check." : active ? "Stop and save this recording." : "Save a full session to disk until you stop.",
                 () -> { MemoryRecording.toggle(minecraft); rebuildWidgets(); })
                 .destructive(active)).active = active || playing;
         addRenderableWidget(ButtonWidget.semantic(left + half + GAP, bottom, inner - half - GAP, bh,
@@ -179,7 +181,8 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
                 : !preview.ready() ? "Preparing the first frame…"
                 : (selected == 0 ? "Target " : "This save only · Up to ") + MemoryNotices.duration(target) + MemoryText.SEPARATOR
                     + MemoryLibrary.formatSize(preview.bytes()) + " of " + cfg.memoryBufferMb + " MB RAM";
-        if (MemoryRecording.preparing()) {
+        if (MemoryRecording.checking()) recording = "Checking storage";
+        else if (MemoryRecording.preparing()) {
             recording = (MemoryCapture.waitingForFrame() ? "Finishing previous frame " : "Preparing ")
                     + MemoryCapture.preparationPercent() + "%"
                     + (minecraft.isPaused() ? MemoryText.SEPARATOR + "Return to the game to continue" : "");
@@ -193,7 +196,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
     public void tick() {
         super.tick();
         if (minecraft != null && minecraft.level == null) { onClose(); return; }
-        if (active != MemoryRecording.active() || paused != MemoryRecording.paused()
+        if (checking != MemoryRecording.checking() || active != MemoryRecording.active() || paused != MemoryRecording.paused()
                 || playing != MemoryRecorder.playing()) rebuildWidgets();
         else if (++ticks % 5 == 0) refresh();
     }

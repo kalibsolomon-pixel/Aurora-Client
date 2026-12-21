@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.memory.StorageManager;
+
 import com.aurora.client.compat.EphemeraOwnership;
 import com.aurora.client.compat.EphemeraBridge;
 import com.aurora.client.diagnostics.OptimizationOwners;
@@ -351,6 +353,20 @@ public final class SettingsPages {
                                 .disabled(() -> MixinHealth.failed("PackRecoveryMixin")),
                         new StatusRow("Pack updates", PackUpdater::status))
                         .pageSummary("Open the pack manager, and choose how packs reload, recover and update."),
+                group("memory_storage", "Memory Storage",
+                        new StatusRow("Disk usage", StorageManager::summary),
+                        new StatusRow("Clips / pending / exports / trash", StorageManager::breakdown),
+                        ButtonSetting.semantic("Check Storage", "Scan", StorageManager::scan)
+                                .description("Count clips, unfinished recordings, exports and trash on disk."),
+                        new StatusRow("Start budget", StorageManager::budget),
+                        ButtonSetting.semantic("Storage Budget", "Next", StorageManager::cycle)
+                                .description("Block new saves, recordings and exports at this usage. Existing recordings may finish. Keep at least 256 MiB free to start."),
+                        ButtonSetting.semantic("Restore Last Deleted Clip", "Restore", StorageManager::restore)
+                                .description("Recover the last deleted clip with its thumbnail and edits. Rename any conflicting clip first."),
+                        ButtonSetting.semantic("Open Memory Folder", "Open", StorageManager::open)
+                                .description("Review exports and the .trash folder. Trashed clips occupy space until manually removed."),
+                        new StatusRow("Storage advice", StorageManager::status))
+                        .pageSummary("Check disk space, manage the storage budget and recover clips."),
                 group("profile_sharing", "Profiles",
                         new StatusRow("Included", ProfileSharing::scope),
                         ButtonSetting.semantic("Sharing Scope", "Next", ProfileSharing::scopeNext)
