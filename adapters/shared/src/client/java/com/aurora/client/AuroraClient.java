@@ -108,6 +108,7 @@ public class AuroraClient implements ClientModInitializer {
         // feature whose mixin is not working at off. With every mixin
         // healthy the per-tick call is a single comparison.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            com.aurora.client.diagnostics.HardwareMonitor.recover(client);
             com.aurora.client.health.MixinAudit.run(AuroraClient.class.getClassLoader());
             com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get());
             com.aurora.client.screen.FeatureRegistry.prepareMenus();

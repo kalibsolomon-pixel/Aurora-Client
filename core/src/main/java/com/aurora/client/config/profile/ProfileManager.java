@@ -100,7 +100,7 @@ public class ProfileManager {
     /** Cached name → server patterns for profiles that bind servers; invalidated with {@link #cachedNames}. */
     private Map<String, List<String>> cachedServers = null;
 
-    private record Metadata(long createdAtMs, String icon, int hotkey, List<String> servers) {}
+    private record Metadata(long createdAtMs, String icon, int hotkey, List<String> servers, boolean memoryEnabled) {}
     private final Map<String, Metadata> metadata = new TreeMap<>();
     // Keep listed but unreadable files eligible for recovery without rescanning on the client.
     private final Set<String> unreadable = new HashSet<>();
@@ -151,6 +151,42 @@ public class ProfileManager {
         Profile copy = captureCurrent();
         PortableProfile.overlay(text, copy, section);
         return createCopy(copy, "Imported");
+    }
+
+    public static final class ImportReview {
+        private final Profile copy;
+        private final List<String> changes;
+
+        private ImportReview(Profile copy, List<String> changes) {
+            this.copy = copy;
+            this.changes = List.copyOf(changes);
+        }
+
+        public List<String> changes() { return changes; }
+    }
+
+    /** Freeze both local preferences and clipboard contents at preview time. */
+    public synchronized ImportReview reviewImport(String text, PortableProfile.Section section) {
+        Profile copy = captureCurrent();
+        var before = new LinkedHashMap<>(copy.fields);
+        PortableProfile.overlay(text, copy, section);
+        List<String> changes = new java.util.ArrayList<>();
+        copy.fields.forEach((key, value) -> {
+            if (!java.util.Objects.equals(before.get(key), value))
+                changes.add(key + " " + describe(before.get(key)) + " -> " + describe(value));
+        });
+        return new ImportReview(copy, changes);
+    }
+
+    private static String describe(com.google.gson.JsonElement value) {
+        if (value == null || value.isJsonNull()) return "default";
+        if (!value.isJsonPrimitive()) return "custom";
+        String text = value.getAsString();
+        return text.length() > 24 ? text.substring(0, 21) + "..." : text;
+    }
+
+    public synchronized String confirmImport(ImportReview review) {
+        return createCopy(review.copy, "Imported");
     }
 
     /** Create an inactive copy, retaining current bindings and pack order even in separate mode. */
@@ -282,7 +318,14 @@ public class ProfileManager {
                     Profile parsed = parseProfile(json, fallbackName);
                     String clean = serializeProfile(parsed);
                     if (clean != null) {
-                        writer.submit(file.resolveSibling(file.getFileName() + ".last-good"), clean);
+                        Path backup = file.resolveSibling(file.getFileName() + ".last-good");
+                        Profile prior = readProfilePath(backup, fallbackName, false);
+                        if (prior != null && (!prior.fields.equals(parsed.fields)
+                                || !Objects.equals(prior.packs, parsed.packs)
+                                || !Objects.equals(prior.controls, parsed.controls))) {
+                            history.archive(prior, Files.getLastModifiedTime(backup).toMillis());
+                        }
+                        writer.submit(backup, clean);
                     }
                 } catch (Exception e) {
                     LOGGER.warn("ProfileManager: skipping last-good snapshot for unreadable profile {}",
@@ -719,6 +762,23 @@ public class ProfileManager {
 
     private volatile long switchSequence;
     private long pendingManual = -1;
+    private long appliedManual = -1;
+    private CompletableFuture<Boolean> manualResult;
+
+    /** Settle a join against the latest explicit choice, even if it supersedes the server rule. */
+    public synchronized CompletableFuture<Boolean> joinServer(String address, Executor client) {
+        String target = destination(address);
+        long before = switchSequence;
+        return serverChanged(address, client).thenCompose(ignored -> settleJoin(target, before));
+    }
+
+    private synchronized CompletableFuture<Boolean> settleJoin(String target, long before) {
+        if (pendingManual == switchSequence && manualResult != null) {
+            return manualResult.thenCompose(ignored -> settleJoin(target, before));
+        }
+        return CompletableFuture.completedFuture(target.equals(currentProfileName)
+                || (appliedManual >= before && appliedManual == switchSequence));
+    }
     private boolean deferredDisconnect;
     private final Executor reader = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Aurora-ProfileRead").factory());
@@ -730,6 +790,7 @@ public class ProfileManager {
         private Revision(ProfileHistory.Entry entry) { this.entry = entry; }
         public String name() { return entry.name(); }
         public long time() { return entry.time(); }
+        public boolean sameEntry(Revision other) { return other != null && entry == other.entry; }
     }
 
     public synchronized CompletableFuture<List<Revision>> revisions() {
@@ -810,6 +871,22 @@ public class ProfileManager {
         return requestSwitch(preview.name, true, null, client, preview.source);
     }
 
+    public synchronized String destination(String address) {
+        String match = matchProfileForServer(address);
+        if (match != null) return match;
+        return currentProfileName.equals(autoSwitchedToProfile) && autoSwitchPreviousProfile != null
+                ? autoSwitchPreviousProfile : currentProfileName;
+    }
+
+    /** CONFIGURATION precedes JOIN. Never read a profile from disk on the network thread. */
+    public synchronized boolean memoryForServer(String address) {
+        if (com.aurora.client.health.FeatureHealth.blockedGates().contains("memoryEnabled")) return false;
+        String target = destination(address);
+        if (target.equals(currentProfileName)) return AuroraConfig.get().memoryEnabled;
+        var incoming = metadata.get(target);
+        return incoming != null && incoming.memoryEnabled;
+    }
+
     /** A null address means disconnect. A connection change invalidates any unfinished join. */
     public synchronized CompletableFuture<Boolean> serverChanged(String address, Executor client) {
         String target = matchProfileForServer(address);
@@ -855,12 +932,14 @@ public class ProfileManager {
                     }
                 }, client);
         if (!manual) return result;
-        return result.whenComplete((applied, error) -> finishManual(ticket, Boolean.TRUE.equals(applied), client));
+        manualResult = result.whenComplete((applied, error) -> finishManual(ticket, Boolean.TRUE.equals(applied), client));
+        return manualResult;
     }
 
     private synchronized void finishManual(long ticket, boolean applied, Executor client) {
         if (ticket != switchSequence) return;
         pendingManual = -1;
+        if (applied) appliedManual = ticket;
         if (!deferredDisconnect) return;
         deferredDisconnect = false;
         // A refused choice, including cancelling a pending switch, still owes the disconnect restore.
@@ -921,13 +1000,18 @@ public class ProfileManager {
         Profile p = captureBindings();
         p.revision = snapshot.revision();
         Metadata entry = metadata.get(p.name);
+        boolean enabled = Boolean.TRUE.equals(com.aurora.client.health.FeatureHealth.persistedValue(
+                "memoryEnabled", AuroraConfig.get().memoryEnabled));
         if (entry != null) {
+            if (entry.memoryEnabled != enabled)
+                metadata.put(p.name, new Metadata(entry.createdAtMs, entry.icon, entry.hotkey, entry.servers, enabled));
             p.createdAtMs = entry.createdAtMs();
             p.icon = entry.icon();
             p.hotkey = entry.hotkey();
             p.servers = new ArrayList<>(entry.servers());
         } else {
             p.createdAtMs = System.currentTimeMillis();
+            p.fields.put("memoryEnabled", new com.google.gson.JsonPrimitive(enabled));
             cacheMetadata(p);
         }
         Path target = pathFor(p.name);
@@ -1245,7 +1329,9 @@ public class ProfileManager {
     private Profile parseProfile(String json, String fallbackName) {
         Profile p = GSON.fromJson(json, Profile.class);
         if (p == null) throw new JsonParseException("Profile is null");
-        if (p.fields == null) p.fields = new LinkedHashMap<>();
+        if (p.fields == null || p.fields.entrySet().stream().noneMatch(entry ->
+                profileFieldNames().contains(entry.getKey()) && entry.getValue() != null && !entry.getValue().isJsonNull()))
+            throw new JsonParseException("Profile has no recognizable settings");
         // A file copied or renamed outside Aurora can still name its original.
         // Keep a display name like "Day/Night" only if it maps back to this file.
         if (p.name == null || p.name.isBlank()
@@ -1411,7 +1497,8 @@ public class ProfileManager {
     private void cacheMetadata(Profile profile) {
         unreadable.remove(profile.name);
         Metadata entry = new Metadata(profile.createdAtMs, profile.icon == null ? "" : profile.icon,
-                profile.hotkey, ServerPatternMatcher.normalizeList(profile.servers));
+                profile.hotkey, ServerPatternMatcher.normalizeList(profile.servers),
+                new com.google.gson.JsonPrimitive(true).equals(profile.fields.get("memoryEnabled")));
         if (!entry.equals(metadata.put(profile.name, entry))) {
             cachedHotkeys = null;
             cachedServers = null;

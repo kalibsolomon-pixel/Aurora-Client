@@ -190,6 +190,7 @@
     "hitreg.NetworkMixin",
     "hitreg.PlayerMixin",
     "hitreg.ServerMixin",
+    "memory.ServerDataAccessor",
     "memory.ConnectionMemoryMixin",
     "memory.PacketProcessorMemoryMixin",
     "memory.QueuedPacketMemoryMixin",

@@ -47,8 +47,33 @@ public final class HardwareMonitor {
         return history;
     }
 
+    private static final TrialJournal journal = new TrialJournal(
+            com.aurora.client.config.ConfigDirectory.get().resolve("aurora-trial.json"));
+    private static boolean arming;
+
+    public static void recover(Minecraft mc) {
+        var saved = journal.read();
+        if (saved == null) return;
+        var option = switch (saved.adjustment()) {
+            case CAP -> mc.options.framerateLimit();
+            case VIEW -> mc.options.renderDistance();
+            case SIMULATION -> mc.options.simulationDistance();
+            case NONE -> null;
+        };
+        if (option != null && saved.matches(option.get())) {
+            option.set(saved.original());
+            mc.options.save();
+        }
+        journal.clear();
+    }
+
     public static void shutdown() {
+        if (arming) {
+            arming = false;
+            journal.clear();
+        }
         revert();
+        journal.flush();
         if (history != null) history.flush();
     }
 
@@ -120,7 +145,7 @@ public final class HardwareMonitor {
     }
     public static boolean hasTrial() { return revert != null; }
     public static boolean canTry() {
-        return !hasTrial() && completed != null && completed.matches(Minecraft.getInstance())
+        return !arming && !hasTrial() && completed != null && completed.matches(Minecraft.getInstance())
                 && advice().adjustment() != HardwareAdvice.Adjustment.NONE;
     }
     public static String preview() {
@@ -135,8 +160,30 @@ public final class HardwareMonitor {
             notifyPlayer("Revert first or measure again");
             return;
         }
+        var mc = Minecraft.getInstance();
+        var measurement = completed;
+        var proposed = advice().adjustment();
+        arming = true;
+        journal.arm(new TrialJournal.Entry(proposed, change.from, change.to)).whenCompleteAsync((saved, error) -> {
+            if (!arming) return;
+            arming = false;
+            if (error != null || !Boolean.TRUE.equals(saved) || completed != measurement || !canTry()
+                    || advice().adjustment() != proposed || change.option.get() != change.from) {
+                journal.clear();
+                notifyPlayer("Could not start trial. Measure again.");
+                return;
+            }
+            applyTrial(change);
+        }, mc::execute);
+    }
+
+    private static void applyTrial(Change change) {
         change.option.set(change.to);
-        if (change.option.get() == change.from) return;
+        if (change.option.get() != change.to) {
+            change.option.set(change.from);
+            journal.clear();
+            return;
+        }
         baseline = completed;
         adjustment = advice().adjustment();
         comparison = null;
@@ -161,6 +208,7 @@ public final class HardwareMonitor {
         clearTrial();
     }
     private static void clearTrial() {
+        journal.clear();
         summaryRevision++;
         revert = null;
         baseline = null;

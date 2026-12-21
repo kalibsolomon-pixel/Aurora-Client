@@ -357,8 +357,15 @@ public final class SettingsPages {
                                 .description("Choose all portable settings, HUD layouts, appearance or gameplay. Both Copy and Import use this choice."),
                         ButtonSetting.semantic("Export Active Profile", "Copy", ProfileSharing::copy)
                                 .description("Share appearance, HUD positions and feature settings without locations, controls, pack names or server addresses."),
-                        ButtonSetting.semantic("Import from Clipboard", "Import", ProfileSharing::paste)
-                                .description("Create a separate profile. Review settings before playing on a server."),
+                        ButtonSetting.semantic("Import from Clipboard", "Preview", ProfileSharing::paste)
+                                .description("Check clipboard settings before saving an inactive copy."),
+                        new StatusRow("Import changes", ProfileSharing::difference),
+                        ButtonSetting.semantic("Review Changes", "Next", ProfileSharing::nextDifference)
+                                .disabled(() -> !ProfileSharing.canBrowseImport())
+                                .description("Browse each change from your current profile."),
+                        ButtonSetting.semantic("Create Imported Profile", "Save copy", ProfileSharing::confirm)
+                                .disabled(() -> !ProfileSharing.canConfirm())
+                                .description("Save the reviewed settings as a separate profile without switching."),
                         new StatusRow("Sharing", () -> ProfileSharing.status))
                         .pageSummary("Copy a profile or import one from the clipboard."),
                 group("profile_compare", "Compare Profiles",

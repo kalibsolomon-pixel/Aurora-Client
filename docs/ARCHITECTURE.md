@@ -343,3 +343,9 @@ real caller needs it, and test behavior through that interface.
 
 The earlier UI investigations and acceptance history are preserved in
 [the architecture archive](history/ARCHITECTURE-before-adapters-2026-11-11.md).
+
+## Profile safety
+
+Tools → Profiles previews clipboard changes before creating a separate copy. Chat Suite activation, per-server history, media controls, local music and Now Playing activation stay local. Imported scalar controls are checked against UI ranges. An empty or unrecognized profile is treated as unreadable. On launch, changed prior backups enter bounded local profile history, where Restore creates an inactive copy.
+
+The incoming server's indexed Memory preference gates configuration capture. Auto-Record and chat history wait for the current connection's profile to finish loading. A failed switch suppresses both. Diagnostics records a pending trial before changing vanilla options. On the next launch it restores the original value only if the option still matches the trial.

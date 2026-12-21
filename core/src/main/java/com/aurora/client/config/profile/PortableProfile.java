@@ -58,6 +58,56 @@ public final class PortableProfile {
         return pixels;
     }
 
+    // Portable scalar controls use the same closed intervals as the settings UI.
+    private static boolean inRange(String key, double value) {
+        return Double.isFinite(value) && switch (key) {
+            case "worldMapCaptureBudget" -> value >= 1 && value <= 8;
+            case "worldMapCacheRegions" -> value >= 8 && value <= 192;
+            case "zoomLevel" -> value >= 1.5 && value <= 25.0;
+            case "zoomSmoothness", "hurtCamStrength", "colorSaturation", "itemPhysicsTumbleStrength", "viewBobAmplitude" -> value >= 0.0 && value <= 2.0;
+            case "fullBrightGamma" -> value >= 100 && value <= 1500;
+            case "fogDistanceMultiplier", "underwaterFogMultiplier" -> value >= 1.0 && value <= 20.0;
+            case "fireOverlayHeight" -> value >= -0.50 && value <= 0.20;
+            case "fireOverlayOpacity", "minimapTerrainAlpha", "animHandSway", "damageTiltStrength", "keystrokesBgOpacity", "tabListBgOpacity", "nametagStyleBgOpacity" -> value >= 0.0 && value <= 1.0;
+            case "totemParticleScale" -> value >= 25 && value <= 100;
+            case "motionBlurStrength" -> value >= 0.0 && value <= 0.85;
+            case "lavaFogMultiplier" -> value >= 1.0 && value <= 50.0;
+            case "localTimeTicks" -> value >= 0 && value <= 23500;
+            case "customSkyStarBrightness" -> value >= 0.0 && value <= 3.0;
+            case "freeLookSensitivity" -> value >= 0.1 && value <= 3.0;
+            case "blockOverlayLineWidth" -> value >= 1.0 && value <= 6.0;
+            case "blockOverlayRainbowSpeed" -> value >= 0.25 && value <= 10.0;
+            case "armorAlertThresholdPct" -> value >= 1 && value <= 100;
+            case "effectExpiryThresholdSeconds" -> value >= 1 && value <= 60;
+            case "crosshairAttackIndicatorSize" -> value >= 25 && value <= 300;
+            case "hitboxLineWidth", "hitboxProjectileLineWidth" -> value >= 0.5 && value <= 6.0;
+            case "hitboxLookLength" -> value >= 0.1 && value <= 20.0;
+            case "hitColorFlashTicks", "totemTopOthers" -> value >= 1 && value <= 10;
+            case "glintColorIntensity", "mediaLocalVolume" -> value >= 0 && value <= 100;
+            case "potionMaxPerLine" -> value >= 1 && value <= 12;
+            case "hitregDelayMs" -> value >= 0 && value <= 300;
+            case "waypointBeamWidth" -> value >= 0.1 && value <= 1.0;
+            case "waypointBlockRadius" -> value >= 0 && value <= 4;
+            case "waypointLabelScale" -> value >= 0.5 && value <= 2.5;
+            case "waypointMaxDistance" -> value >= 64 && value <= 30000;
+            case "waypointMaxVisible" -> value >= 8 && value <= 128;
+            case "waypointWorldMarkerLimit" -> value >= 1 && value <= 64;
+            case "deathWaypointMaxCount" -> value >= 1 && value <= 20;
+            case "minimapSize" -> value >= 64 && value <= 256;
+            case "minimapZoom" -> value >= 16 && value <= 256;
+            case "scoreboardScale" -> value >= 0.5 && value <= 3.0;
+            case "mainHandDefaultScale", "offHandDefaultScale" -> value >= 0.5 && value <= 1.5;
+            case "mediaHudMaxWidth" -> value >= 120 && value <= 280;
+            case "idleSwayStrength" -> value >= 0.0 && value <= 10.0;
+            case "chatCompactWindow" -> value >= 1 && value <= 50;
+            case "chatHistoryLimit" -> value >= 100 && value <= 5000;
+            case "nametagStyleScale" -> value >= 0.5 && value <= 2.0;
+            case "heldItemInflation" -> value >= 1 && value <= 1.05;
+            case "smoothFovSpeed" -> value >= 0 && value <= 1;
+            default -> true;
+        };
+    }
+
     private static boolean portable(Field field) {
         String key = field.getName();
         Class<?> type = field.getType();
@@ -65,6 +115,8 @@ public final class PortableProfile {
                 && !key.startsWith("streamer") && !key.equals("shareAuroraLogo")
                 && !key.equals("memoryContinueAcrossServers") && !key.equals("memoryRecordingIndicator")
                 && !key.equals("memoryExportAudio") && !key.equals("memoryExportHud")
+                && !key.equals("mediaControlsEnabled") && !key.equals("mediaNowPlayingHudEnabled")
+                && !key.equals("mediaLocalMusic") && !key.equals("chatEnabled") && !key.startsWith("chatPerServer")
                 && !key.equals("memoryEnabled") && !key.equals("memoryAutoRecord") && !key.equals("pulsarEnabled")
                 && !KeybindMigrator.KEY_FIELDS.contains(key) && !key.equals("keybindVersion")
                 && (type.isPrimitive() || type.isEnum() || type == Integer.class
@@ -158,7 +210,10 @@ public final class PortableProfile {
             Object decoded = field.getType() == boolean[].class
                     ? decodePixels(value) : JSON.fromJson(value, field.getGenericType());
             if (decoded == null && field.getType() != Integer.class) throw new IllegalArgumentException(key);
-            if (decoded instanceof Number n && !Double.isFinite(n.doubleValue())) throw new IllegalArgumentException(key);
+            if (decoded instanceof Number && (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+                    || !inRange(key, value.getAsDouble()))) throw new IllegalArgumentException(key);
+            if (field.getType().isEnum() && (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()))
+                throw new IllegalArgumentException(key);
             try {
                 field.set(checked, decoded);
             } catch (IllegalAccessException e) { throw new IllegalStateException(e); }

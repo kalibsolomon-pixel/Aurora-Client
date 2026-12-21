@@ -53,9 +53,13 @@ final class ProfileHistory {
         });
     }
 
-    void remember(Profile p) {
+    void remember(Profile p) { remember(p, false, System.currentTimeMillis()); }
+
+    void archive(Profile p, long time) { remember(p, true, time); }
+
+    private void remember(Profile p, boolean archive, long time) {
         // The incoming JSON belongs to this activation. Live fields were decoded into separate objects.
-        var entry = new Entry(p.name, System.currentTimeMillis(), p.fields,
+        var entry = new Entry(p.name, time, p.fields,
                 p.packs == null ? null : new ArrayList<>(p.packs),
                 p.controls == null ? null : new java.util.LinkedHashMap<>(p.controls));
         submit(() -> {
@@ -67,9 +71,11 @@ final class ProfileHistory {
                 if ((entry.fields.equals(old.fields) || JSON.toJson(entry.fields).equals(JSON.toJson(old.fields)))
                         && java.util.Objects.equals(entry.packs, old.packs)
                         && java.util.Objects.equals(entry.controls, old.controls)) return;
-                break;
+                if (!archive) break;
             }
-            entries.addFirst(entry);
+            int position = 0;
+            if (archive) while (position < entries.size() && entries.get(position).time >= time) position++;
+            entries.add(position, entry);
             if (entries.size() > LIMIT) entries.removeLast();
             save();
         });

@@ -61,8 +61,6 @@ public final class ChatSuite {
     public static void registerLifecycle() {
         if (lifecycleRegistered) return;
         lifecycleRegistered = true;
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) ->
-                mc.execute(() -> onWorldJoin(mc)));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) ->
                 mc.execute(ChatSuite::onDisconnect));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
@@ -215,7 +213,8 @@ public final class ChatSuite {
     /** Records an incoming live chat message into the per-server history buffer. */
     public static void recordIncoming(Minecraft mc, String plainText) {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.chatEnabled || !cfg.chatPerServerHistory || replayingHistory) return;
+        if (!cfg.chatEnabled || !cfg.chatPerServerHistory || replayingHistory
+                || !com.aurora.client.config.profile.ServerProfileSwitcher.ready(mc)) return;
         if (plainText == null || plainText.isBlank()) return;
         String scope = currentScope(mc);
         if (scope == null) return;
