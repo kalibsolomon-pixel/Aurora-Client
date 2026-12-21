@@ -182,6 +182,12 @@ public class EnumSetting<E extends Enum<E>> extends FeatureSetting {
         this.values = options.clone();
     }
 
+    /** For a selection that edits a whole ordering, reset all positions together. */
+    public EnumSetting<E> resetDefault(java.util.function.BooleanSupplier changed, Runnable reset, String label) {
+        installReset(changed, reset, () -> label);
+        return this;
+    }
+
     public EnumSetting<E> resetDefault(Supplier<E> supplier) {
         E value = supplier.get();
         installReset(() -> getter.get() != value, () -> setter.accept(value), () -> displayName(value));

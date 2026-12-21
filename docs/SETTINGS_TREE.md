@@ -64,6 +64,9 @@ Each one is drawn only when its feature (in the Features tab) is on. Its setting
 | HUD module | Default position | Turned on by | Settings in |
 |---|---|---|---|
 | Info readout `{hud:info}` | top left | Info HUD card (off) | Mods → Info HUD |
+| Performance `{hud:info_performance}` | top left | Separate Panels and Show Performance | Info HUD |
+| Position `{hud:info_position}` | top center | Separate Panels and Show Position | Info HUD |
+| World `{hud:info_world}` | middle left | Separate Panels and Show World | Info HUD |
 | CPS counter `{hud:cps}` | middle left | CPS card (off) | Mods → CPS |
 | Armor `{hud:armor}` | bottom right, by the hotbar | Armor HUD card (on) | Mods → Armor HUD |
 | Reach `{hud:reach}` | top left | Reach Display card (off) | Mods → Reach Display |
@@ -94,6 +97,7 @@ Other things drawn on the HUD that are not movable modules:
 - **Settings** opens General on the first visit and remembers the most recent page until the menu closes. `{ui:tabSettings}`
 - **Profiles** opens the profile manager. `{ui:profiles}`
 - **Search all** is available in Features and Settings. Use Ctrl+K or Ctrl+F to focus it. Combine words like "crosshair thickness" or "search typo". Each matching control shows its destination. Choose a result or press Enter to reveal the first match. Escape or the clear button restores the sidebar. `{ui:search}`
+- Search **No Fog** for Overlays, **Hurt Cam** for Animations or **F3** for Info HUD. **CPS** finds both CPS and Keystrokes. **Ping** finds Ping, Tab List and Nametags. Related switches edit the same saved choice. Settings that depend on another switch appear when that switch is on. `{ui:aliases}`
 - **Feature Categories** places eight optional headings in one scrolling list. Fold a heading or use the arrows beside search to fold or expand them all. Choosing a feature always opens its controls directly. The filter beside search shows enabled features. Type part of a name after `@enabled` to narrow the list. Escape clears the filter. The reorder button lets you drag features into a custom flat list. `{moduleCategories}`
 - **Detail pane** keeps the feature switch beside its title. Click a section to open or close it. Closed sections show examples of their controls when space allows. **Reset** restores feature defaults after confirmation. **Done** closes the menu. `{ui:detail}`
 
@@ -285,6 +289,14 @@ Recolors the enchantment glint.
 #### Info HUD · off `{card:info_module}`
 Use the main switch to pause all panels. **Separate Panels** lets you move and resize each group in the HUD Editor. Turn it off for one readout in the original position. Group switches keep your row selections. `{infoEnabled}` `{infoSplit}`
 
+- **Apply Preset** selects readings while keeping your layout, colors and row order. Default shows FPS. PvP adds frame time and direction. Survival includes position and world readings. Performance shows hardware and frame data. Debug selects all readings. Manual changes can show Custom.
+- **Info HUD Key** toggles the display and starts unbound. Assign a key to reveal **Hold to Show**, which displays an enabled Info HUD only while the key is down. `{infoKey}` `{infoHold}`
+- **Compact Labels** shortens the labels in all three groups. `{infoCompact}`
+- **Move to Top** puts the chosen reading first within its group. Pick from last to first for a custom order. Reset restores that entire group's original order. `{infoPerformanceOrder}` `{infoPositionOrder}` `{infoWorldOrder}`
+- **Panel Colors** appears in split mode. Turn it on to replace the shared appearance with individual text colors, background modes and fills. `{infoPanelStyles}`
+  - Performance uses `{infoPerformanceColor}` `{infoPerformanceBgMode}` `{infoPerformanceBgColor}`.
+  - Position uses `{infoPositionColor}` `{infoPositionBgMode}` `{infoPositionBgColor}`.
+  - World uses `{infoWorldColor}` `{infoWorldBgMode}` `{infoWorldBgColor}`.
 - **Performance** groups frame and hardware readings. `{infoPerformance}`
   - **Frames** shows FPS, average frame time and a graph of the last 60 frames. `{showFps}` `{infoShowFrameTime}` `{infoFrameGraph}`
   - **Hardware** shows CPU usage, GPU frame time and Java heap memory. `{infoShowCpu}` `{infoShowGpu}` `{infoShowMemory}`

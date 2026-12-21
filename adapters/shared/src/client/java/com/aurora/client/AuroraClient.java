@@ -126,6 +126,7 @@ public class AuroraClient implements ClientModInitializer {
 
         moduleManager = new HudModuleManager();
         moduleManager.register(new InfoModule());
+        moduleManager.register(new InfoModule(InfoModule.Panel.PERFORMANCE));
         moduleManager.register(new InfoModule(InfoModule.Panel.POSITION));
         moduleManager.register(new InfoModule(InfoModule.Panel.WORLD));
         moduleManager.register(new CpsModule());
@@ -218,7 +219,10 @@ public class AuroraClient implements ClientModInitializer {
         // controls screen (no world tick happens while it's open) are
         // still picked up the moment the screen closes.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(
-                client -> com.aurora.client.util.AuroraKeybinds.tick()));
+                client -> {
+                    com.aurora.client.util.AuroraKeybinds.tick();
+                    InfoModule.tick(client);
+                }));
 
         // Isolated blur-panel test screen â€” verification harness for the
         // blur+tint panel foundation. Opens only in-world with no other

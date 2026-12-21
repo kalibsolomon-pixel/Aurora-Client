@@ -222,6 +222,23 @@ final class SplitMenu {
         String context = owner == null ? FeatureGroup.of(module.id).label : owner.label();
         var entry = builder.entry(module).field(module.name, 3, null).field(module.description, 1, null)
                 .field(context + " " + module.name, 2, null);
+        // Index retired names against the current destination, once per index rebuild.
+        switch (module.id) {
+            case "overlays" -> entry.field("No Fog", 6, "Distance Fog").field("Pack Tweaks", 5, null)
+                    .field("Low Fire", 4, "Fire Height").field("Clear Water", 4, "Underwater Clarity")
+                    .field("Clear Lava", 4, "Lava Clarity").field("Time Changer", 4, "Time of Day");
+            case "visual_effects" -> entry.field("Pack Tweaks", 4, null).field("Saturation", 4, "Color Saturation");
+            case "animations" -> entry.field("Hurt Cam", 6, "Classic Damage Tilt")
+                    .field("Hurtcam", 6, "Classic Damage Tilt").field("Damage Tilt", 5, "Classic Damage Tilt")
+                    .field("Old Animations", 4, null);
+            case "info_module" -> entry.field("F3", 6, null).field("Debug Screen", 5, null)
+                    .field("Coordinates", 4, "Location").field("FPS", 4, "Frames");
+            case "keystrokes" -> entry.field("CPS", 5, "CPS in Keystrokes").field("Clicks Per Second", 4, "CPS in Keystrokes");
+            case "cps" -> entry.field("Clicks Per Second", 5, null);
+            case "ping" -> entry.field("Latency", 5, null);
+            case "nametags", "tab_list" -> entry.field("Ping", 4, "Ping").field("Latency", 4, "Ping");
+            case "particles" -> entry.field("Totem Size", 5, "Totem of Undying").field("Totem Particles", 5, null);
+        }
         if (feature == null) return;
         entry.field(feature.pageSummary, 1, null);
         String section = "";

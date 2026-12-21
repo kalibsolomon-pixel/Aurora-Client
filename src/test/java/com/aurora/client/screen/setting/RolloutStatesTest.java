@@ -104,7 +104,7 @@ class RolloutStatesTest {
             String src = new String(java.nio.file.Files.readAllBytes(SourceTree.resolve(
                     SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java")));
             int count = src.split("new EnumSetting<>", -1).length - 1;
-            assertEquals(36, count,
+            assertEquals(41, count,
                     "production EnumSetting construction sites (inventory drift guard; 36→34 UI FPS Limit and Frame Pacer Strategy removed 2026-11-23, 34→33 Hit Color Flash Style removed 2026-12-06, 33→36 Memory's export Video Format, Frame Rate and Video Quality added 2026-12-10, 36→37 Memory's export Resolution added 2026-12-10, two Crosshair shapes moved to segments, Custom Title adds Backdrop, Animations adds Preset and removes Idle Sway Curve)");
         } catch (java.io.IOException e) {
             fail("FeatureRegistry.java not readable from the test working dir: " + e.getMessage());
@@ -141,7 +141,7 @@ class RolloutStatesTest {
             String src = new String(java.nio.file.Files.readAllBytes(SourceTree.resolve(
                     SourceTree.ADAPTER + "/src/client/java/com/aurora/client/screen/FeatureRegistry.java")));
             int count = src.split("new ColorSetting", -1).length - 1;
-            assertEquals(47, count,
+            assertEquals(53, count,
                     "production ColorSetting construction sites (inventory drift guard; 41→42 Inventory HUD, 42→43 Pack Tweaks, 43→44 Streamer Mode, 44→46 Media Controls, then Waypoint Block Outline)");
         } catch (java.io.IOException e) {
             fail("FeatureRegistry.java not readable from the test working dir: " + e.getMessage());
@@ -214,7 +214,7 @@ class RolloutStatesTest {
             // removed with everything but its custom hitreg.
             // 12 → 13 Chat Peek Key; 13 → 18 Media Controls' five keybind rows (2026-11-21/22).
             // 18 → 19 Memory's Save Clip Key (2026-12-09); 19 → 22 its Record, Pause and Marker keys (2026-12-10).
-            assertEquals(22, count,
+            assertEquals(23, count,
                     "production KeybindSetting construction sites (inventory drift guard)");
         } catch (java.io.IOException e) {
             fail("FeatureRegistry.java not readable from the test working dir: " + e.getMessage());

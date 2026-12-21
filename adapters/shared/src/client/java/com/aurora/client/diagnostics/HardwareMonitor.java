@@ -34,7 +34,7 @@ public final class HardwareMonitor {
     }
     public static boolean requestGpu() {
         AuroraConfig c = AuroraConfig.get();
-        return trial != null || (c.infoEnabled && c.infoPerformance && c.infoShowGpu)
+        return trial != null || (com.aurora.client.hud.module.InfoModule.active(c) && c.infoPerformance && c.infoShowGpu)
                 || (visibleUntil != 0 && System.nanoTime() < visibleUntil);
     }
     private static final FrameTrace GRAPH = new FrameTrace();
@@ -323,7 +323,7 @@ public final class HardwareMonitor {
     public static void tick(Minecraft mc) {
         var cfg = AuroraConfig.get();
         if (baseline != null && (mc.level == null || baseline.world.get() != mc.level)) revert();
-        if (trial == null && visibleUntil == 0 && !(cfg.infoEnabled && cfg.infoPerformance && (cfg.infoShowCpu || cfg.infoShowGpu))) return;
+        if (trial == null && visibleUntil == 0 && !(com.aurora.client.hud.module.InfoModule.active(cfg) && cfg.infoPerformance && (cfg.infoShowCpu || cfg.infoShowGpu))) return;
         long now = System.nanoTime();
         if (now >= visibleUntil) visibleUntil = 0;
         Trial run = trial;

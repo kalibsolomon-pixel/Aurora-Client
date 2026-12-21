@@ -19,6 +19,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Regression boundaries for the only feature and settings host. */
 class SplitMenuTest {
+    @Test void retiredNamesAndSharedControlsFindTheirNewDestinations() {
+        var builder = SearchIndex.<Module>builder();
+        for (String id : List.of("overlays", "animations", "cps", "keystrokes", "visual_effects", "info_module")) {
+            SplitMenu.addSearchEntry(builder, new Module(id, id, ""), null, null);
+        }
+        var index = builder.build();
+        assertEquals("overlays", index.search("No Fog", 0).getFirst().value().id);
+        assertEquals("animations", index.search("Hurt Cam", 0).getFirst().value().id);
+        assertEquals("info_module", index.search("F3", 0).getFirst().value().id);
+        assertTrue(index.search("CPS", 0).stream().anyMatch(hit -> hit.value().id.equals("keystrokes")));
+        assertTrue(index.search("CPS", 0).stream().anyMatch(hit -> hit.value().id.equals("cps")));
+    }
+
     @Test void trialSummaryRefreshesOnTheNextReadAfterAChange() {
         var revision = new java.util.concurrent.atomic.AtomicLong();
         var value = new java.util.concurrent.atomic.AtomicReference<>("Apply");

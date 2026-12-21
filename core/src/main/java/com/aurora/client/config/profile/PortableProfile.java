@@ -127,7 +127,7 @@ public final class PortableProfile {
         public String label() { return label; }
         boolean includes(String field) {
             if (this == ALL) return true;
-            if (field.equals("moduleLayouts")) return this == HUD;
+            if (field.equals("moduleLayouts") || field.equals("infoSplit")) return this == HUD;
             // Share whole feature families. A colour or background belongs with its feature.
             if (this == APPEARANCE) return matches(field, VISUAL);
             return this == GAMEPLAY && matches(field, PLAY);
@@ -135,7 +135,7 @@ public final class PortableProfile {
 
         private static final String[] VISUAL = {
                 "theme", "activeFont", "text", "crosshair", "reducedMotion", "transitionSpeed", "anim", "smoothAnimations", "swing",
-                "viewBob", "particle", "hitColor", "glintColor", "blockOverlay", "customSky",
+                "viewBob", "particle", "hitColor", "glintColor", "blockOverlay",
                 "customTitle", "visualEffects", "motionBlur", "colorSaturation", "gradientDither", "smoothFog", "hudColor",
                 "fixHeldItemSeams", "heldItemInflation", "itemPhysics", "itemScale", "mainHand", "offHand"
         };
@@ -143,7 +143,7 @@ public final class PortableProfile {
                 "zoom", "fullBright", "chat", "info", "showFps", "showCoords", "pingHud",
                 "cps", "armor", "reach", "potion", "effectExpiry", "toolDurability", "freeLook",
                 "saturationBar", "tab", "nametag", "toggleSprint", "sprintHud", "totem", "shield",
-                "playerHealth", "overlays", "noFog", "fogDistance", "underwater", "lava", "localTime", "localWeather",
+                "playerHealth", "customSky", "overlays", "noFog", "fogDistance", "underwater", "lava", "localTime", "localWeather",
                 "fireOverlay", "keystrokes", "waypoint", "deathWaypoint", "minimap", "worldMap",
                 "hitbox", "damageTilt", "hotbar", "containerPreview", "serverList",
                 "soundVolumes", "scoreboard", "hitreg", "media", "memory", "inputSampling",
@@ -164,6 +164,8 @@ public final class PortableProfile {
             String name = field.getName();
             if (portable(field) && section.includes(name) && profile.fields.containsKey(name)) out.add(name, profile.fields.get(name));
         }
+        if (section.includes("particleScale") && profile.fields.get("particleScale") instanceof JsonObject scales
+                && scales.has(TOTEM)) out.add("particleTotemSize", scales.get(TOTEM));
         if (out.size() == 0) throw new IllegalArgumentException("No portable fields");
         String text = PREFIX + JSON.toJson(out);
         if (text.length() <= MAX_LENGTH) return text;
@@ -178,6 +180,26 @@ public final class PortableProfile {
         return PREFIX + JSON.toJson(out);
     }
 
+    private static final String TOTEM = "minecraft:totem_of_undying";
+
+    // A clipboard overlay starts with a snapshot of the target. Derive missing switches
+    // from the shared fields before that snapshot can mask a legacy value.
+    private static void migrateShared(JsonObject data) {
+        boolean hasOverlays = data.keySet().stream().anyMatch(k ->
+                k.startsWith("customSky") || k.startsWith("fireOverlay") || k.startsWith("localWeather")
+                || k.startsWith("localTime") || k.equals("noFogEnabled") || k.equals("shieldTweaksEnabled")
+                || k.equals("shieldStatusEnabled") || k.equals("underwaterClarityEnabled") || k.equals("lavaClarityEnabled"));
+        boolean hasEffects = data.has("motionBlurStrength") || data.has("colorSaturation");
+        if (!hasOverlays && !hasEffects) return;
+        var fields = data.deepCopy();
+        // Totem scale is validated separately. Never import an arbitrary particle map.
+        fields.remove("particleScale");
+        fields.remove("totemTweaksEnabled");
+        com.aurora.client.config.DisplayMigrator.migrate(fields.asMap());
+        if (hasOverlays) data.add("overlaysEnabled", fields.get("overlaysEnabled"));
+        if (hasEffects) data.add("visualEffectsEnabled", fields.get("visualEffectsEnabled"));
+    }
+
     public static void overlay(String text, Profile copy) { overlay(text, copy, Section.ALL); }
 
     public static void overlay(String text, Profile copy, Section section) {
@@ -186,8 +208,21 @@ public final class PortableProfile {
             throw new IllegalArgumentException("Invalid profile");
         var data = JsonParser.parseString(text.substring(PREFIX.length())).getAsJsonObject();
         data.keySet().removeIf(key -> !section.includes(key));
+        migrateShared(data);
         AuroraConfig checked = new AuroraConfig();
         var accepted = new JsonObject();
+        boolean legacyTotem = data.has("totemTweaksEnabled") && data.get("totemTweaksEnabled").isJsonPrimitive()
+                && data.getAsJsonPrimitive("totemTweaksEnabled").isBoolean() && data.get("totemTweaksEnabled").getAsBoolean();
+        if (legacyTotem || data.has("particleTotemSize")) {
+            var size = data.get(legacyTotem ? "totemParticleScale" : "particleTotemSize");
+            if (size == null || !size.isJsonPrimitive() || !size.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("Totem size");
+            double scale = size.getAsDouble() / (legacyTotem ? 100 : 1);
+            if (!(scale >= 0 && scale <= 1.5)) throw new IllegalArgumentException("Totem size");
+            var scales = copy.fields.get("particleScale") instanceof JsonObject old ? old.deepCopy() : new JsonObject();
+            scales.addProperty(TOTEM, scale);
+            accepted.add("particleScale", scales);
+        }
         for (Field field : AuroraConfig.class.getFields()) {
             String key = field.getName();
             if (!portable(field) || !data.has(key)) continue;

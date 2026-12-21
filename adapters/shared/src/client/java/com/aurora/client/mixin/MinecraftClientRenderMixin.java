@@ -40,7 +40,7 @@ public abstract class MinecraftClientRenderMixin {
         AuroraConfig cfg = AuroraConfig.get();
         // Diagnostics benchmark: one volatile read unless a run is in progress.
         com.aurora.client.diagnostics.FrameBenchmark.onFrame();
-        com.aurora.client.diagnostics.HardwareMonitor.frame(cfg.infoEnabled && cfg.infoPerformance && cfg.infoFrameGraph && self.level != null);
+        com.aurora.client.diagnostics.HardwareMonitor.frame(com.aurora.client.hud.module.InfoModule.active(cfg) && cfg.infoPerformance && cfg.infoFrameGraph && self.level != null);
 
         // Keep hold-to-FreeLook and hold-to-Zoom responsive at frame rate rather than 20 Hz tick cadence.
         if (self.player != null) {
