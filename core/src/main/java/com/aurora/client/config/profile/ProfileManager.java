@@ -680,12 +680,15 @@ public class ProfileManager {
         // Windows already folds case for each direct candidate lookup.
         if (java.io.File.separatorChar == '\\') return reservedAndExistingNames();
         List<String> names = new ArrayList<>(reservedAndExistingNames());
+        // A directory stream can buffer a name whose deletion finishes before we
+        // visit it. Capture the deletes before opening the stream, as in scanIndex.
+        var pending = writer.latestAll();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(profilesDir(), "*.json*")) {
             for (Path file : files) {
                 String filename = file.getFileName().toString();
                 if (filename.endsWith(".json.last-good")) filename = filename.substring(0, filename.length() - 10);
                 if (!filename.endsWith(".json")) continue;
-                if (writer.latest(file) != com.aurora.client.config.AtomicJsonWriter.DELETED)
+                if (pending.get(file) != com.aurora.client.config.AtomicJsonWriter.DELETED)
                     names.add(stripJsonExt(filename));
             }
         } catch (IOException e) { LOGGER.warn("Could not check external profile names", e); }
