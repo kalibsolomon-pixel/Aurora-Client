@@ -4,7 +4,6 @@ import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.diagnostics.HardwareMonitor;
 import com.aurora.client.hud.HudAnchor;
-import com.aurora.client.feature.impl.ClickTrackerFeature;
 import com.aurora.client.util.CachedValue;
 import com.aurora.client.util.WorldScope;
 import net.minecraft.client.Minecraft;
@@ -20,15 +19,12 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
-/** FPS / XYZ / time. The original Aurora HUD, now as a movable module. */
+/** A single debug panel, or three independently positioned sections. */
 public class InfoModule extends HudModule {
     public static final String ID = "info";
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     // Refresh dynamic strings ~10 times per second instead of every frame.
     private final CachedValue<List<String>> linesCache = new CachedValue<>(100L, this::computeLines);
@@ -36,8 +32,45 @@ public class InfoModule extends HudModule {
     private static final int XYZ = 1, CHUNK_LOCAL = 2, CHUNK = 4, RELATIVE_Y = 8;
     private int coordinateRows;
 
-    public InfoModule() {
-        super(ID);
+    public enum Panel { MAIN, POSITION, WORLD }
+    private final Panel panel;
+
+    public InfoModule() { this(Panel.MAIN); }
+
+    public InfoModule(Panel panel) {
+        super(switch (panel) {
+            case MAIN -> ID;
+            case POSITION -> "info_position";
+            case WORLD -> "info_world";
+        });
+        this.panel = panel;
+        if (panel == Panel.POSITION) anchor = HudAnchor.TOP_CENTER;
+        if (panel == Panel.WORLD) { anchor = HudAnchor.MIDDLE_LEFT; offsetY = 0; }
+    }
+
+    @Override public String displayName() {
+        if (!AuroraConfig.get().infoSplit) return "Info HUD";
+        return switch (panel) {
+            case MAIN -> "Performance";
+            case POSITION -> "Position";
+            case WORLD -> "World";
+        };
+    }
+
+    private boolean performance(AuroraConfig cfg) {
+        return panel == Panel.MAIN && cfg.infoPerformance;
+    }
+
+    private boolean position(AuroraConfig cfg) {
+        return cfg.infoPosition && panel == (cfg.infoSplit ? Panel.POSITION : Panel.MAIN);
+    }
+
+    private boolean world(AuroraConfig cfg) {
+        return cfg.infoWorld && panel == (cfg.infoSplit ? Panel.WORLD : Panel.MAIN);
+    }
+
+    private boolean graph(AuroraConfig cfg) {
+        return performance(cfg) && cfg.infoFrameGraph;
     }
 
     static int visibleCoordinates(AuroraConfig cfg, boolean hidden) {
@@ -50,7 +83,11 @@ public class InfoModule extends HudModule {
 
     private List<String> lines() {
         // A privacy or location switch must take effect before the next measurement or draw.
-        int visible = visibleCoordinates(AuroraConfig.get(), com.aurora.client.util.StreamerMode.hideCoords());
+        var cfg = AuroraConfig.get();
+        int visible = position(cfg) ? visibleCoordinates(cfg, com.aurora.client.util.StreamerMode.hideCoords()) : 0;
+        if (performance(cfg)) visible |= 16;
+        if (world(cfg)) visible |= 32;
+        if (position(cfg)) visible |= 64;
         if (coordinateRows != visible) {
             coordinateRows = visible;
             linesCache.invalidate();
@@ -66,8 +103,23 @@ public class InfoModule extends HudModule {
         ClientLevel level = client.level;
 
         List<String> lines = new ArrayList<>(8);
-        if (cfg.showFps) lines.add("FPS: " + client.getFps());
+        if (performance(cfg) && cfg.showFps) lines.add("FPS: " + client.getFps());
 
+        if (performance(cfg) && cfg.infoShowFrameTime) {
+            int fps = client.getFps();
+            int tenths = fps > 0 ? (int) Math.round(10_000.0 / fps) : 0;
+            lines.add("Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
+        }
+        if (graph(cfg)) lines.add("Frame time");
+        if (performance(cfg) && cfg.infoShowCpu) lines.add("CPU: " + HardwareMonitor.cpu());
+        if (performance(cfg) && cfg.infoShowGpu) lines.add("GPU frame: " + HardwareMonitor.gpu());
+        if (performance(cfg) && cfg.infoShowMemory) {
+            Runtime rt = Runtime.getRuntime();
+            long max = rt.maxMemory();
+            long used = rt.totalMemory() - rt.freeMemory();
+            long pct = max > 0 ? used * 100L / max : 0L;
+            lines.add("Mem: " + pct + "% (" + (used >> 20) + "/" + (max >> 20) + " MB)");
+        }
         if ((coordinateRows & XYZ) != 0 && player != null) {
             BlockPos p = player.blockPosition();
             lines.add("XYZ: " + p.getX() + " / " + p.getY() + " / " + p.getZ());
@@ -76,7 +128,7 @@ public class InfoModule extends HudModule {
         // Survival QoL rows — every line guarded on the toggle AND on
         // having a live player + level, so the module never NPEs while
         // the player is on the title screen / mid-dimension-change.
-        if (cfg.infoShowFacing && player != null) {
+        if (position(cfg) && cfg.infoShowFacing && player != null) {
             lines.add(formatFacing(player.getYRot(), player.getDirection()));
         }
         if ((coordinateRows & CHUNK_LOCAL) != 0 && player != null) {
@@ -97,17 +149,17 @@ public class InfoModule extends HudModule {
             String sign = delta >= 0 ? "+" : "";
             lines.add("Y: " + y + " (" + sign + delta + ")");
         }
-        if (cfg.infoShowBiome && player != null && level != null) {
+        if (world(cfg) && cfg.infoShowBiome && player != null && level != null) {
             Holder<Biome> biome = level.getBiome(player.blockPosition());
             String name = biome.unwrapKey()
                     .map(k -> shortId(k.identifier()))
                     .orElse("?");
             lines.add("Biome: " + name);
         }
-        if (cfg.infoShowDimension && level != null) {
+        if (world(cfg) && cfg.infoShowDimension && level != null) {
             lines.add("Dim: " + shortId(level.dimension().identifier()));
         }
-        if (cfg.infoShowLightAtFeet && player != null && level != null) {
+        if (world(cfg) && cfg.infoShowLightAtFeet && player != null && level != null) {
             BlockPos p = player.blockPosition();
             int sky   = level.getBrightness(LightLayer.SKY,   p);
             int block = level.getBrightness(LightLayer.BLOCK, p);
@@ -116,34 +168,7 @@ public class InfoModule extends HudModule {
         }
 
         // Performance & input telemetry.
-        if (cfg.infoShowFrameTime) {
-            int fps = client.getFps();
-            int tenths = fps > 0 ? (int) Math.round(10_000.0 / fps) : 0;
-            lines.add("Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
-        }
-        if (cfg.infoFrameGraph) lines.add("Frame time");
-        if (cfg.infoShowCpu) lines.add("CPU: " + HardwareMonitor.cpu());
-        if (cfg.infoShowGpu) lines.add("GPU frame: " + HardwareMonitor.gpu());
-        if (cfg.infoShowMemory) {
-            Runtime rt = Runtime.getRuntime();
-            long max = rt.maxMemory();
-            long used = rt.totalMemory() - rt.freeMemory();
-            long pct = max > 0 ? used * 100L / max : 0L;
-            lines.add("Mem: " + pct + "% (" + (used >> 20) + "/" + (max >> 20) + " MB)");
-        }
-        if (cfg.infoShowPing && player != null && client.getConnection() != null) {
-            net.minecraft.client.multiplayer.PlayerInfo entry =
-                    client.getConnection().getPlayerInfo(player.getUUID());
-            if (entry != null) lines.add("Ping: " + entry.getLatency() + " ms");
-        }
-        if (cfg.infoShowCps) {
-            lines.add("CPS: L" + ClickTrackerFeature.LEFT.get()
-                    + " R" + ClickTrackerFeature.RIGHT.get());
-        }
-
-        if (cfg.showTime) lines.add("Time: " + LocalTime.now().format(TIME_FMT));
-
-        if (cfg.infoShowPlaytime) {
+        if (world(cfg) && cfg.infoShowPlaytime) {
             long ms;
             if (cfg.infoPlaytimePerWorld) {
                 String scope = WorldScope.current();
@@ -203,7 +228,7 @@ public class InfoModule extends HudModule {
     @Override protected int anchoredY(int screenH, int height) {
         int y = super.anchoredY(screenH, height);
         var cfg = AuroraConfig.get();
-        if (anchor != HudAnchor.TOP_LEFT || offsetX != 4 || offsetY != 4
+        if (!performance(cfg) || anchor != HudAnchor.TOP_LEFT || offsetX != 4 || offsetY != 4
                 || !(cfg.infoShowCpu || cfg.infoShowGpu || cfg.infoShowMemory || cfg.infoFrameGraph)) return y;
         var manager = AuroraClient.modules();
         var keys = manager == null ? null : manager.get(KeystrokesModule.ID);
@@ -220,7 +245,8 @@ public class InfoModule extends HudModule {
 
     @Override
     public boolean isConfigEnabled() {
-        return AuroraConfig.get().infoEnabled;
+        var cfg = AuroraConfig.get();
+        return cfg.infoEnabled && (performance(cfg) || position(cfg) || world(cfg));
     }
 
     private List<String> widthLinesRef;
@@ -243,7 +269,7 @@ public class InfoModule extends HudModule {
             int w = tr.width(lines.get(i));
             if (w > max) max = w;
         }
-        cachedMaxWidth = Math.max(max, AuroraConfig.get().infoFrameGraph ? 60 : 40);
+        cachedMaxWidth = Math.max(max, graph(AuroraConfig.get()) ? 60 : 40);
         widthLinesRef = lines;
         widthFontRef = tr;
         widthStyleKey = sk;
@@ -256,7 +282,7 @@ public class InfoModule extends HudModule {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 10;
         int n = lines().size();
-        return Math.max(1, n) * (client.font.lineHeight + 1) + (AuroraConfig.get().infoFrameGraph ? 21 : 0);
+        return Math.max(1, n) * (client.font.lineHeight + 1) + (graph(AuroraConfig.get()) ? 21 : 0);
     }
 
     @Override
@@ -268,7 +294,7 @@ public class InfoModule extends HudModule {
         int color = com.aurora.client.theme.HudText.color(cfg.infoModuleTextColor, cfg.hudColor);
         int lh = tr.lineHeight + 1;
         List<String> lines = lines();
-        if (cfg.infoFrameGraph) {
+        if (graph(cfg)) {
             int bottom = y + lines.size() * lh + 20;
             var target = cfg.perfTarget == null ? AuroraConfig.PerformanceTarget.BALANCED : cfg.perfTarget;
             int goal = 1_000_000 / target.fps(cfg.perfCustomFps);

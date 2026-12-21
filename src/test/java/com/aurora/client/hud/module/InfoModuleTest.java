@@ -6,6 +6,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class InfoModuleTest {
+    @Test void splitPanelsFollowTheMasterAndKeepSelections() {
+        var cfg = AuroraConfig.get();
+        boolean enabled = cfg.infoEnabled, split = cfg.infoSplit, position = cfg.infoPosition, coords = cfg.showCoords;
+        try {
+            var panel = new InfoModule(InfoModule.Panel.POSITION);
+            cfg.infoEnabled = cfg.infoPosition = cfg.showCoords = true;
+            cfg.infoSplit = false;
+            assertEquals(false, panel.isConfigEnabled());
+            cfg.infoSplit = true;
+            assertEquals(true, panel.isConfigEnabled());
+            cfg.infoEnabled = false;
+            assertEquals(false, panel.isConfigEnabled());
+            cfg.infoEnabled = true;
+            cfg.infoPosition = false;
+            assertEquals(false, panel.isConfigEnabled());
+            assertEquals(true, cfg.showCoords);
+        } finally {
+            cfg.infoEnabled = enabled;
+            cfg.infoSplit = split;
+            cfg.infoPosition = position;
+            cfg.showCoords = coords;
+        }
+    }
+
     @Test void hidingCoordinatesMasksEveryCombinationWithoutChangingPreferences() {
         var cfg = new AuroraConfig();
         for (int mask = 0; mask < 16; mask++) {

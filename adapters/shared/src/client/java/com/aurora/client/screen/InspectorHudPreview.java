@@ -5,7 +5,6 @@ import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.adapter.NativePipelines;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.diagnostics.HardwareMonitor;
-import com.aurora.client.feature.impl.ClickTrackerFeature;
 import com.aurora.client.hud.HudTextPainter;
 import com.aurora.client.hud.InventoryHudLayout;
 import com.aurora.client.hud.KeycapRenderer;
@@ -45,8 +44,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -121,7 +118,6 @@ final class InspectorHudPreview {
     private final Kind kind;
 
     // ---- Info HUD cache ----
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final int[] SAMPLE_FRAME_US = {
             6800, 7100, 6900, 7300, 7000, 6700, 7200, 7400, 6900, 6800,
             7100, 7600, 8200, 7400, 7000, 6900, 7200, 7100, 6800, 6900,
@@ -137,7 +133,9 @@ final class InspectorHudPreview {
     private Font infoMeasuredFont;
     private int infoMeasuredStyle = Integer.MIN_VALUE;
     private int infoMeasuredVersion = -1;
-    private int infoMaxWidth = 40;
+    // Performance, Position and World share one line buffer. Empty groups take no space.
+    private final int[] infoBoundaries = new int[4];
+    private final int[] infoWidths = new int[3];
 
     // ---- Ping cache ----
     private long pingStampMs;
@@ -347,25 +345,47 @@ final class InspectorHudPreview {
 
         int sk = AuroraFontRenderer.styleKey();
         if (infoMeasuredFont != font || infoMeasuredStyle != sk || infoMeasuredVersion != infoVersion) {
-            int max = 0;
-            for (int i = 0; i < infoLines.size(); i++) {
-                max = Math.max(max, font.width(infoLines.get(i)));
+            for (int group = 0; group < 3; group++) {
+                int width = group == 0 && cfg.infoPerformance && cfg.infoFrameGraph ? 60 : 40;
+                for (int i = infoBoundaries[group]; i < infoBoundaries[group + 1]; i++)
+                    width = Math.max(width, font.width(infoLines.get(i)));
+                infoWidths[group] = width;
             }
-            infoMaxWidth = Math.max(max, cfg.infoFrameGraph ? 60 : 40);
             infoMeasuredFont = font;
             infoMeasuredStyle = sk;
             infoMeasuredVersion = infoVersion;
         }
 
         int lh = font.lineHeight + 1;
-        int w = infoMaxWidth;
-        int h = infoLines.size() * lh + (cfg.infoFrameGraph ? 21 : 0);
+        int width = 0, height = 0;
+        int graphHeight = cfg.infoPerformance && cfg.infoFrameGraph ? 21 : 0;
+        for (int group = 0; group < 3; group++) {
+            int count = infoBoundaries[group + 1] - infoBoundaries[group];
+            if (count == 0) continue;
+            if (cfg.infoSplit) {
+                width += infoWidths[group] + (width == 0 ? 0 : 12);
+                height = Math.max(height, count * lh + (group == 0 ? graphHeight : 0));
+            } else {
+                width = Math.max(width, infoWidths[group]);
+                height = infoLines.size() * lh + graphHeight;
+            }
+        }
+        int w = width, h = height;
         int color = HudText.color(cfg.infoModuleTextColor, cfg.hudColor);
-
         drawCentered(g, w, h, 4, stageX, stageY, stageW, stageH, 1f, ctx -> {
-            HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.infoBgMode, cfg.infoBgColor, 1f);
-            if (cfg.infoFrameGraph) {
-                int bottom = infoLines.size() * lh + 20;
+            if (!cfg.infoSplit) HudBackgrounds.draw(ctx, 0, 0, w, h, cfg.infoBgMode, cfg.infoBgColor, 1f);
+            int x = 0;
+            for (int group = 0; group < 3; group++) {
+                int first = infoBoundaries[group], end = infoBoundaries[group + 1];
+                if (first == end) continue;
+                if (cfg.infoSplit) HudBackgrounds.draw(ctx, x, 0, infoWidths[group],
+                        (end - first) * lh + (group == 0 ? graphHeight : 0), cfg.infoBgMode, cfg.infoBgColor, 1f);
+                for (int i = first; i < end; i++)
+                    HudTextPainter.draw(ctx, font, infoLines.get(i), x, (cfg.infoSplit ? i - first : i) * lh, color);
+                if (cfg.infoSplit) x += infoWidths[group] + 12;
+            }
+            if (graphHeight > 0) {
+                int bottom = (cfg.infoSplit ? infoBoundaries[1] : infoLines.size()) * lh + 20;
                 var target = cfg.perfTarget == null ? AuroraConfig.PerformanceTarget.BALANCED : cfg.perfTarget;
                 int goal = 1_000_000 / target.fps(cfg.perfCustomFps);
                 boolean hasLive = false;
@@ -379,9 +399,6 @@ final class InspectorHudPreview {
                     ctx.fill(i, bottom - barH, i + 1, bottom,
                             us >= 50000 ? 0xffff6666 : us > goal ? 0xffffbe54 : color);
                 }
-            }
-            for (int i = 0; i < infoLines.size(); i++) {
-                HudTextPainter.draw(ctx, font, infoLines.get(i), 0, i * lh, color);
             }
         });
         return null;
@@ -402,8 +419,29 @@ final class InspectorHudPreview {
         int liveFps = mc.getFps();
         int fps = liveFps > 0 ? liveFps : 144;
 
-        if (cfg.showFps) infoLines.add("FPS: " + fps);
-        if (!hideCoords && cfg.showCoords) {
+        if (cfg.infoPerformance && cfg.showFps) infoLines.add("FPS: " + fps);
+        if (cfg.infoPerformance && cfg.infoShowFrameTime) {
+            int tenths = (int) Math.round(10_000.0 / fps);
+            infoLines.add("Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
+        }
+        if (cfg.infoPerformance && cfg.infoFrameGraph) infoLines.add("Frame time");
+        if (cfg.infoPerformance && cfg.infoShowCpu) {
+            String cpu = HardwareMonitor.cpu();
+            infoLines.add("CPU: " + (cpu == null || "Sampling".equals(cpu) ? "18%" : cpu));
+        }
+        if (cfg.infoPerformance && cfg.infoShowGpu) {
+            String gpu = HardwareMonitor.gpu();
+            infoLines.add("GPU frame: " + (gpu == null || "Sampling".equals(gpu) ? "42%" : gpu));
+        }
+        if (cfg.infoPerformance && cfg.infoShowMemory) {
+            Runtime rt = Runtime.getRuntime();
+            long max = rt.maxMemory();
+            long used = rt.totalMemory() - rt.freeMemory();
+            long pct = max > 0 ? used * 100L / max : 0L;
+            infoLines.add("Mem: " + pct + "% (" + (used >> 20) + "/" + (max >> 20) + " MB)");
+        }
+        infoBoundaries[1] = infoLines.size();
+        if (cfg.infoPosition && !hideCoords && cfg.showCoords) {
             if (player != null) {
                 BlockPos p = player.blockPosition();
                 infoLines.add("XYZ: " + p.getX() + " / " + p.getY() + " / " + p.getZ());
@@ -411,10 +449,10 @@ final class InspectorHudPreview {
                 infoLines.add("XYZ: 128 / 64 / -240");
             }
         }
-        if (cfg.infoShowFacing) {
+        if (cfg.infoPosition && cfg.infoShowFacing) {
             infoLines.add(player != null ? formatFacing(player.getYRot(), player.getDirection()) : "Facing: N (-180\u00B0)");
         }
-        if (!hideCoords && cfg.infoShowChunkLocal) {
+        if (cfg.infoPosition && !hideCoords && cfg.infoShowChunkLocal) {
             if (player != null) {
                 BlockPos p = player.blockPosition();
                 infoLines.add("In-chunk: " + (p.getX() & 15) + ", " + (p.getZ() & 15));
@@ -422,7 +460,7 @@ final class InspectorHudPreview {
                 infoLines.add("In-chunk: 0, 0");
             }
         }
-        if (!hideCoords && cfg.infoShowChunkCoords) {
+        if (cfg.infoPosition && !hideCoords && cfg.infoShowChunkCoords) {
             if (player != null) {
                 ChunkPos cp = player.chunkPosition();
                 infoLines.add("Chunk: " + cp.x() + ", " + cp.z());
@@ -430,7 +468,7 @@ final class InspectorHudPreview {
                 infoLines.add("Chunk: 8, -15");
             }
         }
-        if (!hideCoords && cfg.infoShowYRelSea) {
+        if (cfg.infoPosition && !hideCoords && cfg.infoShowYRelSea) {
             if (player != null && level != null) {
                 int py = player.blockPosition().getY();
                 int delta = py - level.getSeaLevel();
@@ -439,7 +477,8 @@ final class InspectorHudPreview {
                 infoLines.add("Y: 64 (+1)");
             }
         }
-        if (cfg.infoShowBiome) {
+        infoBoundaries[2] = infoLines.size();
+        if (cfg.infoWorld && cfg.infoShowBiome) {
             if (player != null && level != null) {
                 Holder<Biome> biome = level.getBiome(player.blockPosition());
                 infoLines.add("Biome: " + biome.unwrapKey().map(k -> shortId(k.identifier())).orElse("?"));
@@ -447,10 +486,10 @@ final class InspectorHudPreview {
                 infoLines.add("Biome: plains");
             }
         }
-        if (cfg.infoShowDimension) {
+        if (cfg.infoWorld && cfg.infoShowDimension) {
             infoLines.add("Dim: " + (level != null ? shortId(level.dimension().identifier()) : "overworld"));
         }
-        if (cfg.infoShowLightAtFeet) {
+        if (cfg.infoWorld && cfg.infoShowLightAtFeet) {
             if (player != null && level != null) {
                 BlockPos p = player.blockPosition();
                 int sky = level.getBrightness(LightLayer.SKY, p);
@@ -460,38 +499,7 @@ final class InspectorHudPreview {
                 infoLines.add("Light: 15 (sky 15 / block 0)");
             }
         }
-        if (cfg.infoShowFrameTime) {
-            int tenths = (int) Math.round(10_000.0 / fps);
-            infoLines.add("Frame: " + (tenths / 10) + '.' + (tenths % 10) + " ms");
-        }
-        if (cfg.infoFrameGraph) infoLines.add("Frame time");
-        if (cfg.infoShowCpu) {
-            String cpu = HardwareMonitor.cpu();
-            infoLines.add("CPU: " + (cpu == null || "Sampling".equals(cpu) ? "18%" : cpu));
-        }
-        if (cfg.infoShowGpu) {
-            String gpu = HardwareMonitor.gpu();
-            infoLines.add("GPU frame: " + (gpu == null || "Sampling".equals(gpu) ? "42%" : gpu));
-        }
-        if (cfg.infoShowMemory) {
-            Runtime rt = Runtime.getRuntime();
-            long max = rt.maxMemory();
-            long used = rt.totalMemory() - rt.freeMemory();
-            long pct = max > 0 ? used * 100L / max : 0L;
-            infoLines.add("Mem: " + pct + "% (" + (used >> 20) + "/" + (max >> 20) + " MB)");
-        }
-        if (cfg.infoShowPing) {
-            int ms = queryLatency(mc);
-            infoLines.add("Ping: " + (ms >= 0 ? ms : 28) + " ms");
-        }
-        if (cfg.infoShowCps) {
-            int l = ClickTrackerFeature.LEFT.get();
-            int r = ClickTrackerFeature.RIGHT.get();
-            if (l == 0 && r == 0) infoLines.add("CPS: L6 R4");
-            else infoLines.add("CPS: L" + l + " R" + r);
-        }
-        if (cfg.showTime) infoLines.add("Time: " + LocalTime.now().format(TIME_FMT));
-        if (cfg.infoShowPlaytime) {
+        if (cfg.infoWorld && cfg.infoShowPlaytime) {
             long ms;
             if (cfg.infoPlaytimePerWorld) {
                 String scope = WorldScope.current();
@@ -501,30 +509,31 @@ final class InspectorHudPreview {
             }
             infoLines.add("Played: " + (ms > 0L ? formatDuration(ms) : "2h 14m"));
         }
+        infoBoundaries[3] = infoLines.size();
     }
 
     private static int infoConfigFingerprint(AuroraConfig cfg, boolean hideCoords) {
         int b = 0;
-        if (cfg.showFps) b |= 1;
+        if (cfg.infoPerformance && cfg.showFps) b |= 1;
         if (cfg.showCoords) b |= 1 << 1;
-        if (cfg.showTime) b |= 1 << 2;
-        if (cfg.infoShowFacing) b |= 1 << 3;
+        if (cfg.infoPosition && cfg.infoShowFacing) b |= 1 << 3;
         if (cfg.infoShowChunkLocal) b |= 1 << 4;
         if (cfg.infoShowChunkCoords) b |= 1 << 5;
         if (cfg.infoShowYRelSea) b |= 1 << 6;
-        if (cfg.infoShowBiome) b |= 1 << 7;
-        if (cfg.infoShowDimension) b |= 1 << 8;
-        if (cfg.infoShowLightAtFeet) b |= 1 << 9;
-        if (cfg.infoShowFrameTime) b |= 1 << 10;
-        if (cfg.infoFrameGraph) b |= 1 << 11;
-        if (cfg.infoShowCpu) b |= 1 << 12;
-        if (cfg.infoShowGpu) b |= 1 << 13;
-        if (cfg.infoShowMemory) b |= 1 << 14;
-        if (cfg.infoShowPing) b |= 1 << 15;
-        if (cfg.infoShowCps) b |= 1 << 16;
-        if (cfg.infoShowPlaytime) b |= 1 << 17;
+        if (cfg.infoWorld && cfg.infoShowBiome) b |= 1 << 7;
+        if (cfg.infoWorld && cfg.infoShowDimension) b |= 1 << 8;
+        if (cfg.infoWorld && cfg.infoShowLightAtFeet) b |= 1 << 9;
+        if (cfg.infoPerformance && cfg.infoShowFrameTime) b |= 1 << 10;
+        if (cfg.infoPerformance && cfg.infoFrameGraph) b |= 1 << 11;
+        if (cfg.infoPerformance && cfg.infoShowCpu) b |= 1 << 12;
+        if (cfg.infoPerformance && cfg.infoShowGpu) b |= 1 << 13;
+        if (cfg.infoPerformance && cfg.infoShowMemory) b |= 1 << 14;
+        if (cfg.infoWorld && cfg.infoShowPlaytime) b |= 1 << 17;
         if (cfg.infoPlaytimePerWorld) b |= 1 << 18;
         if (hideCoords) b |= 1 << 19;
+        if (cfg.infoPerformance) b |= 1 << 20;
+        if (cfg.infoPosition) b |= 1 << 21;
+        if (cfg.infoWorld) b |= 1 << 22;
         return b;
     }
 

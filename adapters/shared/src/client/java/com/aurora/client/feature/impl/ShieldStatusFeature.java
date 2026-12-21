@@ -69,7 +69,7 @@ public final class ShieldStatusFeature {
      */
     public static int resolveOverlayArgb() {
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.shieldStatusEnabled) return 0;
+        if (!cfg.overlaysEnabled || !cfg.shieldStatusEnabled) return 0;
 
         int holderId = CURRENT_HOLDER_ID.get();
         Minecraft mc = Minecraft.getInstance();

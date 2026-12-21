@@ -15,7 +15,7 @@ CROPS = {
     'main-grid': ('main-grid', (440, 200, 1480, 880)),
     'main-settings': ('main-settings', (440, 200, 1480, 880)),
     'detail-world-map': ('detail-world_map', (440, 88, 1480, 995)),
-    'detail-pack-tweaks': ('detail-pack_tweaks', (440, 88, 1480, 995)),
+    'detail-overlays': ('detail-overlays', (440, 88, 1480, 995)),
     'detail-crosshair': ('detail-crosshair', (440, 88, 1480, 995)),
     'waypoints': ('waypoints-dense', (245, 35, 1675, 1045)),
     'profiles': ('profiles', (270, 175, 1650, 905)),

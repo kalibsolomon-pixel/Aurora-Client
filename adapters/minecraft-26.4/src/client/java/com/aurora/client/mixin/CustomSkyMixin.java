@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Pack Tweaks custom sky colors, presets, celestial toggles, star brightness,
+ * Overlays custom sky colors, presets, celestial toggles, star brightness,
  * and void dark-disc suppression on Minecraft 26.4.
  */
 @Mixin(SkyRenderer.class)
@@ -31,6 +31,7 @@ public abstract class CustomSkyMixin {
                                        SkyRenderState state, CallbackInfo ci) {
         if (state == null) return;
         AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.overlaysEnabled) return;
         if (cfg.customSkyMode != AuroraConfig.CustomSkyMode.VANILLA) {
             int vanillaRgb = state.skyColor == null ? 0
                     : (((int) (state.skyColor.x() * 255f) & 0xFF) << 16)
@@ -67,16 +68,16 @@ public abstract class CustomSkyMixin {
 
     @Inject(method = "renderSun", at = @At("HEAD"), cancellable = true)
     private void aurora$maybeHideSun(RenderPass pass, float alpha, PoseStack poseStack, CallbackInfo ci) {
-        if (!AuroraConfig.get().customSkyShowSun) ci.cancel();
+        if (AuroraConfig.get().overlaysEnabled && !AuroraConfig.get().customSkyShowSun) ci.cancel();
     }
 
     @Inject(method = "renderMoon", at = @At("HEAD"), cancellable = true)
     private void aurora$maybeHideMoon(RenderPass pass, MoonPhase phase, float alpha, PoseStack poseStack, CallbackInfo ci) {
-        if (!AuroraConfig.get().customSkyShowMoon) ci.cancel();
+        if (AuroraConfig.get().overlaysEnabled && !AuroraConfig.get().customSkyShowMoon) ci.cancel();
     }
 
     @Inject(method = "renderStars", at = @At("HEAD"), cancellable = true)
     private void aurora$maybeHideStars(RenderPass pass, float brightness, PoseStack poseStack, CallbackInfo ci) {
-        if (!AuroraConfig.get().customSkyShowStars) ci.cancel();
+        if (AuroraConfig.get().overlaysEnabled && !AuroraConfig.get().customSkyShowStars) ci.cancel();
     }
 }

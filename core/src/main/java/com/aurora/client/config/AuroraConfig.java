@@ -491,10 +491,6 @@ public class AuroraConfig implements Cloneable {
         SLOT_ONLY
     }
 
-    /** @deprecated kept only so old configs don't error on load. Use swingAnimationCurve. */
-    @Deprecated
-    public AnimationCurve animationCurve = AnimationCurve.SMOOTHSTEP;
-
     public enum AnimationCurve {
         LINEAR,
         SINE,
@@ -637,10 +633,13 @@ public class AuroraConfig implements Cloneable {
     /** RGB drawn through the glint mask; alpha scales its coverage. */
     public int glintColor = 0xFFFF0000;
     public boolean glintColorTintArmor = true; // also recolor worn-armor glint
-    // ---- Info module (FPS / coords / time toggles) ----
+    // ---- Info module (performance, position and world) ----
     public boolean showFps    = true;
     public boolean showCoords = true;
-    public boolean showTime   = true;
+    public boolean infoSplit = false;
+    public boolean infoPerformance = true;
+    public boolean infoPosition = true;
+    public boolean infoWorld = true;
     /**
      * Shared informational-text color for the plain-readout HUD modules
      * (Info, CPS, Stats, Totem Pops, Reach, Armor text, Ping fallback,
@@ -687,11 +686,6 @@ public class AuroraConfig implements Cloneable {
     public boolean infoShowCpu = false;
     public boolean infoShowGpu = false;
     public boolean infoShowMemory       = false;
-    /** "Ping: 45 ms" — latency to the current server (multiplayer only). */
-    public boolean infoShowPing         = false;
-    /** "CPS: L4 R0" — left/right clicks per second over the last second. */
-    public boolean infoShowCps          = false;
-
     // ---- Info module — playtime tracker ----
     /** Show a "Played:" row in the Info HUD. */
     public boolean infoShowPlaytime     = false;
@@ -895,9 +889,8 @@ public class AuroraConfig implements Cloneable {
 
     public enum HudBackground { NONE, @com.google.gson.annotations.SerializedName(value = "SOLID", alternate = {"AURORA"}) SOLID, VANILLA }
 
-    // ---- Totem tweaks ----
-    public boolean totemTweaksEnabled = false;
-    public int totemParticleScale = 100; // 25..100, percentage
+    public boolean overlaysEnabled = false;
+    public boolean visualEffectsEnabled = false;
 
     // ---- Shield tweaks (first person) ----
     public boolean shieldTweaksEnabled = false;
@@ -1203,9 +1196,7 @@ public class AuroraConfig implements Cloneable {
      */
     public int     waypointBlockRadius    = 0;
     /**
-     * Outline color override for the block highlight. {@code 0} reuses
-     * the waypoint's own color (typical) — exposed only as a config
-     * field for future expansion.
+     * Zero follows each waypoint. Otherwise use the chosen RGB with the waypoint fade.
      */
     public int     waypointBlockOutlineColorOverride = 0;
     /** Show the screen-space label (name + distance) above the beam. */
@@ -1339,12 +1330,6 @@ public class AuroraConfig implements Cloneable {
         return classicDamageTiltActive() ? Math.clamp(damageTiltStrength, 0.0, 1.0) : vanillaStrength;
     }
 
-    // Save-compat stubs — the Smooth FOV feature was removed; these
-    // fields exist only so older config files deserialize cleanly.
-    // Do not wire them up.
-    public boolean smoothFovEnabled = false;
-    public double smoothFovSpeed = 0.15;
-
     public boolean hotbarBounceEnabled = false;
 
     // ---- Container Preview ----
@@ -1354,9 +1339,7 @@ public class AuroraConfig implements Cloneable {
     public boolean containerPreviewShulker    = true;
     /** Show preview for the local player's ender chest items when hovering an Ender Chest item. */
     public boolean containerPreviewEnderChest = true;
-    /** Save-compat stub — the "Other Containers" toggle was removed; this
-     *  field exists only so older config files deserialize cleanly. Do not
-     *  wire it up. */
+    /** Display container data already on a carried block item. */
     public boolean containerPreviewOtherBlocks = true;
     /** Render stack counts under each preview slot. */
     public boolean containerPreviewShowCounts = true;
@@ -1751,7 +1734,10 @@ public class AuroraConfig implements Cloneable {
         json = TextStyleMigrator.migrateConfigJson(json, LOGGER);
         json = TitleBackdrop.migrateConfig(json);
         var root = ResourcePackMigrator.migrateConfig(json);
-        if (root.isJsonObject()) NametagMigrator.migrateConfig(root.getAsJsonObject().asMap());
+        if (root.isJsonObject()) {
+            NametagMigrator.migrateConfig(root.getAsJsonObject().asMap());
+            DisplayMigrator.migrate(root.getAsJsonObject().asMap());
+        }
         AuroraConfig loaded = GSON.fromJson(root, AuroraConfig.class);
         if (loaded == null) throw new com.google.gson.JsonParseException("Config is null");
         try {

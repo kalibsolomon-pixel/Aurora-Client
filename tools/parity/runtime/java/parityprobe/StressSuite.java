@@ -310,7 +310,7 @@ public final class StressSuite {
                     fail(tag + ": Animations preview left an item in a fresh avatar's empty hand");
                 }
             }
-            if (meta.id.equals("pack_tweaks") || meta.id.equals("animations") || meta.id.equals("minimap")) {
+            if (meta.id.equals("overlays") || meta.id.equals("animations") || meta.id.equals("minimap")) {
                 grab(mc, "stress-" + tag + "-detail-" + meta.id);
             }
         });
@@ -779,7 +779,7 @@ public final class StressSuite {
             cfg.zoomEnabled = true;
             cfg.fullBright = true; cfg.fullBrightGamma = 800;
             cfg.noFogEnabled = true; cfg.fogDistanceMultiplier = 10.0;
-            cfg.totemTweaksEnabled = true; cfg.shieldTweaksEnabled = true; cfg.shieldStatusEnabled = true;
+            cfg.overlaysEnabled = cfg.visualEffectsEnabled = true; cfg.shieldTweaksEnabled = true; cfg.shieldStatusEnabled = true;
             cfg.underwaterClarityEnabled = true; cfg.lavaClarityEnabled = true;
             cfg.motionBlurStrength = 0.35; cfg.colorSaturation = 1.25;
             cfg.localTimeEnabled = true; cfg.localTimeTicks = 13000;
@@ -797,9 +797,9 @@ public final class StressSuite {
             cfg.hitregEnabled = true;
             cfg.hitColorEnabled = true; cfg.hitColorTintArmor = true;
             cfg.glintColorEnabled = true; cfg.glintColorTintArmor = true;
-            cfg.infoEnabled = true; cfg.showFps = true; cfg.showCoords = true; cfg.showTime = true;
+            cfg.infoEnabled = true; cfg.showFps = true; cfg.showCoords = true;
             cfg.infoShowBiome = true; cfg.infoShowDimension = true; cfg.infoShowFacing = true;
-            cfg.infoShowFrameTime = true; cfg.infoShowMemory = true; cfg.infoShowCps = true; cfg.infoShowPlaytime = true;
+            cfg.infoShowFrameTime = true; cfg.infoShowMemory = true; cfg.infoShowPlaytime = true;
             cfg.cpsEnabled = true;
             cfg.armorHudEnabled = true; cfg.armorHudShowMainHand = true; cfg.armorHudShowOffHand = true;
             cfg.inventoryHudEnabled = true; cfg.inventoryHudShowHotbar = true;

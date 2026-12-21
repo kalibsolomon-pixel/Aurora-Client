@@ -14,6 +14,7 @@ DOC = ROOT / 'docs/FAIR_PLAY.md'
 # The catalog decides which switches ship off. Spell out partial features so readers
 # can tell, for example, that it is player dots that are covered by the minimap rule.
 SWITCH_LABELS = {
+    'noFogEnabled': 'Distance Fog',
     'underwaterClarityEnabled': 'Underwater clarity',
     'lavaClarityEnabled': 'Lava clarity',
     'localTimeEnabled': 'Override Local Time',

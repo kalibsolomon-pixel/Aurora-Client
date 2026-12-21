@@ -918,17 +918,19 @@ public class HudEditorScreen extends NativeGui.ScreenBase implements ThemedScree
     private void disableViaRegistry(HudModule m) {
         var before = snapshot();
         String regId = m.featureRegistryId();
+        boolean splitInfo = m instanceof com.aurora.client.hud.module.InfoModule && AuroraConfig.get().infoSplit;
         for (FeatureMetadata fm : FeatureRegistry.modules()) {
-            if (regId.equals(fm.id)) {
+            if (!splitInfo && regId.equals(fm.id)) {
                 fm.setEnabled(false);
                 changed(before);
                 AuroraConfig.save();
                 return;
             }
         }
-        // Fallback: at least flip the editor-local enabled flag.
+        // A split panel can be hidden independently without disabling every Info HUD panel.
         m.enabled = false;
         changed(before);
+        if (splitInfo) AuroraConfig.save();
     }
 
     /** Open the Aurora detail screen for this module's feature, if it has settings. */

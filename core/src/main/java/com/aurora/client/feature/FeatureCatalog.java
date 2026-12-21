@@ -230,8 +230,8 @@ public final class FeatureCatalog {
         // ---- Modules grid, in card order ----
         module("zoom", "Zoom", "Optical-style zoom bound to a key. Hold it to narrow your field of view and magnify whatever you're looking at.");
         module("full_bright", "Full Bright", "Overrides Minecraft's gamma so dark areas become fully visible. Caves, the underwater, and night-time terrain light up.");
-        module("no_fog", "No Fog", "Pushes back the distance fog that normally hides far terrain. You see further across oceans and open landscapes.");
-        module("pack_tweaks", "Pack Tweaks", "Quality-of-life visual tweaks — totem particles, shields, fluid clarity, motion blur, saturation, local time/weather, custom skies, and fire overlay.");
+        module("visual_effects", "Visual Effects", "Adjust motion blur and world color saturation.");
+        module("overlays", "Overlays", "Adjust fire, shields, fog, liquid clarity, time, weather and skies.");
         module("player_health", "Health Indicators", "Shows the health of mobs and players above them, as a number or as vanilla's heart bar, and your own health as an exact number on the HUD.");
         module("free_look", "Free Look", "Hold a key to swivel the camera around your character without changing the direction you're actually moving or facing.");
         module("saturation_bar", "Saturation Bar", "Overlays your hidden saturation level on top of the food bar.");
@@ -243,7 +243,7 @@ public final class FeatureCatalog {
         module("better_hitreg", "Better Hitreg", "Client-side hit registration feedback for PvP — plays your hit sound and hurt animation after a latency you choose instead of waiting for the server. Original project by Jass.");
         module("hit_color", "Hit Color", "Recolors the red flash that overlays an entity when it takes damage.");
         module("glint_color", "Glint Color", "Recolors the animated shimmer that enchanted items and armor give off.");
-        module("info_module", "Info HUD", "A configurable corner readout of useful at-a-glance info — FPS, coordinates, time of day, facing, biome, dimension, light level, playtime and more.");
+        module("info_module", "Info HUD", "Build a custom debug display with performance, position and world panels.");
         module("cps", "CPS", "Shows your current clicks-per-second as a HUD counter.");
         module("armor_hud", "Armor HUD", "Displays your equipped armor pieces — and optionally your main and off hands — with their remaining durability on the HUD.");
         module("inventory_hud", "Inventory HUD", "Displays your main inventory grid on the HUD — and optionally your hotbar — so you can check supplies at a glance.");
@@ -300,8 +300,8 @@ public final class FeatureCatalog {
         classify("zoom", FairPlay.VANILLA_INFORMATION, "Narrows the field of view while a key is held, as the vanilla spyglass does.");
         // ADR 0007 also keeps these two visibility aids off despite their vanilla-equivalent class.
         classify("full_bright", FairPlay.VANILLA_INFORMATION, "Extends the vanilla Brightness setting past its maximum, so unlit areas are visible. Off in a fresh install.", "fullBright");
-        classify("no_fog", FairPlay.VANILLA_INFORMATION, "Pushes distance fog back, so terrain inside your render distance is visible sooner than in vanilla. Off in a fresh install.", "noFogEnabled");
-        classify("pack_tweaks", FairPlay.COSMETIC, "Totem particle size, shield position and status tint, motion blur, colour saturation, custom skies, and fire overlay. Fluid clarity and client-side local time/weather improve visibility and ship off.", "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled");
+        classify("visual_effects", FairPlay.COSMETIC, "Adjusts world motion blur and color saturation without affecting the HUD.");
+        classify("overlays", FairPlay.VANILLA_INFORMATION, "Changes fire, shields and skies. Distance fog, fluid clarity and local time and weather overrides ship off.", "noFogEnabled", "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled");
         classify("player_health", FairPlay.INFORMATION_ADVANTAGE, "Shows the health of nearby mobs and players above them, and your own health to two decimals. Vanilla does not show other players' health. Players have their own switch, also off.", "playerHealthIndicators", "playerHealthShowPlayers", "playerHealthHudEnabled");
         classify("free_look", FairPlay.INFORMATION_ADVANTAGE, "Lets the camera look around without turning the character, a view vanilla does not allow.", "freeLookEnabled");
         classify("saturation_bar", FairPlay.VANILLA_INFORMATION, "Shows your own saturation on the food bar.");
@@ -313,7 +313,7 @@ public final class FeatureCatalog {
         classify("better_hitreg", FairPlay.LOCAL_TIMING, "Plays your hit's sound, hurt animation and particles on your screen after a delay you choose instead of waiting for the server's copy. It does not change what the game sends for movement or combat, or when, and it sends nothing of its own. The feature is off in a fresh install.", "hitregEnabled");
         classify("hit_color", FairPlay.COSMETIC, "Recolors the flash on an entity that takes damage and sets how long it shows.");
         classify("glint_color", FairPlay.COSMETIC, "Recolors the enchantment glint.");
-        classify("info_module", FairPlay.VANILLA_INFORMATION, "Shows FPS, coordinates, time, biome and similar readouts that the F3 screen also has.");
+        classify("info_module", FairPlay.VANILLA_INFORMATION, "Shows FPS, coordinates, biome and similar readouts that the F3 screen also has.");
         classify("cps", FairPlay.VANILLA_INFORMATION, "Counts your own clicks.");
         classify("armor_hud", FairPlay.VANILLA_INFORMATION, "Shows your own armor, hands and their durability.");
         classify("inventory_hud", FairPlay.VANILLA_INFORMATION, "Shows your own inventory slots on the HUD. Off in a fresh install.", "inventoryHudEnabled");
@@ -396,9 +396,9 @@ public final class FeatureCatalog {
         mixin("GlintBufferSourceMixin", "Alternative Glint", "glint_color").gates("glintColorAlternative");
         mixin("RenderTypesGlintAccessor", "Alternative Glint", "glint_color").gates("glintColorAlternative");
         mixin("InGameHudPotionOverlayMixin", "hiding the vanilla effect icons behind the Potion HUD", "potion_hud");
-        mixin("NoFogMixin", "pushing back the distance fog", "no_fog").gates("noFogEnabled");
-        mixin("UnderwaterClarityMixin", "underwater clarity", "pack_tweaks").gates("underwaterClarityEnabled");
-        mixin("MouseClickTrackerMixin", "counting clicks for the CPS readouts", "cps", "keystrokes", "info_module");
+        mixin("NoFogMixin", "pushing back the distance fog", "overlays").gates("noFogEnabled");
+        mixin("UnderwaterClarityMixin", "underwater clarity", "overlays").gates("underwaterClarityEnabled");
+        mixin("MouseClickTrackerMixin", "counting clicks for the CPS readouts", "cps", "keystrokes");
         mixin("DamageTiltMixin", "the 1.8-style damage tilt", "animations").gates("damageTiltEnabled");
         mixin("HandMotionMixin", "hand sway, first-person item use and classic block poses", "animations")
                 .gates("animBlockHitSwing", "animFirstPersonBrush", "animFirstPersonGoatHorn");
@@ -428,23 +428,22 @@ public final class FeatureCatalog {
                 .gates("nametagStyleTextShadow");
         mixin("LivingEntityRendererExtractMixin", "entity health labels", "player_health")
                 .gates("playerHealthIndicators");
-        mixin("LavaClarityMixin", "lava clarity", "pack_tweaks").gates("lavaClarityEnabled");
-        mixin("LavaOverlayMixin", "hiding and adjusting the first-person fire and lava overlay", "pack_tweaks")
+        mixin("LavaClarityMixin", "lava clarity", "overlays").gates("lavaClarityEnabled");
+        mixin("LavaOverlayMixin", "hiding and adjusting the first-person fire and lava overlay", "overlays")
                 .gates("fireOverlayHide");
-        mixin("LocalTimeMixin", "client-side local time override", "pack_tweaks").gates("localTimeEnabled");
-        mixin("LocalWeatherMixin", "client-side local weather override", "pack_tweaks").gates("localWeatherEnabled");
-        mixin("CustomSkyMixin", "custom skies, celestial visibility and star brightness", "pack_tweaks")
+        mixin("LocalTimeMixin", "client-side local time override", "overlays").gates("localTimeEnabled");
+        mixin("LocalWeatherMixin", "client-side local weather override", "overlays").gates("localWeatherEnabled");
+        mixin("CustomSkyMixin", "custom skies, celestial visibility and star brightness", "overlays")
                 .gates("customSkyHideVoid");
         mixin("ClientPlayerAttackMixin", "limiting entity health to entities you attacked", "player_health")
                 .gates("playerHealthOnlyAttacked");
         mixin("ClientPlayNetworkHandlerWorldJoinMixin", "clearing per-entity caches when you change worlds");
-        mixin("TotemParticleMixin", "totem particle size", "pack_tweaks").gates("totemTweaksEnabled");
-        mixin("HeldItemRendererTweaksMixin", "item scale, legacy swing arc and shield position", "item_scale", "animations", "pack_tweaks")
+        mixin("HeldItemRendererTweaksMixin", "item scale, legacy swing arc and shield position", "item_scale", "animations", "overlays")
                 .gates("itemScaleEnabled", "smoothAnimationsEnabled", "shieldTweaksEnabled");
         mixin("HeldItemSeamFixMixin", "the held item seam fix", "held_item_seams").gates("fixHeldItemSeams");
         mixin("PlayerHealthLabelMixin", "entity health labels", "player_health").gates("playerHealthIndicators");
-        mixin("ParticleAccessor", "resizing and recoloring particles", "particles", "pack_tweaks")
-                .gates("particleControlsEnabled", "totemTweaksEnabled");
+        mixin("ParticleAccessor", "resizing and recoloring particles", "particles")
+                .gates("particleControlsEnabled");
         mixin("ClientPacketListenerEntityEventMixin", "counting totem pops", "totem_pop", "nametags").gates("totemPopEnabled", "nametagTotemPopsEnabled");
         mixin("ItemTooltipImageMixin", "container previews in tooltips", "container_preview").gates("containerPreviewEnabled");
         mixin("ItemContainerContentsTooltipMixin", "container previews in tooltips", "container_preview")
@@ -453,8 +452,8 @@ public final class FeatureCatalog {
         mixin("ItemEntityRendererSubmitMixin", "dropped item physics", "item_physics").gates("itemPhysicsEnabled");
         mixin("ItemEntityRenderStateMixin", "dropped item physics", "item_physics").gates("itemPhysicsEnabled");
         mixin("ParticleEngineMixin", "hiding, resizing and recoloring particles", "particles").gates("particleControlsEnabled");
-        mixin("PlayerItemInHandLayerMixin", "the shield status color in third person", "pack_tweaks").gates("shieldStatusEnabled");
-        mixin("ShieldSpecialRendererMixin", "the shield status color", "pack_tweaks").gates("shieldStatusEnabled");
+        mixin("PlayerItemInHandLayerMixin", "the shield status color in third person", "overlays").gates("shieldStatusEnabled");
+        mixin("ShieldSpecialRendererMixin", "the shield status color", "overlays").gates("shieldStatusEnabled");
         mixin("MixinFont", "Aurora's fonts", "text_fonts");
         // Gateless on purpose (ADR 0004's "harmless alone" arm): it only
         // maintains the window-scope counter, read while textRendererMode is
@@ -674,8 +673,8 @@ public final class FeatureCatalog {
         // ---- Feature-level boolean gates (owned exclusively by each feature for crash quarantine) ----
         featureGates("zoom", "zoomEnabled");
         featureGates("full_bright", "fullBright");
-        featureGates("no_fog", "noFogEnabled");
-        featureGates("pack_tweaks", "totemTweaksEnabled", "shieldTweaksEnabled", "shieldStatusEnabled",
+        featureGates("visual_effects", "visualEffectsEnabled");
+        featureGates("overlays", "overlaysEnabled", "noFogEnabled", "shieldTweaksEnabled", "shieldStatusEnabled",
                 "underwaterClarityEnabled", "lavaClarityEnabled", "localTimeEnabled", "localWeatherEnabled",
                 "customSkyHideVoid", "fireOverlayHide");
         featureGates("player_health", "playerHealthIndicators", "playerHealthHudEnabled",

@@ -350,6 +350,7 @@ public class SegmentedControl extends Widget {
             }
 
             int color = disabled ? MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED)
+                    : isSelected && toggledOn != null && MaterialSurface.inspector() ? MaterialSurface.inspectorInk()
                     : isSelected ? MaterialSurface.color(MaterialSurface.unified() && !accentSegments() ? ThemeToken.ON_BACKGROUND : ThemeToken.ON_ACCENT)
                     : AuroraAnim.lerpArgb(
                             MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY),

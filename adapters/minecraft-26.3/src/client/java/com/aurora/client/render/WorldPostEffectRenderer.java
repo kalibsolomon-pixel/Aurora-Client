@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Fullscreen Blaze3D world post-processing for Pack Tweaks (motion blur and
+ * Fullscreen Blaze3D world post-processing for Visual Effects (motion blur and
  * colour saturation) on Minecraft 26.3 (OpenGL and native Vulkan).
  */
 public final class WorldPostEffectRenderer {
@@ -74,7 +74,7 @@ public final class WorldPostEffectRenderer {
     public static void applyIfNeeded() {
         if (failed) return;
         AuroraConfig cfg = AuroraConfig.get();
-        if (!PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
+        if (!cfg.visualEffectsEnabled || !PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
             if (texA != null || texB != null) retireTextures();
             historyValid = false;
             lastFrameNanos = 0L;

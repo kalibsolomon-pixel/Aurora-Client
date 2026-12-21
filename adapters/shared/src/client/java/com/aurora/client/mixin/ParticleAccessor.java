@@ -9,8 +9,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
  * {@code rCol}/{@code gCol}/{@code bCol} fields on
  * {@link SingleQuadParticle} for read+write.
  *
- * <p>Used by {@link TotemParticleMixin} to scale particles after
- * construction, and by {@link ParticleEngineMixin} to apply the
+ * <p>Used by {@link ParticleEngineMixin} for the
  * per-particle color overlay tint from the Particles module.
  */
 @Mixin(SingleQuadParticle.class)

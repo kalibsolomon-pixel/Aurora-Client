@@ -66,7 +66,7 @@ class ProfileMetadataAndControlsTest {
             live.profilesOwnControls = live.profilesOwnPacks = true;
             live.zoomKey = KeyCombo.of(42, KeyCombo.CTRL);
             live.memoryEnabled = live.pulsarEnabled = live.hitregEnabled = true;
-            live.keystrokesEnabled = live.infoShowCps = live.minimapShowPlayers = true;
+            live.keystrokesEnabled = live.minimapShowPlayers = true;
             var bindings = Map.of("key.jump", "key.keyboard.j");
             BRIDGE.live = bindings;
             assertTrue(manager.create("pvp"));
@@ -103,14 +103,14 @@ class ProfileMetadataAndControlsTest {
 
     private static void checkStarter(AuroraConfig cfg, StarterProfile starter) {
         assertTrue(cfg.saturationBarEnabled);
-        assertFalse(cfg.keystrokesEnabled || cfg.cpsEnabled || cfg.infoShowCps || cfg.pingHudEnabled);
+        assertFalse(cfg.keystrokesEnabled || cfg.cpsEnabled || cfg.pingHudEnabled);
         assertFalse(cfg.toolDurabilityAlertEnabled || cfg.effectExpiryAlertEnabled);
         assertFalse(cfg.hitregEnabled || cfg.memoryEnabled || cfg.pulsarEnabled || cfg.freeLookEnabled);
         assertFalse(cfg.minimapShowCoords || cfg.minimapShowBiome || cfg.minimapShowPlayers || cfg.minimapShowEntities);
         assertTrue(cfg.moduleLayouts.get("info").enabled);
         switch (starter) {
             case PVP -> {
-                assertTrue(cfg.infoEnabled && cfg.showFps && cfg.infoShowPing && cfg.hitboxEnabled
+                assertTrue(cfg.infoEnabled && cfg.showFps && cfg.hitboxEnabled
                         && cfg.crosshairEnabled && cfg.armorHudEnabled && cfg.potionHudEnabled);
                 assertFalse(cfg.showCoords || cfg.armorAlertEnabled || cfg.worldMapEnabled
                         || cfg.minimapEnabled || cfg.waypointsEnabled || cfg.deathWaypointEnabled);
@@ -130,7 +130,7 @@ class ProfileMetadataAndControlsTest {
             }
             case MINIMAL -> {
                 assertTrue(cfg.infoEnabled && cfg.showCoords && cfg.hitboxEnabled && cfg.worldMapEnabled && cfg.deathWaypointEnabled);
-                assertFalse(cfg.showFps || cfg.infoShowPing || cfg.waypointsEnabled || cfg.minimapEnabled
+                assertFalse(cfg.showFps || cfg.waypointsEnabled || cfg.minimapEnabled
                         || cfg.crosshairEnabled || cfg.armorHudEnabled || cfg.potionHudEnabled || cfg.armorAlertEnabled);
                 assertEquals(AuroraConfig.HudBackground.NONE, cfg.infoBgMode);
             }

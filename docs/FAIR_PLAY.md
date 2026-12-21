@@ -46,7 +46,6 @@ start off. Existing players keep their saved preferences.
 - Full Bright
 - Inventory HUD
 - Memory
-- No Fog
 - Pulsar
 - Scoreboard HUD
 - Streamer Mode
@@ -59,7 +58,7 @@ start off. Existing players keep their saved preferences.
 | Health Indicators | Show Above Entities, Show Players, Show on HUD |
 | Minimap | Show Players |
 | Nametags | Show Totem Pops |
-| Pack Tweaks | Underwater clarity, Lava clarity, Override Local Time, Override Local Weather |
+| Overlays | Distance Fog, Underwater clarity, Lava clarity, Override Local Time, Override Local Weather |
 | Totem Pop Counter | Show Other Players |
 
 ## On in a fresh install, and worth knowing
@@ -73,8 +72,8 @@ start off. Existing players keep their saved preferences.
 | Pulsar | Information advantage | Records locally observed combat, including opponents, and derives fight analytics and offline reports. It never changes attacks or sends packets. |
 | Zoom | Vanilla equivalent | Narrows the field of view while a key is held, as the vanilla spyglass does. |
 | Full Bright | Vanilla equivalent | Extends the vanilla Brightness setting past its maximum, so unlit areas are visible. Off in a fresh install. |
-| No Fog | Vanilla equivalent | Pushes distance fog back, so terrain inside your render distance is visible sooner than in vanilla. Off in a fresh install. |
-| Pack Tweaks | Cosmetic | Totem particle size, shield position and status tint, motion blur, colour saturation, custom skies, and fire overlay. Fluid clarity and client-side local time/weather improve visibility and ship off. |
+| Visual Effects | Cosmetic | Adjusts world motion blur and color saturation without affecting the HUD. |
+| Overlays | Vanilla equivalent | Changes fire, shields and skies. Distance fog, fluid clarity and local time and weather overrides ship off. |
 | Health Indicators | Information advantage | Shows the health of nearby mobs and players above them, and your own health to two decimals. Vanilla does not show other players' health. Players have their own switch, also off. |
 | Free Look | Information advantage | Lets the camera look around without turning the character, a view vanilla does not allow. |
 | Saturation Bar | Vanilla equivalent | Shows your own saturation on the food bar. |
@@ -86,7 +85,7 @@ start off. Existing players keep their saved preferences.
 | Better Hitreg | Local timing | Plays your hit's sound, hurt animation and particles on your screen after a delay you choose instead of waiting for the server's copy. It does not change what the game sends for movement or combat, or when, and it sends nothing of its own. The feature is off in a fresh install. |
 | Hit Color | Cosmetic | Recolors the flash on an entity that takes damage and sets how long it shows. |
 | Glint Color | Cosmetic | Recolors the enchantment glint. |
-| Info HUD | Vanilla equivalent | Shows FPS, coordinates, time, biome and similar readouts that the F3 screen also has. |
+| Info HUD | Vanilla equivalent | Shows FPS, coordinates, biome and similar readouts that the F3 screen also has. |
 | CPS | Vanilla equivalent | Counts your own clicks. |
 | Armor HUD | Vanilla equivalent | Shows your own armor, hands and their durability. |
 | Inventory HUD | Vanilla equivalent | Shows your own inventory slots on the HUD. Off in a fresh install. |

@@ -100,7 +100,8 @@ public final class MinimapModule extends HudModule {
         int border = HudText.color(cfg.minimapBorderColor);
         float shapeRadius = cfg.minimapCircular ? size * .5f
                 : 0f;
-        int alpha = (int) (MapTransform.bounded(cfg.minimapTerrainAlpha, 0, 1) * 255);
+        int alpha = !cfg.minimapShowTerrain && cfg.minimapBgMode == AuroraConfig.HudBackground.NONE
+                ? 0 : (int) (MapTransform.bounded(cfg.minimapTerrainAlpha, 0, 1) * 255);
         // Interpolate to the frame's camera pose (the same partial tick the camera
         // uses), otherwise everything on the map steps at 20 TPS.
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);

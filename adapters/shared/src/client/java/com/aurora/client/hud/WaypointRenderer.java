@@ -421,7 +421,8 @@ public final class WaypointRenderer {
 
         // Aurora's shared GPU-expanded lines retain a two-device-pixel stroke
         // at any distance; camera subtraction stays in double precision.
-        int lineArgb = (Math.min(255, a + 38) << 24) | rgb;
+        int override = AuroraConfig.get().waypointBlockOutlineColorOverride;
+        int lineArgb = (Math.min(255, a + 38) << 24) | (override == 0 ? rgb : override & 0xFFFFFF);
         WorldLineRenderer.drawBoxOutline(WorldLineRenderer.getOccludedLineBuffer(consumers), m, camPos,
                 w.x - radius - (double) HIGHLIGHT_EPSILON, w.y - (double) HIGHLIGHT_EPSILON,
                 w.z - radius - (double) HIGHLIGHT_EPSILON,

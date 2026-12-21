@@ -18,8 +18,8 @@ public final class FeatureIcons {
         ICONS.put("theme",                 "\uE40A"); // palette
         ICONS.put("zoom",                  "\uE8FF"); // zoom_in
         ICONS.put("full_bright",           "\uE430"); // wb_sunny (brightness)
-        ICONS.put("no_fog",                "\uF15C"); // cloud
-        ICONS.put("pack_tweaks",           "\uE87B"); // extension (puzzle)
+        ICONS.put("visual_effects",                "\uF15C"); // cloud
+        ICONS.put("overlays",           "\uE87B"); // extension (puzzle)
         ICONS.put("player_health",         "\uE87D"); // favorite (heart)
         ICONS.put("free_look",             "\uE8F4"); // visibility (eye)
         ICONS.put("saturation_bar",        "\uEAAC"); // cookie

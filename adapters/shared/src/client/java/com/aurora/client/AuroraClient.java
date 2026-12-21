@@ -126,6 +126,8 @@ public class AuroraClient implements ClientModInitializer {
 
         moduleManager = new HudModuleManager();
         moduleManager.register(new InfoModule());
+        moduleManager.register(new InfoModule(InfoModule.Panel.POSITION));
+        moduleManager.register(new InfoModule(InfoModule.Panel.WORLD));
         moduleManager.register(new CpsModule());
         moduleManager.register(new ArmorModule());
         moduleManager.register(new InventoryModule());
@@ -201,8 +203,8 @@ public class AuroraClient implements ClientModInitializer {
                 client -> {
                     com.aurora.client.util.GlintColor.tick();
                     AuroraConfig cfg = AuroraConfig.get();
-                    if (cfg.localTimeEnabled != lastLocalTimeEnabled || cfg.localTimeTicks != lastLocalTimeTicks) {
-                        lastLocalTimeEnabled = cfg.localTimeEnabled;
+                    if ((cfg.overlaysEnabled && cfg.localTimeEnabled) != lastLocalTimeEnabled || cfg.localTimeTicks != lastLocalTimeTicks) {
+                        lastLocalTimeEnabled = cfg.overlaysEnabled && cfg.localTimeEnabled;
                         lastLocalTimeTicks = cfg.localTimeTicks;
                         if (client != null && client.level != null && !com.aurora.client.memory.MemoryViewer.watching()) {
                             client.level.environmentAttributes().invalidateTickCache();

@@ -25,7 +25,6 @@ public enum StarterProfile {
 
         cfg.infoEnabled = this != SMP;
         cfg.showFps = this == PVP;
-        cfg.infoShowPing = this == PVP;
         cfg.showCoords = this == MINIMAL;
         cfg.infoBgMode = this == PVP ? HudBackground.SOLID : HudBackground.NONE;
 

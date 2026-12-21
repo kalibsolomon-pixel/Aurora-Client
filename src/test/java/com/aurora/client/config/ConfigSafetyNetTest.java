@@ -244,10 +244,10 @@ class ConfigSafetyNetTest {
                 """, PortableProfile.Section.ALL);
         assertTrue(manager.switchTo(copy));
         var cfg = AuroraConfig.get();
-        assertFalse(PackTweaksSettings.isEnabled(cfg));
+        assertFalse(cfg.overlaysEnabled);
         assertFalse(manager.exportActive(PortableProfile.Section.ALL).contains("hurtCam"));
-        PackTweaksSettings.setEnabled(cfg, true);
-        PackTweaksSettings.setEnabled(cfg, false);
+        cfg.overlaysEnabled = true;
+        cfg.overlaysEnabled = false;
         assertTrue(cfg.smoothAnimationsEnabled && cfg.damageTiltEnabled);
         assertEquals(0.7, cfg.damageTiltStrength);
     }

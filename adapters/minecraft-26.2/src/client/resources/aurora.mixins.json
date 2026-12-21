@@ -69,7 +69,6 @@
     "CustomSkyMixin",
     "ClientPlayerAttackMixin",
     "ClientPlayNetworkHandlerWorldJoinMixin",
-    "TotemParticleMixin",
     "HeldItemRendererTweaksMixin",
     "HeldItemSeamFixMixin",
     "PlayerHealthLabelMixin",
