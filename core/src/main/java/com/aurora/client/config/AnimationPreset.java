@@ -25,9 +25,6 @@ public enum AnimationPreset {
         c.damageTiltStrength = 1;
         c.viewBobAmplitude = classic ? 0.5 : 1;
         c.hotbarBounceEnabled = false;
-        c.idleSwayEnabled = immersive;
-        c.idleSwayStrength = 1;
-        c.idleSwayCurve = AuroraConfig.IdleSwayCurve.SINE_BREATH;
         if (!externalPoses) {
             c.animSprint = c.animSwim = c.animGlide = immersive;
             c.animConsumePose = c.animShieldTracking = c.animCrawl = immersive;
@@ -63,8 +60,7 @@ public enum AnimationPreset {
                 && c.animReequip == p.animReequip && c.animRetroBackwardsWalk == p.animRetroBackwardsWalk
                 && c.animClassicSneak == p.animClassicSneak && c.damageTiltEnabled == p.damageTiltEnabled
                 && c.damageTiltStrength == p.damageTiltStrength && c.viewBobAmplitude == p.viewBobAmplitude
-                && c.hotbarBounceEnabled == p.hotbarBounceEnabled && c.idleSwayEnabled == p.idleSwayEnabled
-                && c.idleSwayStrength == p.idleSwayStrength && c.idleSwayCurve == p.idleSwayCurve
+                && c.hotbarBounceEnabled == p.hotbarBounceEnabled
                 && (external || (c.animConsumePose == p.animConsumePose && c.animShieldTracking == p.animShieldTracking
                 && c.animDetailedConsume == p.animDetailedConsume && c.animBrush == p.animBrush && c.animGoatHorn == p.animGoatHorn
                 && c.animCrawl == p.animCrawl && c.animArchery == p.animArchery && c.animMapReading == p.animMapReading

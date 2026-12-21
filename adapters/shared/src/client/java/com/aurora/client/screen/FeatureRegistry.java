@@ -1843,28 +1843,6 @@ public final class FeatureRegistry {
                                 () -> cfg.animHandSway,
                                 v -> cfg.animHandSway = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.animHandSway).percent()
                                 .description("How far your hands lag behind when you turn or look up and down. 100% is vanilla; 0% keeps them fixed to the view."),
-                        new BooleanSetting("Idle Sway",
-                                () -> cfg.idleSwayEnabled, v -> cfg.idleSwayEnabled = v).resetDefault("idleSwayEnabled", () -> defaults.idleSwayEnabled)
-                                .description("Adds a breathing/float to your held items while standing still. Pauses during swings so it never fights the attack animation. Supports very high intensities for dramatic drift."),
-                        new EnumSetting<>("Idle Sway Curve",
-                                AuroraConfig.IdleSwayCurve.class,
-                                () -> cfg.idleSwayCurve,
-                                v -> cfg.idleSwayCurve = v).resetDefault(() -> defaults.idleSwayCurve)
-                                .valueDescriptions(c -> switch (c) {
-                                    case SINE_BREATH -> "Single pure sine — a gentle, even breathing motion.";
-                                    case LISSAJOUS -> "Lissajous (1:2) — a smooth figure-8 / infinity path.";
-                                    case SMOOTHSTEP_DRIFT -> "Cubic ease shaping — flatter at the ends, more deliberate drift.";
-                                    case DOUBLE_SINE -> "Double-frequency sine — quicker, shallower wobble (nervous/twitchy).";
-                                    case PENDULUM -> "Triple-harmonic pendulum — rich, organic, pendulum-like sway.";
-                                    case CIRCULAR -> "Circular orbit — the item traces a clean circle (very dramatic at high intensity).";
-                                })
-                                .description("Movement curve shaping the idle sway oscillation. Some curves look far more dramatic at high intensity than others.")
-                                .disabled(() -> !cfg.idleSwayEnabled),
-                        SliderSetting.of("Idle Sway Strength",
-                                () -> cfg.idleSwayStrength,
-                                v -> cfg.idleSwayStrength = v, 0.0, 10.0, 0.5).resetDefault(() -> defaults.idleSwayStrength)
-                                .disabled(() -> !cfg.idleSwayEnabled)
-                                .description("How pronounced the idle sway is. 1.0 is a gentle breath; 5.0+ is dramatic drift. Some curves (Circular, Lissajous) shine at high values."),
 
                         new SectionHeaderSetting("Using & Switching Items"),
                         new SegmentedSetting<>("Eating & Drinking", AuroraConfig.EatStyle.class,
@@ -1971,7 +1949,7 @@ public final class FeatureRegistry {
                 ),
                 java.util.List.of(
                         "smoothAnimations", "swingAnimationCurve", "swingStyle", "anim",
-                        "viewBobAmplitude", "idleSway",
+                        "viewBobAmplitude",
                         "damageTilt", "hotbarBounce"));
 
         // ---- Keystrokes Display ----

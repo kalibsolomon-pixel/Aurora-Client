@@ -445,12 +445,6 @@ public class AuroraConfig implements Cloneable {
 
     /** Multiplier on the camera head-bob amplitude. 1.0 = vanilla, 0.0 = none, 2.0 = double. */
     public double viewBobAmplitude = 1.0;
-    /** Subtle held-item breathing/sway when standing still. */
-    public boolean idleSwayEnabled = false;
-    /** Strength of the idle sway (0.0..10.0). Allows much higher intensities for dramatic drift. */
-    public double idleSwayStrength = 1.0;
-    /** Movement curve shaping the idle sway oscillation. */
-    public IdleSwayCurve idleSwayCurve = IdleSwayCurve.SINE_BREATH;
 
     // ---- Animations, 2026-11-18 pass (OverflowAnimations research, items 1-4) ----
     // Every option is display-only and its default is vanilla. The shared
@@ -495,25 +489,6 @@ public class AuroraConfig implements Cloneable {
         VANILLA,
         /** Dip only on a hotbar slot change; same-slot count, durability and component updates show at once. */
         SLOT_ONLY
-    }
-
-    /**
-     * Movement curves for idle held-item sway. Each shapes the oscillation
-     * differently, from a gentle breath to dramatic figure-8 drifts.
-     */
-    public enum IdleSwayCurve {
-        /** Single pure sine — a gentle, even breathing motion. */
-        SINE_BREATH,
-        /** Sum of two sines (lissajous 1:2) — a smooth figure-8 / infinity path. */
-        LISSAJOUS,
-        /** Cubic ease shaping — flatter at the ends, more deliberate drift. */
-        SMOOTHSTEP_DRIFT,
-        /** Double-frequency sine — quicker, shallower wobble (nervous/twitchy). */
-        DOUBLE_SINE,
-        /** Triple-harmonic pendulum — rich, organic, pendulum-like sway. */
-        PENDULUM,
-        /** Circular orbit — the item traces a clean circle (high intensity = dramatic). */
-        CIRCULAR
     }
 
     /** @deprecated kept only so old configs don't error on load. Use swingAnimationCurve. */

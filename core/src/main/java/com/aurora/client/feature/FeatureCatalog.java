@@ -439,8 +439,8 @@ public final class FeatureCatalog {
                 .gates("playerHealthOnlyAttacked");
         mixin("ClientPlayNetworkHandlerWorldJoinMixin", "clearing per-entity caches when you change worlds");
         mixin("TotemParticleMixin", "totem particle size", "pack_tweaks").gates("totemTweaksEnabled");
-        mixin("HeldItemRendererTweaksMixin", "item scale, idle sway and shield position", "item_scale", "animations", "pack_tweaks")
-                .gates("itemScaleEnabled", "idleSwayEnabled", "shieldTweaksEnabled");
+        mixin("HeldItemRendererTweaksMixin", "item scale, legacy swing arc and shield position", "item_scale", "animations", "pack_tweaks")
+                .gates("itemScaleEnabled", "smoothAnimationsEnabled", "shieldTweaksEnabled");
         mixin("HeldItemSeamFixMixin", "the held item seam fix", "held_item_seams").gates("fixHeldItemSeams");
         mixin("PlayerHealthLabelMixin", "entity health labels", "player_health").gates("playerHealthIndicators");
         mixin("ParticleAccessor", "resizing and recoloring particles", "particles", "pack_tweaks")
@@ -710,7 +710,7 @@ public final class FeatureCatalog {
                 "animNoUseDip", "animNoCooldownDip", "animRetroBackwardsWalk", "animClassicSneak",
                 "animConsumePose", "animDetailedConsume", "animBrush", "animGoatHorn", "animShieldTracking",
                 "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide",
-                "hotbarBounceEnabled", "idleSwayEnabled");
+                "hotbarBounceEnabled");
         featureGates("keystrokes", "keystrokesEnabled");
         featureGates("minimap", "minimapEnabled");
         featureGates("scoreboard", "scoreboardEnabled");
