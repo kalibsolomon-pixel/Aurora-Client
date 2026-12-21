@@ -43,6 +43,10 @@ public final class ScreenshotIO {
     private static final int PREVIEW_MAX_H = 540;
 
     private static final AtomicLong SEQ = new AtomicLong();
+    private static final ExecutorService PREVIEWS = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("Aurora-Preview").factory());
+    private static final ExecutorService CLIPBOARD = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("Aurora-Clipboard").factory());
     private static final ExecutorService IO_POOL = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "Aurora-ScreenshotIO");
         t.setDaemon(true);
@@ -163,7 +167,7 @@ public final class ScreenshotIO {
         int maxW = large ? PREVIEW_MAX_W : THUMB_MAX_W;
         int maxH = large ? PREVIEW_MAX_H : THUMB_MAX_H;
         Path path = entry.path();
-        IO_POOL.execute(() -> {
+        (large ? PREVIEWS : IO_POOL).execute(() -> {
             synchronized (DECODE_LOCK) {
                 if (requestGeneration != generation) return;
                 if (!requested.contains(key) && !previous.contains(key)) {
@@ -212,11 +216,17 @@ public final class ScreenshotIO {
         }
         CACHE.clear();
         synchronized (DECODE_LOCK) {
+            FAILED.clear();
+            invalidateDecodes();
+        }
+    }
+
+    public static void invalidateDecodes() {
+        synchronized (DECODE_LOCK) {
             generation++;
             IN_FLIGHT.clear();
             requested.clear();
             previous.clear();
-            FAILED.clear();
             DecodedResult pending;
             while ((pending = READY_UPLOADS.poll()) != null) {
                 pending.image().close();
@@ -326,22 +336,16 @@ public final class ScreenshotIO {
                     String ps = "Add-Type -AssemblyName System.Windows.Forms; "
                             + "$img = [System.Drawing.Image]::FromFile('" + escaped + "'); "
                             + "try { [System.Windows.Forms.Clipboard]::SetImage($img) } finally { $img.Dispose() }";
-                    Process p = new ProcessBuilder("powershell", "-NoProfile", "-STA", "-Command", ps)
-                            .redirectErrorStream(true).start();
-                    if (p.waitFor() == 0) return "Copied image to clipboard";
+                    if (transfer(new ProcessBuilder("powershell", "-NoProfile", "-STA", "-Command", ps))) return "Copied image to clipboard";
                 } else if (os.contains("mac")) {
                     String escaped = abs.toString().replace("\\", "\\\\").replace("\"", "\\\"");
-                    Process p = new ProcessBuilder("osascript", "-e",
-                            "set the clipboard to (read (POSIX file \"" + escaped + "\") as «class PNGf»)")
-                            .redirectErrorStream(true).start();
-                    if (p.waitFor() == 0) return "Copied image to clipboard";
+                    if (transfer(new ProcessBuilder("osascript", "-e",
+                            "set the clipboard to (read (POSIX file \"" + escaped + "\") as «class PNGf»)"))) return "Copied image to clipboard";
                 } else {
-                    Process p = new ProcessBuilder("sh", "-c",
+                    if (transfer(new ProcessBuilder("sh", "-c",
                             "(command -v wl-copy >/dev/null && wl-copy -t image/png < \"$1\") || "
                                     + "(command -v xclip >/dev/null && xclip -selection clipboard -t image/png -i \"$1\")",
-                            "sh", abs.toString())
-                            .redirectErrorStream(true).start();
-                    if (p.waitFor() == 0) return "Copied image to clipboard";
+                            "sh", abs.toString()))) return "Copied image to clipboard";
                 }
             } catch (Throwable t) {
                 LOGGER.warn("[Screenshots] OS image clipboard transfer failed: {}", t.getMessage());
@@ -351,6 +355,21 @@ public final class ScreenshotIO {
                 mc.execute(() -> mc.keyboardHandler.setClipboard(abs.toString()));
             }
             return "Copied screenshot path";
-        }, IO_POOL);
+        }, CLIPBOARD);
+    }
+
+    private static boolean transfer(ProcessBuilder command) throws IOException {
+        Process p = command.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            return p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            if (p.isAlive()) {
+                p.descendants().forEach(ProcessHandle::destroyForcibly);
+                p.destroyForcibly();
+            }
+        }
     }
 }

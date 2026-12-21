@@ -240,30 +240,51 @@ public final class ModrinthApi {
         hashes.forEach(files::add);
         payload.add("hashes", files);
         var installed = lookup("/version_files", payload);
-        if (installed.isEmpty()) return java.util.Map.of();
+        var known = installedHashes(hashes, installed);
+        if (known.isEmpty()) return java.util.Map.of();
+        JsonArray recognized = new JsonArray();
+        known.forEach(recognized::add);
+        payload.add("hashes", recognized);
         payload.add("loaders", only("minecraft"));
         payload.add("game_versions", only(resolveMinecraftVersion()));
         payload.add("version_types", only("release"));
         var latest = lookup("/version_files/update", payload);
-        return selectUpdates(hashes, installed, latest);
+        return selectUpdates(known, installed, latest);
+    }
+
+    static List<String> installedHashes(List<String> hashes, JsonObject installed) {
+        return hashes.stream().distinct().filter(hash -> {
+            if (!(installed.get(hash) instanceof JsonObject current)) return false;
+            try {
+                var primary = extractVersion(current);
+                java.time.Instant.parse(optString(current, "date_published"));
+                return primary != null && hash.equalsIgnoreCase(primary.sha512)
+                        && optString(current, "project_id").matches("[a-zA-Z0-9]+");
+            } catch (RuntimeException malformed) {
+                return false;
+            }
+        }).toList();
     }
 
     static java.util.Map<String, ModrinthVersion> selectUpdates(List<String> hashes, JsonObject installed, JsonObject latest) {
         var updates = new java.util.HashMap<String, ModrinthVersion>();
         for (String hash : hashes) {
-            if (!installed.has(hash) || !latest.has(hash)) continue;
-            var current = installed.getAsJsonObject(hash);
-            var next = latest.getAsJsonObject(hash);
-            var primary = extractVersion(current);
-            var candidate = extractVersion(next);
-            String project = optString(current, "project_id");
-            if (!project.matches("[a-zA-Z0-9]+") || !project.equals(optString(next, "project_id"))
-                    || primary == null || !hash.equalsIgnoreCase(primary.sha512) || candidate == null
-                    || hash.equalsIgnoreCase(candidate.sha512) || !"release".equals(candidate.versionType)
-                    || !candidate.downloadUrl.startsWith("https://cdn.modrinth.com/")) continue;
-            if (java.time.Instant.parse(optString(next, "date_published"))
-                    .isAfter(java.time.Instant.parse(optString(current, "date_published"))))
-                updates.put(hash, candidate);
+            if (!(installed.get(hash) instanceof JsonObject current)
+                    || !(latest.get(hash) instanceof JsonObject next)) continue;
+            try {
+                var primary = extractVersion(current);
+                var candidate = extractVersion(next);
+                String project = optString(current, "project_id");
+                if (!project.matches("[a-zA-Z0-9]+") || !project.equals(optString(next, "project_id"))
+                        || primary == null || !hash.equalsIgnoreCase(primary.sha512) || candidate == null
+                        || hash.equalsIgnoreCase(candidate.sha512) || !"release".equals(candidate.versionType)
+                        || !candidate.downloadUrl.startsWith("https://cdn.modrinth.com/")) continue;
+                if (java.time.Instant.parse(optString(next, "date_published"))
+                        .isAfter(java.time.Instant.parse(optString(current, "date_published"))))
+                    updates.put(hash, candidate);
+            } catch (RuntimeException malformed) {
+                // A malformed file or timestamp affects only its own hash.
+            }
         }
         return updates;
     }

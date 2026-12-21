@@ -44,7 +44,7 @@ public final class FeatureSample {
             nanos = null;
             rendering = result = "Join a world and try again";
         } else if (nanos == null || count != nanos.length) {
-            remaining = TICKS;
+            start();
             names = new String[count];
             nanos = new long[count];
         }

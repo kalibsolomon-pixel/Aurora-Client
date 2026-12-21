@@ -299,7 +299,7 @@ public final class MemoryExportAudio {
      * runs the stream-copy FFmpeg mux pass and replaces {@code output} atomically.
      */
     static void finishAndMux(MemoryExportAudio audio, Path ffmpeg, MemoryExportPlan.Format format,
-                             Path output, Consumer<String> onFail) {
+                             Path output, MemoryExportProcess encoderProcess, Consumer<String> onFail) {
         if (audio == null) return;
         try {
             audio.closeWriter();
@@ -323,10 +323,10 @@ public final class MemoryExportAudio {
             muxLog = Files.createTempFile("aurora-ffmpeg-mux", ".log");
             List<String> cmd = MemoryExportAudioPlan.muxCommand(
                     ffmpeg.toString(), output, audio.wavPath, format, muxTemp);
-            proc = new ProcessBuilder(cmd)
+            encoderProcess.reserve(Files.size(output) + Files.size(audio.wavPath), muxTemp);
+            proc = encoderProcess.start(new ProcessBuilder(cmd)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(muxLog.toFile())
-                    .start();
+                    .redirectError(muxLog.toFile()));
             if (!proc.waitFor(5, TimeUnit.MINUTES)) {
                 proc.destroyForcibly();
                 onFail.accept("FFmpeg took too long to add audio");

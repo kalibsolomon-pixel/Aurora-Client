@@ -797,3 +797,5 @@ In Tools, select Check Storage to see usage by clips, unfinished recordings, exp
 - Tools → Local Profile History keeps up to eight checkpoints per profile and 32 total, including feature toggles and committed feature detail edits. Browsing skips the current settings. Use Saved Version switches to a recovered copy so you can return to the original. Restore as New Profile leaves that copy inactive.
 - Diagnostics → Recovery Center checks affected features and profile shortcuts. Browse Profile Backups can restore a readable launch backup of an inactive profile, too.
 - Diagnostics → Feature Tick Costs samples 200 client ticks on request while playing with menus closed. The three displayed values are average microseconds spent per tick in Aurora feature handlers. They exclude rendering, other mods and vanilla work.
+
+Feature Tick Costs reports HUD and world CPU time per callback, including idle callbacks. Menu covers manager lists and feature details. These averages exclude glass and GPU work and do not represent a frame total.

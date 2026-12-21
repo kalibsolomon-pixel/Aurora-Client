@@ -54,9 +54,38 @@ class MemoryStorageTest {
         }
     }
 
+    @Test void transientNamesDoNotRescanTheLibrary(@TempDir Path dir) throws Exception {
+        try (var index = new MemoryUsageIndex()) {
+            Path exports = Files.createDirectory(dir.resolve("exports"));
+            assertEquals(0, index.bytes(dir, 100));
+            for (int i = 1; i <= 5; i++) {
+                Files.move(Files.writeString(dir.resolve("clip.tmp"), "a"), dir.resolve("clip" + i));
+                Path work = Files.createDirectory(exports.resolve(".memory-" + i));
+                Files.move(Files.writeString(work.resolve("part"), "bc"), exports.resolve(i + ".mp4"));
+                Files.delete(work);
+                awaitBytes(index, dir, i * 3L);
+            }
+            assertEquals(1, index.builds());
+        }
+    }
+
     private static void awaitBytes(MemoryUsageIndex index, Path dir, long expected) throws Exception {
         for (int i = 0; i < 100 && index.bytes(dir, 100) != expected; i++) Thread.sleep(10);
         assertEquals(expected, index.bytes(dir, 100));
+    }
+
+    @Test void monitorCanStopAnyPassAndReserveOnlyRemainingBytes(@TempDir Path dir) throws Exception {
+        var process = new MemoryExportProcess();
+        Path output = dir.resolve("output");
+        process.reserve(100, output);
+        assertEquals(100, process.remaining());
+        Files.writeString(output, "1234");
+        assertEquals(96, process.remaining());
+        String executable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process child = process.start(new ProcessBuilder(executable, "-version"));
+        process.stop();
+        assertTrue(child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertThrows(java.io.IOException.class, () -> process.start(new ProcessBuilder(executable, "-version")));
     }
 
     @Test void budgetCountsTrashAndKeepsFreeReserve() {

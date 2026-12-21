@@ -21,8 +21,8 @@ public final class Timed {
     }
 
     private static void finish(long start, FeatureSample.Stage stage) {
-        AuroraCost.end(start);
-        if (start != 0 && FeatureSample.sampling()) FeatureSample.record(stage, System.nanoTime() - start);
+        long elapsed = AuroraCost.end(start);
+        if (start != 0 && FeatureSample.sampling()) FeatureSample.record(stage, elapsed);
     }
 
     public static HudElement hud(com.aurora.client.adapter.NativeGui.Hud body) {
