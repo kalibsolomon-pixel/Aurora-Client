@@ -17,6 +17,25 @@ All seven skin layers were enabled. Each sharing-on diagnostic boot saw the flag
 the local avatar. These offline-mode fixtures did not test public server policies,
 disguise plugins or whether a particular proxy forwards the flag to every viewer.
 
+## 3.14.4 verification
+
+On December 21, 2026, [all 24 combinations](releases/evidence/3.14.4-parity.json)
+passed on Windows with Java 25 and a Radeon RX 9070 XT. Each version used a
+disposable single-player world, factory Aurora settings, 12-chunk render
+distance, VSync and a 120 FPS cap. All five versions ran OpenGL alone, with
+the performance mods and with Sodium and Iris. The Vulkan tests used VulkanMod
+on 26.1.2 and native Vulkan alone and with the performance mods on later versions.
+The HUD was visible on both renderers on each version.
+
+Each client closed normally after six reports. After two warm-ups per launch,
+all 96 measured reports passed. The highest CPU mean was 0.178 ms per frame
+and the highest p95 was 0.379 ms. All measured reports recorded zero UI fills
+and zero glass captures. Aurora logged no warnings or errors.
+
+Minecraft logged offline account and Realms errors. VulkanMod again logged two
+invalid `terrain_earlyZ` paths and a missing Normal vertex element on 26.1.2.
+These runs did not cover authenticated multiplayer, Realms or shader packs.
+
 ## 3.14.3 verification
 
 On December 20, 2026, [all five OpenGL baselines](releases/evidence/3.14.3-parity.json) passed on Windows with Java 25 and a Radeon RX 9070 XT. Each client loaded a disposable, version-matched single-player world with factory Aurora settings, a 12-chunk render distance, VSync and a 120 FPS limit. The HUD was visible on all five versions. Each client produced six reports and closed normally.
