@@ -335,20 +335,12 @@ public class ProfileManager {
 
     private void snapshotOnLaunch(Path path, String fallback, Profile profile, String json) {
         Path backup = path.resolveSibling(path.getFileName() + ".last-good");
-        try {
-            String previous = writer.latest(backup);
-            if (previous == null && Files.isRegularFile(backup)) previous = Files.readString(backup);
-            if (json.equals(previous)) return;
-            if (previous != null && previous != com.aurora.client.config.AtomicJsonWriter.DELETED) {
-                String original = previous;
-                long time = Files.isRegularFile(backup) ? Files.getLastModifiedTime(backup).toMillis() : System.currentTimeMillis();
-                // The indexed primary and the backup text are detached from the live settings.
-                history.archiveIfChanged(profile, () -> parseProfile(original, fallback), time);
-            }
-            writer.submit(backup, json);
-        } catch (IOException e) {
-            LOGGER.warn("Could not read previous snapshot for {}", fallback, e);
-        }
+        String queued = writer.latest(backup);
+        if (json.equals(queued)) return;
+        // Preserve the write order before returning to the client. Only the history
+        // worker opens a healthy profile's old backup, even on a slow filesystem.
+        var changed = history.compareSnapshot(backup, queued, profile, json, text -> parseProfile(text, fallback));
+        writer.submitSnapshot(backup, json, changed);
     }
 
     private boolean hasAnyProfileFile() {
