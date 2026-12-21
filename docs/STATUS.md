@@ -1,7 +1,19 @@
 # Aurora Client status
 
-Updated 2026-12-20. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-21. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
+
+## Aurora Client 3.14.4
+
+[Nametags and Streamer Mode](SETTINGS_TREE.md) have independent controls.
+Quick Start creates a profile for a chosen goal. Compare Profiles can combine
+selected changes in a new profile, and Local Profile History can restore earlier
+settings without overwriting the original. Diagnostics supports reversible
+performance trials and on-demand timing of feature callbacks.
+
+[Memory Projects](releases/RELEASE_NOTES_3.14.4.md) save camera shots and combine
+scenes from multiple clips into one reel. Memory also tracks storage use and
+can recover deleted clips under a new name.
 
 ## Aurora Client 3.14.3
 
