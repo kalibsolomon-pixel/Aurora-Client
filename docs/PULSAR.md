@@ -9,13 +9,22 @@ Pulsar ships **off**, classified as an information advantage because its measure
 In History, open a recording and choose **Compare with this**. Open another recording to compare
 accuracy, reach, hits and jump candidates. The comparison lasts while the dashboard stays open.
 When the selected Memory recording covers both fights, **Review both fights** opens it with cues
-from both. Recordings in separate files can be compared, but each has its own video export.
+from both. Use Memory Projects to combine footage from separate files into one MP4.
 
 Open a replay from Pulsar and choose **Edit**. **Scene** jumps through groups of confirmed hits.
 A scene starts up to 1.5 seconds before a hit and ends up to 1.25 seconds after it. Overlapping
 scenes combine. **Add** and **Remove** choose which scenes to preview or export in chronological
 order. Remove every scene to return to the saved range. **Save Range** still uses the In and Out
-handles. Scene choices last until you leave the replay.
+handles. To keep a selection, choose **Projects** before leaving the replay.
+
+### Memory Projects
+
+1. In a replay, choose **Edit → Projects → New Project** and give the project a name. The first shot saves your selected scenes, or the In and Out range, or the whole clip. It also keeps your position, edits, camera path, camera mode and playback speed.
+2. Open another clip, choose **Edit → Projects**, then select the project name to cycle through projects. **Add Shot** appends your current selection. You can include different ranges from the same recording.
+3. Select the shot name to cycle through shots. **Earlier** and **Later** change the order. **Open Shot** resumes an independent copy of the edits. Use **Save Shot** or Ctrl+S to update the opened shot. **Remove Shot** asks for confirmation. Removing the final shot removes that project. The recording and its normal edits stay intact.
+4. **Play Reel** previews all shots in order. Each recording loads its own replay world. **Export MP4** uses FFmpeg and the current export resolution, frame rate, quality, audio and HUD settings. Keep the window size unchanged when using Window resolution. A finished reel appears in `memories/exports`. If interrupted, completed shots remain there.
+
+Projects live in `memories/projects.json` and reference the original clip files. Keep those files under their original names. If a clip has moved or changed, restore the original before opening its shot. Each project holds up to 100 shots. The local projects file is limited to 16 MiB.
 
 **Stats** shows the latest swing, reach when available, overall fight accuracy and jump timing
 for the closest attributed incoming hit within one second. A dash means the measurement is

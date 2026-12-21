@@ -187,7 +187,12 @@ public final class MemoryViewer {
     }
 
     /** A marker seeks by recorded time. Its optional display offset is -1 until the clip clock is known. */
-    record Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker, Review review) {
+    record Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker, Review review,
+                 MemoryProjects.Visit visit) {
+        Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker, Review review) {
+            this(offsetMs, camera, marker, review, null);
+        }
+
         Start(long offsetMs, MemoryCamera.Mode camera, MemoryLibrary.NamedMarker marker) {
             this(offsetMs, camera, marker, null);
         }
@@ -252,6 +257,11 @@ public final class MemoryViewer {
         open(mc, file, new Start(offsetMs, camera, null), Destination.TITLE, null);
     }
 
+    static void openProject(Minecraft mc, MemoryProjects.Visit visit, Destination back) {
+        open(mc, visit.cut().source(MemoryClips.directory()),
+                new Start(0, MemoryCamera.Mode.FREE, null, null, visit), back, null);
+    }
+
     private static void open(Minecraft mc, Path file, Start start,
                              Destination back, Screen inWorldParent) {
         Screen opening = new MemoryLoadingScreen("Opening clip…");
@@ -262,7 +272,7 @@ public final class MemoryViewer {
         // Do not switch worlds if another screen or a disconnect supersedes this request.
         var world = mc.level;
         long gen = ++openGeneration;
-        CompletableFuture.supplyAsync(() -> load(file, start.marker(), start.review()), MemoryRecorder.IO_WORKER).thenAcceptAsync(result -> {
+        CompletableFuture.supplyAsync(() -> load(file, start.marker(), start.review(), start.visit()), MemoryRecorder.IO_WORKER).thenAcceptAsync(result -> {
             if (gen != openGeneration || NativeUi.screen(mc) != opening || mc.level != world) return;
             Session loaded = result.session();
             if (loaded == null) {
@@ -281,9 +291,16 @@ public final class MemoryViewer {
             }
             loaded.back = back;
             session = loaded;
-            if (start.camera() != MemoryCamera.Mode.PATH) loaded.mode = start.camera();
+            if (loaded.visit == null && start.camera() != MemoryCamera.Mode.PATH) loaded.mode = start.camera();
             MemoryTimeline t = loaded.timeline;
-            if (loaded.openHighlights) {
+            if (loaded.visit != null) {
+                boolean editing = loaded.visit.action() == MemoryProjects.Action.EDIT;
+                loaded.playback.setPaused(true);
+                loaded.restoreControls = editing;
+                loaded.beginProject = !editing;
+                start(mc, loaded, editing ? t.startMs() + Math.min(t.durationMs(), loaded.visit.cut().position())
+                        : loaded.outputRange().inMs());
+            } else if (loaded.openHighlights) {
                 loaded.playback.setPaused(true);
                 loaded.restoreControls = true;
                 start(mc, loaded, loaded.reel.range().inMs());
@@ -298,17 +315,35 @@ public final class MemoryViewer {
 
     private record OpenResult(Session session, String problem) {}
 
-    private static OpenResult load(Path file, MemoryLibrary.NamedMarker marker, Review review) {
+    private static OpenResult load(Path file, MemoryLibrary.NamedMarker marker, Review review, MemoryProjects.Visit visit) {
         try {
+            if (visit != null && java.nio.file.Files.isSymbolicLink(file))
+                return new OpenResult(null, "Restore the original project clip in Memories.");
             int protocol = SharedConstants.getCurrentVersion().protocolVersion();
             var contents = MemoryClipFile.readForPlayback(file, MAX_STREAM_BYTES, protocol,
                     review == null ? null : review.expected());
             MemoryTimeline timeline = MemoryTimeline.index(contents.stream(), contents.meta().startMs());
             var opened = MemoryEditStore.open(file);
+            if (visit != null) {
+                if (!visit.cut().matches(contents.meta()))
+                    return new OpenResult(null, "This project clip has changed. Restore the original recording.");
+                opened = new MemoryEditStore.Opened(MemoryEdits.parse(visit.cut().edits()), opened.store());
+            }
             if (marker != null && !marker.available(timeline, opened.edits()))
                 return new OpenResult(null, "This marker changed or was removed. Return to Memories and search again.");
             if (review != null) timeline = timeline.withReviewMarkers(review.cues().get());
             Session loaded = new Session(file, contents, timeline, opened);
+            if (visit != null) {
+                var cut = visit.cut();
+                loaded.visit = visit;
+                loaded.mode = MemoryCamera.Mode.valueOf(cut.camera());
+                loaded.playback.setPercent(cut.speed());
+                loaded.lensFov = cut.fov();
+                loaded.lensRoll = cut.roll();
+                loaded.targetId = cut.target();
+                loaded.reel.restore(cut.scenes(), timeline);
+                if (loaded.outputRange() == null) return new OpenResult(null, "No playable footage in this shot.");
+            }
             if (review != null && review.highlights()) {
                 loaded.reel.selectAll(timeline.gaps());
                 if (loaded.reel.range() == null)
@@ -454,6 +489,7 @@ public final class MemoryViewer {
     static void seek(Minecraft mc, long targetMs) {
         Session s = session;
         if (s == null || s.loading) return;
+        s.playingProject = false;
         s.preview = null;
         seek(mc, s, targetMs);
     }
@@ -577,6 +613,17 @@ public final class MemoryViewer {
             return;
         }
 
+        if (s.beginProject) {
+            if (NativeUi.overlay(mc) != null || NativeUi.screen(mc) != null) return;
+            s.beginProject = false;
+            if (s.visit.action() == MemoryProjects.Action.EXPORT) MemoryExport.startProject(mc, s.visit);
+            else {
+                s.playingProject = true;
+                s.preview = s.outputRange();
+                setPaused(false);
+            }
+            return;
+        }
         if (s.restoreControls && NativeUi.overlay(mc) == null) {
             Screen open = NativeUi.screen(mc);
             if (open == null || open != s.loadingScreen || MemoryExport.active()) {
@@ -584,7 +631,7 @@ public final class MemoryViewer {
                 s.loadingScreen = null;
                 if (open == null && !MemoryExport.active()) {
                     boolean marker = s.openMarker != null;
-                    NativeUi.setScreen(mc, s.openHighlights ? MemoryViewerScreen.onTab("Export")
+                    NativeUi.setScreen(mc, s.visit != null ? MemoryViewerScreen.projects() : s.openHighlights ? MemoryViewerScreen.onTab("Export")
                             : marker ? MemoryViewerScreen.edit() : new MemoryViewerScreen());
                 }
                 s.openHighlights = false;
@@ -617,6 +664,11 @@ public final class MemoryViewer {
         if (position >= limit && (s.preview != null || !s.playback.paused())) {
             s.preview = null;
             setPaused(true);
+            if (s.playingProject) {
+                s.playingProject = false;
+                s.visit.advance(mc, s);
+                return;
+            }
         }
         if (s.placeCamera && placeCamera(mc, s)) s.placeCamera = false;
         MemoryCamera.tick(mc, s);
@@ -771,6 +823,7 @@ public final class MemoryViewer {
         Session s = session;
         if (s == null || s.loading || MemoryExport.active()) return;
         if (s.preview != null) {
+            s.playingProject = false;
             s.preview = null;
             setPaused(true);
             return;
@@ -873,6 +926,7 @@ public final class MemoryViewer {
     /** Refreshes what depends on the edits and writes them beside the clip. */
     private static void saveEdits(Session s, String notice) {
         if (s.preview != null && !s.preview.equals(s.outputRange())) {
+            s.playingProject = false;
             s.preview = null;
             setPaused(true);
         }
@@ -883,6 +937,12 @@ public final class MemoryViewer {
     }
 
     static void writeEdits(Session s, boolean backup) {
+        if (s.visit != null) {
+            s.playingProject = false;
+            s.projectEdit++;
+            MemoryNotices.editorStatus("Save this shot to update the project");
+            return;
+        }
         Path file = s.file;
         String snapshot = s.edits.isEmpty() ? null : s.editsJson;
         java.util.function.Consumer<Exception> failed = e -> {
@@ -1008,6 +1068,9 @@ public final class MemoryViewer {
 
     /** One clip being watched. */
     static final class Session {
+        MemoryProjects.Visit visit;
+        boolean beginProject, playingProject;
+        long projectEdit, savedEdit;
         Destination back = Destination.TITLE;
         final Path file;
         final MemoryClipFile.Meta meta;

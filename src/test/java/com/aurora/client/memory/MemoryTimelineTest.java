@@ -46,6 +46,13 @@ class MemoryTimelineTest {
         assertEquals(-1, reel.jump(7500));
         var plan = new MemoryExportPlan(reel.range().inMs(), reel.range().outMs(), 60, 1, reel.skips(), java.util.List.of());
         assertEquals(5900, plan.playableMs());
+        var reopened = new HighlightReel(sample());
+        reopened.restore(reel.selection(), sample());
+        assertEquals(reel.selection(), reopened.selection());
+        assertEquals(reel.range(), reopened.range());
+        assertEquals(7500, reopened.jump(3651));
+        assertThrows(IllegalArgumentException.class, () -> reopened.restore(
+                java.util.List.of(new MemoryTimeline.Range(2000, 1000)), sample()));
         reel.toggle(timeline.gaps());
         reel.next();
         reel.toggle(timeline.gaps());

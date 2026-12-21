@@ -219,12 +219,16 @@ public final class MemoryExport {
 
     /** Exports the in-to-out range of the clip being watched, or the whole clip, with Memory's export settings. */
     public static void start(Minecraft mc) {
-        start(mc, false);
+        start(mc, false, null);
     }
 
-    private static void start(Minecraft mc, boolean checked) {
+    static void startProject(Minecraft mc, MemoryProjects.Visit visit) {
+        start(mc, false, visit);
+    }
+
+    private static void start(Minecraft mc, boolean checked, MemoryProjects.Visit visit) {
         MemoryViewer.Session s = MemoryViewer.session();
-        if (s == null || state != State.IDLE || probing) return;
+        if (s == null || state != State.IDLE || probing || visit != null && s.visit != visit) return;
         if (MixinHealth.failed("memory.MemoryExportClockMixin") || MixinHealth.failed("memory.MemoryExportCaptureMixin")) {
             MemoryNotices.record("Export isn't available this session");
             return;
@@ -247,13 +251,13 @@ public final class MemoryExport {
             MemoryNotices.record("Custom export resolution isn't available this session");
             return;
         }
-        MemoryExportPlan.Format format = cfg.memoryExportFormat;
+        MemoryExportPlan.Format format = visit == null ? cfg.memoryExportFormat : MemoryExportPlan.Format.MP4;
         Path ffmpeg = null;
         MemoryFfmpegPlan.VideoEncoder encoder = null;
         if (format.needsFfmpeg()) {
             MemoryFfmpegPlan.Found found = MemoryFfmpeg.find();
             if (found == null) {
-                MemoryFfmpeg.openConsent(mc, NativeUi.screen(mc), () -> MemoryExport.start(mc));
+                MemoryFfmpeg.openConsent(mc, NativeUi.screen(mc), () -> { if (s == MemoryViewer.session()) start(mc, false, visit); });
                 return;
             }
             MemoryFfmpegPlan.ProbeResult probe = MemoryFfmpeg.cachedProbe(found);
@@ -262,7 +266,7 @@ public final class MemoryExport {
                 MemoryFfmpeg.probeAsync(found, mc,
                         ignored -> {
                             probing = false;
-                            start(mc);
+                            if (s == MemoryViewer.session()) start(mc, false, visit);
                         },
                         error -> {
                             probing = false;
@@ -293,15 +297,17 @@ public final class MemoryExport {
                     MemoryNotices.record("Check free space and the Memory storage budget");
                     return;
                 }
-                start(mc, true);
+                start(mc, true, visit);
             }, mc::execute);
             return;
         }
         String name = s.file.getFileName().toString();
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
+        if (visit != null) output = visit.movie().part(visit.index());
         job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.selectedSpeed(), s.outputGaps(), s.edits.speedKeys),
                 format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
+        job.visit = visit;
         Job active = job;
         active.monitor = MemoryStorage.monitor(MemoryClips.directory(), () -> null,
                 () -> active.fail("Export stopped. Check free disk space"));
@@ -684,7 +690,17 @@ public final class MemoryExport {
             try {
                 Path saved = j.files.publish();
                 AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, saved);
-                MemoryNotices.record("Exported " + MemoryNotices.duration(Math.round(j.captured * 1000.0 / j.plan.fps()))
+                if (j.visit != null) {
+                    try {
+                        boolean done = j.visit.movie().add(j.visit.index(), saved, j.width, j.height, j.plan.fps(),
+                                j.audio != null, j.ffmpeg);
+                        j.projectSuccess = true;
+                        MemoryNotices.record(done ? "Reel saved in memories/exports" : "Shot " + (j.visit.index() + 1) + " exported");
+                    } catch (IOException | RuntimeException failure) {
+                        AuroraClient.LOGGER.warn("Memory could not assemble project", failure);
+                        MemoryNotices.record("Couldn't join the reel. Finished shots kept in exports");
+                    }
+                } else MemoryNotices.record("Exported " + MemoryNotices.duration(Math.round(j.captured * 1000.0 / j.plan.fps()))
                         + " to memories/exports");
                 cleanup(j);
             } catch (IOException | RuntimeException e) {
@@ -702,6 +718,9 @@ public final class MemoryExport {
             if (job == j) {
                 job = null;
                 state = State.IDLE;
+                var s = MemoryViewer.session();
+                if (j.projectSuccess && s != null && NativeUi.screen(mc) == null)
+                    j.visit.advance(mc, s);
             }
         });
     }
@@ -823,6 +842,8 @@ public final class MemoryExport {
         final CountDownLatch opened = new CountDownLatch(1);
         final ConcurrentLinkedQueue<byte[]> framePool = new ConcurrentLinkedQueue<>();
         final ConcurrentLinkedQueue<MemoryPngWriter.Scratch> pngScratchPool = new ConcurrentLinkedQueue<>();
+        MemoryProjects.Visit visit;
+        boolean projectSuccess;
         java.util.concurrent.ScheduledFuture<?> monitor;
         volatile String failure;
         volatile boolean poolsClosed;

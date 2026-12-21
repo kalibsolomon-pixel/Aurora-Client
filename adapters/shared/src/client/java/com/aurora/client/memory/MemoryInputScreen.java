@@ -35,6 +35,14 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
     }
 
     private final MarkerName marker;
+    private boolean project;
+
+    static MemoryInputScreen project(MemoryViewerScreen parent, MemoryViewer.Session session) {
+        var screen = new MemoryInputScreen(parent, session,
+                new MarkerName("Project name", "", (edits, name) -> false), 0);
+        screen.project = true;
+        return screen;
+    }
     private final String time, initial;
     private EditBox input;
     private ButtonWidget apply;
@@ -80,8 +88,8 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
         int right = x + w - pad;
         if (input == null) {
             input = new EditBox(font, x + pad, by - bh - 8 - hint, w - 2 * pad, bh, getNarrationMessage());
-            input.setMaxLength(marker == null ? 32 : MemoryEdits.MAX_MARKER_NAME);
-            input.setHint(Component.literal(marker == null ? "0:00.00" : "Marker"));
+            input.setMaxLength(project ? 48 : marker == null ? 32 : MemoryEdits.MAX_MARKER_NAME);
+            input.setHint(Component.literal(project ? "Project name" : marker == null ? "0:00.00" : "Marker"));
             input.setValue(initial);
             input.moveCursorToEnd(false);
             input.setHighlightPos(0);
@@ -95,7 +103,7 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
                 marker == null ? "Return to the previous position." : "Keep the original name.", this::onClose));
         apply = addRenderableWidget(ButtonWidget.semantic(right - 60, by, 60, bh,
                 Component.literal(marker == null ? "Jump" : "Save"),
-                marker == null ? "Pause at this position." : "Save this name with the clip. Clear the field to reset it.",
+                project ? "Create a project with this shot." : marker == null ? "Pause at this position." : "Save this name with the clip. Clear the field to reset it.",
                 this::submit).glassStyle(Button.GlassStyle.STAINED).primary(true));
         if (marker == null) validate(input.getValue());
         setInitialFocus(input);
@@ -127,6 +135,11 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
             MemoryViewer.seek(minecraft, target);
             return;
         }
+        if (project) {
+            MemoryProjects.create(session, input.getValue());
+            onClose();
+            return;
+        }
         if (marker.rename().test(session.edits, input.getValue()))
             MemoryViewer.editsChanged(session, "Marker renamed at " + time);
         onClose();
@@ -147,6 +160,7 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
     }
 
     @Override public Component getNarrationMessage() {
+        if (project) return title;
         return Component.literal(marker == null ? "Jump to time. " + time : marker.title() + " at " + time);
     }
 
@@ -159,7 +173,7 @@ final class MemoryInputScreen extends NativeGui.ScreenBase implements ThemedScre
         GlassSurface.overlayDimLayer(g, x, y, w, h, radius, 0);
         MaterialSurface.parent(g, x, y, w, h, radius, MaterialSurface.frameInset(radius));
         g.text(font, title, x + 10, y + 10, ThemeManager.color(ThemeToken.ON_SURFACE), false);
-        g.text(font, time, x + w - 10 - font.width(time), y + 10,
+        if (!project) g.text(font, time, x + w - 10 - font.width(time), y + 10,
                 ThemeManager.color(ThemeToken.ON_BACKGROUND_SECONDARY), false);
         if (feedback != null) {
             var token = !apply.active ? ThemeToken.STATUS_ERROR : adjusted ? ThemeToken.STATUS_WARNING
