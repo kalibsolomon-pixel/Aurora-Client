@@ -113,6 +113,7 @@ public final class AtomicJsonWriter {
         int round;
         long notBeforeNanos;
         Path deleteAfter;
+        CompletableFuture<Boolean> changed;
         final List<CompletableFuture<Boolean>> outcomes = new ArrayList<>();
 
         Pending(Path target, String content, Supplier<String> serializer, long generation) {
@@ -193,6 +194,17 @@ public final class AtomicJsonWriter {
         return out;
     }
 
+    /**
+     * Reserve this snapshot's place before a background comparison finishes.
+     * Readers see the validated content immediately. A later write or delete
+     * still wins, even if the comparison completes after it was submitted.
+     * The comparison must run independently of this writer.
+     */
+    public void submitSnapshot(Path target, String content, CompletableFuture<Boolean> changed) {
+        submitInternal(target, java.util.Objects.requireNonNull(content), null, null, null,
+                java.util.Objects.requireNonNull(changed));
+    }
+
     /** Queues deletion of {@code target}, ordered after any write already queued for it. */
     public void delete(Path target) { submit(target, null); }
 
@@ -244,11 +256,17 @@ public final class AtomicJsonWriter {
 
     private void submitInternal(Path target, String content, Supplier<String> serializer, Path deleteAfterSuccess,
                                 CompletableFuture<Boolean> outcome) {
+        submitInternal(target, content, serializer, deleteAfterSuccess, outcome, null);
+    }
+
+    private void submitInternal(Path target, String content, Supplier<String> serializer, Path deleteAfterSuccess,
+                                CompletableFuture<Boolean> outcome, CompletableFuture<Boolean> changed) {
         synchronized (lock) {
             long generation = nextGeneration++;
             // A pending reader may already be encoding the old snapshot outside the lock.
             // Replace its job, carrying only the rename and completion obligations forward.
             Pending next = new Pending(target, content, serializer, generation);
+            next.changed = changed;
             Pending existing = queue.put(target, next);
             if (existing != null) {
                 next.deleteAfter = existing.deleteAfter;
@@ -326,7 +344,16 @@ public final class AtomicJsonWriter {
             }
             boolean encoded = job.materialize() != null;
             if (!encoded) LOGGER.error("[{}] could not encode {}", name, job.target, job.encodingFailure);
-            boolean ok = encoded && writeWithBurstRetry(job);
+            boolean skip = false;
+            if (job.changed != null) {
+                try {
+                    skip = !job.changed.join();
+                } catch (RuntimeException failure) {
+                    encoded = false;
+                    LOGGER.warn("[{}] preserving unreadable snapshot {}", name, job.target, failure);
+                }
+            }
+            boolean ok = encoded && (skip || writeWithBurstRetry(job));
             Path pendingDelete = null;
             List<CompletableFuture<Boolean>> toComplete = null;
             boolean completionValue = false;
