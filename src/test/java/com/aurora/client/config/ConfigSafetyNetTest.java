@@ -885,14 +885,29 @@ class ConfigSafetyNetTest {
     }
 
     @Test
+    void unknownEnumKeepsOtherProfileSettings() throws Exception {
+        AuroraConfig.load();
+        var manager = ProfileManager.getInstance();
+        manager.load();
+        Files.writeString(tempDir.resolve("profiles/Future.json"),
+                "{\"fields\":{\"zoomLevel\":9,\"memoryExportResolution\":\"FUTURE_8K\"}}");
+        assertTrue(manager.refreshIndex(Runnable::run).join());
+        assertTrue(manager.switchTo("Future"));
+        assertEquals(9f, AuroraConfig.get().zoomLevel);
+        assertEquals(new AuroraConfig().memoryExportResolution, AuroraConfig.get().memoryExportResolution);
+    }
+
+    @Test
     void emptyConfigAndUndecodableProfileDoNotDisplaceBackups() throws Exception {
         Path config = tempDir.resolve("aurora.json");
         Files.writeString(config, "{\"memoryStorageGiB\":25,\"activeProfile\":\"Spare\"}");
         AuroraConfig.load();
-        Files.writeString(config, "{}");
-        AuroraConfig.load();
-        assertEquals(25, AuroraConfig.get().memoryStorageGiB);
-        assertEquals("Spare", AuroraConfig.get().activeProfile);
+        for (String invalid : List.of("{}", "{\"bogus\":1}", "{\"keybindFormat\":2}", "{\"keybindVersion\":1}")) {
+            Files.writeString(config, invalid);
+            AuroraConfig.load();
+            assertEquals(25, AuroraConfig.get().memoryStorageGiB);
+            assertEquals("Spare", AuroraConfig.get().activeProfile);
+        }
         Path profiles = Files.createDirectories(tempDir.resolve("profiles"));
         Files.writeString(profiles.resolve("Spare.json.last-good"), "{\"fields\":{\"zoomLevel\":9}}");
         Files.writeString(profiles.resolve("Spare.json"), "{\"fields\":{\"zoomLevel\":\"oops\",\"reducedMotion\":true}}");

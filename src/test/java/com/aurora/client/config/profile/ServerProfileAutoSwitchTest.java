@@ -37,6 +37,36 @@ class ServerProfileAutoSwitchTest {
         return prefix + "-" + System.nanoTime();
     }
 
+    @Test void startupCleanupPreservesAnInFlightWriterTemp() throws Exception {
+        var manager = ProfileManager.getInstance();
+        assertTrue(manager.flushPending(5000));
+        var temp = new java.util.concurrent.CompletableFuture<Path>();
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var writer = new AtomicJsonWriter("temp-owner", new AtomicJsonWriter.FileOps() {
+            public void writeDurably(Path file, String json) throws IOException {
+                AtomicJsonWriter.REAL_FILES.writeDurably(file, json);
+                temp.complete(file);
+                try { release.await(10, java.util.concurrent.TimeUnit.SECONDS); }
+                catch (InterruptedException e) { throw new IOException(e); }
+            }
+            public void replace(Path from, Path to) throws IOException { AtomicJsonWriter.REAL_FILES.replace(from, to); }
+            public void deleteIfExists(Path file) throws IOException { Files.deleteIfExists(file); }
+        }, ms -> {}, 0);
+        manager.setWriterForTest(writer);
+        try {
+            Path stale = Files.writeString(manager.profilesDirectory().resolve("old.json.123.tmp"), "stale");
+            writer.submit(manager.profilesDirectory().resolve("Pending.json"), "{\"fields\":{\"zoomLevel\":9}}");
+            var active = temp.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            manager.load();
+            assertTrue(Files.exists(active));
+            assertFalse(Files.exists(stale));
+        } finally {
+            release.countDown();
+            assertTrue(manager.flushPending(5000));
+            manager.setWriterForTest(null);
+        }
+    }
+
     @Test void preparedSwitchesCommitOnClientAndDiscardStaleWork() throws Exception {
         var manager = ProfileManager.getInstance();
         manager.switchTo("default");

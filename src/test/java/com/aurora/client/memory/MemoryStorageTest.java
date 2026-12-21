@@ -41,6 +41,20 @@ class MemoryStorageTest {
         assertTrue(MemoryStorage.hasRoom(300L << 20, 43L << 20));
     }
 
+    @Test void monitorCanStopAnyPassAndReserveOnlyRemainingBytes(@TempDir Path dir) throws Exception {
+        var process = new MemoryExportProcess();
+        Path output = dir.resolve("output");
+        process.reserve(100, output);
+        assertEquals(100, process.remaining());
+        Files.writeString(output, "1234");
+        assertEquals(96, process.remaining());
+        String executable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process child = process.start(new ProcessBuilder(executable, "-version"));
+        process.stop();
+        assertTrue(child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertThrows(java.io.IOException.class, () -> process.start(new ProcessBuilder(executable, "-version")));
+    }
+
     @Test void budgetCountsTrashAndKeepsFreeReserve() {
         var usage = new MemoryStorage.Usage(0, 0, 0, 1L << 30, 512L << 20);
         assertEquals(0, usage.allowance(1));
