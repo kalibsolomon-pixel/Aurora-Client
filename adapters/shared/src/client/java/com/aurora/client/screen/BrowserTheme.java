@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.TitleBackdrop;
@@ -20,7 +22,6 @@ import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.ManageServerScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
-import net.minecraft.client.gui.screens.multiplayer.RestrictionsScreen;
 import net.minecraft.client.gui.screens.multiplayer.WarningScreen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.EditWorldScreen;
@@ -37,7 +38,7 @@ public final class BrowserTheme {
 
     public static boolean applies(Screen screen) {
         return AuroraConfig.get().customTitleScreen && (screen instanceof JoinMultiplayerScreen
-                || screen instanceof WarningScreen || screen instanceof RestrictionsScreen
+                || screen instanceof WarningScreen || NativeGame.restrictions(screen)
                 || screen instanceof SelectWorldScreen || screen instanceof DirectJoinServerScreen
                 || screen instanceof ManageServerScreen || screen instanceof ConnectScreen
                 || screen instanceof DisconnectedScreen || screen instanceof EditWorldScreen

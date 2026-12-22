@@ -12,7 +12,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import com.aurora.client.adapter.NativeFabric;
 import com.aurora.client.hud.HitboxRenderer;
 
 public class AuroraClient implements ClientModInitializer {
@@ -159,8 +159,8 @@ public class AuroraClient implements ClientModInitializer {
         BlockOverlayRenderer blockOverlayRenderer = new BlockOverlayRenderer();
         com.aurora.client.hud.WaypointRenderer waypointRenderer = new com.aurora.client.hud.WaypointRenderer();
         // No block outline in a Memory clip: the camera "targets" whatever block it flies into, and the outline would be exported.
-        LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register(Timed.beforeBlockOutline((ctx, outline) ->
-                !com.aurora.client.memory.MemoryViewer.watching() && blockOverlayRenderer.onBeforeBlockOutline(com.aurora.client.adapter.NativeWorld.outline(ctx), outline)));
+        NativeFabric.beforeBlockOutline(Timed.beforeBlockOutline((ctx, outline) ->
+                !com.aurora.client.memory.MemoryViewer.watching() && blockOverlayRenderer.onBeforeBlockOutline(ctx, outline)));
 
         // Unify world overlays into one callback and one WorldGeometryBuffers batch so 26.2+ can
         // upload vertices once and share a single Vulkan/OpenGL RenderPass per frame.
@@ -176,7 +176,7 @@ public class AuroraClient implements ClientModInitializer {
         }));
 
         // Container preview â€” map Aurora's tooltip data to its renderer.
-        net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback.EVENT.register(data -> {
+        NativeFabric.tooltip(data -> {
             if (data instanceof com.aurora.client.hud.preview.AuroraContainerTooltipData acd) {
                 return new com.aurora.client.hud.preview.AuroraContainerTooltipComponent(acd);
             }
@@ -194,7 +194,7 @@ public class AuroraClient implements ClientModInitializer {
             }
         }));
 
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_LEVEL_TICK.register(Timed.endLevelTick(
+        NativeFabric.endLevelTick(Timed.endLevelTick(
                 client -> com.aurora.client.util.OverlayReloadListener.callEvent()));
 
         // Enchant Glint Recolor: END_CLIENT_TICK (not WORLD) so glint config

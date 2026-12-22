@@ -53,13 +53,11 @@ def extended_lines(root, paths):
             extended.add(pins[1])
         elif path.startswith('adapters/'):
             adapter = path.split('/')[1]
-            if adapter == 'legacy':
-                extended.update(mc for mc, line in lines.items() if line['adapter'] in
-                                {'minecraft-26.1', 'minecraft-26.2', 'minecraft-26.3'})
-            else:
-                affected = {mc for mc, line in lines.items() if line['adapter'] == adapter}
-                # Shared client code includes world and HUD callbacks outside render packages.
-                extended.update(affected or lines)
+            affected = {mc for mc, line in lines.items()
+                        if line['adapter'] == adapter or any(path.startswith(f'adapters/{binding}/')
+                                                           for binding in line['bindings'])}
+            # Shared or unknown sources require all rows, including newly introduced bindings.
+            extended.update(affected or lines)
         elif (path in {'build.gradle', 'settings.gradle', 'gradle.properties', 'core/build.gradle',
                        'ports/build.gradle', 'gradle/minecraft-versions.json',
                        'tools/parity.py', 'tools/parity_acceptance.py', 'tools/overhead_check.py'}

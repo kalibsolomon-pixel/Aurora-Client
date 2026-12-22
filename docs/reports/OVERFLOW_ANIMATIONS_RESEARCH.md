@@ -82,7 +82,7 @@ This report is a source review. The proposed animations still need runtime tunin
 [aurora-guide]: ../../AGENTS.md
 [aurora-arch]: ../ARCHITECTURE.md
 [aurora-license]: ../../LICENSE
-[aurora-hand-261]: ../../adapters/minecraft-26.1/src/client/java/com/aurora/client/mixin/HeldItemRendererTweaksMixin.java
+[aurora-hand-261]: ../../adapters/legacy/src/pre26.2/java/com/aurora/client/mixin/HeldItemRendererTweaksMixin.java
 [aurora-hand-262]: ../../adapters/minecraft-26.2/src/client/java/com/aurora/client/mixin/HeldItemRendererTweaksMixin.java
 [aurora-versions]: ../../gradle/minecraft-versions.json
 [aurora-matrix]: ../MOD_MATRIX.md

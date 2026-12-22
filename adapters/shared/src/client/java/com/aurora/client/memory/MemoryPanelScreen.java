@@ -58,7 +58,7 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
             if (!(screen instanceof net.minecraft.client.gui.screens.PauseScreen) || !AuroraConfig.get().memoryEnabled) return;
             long pauseTime = MemoryRecorder.BUFFER.lastTimeMs();
             int size = 20;
-            net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(
+            com.aurora.client.adapter.NativeFabric.addWidget(screen,
                     com.aurora.client.ui.component.IconButton.glyph(8, 8, size, Component.literal("Memory"),
                             () -> com.aurora.client.screen.IconCatalog.glyph("video_library"),
                             () -> NativeUi.setScreen(client, new MemoryPanelScreen(screen, pauseTime))));

@@ -1,5 +1,7 @@
 package com.aurora.client.hud.module;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.hud.HudAnchor;
@@ -279,7 +281,7 @@ public final class InventoryModule extends HudModule {
     private ItemStack[] sampleStacks() {
         if (sampleFixed != null) return sampleFixed;
         var holder = Items.DIAMOND_PICKAXE.builtInRegistryHolder();
-        if (holder == null || !holder.areComponentsBound()) {
+        if (holder == null || !NativeGame.componentsBound(holder)) {
             if (emptySample == null) {
                 emptySample = new ItemStack[InventoryHudLayout.TOTAL_WITH_HOTBAR];
                 java.util.Arrays.fill(emptySample, ItemStack.EMPTY);

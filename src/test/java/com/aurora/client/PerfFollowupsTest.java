@@ -104,9 +104,8 @@ class PerfFollowupsTest {
 
     @Test
     void hitboxVisibleEntitiesMixinHooksAfterEntityCullingOnEveryLine() throws IOException {
-        for (String line : new String[]{"26.1", "26.2", "26.3"}) {
-            String mixin = Files.readString(Path.of("adapters/minecraft-" + line
-                    + "/src/client/java/com/aurora/client/mixin/HitboxVisibleEntitiesMixin.java")).replace("\r\n", "\n");
+        for (String line : new String[]{"1.21.11", "26.1", "26.2", "26.3"}) {
+            String mixin = Files.readString(com.aurora.client.SourceTree.adapterFile(line, "mixin/HitboxVisibleEntitiesMixin.java")).replace("\r\n", "\n");
             assertTrue(mixin.contains("method = \"extractVisibleEntities\""), line);
             assertTrue(mixin.contains("EntityRenderDispatcher;extractEntity("), line
                     + " must hook INVOKE EntityRenderDispatcher.extractEntity so EntityCulling HEAD cancels skip it");

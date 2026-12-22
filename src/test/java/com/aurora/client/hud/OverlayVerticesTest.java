@@ -96,12 +96,12 @@ class OverlayVerticesTest {
             }
             try (var mesh = builder.buildOrThrow()) {
                 ByteBuffer bytes = mesh.vertexBuffer();
-                int stride = lines ? 24 : 16;
+                int stride = lines ? (com.aurora.client.SourceTree.REMAPPED ? 23 : 24) : 16;
                 assertEquals(mesh.drawState().vertexCount() * stride, bytes.remaining());
                 byte[] copy = new byte[bytes.remaining()];
                 bytes.get(copy);
                 // Normal padding isn't initialized by vanilla.
-                if (lines) for (int i = 19; i < copy.length; i += stride) copy[i] = 0;
+                if (stride == 24) for (int i = 19; i < copy.length; i += stride) copy[i] = 0;
                 return copy;
             }
         }

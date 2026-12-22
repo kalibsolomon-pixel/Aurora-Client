@@ -8,12 +8,18 @@ def adapter_root():
     versions = json.loads((ROOT / 'gradle/minecraft-versions.json').read_text())
     minecraft = os.environ.get('AURORA_MINECRAFT', properties['minecraft_version'])
     return ROOT / "adapters" / versions[minecraft]['adapter']
+
+def client_roots(adapter):
+    versions = json.loads((ROOT / 'gradle/minecraft-versions.json').read_text())
+    line = next(line for line in versions.values() if line['adapter'] == adapter.name)
+    yield adapter / 'src/client'
+    for binding in line['bindings']:
+        yield ROOT / 'adapters' / binding
+    yield ROOT / 'adapters/shared/src/client'
+
+
 def client_path(relative):
-    adapter = adapter_root()
-    native = adapter / "src/client" / relative
-    if native.exists():
-        return native
-    legacy = ROOT / 'adapters/legacy/src/client' / relative
-    if adapter.name in ('minecraft-26.1', 'minecraft-26.2', 'minecraft-26.3') and legacy.exists():
-        return legacy
+    for root in client_roots(adapter_root()):
+        if (root / relative).exists():
+            return root / relative
     return ROOT / 'adapters/shared/src/client' / relative

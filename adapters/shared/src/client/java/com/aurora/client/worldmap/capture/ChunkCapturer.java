@@ -1,5 +1,7 @@
 package com.aurora.client.worldmap.capture;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.worldmap.cache.RegionCache.RegionTile;
 import com.aurora.client.worldmap.cache.WorldMapSize;
 import net.minecraft.client.Minecraft;
@@ -127,9 +129,7 @@ public final class ChunkCapturer {
 
             int tint = -1;
             try {
-                // 26.1: colours come from per-state tint sources; none means untinted (-1, as before).
-                var source = colors.getTintSource(state, 0);
-                if (source != null) tint = source.colorInWorld(state, level, POS);
+                tint = NativeGame.tint(colors, state, level, POS);
             } catch (Throwable ignored) {}
 
             int r, gr, b;

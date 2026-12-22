@@ -1,0 +1,165 @@
+tiny	2	0	official	named
+c	agr	net/minecraft/network/protocol/game/ClientboundSetEntityMotionPacket
+	m	()I	b	id
+	m	()Lftm;	e	movement
+c	dvu	net/minecraft/world/level/ChunkPos
+	m	()J	b	pack
+	m	(II)J	d	pack
+c	gfc	net/minecraft/client/multiplayer/chat/GuiMessage
+c	gfc$a	net/minecraft/client/multiplayer/chat/GuiMessage$Line
+c	gfd	net/minecraft/client/multiplayer/chat/GuiMessageTag
+c	gfd$a	net/minecraft/client/multiplayer/chat/GuiMessageTag$Icon
+c	giq	net/minecraft/client/gui/Gui
+	m	(Lgir;Lddm;II)V	a	extractFood
+	m	(Lgir;Lgez;)V	a	extractRenderState
+	m	(Lgir;Lgez;)V	f	extractOverlayMessage
+	m	(Lgir;Lgez;)V	g	extractTitle
+	m	(Lgir;Lgez;)V	i	extractScoreboardSidebar
+	m	(Lgir;Lgez;)V	k	extractCrosshair
+	m	(Lgir;Lgez;)V	l	extractEffects
+	m	(Lgir;Lgez;)V	n	extractItemHotbar
+c	giq$d	net/minecraft/client/gui/Gui$RenderFunction
+	m	(Lgir;Lgez;)V	a	extractRenderState
+c	gir	net/minecraft/client/gui/GuiGraphicsExtractor
+	m	(IIII)V	a	horizontalLine
+	m	(Lchl;Ldlt;III)V	a	item
+	m	(Lchl;Ldwo;Ldlt;III)V	a	item
+	m	(Ldlt;II)V	a	item
+	m	(Ldlt;III)V	a	item
+	m	(Lgio;Lbfr;III)V	a	centeredText
+	m	(Lgio;Lbfr;IIIZ)V	a	text
+	m	(Lgio;Ldlt;II)V	a	itemDecorations
+	m	(Lgio;Ldlt;IILjava/lang/String;)V	a	itemDecorations
+	m	(Lgio;Ljava/lang/String;III)V	a	centeredText
+	m	(Lgio;Ljava/lang/String;IIIZ)V	a	text
+	m	(Lgio;Ljava/util/List;IILgvj;Lamo;)V	a	tooltip
+	m	(Lgio;Lyh;III)V	a	centeredText
+	m	(Lgio;Lyh;IIII)V	a	textWithBackdrop
+	m	(Lgio;Lyh;IIIZ)V	a	text
+	m	(Lgio;Lyn;IIII)V	a	textWithWordWrap
+	m	(Lgio;Lyn;IIIIZ)V	a	textWithWordWrap
+	m	(Lhht;Lamo;FFFFIIII)V	a	skin
+	m	(Lidf;FLorg/joml/Vector3f;Lorg/joml/Quaternionf;Lorg/joml/Quaternionf;IIII)V	a	entity
+	m	(IIII)V	b	verticalLine
+	m	(IIIII)V	b	outline
+	m	(Ldlt;II)V	b	fakeItem
+	m	(Ldlt;III)V	b	fakeItem
+	m	(Lgio;Lbfr;III)V	b	text
+	m	(Lgio;Ljava/lang/String;III)V	b	text
+	m	(Lgio;Lyh;III)V	b	text
+	m	()V	g	extractDeferredElements
+c	giu	net/minecraft/client/gui/components/AbstractButton
+	m	(Lgir;IIF)V	b	extractContents
+c	gix	net/minecraft/client/gui/components/AbstractScrollArea
+	m	(Lgir;II)V	a	extractScrollbar
+c	giy	net/minecraft/client/gui/components/AbstractSelectionList
+	m	(Lgir;)V	a	extractListBackground
+	m	(Lgir;Lgiy$a;I)V	a	extractSelection
+	m	(Lgir;)V	b	extractListSeparators
+c	giy$a	net/minecraft/client/gui/components/AbstractSelectionList$Entry
+	m	(Lgir;IIZF)V	a	extractContent
+c	gjb	net/minecraft/client/gui/components/AbstractTextAreaWidget
+	m	(Lgir;)V	b	extractBackground
+	m	(Lgir;IIF)V	c	extractContents
+c	gjc	net/minecraft/client/gui/components/AbstractWidget
+	m	(Lgir;IIF)V	a_	extractWidgetRenderState
+c	gjd	net/minecraft/client/gui/components/BossHealthOverlay
+	m	(Lgir;)V	a	extractRenderState
+c	gjf	net/minecraft/client/gui/components/ChatComponent
+	m	(Lgir;Lgio;IIIZZ)V	a	extractRenderState
+	m	(Lgjf$b;IIZ)V	a	extractRenderState
+	m	(Lyh;)V	a	addClientSystemMessage
+c	gjh	net/minecraft/client/gui/components/CommandSuggestions
+	m	(Lgir;II)V	a	extractRenderState
+c	gjh$a	net/minecraft/client/gui/components/CommandSuggestions$SuggestionsList
+	m	(Lgir;II)V	a	extractRenderState
+c	gjm	net/minecraft/client/gui/components/DebugScreenOverlay
+	m	(Lgir;)V	a	extractRenderState
+c	gke	net/minecraft/client/gui/components/PlayerFaceExtractor
+	m	(Lgir;Lamo;IIIZZI)V	a	extractRenderState
+	m	(Lgir;Lddq;III)V	a	extractRenderState
+	m	(Lgir;Lddq;IIII)V	a	extractRenderState
+c	gkg	net/minecraft/client/gui/components/PlayerTabOverlay
+	m	(Lgir;IIILhiq;)V	a	extractPingIcon
+	m	(Lgir;ILfur;Lfuj;)V	a	extractRenderState
+c	gki	net/minecraft/client/gui/components/Renderable
+	m	(Lgir;IIF)V	a	extractRenderState
+c	gkm	net/minecraft/client/gui/components/SplashRenderer
+	m	(Lgir;ILgio;F)V	a	extractRenderState
+c	gkp	net/minecraft/client/gui/components/SubtitleOverlay
+	m	(Lgir;)V	a	extractRenderState
+c	gmh	net/minecraft/client/gui/components/debugchart/ProfilerPieChart
+	m	(Lgir;)V	a	extractRenderState
+c	gnb	net/minecraft/client/gui/components/toasts/Toast
+	m	(Lgir;Lgio;J)V	a	extractRenderState
+c	gnc	net/minecraft/client/gui/components/toasts/ToastManager
+	m	(Lgir;)V	a	extractRenderState
+c	gnc$a	net/minecraft/client/gui/components/toasts/ToastManager$ToastInstance
+	m	(Lgir;I)V	a	extractRenderState
+c	gnd$a	net/minecraft/client/gui/components/toasts/TutorialToast$Icons
+	m	(Lgir;II)V	a	extractRenderState
+c	gnf	net/minecraft/client/gui/contextualbar/ContextualBarRenderer
+	m	(Lgir;Lgez;)V	a	extractBackground
+	m	(Lgir;Lgez;)V	b	extractRenderState
+c	gqb	net/minecraft/client/renderer/state/gui/BlitRenderState
+c	gqc	net/minecraft/client/renderer/state/gui/ColoredRectangleRenderState
+c	gqd	net/minecraft/client/renderer/state/gui/GlyphRenderState
+c	gqe	net/minecraft/client/renderer/state/gui/GuiElementRenderState
+c	gqf	net/minecraft/client/renderer/state/gui/GuiItemRenderState
+c	gqg	net/minecraft/client/renderer/state/gui/GuiRenderState
+	m	(Lgqe;)V	a	addGuiElement
+c	gqg$a	net/minecraft/client/renderer/state/gui/GuiRenderState$Node
+c	gqg$b	net/minecraft/client/renderer/state/gui/GuiRenderState$TraverseRange
+c	gqh	net/minecraft/client/renderer/state/gui/GuiTextRenderState
+c	gqi	net/minecraft/client/renderer/state/gui/ScreenArea
+c	gqj	net/minecraft/client/renderer/state/gui/TiledBlitRenderState
+c	gqk	net/minecraft/client/renderer/state/gui/package-info
+c	gql	net/minecraft/client/renderer/state/gui/pip/GuiBannerResultRenderState
+c	gqm	net/minecraft/client/renderer/state/gui/pip/GuiBookModelRenderState
+c	gqn	net/minecraft/client/renderer/state/gui/pip/GuiEntityRenderState
+c	gqo	net/minecraft/client/renderer/state/gui/pip/GuiProfilerChartRenderState
+c	gqp	net/minecraft/client/renderer/state/gui/pip/GuiSignRenderState
+c	gqq	net/minecraft/client/renderer/state/gui/pip/GuiSkinRenderState
+c	gqr	net/minecraft/client/renderer/state/gui/pip/OversizedItemRenderState
+c	gqs	net/minecraft/client/renderer/state/gui/pip/PictureInPictureRenderState
+c	gqt	net/minecraft/client/renderer/state/gui/pip/package-info
+c	gsb	net/minecraft/client/gui/screens/Screen
+	m	(Lgir;F)V	a	extractPanorama
+	m	(Lgir;IIF)V	b	extractBackground
+	m	(Lgir;IIF)V	c	extractRenderStateWithTooltipAndSubtitles
+c	gsl	net/minecraft/client/gui/screens/advancements/AdvancementsScreen
+	m	(Lgir;IIII)V	b	extractWindow
+c	gti	net/minecraft/client/gui/screens/inventory/AbstractContainerScreen
+	m	(Lgir;IIF)V	d	extractContents
+c	gub	net/minecraft/client/gui/screens/inventory/CyclingSlotBackground
+	m	(Ldhi;Lgir;FII)V	a	extractRenderState
+c	gud	net/minecraft/client/gui/screens/inventory/EffectsInInventory
+	m	(Lgir;II)V	a	extractRenderState
+	m	(Lgir;Lgio;Lyh;Lyh;IIZI)I	a	extractBackground
+	m	(Lgir;Ljava/util/Collection;IIIII)V	a	extractEffects
+c	gvi	net/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipComponent
+	m	(Lgio;IIIILgir;)V	a	extractImage
+c	gwt	net/minecraft/client/gui/screens/recipebook/GhostSlots
+	m	(Lgir;Lgfj;Z)V	a	extractRenderState
+c	gww	net/minecraft/client/gui/screens/recipebook/RecipeBookPage
+	m	(Lgir;IIIIF)V	a	extractRenderState
+c	hor	net/minecraft/client/renderer/PanoramaRenderer
+	m	(Lgir;IIZ)V	a	extractRenderState
+c	hqa	net/minecraft/client/resources/model/geometry/BakedQuad
+c	hqe	net/minecraft/client/resources/model/cuboid/CuboidModel
+c	hqe$a	net/minecraft/client/resources/model/cuboid/CuboidModel$Deserializer
+c	hqf	net/minecraft/client/renderer/block/dispatch/BlockStateModelDispatcher
+c	hqf$a	net/minecraft/client/renderer/block/dispatch/BlockStateModelDispatcher$MultiPartDefinition
+c	hqf$b	net/minecraft/client/renderer/block/dispatch/BlockStateModelDispatcher$SimpleModelSelectors
+c	hqh	net/minecraft/client/renderer/block/dispatch/BlockStateModel
+c	hqh$a	net/minecraft/client/renderer/block/dispatch/BlockStateModel$SimpleCachedUnbakedRoot
+c	hqh$a$1	net/minecraft/client/renderer/block/dispatch/BlockStateModel$SimpleCachedUnbakedRoot$1
+c	hqh$b	net/minecraft/client/renderer/block/dispatch/BlockStateModel$Unbaked
+c	hqh$c	net/minecraft/client/renderer/block/dispatch/BlockStateModel$UnbakedRoot
+c	ihd	net/minecraft/client/renderer/item/CuboidItemModelWrapper
+c	ihd$a	net/minecraft/client/renderer/item/CuboidItemModelWrapper$Unbaked
+c	iko	net/minecraft/client/renderer/state/level/BlockOutlineRenderState
+c	ikp	net/minecraft/client/renderer/state/level/CameraRenderState
+c	ikq	net/minecraft/client/renderer/state/level/LevelRenderState
+c	ikv	net/minecraft/client/renderer/state/level/SkyRenderState
+c	iog	net/minecraft/client/resources/model/sprite/SpriteGetter

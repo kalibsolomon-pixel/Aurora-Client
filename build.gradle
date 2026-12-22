@@ -1,6 +1,5 @@
 plugins {
-	// 26.1 is the first unobfuscated Minecraft: this Loom does not remap (Fabric, 2026-03-14).
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
 	id 'maven-publish'
 }
 
@@ -12,14 +11,17 @@ def supportedVersions = new groovy.json.JsonSlurper().parse(file('gradle/minecra
 def selectedMinecraft = providers.gradleProperty('aurora.minecraft').getOrElse(project.minecraft_version)
 def nativeVersion = supportedVersions[selectedMinecraft]
 if (nativeVersion == null) throw new GradleException("Unsupported Minecraft ${selectedMinecraft}; choose ${supportedVersions.keySet()}")
+// Obfuscated Minecraft versions ship in Fabric's intermediary namespace.
+def remap = nativeVersion.remap == true
+apply plugin: remap ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+def javaTarget = remap ? 21 : 25
 ext.minecraft_version = selectedMinecraft
 ext.fabric_api_version = nativeVersion.fabricApi
 def adapterRoot = file("adapters/${nativeVersion.adapter}")
 def sharedAdapterRoot = file('adapters/shared')
-// The pre-26.4 client API is shared by the first three native adapters.
-def legacyApi = nativeVersion.adapter in ['minecraft-26.1', 'minecraft-26.2', 'minecraft-26.3']
 layout.buildDirectory = file("build/minecraft-${selectedMinecraft}")
 sourceSets.test.java.srcDir(new File(adapterRoot, 'src/test/java'))
+if (!remap) sourceSets.test.java.srcDir('adapters/modern/src/test/java')
 
 version = project.mod_version
 group = project.maven_group
@@ -43,11 +45,13 @@ repositories {
     }
 }
 
+def clientRoots = [new File(sharedAdapterRoot, 'src/client'), new File(adapterRoot, 'src/client')]
+clientRoots.addAll(nativeVersion.bindings.collect { file("adapters/$it") })
+
 loom {
 	splitEnvironmentSourceSets()
-	sourceSets.client.java.setSrcDirs([new File(sharedAdapterRoot, 'src/client/java'), new File(adapterRoot, 'src/client/java')])
+	sourceSets.client.java.setSrcDirs(clientRoots.collect { new File(it, 'java') })
 	sourceSets.client.resources.setSrcDirs([new File(sharedAdapterRoot, 'src/client/resources'), new File(adapterRoot, 'src/client/resources')])
-	if (legacyApi) sourceSets.client.java.srcDir('adapters/legacy/src/client/java')
 	enableTransitiveAccessWideners = true
 
 	runConfigs.configureEach {
@@ -72,10 +76,18 @@ loom {
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	if (remap) {
+		mappings loom.layered {
+			officialMojangMappings()
+			// Give the older client API its 26.x names for shared screens and hooks.
+			mappings(new File(adapterRoot, 'names.tiny')) { mergeNamespace('official') }
+		}
+	}
+	def fabricScope = remap ? 'modImplementation' : 'implementation'
+	add fabricScope, "net.fabricmc:fabric-loader:${project.loader_version}"
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	add fabricScope, "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// The Minecraft-free core (ADR 0003); its classes are packed into this jar below.
 	implementation project(':core')
@@ -198,7 +210,7 @@ tasks.named('processClientResources', ProcessResources) {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
+	it.options.release = name == 'compileTestJava' ? 25 : javaTarget
 	it.options.encoding = 'UTF-8'
 	it.options.debugOptions.debugLevel = 'source,lines'
 }
@@ -239,8 +251,8 @@ java {
 	// Re-enable only if you need sources for maven publishing, and never ship it to players.
 	// withSourcesJar()
 
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
+	sourceCompatibility = JavaVersion.toVersion(javaTarget)
+	targetCompatibility = JavaVersion.toVersion(javaTarget)
 }
 
 // Resolve each pure module's classpath from its own project task (parallel-safe).
@@ -249,11 +261,10 @@ tasks.named('check') { dependsOn 'verifyLayering' }
 tasks.register('verifyAdapterOwnership') {
 	doLast {
 		['java', 'resources'].each { kind ->
-			def roots = [sharedAdapterRoot, adapterRoot]
-			if (legacyApi && kind == 'java') roots.add(file('adapters/legacy'))
+			def roots = kind == 'java' ? clientRoots : sourceSets.client.resources.srcDirs
 			def seen = new HashSet<>()
 			roots.each { root ->
-				def dir = new File(root, "src/client/${kind}")
+				def dir = kind == 'java' ? new File(root, 'java') : root
 				fileTree(dir).files.each { source ->
 					def relative = dir.toPath().relativize(source.toPath())
 					if (!seen.add(relative)) throw new GradleException("Duplicate adapter source/resource: ${relative}")
@@ -269,7 +280,7 @@ tasks.withType(Jar).configureEach {
 }
 
 jar {
-	archiveClassifier = "mc${project.minecraft_version}"
+	if (!remap) archiveClassifier = "mc${project.minecraft_version}"
 	def projectName = project.name
 	inputs.property "projectName", projectName
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
@@ -282,6 +293,34 @@ jar {
 	}
 	// Licenses of the code, fonts and libraries Aurora contains (tools/gen_third_party_notices.py).
 	from("THIRD_PARTY_NOTICES.md")
+}
+
+if (remap) {
+	def runtimeJar = tasks.named('remapJar') {
+		archiveClassifier = "mc${selectedMinecraft}"
+	}.flatMap { it.archiveFile }
+	def verifyRuntime = tasks.register('verifyRemappedRuntime') {
+		inputs.file(runtimeJar)
+		doLast {
+			new java.util.jar.JarFile(runtimeJar.get().asFile).withCloseable { jarFile ->
+				if (jarFile.manifest.mainAttributes.getValue('Fabric-Mapping-Namespace') != 'intermediary') {
+					throw new GradleException('Expected a remapped Fabric runtime JAR')
+				}
+				jarFile.entries().each { entry ->
+					if (entry.name.startsWith('com/aurora/') && entry.name.endsWith('.class')) {
+						jarFile.getInputStream(entry).withCloseable { stream ->
+							def header = new DataInputStream(stream)
+							header.skipNBytes(6)
+							if (header.readUnsignedShort() > 44 + javaTarget) {
+								throw new GradleException("${entry.name} requires newer than Java ${javaTarget}")
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	tasks.named('check') { dependsOn verifyRuntime }
 }
 
 // configure the maven publication

@@ -3,7 +3,6 @@ package com.aurora.client.mixin.memory;
 import com.aurora.client.memory.MemoryExportAudio;
 import com.aurora.client.memory.MemoryExportAudioPlan;
 import com.mojang.blaze3d.audio.Library;
-import org.jspecify.annotations.Nullable;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.SOFTLoopback;
 import org.lwjgl.system.MemoryStack;
@@ -26,9 +25,7 @@ public abstract class MemoryExportAudioLibraryMixin {
     @Shadow private long currentDevice;
 
     @Inject(method = "openDeviceOrFallback", at = @At("HEAD"), cancellable = true)
-    private static void aurora$memory$openLoopbackDevice(@Nullable String preferredDevice,
-                                                         @Nullable String systemDefaultDevice,
-                                                         CallbackInfoReturnable<Long> cir) {
+    private static void aurora$memory$openLoopbackDevice(CallbackInfoReturnable<Long> cir) {
         if (!MemoryExportAudio.wantsLoopback()) return;
         long device = MemoryExportAudio.openLoopbackDevice();
         if (device != 0L) {

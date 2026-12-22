@@ -1,5 +1,7 @@
 package com.aurora.client.chat;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.util.AuroraKey;
@@ -180,7 +182,7 @@ public final class ChatSuite {
             out.append(Component.literal(ts).withColor(TIMESTAMP_COLOR));
         }
         if (sender != null) {
-            out.append(Component.object(new PlayerSprite(ResolvableProfile.createResolved(sender), true), Component.empty()));
+            out.append(NativeGame.playerHead(new PlayerSprite(ResolvableProfile.createResolved(sender), true)));
             out.append(Component.literal(" "));
         }
         out.append(original);

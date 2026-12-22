@@ -1,5 +1,7 @@
 package com.aurora.client.feature.impl;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.config.AuroraConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
@@ -85,7 +87,7 @@ public final class ShieldStatusFeature {
             // other times — including while actively blocking — the shield is
             // ready, so we show the AVAILABLE color.
             var shieldHolder = Items.SHIELD.builtInRegistryHolder();
-            if (shieldHolder != null && shieldHolder.areComponentsBound()) {
+            if (shieldHolder != null && NativeGame.componentsBound(shieldHolder)) {
                 ItemStack probe = shieldProbe;
                 if (probe == null || probe.isEmpty()) {
                     probe = Items.SHIELD.getDefaultInstance();

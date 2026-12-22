@@ -22,7 +22,7 @@ class UnboundItemComponentsTest {
     void itemScaleSettingGuardsEveryDefaultInstanceAndUsesSafeIdParsing() throws Exception {
         String src = readShared("screen/setting/ItemScaleSetting.java");
 
-        assertTrue(src.contains("holder.areComponentsBound()"),
+        assertTrue(src.contains("NativeGame.componentsBound(holder)"),
                 "ItemScaleSetting must check areComponentsBound() before building a default ItemStack");
         assertTrue(src.contains("Component.translatable(item.getDescriptionId()).getString()"),
                 "ItemScaleSetting must fall back to the item's description id when components are unbound");
@@ -41,7 +41,7 @@ class UnboundItemComponentsTest {
     @Test
     void animationPreviewWaitsForItemComponents() throws Exception {
         String src = readShared("screen/AnimationPreview.java");
-        int guard = src.indexOf("holder.areComponentsBound()");
+        int guard = src.indexOf("NativeGame.componentsBound(holder)");
         assertTrue(guard > 0 && guard < src.indexOf("new ItemStack(item)"));
     }
 
@@ -49,7 +49,7 @@ class UnboundItemComponentsTest {
     void inventoryModuleGuardsSampleStacksBeforeComponentsBind() throws Exception {
         String src = readShared("hud/module/InventoryModule.java");
 
-        int guardIdx = src.indexOf("holder.areComponentsBound()");
+        int guardIdx = src.indexOf("NativeGame.componentsBound(holder)");
         int allocIdx = src.indexOf("new ItemStack(Items.DIAMOND_PICKAXE)");
         assertTrue(guardIdx > 0 && guardIdx < allocIdx,
                 "InventoryModule.sampleStacks() must check areComponentsBound() before allocating sample ItemStacks");
@@ -61,8 +61,14 @@ class UnboundItemComponentsTest {
     void shieldStatusFeatureGuardsDefaultInstance() throws Exception {
         String src = readShared("feature/impl/ShieldStatusFeature.java");
 
-        assertTrue(src.contains("shieldHolder.areComponentsBound()"),
+        assertTrue(src.contains("NativeGame.componentsBound(shieldHolder)"),
                 "ShieldStatusFeature must check areComponentsBound() before calling Items.SHIELD.getDefaultInstance()");
+    }
+
+    @Test
+    void bindingCheckUsesTheNativeRegistryContract() {
+        assertTrue(SourceTree.read("adapter/NativeGame.java").contains(
+                SourceTree.REMAPPED ? "holder.isBound()" : "holder.areComponentsBound()"));
     }
 
     @Test

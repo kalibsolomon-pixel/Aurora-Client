@@ -124,13 +124,13 @@ class VanillaHudLayoutTest {
     }
 
     @Test void mixinsAndRegistrationExistAcrossAllThreeMinecraftLines() throws Exception {
-        for (String v : new String[]{"26.1", "26.2", "26.3"}) {
+        for (String v : new String[]{"1.21.11", "26.1", "26.2", "26.3"}) {
             String manifest = Files.readString(Path.of("adapters/minecraft-" + v + "/src/client/resources/aurora.mixins.json"));
             assertTrue(manifest.contains("\"VanillaBossBarMixin\""), v + " manifest");
             assertTrue(manifest.contains("\"VanillaHudOverlayMixin\""), v + " manifest");
             assertTrue(manifest.contains("\"VanillaToastMixin\""), v + " manifest");
 
-            String overlayMixin = Files.readString(Path.of("adapters/minecraft-" + v + "/src/client/java/com/aurora/client/mixin/VanillaHudOverlayMixin.java"));
+            String overlayMixin = Files.readString(com.aurora.client.SourceTree.adapterFile(v, "mixin/VanillaHudOverlayMixin.java"));
             assertTrue(overlayMixin.contains("extractOverlayMessage") && overlayMixin.contains("extractTitle"), v + " overlay mixin");
         }
         String client = SourceTree.read("AuroraClient.java");

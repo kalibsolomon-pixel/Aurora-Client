@@ -14,12 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * three adapters: the window-scope mixin is registered and bound, the frame
  * boundary closes a scope an exception left open, the style-key memos fold
  * in applicability, and every HUD rendering path raises the HUD flag so
- * HUD text — editor previews included — never styles as window text.
+ * HUD text â€” editor previews included â€” never styles as window text.
  */
 class TextScopeSourceContractTest {
 
     private static final List<String> ADAPTERS = List.of(
-            "adapters/minecraft-26.1", "adapters/minecraft-26.2", "adapters/minecraft-26.3", "adapters/minecraft-26.4");
+            "adapters/minecraft-1.21.11", "adapters/minecraft-26.1", "adapters/minecraft-26.2", "adapters/minecraft-26.3", "adapters/minecraft-26.4");
 
     private static String read(Path path) {
         try {

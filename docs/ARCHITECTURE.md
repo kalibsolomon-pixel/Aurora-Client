@@ -9,8 +9,10 @@ classpath. See [ADR 0003](adr/0003-core-ports-adapter-layering.md).
 | `ports/src/main/java` | `DrawSurface`, `TextMetrics`, `ClockPort`, `InputPort`, `WorldPort` |
 | `core/src/main/java` | Config/profile persistence and migration; feature/fair-play catalog; theme/layout/shape coverage; health and diagnostics policies; frame pacing; movement cadence; key edges; world identity |
 | `adapters/shared/src/client` | Common Minecraft-facing feature registration, screens, settings, widgets and stable hooks; shared defaults, fonts and textures |
-| `adapters/legacy/src/client` | Common bindings for the pre-26.4 client API on 26.1.2, 26.2 and 26.3 |
-| `adapters/minecraft-26.1`, `minecraft-26.2`, `minecraft-26.3`, `minecraft-26.4` (also 26.4.1) | Version-owned rendering, mixins, input and Fabric bindings; native manifests and shaders |
+| `adapters/modern/src/client` | Bindings shared by all 26.x versions |
+| `adapters/legacy/src/client` | Common bindings for 1.21.11 through 26.3 |
+| `adapters/legacy/src/pre26.2`, `adapters/legacy/src/modern` | Bindings shared by 1.21.11 and 26.1.2, and by 26.1.2 through 26.3, respectively. Each version selects its roots in `gradle/minecraft-versions.json`. |
+| `adapters/minecraft-1.21.11`, `minecraft-26.1`, `minecraft-26.2`, `minecraft-26.3`, `minecraft-26.4` (also 26.4.1) | Version-owned rendering, mixins, input and Fabric bindings; native manifests and shaders |
 | `src/test/java` | Behavior and source-contract tests across all three layers |
 | `adapters/minecraft-*/src/test/java` | Native shader and narration fixtures used by the common test suite |
 

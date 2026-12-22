@@ -1,5 +1,7 @@
 package com.aurora.client.performance;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.health.MixinHealth;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
@@ -189,7 +191,7 @@ public final class EntityOcclusion {
         });
         ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> {
             if (enabled && world == level) {
-                STABILITY.markColumn(chunk.getPos().x(), chunk.getPos().z(), Util.getMillis(), window);
+                STABILITY.markColumn(NativeGame.chunkX(chunk.getPos()), NativeGame.chunkZ(chunk.getPos()), Util.getMillis(), window);
                 bumpTerrainStamp();
             }
         });
