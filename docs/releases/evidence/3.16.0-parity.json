@@ -1,0 +1,1518 @@
+{
+  "schemaVersion": 1,
+  "sourceInputsSha256": "8e28d6601b89bafceaa4c811836020f3ab28d86f48886586c9225678085a40a5",
+  "rows": [
+    {
+      "minecraft": "1.21.11",
+      "backend": "OPENGL",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "008c69c9a66de6db1eb1e604ba509f722735d9817a212996c9b99db14effa31a",
+      "runs": [
+        {
+          "mean": 0.178,
+          "p95": 0.369,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.126,
+          "p95": 0.263,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.087,
+          "p95": 0.188,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.075,
+          "p95": 0.167,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.063,
+          "p95": 0.127,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.057,
+          "p95": 0.114,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "1.21.11",
+      "backend": "OPENGL",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "1910018e816c0d1253744770008185c95615eb76b2bc4578836a660f244ceaf0",
+      "runs": [
+        {
+          "mean": 0.121,
+          "p95": 0.235,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.081,
+          "p95": 0.188,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.077,
+          "p95": 0.172,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.069,
+          "p95": 0.156,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.057,
+          "p95": 0.116,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.057,
+          "p95": 0.113,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "1.21.11",
+      "backend": "OPENGL",
+      "set": "B-sodium-iris",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "93e9757e99c588547edf49b4b23b9e85199fe6b201e799181f19006f02c54dc4",
+      "runs": [
+        {
+          "mean": 0.147,
+          "p95": 0.27,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.089,
+          "p95": 0.192,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.078,
+          "p95": 0.171,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.072,
+          "p95": 0.156,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.068,
+          "p95": 0.128,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.064,
+          "p95": 0.121,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "1.21.11",
+      "backend": "VULKANMOD",
+      "set": "C-vulkanmod",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "62b57b641c8a6808a7591751ea59dd4d0a769eaba676ee40d05b5ba93bab1e30",
+      "runs": [
+        {
+          "mean": 0.146,
+          "p95": 0.256,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.089,
+          "p95": 0.199,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.08,
+          "p95": 0.172,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.076,
+          "p95": 0.162,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.069,
+          "p95": 0.132,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.066,
+          "p95": 0.124,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.1.2",
+      "backend": "OPENGL",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "ba21346b3f1fd231cf1b02ca36bd1810d551302d5ffc534eb9f67680ac2453da",
+      "runs": [
+        {
+          "mean": 0.149,
+          "p95": 0.284,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.085,
+          "p95": 0.194,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.077,
+          "p95": 0.177,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.073,
+          "p95": 0.166,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.071,
+          "p95": 0.14,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.067,
+          "p95": 0.129,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.1.2",
+      "backend": "OPENGL",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "b9ad868557618dd6d2a4a214bb81023836ea1d676e2d17be96e50c1210d16645",
+      "runs": [
+        {
+          "mean": 0.128,
+          "p95": 0.251,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.078,
+          "p95": 0.193,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.06,
+          "p95": 0.158,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.065,
+          "p95": 0.153,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.062,
+          "p95": 0.132,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.049,
+          "p95": 0.102,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.1.2",
+      "backend": "OPENGL",
+      "set": "B-sodium-iris",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "3d358d5c90038d2df2d8cd5e1e026d04cdd0ee9d9d3760493ea48cf083abe59a",
+      "runs": [
+        {
+          "mean": 0.16,
+          "p95": 0.277,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.093,
+          "p95": 0.199,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.076,
+          "p95": 0.169,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.072,
+          "p95": 0.159,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.072,
+          "p95": 0.137,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.076,
+          "p95": 0.136,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.1.2",
+      "backend": "VULKANMOD",
+      "set": "C-vulkanmod",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "af0b5ffa7e8844cd1b7f241736530c39b80431632980134daaec691b59413aa9",
+      "runs": [
+        {
+          "mean": 0.116,
+          "p95": 0.251,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.066,
+          "p95": 0.169,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.059,
+          "p95": 0.156,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.058,
+          "p95": 0.148,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.047,
+          "p95": 0.11,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.046,
+          "p95": 0.105,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.2",
+      "backend": "OPENGL",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 203,
+      "logSha256": "4f1644bdd11c38f4304307509bb09d1b894c043bd349334e885e7c575efa18c6",
+      "runs": [
+        {
+          "mean": 0.159,
+          "p95": 0.307,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.093,
+          "p95": 0.197,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.091,
+          "p95": 0.18,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.105,
+          "p95": 0.192,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.113,
+          "p95": 0.202,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.096,
+          "p95": 0.168,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.2",
+      "backend": "OPENGL",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 203,
+      "logSha256": "4775e34435aa6164d94f8d1617426f9a2a2ef449195a0ce0e22f19a6aebc136c",
+      "runs": [
+        {
+          "mean": 0.187,
+          "p95": 0.319,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.102,
+          "p95": 0.225,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.085,
+          "p95": 0.182,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.076,
+          "p95": 0.161,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.072,
+          "p95": 0.131,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.085,
+          "p95": 0.139,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.2",
+      "backend": "OPENGL",
+      "set": "B-sodium-iris",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 203,
+      "logSha256": "9ce3679d94e7103405cf70ca75eb54583cf2714a61fded2ed67b130f40c73f65",
+      "runs": [
+        {
+          "mean": 0.159,
+          "p95": 0.276,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.105,
+          "p95": 0.209,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.088,
+          "p95": 0.173,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.074,
+          "p95": 0.159,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.071,
+          "p95": 0.133,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.065,
+          "p95": 0.117,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.2",
+      "backend": "VULKAN",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 203,
+      "logSha256": "e4f2e6d09fe5d4916395c99ddca21295b1bce199c1db98ed0821703d1c2ac363",
+      "runs": [
+        {
+          "mean": 0.135,
+          "p95": 0.26,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.095,
+          "p95": 0.207,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.092,
+          "p95": 0.19,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.085,
+          "p95": 0.175,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.074,
+          "p95": 0.133,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.065,
+          "p95": 0.123,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.2",
+      "backend": "VULKAN",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 203,
+      "logSha256": "dbc86ec655530a7840860085d300724dcd1e79e4336d4ffccbc6c9df6bb30fe2",
+      "runs": [
+        {
+          "mean": 0.141,
+          "p95": 0.253,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.094,
+          "p95": 0.227,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.081,
+          "p95": 0.177,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.087,
+          "p95": 0.181,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.072,
+          "p95": 0.142,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.062,
+          "p95": 0.118,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.3",
+      "backend": "OPENGL",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "c5d3ff31bc0d944c864092398f41ece2baf01e5753cc650f497e6be7b7a277e1",
+      "runs": [
+        {
+          "mean": 0.132,
+          "p95": 0.244,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.09,
+          "p95": 0.206,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.085,
+          "p95": 0.187,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.077,
+          "p95": 0.163,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.068,
+          "p95": 0.127,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.072,
+          "p95": 0.129,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.3",
+      "backend": "OPENGL",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "528c79d3951feaf954aad379016c0acaeac75e645912b696a0ab74fa2449457a",
+      "runs": [
+        {
+          "mean": 0.182,
+          "p95": 0.315,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.112,
+          "p95": 0.228,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.103,
+          "p95": 0.208,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.096,
+          "p95": 0.197,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.098,
+          "p95": 0.169,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.079,
+          "p95": 0.135,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.3",
+      "backend": "OPENGL",
+      "set": "B-sodium-iris",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "b8d2ee69809c44f599bfe196475fedcca732f97069b3bdc403cbb6f5957ca09d",
+      "runs": [
+        {
+          "mean": 0.176,
+          "p95": 0.313,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.113,
+          "p95": 0.22,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.103,
+          "p95": 0.214,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.099,
+          "p95": 0.196,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.083,
+          "p95": 0.154,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.079,
+          "p95": 0.141,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.3",
+      "backend": "VULKAN",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "c043bbc40f01f5e6f8ef2df60ac3c074bf43a5fd98825e825c70c5fb80659b9b",
+      "runs": [
+        {
+          "mean": 0.144,
+          "p95": 0.265,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.093,
+          "p95": 0.202,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.083,
+          "p95": 0.182,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.08,
+          "p95": 0.178,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.071,
+          "p95": 0.142,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.065,
+          "p95": 0.124,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.3",
+      "backend": "VULKAN",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 200,
+      "logSha256": "ed3ccab549bce6886ebeec5e3bae1ab83a9b79cfef961de84e855cb2e6d78d82",
+      "runs": [
+        {
+          "mean": 0.152,
+          "p95": 0.27,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.093,
+          "p95": 0.209,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.082,
+          "p95": 0.169,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.073,
+          "p95": 0.156,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.065,
+          "p95": 0.118,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.066,
+          "p95": 0.12,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4",
+      "backend": "OPENGL",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "500361d72cd1deacb4ef86111f801dbf5d68daca9f5f4753b63ce9048acd454c",
+      "runs": [
+        {
+          "mean": 0.147,
+          "p95": 0.251,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.093,
+          "p95": 0.208,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.084,
+          "p95": 0.179,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.079,
+          "p95": 0.168,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.074,
+          "p95": 0.133,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.067,
+          "p95": 0.12,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4",
+      "backend": "OPENGL",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "ab3cc321de7ae898a28f626c913f9f495cebd48e8beb0c4c73ecce3bad101c0f",
+      "runs": [
+        {
+          "mean": 0.17,
+          "p95": 0.322,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.086,
+          "p95": 0.189,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.081,
+          "p95": 0.174,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.077,
+          "p95": 0.172,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.066,
+          "p95": 0.126,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.075,
+          "p95": 0.134,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4",
+      "backend": "OPENGL",
+      "set": "B-sodium-iris",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "7e63f04b800629d63b05fc6538e0b43a679a714cb3e552e608d6537830a3cc4e",
+      "runs": [
+        {
+          "mean": 0.181,
+          "p95": 0.325,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.113,
+          "p95": 0.24,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.095,
+          "p95": 0.197,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.086,
+          "p95": 0.178,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.077,
+          "p95": 0.144,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.073,
+          "p95": 0.129,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4",
+      "backend": "VULKAN",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "565943de7eabb9f3487d7549686a7dec27b8dea51bc9a13e09cd112219ad6bdd",
+      "runs": [
+        {
+          "mean": 0.152,
+          "p95": 0.28,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.102,
+          "p95": 0.228,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.098,
+          "p95": 0.195,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.089,
+          "p95": 0.159,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.084,
+          "p95": 0.142,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.092,
+          "p95": 0.148,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4",
+      "backend": "VULKAN",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "a08715d4271f59c15a53663306d876ca6cff4738222ecf68dac381c764fcd1db",
+      "runs": [
+        {
+          "mean": 0.187,
+          "p95": 0.32,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.102,
+          "p95": 0.206,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.094,
+          "p95": 0.188,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.087,
+          "p95": 0.172,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.075,
+          "p95": 0.134,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.075,
+          "p95": 0.13,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4.1",
+      "backend": "OPENGL",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "62dd900fc536f4b04575cc86b10c207179476f536b12c467548ef8b76a8039df",
+      "runs": [
+        {
+          "mean": 0.158,
+          "p95": 0.287,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.1,
+          "p95": 0.215,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.088,
+          "p95": 0.194,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.09,
+          "p95": 0.186,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.077,
+          "p95": 0.148,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.078,
+          "p95": 0.14,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4.1",
+      "backend": "OPENGL",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "0d5ef18e7a87c00f60fe7dff64b96006bd52aedf7a9d5259caa169f68b426dae",
+      "runs": [
+        {
+          "mean": 0.173,
+          "p95": 0.306,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.098,
+          "p95": 0.196,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.086,
+          "p95": 0.177,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.075,
+          "p95": 0.161,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.068,
+          "p95": 0.13,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.067,
+          "p95": 0.122,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4.1",
+      "backend": "OPENGL",
+      "set": "B-sodium-iris",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "ac4d1aaf8647e5d19d3aa133a9c29905223af878423e129df64cfdbbc94da557",
+      "runs": [
+        {
+          "mean": 0.18,
+          "p95": 0.358,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.103,
+          "p95": 0.213,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.095,
+          "p95": 0.186,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.078,
+          "p95": 0.154,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.075,
+          "p95": 0.138,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.08,
+          "p95": 0.139,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4.1",
+      "backend": "VULKAN",
+      "set": "baseline",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "754a9c41ee21d48d8ba4b4deeda36b04c9889d3653efcb206393d60c6b57b6c1",
+      "runs": [
+        {
+          "mean": 0.152,
+          "p95": 0.26,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.113,
+          "p95": 0.22,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.095,
+          "p95": 0.191,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.086,
+          "p95": 0.169,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.082,
+          "p95": 0.14,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.08,
+          "p95": 0.135,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    },
+    {
+      "minecraft": "26.4.1",
+      "backend": "VULKAN",
+      "set": "A-performance-stack",
+      "exitCode": 0,
+      "healthy": true,
+      "clean": true,
+      "mixins": 197,
+      "logSha256": "a0e18012ac9beb7ce2e167ea0c1e8ae85ccc652f590eb2724eafae5a38961718",
+      "runs": [
+        {
+          "mean": 0.185,
+          "p95": 0.309,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.105,
+          "p95": 0.21,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.096,
+          "p95": 0.194,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.09,
+          "p95": 0.174,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.064,
+          "p95": 0.122,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        },
+        {
+          "mean": 0.059,
+          "p95": 0.114,
+          "fills": 0.0,
+          "glass": 0.0,
+          "verdict": "within (CPU mean 0.25 ms, p95 0.40 ms, no glass, 100 fills)"
+        }
+      ]
+    }
+  ]
+}
