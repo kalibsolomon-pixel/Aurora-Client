@@ -1,14 +1,20 @@
 # Aurora Client status
 
-Updated 2026-12-21. See [ROADMAP](ROADMAP.md) for the order of work,
+Updated 2026-12-22. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
-## Minecraft 1.21.11 support (unreleased)
+## Aurora Client 3.16.0
 
-Minecraft 1.21.11 has joined the ongoing [feature parity window](adr/0008-full-feature-parity-across-supported-versions.md).
-It uses Fabric API 0.141.4+1.21.11 and runs on Java 21. Future releases include
-it alongside the five 26.x builds. The default development target remains 26.4.1.
-See the [mod matrix](MOD_MATRIX.md) for the combinations tested.
+[Aurora Client 3.16.0](releases/RELEASE_NOTES_3.16.0.md) adds Minecraft 1.21.11
+to the ongoing [feature parity window](adr/0008-full-feature-parity-across-supported-versions.md)
+(Fabric API 0.141.4+1.21.11, Java 21) alongside the five 26.x builds. The default
+development target remains 26.4.1. See the [mod matrix](MOD_MATRIX.md) for the
+combinations tested.
+
+Other players' eating and drinking animations now stay in time when a player swaps
+to food and eats immediately on servers before 26.3 (`RemoteItemUseMixin`), and
+**Animations** pairs first-person and third-person item-use controls side by side
+in a shared **Eating & Item Use** section.
 
 ## Aurora Client 3.15.0
 
