@@ -230,7 +230,8 @@ final class SplitMenu {
             case "visual_effects" -> entry.field("Pack Tweaks", 4, null).field("Saturation", 4, "Color Saturation");
             case "animations" -> entry.field("Hurt Cam", 6, "Classic Damage Tilt")
                     .field("Hurtcam", 6, "Classic Damage Tilt").field("Damage Tilt", 5, "Classic Damage Tilt")
-                    .field("Old Animations", 4, null);
+                    .field("Old Animations", 4, null)
+                    .field("Eating & Drinking", 4, "First-Person Eating");
             case "info_module" -> entry.field("F3", 6, null).field("Debug Screen", 5, null)
                     .field("Coordinates", 4, "Location").field("FPS", 4, "Frames");
             case "keystrokes" -> entry.field("CPS", 5, "CPS in Keystrokes").field("Clicks Per Second", 4, "CPS in Keystrokes");

@@ -98,6 +98,9 @@ lookup must wait, not fail.
 | `occlusion-scene` | Write loaded entity, leashed, glowing and custom-named counts to `occlusion-scene.txt` |
 | `occlusion-image <name>` | Capture the main render target into `<name>.png` in the probe directory |
 | `perspective back` | Set the camera to `first`, `back` (third person) or `front` |
+| `detail-reveal First-Person Eating` | Scroll the open feature page to the setting with that label, expanding its section |
+| `remote-use minecraft:golden_apple lost` | Place another player ahead who swaps to the item and uses it at once. `lost` applies the use flag before the held item, as servers before 26.3 send them; `kept` applies the item first |
+| `expect-remote-use 15 400` | Check the use time renderers read for that player, in ticks. Without `RemoteItemUseMixin` a `lost` use stays under 1 |
 | `toggle-gui` | Press the F1 mapping once: hides (or shows again) the HUD and hand, for world-only captures |
 | `slot 3` | Select a hotbar slot (0-8) |
 | `key-press attack` | Queue one press of the attack (or `use`) key, as a mouse click does |

@@ -413,6 +413,9 @@ public final class FeatureCatalog {
                         "animCrawl", "animArchery", "animMapReading", "animRowing", "animLadder", "animSprint", "animSwim", "animGlide").yieldsTo("notenoughanimations");
         mixin("ThirdPersonDrinkMixin", "tipping food and drinks in third person", "animations")
                 .gates("animConsumePose", "animDetailedConsume").yieldsTo("notenoughanimations");
+        mixin("RemoteItemUseMixin", "keeping other players' item use in time", "animations")
+                .gates("animConsumePose", "animDetailedConsume", "animBrush", "animGoatHorn", "animShieldTracking",
+                        "animArchery").yieldsTo("notenoughanimations");
         mixin("ClassicSneakPoseMixin", "the classic sneak pose", "animations").gates("animClassicSneak");
         mixin("HotbarItemBounceMixin", "the hotbar item bounce", "animations").gates("hotbarBounceEnabled");
         mixin("AuroraLoginBrandMixin", "including Aurora in the login brand", "nametags").gates("shareAuroraLogo");
