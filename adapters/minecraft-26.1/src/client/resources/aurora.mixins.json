@@ -55,6 +55,7 @@
     "AvatarMotionMixin",
     "ThirdPersonPoseMixin",
     "ThirdPersonDrinkMixin",
+    "RemoteItemUseMixin",
     "HotbarItemBounceMixin",
     "AuroraLoginBrandMixin",
     "AuroraLogoOptionsMixin",

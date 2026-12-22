@@ -43,6 +43,7 @@ public final class ParityProbe implements ClientModInitializer {
     private int reachTicks;
     private int movementTicks;
     private net.minecraft.world.entity.LivingEntity reachTarget;
+    private net.minecraft.client.player.RemotePlayer remotePlayer;
     @Override public void onInitializeClient() {
         root = Path.of(System.getProperty("aurora.parity.probe"));
         if (!Files.isRegularFile(root.resolve("DISPOSABLE.txt"))) throw new IllegalStateException("Disposable fixture required");
@@ -684,6 +685,42 @@ public final class ParityProbe implements ClientModInitializer {
                 String name = screen == null ? "none" : screen.getClass().getSimpleName();
                 if (!name.equals(args[1])) throw new AssertionError("screen " + name + ", expected " + args[1]);
             }
+            // `remote-use <item> lost|kept`: another player swaps to the item and uses it at once. `lost` applies
+            // the use flag before the held item, as servers before 26.3 send them; `kept` the other way round.
+            case "remote-use" -> {
+                if (client.level == null) throw new IllegalStateException("A world must be loaded");
+                if (remotePlayer != null) client.level.removeEntity(remotePlayer.getId(), net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+                var id = java.util.UUID.nameUUIDFromBytes("aurora-parity-remote".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                remotePlayer = new net.minecraft.client.player.RemotePlayer(client.level, new com.mojang.authlib.GameProfile(id, "Remote"));
+                remotePlayer.setId(-7007);
+                float yaw = client.player.getYRot();
+                double angle = Math.toRadians(yaw);
+                remotePlayer.snapTo(client.player.getX() - Math.sin(angle) * 2.2, client.player.getY(),
+                        client.player.getZ() + Math.cos(angle) * 2.2, yaw + 140, 0);
+                remotePlayer.setYHeadRot(yaw + 140);
+                remotePlayer.setYBodyRot(yaw + 140);
+                var food = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                        .getValue(net.minecraft.resources.Identifier.parse(args[1])).getDefaultInstance();
+                boolean lost = args[2].equals("lost");
+                remotePlayer.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
+                        lost ? net.minecraft.world.item.Items.DIAMOND_SWORD.getDefaultInstance() : food);
+                client.level.addEntity(remotePlayer);
+                var field = net.minecraft.world.entity.LivingEntity.class.getDeclaredField("DATA_LIVING_ENTITY_FLAGS");
+                field.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                var flags = (net.minecraft.network.syncher.EntityDataAccessor<Byte>) field.get(null);
+                remotePlayer.getEntityData().assignValues(java.util.List.of(
+                        net.minecraft.network.syncher.SynchedEntityData.DataValue.create(flags, (byte) 1)));
+                remotePlayer.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, food);
+            }
+            // `expect-remote-use <min> <max>`: the use time renderers read for that player, in ticks.
+            case "expect-remote-use" -> {
+                float ticks = remotePlayer.getTicksUsingItem(0.5f);
+                System.out.println("[parity-probe] remote-use ticks=" + ticks + " useItem=" + remotePlayer.getUseItem()
+                        + " flag=" + remotePlayer.isUsingItem());
+                if (ticks < Float.parseFloat(args[1]) || ticks > Float.parseFloat(args[2]))
+                    throw new AssertionError("remote use time " + ticks);
+            }
             // `look <yaw> <pitch>`: point the local player's view (degrees, vanilla convention).
             case "look" -> {
                 NativeUi.setScreen(client, null);
@@ -1158,6 +1195,12 @@ public final class ParityProbe implements ClientModInitializer {
                 FeatureRegistry.modules();
                 var feature = FeatureRegistry.all().stream().filter(f -> f.id.equals(args[1])).findFirst().orElseThrow();
                 NativeUi.setScreen(client, FeatureDetailScreen.destination(AuroraScreen.create(), feature));
+            }
+            // `detail-reveal <setting label>`: scroll the open feature page to that setting, as a search result does.
+            case "detail-reveal" -> {
+                var reveal = FeatureDetailScreen.class.getDeclaredMethod("revealMatch", String.class, String.class);
+                reveal.setAccessible(true);
+                reveal.invoke(NativeUi.screen(client), text.substring(14), null);
             }
             case "search" -> {
                 // Setting the query can replace the screen's result widgets synchronously.

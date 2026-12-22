@@ -225,7 +225,10 @@ Minecraft's Damage Tilt is zero. Turning off Classic Damage Tilt or Animations r
 Minecraft's saved setting. The preview waits for item data before showing held items.
 The Animations preview also owns its held item models, so opening it with Ephemera
 leaves other players' empty hands empty. Custom eating animations bring food to the
-mouth on a slower rhythm without changing the time it takes to eat.
+mouth on a slower rhythm without changing the time it takes to eat. Other players keep
+that motion when they swap to food and eat at once: servers before 26.3 send the use flag
+ahead of the held item, vanilla then loses the use time, and `RemoteItemUseMixin` keeps
+counting it for rendering. Eating & Item Use pairs the first- and third-person controls.
 
 Per-Sound Volume (Settings → General, cosmetic, 0–100% attenuation only) lets players lower or mute
 individual Minecraft sounds through a searchable mixer with customized, recently played, and

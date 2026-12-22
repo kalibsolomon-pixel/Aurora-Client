@@ -441,19 +441,19 @@ These controls change only how the game looks. The factory settings match **Vani
 - **Player preview** shows an isolated model. Move the pointer across it to turn the model. Choose a movement or item action and compare **Current** settings with the full **Preview** pose. Try **Eat food**, **Drink**, **Eat stew**, **Brush** or **Goat horn** to see the item motions. In a world the model can also show held items. Previewing never changes a setting.
 - **Preset** applies Vanilla, Classic PvP or Immersive. Classic PvP uses a legacy swing arc, compact eating, shorter hand motion, classic blocking and camera changes. Immersive adds detailed first-person meals, brushing and goat horn use, and enables the third-person options. Manual edits show **Custom** when no preset matches. Profiles store the individual settings.
 
-- *Hands & Held Items*
+- *Hands & Hotbar*
   - **Swing Style** selects Vanilla or Classic 1.8 independently of timing. `{swingStyle}`
   - **Swing Curve** defaults to Linear. Quick Strike accelerates early and eases back to rest. Heavy Strike builds up to a late strike. Sine, Smoothstep, Quartic, Quintic, Cubic Out and Quartic Out are also available. Curves affect first-person visuals only. `{swingAnimationCurve}`
   - **Hand Sway**: slider 0–100% · 100%. View-lag sway kept when turning. `{animHandSway}`
-- *Using & Switching Items*
-  - **Eating & Drinking** defaults to Vanilla. Compact keeps the item low with a gentle bob. Detailed draws food inward and up for each bite, with separate motions for drinks and bowls. This setting controls your first-person view. `{animEatStyle}`
-  - **Brushing** and **Goat Horn** have independent first-person and third-person switches. When Not Enough Animations handles third person, only first person is editable. `{animFirstPersonBrush}` `{animBrush}` `{animFirstPersonGoatHorn}` `{animGoatHorn}`
-
   - **Block Pose**: segmented Vanilla / Classic · Vanilla. Non-shield items in a blocking use. `{animBlockStyle}`
   - **Block-Hit Swing**: toggle · off. `{animBlockHitSwing}`
   - **Skip Hand Dip**: toggle group After Use / On Cooldown · both off. `{animNoUseDip}` `{animNoCooldownDip}`
   - **Re-equip On**: segmented Item Change / Slot Change · Item Change. `{animReequip}`
   - **Hotbar Bounce**: toggle · off. `{hotbarBounceEnabled}`
+- *Eating & Item Use*: each view has its own control. First person is what you see in your own hands. Third person covers other players and your own model in third person.
+  - **First-Person Eating**: segmented Vanilla / Compact / Detailed · Vanilla. Compact keeps food and drinks low with a gentle bob. Detailed draws food inward and up for each bite, with separate motions for drinks and bowls. `{animEatStyle}`
+  - **Third-Person Eating**: segmented Vanilla / Classic / Detailed · Vanilla. Classic raises food to the mouth. Detailed adds bite and sip motion and supports bowls with a free hand. `{animConsumePose}` `{animDetailedConsume}`
+  - **Brushing** and **Goat Horn**: toggle groups First person / Third person · all off. When Not Enough Animations handles third person, only first person is editable. `{animFirstPersonBrush}` `{animBrush}` `{animFirstPersonGoatHorn}` `{animGoatHorn}`
 - *Camera & Body*
   - **View Bob Amplitude**: slider 0–200% · 100%. `{viewBobAmplitude}`
   - **Classic Damage Tilt**: toggle · off · the hurt roll always rolls one way, as in 1.8. `{damageTiltEnabled}`
@@ -465,8 +465,6 @@ These controls change only how the game looks. The factory settings match **Vani
   - **Map Reading** · off. Hold a map with both hands when the other hand is empty. `{animMapReading}`
   - **Boat Rowing** · off. The driver follows the two paddles independently. `{animRowing}`
   - **Ladder Climbing** · off. Move hands and feet with vertical travel. `{animLadder}`
-  - **Third-Person Eating** offers Vanilla, Classic and Detailed. Detailed adds bite and sip motion and supports bowls with a free hand. `{animConsumePose}` `{animDetailedConsume}`
-
   - **Shield Tracking** · off. Raised shields follow the player's gaze farther to the side. The blocking angle stays the same. `{animShieldTracking}`
   - **Crawling** · off. Alternate arms and legs on dry land. Swimming in water stays the same. `{animCrawl}`
 

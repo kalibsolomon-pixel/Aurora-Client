@@ -34,7 +34,7 @@ class MixinStandDownTest {
         var together = Set.of("ephemera", "rrls", "notenoughanimations");
         assertEquals("handled by rrls", reload.standDownReason(together::contains));
         assertEquals("handled by notenoughanimations", poses.standDownReason(together::contains));
-        for (String hook : Set.of("ThirdPersonDrinkMixin", "AvatarMotionMixin", "AvatarMotionStateMixin"))
+        for (String hook : Set.of("ThirdPersonDrinkMixin", "RemoteItemUseMixin", "AvatarMotionMixin", "AvatarMotionStateMixin"))
             assertEquals("handled by notenoughanimations", FeatureCatalog.mixin(hook).standDownReason(together::contains));
     }
 

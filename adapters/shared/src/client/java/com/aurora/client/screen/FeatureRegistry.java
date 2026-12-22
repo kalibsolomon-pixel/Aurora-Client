@@ -1881,7 +1881,7 @@ public final class FeatureRegistry {
                                 preset -> preset.apply(cfg, externalPoses))
                                 .resetDefault(() -> AnimationPreset.VANILLA).labels(preset -> preset.label)
                                 .description("Replace animation settings with a preset. Manual changes show as Custom."),
-                        new SectionHeaderSetting("Hands & Held Items"),
+                        new SectionHeaderSetting("Hands & Hotbar"),
                         new SegmentedSetting<>("Swing Style", AuroraConfig.SwingStyle.class,
                                 () -> cfg.swingStyle, v -> { cfg.swingStyle = v; AuroraConfig.save(); },
                                 v -> v == AuroraConfig.SwingStyle.VANILLA ? "Vanilla" : "Classic 1.8")
@@ -1906,12 +1906,6 @@ public final class FeatureRegistry {
                                 () -> cfg.animHandSway,
                                 v -> cfg.animHandSway = v, 0.0, 1.0, 0.05).resetDefault(() -> defaults.animHandSway).percent()
                                 .description("How far your hands lag behind when you turn or look up and down. 100% is vanilla; 0% keeps them fixed to the view."),
-
-                        new SectionHeaderSetting("Using & Switching Items"),
-                        new SegmentedSetting<>("Eating & Drinking", AuroraConfig.EatStyle.class,
-                                () -> cfg.animEatStyle, v -> { cfg.animEatStyle = v; AuroraConfig.save(); })
-                                .resetDefault(() -> defaults.animEatStyle)
-                                .description("Compact keeps food and drinks low and to the side. Detailed gives bites, sips and bowl meals different first-person motions. Use time stays the same."),
                         new SegmentedSetting<>("Block Pose", AuroraConfig.BlockStyle.class,
                                 () -> cfg.animBlockStyle, v -> { cfg.animBlockStyle = v; AuroraConfig.save(); })
                                 .resetDefault(() -> defaults.animBlockStyle)
@@ -1930,6 +1924,22 @@ public final class FeatureRegistry {
                                 .description("When the main-hand item lowers and raises again. Item Change is vanilla. Slot Change re-equips whenever you change hotbar slots, even between two identical stacks, and shows count or durability changes in the same slot at once."),
                         new BooleanSetting("Hotbar Bounce", () -> cfg.hotbarBounceEnabled, v -> cfg.hotbarBounceEnabled = v).resetDefault("hotbarBounceEnabled", () -> defaults.hotbarBounceEnabled)
                                 .description("Pulses the hotbar slot when a pickup adds an item or grows its stack."),
+
+                        new SectionHeaderSetting("Eating & Item Use"),
+                        new SegmentedSetting<>("First-Person Eating", AuroraConfig.EatStyle.class,
+                                () -> cfg.animEatStyle, v -> { cfg.animEatStyle = v; AuroraConfig.save(); })
+                                .resetDefault(() -> defaults.animEatStyle)
+                                .description("How your own food and drinks move in first person. Compact keeps them low and to the side. Detailed gives bites, sips and bowl meals different motions. Use time stays the same."),
+                        new SegmentedSetting<>("Third-Person Eating", ThirdPersonEating.class,
+                                () -> !cfg.animConsumePose ? ThirdPersonEating.VANILLA
+                                        : cfg.animDetailedConsume ? ThirdPersonEating.DETAILED : ThirdPersonEating.CLASSIC,
+                                v -> {
+                                    cfg.animConsumePose = v != ThirdPersonEating.VANILLA;
+                                    cfg.animDetailedConsume = v == ThirdPersonEating.DETAILED;
+                                    AuroraConfig.save();
+                                }).resetDefault(() -> ThirdPersonEating.VANILLA)
+                                .description("How other players eat and drink, and you in third person. Classic raises food to the mouth. Detailed adds bites, sips and a free hand for bowls.")
+                                .disabled(() -> externalPoses),
                         cameraAction("Brushing", externalPoses, () -> cfg.animFirstPersonBrush,
                                 v -> cfg.animFirstPersonBrush = v, () -> cfg.animBrush, v -> cfg.animBrush = v),
                         cameraAction("Goat Horn", externalPoses, () -> cfg.animFirstPersonGoatHorn,
@@ -1981,16 +1991,6 @@ public final class FeatureRegistry {
                         new BooleanSetting("Ladder Climbing", () -> cfg.animLadder, v -> cfg.animLadder = v)
                                 .resetDefault("animLadder", () -> defaults.animLadder)
                                 .description("Alternate hand and foot placement as you climb up or down a ladder.")
-                                .disabled(() -> externalPoses),
-                        new SegmentedSetting<>("Third-Person Eating", ThirdPersonEating.class,
-                                () -> !cfg.animConsumePose ? ThirdPersonEating.VANILLA
-                                        : cfg.animDetailedConsume ? ThirdPersonEating.DETAILED : ThirdPersonEating.CLASSIC,
-                                v -> {
-                                    cfg.animConsumePose = v != ThirdPersonEating.VANILLA;
-                                    cfg.animDetailedConsume = v == ThirdPersonEating.DETAILED;
-                                    AuroraConfig.save();
-                                }).resetDefault(() -> ThirdPersonEating.VANILLA)
-                                .description("Classic raises food and drinks. Detailed adds bites, sips and a free hand for bowls.")
                                 .disabled(() -> externalPoses),
                         new BooleanSetting("Shield Tracking", () -> cfg.animShieldTracking, v -> cfg.animShieldTracking = v)
                                 .resetDefault("animShieldTracking", () -> defaults.animShieldTracking)
