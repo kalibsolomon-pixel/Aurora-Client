@@ -132,14 +132,14 @@ class GradientDitherTest {
     }
 
     @Test void everyLineSwapsPipelinesOnlyWhileOnAndWithoutAShaderPack() throws IOException {
-        for (String line : List.of("26.1", "26.2", "26.3", "26.4")) {
+        for (String line : List.of("1.21.11", "26.1", "26.2", "26.3", "26.4")) {
             Path adapter = Path.of("adapters/minecraft-" + line + "/src/client/java/com/aurora/client");
             String pipelines = Files.readString(adapter.resolve("render/GradientDitherPipelines.java")).replace("\r\n", "\n");
             assertTrue(pipelines.contains("if (!AuroraConfig.get().gradientDither || pipeline instanceof Dithered || !RenderSystem.isOnRenderThread()) return pipeline;"), line);
             assertTrue(pipelines.contains("if (twin == KEEP || standingDown()) return pipeline;"), line + ": an Iris shader pack keeps every original");
             assertTrue(pipelines.contains("boolean pack = ShaderPackState.irisPackInUse();"), line);
             assertTrue(pipelines.contains("return twin.ready ? twin.pipeline : pipeline;"), line + ": a twin that did not compile draws as the original");
-            String source = Files.readString(adapter.resolve("mixin/GradientDitherSourceMixin.java"));
+            String source = Files.readString(com.aurora.client.SourceTree.adapterFile(line, "mixin/GradientDitherSourceMixin.java"));
             assertTrue(source.contains("GradientDitherPipelines.patchSource(location, source)"), line);
         }
         assertTrue(SourceTree.read("render/ShaderPackState.java").contains("\"isShaderPackInUse\""));

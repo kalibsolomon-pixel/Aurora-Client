@@ -4,7 +4,6 @@ import com.aurora.client.config.AtomicJsonWriter;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.ConfigDirectory;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
-import net.minecraft.client.multiplayer.chat.GuiMessageSource;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,8 +24,8 @@ class ChatSuiteTest {
     @Test
     void messageMetadataSurvivesHistoryTurnoverAndUsesIdentity() {
         Component content = Component.literal("Repeat");
-        GuiMessage first = new GuiMessage(1, content, null, GuiMessageSource.SYSTEM_SERVER, null);
-        GuiMessage equal = new GuiMessage(1, content, null, GuiMessageSource.SYSTEM_SERVER, null);
+        GuiMessage first = TestMessage.create(1, content);
+        GuiMessage equal = TestMessage.create(1, content);
         assertEquals(first, equal);
         ChatSuite.MessageMeta twice = new ChatSuite.MessageMeta("repeat", 2, "Repeat");
         ChatSuite.MessageMeta once = new ChatSuite.MessageMeta("repeat", 1, "Repeat");
@@ -34,7 +33,7 @@ class ChatSuiteTest {
             GuiMessage previous = first;
             ChatSuite.putMeta(first, twice);
             for (int i = 0; i < 5100; i++) {
-                GuiMessage current = new GuiMessage(i + 2, content, null, GuiMessageSource.SYSTEM_SERVER, null);
+                GuiMessage current = TestMessage.create(i + 2, content);
                 ChatSuite.putMeta(current, twice);
                 assertSame(twice, ChatSuite.meta(previous));
                 previous = current;

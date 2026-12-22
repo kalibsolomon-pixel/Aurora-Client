@@ -1,5 +1,7 @@
 package com.aurora.client.hud;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.HitboxPositionSmoother;
 import com.aurora.client.adapter.NativeWorld;
@@ -123,7 +125,7 @@ public final class HitboxRenderer {
                 if (activeTarget != null && !activeTarget.isRemoved() && !activeTarget.isSpectator()
                         && (activeTarget != cameraEntity || detached)
                         && activeTarget.shouldRender(camPos.x, camPos.y, camPos.z)) {
-                    net.minecraft.client.renderer.culling.Frustum frustum = cam.getCullFrustum();
+                    net.minecraft.client.renderer.culling.Frustum frustum = NativeGame.frustum(cam);
                     if ((frustum == null || frustum.isVisible(activeTarget.getBoundingBox().inflate(CULL_MARGIN)))
                             && (player == null || activeTarget == player
                                     || (!activeTarget.isInvisible() && !activeTarget.isInvisibleTo(player)))) {
@@ -133,7 +135,7 @@ public final class HitboxRenderer {
                     }
                 }
             } else {
-                net.minecraft.client.renderer.culling.Frustum frustum = cam.getCullFrustum();
+                net.minecraft.client.renderer.culling.Frustum frustum = NativeGame.frustum(cam);
                 for (Entity entity : client.level.entitiesForRendering()) {
                     if (entity == null || entity.isSpectator()) continue;
                     if (entity == cameraEntity && !detached) continue;

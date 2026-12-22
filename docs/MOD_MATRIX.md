@@ -2,6 +2,17 @@
 
 This file records which combinations of Minecraft, renderers and mods were tested with Aurora. Every release checks OpenGL on each version and includes extended coverage where the runtime changed as described below.
 
+## Minecraft 1.21.11 (2026-12-21, unreleased)
+
+The remapped JAR joined a fresh singleplayer world on Java 21 with Fabric
+Loader 0.20.1 and Fabric API 0.141.4+1.21.11. The [pinned sets](../tools/matrix/pins-1.21.11.json)
+covered OpenGL with Fabric API alone, the performance stack, Sodium with Iris,
+and a separate VulkanMod run. All four runs accounted for all 199 mixins and
+passed the overhead budget across the four measured samples after two warm-ups.
+A separate development run exercised a glint item in the hotbar and the Zoom
+screen in Dark mode at 960×650 (82% opacity) and 1280×930 (100% opacity).
+Multiplayer and shader packs were outside the scope of these checks.
+
 ## Aurora nametag sharing (2026-12-19)
 
 A 26.4.1 dev client connected to three loopback setups with **Share Aurora Logo** on
@@ -148,7 +159,7 @@ something else owns them. Their switches keep their saved values throughout.
 
 | Installed mod or state | What stands down | How |
 |---|---|---|
-| VulkanMod (`vulkanmod`, 26.1.2) | Gradient Dithering and Smooth Fog mixins | Skipped at startup for the session; diagnostics list them as stood down |
+| VulkanMod (`vulkanmod`, 1.21.11 and 26.1.2) | Gradient Dithering and Smooth Fog mixins | Skipped at startup for the session; diagnostics list them as stood down |
 | Iris (`iris`) with a shader pack in use | Gradient Dithering and Smooth Fog pipelines (and 26.2 `perfGlDispatch` GL skips) | Checked on every pipeline/draw lookup; vanilla's pipelines draw, and the pack replaces them as usual. Resumes when the pack is turned off |
 | Iris with no shader pack | Nothing | The world uses Gradient Dithering and Smooth Fog as without Iris |
 | A resource pack whose replacement sky, terrain, cloud, sunrise or fog shader lacks the expected hook | That shader only | Left as the pack wrote it; its pipelines draw unpatched |
@@ -178,24 +189,24 @@ history starting at the parent of HEAD. Rechecking a tagged release therefore
 uses the preceding release as its baseline.
 It includes deletions, both sides of renames and untracked files. Every line keeps its OpenGL baseline.
 
-- Native adapter changes and pin updates add every supported combination for the affected versions. The 26.4 adapter also serves 26.4.1. Legacy changes cover 26.1.2 through 26.3.
+- Native adapter changes and pin updates add every supported combination for the affected versions. The 26.4 adapter also serves 26.4.1. Changes to a shared binding cover every line that selects it in `gradle/minecraft-versions.json`.
 - Shared adapter changes include rendering, mixins and pack loading. All shared adapter changes require the full matrix because game callbacks also live outside renderer packages.
 - Ports, shared resource and rendering code, mod compatibility declarations, version and dependency changes, build scripts and matrix tooling require all lines. This includes changes to the parity builder, acceptance planner and overhead checker. All three scripts are part of the evidence fingerprint. A version-only bump in `gradle.properties` is exempt.
-- Documentation, tests and ordinary core settings changes alone keep the five baselines. Missing tags or shallow history require full coverage.
+- Documentation, tests and ordinary core settings changes alone keep the six baselines. Missing tags or shallow history require full coverage.
 
-The complete matrix covers 24 combinations. Pins declare applicable backends.
-Iris is always OpenGL-only. 26.1.2 Vulkan uses
-VulkanMod rather than a native Minecraft backend.
+The complete matrix covers 28 combinations. Pins declare applicable backends.
+Iris is always OpenGL-only. 1.21.11 and 26.1.2 use VulkanMod for Vulkan.
 
 | Minecraft | OpenGL | Vulkan |
 |---|---|---|
+| 1.21.11 | baseline, A-performance-stack, B-sodium-iris | C-vulkanmod |
 | 26.1.2 | baseline, A-performance-stack, B-sodium-iris | C-vulkanmod |
 | 26.2 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
 | 26.3 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
 | 26.4 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
 | 26.4.1 | baseline, A-performance-stack, B-sodium-iris | baseline, A-performance-stack |
 
-The five release boots each produce six reports, with all four judged runs within
+The six baseline boots each produce six reports, with all four judged runs within
 0.25 ms mean / 0.40 ms p95, zero glass captures and at most 100 fills. Every
 adapter must report its complete native mixin set and all features working.
 `tools/parity_acceptance.py` validates the selected rows (`--changed` for

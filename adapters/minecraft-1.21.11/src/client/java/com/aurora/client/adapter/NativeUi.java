@@ -1,0 +1,102 @@
+package com.aurora.client.adapter;
+
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.List;
+import java.util.function.Consumer;
+
+/** Version-owned GUI and world-render access; shared code keeps one behavior implementation. */
+public final class NativeUi {
+    private NativeUi() {}
+
+    /** Share Minecraft's panorama angle across title, browser and vanilla screens. */
+    public static void titlePanorama(Minecraft minecraft, net.minecraft.client.gui.GuiGraphicsExtractor graphics,
+                                     int width, int height, boolean spin) {
+        minecraft.gameRenderer.getPanorama().extractRenderState(graphics, width, height, spin);
+    }
+
+    public static boolean swinging(net.minecraft.client.renderer.entity.state.AvatarRenderState player) {
+        return player.attackTime > 0;
+    }
+
+    public static Screen screen(Minecraft client) { return client.screen; }
+    public static void setScreen(Minecraft client, Screen screen) { client.setScreen(screen); }
+    public static net.minecraft.client.gui.screens.Overlay overlay(Minecraft client) { return client.getOverlay(); }
+    public static void setOverlay(Minecraft client, net.minecraft.client.gui.screens.Overlay overlay) { client.setOverlay(overlay); }
+    /** Minecraft's options screen over {@code parent}. */
+    public static Screen optionsScreen(Minecraft client, Screen parent) { return new net.minecraft.client.gui.screens.options.OptionsScreen(parent, client.options); }
+    public static RenderTarget mainTarget(Minecraft client) { return client.getMainRenderTarget(); }
+    /** Opens a folder or file in the system's file manager. */
+    public static void openPath(java.nio.file.Path path) { net.minecraft.util.Util.getPlatform().openPath(path); }
+    public static net.minecraft.client.gui.components.ChatComponent chat(Minecraft client) { return client.gui.getChat(); }
+    public static boolean isHudHidden(Minecraft client) { return client.options.hideGui; }
+    public static Camera mainCamera(Minecraft client) { return client.gameRenderer.getMainCamera(); }
+    public static boolean deferredBlockOverlay() { return false; }
+
+    public static String gpuBackend() {
+        return com.aurora.client.ui.render.RenderBackend.isOpenGl() ? "OpenGL" : "not OpenGL (Vulkan or other)";
+    }
+
+    public static String gpuRenderer() {
+        return RenderSystem.getDevice().getRenderer();
+    }
+
+    public static String gpuInfo() {
+        var device = RenderSystem.getDevice();
+        return device.getRenderer() + " (" + device.getVersion() + ")";
+    }
+
+    public static void addSystemToast(Minecraft mc, Component title, Component message) {
+        SystemToast.add(mc.getToastManager(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION, title, message);
+    }
+
+    public static List<BakedQuad> layerQuads(ItemStackRenderState.LayerRenderState layer) {
+        return layer.prepareQuadList();
+    }
+
+    public static int invulnerableTime(Entity entity) { return entity.invulnerableTime; }
+    public static void setInvulnerableTime(LivingEntity entity, int ticks) { entity.invulnerableTime = ticks; }
+
+    public static void submitModelPart(SubmitNodeCollector collector, ModelPart part, PoseStack poseStack,
+                                       RenderType type, int packedLight, int packedOverlay,
+                                       TextureAtlasSprite sprite, int color, int seed) {
+        collector.submitModelPart(part, poseStack, type, packedLight, packedOverlay, sprite, false, false, color, null, seed);
+    }
+
+    public static void submitNameTag(SubmitNodeCollector collector, PoseStack matrices, Vec3 offset,
+                                     Component label, boolean seeThrough, int lightCoords,
+                                     double distanceToCameraSq, CameraRenderState camera) {
+        collector.submitNameTag(matrices, offset, 0, label, seeThrough, lightCoords, distanceToCameraSq, camera);
+    }
+
+    public static void registerWorldOverlay(Consumer<NativeWorld> body) {
+        WorldRenderEvents.AFTER_ENTITIES.register(ctx -> body.accept(new NativeWorld(ctx)));
+    }
+
+    /** Reads {@code pack.png} bytes from a resource pack, or null when absent. */
+    public static byte[] readPackIconPng(net.minecraft.server.packs.repository.Pack pack) {
+        try (var res = pack.open()) {
+            var supplier = res.getRootResource("pack.png");
+            if (supplier == null) return null;
+            try (var in = supplier.get()) { return in.readAllBytes(); }
+        } catch (Exception ignored) { return null; }
+    }
+}

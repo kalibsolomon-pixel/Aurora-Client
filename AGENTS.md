@@ -1,6 +1,6 @@
 # Aurora Client: contributor and agent guide
 
-Aurora (`com.aurora.client`, mod id `aurora`) is a client-side Fabric mod for Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1. It offers quality-of-life, PvP and performance features (listed in `docs/FAIR_PLAY.md`) inside a themed GUI with a glass material. MIT licensed; code, fonts and libraries from other projects are listed in `THIRD_PARTY_NOTICES.md`.
+Aurora (`com.aurora.client`, mod id `aurora`) is a client-side Fabric mod for Minecraft 1.21.11, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1. It offers quality-of-life, PvP and performance features (listed in `docs/FAIR_PLAY.md`) inside a themed GUI with a glass material. MIT licensed; code, fonts and libraries from other projects are listed in `THIRD_PARTY_NOTICES.md`.
 
 This guide is short on purpose. The full engineering history it replaced, including every investigation and the reasoning behind each rule below, is in [docs/history/AGENTS-2026-11-11.md](docs/history/AGENTS-2026-11-11.md). Older code comments and reports that cite "AGENTS.md §N" mean a section of that file.
 
@@ -8,11 +8,11 @@ This guide is short on purpose. The full engineering history it replaced, includ
 
 - Decisions are ADRs in [docs/adr/](docs/adr/). Read the relevant one before proposing multi-version builds, an own UI renderer, vanilla rendering optimizations, telemetry or changes to feature defaults.
 - The order of work is [docs/ROADMAP.md](docs/ROADMAP.md); where it stands is [docs/STATUS.md](docs/STATUS.md).
-- All five supported versions build from one tree. Steps 5, 5.5 and 6 are complete. Step 7 remains deferred.
+- All six supported versions build from one tree. Steps 5, 5.5 and 6 are complete. Step 7 remains deferred.
 
 ## Build, test, run
 
-- Java 25 target, Gradle wrapper, Fabric Loom. Shared versions are in `gradle.properties`; supported lines and Fabric API pins are in `gradle/minecraft-versions.json`.
+- Build with JDK 25 and the Gradle wrapper. Loom remaps 1.21.11 to intermediary for Java 21. The 26.x builds target Java 25. Shared versions are in `gradle.properties`; supported lines and Fabric API pins are in `gradle/minecraft-versions.json`.
 - `python tools/parity.py` tests/builds every supported line from one tree, reusing core/ports. `./gradlew test build -Paurora.minecraft=26.2` selects one line (default 26.4.1), writing `build/minecraft-<minecraft>/libs/aurora-<version>-mc<minecraft>.jar`. Quote the `-P...` argument in PowerShell. `withSourcesJar()` stays disabled: a sources jar in `mods/` crashes Mixin at launch.
 - `./gradlew runClient` starts a dev client in `run/`. `run/` is the owner's live dev config and is not tracked; back up `run/config/aurora.json`, `run/config/profiles/` and `run/options.txt` before a test boot and restore them after. `--args='--quickPlaySingleplayer "New World"'` joins the saved world.
 - For ports, prefer a disposable copy of the world/config: `./gradlew runClient -Paurora.runDir=build/<fixture>/game`. This Loom property selects the actual game directory; overriding the task's working directory can be superseded by Loom. On Windows, use a Gradle init script to pass quick-play arguments containing spaces (the matrix runner does this). Test native backends with `--graphicsBackend OPENGL` / `VULKAN` in JavaExec's arguments.
@@ -28,8 +28,10 @@ This guide is short on purpose. The full engineering history it replaced, includ
 | `ports/src/main/java` | Native-free draw, text, clock, input and world interfaces |
 | `core/src/main/java` | Gradle module with nothing from Minecraft, Fabric, LWJGL, Mixin or Log4j on its classpath (ADR 0003): config and profiles, the feature catalog, health records, the theme engine, diagnostics, launcher bridge, Modrinth records, pure layout and map math |
 | `adapters/shared/src/client` | Common Minecraft-facing behavior and assets, including the feature registry, most UI, and default export |
-| `adapters/legacy/src/client` | Common bindings for the pre-26.4 client API on 26.1.2, 26.2 and 26.3 |
-| `adapters/minecraft-26.1`, `minecraft-26.2`, `minecraft-26.3`, `minecraft-26.4` (also 26.4.1) | Version-specific renderers, mixins, native bindings, manifests and shaders; 26.1 pins 26.1.2 |
+| `adapters/modern/src/client` | Bindings shared by all 26.x versions |
+| `adapters/legacy/src/client` | Common bindings for 1.21.11 through 26.3 |
+| `adapters/legacy/src/pre26.2`, `adapters/legacy/src/modern` | Bindings shared by 1.21.11 and 26.1.2, and by 26.1.2 through 26.3, respectively. Each version selects its roots in `gradle/minecraft-versions.json`. |
+| `adapters/minecraft-1.21.11`, `minecraft-26.1`, `minecraft-26.2`, `minecraft-26.3`, `minecraft-26.4` (also 26.4.1) | Version-specific renderers, mixins, native bindings, manifests and shaders; 26.1 pins 26.1.2 |
 | `src/test/java`, `adapters/minecraft-*/src/test/java` | Common behavior/source contracts plus native shader and narration fixtures |
 | `docs/` | Living references; `docs/reports/` dated reports and audits; `docs/releases/` release notes and evidence; `docs/history/` the old guide |
 

@@ -1,5 +1,7 @@
 package com.aurora.client.ui.util;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.mixin.ItemStackRenderStateAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -111,8 +113,8 @@ public final class ItemSpriteRenderer {
 
             TextureAtlasSprite sprite = null;
             for (BakedQuad q : quads) {
-                if (q.materialInfo().isTinted()) return new Resolution(null); // flat blit can't tint
-                TextureAtlasSprite s = q.materialInfo().sprite();
+                if (NativeGame.tinted(q)) return new Resolution(null); // flat blit can't tint
+                TextureAtlasSprite s = NativeGame.sprite(q);
                 if (s == null) return new Resolution(null);
                 if (sprite == null) sprite = s;
                 else if (sprite != s) return new Resolution(null); // mixed sprites ≠ flat item

@@ -4,7 +4,7 @@ import com.aurora.client.adapter.NativeWorld;
 import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import com.aurora.client.adapter.NativeFabric;
 
 /**
  * Wraps an Aurora callback so its time counts toward {@link AuroraCost}
@@ -41,7 +41,7 @@ public final class Timed {
         };
     }
 
-    public static LevelRenderEvents.BeforeBlockOutline beforeBlockOutline(LevelRenderEvents.BeforeBlockOutline body) {
+    public static NativeFabric.BeforeBlockOutline beforeBlockOutline(NativeFabric.BeforeBlockOutline body) {
         return (ctx, outline) -> {
             long t = AuroraCost.begin();
             try { return body.beforeBlockOutline(ctx, outline); } finally { finish(t, FeatureSample.Stage.WORLD); }
@@ -62,10 +62,10 @@ public final class Timed {
         };
     }
 
-    public static ClientTickEvents.EndLevelTick endLevelTick(ClientTickEvents.EndLevelTick body) {
+    public static Consumer<net.minecraft.client.multiplayer.ClientLevel> endLevelTick(Consumer<net.minecraft.client.multiplayer.ClientLevel> body) {
         return level -> {
             long t = AuroraCost.begin();
-            try { body.onEndTick(level); } finally { AuroraCost.end(t); }
+            try { body.accept(level); } finally { AuroraCost.end(t); }
         };
     }
 }

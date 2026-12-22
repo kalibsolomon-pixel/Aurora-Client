@@ -103,7 +103,7 @@ class SmoothFogTest {
         assertFalse(new AuroraConfig().smoothFog, "off in a fresh install");
         assertFalse(com.aurora.client.config.profile.ProfileFieldSet.EXCLUDED.contains("smoothFog"));
 
-        for (String line : List.of("26.1", "26.2", "26.3", "26.4")) {
+        for (String line : List.of("1.21.11", "26.1", "26.2", "26.3", "26.4")) {
             Path adapter = Path.of("adapters/minecraft-" + line + "/src/client/java/com/aurora/client");
             String pipelines = Files.readString(adapter.resolve("render/SmoothFogPipelines.java")).replace("\r\n", "\n");
             assertTrue(pipelines.contains("ShaderPackState.irisPackInUse()"), line);

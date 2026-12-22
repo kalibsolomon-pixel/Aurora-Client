@@ -24,11 +24,9 @@ fight comparison and Memory highlight workflow. The Profiles sidebar can create 
 
 ## Version and release policy
 
-Every Minecraft line from 26.1 onward receives all feature work in parity, from
-one source tree holding one adapter per line; each release builds one
-version-pinned JAR per line and the window only grows as new versions are
-ported. 1.21.11 stays immutable and outside the window, and there is still no
-universal JAR. The reversal of the frozen-line rule, its prerequisites and its
+Minecraft 1.21.11 and every supported 26.x line receive ongoing feature work
+from one source tree. Each release builds a separate JAR for each version.
+The published Aurora 3.2.0 artifact remains immutable. The reversal of the frozen-line rule, its prerequisites and its
 costs are recorded in [ADR 0008](adr/0008-full-feature-parity-across-supported-versions.md);
 the Fabric-only loader policy remains [ADR 0002](adr/0002-version-and-loader-policy.md).
 

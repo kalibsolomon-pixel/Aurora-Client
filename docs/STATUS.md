@@ -3,6 +3,13 @@
 Updated 2026-12-21. See [ROADMAP](ROADMAP.md) for the order of work,
 [architecture](ARCHITECTURE.md) for ownership, and [ADRs](adr/) for decisions.
 
+## Minecraft 1.21.11 support (unreleased)
+
+Minecraft 1.21.11 has joined the ongoing [feature parity window](adr/0008-full-feature-parity-across-supported-versions.md).
+It uses Fabric API 0.141.4+1.21.11 and runs on Java 21. Future releases include
+it alongside the five 26.x builds. The default development target remains 26.4.1.
+See the [mod matrix](MOD_MATRIX.md) for the combinations tested.
+
 ## Aurora Client 3.15.0
 
 [Info HUD](releases/RELEASE_NOTES_3.15.0.md) has optional split panels,

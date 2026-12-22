@@ -1,5 +1,7 @@
 package com.aurora.client.screen.setting;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.adapter.NativeGui;
 import com.aurora.client.search.SearchMatcher;
 import com.aurora.client.theme.ThemeManager;
@@ -391,7 +393,7 @@ public class ItemScaleSetting extends FeatureSetting {
     static ItemStack defaultStackOrEmpty(Item item) {
         if (item == null || item == net.minecraft.world.item.Items.AIR) return ItemStack.EMPTY;
         var holder = item.builtInRegistryHolder();
-        if (holder == null || !holder.areComponentsBound()) return ItemStack.EMPTY;
+        if (holder == null || !NativeGame.componentsBound(holder)) return ItemStack.EMPTY;
         try {
             ItemStack stack = item.getDefaultInstance();
             return stack != null ? stack : ItemStack.EMPTY;

@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.MemoryNative;
 import com.aurora.client.mixin.memory.PlayerInfoUpdatePacketAccessor;
@@ -230,8 +232,8 @@ public final class MemoryCapture {
         pendingHead = 0;
         pendingTail = 0;
         var chunkSource = level.getChunkSource();
-        int cx0 = center.x();
-        int cz0 = center.z();
+        int cx0 = NativeGame.chunkX(center);
+        int cz0 = NativeGame.chunkZ(center);
         for (int dx = -radius; dx <= radius && pendingTail < MAX_CHUNKS; dx++) {
             int cx = cx0 + dx;
             for (int dz = -radius; dz <= radius && pendingTail < MAX_CHUNKS; dz++) {

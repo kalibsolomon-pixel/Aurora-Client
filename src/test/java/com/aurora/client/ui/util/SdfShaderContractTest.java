@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Specks under SDF glyphs (2026-11-22): the antialiasing width read texels outside the glyph's cell. */
 class SdfShaderContractTest {
-    private static final String[] LINES = {"26.1", "26.2", "26.3", "26.4"};
+    private static final String[] LINES = {"1.21.11", "26.1", "26.2", "26.3", "26.4"};
 
     @Test void theEdgeWidthComesFromTheUvsOnEveryLine() throws Exception {
         for (String line : LINES) {

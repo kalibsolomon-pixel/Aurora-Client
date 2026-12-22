@@ -41,8 +41,7 @@ class WorldGeometryBuffersContractTest {
 
     @Test
     void theFrameHeadHookStillRecyclesTheOverlays() throws IOException {
-        String mixin = Files.readString(Path.of(
-                "adapters/shared/src/client/java/com/aurora/client/mixin/MinecraftClientRenderMixin.java"));
+        String mixin = com.aurora.client.SourceTree.read("mixin/MinecraftClientRenderMixin.java");
         assertTrue(mixin.contains("com.aurora.client.diagnostics.Timed.glass(com.aurora.client.hud.WorldGeometryBuffers::frameEnd);"));
     }
 }

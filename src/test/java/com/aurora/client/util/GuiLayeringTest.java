@@ -131,6 +131,24 @@ class GuiLayeringTest {
     }
 
     @Test void elementOrderMatchesVanillaComparator() throws Exception {
+        // 1.21.11 initializes its maximum atlas size alongside the comparator.
+        // Supply only that device query in the headless test JVM.
+        if (com.aurora.client.SourceTree.REMAPPED) {
+            var device = com.mojang.blaze3d.systems.RenderSystem.class.getDeclaredField("DEVICE");
+            device.setAccessible(true);
+            if (device.get(null) == null) {
+                device.set(null, java.lang.reflect.Proxy.newProxyInstance(device.getType().getClassLoader(),
+                        new Class<?>[]{device.getType()}, (proxy, method, args) -> {
+                            if (method.getName().equals("getMaxTextureSize")) return 4096;
+                            throw new UnsupportedOperationException(method.getName());
+                        }));
+                try {
+                    Class.forName(GuiRenderer.class.getName(), true, GuiRenderer.class.getClassLoader());
+                } finally {
+                    device.set(null, null);
+                }
+            }
+        }
         var field = GuiRenderer.class.getDeclaredField("ELEMENT_SORT_COMPARATOR");
         field.setAccessible(true);
         @SuppressWarnings("unchecked") var vanilla = (Comparator<GuiElementRenderState>) field.get(null);

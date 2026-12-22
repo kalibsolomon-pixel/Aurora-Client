@@ -12,7 +12,7 @@ import com.aurora.client.theme.KeycapProfile;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import com.aurora.client.adapter.NativeFabric;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -621,7 +621,7 @@ public class KeystrokesModule extends HudModule {
     private static String bindLabel(KeyMapping km, String fallback) {
         try {
             if (km != null) {
-                InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(km);
+                InputConstants.Key key = NativeFabric.getBoundKeyOf(km);
                 if (key != null && !key.equals(InputConstants.UNKNOWN)) {
                     String s = key.getDisplayName().getString();
                     if (s != null) {
