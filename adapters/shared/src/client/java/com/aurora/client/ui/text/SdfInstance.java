@@ -66,7 +66,7 @@ abstract class SdfInstance implements TextRenderable.Styled {
     private static float shear(float height) { return 1f - 0.25f * height; }
     private float thickness() { return bold ? 0.1f : 0; }
 
-    @Override public void render(Matrix4fc pose, VertexConsumer out, int light, boolean noDepth) {
+    public void render(Matrix4fc pose, VertexConsumer out, int light, boolean noDepth) {
         float u0 = cell.u0(), u1 = cell.u1(), v0 = cell.v0(), v1 = cell.v1();
         // Atlas UVs are strictly positive. Carry the tab filter in the sign so these
         // glyphs can share the GUI pipeline, vertex format and batch with normal text.

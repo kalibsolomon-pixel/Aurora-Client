@@ -10,13 +10,13 @@ through Minecraft's skin settings. To opt out of both, turn off **Share Aurora L
 under **Features → Nametags** before joining a server.
 **Show Aurora Logo** controls what you see.
 
-The current source supports Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 and requires Java 25. Build and test
-with the checked-in Gradle wrapper:
+Minecraft 1.21.11 runs on Java 21 or later. Minecraft 26.1.2, 26.2, 26.3, 26.4 and 26.4.1
+require Java 25. Use JDK 25 and the checked-in Gradle wrapper to build and test all six versions.
 
 ```sh
 python tools/parity.py
 # Or one line (26.4.1 is the default):
-./gradlew test build -Paurora.minecraft=26.2
+./gradlew test build -Paurora.minecraft=1.21.11
 ```
 
 The runtime mod is `build/minecraft-<minecraft>/libs/aurora-<version>-mc<minecraft>.jar`. Do not place a sources JAR
@@ -39,7 +39,7 @@ Install Fabric Loader and the matching Fabric API, then put the Aurora JAR in
 that instance's `mods` folder. Install only one Aurora JAR; core and ports are
 already bundled.
 
-Distinct artifacts target **26.1.2**, **26.2**, **26.3**, **26.4** and **26.4.1**.
+Distinct artifacts target **1.21.11**, **26.1.2**, **26.2**, **26.3**, **26.4** and **26.4.1**.
 Use the exact match for 26.4 and 26.4.1, which have different network protocols.
 See [release availability and source evidence](docs/STATUS.md).
 Every supported line receives the current feature set from one source tree,

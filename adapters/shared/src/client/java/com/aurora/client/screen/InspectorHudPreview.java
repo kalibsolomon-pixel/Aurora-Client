@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.adapter.NativePipelines;
@@ -26,7 +28,7 @@ import com.aurora.client.util.StreamerMode;
 import com.aurora.client.util.WorldScope;
 import com.aurora.client.worldmap.MapMarkers;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import com.aurora.client.adapter.NativeFabric;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -471,7 +473,7 @@ final class InspectorHudPreview {
         if (cfg.infoPosition && !hideCoords && cfg.infoShowChunkCoords) {
             if (player != null) {
                 ChunkPos cp = player.chunkPosition();
-                sample.add(Row.CHUNK, "Chunk: " + cp.x() + ", " + cp.z());
+                sample.add(Row.CHUNK, "Chunk: " + NativeGame.chunkX(cp) + ", " + NativeGame.chunkZ(cp));
             } else {
                 sample.add(Row.CHUNK, "Chunk: 8, -15");
             }
@@ -937,7 +939,7 @@ final class InspectorHudPreview {
     private static String bindLabel(KeyMapping km, String fallback) {
         try {
             if (km != null) {
-                InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(km);
+                InputConstants.Key key = NativeFabric.getBoundKeyOf(km);
                 if (key != null && !key.equals(InputConstants.UNKNOWN)) {
                     String s = key.getDisplayName().getString();
                     if (s != null) {

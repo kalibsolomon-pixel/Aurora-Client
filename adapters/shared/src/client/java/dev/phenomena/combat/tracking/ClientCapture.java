@@ -1,5 +1,7 @@
 package dev.phenomena.combat.tracking;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.pulsar.PulsarReach;
 import dev.phenomena.PhenomenaClient;
 import dev.phenomena.combat.events.*;
@@ -342,7 +344,7 @@ public final class ClientCapture {
     var box = new Geometry.Box(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
     var origin = new Geometry.Vec(eye.x, eye.y, eye.z);
     var ray = new Geometry.Vec(view.x, view.y, view.z);
-    double range = player.getAttackRangeWith(player.getMainHandItem()).effectiveMaxRange(player);
+    double range = NativeGame.attackRange(player);
     var picked =
         mc.hitResult instanceof EntityHitResult hit && hit.getEntity() == target
             ? new Geometry.Vec(hit.getLocation().x, hit.getLocation().y, hit.getLocation().z)

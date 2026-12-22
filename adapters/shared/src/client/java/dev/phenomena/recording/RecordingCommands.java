@@ -1,6 +1,7 @@
 package dev.phenomena.recording;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 
 import com.aurora.client.config.AuroraConfig;
 import dev.phenomena.PhenomenaClient;
@@ -10,6 +11,10 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 /** Fabric's client dispatcher consumes these locally, including on permissionless servers. */
 public final class RecordingCommands {
   private RecordingCommands() {}
+
+  private static LiteralArgumentBuilder<FabricClientCommandSource> literal(String command) {
+    return LiteralArgumentBuilder.literal(command);
+  }
 
   public static void register() {
     ClientCommandRegistrationCallback.EVENT.register(
@@ -30,7 +35,7 @@ public final class RecordingCommands {
                     .then(
                         literal("save-memory")
                             .then(
-                                net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument(
+                                com.mojang.brigadier.builder.RequiredArgumentBuilder.<FabricClientCommandSource, String>argument(
                                         "fight",
                                         com.mojang.brigadier.arguments.StringArgumentType.word())
                                     .executes(

@@ -1,5 +1,7 @@
 package com.aurora.client.screen;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.screen.setting.EnumSetting;
 import com.aurora.client.screen.setting.FeatureSetting;
@@ -130,7 +132,7 @@ final class AnimationPreview extends FeatureSetting {
         };
         // The title screen can open Animations before item components are bound.
         var holder = item == null ? null : item.builtInRegistryHolder();
-        if (holder != null && holder.areComponentsBound()) {
+        if (holder != null && NativeGame.componentsBound(holder)) {
             if (held.getItem() != item) held = new ItemStack(item);
             avatar.rightHandItemStack = held;
             if (action != Action.BOW && action != Action.CROSSBOW && action != Action.MAP) {

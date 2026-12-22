@@ -5,9 +5,11 @@ date: 2026-11-11
 
 # Full feature parity across every supported Minecraft line
 
-ADR 0002 froze older Minecraft lines to crash and security fixes and rejected simultaneous multi-version builds, because every feature would be accepted once per version. The owner revisited that on 2026-11-11 and chose the opposite trade: every Minecraft line from 26.1 onward receives all feature work, forever. One source tree on master holds one adapter per supported line (`adapters/minecraft-26.x`; adapters for 26.1 and 26.2 are created by re-applying the PR #13 layout), while core and ports stay shared and compile once. Each release builds one version-pinned JAR per line from that tree. A universal JAR remains rejected.
+On 2026-11-11 the owner superseded ADR 0002's freeze on older versions and chose ongoing feature parity for every supported Minecraft line from 26.1 onward. On 2026-12-21 the owner extended that commitment to **1.21.11**. The published Aurora 3.2.0 release stays immutable. Future releases build a new 1.21.11 JAR alongside the 26.x JARs.
 
-The window only grows: when a new Minecraft version is ported, its adapter is added and the older lines stay. 1.21.11 (Aurora 3.2.0) predates 26.1 and stays immutable, outside the parity window. 1.8.9 remains a distant-future target: when that work starts, its core is a translated fork of the day's core, so today's core keeps no Java 8 language constraint. This reverses ADR 0002's second-product framing and is recorded here.
+The support window grows as versions are ported. One source tree holds the shared core, ports and Minecraft-facing features. Each build selects its native bindings and produces a version-pinned JAR. For 1.21.11, Loom layers a small set of aliases over Mojang's official mappings and remaps the Java 21 artifact to intermediary. The 26.x builds use unobfuscated names and Java 25.
+
+1.8.9 remains a distant-future target. Its core would be translated from the then-current core, so today's core keeps no Java 8 language constraint.
 
 ## Considered options
 

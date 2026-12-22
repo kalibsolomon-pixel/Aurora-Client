@@ -1,7 +1,8 @@
 {
-  "26.1.2": {"adapter": "minecraft-26.1", "fabricApi": "0.155.3+26.1.2", "backends": ["OPENGL", "VULKANMOD"]},
-  "26.2": {"adapter": "minecraft-26.2", "fabricApi": "0.161.0+26.2", "backends": ["OPENGL", "VULKAN"]},
-  "26.3": {"adapter": "minecraft-26.3", "fabricApi": "0.166.0+26.3", "backends": ["OPENGL", "VULKAN"]},
-  "26.4": {"adapter": "minecraft-26.4", "fabricApi": "0.169.4+26.4", "backends": ["OPENGL", "VULKAN"]},
-  "26.4.1": {"adapter": "minecraft-26.4", "fabricApi": "0.169.5+26.4.1", "backends": ["OPENGL", "VULKAN"]}
+  "1.21.11": {"adapter": "minecraft-1.21.11", "fabricApi": "0.141.4+1.21.11", "backends": ["OPENGL", "VULKANMOD"], "remap": true, "bindings": ["legacy/src/client", "legacy/src/pre26.2"]},
+  "26.1.2": {"adapter": "minecraft-26.1", "fabricApi": "0.155.3+26.1.2", "backends": ["OPENGL", "VULKANMOD"], "bindings": ["modern/src/client", "legacy/src/client", "legacy/src/modern", "legacy/src/pre26.2"]},
+  "26.2": {"adapter": "minecraft-26.2", "fabricApi": "0.161.0+26.2", "backends": ["OPENGL", "VULKAN"], "bindings": ["modern/src/client", "legacy/src/client", "legacy/src/modern"]},
+  "26.3": {"adapter": "minecraft-26.3", "fabricApi": "0.166.0+26.3", "backends": ["OPENGL", "VULKAN"], "bindings": ["modern/src/client", "legacy/src/client", "legacy/src/modern"]},
+  "26.4": {"adapter": "minecraft-26.4", "fabricApi": "0.169.4+26.4", "backends": ["OPENGL", "VULKAN"], "bindings": ["modern/src/client"]},
+  "26.4.1": {"adapter": "minecraft-26.4", "fabricApi": "0.169.5+26.4.1", "backends": ["OPENGL", "VULKAN"], "bindings": ["modern/src/client"]}
 }

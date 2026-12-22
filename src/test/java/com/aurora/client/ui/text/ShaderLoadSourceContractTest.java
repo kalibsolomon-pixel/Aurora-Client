@@ -26,14 +26,14 @@ class ShaderLoadSourceContractTest {
     }
 
     @Test void theHookIsListedOnEveryLine() throws Exception {
-        for (String adapter : new String[]{"minecraft-26.1", "minecraft-26.2", "minecraft-26.3", "minecraft-26.4"}) {
+        for (String adapter : new String[]{"minecraft-1.21.11", "minecraft-26.1", "minecraft-26.2", "minecraft-26.3", "minecraft-26.4"}) {
             String json = Files.readString(Path.of("adapters", adapter, "src/client/resources/aurora.mixins.json"));
             assertTrue(json.contains("\"" + MIXIN + "\""), adapter + " does not list " + MIXIN);
         }
     }
 
     @Test void sdfTextDecidesOnlyThroughTheSharedCheck() throws Exception {
-        for (String adapter : new String[]{"minecraft-26.1", "minecraft-26.2", "minecraft-26.3", "minecraft-26.4"}) {
+        for (String adapter : new String[]{"minecraft-1.21.11", "minecraft-26.1", "minecraft-26.2", "minecraft-26.3", "minecraft-26.4"}) {
             String source = Files.readString(Path.of("adapters", adapter,
                     "src/client/java/com/aurora/client/ui/text/NativeSdfText.java")).replace("\r\n", "\n");
             assertTrue(source.contains("validated = SdfTextSupport.checkPipeline(NativeSdfText::compiles);"), adapter);
@@ -45,7 +45,7 @@ class ShaderLoadSourceContractTest {
     }
 
     @Test void shaderDrawnShapesWaitToo() throws Exception {
-        for (String adapter : new String[]{"minecraft-26.1", "minecraft-26.2", "minecraft-26.3", "minecraft-26.4"}) {
+        for (String adapter : new String[]{"minecraft-1.21.11", "minecraft-26.1", "minecraft-26.2", "minecraft-26.3", "minecraft-26.4"}) {
             String source = Files.readString(Path.of("adapters", adapter,
                     "src/client/java/com/aurora/client/ui/util/NativeShapeRenderer.java")).replace("\r\n", "\n");
             int wait = source.indexOf("if (!ShaderLoad.settled()) return false;");

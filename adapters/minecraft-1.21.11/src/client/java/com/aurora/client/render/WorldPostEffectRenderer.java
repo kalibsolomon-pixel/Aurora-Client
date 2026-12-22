@@ -1,0 +1,253 @@
+package com.aurora.client.render;
+
+import com.aurora.client.adapter.NativeUi;
+import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.ui.util.ShaderLoad;
+import com.aurora.client.util.PackTweaksMath;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.platform.DepthTestFunction;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.shaders.UniformType;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.textures.TextureFormat;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.resources.Identifier;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.OptionalInt;
+
+/**
+ * Fullscreen Blaze3D world post-processing for Visual Effects (motion blur and
+ * colour saturation) on Minecraft 1.21.11. Runs after the world finishes
+ * rendering and before GUI/glass extraction so HUD and menus are untouched.
+ */
+public final class WorldPostEffectRenderer {
+    private WorldPostEffectRenderer() {}
+
+    private static final int PARAM_BYTES = 16;
+    private static final RenderPipeline PIPELINE = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath("aurora", "pipeline/world_post"))
+            .withVertexShader(Identifier.fromNamespaceAndPath("aurora", "core/world_post"))
+            .withFragmentShader(Identifier.fromNamespaceAndPath("aurora", "core/world_post"))
+            .withVertexFormat(DefaultVertexFormat.POSITION, VertexFormat.Mode.TRIANGLES)
+            .withSampler("InputTexture")
+            .withSampler("HistoryTexture")
+            .withUniform("PostParams", UniformType.UNIFORM_BUFFER)
+            .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST).withDepthWrite(false)
+            .withoutBlend().withColorWrite(true)
+            .withCull(false)
+            .build();
+
+    private static final int RING_FRAMES = 3;
+    @SuppressWarnings("unchecked")
+    private static final List<AutoCloseable>[] retiredRing = new List[RING_FRAMES];
+    static {
+        for (int i = 0; i < RING_FRAMES; i++) retiredRing[i] = new ArrayList<>();
+    }
+    private static final ByteBuffer paramScratch = ByteBuffer.allocateDirect(PARAM_BYTES).order(ByteOrder.nativeOrder());
+    private static final GpuBuffer[][] uniformRing = new GpuBuffer[RING_FRAMES][2];
+    private static int ringIndex;
+    private static GpuBuffer triangle;
+    private static GpuTexture texA, texB;
+    private static GpuTextureView viewA, viewB;
+    private static int texW, texH;
+    private static boolean useAAsHistory = true;
+    private static boolean historyValid = false;
+    private static ClientLevel lastLevel;
+    private static long lastFrameNanos;
+    private static final com.aurora.client.util.CameraBlur cameraBlur = new com.aurora.client.util.CameraBlur();
+    private static boolean failed;
+
+    public static void applyIfNeeded() {
+        if (failed) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.visualEffectsEnabled || !PackTweaksMath.isPostEffectActive(cfg.motionBlurStrength, cfg.colorSaturation)) {
+            if (texA != null || texB != null) retireTextures();
+            historyValid = false;
+            lastFrameNanos = 0L;
+            cameraBlur.reset();
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null) {
+            if (texA != null || texB != null) retireTextures();
+            historyValid = false;
+            lastFrameNanos = 0L;
+            cameraBlur.reset();
+            lastLevel = null;
+            return;
+        }
+        if (!ShaderLoad.settled()) return;
+        RenderTarget main = NativeUi.mainTarget(mc);
+        if (main == null || main.width <= 0 || main.height <= 0 || main.getColorTextureView() == null) return;
+
+        long now = System.nanoTime();
+        double dt = lastFrameNanos == 0L ? (1.0 / 60.0) : (now - lastFrameNanos) / 1_000_000_000.0;
+        lastFrameNanos = now;
+
+        if (mc.level != lastLevel) {
+            lastLevel = mc.level;
+            cameraBlur.reset();
+            historyValid = false;
+        }
+
+        try {
+            boolean blur = PackTweaksMath.clampMotionBlur(cfg.motionBlurStrength) > 0.001;
+            boolean needHistory = blur && !cfg.motionBlurDirectional;
+            if (!blur || needHistory || texW != main.width || texH != main.height) cameraBlur.reset();
+            if (blur && cfg.motionBlurDirectional) {
+                var camera = NativeUi.mainCamera(mc);
+                cameraBlur.update(camera.yRot(), camera.xRot(), mc.options.fov().get(), dt, main.width, main.height, cfg.motionBlurStrength);
+            }
+            ensureResources(main.width, main.height, needHistory);
+            float blend = (needHistory && historyValid) ? PackTweaksMath.motionBlurBlend(cfg.motionBlurStrength, dt) : 0.0f;
+            float sat = (float) PackTweaksMath.clampSaturation(cfg.colorSaturation);
+
+            if (!needHistory) {
+                historyValid = false;
+                if (sat == 1f && cameraBlur.u == 0 && cameraBlur.v == 0) return;
+                // Pass 0 writes into viewA; bind main as dummy HistoryTexture (blend=0) to avoid read/write hazard on viewA.
+                runPass(0, main.getColorTextureView(), main.getColorTextureView(), viewA, 0.0f, 1.0f);
+                runPass(1, viewA, viewA, main.getColorTextureView(), 0.0f, sat);
+                return;
+            }
+
+            GpuTextureView histWrite = useAAsHistory ? viewB : viewA;
+            // On the first frame after init/resize/world-change, bind main instead of an uninitialized target.
+            GpuTextureView histRead = historyValid ? (useAAsHistory ? viewA : viewB) : main.getColorTextureView();
+
+            // Pass 1: main (+ history if motion blur) -> histWrite (pre-saturation so saturation never compounds).
+            runPass(0, main.getColorTextureView(), histRead, histWrite, blend, 1.0f);
+            // Pass 2: histWrite -> main (applies saturation once to the final output).
+            runPass(1, histWrite, histWrite, main.getColorTextureView(), 0.0f, sat);
+
+            useAAsHistory = !useAAsHistory;
+            historyValid = true;
+        } catch (Throwable t) {
+            failed = true;
+            com.aurora.client.AuroraClient.LOGGER.warn("[PackTweaks] World post-effect shader unavailable; disabling for session", t);
+        }
+    }
+
+    private static void ensureResources(int width, int height, boolean needHistory) {
+        var device = RenderSystem.getDevice();
+        if (triangle == null) {
+            ByteBuffer vertices = ByteBuffer.allocateDirect(36).order(ByteOrder.nativeOrder());
+            vertices.putFloat(-1).putFloat(-1).putFloat(0);
+            vertices.putFloat(3).putFloat(-1).putFloat(0);
+            vertices.putFloat(-1).putFloat(3).putFloat(0).flip();
+            triangle = device.createBuffer(() -> "Aurora world post triangle",
+                    GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, vertices);
+        }
+        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING;
+        if (texA == null || texW != width || texH != height || texA.isClosed()) {
+            retireTextures();
+            texA = device.createTexture("aurora:world_post_a", usage, TextureFormat.RGBA8, width, height, 1, 1);
+            viewA = device.createTextureView(texA);
+            texW = width;
+            texH = height;
+            historyValid = false;
+        }
+        if (needHistory) {
+            if (texB == null || texB.isClosed()) {
+                texB = device.createTexture("aurora:world_post_b", usage, TextureFormat.RGBA8, width, height, 1, 1);
+                viewB = device.createTextureView(texB);
+                historyValid = false;
+            }
+        } else if (texB != null || viewB != null) {
+            List<AutoCloseable> slot = retiredRing[ringIndex];
+            if (viewB != null) slot.add(viewB);
+            if (texB != null) slot.add(texB);
+            viewB = null;
+            texB = null;
+        }
+    }
+
+    private static GpuBuffer uniformFor(com.mojang.blaze3d.systems.CommandEncoder encoder,
+                                        int slot, float blend, float saturation) {
+        GpuBuffer buf = uniformRing[ringIndex][slot];
+        paramScratch.clear();
+        paramScratch.putFloat(blend).putFloat(saturation)
+                .putFloat(slot == 0 ? cameraBlur.u : 0f).putFloat(slot == 0 ? cameraBlur.v : 0f).flip();
+        if (buf == null || buf.isClosed()) {
+            buf = RenderSystem.getDevice().createBuffer(() -> "Aurora world post params",
+                    GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, paramScratch);
+            uniformRing[ringIndex][slot] = buf;
+            return buf;
+        }
+        encoder.writeToBuffer(buf.slice(), paramScratch);
+        return buf;
+    }
+
+    private static void runPass(int slot, GpuTextureView input, GpuTextureView history, GpuTextureView output,
+                                float blend, float saturation) {
+        var encoder = RenderSystem.getDevice().createCommandEncoder();
+        GpuBuffer uniform = uniformFor(encoder, slot, blend, saturation);
+        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        try (var pass = encoder.createRenderPass(
+                () -> "Aurora world post", output, OptionalInt.empty())) {
+            pass.setPipeline(PIPELINE);
+            pass.setVertexBuffer(0, triangle);
+            pass.setUniform("PostParams", uniform);
+            pass.bindTexture("InputTexture", input, sampler);
+            pass.bindTexture("HistoryTexture", history, sampler);
+            pass.draw(0, 3);
+        }
+    }
+
+    private static void retireTextures() {
+        List<AutoCloseable> slot = retiredRing[ringIndex];
+        if (viewA != null) slot.add(viewA);
+        if (texA != null) slot.add(texA);
+        if (viewB != null) slot.add(viewB);
+        if (texB != null) slot.add(texB);
+        viewA = null;
+        texA = null;
+        viewB = null;
+        texB = null;
+        texW = 0;
+        texH = 0;
+    }
+
+    public static void beginFrame() {
+        ringIndex = (ringIndex + 1) % RING_FRAMES;
+        List<AutoCloseable> slot = retiredRing[ringIndex];
+        if (slot.isEmpty()) return;
+        for (AutoCloseable r : slot) closeQuietly(r);
+        slot.clear();
+    }
+
+    public static void shutdown() {
+        retireTextures();
+        List<AutoCloseable> slot = retiredRing[ringIndex];
+        for (int f = 0; f < RING_FRAMES; f++) {
+            for (int s = 0; s < 2; s++) {
+                if (uniformRing[f][s] != null) slot.add(uniformRing[f][s]);
+                uniformRing[f][s] = null;
+            }
+        }
+        if (triangle != null) slot.add(triangle);
+        triangle = null;
+        for (int f = 0; f < RING_FRAMES; f++) {
+            for (AutoCloseable r : retiredRing[f]) closeQuietly(r);
+            retiredRing[f].clear();
+        }
+        historyValid = false;
+        lastFrameNanos = 0L;
+        lastLevel = null;
+    }
+
+    private static void closeQuietly(AutoCloseable r) {
+        try { r.close(); } catch (Exception ignored) {}
+    }
+}

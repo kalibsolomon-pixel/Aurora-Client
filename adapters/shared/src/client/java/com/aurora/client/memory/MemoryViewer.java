@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.adapter.MemoryNative;
@@ -479,7 +481,7 @@ public final class MemoryViewer {
                 + s.timeline.keyframes().size() + " loading=" + s.loading + " paused=" + s.playback.paused()
                 + " speed=" + s.playback.speedLabel() + " camera=" + s.mode
                 + " gameTime=" + (mc.level == null ? -1 : mc.level.getGameTime())
-                + " sky=" + (mc.level == null ? -1 : mc.level.getDefaultClockTime())
+                + " sky=" + (mc.level == null ? -1 : NativeGame.dayTime(mc.level))
                 + " nextTimeKey=" + MemoryVisuals.shownDayTime(s)
                 + " entities=" + (mc.level == null ? 0 : mc.level.getEntityCount())
                 + " recordedPlayer=" + (recorded == null ? "absent" : recorded.blockPosition().toShortString())

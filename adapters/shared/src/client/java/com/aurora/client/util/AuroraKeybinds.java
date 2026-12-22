@@ -4,7 +4,7 @@ import com.aurora.client.adapter.NativeKeyboard;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.KeybindCatalog;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import com.aurora.client.adapter.NativeFabric;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 
@@ -104,7 +104,7 @@ public final class AuroraKeybinds {
             int factoryKey = KeyCombo.key(binding.read().applyAsInt(defaults));
             KeyMapping mapping = new KeyMapping(binding.translationKey(), NativeKeyboard.type(),
                     NativeKeyboard.key(factoryKey).getValue(), CATEGORY);
-            KeyMappingHelper.registerKeyMapping(mapping);
+            NativeFabric.registerKeyMapping(mapping);
 
             int current = binding.read().applyAsInt(live);
             applyToMapping(mapping, current);

@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from tools import parity_acceptance as acceptance
+from tools.source_tree import client_roots
 from tools import verify_release_artifact as release
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,12 +21,20 @@ def artifact(mc):
 
 
 def bundle():
-    items = [artifact(mc) for mc in ('26.1.2', '26.2', '26.3', '26.4', '26.4.1')]
+    items = [artifact(mc) for mc in acceptance.versions(ROOT)]
     return dict(schemaVersion=3, version='3.4.0', channel='stable', tag='v3.4.0', sourceSha='a' * 40,
                 minecraftVersions=[m['minecraftVersion'] for m in items], artifacts=items)
 
 
 class ParityTest(unittest.TestCase):
+    def test_ci_builds_the_entire_support_window(self):
+        import ast
+        workflow = (ROOT / '.github/workflows/build.yml').read_text(encoding='utf-8')
+        matrix = next(line for line in workflow.splitlines() if line.strip().startswith('minecraft:'))
+        versions = acceptance.versions(ROOT)
+        self.assertCountEqual(versions, ast.literal_eval(matrix.split(':', 1)[1].strip()))
+        self.assertTrue(versions['1.21.11']['remap'])
+
     def test_every_declared_adapter_has_native_manifest_and_feature_registry(self):
         catalog = (ROOT / 'core/src/main/java/com/aurora/client/feature/FeatureCatalog.java').read_text(encoding='utf-8')
         import re
@@ -43,8 +52,8 @@ class ParityTest(unittest.TestCase):
                 self.assertIn(mixin, bindings)
                 covered.add(mixin)
                 relative = Path('com/aurora/client/mixin') / (mixin.replace('.', '/') + '.java')
-                self.assertTrue((native / 'java' / relative).is_file() or (ROOT / 'adapters/shared/src/client/java' / relative).is_file()
-                                or (line['adapter'] != 'minecraft-26.4' and (ROOT / 'adapters/legacy/src/client/java' / relative).is_file()))
+                self.assertEqual(1, sum((root / 'java' / relative).is_file()
+                                        for root in client_roots(native.parents[1])), mixin)
             metadata = json.loads((native / 'resources/fabric.mod.json').read_text())
             self.assertEqual(release.minecraft_requirement(mc), metadata['depends']['minecraft'].replace('${minecraft}', mc))
             registry = native / 'java/com/aurora/client/screen/FeatureRegistry.java'
@@ -55,7 +64,7 @@ class ParityTest(unittest.TestCase):
         self.assertEqual(ROOT / 'adapters/shared/src/client/java/com/aurora/client/screen/FeatureRegistry.java', registries[0])
 
     def test_full_bundle_is_valid_and_historical_single_artifact_still_loads(self):
-        self.assertEqual(5, len(release.artifact_entries(release.validate_metadata(bundle()))))
+        self.assertEqual(6, len(release.artifact_entries(release.validate_metadata(bundle()))))
         self.assertEqual([artifact('26.3')], release.artifact_entries(release.validate_metadata(artifact('26.3'))))
 
     def test_missing_duplicate_and_mixed_source_artifacts_fail_closed(self):
@@ -141,7 +150,11 @@ class ParityTest(unittest.TestCase):
             ('core/src/main/java/com/aurora/client/config/AuroraConfig.java', set()),
             ('adapters/minecraft-26.3/src/test/java/RendererTest.java', set()),
             ('adapters/minecraft-26.4/src/client/resources/aurora.mixins.json', {'26.4', '26.4.1'}),
-            ('adapters/legacy/src/client/java/Renderer.java', {'26.1.2', '26.2', '26.3'}),
+            ('adapters/legacy/src/client/java/Renderer.java', {'1.21.11', '26.1.2', '26.2', '26.3'}),
+            ('adapters/legacy/src/pre26.2/java/Renderer.java', {'1.21.11', '26.1.2'}),
+            ('adapters/legacy/src/modern/java/Renderer.java', {'26.1.2', '26.2', '26.3'}),
+            ('adapters/modern/src/client/java/Renderer.java', every - {'1.21.11'}),
+            ('adapters/minecraft-1.21.11/names.tiny', {'1.21.11'}),
             ('tools/matrix/pins-26.2.json', {'26.2'}),
             ('gradle/minecraft-versions.json', every),
             ('tools/parity.py', every),

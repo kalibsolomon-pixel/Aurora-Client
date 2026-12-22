@@ -1,5 +1,7 @@
 package com.aurora.client.memory;
 
+import com.aurora.client.adapter.NativeGame;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
@@ -114,7 +116,7 @@ public final class MemoryVisuals {
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (level == null || mc.getConnection() != s.listener) return 0;
-        return Math.floorMod(level.getDefaultClockTime(), MemoryKeyTrack.DAY);
+        return Math.floorMod(NativeGame.dayTime(level), MemoryKeyTrack.DAY);
     }
 
     /** {@code "Noon"} for the named times, else {@code "14:30"} on a 24-hour clock where 0 ticks is 06:00. */

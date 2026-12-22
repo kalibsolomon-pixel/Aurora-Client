@@ -99,8 +99,10 @@ recomputes the selection from that checkout with the reviewed verifier.
 Use disposable version-matched single-player worlds, factory Aurora settings
 and six diagnostic reports per row. For example, on Windows with the world
 copies, per-version pinned mod directories and monitor script already prepared, run the following
-from the repository root. The VulkanMod row relies on its mod set. Minecraft
-26.1.2 does not take a native graphics backend argument.
+from the repository root. The VulkanMod rows rely on their mod sets.
+Omit the native graphics backend argument for 1.21.11 and 26.1.2.
+For 1.21.11, ship the
+remapped runtime JAR from `build/minecraft-1.21.11/libs/` and verify it on Java 21.
 
 ```powershell
 $version = ((Get-Content gradle.properties | Select-String '^mod_version=').Line -split '=')[1]
@@ -110,7 +112,7 @@ if ($LASTEXITCODE) { throw 'Could not plan release coverage' }
 foreach ($row in $rows) {
     $mc, $backend, $set = $row -split ' '
     $native = @()
-    if ($mc -ne '26.1.2') { $native = @('--graphics-backend', $backend) }
+    if ($mc -notin @('1.21.11', '26.1.2')) { $native = @('--graphics-backend', $backend) }
     $logs = "$work/acceptance/$mc/$backend"
     python -I tools/matrix/run.py "tools/matrix/pins-$mc.json" "$work/mods-$mc" $logs --run-dir "$work/game-$mc" --window-script "$work/move-window.ps1" @native --runs 6 $set
     if ($LASTEXITCODE) { throw "Matrix failed for $row" }

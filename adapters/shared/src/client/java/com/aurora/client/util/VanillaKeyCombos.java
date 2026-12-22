@@ -2,7 +2,7 @@ package com.aurora.client.util;
 
 import com.aurora.client.config.AuroraConfig;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import com.aurora.client.adapter.NativeFabric;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 
@@ -36,7 +36,7 @@ public final class VanillaKeyCombos {
 
     /** The mapping's keyboard key as a stored code, or -1 (unbound, or a mouse button). */
     public static int storedKey(KeyMapping mapping) {
-        return storedKey(KeyMappingHelper.getBoundKeyOf(mapping));
+        return storedKey(NativeFabric.getBoundKeyOf(mapping));
     }
 
     public static int storedKey(InputConstants.Key key) {

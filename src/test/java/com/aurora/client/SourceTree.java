@@ -16,9 +16,38 @@ public final class SourceTree {
     public static final Path CLIENT = Path.of(ADAPTER, "src/client/java");
     public static final Path CORE = Path.of("core/src/main/java");
     public static final Path SHARED = Path.of("adapters/shared/src/client/java");
-    public static final List<Path> ROOTS = ADAPTER.endsWith("26.4")
-            ? List.of(CLIENT, SHARED, CORE, Path.of("ports/src/main/java"))
-            : List.of(CLIENT, SHARED, Path.of("adapters/legacy/src/client/java"), CORE, Path.of("ports/src/main/java"));
+    public static final boolean REMAPPED = ADAPTER.endsWith("1.21.11");
+    private static final java.util.Map<String, List<Path>> BINDINGS = bindings();
+    public static final List<Path> ROOTS = roots(ADAPTER);
+
+    private static java.util.Map<String, List<Path>> bindings() {
+        try {
+            var lines = com.google.gson.JsonParser.parseString(
+                    Files.readString(Path.of("gradle/minecraft-versions.json"))).getAsJsonObject();
+            var result = new java.util.HashMap<String, List<Path>>();
+            for (var value : lines.entrySet()) {
+                var line = value.getValue().getAsJsonObject();
+                var paths = new java.util.ArrayList<Path>();
+                for (var root : line.getAsJsonArray("bindings")) paths.add(Path.of("adapters", root.getAsString(), "java"));
+                result.put("adapters/" + line.get("adapter").getAsString(), paths);
+            }
+            return result;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static List<Path> roots(String adapter) {
+        var roots = new java.util.ArrayList<>(List.of(Path.of(adapter, "src/client/java"), SHARED,
+                CORE, Path.of("ports/src/main/java")));
+        roots.addAll(BINDINGS.get(adapter));
+        return List.copyOf(roots);
+    }
+
+    public static Path adapterFile(String line, String relative) {
+        return file(roots("adapters/minecraft-" + line), relative);
+    }
+
     private static final String PACKAGE = "com/aurora/client/";
 
     private SourceTree() {}
@@ -42,12 +71,14 @@ public final class SourceTree {
     }
 
     /** A file by its path below {@code com/aurora/client/}, from whichever root holds it. */
-    public static Path file(String relative) {
-        for (Path root : ROOTS) {
+    public static Path file(String relative) { return file(ROOTS, relative); }
+
+    private static Path file(List<Path> roots, String relative) {
+        for (Path root : roots) {
             Path candidate = root.resolve(PACKAGE + relative);
             if (Files.exists(candidate)) return candidate;
         }
-        throw new AssertionError("no production source " + relative + " in " + ROOTS);
+        throw new AssertionError("no production source " + relative + " in " + roots);
     }
 
     public static String read(String relative) {

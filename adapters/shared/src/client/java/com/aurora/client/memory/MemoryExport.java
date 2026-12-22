@@ -10,8 +10,6 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.state.WindowRenderState;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -122,58 +120,19 @@ public final class MemoryExport {
     /** Export framebuffer height override in pixels, or 0 when using the real window size. */
     public static int overrideHeight() { return overrideHeight; }
 
-    /** Applies the export dimensions to the extracted window state before rendering. */
-    public static void applyWindowState(WindowRenderState windowState) {
-        if (windowState == null || overrideWidth <= 0 || overrideHeight <= 0) return;
-        windowState.width = overrideWidth;
-        windowState.height = overrideHeight;
-    }
-
-    /**
-     * Runs at the start of {@code GameRenderer.render}: clears any preview target
-     * binding from the previous frame, releases preview buffers once export has
-     * ended, and ensures the main render target matches {@code windowState} on
-     * every supported Minecraft version (including 26.1.2's {@code isResized} path).
-     */
-    public static void beforeRender(GameRenderer gameRenderer, WindowRenderState windowState) {
-        if (state == State.IDLE && overrideWidth == 0 && !releasePreviewPending) return;
+    /** Release the previous preview before a native adapter resizes its render target. */
+    public static boolean beginFrame() {
+        if (state == State.IDLE && overrideWidth == 0 && !releasePreviewPending) return false;
         MemoryExportPreview.endPresent();
         if (releasePreviewPending && overrideWidth == 0 && state == State.IDLE) {
             releasePreviewPending = false;
             MemoryExportPreview.release();
         }
-        if (gameRenderer == null || windowState == null) return;
-        if (windowState.width <= 0 || windowState.height <= 0) return;
-        Minecraft mc = Minecraft.getInstance();
-        RenderTarget main = NativeUi.mainTarget(mc);
-        if (main == null) return;
-        if (main.width != windowState.width || main.height != windowState.height) {
-            gameRenderer.resize(windowState.width, windowState.height);
-            MemoryExportPreview.clearResizedFlag(windowState);
-        } else if (overrideWidth > 0) {
-            // An OS window resize mid-export must not force a redundant resize of the locked export target.
-            MemoryExportPreview.clearResizedFlag(windowState);
-        }
+        return true;
     }
 
-    /**
-     * Runs after {@link #capture()} and before {@code GuiRenderer.render}: when
-     * the main render target differs from the real OS window size (custom preset
-     * or mid-export window resize), renders a letterboxed preview into a
-     * window-sized target so the progress bar and swapchain stay unclipped.
-     */
-    public static void preparePreview(WindowRenderState windowState) {
-        if (windowState == null) return;
-        if (overrideWidth <= 0 && !releasePreviewPending) return;
-        if (!previewAvailable()) return;
-        Minecraft mc = Minecraft.getInstance();
-        RenderTarget main = NativeUi.mainTarget(mc);
-        if (main == null) return;
-        int realW = mc.getWindow().getWidth();
-        int realH = mc.getWindow().getHeight();
-        if (realW > 0 && realH > 0 && (main.width != realW || main.height != realH)) {
-            MemoryExportPreview.beginPreview(mc, main, windowState);
-        }
+    public static boolean needsPreview() {
+        return (overrideWidth > 0 || releasePreviewPending) && previewAvailable();
     }
 
     /** False when the preview mixin failed or stood down (VulkanMod presents frames itself). */

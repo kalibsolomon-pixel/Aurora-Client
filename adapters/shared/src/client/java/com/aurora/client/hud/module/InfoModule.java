@@ -1,5 +1,7 @@
 package com.aurora.client.hud.module;
 
+import com.aurora.client.adapter.NativeGame;
+
 import com.aurora.client.AuroraClient;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.InfoHud;
@@ -178,7 +180,7 @@ public class InfoModule extends HudModule {
         }
         if ((coordinateRows & CHUNK) != 0 && player != null) {
             ChunkPos cp = player.chunkPosition();
-            sample.add(Row.CHUNK, "Chunk: " + cp.x() + ", " + cp.z());
+            sample.add(Row.CHUNK, "Chunk: " + NativeGame.chunkX(cp) + ", " + NativeGame.chunkZ(cp));
         }
         if ((coordinateRows & RELATIVE_Y) != 0 && player != null && level != null) {
             int y = player.blockPosition().getY();

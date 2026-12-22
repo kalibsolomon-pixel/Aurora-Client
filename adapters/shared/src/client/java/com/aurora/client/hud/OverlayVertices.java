@@ -1,5 +1,6 @@
 package com.aurora.client.hud;
 
+import com.aurora.client.adapter.NativeGame;
 import com.aurora.client.compat.EphemeraBridge;
 import com.aurora.client.render.ShapeSurface;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -19,7 +20,7 @@ import static org.joml.Math.fma;
 
 /** Bulk submission for Aurora's own overlays. No global change to vanilla vertex building. */
 final class OverlayVertices {
-    private static final int LINE = 24, FILL = 16;
+    private static final int LINE = NativeGame.LINE_STRIDE, FILL = 16;
     private static final int MAX_VERTICES = 0xffffff;
 
     // 26.1 calls the topology "mode". The topology and format types change packages
@@ -55,7 +56,7 @@ final class OverlayVertices {
 
     private static VarHandle field(String name, Class<?> type) {
         try {
-            var field = BufferBuilder.class.getDeclaredField(name);
+            var field = NativeGame.bufferField(name);
             if (!type.isAssignableFrom(field.getType()) || java.lang.reflect.Modifier.isStatic(field.getModifiers())) return null;
             return MethodHandles.privateLookupIn(BufferBuilder.class, MethodHandles.lookup()).unreflectVarHandle(field);
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
@@ -208,7 +209,7 @@ final class OverlayVertices {
     private void endpoint(long ptr, Vector3f p, int normal, float width) {
         vertex(ptr, p.x, p.y, p.z, color);
         MemoryUtil.memPutInt(ptr + 16, normal);
-        MemoryUtil.memPutFloat(ptr + 20, width);
+        MemoryUtil.memPutFloat(ptr + LINE - Float.BYTES, width);
     }
 
     private static void vertex(long ptr, float x, float y, float z, int color) {

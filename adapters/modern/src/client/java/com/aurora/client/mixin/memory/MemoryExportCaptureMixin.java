@@ -1,6 +1,9 @@
 package com.aurora.client.mixin.memory;
 
 import com.aurora.client.memory.MemoryExport;
+import com.aurora.client.adapter.MemoryExportPreview;
+import com.aurora.client.adapter.NativeUi;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.GameRenderState;
 import org.spongepowered.asm.mixin.Final;
@@ -25,18 +28,34 @@ public abstract class MemoryExportCaptureMixin {
 
     @Inject(method = "extractWindow", at = @At("TAIL"))
     private void aurora$memory$exportWindowState(CallbackInfo ci) {
-        MemoryExport.applyWindowState(gameRenderState.windowRenderState);
+        if (MemoryExport.overrideWidth() > 0 && MemoryExport.overrideHeight() > 0) {
+            gameRenderState.windowRenderState.width = MemoryExport.overrideWidth();
+            gameRenderState.windowRenderState.height = MemoryExport.overrideHeight();
+        }
     }
 
     @Inject(method = "render", at = @At("HEAD"))
     private void aurora$memory$exportBeforeRender(CallbackInfo ci) {
-        MemoryExport.beforeRender((GameRenderer) (Object) this, gameRenderState.windowRenderState);
+        if (!MemoryExport.beginFrame()) return;
+        var window = gameRenderState.windowRenderState;
+        if (window.width <= 0 || window.height <= 0) return;
+        var main = NativeUi.mainTarget(Minecraft.getInstance());
+        if (main == null) return;
+        if (main.width != window.width || main.height != window.height) {
+            ((GameRenderer) (Object) this).resize(window.width, window.height);
+            MemoryExportPreview.clearResizedFlag(window);
+        } else if (MemoryExport.overrideWidth() > 0) {
+            MemoryExportPreview.clearResizedFlag(window);
+        }
     }
 
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render"))
     private void aurora$memory$exportCapture(CallbackInfo ci) {
         MemoryExport.capture();
-        MemoryExport.preparePreview(gameRenderState.windowRenderState);
+        if (MemoryExport.needsPreview()) {
+            Minecraft mc = Minecraft.getInstance();
+            MemoryExportPreview.beginPreview(mc, NativeUi.mainTarget(mc), gameRenderState.windowRenderState);
+        }
     }
 
     /** Exports that record the interface read their frame once it is drawn. */
