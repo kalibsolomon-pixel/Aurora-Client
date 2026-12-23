@@ -164,12 +164,17 @@ public final class MemoryVoiceTracks {
      * follows the picture only when the two have come apart (a cut or a seek).
      */
     public static final class Clock {
-        private static final double SLACK_MS = 80;
+        private final double slackMs;
         private double at = Double.NaN;
+
+        /** For exports, whose picture moves a frame at a time. */
+        public Clock() { this(80); }
+
+        public Clock(double slackMs) { this.slackMs = slackMs; }
 
         /** The start of the next {@code wallMs} of sound, given where the picture is; {@link #end} is where it ends. */
         public double advance(double pictureMs, double wallMs, double speed) {
-            if (Double.isNaN(at) || Math.abs(at - pictureMs) > SLACK_MS * Math.max(1, speed)) at = pictureMs;
+            if (Double.isNaN(at) || Math.abs(at - pictureMs) > slackMs * Math.max(1, speed)) at = pictureMs;
             double from = at;
             at += wallMs * speed;
             return from;

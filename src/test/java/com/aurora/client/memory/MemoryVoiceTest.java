@@ -153,6 +153,19 @@ class MemoryVoiceTest {
         assertEquals(520, clock.end());
     }
 
+    @Test void voicesFadeWithDistanceAndComeFromTheirSide() {
+        assertEquals(1, MemoryVoice.heardGain(24, 48));
+        assertEquals(0.5f, MemoryVoice.heardGain(36, 48), 1e-6);
+        assertEquals(0, MemoryVoice.heardGain(60, 48));
+        // Facing south (yaw 0), west is on the right.
+        assertEquals(0.7f, MemoryVoice.heardPan(-10, 0, 0, 0), 1e-6);
+        assertEquals(-0.7f, MemoryVoice.heardPan(10, 0, 0, 0), 1e-6);
+        // Facing west (yaw 90), north is on the right.
+        assertEquals(0.7f, MemoryVoice.heardPan(0, 0, -10, 90), 1e-6);
+        assertEquals(0, MemoryVoice.heardPan(0, 0, 10, 0), 1e-6);
+        assertEquals(0, MemoryVoice.heardPan(0.1, 0, 0, 0));
+    }
+
     @Test void theGateOpensOnSpeechAndClosesAfterIt() {
         var gate = new MemoryVoice.Gate();
         assertFalse(gate.pass(-70, -50));

@@ -16,7 +16,7 @@ public final class MemoryKeys {
 
     /** Sample speed before advancing. The sky is sampled after feeding packets at the new position. */
     static void tick(MemoryViewer.Session s) {
-        if (s.playback.sampleSpeed(s.edits.speedKeys)) MemoryViewer.applyClock(s);
+        if (s.playback.sampleSpeed(s.edits.active(MemoryTrack.SPEED))) MemoryViewer.applyClock(s);
     }
 
     // ---- Speed keys ----

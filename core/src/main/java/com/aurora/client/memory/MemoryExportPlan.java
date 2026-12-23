@@ -238,7 +238,9 @@ public final class MemoryExportPlan {
 
     private final long startMs;
     private final long endMs;
+    /** Frames rendered for each second of video: the video's own rate times the frames blended into each. */
     private final int fps;
+    private final int outputFps;
     private final double speed;
     private final List<MemoryTimeline.Gap> gaps;
     private final long[] skippedMs;
@@ -258,11 +260,19 @@ public final class MemoryExportPlan {
 
     public MemoryExportPlan(long startMs, long endMs, int fps, double speed, List<MemoryTimeline.Gap> gaps,
                             List<MemoryKeyTrack.Key> keys) {
+        this(startMs, endMs, fps, speed, gaps, keys, 1);
+    }
+
+    /** {@code outputFps} is the video's rate; {@code blur} frames are rendered for each of its frames. */
+    public MemoryExportPlan(long startMs, long endMs, int outputFps, double speed, List<MemoryTimeline.Gap> gaps,
+                            List<MemoryKeyTrack.Key> keys, int blur) {
+        int fps = outputFps * blur;
         if (endMs <= startMs) throw new IllegalArgumentException("nothing to export");
         if (fps <= 0 || speed <= 0) throw new IllegalArgumentException("frame rate and speed must be positive");
         this.startMs = startMs;
         this.endMs = endMs;
         this.fps = fps;
+        this.outputFps = outputFps;
         this.speed = speed;
         this.gaps = List.copyOf(gaps);
         skippedMs = new long[gaps.size() + 1];
@@ -289,6 +299,10 @@ public final class MemoryExportPlan {
     public long startMs() { return startMs; }
     public long endMs() { return endMs; }
     public int fps() { return fps; }
+    public int outputFps() { return outputFps; }
+
+    /** Frames in the finished video once {@code captured} rendered frames are blended down. */
+    public int videoFrames(int captured) { return Math.ceilDiv(captured, fps / outputFps); }
 
     /** How long the video runs: the recorded stretch at the playback speed. */
     public long videoMs() {
@@ -344,7 +358,7 @@ public final class MemoryExportPlan {
         String label = format == Format.PNG ? "PNG" : format.label;
         if (width > 0 && height > 0)
             label += " · " + (gif ? Math.min(width, GIF_MAX_WIDTH) + " px wide" : width + "×" + height);
-        return label + " · " + (gif ? Math.min(fps, GIF_MAX_FPS) : fps) + " fps";
+        return label + " · " + (gif ? Math.min(outputFps, GIF_MAX_FPS) : outputFps) + " fps";
     }
 
     /** {@link #videoCommand} at the rendered size and rate, with the encoder's quality. */
@@ -476,7 +490,7 @@ public final class MemoryExportPlan {
     }
 
     private String gifScale() {
-        return "fps=" + Math.min(fps, GIF_MAX_FPS) + ",scale='min(" + GIF_MAX_WIDTH + ",iw)':-2:flags=lanczos";
+        return "fps=" + Math.min(outputFps, GIF_MAX_FPS) + ",scale='min(" + GIF_MAX_WIDTH + ",iw)':-2:flags=lanczos";
     }
 
     /** First GIF pass: one palette for the whole clip, weighted to what moves. */
@@ -492,6 +506,12 @@ public final class MemoryExportPlan {
                 "-loop", "0", gif.toString());
     }
 
+    /** Whether two frames of this size fit beside a running game with {@code maxHeap} bytes of heap. */
+    public static boolean fitsMemory(Dimensions frame, long maxHeap) {
+        long bytes = (long) frame.width() * frame.height() * 4;
+        return bytes <= Integer.MAX_VALUE - 16 && 2 * bytes <= maxHeap / 3;
+    }
+
     /**
      * Bounded frame queue depth for a given raw frame size: keeps the pipe or
      * PNG workers fed without letting in-flight frame buffers grow unboundedly.
@@ -500,7 +520,8 @@ public final class MemoryExportPlan {
         if (frameBytes <= 0) return 4;
         int cap = format == Format.PNG ? 16 : 12;
         int byMemory = (64 * 1024 * 1024) / frameBytes;
-        return Math.max(4, Math.min(cap, byMemory));
+        // Past 4K each frame is a large share of the game's memory: hold only what keeps the pipe moving.
+        return Math.max(byMemory == 0 ? 2 : 4, Math.min(cap, byMemory));
     }
 
     /** {@code <clip> export <time>} plus the format's extension (a folder name for PNG frames). */

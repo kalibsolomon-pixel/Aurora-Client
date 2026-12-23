@@ -147,6 +147,16 @@ public final class MemoryViewer {
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(
                 net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CROSSHAIR,
                 com.aurora.client.adapter.NativeGui::exportCrosshair);
+        layer(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CHAT, MemoryLayer.CHAT);
+        layer(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.BOSS_BAR, MemoryLayer.BOSS_BAR);
+        layer(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.TITLE_AND_SUBTITLE, MemoryLayer.TITLES);
+        layer(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.SCOREBOARD, MemoryLayer.SCOREBOARD);
+        layer(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.OVERLAY_MESSAGE, MemoryLayer.ACTION_BAR);
+    }
+
+    private static void layer(net.minecraft.resources.Identifier element, MemoryLayer layer) {
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(element,
+                original -> com.aurora.client.adapter.NativeGui.hideable(original, () -> MemoryVisuals.hides(layer)));
     }
 
     public static boolean watching() { return session != null; }
@@ -603,7 +613,7 @@ public final class MemoryViewer {
             if (s.next >= s.timeline.size() || (!s.timeline.due(s.next, s.targetMs) && mc.level != null)) {
                 s.loading = false;
                 // Establish the rate at the seek destination before the first frame after a cut.
-                s.playback.sampleSpeed(s.edits.speedKeys);
+                s.playback.sampleSpeed(s.edits.active(MemoryTrack.SPEED));
                 if (!s.cameraPlaced) ready(mc, s);
                 else {
                     applyClock(s);
@@ -649,8 +659,9 @@ public final class MemoryViewer {
             }
         }
 
+        if (s.queue.tick(mc) || session != s || s.loading) return;
         // An export plays the clip through on its own; the keys would change what it records.
-        if (!MemoryExport.active()) controls(mc);
+        if (!MemoryExport.active() && !s.queue.running()) controls(mc);
         if (s.loading || session != s) return;
         MemoryKeys.tick(s);
         long limit = s.preview == null ? s.timeline.endMs() : s.preview.outMs();
@@ -928,7 +939,6 @@ public final class MemoryViewer {
         (back ? s.redo : s.undo).push(s.editsJson);
         s.editsJson = from.pop();
         s.edits = MemoryEdits.fromJson(s.editsJson);
-        if (s.mode == MemoryCamera.Mode.PATH && s.edits.camera.size() < 2) s.mode = MemoryCamera.Mode.FREE;
         MemoryVisuals.apply(s);
         saveEdits(s, back ? "Undone" : "Redone");
     }
@@ -943,6 +953,8 @@ public final class MemoryViewer {
         MemoryNotices.editorStatus(notice);
         s.markerTimes = s.edits.allMarkerTimes(s.timeline.markers());
         s.syncHiddenEntities();
+        // Fewer than two active keys leave no path to fly.
+        if (s.mode == MemoryCamera.Mode.PATH && !MemoryCamera.pathReady(s)) s.mode = MemoryCamera.Mode.FREE;
         writeEdits(s, false);
     }
 
@@ -1085,6 +1097,9 @@ public final class MemoryViewer {
         final byte[] header;
         final MemoryTimeline timeline;
         final MemoryPlayback playback = new MemoryPlayback();
+        /** The clip's recorded microphone and voice chat. */
+        final MemoryVoiceTracks voice;
+        final MemoryExportQueue queue = new MemoryExportQueue(this);
         /** The camera's own profile id, so the recorded player (the same account) can spawn too. */
         final UUID cameraId = UUID.randomUUID();
         Connection connection;
@@ -1176,6 +1191,7 @@ public final class MemoryViewer {
             this.meta = contents.meta();
             this.header = contents.header();
             this.timeline = timeline;
+            voice = MemoryVoiceTracks.index(timeline);
             reel = new HighlightReel(timeline);
             attacks = timeline.markers().stream().filter(m -> m.cue() != MemoryTimeline.Cue.RECORDED).toList();
             this.editStore = opened.store();
@@ -1186,11 +1202,30 @@ public final class MemoryViewer {
             syncHiddenEntities();
         }
 
+        /** The layers left out of the picture, as {@link MemoryLayer} bits. */
+        int hiddenLayers;
+
         void syncHiddenEntities() {
+            hiddenLayers = MemoryLayer.mask(edits.hiddenLayers);
             hiddenEntityIds.clear();
             for (int i = 0; i < edits.hiddenEntities.size(); i++) {
                 hiddenEntityIds.add(edits.hiddenEntities.get(i).intValue());
             }
+        }
+
+        /** Puts back the edits, camera and speed of {@code cut}, a snapshot of this same clip. Nothing is saved. */
+        void show(MemoryProject.Cut cut) {
+            edits = MemoryEdits.fromJson(cut.edits());
+            editsJson = edits.toJson();
+            mode = MemoryCamera.Mode.valueOf(cut.camera());
+            playback.setPercent(cut.speed());
+            lensFov = cut.fov();
+            lensRoll = cut.roll();
+            targetId = cut.target();
+            reel.restore(cut.scenes(), timeline);
+            markerTimes = edits.allMarkerTimes(timeline.markers());
+            syncHiddenEntities();
+            MemoryVisuals.apply(this);
         }
 
         long positionFromStart() { return playback.positionMs() - timeline.startMs(); }

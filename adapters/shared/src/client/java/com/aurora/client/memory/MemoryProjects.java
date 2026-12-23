@@ -78,7 +78,8 @@ final class MemoryProjects {
         if (ready() && selected() != null) shot = (shot + 1) % selected().cuts().size();
     }
 
-    private static MemoryProject.Cut capture(MemoryViewer.Session s) {
+    /** The clip as it is being edited now. */
+    static MemoryProject.Cut capture(MemoryViewer.Session s) {
         return new MemoryProject.Cut(s.file.getFileName().toString(), s.meta.recordedAt().toString(),
                 s.meta.protocolVersion(), s.meta.startMs(), s.meta.durationMs(), s.positionFromStart(),
                 s.mode.name(), (int) Math.round(s.playback.selectedSpeed() * 100), s.lensFov, s.lensRoll,
@@ -243,7 +244,8 @@ final class MemoryProjects {
         }
         if (action != Action.EDIT) shot = 0;
         var movie = action == Action.EXPORT ? new MemoryProjectMovie(MemoryExport.directory(),
-                selected().cuts().size(), com.aurora.client.util.StreamerMode.hideOtherNames() ? "Reel" : selected().name()) : null;
+                selected().cuts().size(), com.aurora.client.util.StreamerMode.hideOtherNames() ? "Reel" : selected().name(),
+                com.aurora.client.config.MemorySettings.export(com.aurora.client.config.AuroraConfig.get())) : null;
         MemoryViewer.openProject(mc, new Visit(selected(), shot, action, movie), s.back);
     }
 }

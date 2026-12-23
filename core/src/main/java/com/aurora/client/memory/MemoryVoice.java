@@ -124,6 +124,20 @@ public final class MemoryVoice {
         return count;
     }
 
+    /** How loud a voice arrives {@code away} blocks off when it carries {@code reach}: full for the first half, then fading out. */
+    public static float heardGain(double away, double reach) {
+        double near = reach / 2;
+        return reach <= 0 || away <= near ? 1 : (float) Math.max(0, 1 - (away - near) / (reach - near));
+    }
+
+    /** Which side a voice comes from for a listener facing {@code yaw}: -1 left, 1 right, never fully one-sided. */
+    public static float heardPan(double dx, double dy, double dz, float yaw) {
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (length < 0.5) return 0;
+        double turn = Math.toRadians(yaw);
+        return (float) (0.7 * (-dx * Math.cos(turn) - dz * Math.sin(turn)) / length);
+    }
+
     /** Loudness of a frame in dBFS, about -96 for silence. */
     public static double decibels(short[] pcm, int offset, int count) {
         double sum = 0;

@@ -147,6 +147,13 @@ public final class NativeGui {
         };
     }
 
+    /** Draws {@code element} except while {@code hidden} says otherwise. */
+    public static HudElement hideable(HudElement element, java.util.function.BooleanSupplier hidden) {
+        return g -> {
+            if (!hidden.getAsBoolean()) element.extractRenderState(g);
+        };
+    }
+
     public interface ScreenOverlay {
         void draw(Screen screen, GuiGraphicsExtractor g, int mouseX, int mouseY, float delta);
     }

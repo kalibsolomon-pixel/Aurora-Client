@@ -19,7 +19,17 @@ final class MemoryProjectMovie {
                  MemoryFfmpegPlan.VideoEncoder encoder, MemoryExportPlan.Quality quality) {}
     private Shape shape;
 
+    /** Every shot is made with these, so later changes in the export window cannot split a reel. */
+    final MemoryExportSettings settings;
+
     MemoryProjectMovie(Path directory, int count, String name) {
+        this(directory, count, name, new MemoryExportSettings(MemoryExportPlan.Format.MP4, MemoryVideoCodec.H264, "",
+                MemoryExportPlan.Quality.HIGH, 0, MemoryExportPlan.Resolution.WINDOW, 0, 0, 60, 1, false, false,
+                true, true, true, 100, MemoryAudioCodec.AAC, 192, false));
+    }
+
+    MemoryProjectMovie(Path directory, int count, String name, MemoryExportSettings settings) {
+        this.settings = settings.forReel();
         this.directory = directory;
         this.count = count;
         String safe = name.replaceAll("[^\\p{L}\\p{N} _-]", "_").strip();
@@ -72,8 +82,9 @@ final class MemoryProjectMovie {
                     long samples = Math.round(frames.stream().mapToLong(Integer::longValue).sum()
                             * (double) MemoryExportAudioPlan.SAMPLE_RATE / shape.fps());
                     command.addAll(List.of("-af", "aresample=async=1:min_hard_comp=0.001:first_pts=0,apad,atrim=end_sample="
-                            + samples, "-c:a", "aac", "-b:a", "192k"));
+                            + samples, "-c:a", "aac", "-b:a", settings.audioKbps() + "k"));
                 }
+                if (shape.encoder() != null && shape.encoder().codec == MemoryVideoCodec.HEVC) command.addAll(List.of("-tag:v", "hvc1"));
                 command.addAll(List.of("-movflags", "+faststart", movie.output.toString()));
                 Process process = encoder.start(new ProcessBuilder(command)
                         .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(log.toFile()));

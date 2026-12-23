@@ -24,6 +24,7 @@ import java.util.stream.Stream;
  */
 public final class MemoryFfmpeg {
     private static final long PROBE_TIMEOUT_SECONDS = 10L;
+    private static final long ENCODER_CHECK_SECONDS = 6L;
 
     /** Lazily created so FFmpeg probing holds no thread when unused. */
     private static final class ProbePool {
@@ -162,7 +163,7 @@ public final class MemoryFfmpeg {
                 throw new IOException("FFmpeg encoder probe exited with " + proc.exitValue());
             }
             String text = Files.readString(outFile, StandardCharsets.UTF_8);
-            MemoryFfmpegPlan.ProbeResult result = MemoryFfmpegPlan.probeFromOutput(text);
+            MemoryFfmpegPlan.ProbeResult result = runnable(exe, MemoryFfmpegPlan.probeFromOutput(text));
             cachedProbe = new CachedProbe(exe, mtime, size, found.source(), result);
             AuroraClient.LOGGER.info("Memory found FFmpeg ({}) at {}; encoders: {}",
                     found.source().label, exe, result.summary());
@@ -174,6 +175,37 @@ public final class MemoryFfmpeg {
         } finally {
             try { Files.deleteIfExists(outFile); } catch (IOException ignored) { }
         }
+    }
+
+    /**
+     * Builds list every hardware encoder they were made with, whether or not this computer
+     * has the hardware. Each is asked for a tenth of a second of video, all at once, and
+     * those that fail are left out of the choices.
+     */
+    private static MemoryFfmpegPlan.ProbeResult runnable(Path exe, MemoryFfmpegPlan.ProbeResult probe) throws InterruptedException {
+        var checks = new java.util.EnumMap<MemoryFfmpegPlan.VideoEncoder, Process>(MemoryFfmpegPlan.VideoEncoder.class);
+        var unusable = java.util.EnumSet.noneOf(MemoryFfmpegPlan.VideoEncoder.class);
+        try {
+            for (var encoder : MemoryFfmpegPlan.VideoEncoder.values()) {
+                if (!encoder.hardware || !probe.videoEncoders().contains(encoder.ffmpegName)) continue;
+                try {
+                    checks.put(encoder, new ProcessBuilder(MemoryFfmpegPlan.encoderCheckCommand(exe.toString(), encoder))
+                            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start());
+                } catch (IOException e) {
+                    unusable.add(encoder);
+                }
+            }
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(ENCODER_CHECK_SECONDS);
+            for (var check : checks.entrySet()) {
+                boolean ended = check.getValue().waitFor(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                if (!ended || check.getValue().exitValue() != 0) unusable.add(check.getKey());
+            }
+        } finally {
+            for (Process check : checks.values()) if (check.isAlive()) check.destroyForcibly();
+        }
+        if (!unusable.isEmpty()) AuroraClient.LOGGER.info("Memory left out encoders this computer can't run: {}",
+                unusable.stream().map(e -> e.ffmpegName).toList());
+        return probe.without(unusable);
     }
 
     /**

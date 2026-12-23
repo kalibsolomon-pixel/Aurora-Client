@@ -54,9 +54,12 @@ public final class MemoryCamera {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
         Mode next = s.mode.next();
-        if (next == Mode.PATH && s.edits.camera.size() < 2) next = next.next();
+        if (next == Mode.PATH && !pathReady(s)) next = next.next();
         set(mc, s, next);
     }
+
+    /** Camera Path needs two keys to fly between, on a row that is switched on. */
+    static boolean pathReady(MemoryViewer.Session s) { return s.edits.activeCamera().size() >= 2; }
 
     static void set(Minecraft mc, MemoryViewer.Session s, Mode mode) {
         s.mode = mode;
@@ -113,7 +116,6 @@ public final class MemoryCamera {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
         if (s.edits.removeKeyframeNear(s.playback.positionMs(), 1_000)) {
-            if (s.mode == Mode.PATH && s.edits.camera.size() < 2) s.mode = Mode.FREE;
             MemoryViewer.editsChanged(s, "Camera keyframe removed");
         } else {
             MemoryNotices.editorStatus("No camera keyframe within a second of here");
@@ -124,7 +126,6 @@ public final class MemoryCamera {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null || s.edits.camera.isEmpty()) return;
         s.edits.camera.clear();
-        if (s.mode == Mode.PATH) s.mode = Mode.FREE;
         MemoryViewer.editsChanged(s, "Camera keyframes cleared");
     }
 
@@ -143,7 +144,6 @@ public final class MemoryCamera {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return;
         if (s.edits.removeKeyframe(index)) {
-            if (s.mode == Mode.PATH && s.edits.camera.size() < 2) s.mode = Mode.FREE;
             MemoryViewer.editsChanged(s, "Camera keyframe removed");
         }
     }
@@ -195,9 +195,11 @@ public final class MemoryCamera {
                 boolean snap = jumped || mc.getCameraEntity() != rig
                         || s.mode != Mode.PATH && Math.abs(MemoryCameraPath.wrap(pose.yaw() - rig.getYRot())) > 40
                         || s.mode == Mode.PATH
-                        && (s.pathMs < 0 || now < s.pathMs || MemoryCameraPath.cuts(s.edits.camera, s.pathMs, now));
+                        && (s.pathMs < 0 || now < s.pathMs || MemoryCameraPath.cuts(s.edits.activeCamera(), s.pathMs, now));
                 s.pathMs = s.mode == Mode.PATH ? now : -1;
-                float[] shake = MemoryCameraPath.shake(s.playback.positionMs(), s.edits.cameraShake);
+                var keyed = s.edits.active(MemoryTrack.SHAKE);
+                float[] shake = MemoryCameraPath.shakePercent(now, keyed.isEmpty()
+                        ? MemoryCameraPath.shakePercent(s.edits.cameraShake) : MemoryKeyTrack.sample(keyed, now));
                 rig.setOldPosAndRot();
                 rig.setPos(pose.x(), pose.y(), pose.z());
                 rig.setYRot(pose.yaw() + shake[0]);
@@ -211,7 +213,7 @@ public final class MemoryCamera {
     }
 
     private static MemoryCameraPath.Pose pose(Minecraft mc, MemoryViewer.Session s) {
-        if (s.mode == Mode.PATH) return MemoryCameraPath.sample(s.edits.camera, s.playback.positionMs());
+        if (s.mode == Mode.PATH) return MemoryCameraPath.sample(s.edits.activeCamera(), s.playback.positionMs());
         Entity target = target(mc, s);
         if (target == null) return null;
         if (s.mode == Mode.FOLLOW)
@@ -278,7 +280,7 @@ public final class MemoryCamera {
     // ---- The lens: field of view and roll for the cameras the player steers ----
 
     static final float LENS_STEP = 5f;
-    private static final float MIN_FOV = 10f, MAX_FOV = 130f, MAX_ROLL = 90f;
+    static final float MIN_FOV = 10f, MAX_FOV = 130f, MAX_ROLL = 90f;
 
     /** Narrows ({@code -1}) or widens ({@code +1}) the field of view by one step. */
     public static void zoom(Minecraft mc, int direction) {
@@ -314,12 +316,15 @@ public final class MemoryCamera {
         return roll.isEmpty() ? fov : fov + MemoryText.SEPARATOR + roll;
     }
 
-    /** The field of view this frame: the path's while flying one, else the lens set by hand, else 0 for the game's. */
+    /** The field of view this frame: the FOV keys', else the path's while flying one, else the lens set by hand, else 0 for the game's. */
     public static float fov(float partialTick) {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return 0;
-        if (s.mode != Mode.PATH || s.edits.camera.size() < 2) return s.mode == Mode.THEIR_VIEW ? 0 : s.lensFov;
-        MemoryCameraPath.Pose pose = MemoryCameraPath.sample(s.edits.camera, framePosition(s, partialTick));
+        if (s.mode == Mode.THEIR_VIEW) return 0;
+        var keyed = s.edits.active(MemoryTrack.FOV);
+        if (!keyed.isEmpty()) return Math.clamp((float) MemoryKeyTrack.sample(keyed, framePosition(s, partialTick)), MIN_FOV, MAX_FOV);
+        if (s.mode != Mode.PATH || !pathReady(s)) return s.lensFov;
+        MemoryCameraPath.Pose pose = MemoryCameraPath.sample(s.edits.activeCamera(), framePosition(s, partialTick));
         return pose == null ? 0 : pose.fov();
     }
 
@@ -327,8 +332,8 @@ public final class MemoryCamera {
     public static float roll(float partialTick) {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null) return 0;
-        if (s.mode != Mode.PATH || s.edits.camera.size() < 2) return s.mode == Mode.THEIR_VIEW ? 0 : s.lensRoll;
-        MemoryCameraPath.Pose pose = MemoryCameraPath.sample(s.edits.camera, framePosition(s, partialTick));
+        if (s.mode != Mode.PATH || !pathReady(s)) return s.mode == Mode.THEIR_VIEW ? 0 : s.lensRoll;
+        MemoryCameraPath.Pose pose = MemoryCameraPath.sample(s.edits.activeCamera(), framePosition(s, partialTick));
         return pose == null ? 0 : pose.roll();
     }
 
@@ -337,6 +342,13 @@ public final class MemoryCamera {
         if (s.playback.paused()) return s.playback.positionMs();
         long step = s.playback.speed() >= 1 ? Math.round(50 * s.playback.speed()) : 50;
         return s.playback.positionMs() - step + Math.round(step * partialTick);
+    }
+
+    /** The recorded time the picture shows, between ticks, for sound that has to run smoothly with it. */
+    static double pictureMs(MemoryViewer.Session s, float partialTick) {
+        if (s.playback.paused()) return s.playback.positionMs();
+        double step = 50 * Math.max(1, s.playback.speed());
+        return s.playback.positionMs() - step + step * partialTick;
     }
 
     /** The label shown on the bar and in the controls. */
