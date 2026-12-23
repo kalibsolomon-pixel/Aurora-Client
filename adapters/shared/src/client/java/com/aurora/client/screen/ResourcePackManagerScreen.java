@@ -1112,8 +1112,9 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         PackIconLoader.drainReady();
-        leftScroll.advance(Math.max(0, leftContentHeight() - listH));
-        rightScroll.advance(Math.max(0, rightContentHeight() - listH));
+        boolean reduced = AuroraConfig.get().reducedMotion;
+        leftScroll.reducedMotion(reduced).advance(Math.max(0, leftContentHeight() - listH));
+        rightScroll.reducedMotion(reduced).advance(Math.max(0, rightContentHeight() - listH));
         semanticHost.beginAvailabilitySweep();
         syncScrollFocusTargets();
 

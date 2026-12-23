@@ -86,6 +86,8 @@ public final class Motion {
     public static final SpringSpec SPRING_SEGMENT = new SpringSpec(3960f, 105f, 0.001f, 0.015f);
     /** Critically damped rubber-band overscroll return (zero rebound bounce past 0). */
     public static final SpringSpec SPRING_OVERSCROLL = new SpringSpec(2880f, 108f, 0.05f, 1.5f);
+    /** Critical damping. A wheel step covers 90% of its distance in about 120 ms. */
+    public static final SpringSpec SPRING_SCROLL = new SpringSpec(1024f, 64f, 0.1f, 3f);
     /** Critically damped card/row rect glide on search filter or grid↔list reflow (zero overshoot). */
     public static final SpringSpec SPRING_REFLOW = new SpringSpec(3420f, 117f, 0.1f, 1.5f);
 

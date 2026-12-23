@@ -528,7 +528,7 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
       return true;
     }
     if (viewport != null && contentHeight > viewport.h()) {
-      setScroll(scroll - (int) Math.round(v * Layout.wheelStep(viewport.h())));
+      focusScroll.wheel(v, Layout.wheelStep(viewport.h()), contentHeight - viewport.h());
       return true;
     }
     return super.mouseScrolled(x, y, h, v);
@@ -657,13 +657,9 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
   public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
     if (privacyChanged()) rebuild();
     MemoryThumbnails.pumpUploads();
-    if (focusScroll.current() != focusScroll.target()) {
-      if (Theme.reducedMotion() || AuroraConfig.get().reducedMotion) setScroll((int) focusScroll.target());
-      else {
-        int next = (int) Math.round(focusScroll.advance(Math.max(0, contentHeight - viewport.h())));
-        if (next != scroll) applyScroll(next);
-      }
-    }
+    focusScroll.reducedMotion(Theme.reducedMotion() || AuroraConfig.get().reducedMotion);
+    focusScroll.advance(Math.max(0, contentHeight - viewport.h()));
+    if (focusScroll.current() != scroll) applyScroll((int) focusScroll.current());
     var visible = visibleBody();
     Viewport.set(visible);
     com.aurora.client.ui.component.GlassSurface.beginGlassPass();

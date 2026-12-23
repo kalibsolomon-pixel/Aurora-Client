@@ -47,7 +47,20 @@ public record SplitLayout(UiDensity.Rect frame, int sidebar) {
 
     /** Share rounding between rows so the last hit box ends exactly at the viewport edge. */
     public static int rowEdge(int slot, int slots, int height) {
-        return Math.floorDiv(slot * height + slots / 2, slots);
+        return (int) Math.floorDiv((long) slot * height + slots / 2, slots);
+    }
+
+    /** Fixed content coordinates keep row heights stable while the viewport moves. */
+    public record Sidebar(int size, int slots, int span) {
+        public int edge(int index) { return rowEdge(index, slots, span); }
+        public int maxScroll() { return edge(Math.max(0, size - slots)); }
+        public double step() { return 2.0 * span / slots; }
+
+        /** Inverse of the rounded edges, including an exact hit on the next row. */
+        public int rowAt(int pixel) {
+            int index = (int) ((long) pixel * slots / span);
+            return edge(index + 1) <= pixel ? index + 1 : index;
+        }
     }
 
     /** Shorten the gaps between groups before disturbing the common control pitch. */

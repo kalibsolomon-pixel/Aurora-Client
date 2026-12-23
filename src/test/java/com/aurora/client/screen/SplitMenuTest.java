@@ -200,9 +200,23 @@ class SplitMenuTest {
         assertTrue(menu.contains("byId.computeIfAbsent(m.id"));
         assertTrue(menu.contains("if (!arranging) inspect(m)"));
         assertTrue(menu.contains("m::toggle"));
-        assertTrue(menu.contains("row.available(slot >= 0 && i < end)"));
+        assertTrue(menu.contains("if (i < begin || i >= end) rows.get(i).available(false)"));
+        assertTrue(menu.contains("Math.min(top + viewportHeight, rowTop(i + 1)) - ry"));
         assertTrue(menu.contains("for (Row row : rows) row.available(false)"));
         assertFalse(menu.substring(menu.indexOf("void paint(")).contains("new SemanticActionControl"));
+    }
+
+    @Test void everyScrolledPixelBelongsToExactlyOnePaintedSidebarRow() {
+        for (int height = 180; height <= 320; height++) {
+            int slots = SplitLayout.sidebarRows(height, 0);
+            var list = new SplitLayout.Sidebar(53, slots, height);
+            assertEquals(list.edge(53) - height, list.maxScroll());
+            for (int pixel = 0; pixel < list.edge(53); pixel++) {
+                int row = list.rowAt(pixel);
+                assertTrue(list.edge(row) <= pixel && pixel < list.edge(row + 1));
+                assertEquals(row + slots, list.rowAt(pixel + height));
+            }
+        }
     }
 
     @Test void paintingPointerAndKeyboardUseTheSameVisibleRows() {

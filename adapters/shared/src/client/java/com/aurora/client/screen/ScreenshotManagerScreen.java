@@ -775,7 +775,7 @@ public class ScreenshotManagerScreen extends NativeGui.ScreenBase implements The
 
     private void renderGrid(GuiGraphicsExtractor ctx, int mouseX, int mouseY, int onBg, int muted) {
         int maxScroll = Math.max(0, totalGridHeight() - bodyH);
-        scroll.advance(maxScroll);
+        scroll.reducedMotion(com.aurora.client.config.AuroraConfig.get().reducedMotion).advance(maxScroll);
         int scrollOff = (int) Math.round(scroll.current());
 
         if (filteredEntries.isEmpty()) {
