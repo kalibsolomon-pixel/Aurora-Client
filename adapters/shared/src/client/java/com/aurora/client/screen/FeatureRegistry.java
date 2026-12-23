@@ -1763,7 +1763,7 @@ public final class FeatureRegistry {
                                 .description("Records your voice into clips and recordings, on its own track. The microphone is open while you play with Memory on. Nothing is sent anywhere."),
                         new BooleanSetting("Record Voice Chat",
                                 () -> cfg.memoryVoiceChat, v -> cfg.memoryVoiceChat = v).resetDefault(() -> defaults.memoryVoiceChat)
-                                .description("With the Simple Voice Chat mod, records the players you hear, each on their own track. Tell them you are recording."),
+                                .description("With the Simple Voice Chat mod, records the players you hear and what you say to them, even with Record Microphone off. Tell them you are recording."),
                         new SectionHeaderSetting("Export Defaults"),
                         new EnumSetting<>("Video Format", com.aurora.client.memory.MemoryExportPlan.Format.class,
                                 () -> cfg.memoryExportFormat, v -> cfg.memoryExportFormat = v).resetDefault(() -> defaults.memoryExportFormat)
