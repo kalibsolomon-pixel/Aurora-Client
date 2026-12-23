@@ -35,6 +35,7 @@ public final class WaypointStore {
             if (w.name == null) { w.name = "Waypoint"; changed = true; }
             if (w.group == null) { w.group = ""; changed = true; }
             if (w.description == null) { w.description = ""; changed = true; }
+            if (w.label == null) { w.label = WaypointLabel.DEFAULT; changed = true; }
             if (w.icon == null) { w.icon = ""; changed = true; }
             if (w.blocks != null && w.blocks.offsets().isEmpty()) { w.blocks = null; changed = true; }
             if (w.marker == null) { w.marker = AuroraConfig.WaypointMarker.DIAMOND; changed = true; }
@@ -71,6 +72,7 @@ public final class WaypointStore {
         original.visible = draft.visible;
         original.marker = draft.marker;
         original.icon = draft.icon;
+        original.label = draft.label;
         original.display = draft.display;
         original.blocks = draft.blocks;
         if (toggleNavigation) {

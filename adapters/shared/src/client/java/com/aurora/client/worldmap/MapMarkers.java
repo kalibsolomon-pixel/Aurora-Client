@@ -163,12 +163,21 @@ public final class MapMarkers {
         layer(g, cx, cy, width, height, radius, 0, 0xB0181A1F);
         layer(g, cx, cy, width, height, radius, 1, 0xD0000000 | (color & 0xffffff));
     }
-    /** High contrast over terrain. Only the destination carries the full color outline. */
-    public static void hudPlate(GuiGraphicsExtractor g, int width, int height, int color, boolean selected) {
-        float radius = AuroraTheme.RADIUS_SMALL;
-        layer(g, width * .5f, height * .5f, width, height, radius, 0, selected ? 0xEE101217 : 0xD6101217);
-        if (selected) layer(g, width * .5f, height * .5f, width, height, radius, 1,
-                darkMarker(color) ? 0xFFE2E6ED : color | 0xFF000000);
+    /** Independent square-edged plates for a waypoint's item and caption. */
+    public static void hudPlate(GuiGraphicsExtractor g, int x, int y, int width, int height,
+                                int color, WaypointLabel label, boolean selected) {
+        float cx = x + width * .5f, cy = y + height * .5f;
+        int ink = darkMarker(color) ? 0xFFE2E6ED : color | 0xFF000000;
+        int fill = switch (label.background()) {
+            case TINT -> 0xBC000000 | ((color & 0xFEFEFE) >>> 1);
+            case DARK -> 0xC4101217;
+            case NONE -> 0;
+        };
+        if (fill != 0) layer(g, cx, cy, width, height, 0, 0, fill);
+        if (label.outline()) {
+            layer(g, cx, cy, width, height, 0, 1, ink);
+            if (selected) layer(g, cx, cy, width - 2, height - 2, 0, 1, 0xB0FFFFFF);
+        }
     }
     public static void player(GuiGraphicsExtractor g, float x, float y, double dx, double dz) {
         player(g, x, y, dx, dz, 0);

@@ -1272,6 +1272,11 @@ public final class FeatureRegistry {
                                 () -> cfg.waypointMultiBlockDrop, v -> cfg.waypointMultiBlockDrop = v)
                                 .resetDefault("waypointMultiBlockDrop", () -> defaults.waypointMultiBlockDrop)
                                 .description("Hold the Drop Key while moving to mark up to 64 floor blocks. Release to save one waypoint. Tap for a single block."),
+                        new BooleanSetting("Paint with Crosshair",
+                                () -> cfg.waypointPaintCrosshair, v -> cfg.waypointPaintCrosshair = v)
+                                .resetDefault("waypointPaintCrosshair", () -> defaults.waypointPaintCrosshair)
+                                .description("Hold the Drop Key and aim at blocks to paint a wall or structure. Only blocks under the crosshair are marked.")
+                                .visibleWhen(() -> cfg.waypointMultiBlockDrop),
                         new KeybindSetting("Open Manager Key",
                                 () -> cfg.waypointManagerKey, v -> cfg.waypointManagerKey = v).resetDefault(() -> defaults.waypointManagerKey).keyId("key.aurora.waypoint_manager")
                                 .description("Press to open the Waypoint Manager screen. Defaults to unbound."),
@@ -1295,7 +1300,7 @@ public final class FeatureRegistry {
                                 .description("Set one outline color. Reset to follow each waypoint's color."),
                         new BooleanSetting("Show Label",
                                 () -> cfg.waypointShowLabel, v -> cfg.waypointShowLabel = v).resetDefault("waypointShowLabel", () -> defaults.waypointShowLabel)
-                                .description("Shows waypoint names, distances and off-screen directions. Your destination also shows height difference."),
+                                .description("Shows floating waypoint labels. Open Edit label on a waypoint to choose its item, text, layout and distance."),
                         SliderSetting.of("Label Scale",
                                 () -> cfg.waypointLabelScale, v -> cfg.waypointLabelScale = v, 0.5, 2.5, 0.1).resetDefault(() -> defaults.waypointLabelScale)
                                 .description("Text scale of floating in-world waypoint labels."),

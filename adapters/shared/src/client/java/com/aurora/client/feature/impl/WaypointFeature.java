@@ -13,6 +13,8 @@ import com.aurora.client.worldmap.WaypointStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -124,16 +126,17 @@ public class WaypointFeature implements Feature {
 
         if (!aliveNow || com.aurora.client.adapter.NativeUi.screen(client) != null) capture = null;
         else if (dropPressed || capture != null) {
-            BlockPos pos = p.blockPosition();
             if (!cfg.waypointMultiBlockDrop) {
                 capture = null;
                 if (dropPressed) dropAtPlayer("Waypoint", 0xFFFFAA00, false);
             } else {
-                if (capture == null) capture = new WaypointBlocks.Capture(pos.getX(), pos.getY() - 1, pos.getZ(), dim);
-                if (AuroraKey.isDown(cfg.waypointDropKey)) {
-                    capture.visit(pos.getX(), pos.getY() - 1, pos.getZ());
-                } else {
-                    addWaypoint(capture.finish(cfg.waypointDisplay));
+                boolean held = AuroraKey.isDown(cfg.waypointDropKey);
+                BlockPos block = cfg.waypointPaintCrosshair ? aimedBlock(client) : p.blockPosition().below();
+                if (capture == null) capture = new WaypointBlocks.Capture(dim);
+                if (block != null && (held || dropPressed)) capture.visit(block.getX(), block.getY(), block.getZ());
+                if (!held) {
+                    Waypoint finished = capture.finish(cfg.waypointDisplay);
+                    if (finished != null) addWaypoint(finished);
                     capture = null;
                 }
             }
@@ -192,6 +195,11 @@ public class WaypointFeature implements Feature {
         lastQueryZ = pz;
         lastQueryMaxDist = maxDist;
         lastQueryMaxVis = maxVis;
+    }
+
+    private static BlockPos aimedBlock(Minecraft client) {
+        return client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                ? hit.getBlockPos() : null;
     }
 
     // ===== Public API used by the manager screen / keybind =====

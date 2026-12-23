@@ -107,7 +107,7 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
             int start = axis ? fieldX + (i - X) * (fieldW + 6) / 3 + 12 : fieldX;
             int end = axis ? fieldX + (i - X + 1) * (fieldW + 6) / 3 - 6 : fieldX + fieldW;
             if (i == GROUP) end -= fieldH + 4;
-            if (i == 0 && draft.blocks != null) end -= 100;
+            if (i == 0) end -= 104;
             if (fields[i] == null) {
                 String text = values[i] == null ? "" : values[i];
                 String label = axis ? AXES[i - X] : labels[row];
@@ -135,14 +135,10 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
                 Component.literal("Choose folder"), "Choose an existing folder or type a new name.", () ->
                         NativeUi.setScreen(minecraft, new WaypointFolderScreen(this, true, fields[GROUP]::setValue)))
                 .iconOnly(IconCatalog.glyph("folder_open")));
-        if (draft.blocks != null) {
-            addRenderableWidget(ButtonWidget.semantic(fieldX + fieldW - 96, fieldY(0), 96, fieldH,
-                    Component.literal("Clear " + (draft.blockCount() - 1) + " extras"),
-                    "Keep only the first block. Cancel the edit to undo.", () -> {
-                        draft.blocks = null;
-                        rebuildWidgets();
-                    }));
-        }
+        addRenderableWidget(ButtonWidget.semantic(fieldX + fieldW - 100, fieldY(0), 100, fieldH,
+                Component.literal("Paint blocks (" + draft.blockCount() + ")"),
+                "Draw or erase blocks on a floor or wall.", () ->
+                        NativeUi.setScreen(minecraft, new WaypointPaintScreen(this, draft))));
         int contentW = panelWidth - 2 * edge;
         WaypointFeature feature = WaypointFeature.get();
         boolean tracked = feature != null && original.id.equals(feature.navigationId());
@@ -158,9 +154,9 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
         footerRule = by - optionsY - bh >= 12 ? (optionsY + bh + by) / 2 : 0;
         int markerX = left + edge + optionW + gap;
         marker = addRenderableWidget(ButtonWidget.semantic(markerX, optionsY, optionW, bh,
-                Component.literal("Choose icon"), "Search for a waypoint icon.", () ->
-                        NativeUi.setScreen(minecraft, new IconPickerScreen(this, "Waypoint Icon", draft.icon,
-                                name -> draft.icon = name))).trailingSlot(14));
+                Component.literal("Edit label"), "Customize the floating label and map symbol.", () ->
+                        NativeUi.setScreen(minecraft, new WaypointLabelScreen(this, draft, fields[0].getValue())))
+                .trailingSlot(14));
         addRenderableWidget(ButtonWidget.semantic(markerX + optionW + gap, optionsY, bh, bh,
                 Component.literal("Cycle shapes"), "Return to basic shapes and cycle through them.", () -> {
                     if (draft.icon != null && !draft.icon.isEmpty()) draft.icon = "";

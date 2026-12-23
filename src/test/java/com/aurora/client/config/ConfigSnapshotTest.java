@@ -3,6 +3,7 @@ package com.aurora.client.config;
 import com.aurora.client.memory.MemoryPreset;
 import com.aurora.client.theme.ThemeDefinition;
 import com.aurora.client.worldmap.WaypointBlocks;
+import com.aurora.client.worldmap.WaypointLabel;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Modifier;
@@ -53,13 +54,13 @@ class ConfigSnapshotTest {
 
     @Test void scalarCopiesHaveNoNestedMutableReferences() {
         for (var type : List.of(AuroraConfig.ModuleLayout.class, AuroraConfig.ItemScaleData.class,
-                AuroraConfig.Waypoint.class, dev.phenomena.config.Config.class, ThemeDefinition.class, MemoryPreset.class))
+                AuroraConfig.Waypoint.class, dev.phenomena.config.Config.class, ThemeDefinition.class, MemoryPreset.class, WaypointLabel.class))
             for (var field : type.getDeclaredFields())
                 if (!Modifier.isStatic(field.getModifiers())) assertTrue(immutable(field.getType()), field.toString());
     }
 
     private static boolean immutable(Class<?> type) {
-        return type == WaypointBlocks.class
+        return type == WaypointBlocks.class || type == WaypointLabel.class
                 || type.isEnum() || type.isPrimitive() || type == String.class || type == Integer.class;
     }
 }

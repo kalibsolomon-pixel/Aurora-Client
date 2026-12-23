@@ -23,21 +23,23 @@ public record WaypointBlocks(List<Offset> offsets) {
         offsets = List.copyOf(distinct);
     }
 
-    /** Samples the floor at tick boundaries. Never fill the gaps across jumps or teleports. */
+    /** Samples targeted blocks at tick boundaries. Never fill the gaps across jumps or teleports. */
     public static final class Capture {
-        private final Waypoint point;
+        private final String dimension;
+        private Waypoint point;
         private final LinkedHashSet<Offset> tiles = new LinkedHashSet<>();
         private int lastX, lastY, lastZ;
 
+        public Capture(String dimension) { this.dimension = dimension; }
+
         public Capture(int x, int y, int z, String dimension) {
-            point = new Waypoint("Waypoint", x, y, z, dimension, 0xFFFFAA00);
-            lastX = x;
-            lastY = y;
-            lastZ = z;
+            this(dimension);
+            visit(x, y, z);
         }
 
         public void visit(int x, int y, int z) {
-            if (tiles.size() == LIMIT - 1 || (x == lastX && y == lastY && z == lastZ)) return;
+            if (tiles.size() == LIMIT - 1 || (point != null && x == lastX && y == lastY && z == lastZ)) return;
+            if (point == null) point = new Waypoint("Waypoint", x, y, z, dimension, 0xFFFFAA00);
             lastX = x;
             lastY = y;
             lastZ = z;
@@ -50,6 +52,7 @@ public record WaypointBlocks(List<Offset> offsets) {
         public Waypoint preview() { return point; }
 
         public Waypoint finish(WaypointDisplay global) {
+            if (point == null) return null; // The key was released without ever targeting a block.
             // An explicitly recorded shape should be visible even with the factory beam setting.
             if (point.blocks != null && global == WaypointDisplay.BEAM) point.display = WaypointDisplay.BOTH;
             return point;
