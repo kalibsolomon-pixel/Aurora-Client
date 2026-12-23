@@ -18,6 +18,9 @@
   "entrypoints": {
     "client": [
       "com.aurora.client.AuroraClient"
+    ],
+    "voicechat": [
+      "com.aurora.client.compat.SimpleVoiceChatPlugin"
     ]
   },
   "mixins": [

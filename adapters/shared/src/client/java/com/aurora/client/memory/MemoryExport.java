@@ -5,6 +5,7 @@ import com.aurora.client.adapter.MemoryExportPreview;
 import com.aurora.client.adapter.MemoryExportReadback;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
+import com.aurora.client.config.MemorySettings;
 import com.aurora.client.health.MixinHealth;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.InactivityFpsLimit;
@@ -27,10 +28,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Renders the clip being watched to a video (ADR 0012): MP4 or WebM through
- * an FFmpeg the player installed, or a folder of PNG frames, at either the
- * window's size or a chosen resolution preset (720p, 1080p, 1440p, 4K, or
- * Vertical 1080×1920), with optional synced game audio ({@link MemoryExportAudio}).
+ * Renders the clip being watched to a video (ADR 0012): through an FFmpeg the
+ * player installed, or as a folder of PNG frames, at the window's size or a
+ * chosen one, with synced game audio, microphone and voice chat
+ * ({@link MemoryExportAudio}). {@link MemoryExportSettings} holds every choice.
  *
  * <p>While it runs, the game clock moves one video frame per rendered frame
  * ({@code MemoryExportClockMixin}), the main render target and camera aspect
@@ -154,7 +155,7 @@ public final class MemoryExport {
         j.displayAt = now;
         if (j.outputLabel == null || j.displayWidth != j.targetWidth) {
             j.displayWidth = j.targetWidth;
-            j.outputLabel = j.plan.outputLabel(j.format, j.targetWidth, j.targetHeight);
+            j.outputLabel = j.plan.outputLabel(j.format, j.outWidth, j.outHeight);
         }
         boolean done = state == State.FINISHING;
         // Rebuilding the world at a cut can temporarily put the playhead on an earlier keyframe.
@@ -167,11 +168,12 @@ public final class MemoryExport {
             case RUNNING -> "Exporting " + Math.min(99, (int) (100 * progress)) + "%";
             case FINISHING -> "Finishing export";
         };
+        if (j.item != null) status = s.queue.progress() + MemoryText.SEPARATOR + status;
         if (j.visit != null) status = "Shot " + (j.visit.index() + 1) + "/" + j.visit.project().cuts().size()
                 + MemoryText.SEPARATOR + status;
         String detail = "Footage " + MemoryTimelineView.formatPrecise(j.elapsedMs) + " / "
                 + MemoryTimelineView.formatPrecise(j.plan.playableMs()) + MemoryText.SEPARATOR
-                + j.captured + (j.captured == 1 ? " frame" : " frames");
+                + j.plan.videoFrames(j.captured) + (j.captured == 1 ? " frame" : " frames");
         return j.display = new Display(status, j.outputLabel, detail, progress, !done || j.visit != null);
     }
 
@@ -180,17 +182,34 @@ public final class MemoryExport {
         return MemoryClips.directory().resolve("exports");
     }
 
+    /** What one export makes: the window's settings, a reel's shot or a queued export. */
+    private record Request(MemoryExportSettings settings, MemoryProjects.Visit visit, MemoryExportQueue.Item item) {}
+
     /** Exports the in-to-out range of the clip being watched, or the whole clip, with Memory's export settings. */
     public static void start(Minecraft mc) {
-        start(mc, false, null);
+        start(mc, false, new Request(MemorySettings.export(AuroraConfig.get()), null, null));
+    }
+
+    /** Queues the clip as it stands, or starts the queue, as the export window's buttons do (the acceptance probe). */
+    public static void queue(Minecraft mc, boolean start) {
+        var s = MemoryViewer.session();
+        if (s == null) return;
+        if (start) s.queue.start(mc);
+        else s.queue.add(MemorySettings.export(AuroraConfig.get()));
     }
 
     static void startProject(Minecraft mc, MemoryProjects.Visit visit) {
-        start(mc, false, visit);
+        start(mc, false, new Request(visit.movie().settings, visit, null));
     }
 
-    private static void start(Minecraft mc, boolean checked, MemoryProjects.Visit visit) {
+    /** The queue has already put the clip back as it was when {@code item} was added. */
+    static void startQueued(Minecraft mc, MemoryExportQueue.Item item) {
+        start(mc, false, new Request(item.settings(), null, item));
+    }
+
+    private static void start(Minecraft mc, boolean checked, Request request) {
         MemoryViewer.Session s = MemoryViewer.session();
+        var visit = request.visit();
         if (s == null || state != State.IDLE || probing || visit != null && s.visit != visit) return;
         if (MixinHealth.failed("memory.MemoryExportClockMixin") || MixinHealth.failed("memory.MemoryExportCaptureMixin")) {
             MemoryNotices.record("Export isn't available this session");
@@ -206,21 +225,19 @@ public final class MemoryExport {
             return;
         }
         long in = range.inMs(), out = range.outMs();
-        AuroraConfig cfg = AuroraConfig.get();
-        MemoryExportPlan.Resolution resolution = cfg.memoryExportResolution == null
-                ? MemoryExportPlan.Resolution.WINDOW : cfg.memoryExportResolution;
-        if (!resolution.isWindow() && (MixinHealth.failed("memory.MemoryExportCameraMixin")
+        MemoryExportSettings settings = request.settings();
+        if ((!settings.resolution().isWindow() || settings.smooth()) && (MixinHealth.failed("memory.MemoryExportCameraMixin")
                 || !previewAvailable())) {
-            MemoryNotices.record("Custom export resolution isn't available this session");
+            MemoryNotices.record("Exports can only use the Window size this session, without Smooth Edges");
             return;
         }
-        MemoryExportPlan.Format format = visit == null ? cfg.memoryExportFormat : MemoryExportPlan.Format.MP4;
+        MemoryExportPlan.Format format = settings.format();
         Path ffmpeg = null;
         MemoryFfmpegPlan.VideoEncoder encoder = null;
         if (format.needsFfmpeg()) {
             MemoryFfmpegPlan.Found found = MemoryFfmpeg.find();
             if (found == null) {
-                MemoryFfmpeg.openConsent(mc, NativeUi.screen(mc), () -> { if (s == MemoryViewer.session()) start(mc, false, visit); });
+                MemoryFfmpeg.openConsent(mc, NativeUi.screen(mc), () -> { if (s == MemoryViewer.session()) start(mc, false, request); });
                 return;
             }
             MemoryFfmpegPlan.ProbeResult probe = MemoryFfmpeg.cachedProbe(found);
@@ -231,7 +248,7 @@ public final class MemoryExport {
                         ignored -> {
                             if (ticket != probeGeneration) return;
                             probing = false;
-                            if (s == MemoryViewer.session() && (visit == null || NativeUi.screen(mc) == null)) start(mc, false, visit);
+                            if (s == MemoryViewer.session() && (visit == null || NativeUi.screen(mc) == null)) start(mc, false, request);
                         },
                         error -> {
                             if (ticket != probeGeneration) return;
@@ -240,17 +257,15 @@ public final class MemoryExport {
                         });
                 return;
             }
-            encoder = probe.encoderFor(format);
+            encoder = probe.choose(format, settings.codec(), settings.encoder());
             if (encoder == null) {
-                MemoryNotices.record(format == MemoryExportPlan.Format.WEBM
-                        ? "This FFmpeg build doesn't support WebM export; try MP4 or PNG frames"
-                        : "This FFmpeg build has no H.264 encoder; try PNG frames");
+                MemoryNotices.record("This FFmpeg can't make " + format.label + " videos. Try another format or PNG frames");
                 return;
             }
             ffmpeg = found.executable();
         }
         if (!checked) {
-            int limit = cfg.memoryStorageGiB;
+            int limit = AuroraConfig.get().memoryStorageGiB;
             probing = true;
             long ticket = ++probeGeneration;
             java.util.concurrent.CompletableFuture.supplyAsync(() -> {
@@ -264,7 +279,7 @@ public final class MemoryExport {
                     MemoryNotices.record("Check free space and the Memory storage budget");
                     return;
                 }
-                start(mc, true, visit);
+                start(mc, true, request);
             }, mc::execute);
             return;
         }
@@ -272,30 +287,28 @@ public final class MemoryExport {
         String clip = name.endsWith(MemoryClipFile.EXTENSION) ? name.substring(0, name.length() - MemoryClipFile.EXTENSION.length()) : name;
         Path output = directory().resolve(MemoryExportPlan.outputName(clip, STAMP.format(LocalDateTime.now()), format));
         if (visit != null) output = visit.movie().part(visit.index());
-        job = new Job(new MemoryExportPlan(in, out, cfg.memoryExportFrameRate.fps, s.playback.selectedSpeed(), s.outputGaps(), s.edits.speedKeys),
-                format, cfg.memoryExportQuality, resolution, ffmpeg, encoder, output);
+        job = new Job(new MemoryExportPlan(in, out, settings.fps(), s.playback.selectedSpeed(), s.outputGaps(),
+                s.edits.active(MemoryTrack.SPEED), settings.blur()), settings, ffmpeg, encoder, output);
         job.visit = visit;
+        job.item = request.item();
         Job active = job;
         active.monitor = MemoryStorage.monitorSpace(MemoryClips.directory(), active.encoderProcess::remaining, () -> {
             active.fail("Export stopped. Check free disk space");
             active.encoderProcess.stop();
         });
-        job.audio = MemoryExportAudio.start(mc, cfg.memoryExportAudio && format.carriesAudio(), format, job.output,
-                cfg.memoryExportFrameRate.fps, visit == null ? null : visit.movie());
+        job.audio = MemoryExportAudio.start(mc, settings, s, job.output, visit == null ? null : visit.movie());
         liftLimits(job, mc);
         state = State.PREPARING;
         armed = false;
         NativeUi.setScreen(mc, null);
         MemoryViewer.setPaused(true);
         MemoryViewer.seek(mc, in);
-        // The interface is drawn at the window's size, so it can only go into Window-resolution exports.
-        job.includeHud = cfg.memoryExportHud && resolution.isWindow();
-        if (cfg.memoryExportHud && !resolution.isWindow()) {
-            MemoryNotices.record("The interface goes into Window-resolution exports only; exporting without it");
-        }
+        // The interface is drawn at the window's size, so the settings only allow it with the Window resolution.
+        job.includeHud = settings.hud();
         interfaceGrabPending = false;
-        AuroraClient.LOGGER.info("Memory is exporting {} ({}, {}) to {}", s.file, resolution.label,
-                encoder == null ? format.label : encoder.ffmpegName, output);
+        AuroraClient.LOGGER.info("Memory is exporting {} ({}, {}, {} fps, blur {}{}) to {}", s.file, settings.resolution().label,
+                encoder == null ? format.label : encoder.ffmpegName, settings.fps(), settings.blur(),
+                settings.smooth() ? ", smooth" : "", output);
     }
 
     /** Stops the export and removes what it wrote so far. A finishing reel must not start another shot. */
@@ -409,8 +422,16 @@ public final class MemoryExport {
                 if (!j.overrideLocked) {
                     int winW = Math.max(2, mc.getWindow().getWidth());
                     int winH = Math.max(2, mc.getWindow().getHeight());
-                    MemoryExportPlan.Dimensions dims = MemoryExportPlan.resolveDimensions(
-                            j.resolution, winW, winH, MemoryExportPreview.maxTextureSize());
+                    int limit = MemoryExportPreview.maxTextureSize();
+                    MemoryExportPlan.Dimensions video = j.settings.output(winW, winH, limit);
+                    MemoryExportPlan.Dimensions dims = j.settings.render(video, limit);
+                    if (!MemoryExportPlan.fitsMemory(dims, Runtime.getRuntime().maxMemory())) {
+                        j.fail(j.settings.smooth() ? "Not enough memory. Turn off Smooth Edges or lower the resolution"
+                                : "Not enough memory. Lower the resolution");
+                        return;
+                    }
+                    j.outWidth = video.width();
+                    j.outHeight = video.height();
                     j.targetWidth = dims.width();
                     j.targetHeight = dims.height();
                     j.overrideLocked = true;
@@ -527,7 +548,9 @@ public final class MemoryExport {
                 j.finishInFlight();
                 j.fail("Couldn't read the frame back");
             } else {
-                MemoryExportAudio.captureFrame(j.audio, writer());
+                MemoryViewer.Session s = MemoryViewer.session();
+                MemoryExportAudio.captureFrame(j.audio, writer(), Math.max(j.plan.startMs(), MemoryCamera.pictureMs(s,
+                        mc.getDeltaTracker().getGameTimeDeltaPartialTick(false))), s.playback.speed());
             }
         } catch (RuntimeException e) {
             j.returnFrame(frame);
@@ -598,7 +621,8 @@ public final class MemoryExport {
             j.log = Files.createTempFile("aurora-ffmpeg", ".log");
             // A GIF's frames go to an intermediate video first; gif() turns it into the GIF once they are all in.
             Path encodeTo = j.format == MemoryExportPlan.Format.GIF ? MemoryExportPlan.gifIntermediate(j.output) : j.output;
-            List<String> command = j.plan.ffmpegCommand(j.ffmpeg.toString(), j.width, j.height, j.format, j.quality, j.encoder, encodeTo);
+            List<String> command = j.plan.videoCommand(j.ffmpeg.toString(), j.width, j.height, j.outWidth, j.outHeight, j.format,
+                    j.settings.quality(), j.settings.kbps(), j.settings.blur(), j.encoder, encodeTo);
             j.process = j.encoderProcess.start(new ProcessBuilder(command)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(j.log.toFile()));
@@ -664,7 +688,7 @@ public final class MemoryExport {
         j.releasePools();
         if (j.failure == null && j.format == MemoryExportPlan.Format.GIF) gif(j);
         if (j.failure == null) {
-            MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.format, j.output, j.encoderProcess, j::fail);
+            MemoryExportAudio.finishAndMux(j.audio, j.ffmpeg, j.output, j.encoderProcess, j::fail);
         }
         j.monitor.cancel(false);
         if (j.failure != null) {
@@ -677,9 +701,9 @@ public final class MemoryExport {
                 AuroraClient.LOGGER.info("Memory exported {} frames to {}", j.captured, saved);
                 if (j.visit != null) {
                     try {
-                        var shape = new MemoryProjectMovie.Shape(j.width, j.height, j.plan.fps(),
-                                j.audio != null, j.encoder, j.quality);
-                        boolean done = j.visit.movie().add(j.visit.index(), saved, shape, j.captured,
+                        var shape = new MemoryProjectMovie.Shape(j.outWidth, j.outHeight, j.plan.outputFps(),
+                                j.audio != null, j.encoder, j.settings.quality());
+                        boolean done = j.visit.movie().add(j.visit.index(), saved, shape, j.plan.videoFrames(j.captured),
                                 j.ffmpeg, j.encoderProcess);
                         j.projectSuccess = true;
                         if (done) MemoryNotices.record("Reel saved in memories/exports");
@@ -689,6 +713,7 @@ public final class MemoryExport {
                     }
                 } else MemoryNotices.record("Exported " + MemoryNotices.duration(Math.round(j.captured * 1000.0 / j.plan.fps()))
                         + " to memories/exports");
+                j.finished = true;
                 cleanup(j);
             } catch (IOException | RuntimeException e) {
                 // The render is complete. Preserve it even when the final rename fails.
@@ -705,6 +730,7 @@ public final class MemoryExport {
                 job = null;
                 state = State.IDLE;
                 var s = MemoryViewer.session();
+                if (j.item != null && s != null) s.queue.finished(j.item, j.finished);
                 if (j.projectSuccess && !j.cancelAdvance && s != null && NativeUi.screen(mc) == null) {
                     boolean next = false;
                     try {
@@ -823,11 +849,10 @@ public final class MemoryExport {
     /** One export. Counters touched from both threads are atomic or volatile. */
     private static final class Job {
         final MemoryExportPlan plan;
+        final MemoryExportSettings settings;
         final MemoryExportPlan.Format format;
-        final MemoryExportPlan.Quality quality;
         /** Records the game's interface too (Window resolution only). */
         boolean includeHud;
-        final MemoryExportPlan.Resolution resolution;
         final Path ffmpeg;
         final MemoryFfmpegPlan.VideoEncoder encoder;
         final MemoryExportFiles files;
@@ -838,6 +863,8 @@ public final class MemoryExport {
         final ConcurrentLinkedQueue<byte[]> framePool = new ConcurrentLinkedQueue<>();
         final ConcurrentLinkedQueue<MemoryPngWriter.Scratch> pngScratchPool = new ConcurrentLinkedQueue<>();
         MemoryProjects.Visit visit;
+        MemoryExportQueue.Item item;
+        volatile boolean finished;
         boolean projectSuccess;
         volatile boolean cancelAdvance;
         final MemoryExportProcess encoderProcess = new MemoryExportProcess();
@@ -845,8 +872,11 @@ public final class MemoryExport {
         volatile String failure;
         volatile boolean poolsClosed;
         boolean overrideLocked;
+        /** The size frames are rendered at, twice the video's with Smooth Edges. */
         int targetWidth;
         int targetHeight;
+        int outWidth;
+        int outHeight;
         int width;
         int height;
         int frameBytes;
@@ -871,12 +901,11 @@ public final class MemoryExport {
         OutputStream video;
         Path log;
 
-        Job(MemoryExportPlan plan, MemoryExportPlan.Format format, MemoryExportPlan.Quality quality,
-            MemoryExportPlan.Resolution resolution, Path ffmpeg, MemoryFfmpegPlan.VideoEncoder encoder, Path output) {
+        Job(MemoryExportPlan plan, MemoryExportSettings settings, Path ffmpeg,
+            MemoryFfmpegPlan.VideoEncoder encoder, Path output) {
             this.plan = plan;
-            this.format = format;
-            this.quality = quality;
-            this.resolution = resolution;
+            this.settings = settings;
+            this.format = settings.format();
             this.ffmpeg = ffmpeg;
             this.encoder = encoder;
             this.files = new MemoryExportFiles(output, format);

@@ -178,4 +178,18 @@ class MemoryKeyTrackTest {
         assertTrue(MemoryKeyTrack.removeAt(track, 1));
         assertEquals(List.of(7_500L, 12_000L), track.stream().map(k -> k.timeMs).toList());
     }
+
+    @Test void linearAndHeldKeysPlayAndTimeAsTheyLook() {
+        var linear = java.util.List.of(new MemoryKeyTrack.Key(0, 1, MemoryCameraPath.Interpolation.LINEAR), new MemoryKeyTrack.Key(1000, 2));
+        assertEquals(1.25, MemoryKeyTrack.sample(linear, 250), 1e-9);
+        assertEquals(1000 * Math.log(2), MemoryKeyTrack.videoMs(linear, 0, 1000), 0.01);
+        var held = java.util.List.of(new MemoryKeyTrack.Key(0, 0.5, MemoryCameraPath.Interpolation.HOLD), new MemoryKeyTrack.Key(1000, 4));
+        assertEquals(0.5, MemoryKeyTrack.sample(held, 999));
+        assertEquals(4, MemoryKeyTrack.sample(held, 1000));
+        assertEquals(2000 + 250, MemoryKeyTrack.videoMs(held, 0, 2000), 0.01);
+        assertEquals(6000, MemoryKeyTrack.sampleDayTime(java.util.List.of(
+                new MemoryKeyTrack.Key(0, 6000, MemoryCameraPath.Interpolation.HOLD), new MemoryKeyTrack.Key(1000, 18000)), 900));
+        assertEquals(MemoryCameraPath.Interpolation.SMOOTH,
+                new MemoryKeyTrack.Key(0, 1, MemoryCameraPath.Interpolation.HERMITE).interpolation());
+    }
 }

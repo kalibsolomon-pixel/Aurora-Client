@@ -191,6 +191,11 @@ public final class MemoryRecorder {
         return true;
     }
 
+    /** Adds one {@link MemoryVoice} record as it arrives. Any thread. */
+    static void voice(byte[] record) {
+        if (playing()) BUFFER.append(MemoryRecordKind.VOICE, now(), record);
+    }
+
     public static void onInboundProtocol(Connection c, ProtocolInfo<?> info) {
         if (c.getReceiving() != PacketFlow.CLIENTBOUND || MemoryViewer.owns(c)) return;
         ConnectionProtocol id = info.id();

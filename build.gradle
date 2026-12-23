@@ -39,6 +39,13 @@ repositories {
 			includeGroup 'fuzs.forgeconfigapiport'
 		}
 	}
+    // Simple Voice Chat's plugin API, compiled against and never bundled.
+    maven {
+        url = "https://maven.maxhenkel.de/repository/public"
+        content {
+            includeGroup 'de.maxhenkel.voicechat'
+        }
+    }
     maven {
         name = "Shedaniel"
         url = "https://maven.shedaniel.me/"
@@ -91,6 +98,8 @@ dependencies {
 
 	// The Minecraft-free core (ADR 0003); its classes are packed into this jar below.
 	implementation project(':core')
+
+	clientCompileOnly "de.maxhenkel.voicechat:voicechat-api:${project.voicechat_api_version}"
 
 	testImplementation sourceSets.client.output
 	testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"

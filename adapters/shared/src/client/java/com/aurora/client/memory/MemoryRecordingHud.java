@@ -8,10 +8,15 @@ import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.util.AuroraTheme;
 import net.minecraft.client.Minecraft;
 
-/** The recording indicator distinguishes preparation, playable footage and a paused recording. */
+/**
+ * The recording indicator distinguishes preparation, playable footage and a
+ * paused recording. While the microphone is open it shows that too, also when
+ * only the clip buffer runs, so an open microphone is never a surprise.
+ */
 public final class MemoryRecordingHud {
     private static final int PAD = 4;
     private static final int DOT = 6;
+    private static final int MIC = 9;
 
     private static boolean lastPaused, lastPreparing, lastWaiting;
     private static int lastPercent = -1;
@@ -26,8 +31,16 @@ public final class MemoryRecordingHud {
     private MemoryRecordingHud() {}
 
     public static void renderHud(net.minecraft.client.gui.GuiGraphicsExtractor g) {
-        if (!MemoryRecording.active() || !AuroraConfig.get().memoryRecordingIndicator) return;
+        if (!AuroraConfig.get().memoryRecordingIndicator) return;
+        boolean microphone = MemoryMicrophone.open() || MemoryMicrophone.problem() != null;
+        if (!MemoryRecording.active() && !microphone) return;
         Minecraft mc = Minecraft.getInstance();
+        if (!MemoryRecording.active()) {
+            int size = MIC + 2 * PAD, x = mc.getWindow().getGuiScaledWidth() - size - PAD;
+            RenderUtil.drawRoundedRectAA(g, x, PAD, size, size, AuroraTheme.RADIUS_SMALL, 0xB0000000);
+            microphone(g, mc, x + size / 2f, PAD + size / 2f);
+            return;
+        }
         boolean paused = MemoryRecording.paused();
         boolean preparing = MemoryRecording.preparing();
         long elapsedMs = MemoryRecording.elapsedMs();
@@ -62,11 +75,11 @@ public final class MemoryRecordingHud {
             }
             int valueWidth = cachedValueW;
             int slot = cachedSlotW;
-            int w = PAD * 4 + DOT + cachedLabelW + slot;
+            int w = PAD * 4 + DOT + cachedLabelW + slot + (microphone ? MIC + PAD : 0);
             int h = 9 + 2 * PAD + (preparing ? 5 : 0);
             int x = mc.getWindow().getGuiScaledWidth() - w - PAD;
             int y = PAD;
-            int left = x + PAD, top = y + PAD, right = x + w - PAD;
+            int left = x + PAD, top = y + PAD, right = x + w - PAD - (microphone ? MIC + PAD : 0);
             RenderUtil.drawRoundedRectAA(g, x, y, w, h, AuroraTheme.RADIUS_SMALL, 0xB0000000);
             int text = ThemeManager.color(ThemeToken.ON_SURFACE);
             int highlight = preparing ? ThemeManager.color(ThemeToken.SEMANTIC_WARNING)
@@ -87,10 +100,20 @@ public final class MemoryRecordingHud {
                 RenderUtil.drawRoundedRectAA(g, left, top + 1.5f, DOT, DOT, DOT / 2f,
                         dim ? ThemeManager.withAlpha(highlight, 0x88) : highlight);
             }
+            if (microphone) microphone(g, mc, right + PAD + MIC / 2f, top + MIC / 2f);
             g.text(mc.font, label, left + DOT + PAD, top + 1, text, false);
             g.text(mc.font, value, right - valueWidth, top + 1, preparing ? highlight : text, false);
         } finally {
             AuroraFontRenderer.setDrawingHud(wasDrawingHud);
         }
+    }
+
+    /** Bright while speech is loud enough to be recorded, struck through when the microphone can't be opened. */
+    private static void microphone(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc, float x, float y) {
+        boolean failed = MemoryMicrophone.problem() != null;
+        com.aurora.client.ui.util.MaterialIconRenderer.drawIcon(g, mc.font,
+                com.aurora.client.screen.IconCatalog.glyph(failed ? "mic_off" : "mic"), x, y, MIC,
+                ThemeManager.color(failed ? ThemeToken.SEMANTIC_WARNING : MemoryMicrophone.heard() ? ThemeToken.ON_SURFACE
+                        : ThemeToken.ON_BACKGROUND_SECONDARY));
     }
 }

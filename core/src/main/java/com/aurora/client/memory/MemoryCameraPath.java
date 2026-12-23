@@ -119,11 +119,95 @@ public final class MemoryCameraPath {
      */
     public static float[] shake(long timeMs, int level) {
         if (level <= 0) return ZERO_SHAKE;
-        float amp = SHAKE_DEGREES[Math.min(level, SHAKE_DEGREES.length - 1)];
+        return shakeBy(timeMs, SHAKE_DEGREES[Math.min(level, SHAKE_DEGREES.length - 1)]);
+    }
+
+    /** Keyed shake is a percentage of the Strong preset. */
+    public static final double MAX_SHAKE_PERCENT = 400;
+
+    /** The keyed strength that matches a {@link MemoryEdits#cameraShake} level. */
+    public static double shakePercent(int level) {
+        return Math.round(100 * SHAKE_DEGREES[Math.clamp(level, 0, SHAKE_DEGREES.length - 1)] / SHAKE_DEGREES[2]);
+    }
+
+    public static float[] shakePercent(long timeMs, double percent) {
+        return percent > 0 ? shakeBy(timeMs, (float) (Math.min(percent, MAX_SHAKE_PERCENT) / 100 * SHAKE_DEGREES[2])) : ZERO_SHAKE;
+    }
+
+    private static float[] shakeBy(long timeMs, float amp) {
         double t = timeMs / 1000.0;
         double yaw = 0.55 * Math.sin(t * 1.31 + 0.4) + 0.30 * Math.sin(t * 2.17 + 1.9) + 0.15 * Math.sin(t * 3.73 + 4.2);
         double pitch = 0.55 * Math.sin(t * 1.07 + 2.6) + 0.30 * Math.sin(t * 2.59 + 0.7) + 0.15 * Math.sin(t * 4.11 + 3.3);
         return new float[]{(float) (yaw * amp), (float) (pitch * amp)};
+    }
+
+    /**
+     * The corners of a camera's view {@code depth} blocks ahead of it, as
+     * {x, y, z} offsets from the camera: top left, top right, bottom right and
+     * bottom left as seen through it, then the tip of the "up" mark. Yaw,
+     * pitch and roll follow the game's conventions; {@code fov} is vertical.
+     */
+    public static double[] frustum(float yaw, float pitch, float roll, float fov, double aspect, double depth) {
+        double y = Math.toRadians(yaw), p = Math.toRadians(pitch), r = Math.toRadians(roll);
+        double fx = -Math.sin(y) * Math.cos(p), fy = -Math.sin(p), fz = Math.cos(y) * Math.cos(p);
+        // The camera's right and up before roll: right is level, up is perpendicular to both.
+        double rx = -Math.cos(y), rz = -Math.sin(y);
+        double ux = -Math.sin(y) * Math.sin(p), uy = Math.cos(p), uz = Math.cos(y) * Math.sin(p);
+        double c = Math.cos(r), n = Math.sin(r);
+        double rrx = rx * c - ux * n, rry = -uy * n, rrz = rz * c - uz * n;
+        double urx = ux * c + rx * n, ury = uy * c, urz = uz * c + rz * n;
+        double h = Math.tan(Math.toRadians(Math.clamp(fov, 5, 150)) / 2) * depth, w = h * aspect;
+        double[] out = new double[15];
+        int[] sx = {-1, 1, 1, -1}, sy = {1, 1, -1, -1};
+        for (int i = 0; i < 4; i++) {
+            out[i * 3] = fx * depth + rrx * w * sx[i] + urx * h * sy[i];
+            out[i * 3 + 1] = fy * depth + rry * w * sx[i] + ury * h * sy[i];
+            out[i * 3 + 2] = fz * depth + rrz * w * sx[i] + urz * h * sy[i];
+        }
+        out[12] = fx * depth + urx * h * 1.45;
+        out[13] = fy * depth + ury * h * 1.45;
+        out[14] = fz * depth + urz * h * 1.45;
+        return out;
+    }
+
+    /**
+     * Cuts a line of {x, y, z, x, y, z} segments into dashes, longer ones on a
+     * long path so there are never many more than {@code max}. A segment that
+     * does not start where the last one ended begins a new dash.
+     */
+    public static double[] dashes(double[] segments, double dash, double gap, int max) {
+        double length = 0;
+        for (int i = 0; i + 5 < segments.length; i += 6) length += span(segments, i);
+        double grow = Math.max(1, length / ((dash + gap) * Math.max(1, max)));
+        double on = dash * grow, period = (dash + gap) * grow, phase = 0;
+        double[] out = new double[segments.length];
+        int count = 0;
+        for (int i = 0; i + 5 < segments.length; i += 6) {
+            if (i > 0 && (segments[i] != segments[i - 3] || segments[i + 1] != segments[i - 2] || segments[i + 2] != segments[i - 1])) phase = 0;
+            double span = span(segments, i);
+            for (double at = 0; at < span; ) {
+                boolean drawn = phase < on;
+                double step = Math.min(span - at, (drawn ? on : period) - phase);
+                if (drawn && step > 1e-9) {
+                    if (count + 6 > out.length) out = java.util.Arrays.copyOf(out, Math.max(12, out.length * 2));
+                    for (int end = 0; end < 2; end++) {
+                        double t = (at + end * step) / span;
+                        for (int axis = 0; axis < 3; axis++) out[count++] = lerp(segments[i + axis], segments[i + 3 + axis], t);
+                    }
+                }
+                at += step;
+                phase += step;
+                if (phase >= period - 1e-9) phase = 0;
+                // A step lost to rounding must not stall the walk.
+                if (step <= 1e-9) at += 1e-6;
+            }
+        }
+        return java.util.Arrays.copyOf(out, count);
+    }
+
+    private static double span(double[] s, int i) {
+        double x = s[i + 3] - s[i], y = s[i + 4] - s[i + 1], z = s[i + 5] - s[i + 2];
+        return Math.sqrt(x * x + y * y + z * z);
     }
 
     /** {@code degrees} brought into [-180, 180). */

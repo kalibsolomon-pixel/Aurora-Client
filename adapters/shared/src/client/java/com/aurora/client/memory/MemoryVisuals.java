@@ -34,12 +34,12 @@ public final class MemoryVisuals {
         s.edits.timeOfDay = ticks;
         applyTime(s);
         // With time keys the sky follows them; Time chooses what the next key keeps.
-        MemoryViewer.editsChanged(s, s.edits.timeKeys.isEmpty() ? "Time: " + timeLabel(s)
+        MemoryViewer.editsChanged(s, s.edits.active(MemoryTrack.TIME).isEmpty() ? "Time: " + timeLabel(s)
                 : "Next time key: " + (s.edits.timeOfDay < 0 ? "the recorded time" : dayTimeLabel(s.edits.timeOfDay)));
     }
 
     static String timeLabel(MemoryViewer.Session s) {
-        if (!s.edits.timeKeys.isEmpty()) return "Keyed";
+        if (!s.edits.active(MemoryTrack.TIME).isEmpty()) return "Keyed";
         int i = indexOf(TIMES, s.edits.timeOfDay);
         return i < 0 ? dayTimeLabel(s.edits.timeOfDay) : TIME_LABELS[i];
     }
@@ -49,6 +49,12 @@ public final class MemoryVisuals {
         if (s == null) return;
         int i = indexOf(WEATHERS, s.edits.weather);
         s.edits.weather = WEATHERS[(Math.max(0, i) + 1) % WEATHERS.length];
+        apply(s);
+        MemoryViewer.editsChanged(s, "Weather: " + weatherLabel(s));
+    }
+
+    static void setWeather(MemoryViewer.Session s, int index) {
+        s.edits.weather = WEATHERS[index];
         apply(s);
         MemoryViewer.editsChanged(s, "Weather: " + weatherLabel(s));
     }
@@ -102,8 +108,9 @@ public final class MemoryVisuals {
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (s.listener == null || s.loading || level == null || mc.getConnection() != s.listener) return;
-        long desired = s.skyPreview != null ? s.skyPreview : s.edits.timeKeys.isEmpty() ? s.edits.timeOfDay
-                : MemoryKeyTrack.sampleDayTime(s.edits.timeKeys, s.playback.positionMs());
+        var keys = s.edits.active(MemoryTrack.TIME);
+        long desired = s.skyPreview != null ? s.skyPreview : keys.isEmpty() ? s.edits.timeOfDay
+                : MemoryKeyTrack.sampleDayTime(keys, s.playback.positionMs());
         s.clocks.show(level, desired);
     }
 
@@ -136,8 +143,24 @@ public final class MemoryVisuals {
 
     // ---- Night vision and guides ----
 
-    /** Composition guides over the clip while watching (never in exports or saved with the clip). */
-    private static boolean guides;
+    /** Drawn over the clip while watching, never in exports or saved with the clip. */
+    enum Guide {
+        THIRDS("Rule of Thirds", "Lines a third of the way in, for framing. Never in exports."),
+        CENTER("Center", "A mark at the middle of the picture. Never in exports."),
+        CAMERA_PATH("Camera Path", "The path through the world, with a frame at each camera key. Never in exports."),
+        EXPORT_FRAME("Export Frame", "Shades what falls outside the picture at the export's resolution.");
+
+        final String label, tip;
+        Guide(String label, String tip) { this.label = label; this.tip = tip; }
+    }
+
+    private static final java.util.EnumSet<Guide> GUIDES = java.util.EnumSet.of(Guide.CAMERA_PATH);
+
+    static boolean shows(Guide guide) { return GUIDES.contains(guide); }
+
+    static void toggle(Guide guide) {
+        if (!GUIDES.remove(guide)) GUIDES.add(guide);
+    }
 
     public static void toggleNightVision(Minecraft mc) {
         MemoryViewer.Session s = MemoryViewer.session();
@@ -169,12 +192,8 @@ public final class MemoryVisuals {
     }
 
     public static void toggleGuides() {
-        guides = !guides;
-        MemoryNotices.record(guides ? "Guides on" : "Guides off");
-    }
-
-    public static boolean guides() {
-        return guides && MemoryViewer.watching();
+        toggle(Guide.THIRDS);
+        MemoryNotices.record(shows(Guide.THIRDS) ? "Guides on" : "Guides off");
     }
 
     // ---- Hiding ----
@@ -220,7 +239,22 @@ public final class MemoryVisuals {
         // The camera rig, and the free camera's own spectator body, which shows as a stray hitbox from the rig.
         if (MemoryCamera.isRig(entity) || id == MemoryViewer.CAMERA_ID) return true;
         if (!s.hiddenEntityIds.isEmpty() && s.hiddenEntityIds.contains(id)) return true;
-        return s.edits.hideOtherPlayers && entity instanceof Player && id != s.recordedPlayerId;
+        if (entity instanceof Player)
+            return (s.hiddenLayers & MemoryLayer.PLAYERS.bit()) != 0 || s.edits.hideOtherPlayers && id != s.recordedPlayerId;
+        return (s.hiddenLayers & MemoryLayer.ENTITIES.bit()) != 0;
+    }
+
+    /** Whether the clip being watched leaves {@code layer} out of the picture. */
+    public static boolean hides(MemoryLayer layer) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        return s != null && (s.hiddenLayers & layer.bit()) != 0;
+    }
+
+    public static void toggle(MemoryLayer layer) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null) return;
+        s.edits.toggle(layer);
+        MemoryViewer.editsChanged(s, layer.label + (s.edits.hides(layer) ? " hidden" : " shown"));
     }
 
     public static boolean hideNametags() {

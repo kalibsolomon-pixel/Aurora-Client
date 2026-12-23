@@ -5,8 +5,9 @@ import java.util.List;
 /**
  * A keyframed value over recorded time (ADR 0012): playback speed for
  * speed ramps and timelapses, time of day for day-night sweeps, after
- * Flashback's speed and time keyframes. Values ease between keys
- * (smoothstep) and hold before the first key and after the last.
+ * Flashback's speed and time keyframes, and the field of view and camera
+ * shake. Values ease between keys (smoothstep unless a key says linear or
+ * hold) and hold before the first key and after the last.
  */
 public final class MemoryKeyTrack {
     /** Ticks in a Minecraft day. */
@@ -42,6 +43,8 @@ public final class MemoryKeyTrack {
     public static final class Key {
         public long timeMs;
         public double value;
+        /** How the value moves on to the next key ({@link MemoryCameraPath.Interpolation}); absent in older clips, which ease. */
+        public String interpolation;
 
         public Key() {}
 
@@ -49,6 +52,34 @@ public final class MemoryKeyTrack {
             this.timeMs = timeMs;
             this.value = value;
         }
+
+        public Key(long timeMs, double value, MemoryCameraPath.Interpolation interpolation) {
+            this(timeMs, value);
+            this.interpolation = interpolation.name();
+        }
+
+        /** Splines need neighbours in space; a single value eases instead. */
+        public MemoryCameraPath.Interpolation interpolation() {
+            var mode = MemoryCameraPath.Interpolation.parse(interpolation);
+            return mode == MemoryCameraPath.Interpolation.HERMITE ? MemoryCameraPath.Interpolation.SMOOTH : mode;
+        }
+    }
+
+    /** The easing choices that change a single value. */
+    public static MemoryCameraPath.Interpolation nextInterpolation(MemoryCameraPath.Interpolation mode) {
+        return switch (mode) {
+            case SMOOTH, HERMITE -> MemoryCameraPath.Interpolation.LINEAR;
+            case LINEAR -> MemoryCameraPath.Interpolation.HOLD;
+            case HOLD -> MemoryCameraPath.Interpolation.SMOOTH;
+        };
+    }
+
+    private static double ease(Key from, double t) {
+        return switch (from.interpolation()) {
+            case LINEAR -> Math.clamp(t, 0, 1);
+            case HOLD -> t < 1 ? 0 : 1;
+            default -> smooth(t);
+        };
     }
 
     /** The value at {@code timeMs}, or NaN with no keys. */
@@ -59,7 +90,7 @@ public final class MemoryKeyTrack {
         int i = MemoryEdits.bound(keys, timeMs, false, k -> k.timeMs);
         if (i == keys.size()) return keys.getLast().value;
         Key a = keys.get(i - 1), b = keys.get(i);
-        double t = smooth((double) (timeMs - a.timeMs) / Math.max(1, b.timeMs - a.timeMs));
+        double t = ease(a, (double) (timeMs - a.timeMs) / Math.max(1, b.timeMs - a.timeMs));
         return a.value + (b.value - a.value) * t;
     }
 
@@ -78,7 +109,7 @@ public final class MemoryKeyTrack {
         double from = Math.floorMod((long) a.value, DAY);
         double to = Math.floorMod((long) b.value, DAY);
         if (to < from) to += DAY;
-        double t = smooth((double) (timeMs - a.timeMs) / Math.max(1, b.timeMs - a.timeMs));
+        double t = ease(a, (double) (timeMs - a.timeMs) / Math.max(1, b.timeMs - a.timeMs));
         return Math.floorMod(Math.round(from + (to - from) * t), DAY);
     }
 
@@ -107,7 +138,7 @@ public final class MemoryKeyTrack {
     }
 
     /**
-     * Output duration of one uninterrupted stretch. Integrate 1 / speed along each smoothstep
+     * Output duration of one uninterrupted stretch. Integrate 1 / speed along each eased segment
      * instead of averaging the endpoint speeds or stepping through every output frame.
      */
     static double videoMs(List<Key> keys, long from, long to) {
@@ -137,7 +168,7 @@ public final class MemoryKeyTrack {
 
     private static double rampMs(Key a, Key b, long from, long to) {
         double start = speed(a.value), end = speed(b.value);
-        if (start == end) return (to - from) / start;
+        if (start == end || a.interpolation() == MemoryCameraPath.Interpolation.HOLD) return (to - from) / start;
         // Composite Simpson rule. Steep changes need more samples near the slower endpoint.
         int steps = Math.max(start, end) > 4 * Math.min(start, end) ? 64 : 16;
         double dt = (to - from) / (double) steps;
@@ -145,7 +176,7 @@ public final class MemoryKeyTrack {
         double sum = 0;
         for (int j = 0; j <= steps; j++) {
             double u = ((from - a.timeMs) + j * dt) / span;
-            double rate = start + (end - start) * smooth(u);
+            double rate = start + (end - start) * ease(a, u);
             int weight = j == 0 || j == steps ? 1 : j % 2 == 0 ? 2 : 4;
             sum += weight / rate;
         }

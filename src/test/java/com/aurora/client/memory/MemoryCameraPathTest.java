@@ -151,4 +151,47 @@ class MemoryCameraPathTest {
         assertEquals(125.0, MemoryCameraPath.sample(keys, 12_500).x(), 1e-9);
         assertEquals(190.0, MemoryCameraPath.sample(keys, 19_000).x(), 1e-9);
     }
+
+    @Test void theFrustumPointsWhereTheCameraLooks() {
+        // Yaw 0 looks to +Z, where the camera's right is -X.
+        double[] f = MemoryCameraPath.frustum(0, 0, 0, 90, 2, 1);
+        assertArrayEquals(new double[]{2, 1, 1, -2, 1, 1, -2, -1, 1, 2, -1, 1}, java.util.Arrays.copyOf(f, 12), 1e-6);
+        assertEquals(1.45, f[13], 1e-6);
+        // Yaw 90 looks to -X; pitch 90 looks down.
+        double[] west = MemoryCameraPath.frustum(90, 0, 0, 60, 1, 2);
+        assertEquals(-2, (west[0] + west[6]) / 2, 1e-6);
+        double[] down = MemoryCameraPath.frustum(0, 90, 0, 60, 1, 2);
+        assertEquals(-2, (down[1] + down[7]) / 2, 1e-6);
+        assertTrue(down[14] > 0, "looking down, up is forward");
+        // Every corner keeps its distance whatever the turn, tilt and roll.
+        double[] any = MemoryCameraPath.frustum(37, -21, 64, 70, 1.5, 1);
+        double[] level = MemoryCameraPath.frustum(0, 0, 0, 70, 1.5, 1);
+        for (int i = 0; i < 15; i += 3)
+            assertEquals(Math.hypot(Math.hypot(level[i], level[i + 1]), level[i + 2]), Math.hypot(Math.hypot(any[i], any[i + 1]), any[i + 2]), 1e-6);
+    }
+
+    @Test void keyedShakeMatchesThePresets() {
+        assertArrayEquals(MemoryCameraPath.shake(1234, 2), MemoryCameraPath.shakePercent(1234, 100), 1e-6f);
+        assertEquals(33, MemoryCameraPath.shakePercent(1));
+        assertArrayEquals(new float[2], MemoryCameraPath.shakePercent(1234, 0));
+    }
+
+    @Test
+    void dashesCoverThePathAndRestartAtCuts() {
+        double[] line = {0, 0, 0, 1, 0, 0, 1, 0, 0, 3, 0, 0};
+        double[] dashes = MemoryCameraPath.dashes(line, 0.5, 0.5, 100);
+        double drawn = 0;
+        for (int i = 0; i < dashes.length; i += 6) drawn += dashes[i + 3] - dashes[i];
+        assertEquals(1.5, drawn, 1e-6);
+        // Half a dash fits before the cut; the far shot starts with a whole one.
+        double[] cut = MemoryCameraPath.dashes(new double[]{0, 0, 0, 0.75, 0, 0, 100, 0, 0, 101, 0, 0}, 0.5, 0.5, 100);
+        assertArrayEquals(new double[]{0, 0, 0, 0.5, 0, 0, 100, 0, 0, 100.5, 0, 0}, cut, 1e-6);
+    }
+
+    @Test
+    void dashesStayFewOnALongPath() {
+        double[] dashes = MemoryCameraPath.dashes(new double[]{0, 0, 0, 1e6, 0, 0}, 0.5, 0.5, 300);
+        assertTrue(dashes.length / 6 <= 301, dashes.length / 6 + " dashes");
+        assertEquals(0, MemoryCameraPath.dashes(new double[]{1, 1, 1, 1, 1, 1}, 0.5, 0.5, 300).length);
+    }
 }

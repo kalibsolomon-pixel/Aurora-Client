@@ -83,6 +83,10 @@ public final class MemoryPanelScreen extends NativeGui.ScreenBase implements The
         addRenderableWidget(ButtonWidget.semantic(done - GAP - libraryW, top, libraryW, bh,
                 Component.literal("Library"), "Browse your clips and recordings.",
                 () -> NativeUi.setScreen(minecraft, new MemoryLibraryScreen(this))).icon(IconCatalog.glyph("video_library")));
+        addRenderableWidget(ButtonWidget.semantic(done - 2 * GAP - libraryW - 24, top, 24, bh,
+                Component.literal("Voice Recording"), "Record your microphone and voice chat.",
+                () -> NativeUi.setScreen(minecraft, new MemoryVoiceScreen(this)))
+                .iconOnly(IconCatalog.glyph(AuroraConfig.get().memoryMicrophone ? "mic" : "mic_off")));
         addRenderableWidget(ButtonWidget.semantic(done, top, UiDensity.HEADER_BUTTON_W, bh,
                 Component.literal("Done"), "Back to the game menu.", this::onClose)
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));

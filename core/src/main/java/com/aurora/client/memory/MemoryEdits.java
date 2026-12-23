@@ -94,6 +94,163 @@ public final class MemoryEdits {
     public List<MemoryKeyTrack.Key> speedKeys = new ArrayList<>();
     /** Time-of-day keys, in ticks within a day (0 = sunrise), in time order. */
     public List<MemoryKeyTrack.Key> timeKeys = new ArrayList<>();
+    /** Field-of-view keys in degrees, over any camera but Their View, in time order. */
+    public List<MemoryKeyTrack.Key> fovKeys = new ArrayList<>();
+    /** Handheld shake keys, as a percentage of Strong, in time order. */
+    public List<MemoryKeyTrack.Key> shakeKeys = new ArrayList<>();
+    /** Timeline rows switched off: their keys stay but no longer drive the clip. */
+    public List<MemoryTrack> mutedTracks = new ArrayList<>();
+    /** Parts of the picture left out. Names a newer version wrote read as null and are dropped. */
+    public List<MemoryLayer> hiddenLayers = new ArrayList<>();
+    /** How the recorded microphone and voice chat play, in percent. */
+    public int microphoneVolume = 100;
+    public int voiceVolume = 100;
+
+    public static final int MAX_VOLUME = 200;
+
+    public boolean enabled(MemoryTrack track) { return !mutedTracks.contains(track); }
+
+    /** The camera keys that fly the path now: none while the row is off. */
+    public List<CameraKeyframe> activeCamera() { return enabled(MemoryTrack.CAMERA) ? camera : List.of(); }
+
+    /** The keys of a value row, on or off. */
+    public List<MemoryKeyTrack.Key> keys(MemoryTrack track) {
+        return switch (track) {
+            case FOV -> fovKeys;
+            case SPEED -> speedKeys;
+            case TIME -> timeKeys;
+            case SHAKE -> shakeKeys;
+            case CAMERA -> throw new IllegalArgumentException("Camera keys are poses");
+        };
+    }
+
+    /** The keys driving a value now: none while the row is off. */
+    public List<MemoryKeyTrack.Key> active(MemoryTrack track) { return enabled(track) ? keys(track) : List.of(); }
+
+    public int keyCount(MemoryTrack track) { return track == MemoryTrack.CAMERA ? camera.size() : keys(track).size(); }
+
+    public long keyTime(MemoryTrack track, int index) {
+        return track == MemoryTrack.CAMERA ? camera.get(index).timeMs : keys(track).get(index).timeMs;
+    }
+
+    public MemoryCameraPath.Interpolation interpolation(MemoryTrack track, int index) {
+        return track == MemoryTrack.CAMERA ? MemoryCameraPath.Interpolation.parse(camera.get(index).interpolation)
+                : keys(track).get(index).interpolation();
+    }
+
+    public void setInterpolation(MemoryTrack track, int index, MemoryCameraPath.Interpolation mode) {
+        if (track == MemoryTrack.CAMERA) camera.get(index).interpolation = mode.name();
+        else keys(track).get(index).interpolation = mode.name();
+    }
+
+    public void toggle(MemoryTrack track) {
+        if (!mutedTracks.remove(track)) mutedTracks.add(track);
+    }
+
+    public boolean hides(MemoryLayer layer) { return hiddenLayers.contains(layer); }
+
+    public void toggle(MemoryLayer layer) {
+        if (!hiddenLayers.remove(layer)) hiddenLayers.add(layer);
+    }
+
+    /** One key on one row, for selections that span rows. */
+    public record KeyRef(MemoryTrack track, int index) {}
+
+    /** Removes the keys together, whatever order they were picked in. */
+    public int removeKeys(java.util.Collection<KeyRef> refs) {
+        int removed = 0;
+        for (MemoryTrack track : MemoryTrack.values()) {
+            List<?> keys = track == MemoryTrack.CAMERA ? camera : keys(track);
+            int[] indices = refs.stream().filter(r -> r.track() == track).mapToInt(KeyRef::index).distinct().sorted().toArray();
+            for (int i = indices.length - 1; i >= 0; i--) {
+                if (indices[i] < 0 || indices[i] >= keys.size()) continue;
+                keys.remove(indices[i]);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * Moves the keys together by {@code deltaMs}, less where the first or last
+     * would leave the clip, and returns where they ended up. Keys that were not
+     * picked stay, even at the same time.
+     */
+    public List<KeyRef> shiftKeys(java.util.Collection<KeyRef> refs, long deltaMs, long minMs, long maxMs) {
+        long first = Long.MAX_VALUE, last = Long.MIN_VALUE;
+        for (KeyRef ref : refs) {
+            long at = keyTime(ref.track(), ref.index());
+            first = Math.min(first, at);
+            last = Math.max(last, at);
+        }
+        if (first > last) return List.of();
+        long low = Math.min(0, minMs - first), high = Math.max(0, maxMs - last);
+        long delta = Math.clamp(deltaMs, low, high);
+        List<KeyRef> moved = new ArrayList<>();
+        for (MemoryTrack track : MemoryTrack.values()) {
+            var picked = new java.util.TreeSet<Integer>();
+            for (KeyRef ref : refs) if (ref.track() == track) picked.add(ref.index());
+            if (picked.isEmpty()) continue;
+            if (track == MemoryTrack.CAMERA) shift(track, camera, picked, k -> k.timeMs, k -> k.timeMs += delta, moved);
+            else shift(track, keys(track), picked, k -> k.timeMs, k -> k.timeMs += delta, moved);
+        }
+        return moved;
+    }
+
+    private static <T> void shift(MemoryTrack track, List<T> keys, java.util.TreeSet<Integer> picked, ToLongFunction<T> time,
+                                  java.util.function.Consumer<T> move, List<KeyRef> out) {
+        List<T> chosen = new ArrayList<>();
+        for (int index : picked) chosen.add(keys.get(index));
+        chosen.forEach(move);
+        keys.sort(Comparator.comparingLong(time));
+        var identity = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<T, Boolean>());
+        identity.addAll(chosen);
+        for (int i = 0; i < keys.size(); i++) if (identity.contains(keys.get(i))) out.add(new KeyRef(track, i));
+    }
+
+    /** Copied keys, with times relative to the first one. */
+    public record Copied(List<CameraKeyframe> camera, java.util.Map<MemoryTrack, List<MemoryKeyTrack.Key>> values) {
+        public boolean isEmpty() { return camera.isEmpty() && values.isEmpty(); }
+    }
+
+    public Copied copyKeys(java.util.Collection<KeyRef> refs) {
+        long first = Long.MAX_VALUE;
+        for (KeyRef ref : refs) first = Math.min(first, keyTime(ref.track(), ref.index()));
+        List<CameraKeyframe> poses = new ArrayList<>();
+        var values = new java.util.EnumMap<MemoryTrack, List<MemoryKeyTrack.Key>>(MemoryTrack.class);
+        for (KeyRef ref : refs) {
+            if (ref.track() == MemoryTrack.CAMERA) poses.add(at(camera.get(ref.index()), camera.get(ref.index()).timeMs - first));
+            else {
+                var key = keys(ref.track()).get(ref.index());
+                values.computeIfAbsent(ref.track(), t -> new ArrayList<>())
+                        .add(new MemoryKeyTrack.Key(key.timeMs - first, key.value, key.interpolation()));
+            }
+        }
+        return new Copied(poses, values);
+    }
+
+    /** Pastes with the first key at {@code atMs}; keys past {@code maxMs} are left out. Returns how many were pasted. */
+    public int pasteKeys(Copied copied, long atMs, long maxMs, long snapMs) {
+        int pasted = 0;
+        for (var key : copied.camera()) {
+            if (atMs + key.timeMs > maxMs) continue;
+            putKeyframe(at(key, atMs + key.timeMs), snapMs);
+            pasted++;
+        }
+        for (var row : copied.values().entrySet()) {
+            for (var key : row.getValue()) {
+                if (atMs + key.timeMs > maxMs) continue;
+                MemoryKeyTrack.put(keys(row.getKey()), new MemoryKeyTrack.Key(atMs + key.timeMs, key.value, key.interpolation()), snapMs);
+                pasted++;
+            }
+        }
+        return pasted;
+    }
+
+    private static CameraKeyframe at(CameraKeyframe k, long timeMs) {
+        return new CameraKeyframe(timeMs, k.x, k.y, k.z, k.yaw, k.pitch, k.fov, k.roll,
+                MemoryCameraPath.Interpolation.parse(k.interpolation));
+    }
 
     public static Path pathFor(Path clip) {
         return clip.resolveSibling(clip.getFileName() + SUFFIX);
@@ -129,7 +286,15 @@ public final class MemoryEdits {
         if (edits.hiddenEntities == null) edits.hiddenEntities = new ArrayList<>();
         if (edits.speedKeys == null) edits.speedKeys = new ArrayList<>();
         if (edits.timeKeys == null) edits.timeKeys = new ArrayList<>();
+        if (edits.fovKeys == null) edits.fovKeys = new ArrayList<>();
+        if (edits.shakeKeys == null) edits.shakeKeys = new ArrayList<>();
+        edits.mutedTracks = known(edits.mutedTracks);
+        edits.hiddenLayers = known(edits.hiddenLayers);
+        edits.microphoneVolume = Math.clamp(edits.microphoneVolume, 0, MAX_VOLUME);
+        edits.voiceVolume = Math.clamp(edits.voiceVolume, 0, MAX_VOLUME);
         if (edits.weather == null) edits.weather = "RECORDED";
+        order(edits.fovKeys, k -> k.timeMs);
+        order(edits.shakeKeys, k -> k.timeMs);
         order(edits.markers, m -> m.timeMs);
         order(edits.camera, k -> k.timeMs);
         order(edits.speedKeys, k -> k.timeMs);
@@ -143,7 +308,15 @@ public final class MemoryEdits {
         }
         for (var key : edits.speedKeys) if (!Double.isFinite(key.value)) throw new JsonParseException("Invalid speed");
         for (var key : edits.timeKeys) if (!Double.isFinite(key.value)) throw new JsonParseException("Invalid time");
+        for (var key : edits.fovKeys) if (!Double.isFinite(key.value)) throw new JsonParseException("Invalid field of view");
+        for (var key : edits.shakeKeys) if (!Double.isFinite(key.value)) throw new JsonParseException("Invalid shake");
         return edits;
+    }
+
+    private static <T> List<T> known(List<T> values) {
+        List<T> kept = new ArrayList<>();
+        if (values != null) for (T value : values) if (value != null && !kept.contains(value)) kept.add(value);
+        return kept;
     }
 
     private static <T> void order(List<T> track, ToLongFunction<T> time) {
@@ -182,7 +355,9 @@ public final class MemoryEdits {
     public boolean isEmpty() {
         return markers.isEmpty() && recordedNames.isEmpty() && inMs < 0 && outMs < 0 && camera.isEmpty() && timeOfDay < 0
                 && "RECORDED".equals(weather) && !hideNametags && !hideOtherPlayers && hiddenEntities.isEmpty()
-                && !nightVision && cameraShake == 0 && !showOverlays && speedKeys.isEmpty() && timeKeys.isEmpty();
+                && !nightVision && cameraShake == 0 && !showOverlays && speedKeys.isEmpty() && timeKeys.isEmpty()
+                && fovKeys.isEmpty() && shakeKeys.isEmpty() && mutedTracks.isEmpty() && hiddenLayers.isEmpty()
+                && microphoneVolume == 100 && voiceVolume == 100;
     }
 
     /** Adds a camera keyframe, replacing one within {@code snapMs} of the same time. */
@@ -437,6 +612,8 @@ public final class MemoryEdits {
         long best = adjacent(markerTimes, edge, forward, Long::longValue);
         best = closer(best, adjacent(camera, edge, forward, k -> k.timeMs), forward);
         best = closer(best, adjacent(speedKeys, edge, forward, k -> k.timeMs), forward);
+        best = closer(best, adjacent(fovKeys, edge, forward, k -> k.timeMs), forward);
+        best = closer(best, adjacent(shakeKeys, edge, forward, k -> k.timeMs), forward);
         return closer(best, adjacent(timeKeys, edge, forward, k -> k.timeMs), forward);
     }
 

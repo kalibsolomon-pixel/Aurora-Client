@@ -41,12 +41,15 @@ final class MemoryProjects {
     }
 
     static String shotLabel() {
-        if (selected() == null) return "Create a project from this clip";
+        if (selected() == null) return "No shots yet";
         var cut = selected().cuts().get(shot);
         String name = com.aurora.client.util.StreamerMode.hideOtherNames() ? "Clip"
                 : cut.file().substring(0, cut.file().length() - MemoryClipFile.EXTENSION.length());
         return "Shot " + (shot + 1) + "/" + selected().cuts().size() + "  " + name;
     }
+
+    /** Reads the projects the first time a page needs them. A failed read waits for the player to retry. */
+    static void ensureLoaded() { if (!loaded && error == null) load(); }
 
     static void load() {
         if (busy || loaded && error == null) return;
@@ -78,7 +81,8 @@ final class MemoryProjects {
         if (ready() && selected() != null) shot = (shot + 1) % selected().cuts().size();
     }
 
-    private static MemoryProject.Cut capture(MemoryViewer.Session s) {
+    /** The clip as it is being edited now. */
+    static MemoryProject.Cut capture(MemoryViewer.Session s) {
         return new MemoryProject.Cut(s.file.getFileName().toString(), s.meta.recordedAt().toString(),
                 s.meta.protocolVersion(), s.meta.startMs(), s.meta.durationMs(), s.positionFromStart(),
                 s.mode.name(), (int) Math.round(s.playback.selectedSpeed() * 100), s.lensFov, s.lensRoll,
@@ -243,7 +247,8 @@ final class MemoryProjects {
         }
         if (action != Action.EDIT) shot = 0;
         var movie = action == Action.EXPORT ? new MemoryProjectMovie(MemoryExport.directory(),
-                selected().cuts().size(), com.aurora.client.util.StreamerMode.hideOtherNames() ? "Reel" : selected().name()) : null;
+                selected().cuts().size(), com.aurora.client.util.StreamerMode.hideOtherNames() ? "Reel" : selected().name(),
+                com.aurora.client.config.MemorySettings.export(com.aurora.client.config.AuroraConfig.get())) : null;
         MemoryViewer.openProject(mc, new Visit(selected(), shot, action, movie), s.back);
     }
 }

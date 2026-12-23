@@ -54,13 +54,15 @@ class ConfigSnapshotTest {
 
     @Test void scalarCopiesHaveNoNestedMutableReferences() {
         for (var type : List.of(AuroraConfig.ModuleLayout.class, AuroraConfig.ItemScaleData.class,
-                AuroraConfig.Waypoint.class, dev.phenomena.config.Config.class, ThemeDefinition.class, MemoryPreset.class, WaypointLabel.class))
+                AuroraConfig.Waypoint.class, dev.phenomena.config.Config.class, ThemeDefinition.class, MemoryPreset.class, WaypointLabel.class,
+                com.aurora.client.memory.MemoryExportSettings.class))
             for (var field : type.getDeclaredFields())
                 if (!Modifier.isStatic(field.getModifiers())) assertTrue(immutable(field.getType()), field.toString());
     }
 
     private static boolean immutable(Class<?> type) {
-        return type == WaypointBlocks.class || type == WaypointLabel.class
+        // MemoryExportSettings is a record of immutable values.
+        return type == WaypointBlocks.class || type == WaypointLabel.class || type == com.aurora.client.memory.MemoryExportSettings.class
                 || type.isEnum() || type.isPrimitive() || type == String.class || type == Integer.class;
     }
 }

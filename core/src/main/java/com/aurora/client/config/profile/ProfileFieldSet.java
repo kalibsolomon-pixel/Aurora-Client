@@ -50,6 +50,10 @@ public final class ProfileFieldSet {
             "resourcepackAutoUpdate", // Network consent belongs to the installation.
             "shareAuroraLogo",
             "activeProfile", "memoryStorageGiB",
+            // Who may be recorded, and which device records, belong to this computer: no profile
+            // may turn a microphone on. The encoder is this computer's hardware.
+            "memoryMicrophone", "memoryMicrophoneDevice", "memoryMicrophoneThreshold", "memoryVoiceChat",
+            "memoryExportEncoder",
             "moduleGridView",
             "favoriteFeatureIds", "recentFeatureIds",
             "moduleCardOrder",

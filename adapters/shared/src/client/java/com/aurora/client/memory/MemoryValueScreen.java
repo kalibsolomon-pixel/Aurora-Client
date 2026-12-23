@@ -25,6 +25,10 @@ abstract class MemoryValueScreen extends NativeGui.ScreenBase implements ThemedS
     private final MemoryViewerScreen parent;
     final MemoryViewer.Session session;
     final boolean keyed;
+    /** The key being changed, or null while choosing a value for the playhead. */
+    final MemoryEdits.KeyRef editing;
+    /** Opened to make or change a key, so applying the value to the whole clip is not offered. */
+    private final boolean keyOnly;
     private final boolean resume;
     private final ButtonWidget[] presets;
     private final String position;
@@ -36,17 +40,29 @@ abstract class MemoryValueScreen extends NativeGui.ScreenBase implements ThemedS
     private boolean changing, valid = true;
     private Component feedback;
 
+    /** The value screen of a row: for its key {@code ref}, or for a new key at the playhead when that is null. */
+    static MemoryValueScreen forKey(MemoryViewerScreen parent, MemoryViewer.Session s, MemoryTrack track, MemoryEdits.KeyRef ref) {
+        return switch (track) {
+            case SPEED -> new MemorySpeedScreen(parent, s, ref, true);
+            case TIME -> new MemorySkyScreen(parent, s, ref, true);
+            default -> new MemoryLensScreen(parent, s, track, ref);
+        };
+    }
+
     MemoryValueScreen(MemoryViewerScreen parent, MemoryViewer.Session session, String name, boolean keyed,
-                      int count, long initial) {
+                      int count, long initial, MemoryEdits.KeyRef editing, boolean keyOnly) {
         super(Component.literal(name));
         this.parent = parent;
         this.session = session;
         resume = !session.playback.paused();
         if (resume) MemoryViewer.setPaused(true);
-        this.keyed = keyed;
+        this.keyed = keyed || keyOnly;
+        this.editing = editing;
+        this.keyOnly = keyOnly;
         presets = new ButtonWidget[count];
         current = initial;
-        position = "At " + MemoryTimelineView.formatPrecise(session.positionFromStart());
+        position = "At " + MemoryTimelineView.formatPrecise(editing == null ? session.positionFromStart()
+                : session.edits.keyTime(editing.track(), editing.index()) - session.timeline.startMs());
     }
 
     abstract long preset(int index);
@@ -104,10 +120,11 @@ abstract class MemoryValueScreen extends NativeGui.ScreenBase implements ThemedS
         addRenderableWidget(ButtonWidget.semantic(left, bottom, 60, bh, Component.literal("Cancel"),
                 "Discard this change.", this::onClose));
         use = action(keyed ? "Use for next key" : "Apply to clip", keyed ? right - 178 : right - 96,
-                bottom, keyed ? 100 : 96, keyed ? "Choose the value for the next key on the Edit tab."
+                bottom, keyed ? 100 : 96, keyed ? "Choose the value for the next key."
                         : "Use this value throughout playback.", false);
-        key = action("Set key", keyed ? right - 72 : right - 174, bottom, 72,
-                "Set a key at this position.", true);
+        NativeGui.visible(use, !keyOnly);
+        key = action(editing == null ? "Set key" : "Save key", keyed ? right - 72 : right - 174, bottom, 72,
+                editing == null ? "Set a key at this position." : "Change this key.", true);
         preview();
         setInitialFocus(input);
     }

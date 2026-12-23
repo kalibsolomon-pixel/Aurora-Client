@@ -207,13 +207,16 @@ The viewer edits clips without rewriting them. What a player changes is kept bes
 - **Range:** I and O set the in and out points, drawn as a band on the timeline with draggable in/out bracket handles on the editor track. Preview plays the selection once and pauses at Out. Stop pauses where you are. Manual seeks leave preview, and changing the range stops it. Preview, Save Range and export resolve missing endpoints to the clip edges and skip recording pauses together. Save Range writes that span as a new clip, `… trimmed` (`MemoryClipFile.trim`). It starts at the keyframe in place by the in point and keeps the span's later keyframes for seeking. `meta.json` stores the in point and a `trimmed` flag, including for a range starting at zero. A timestamp-only `END` record holds the final frame when the out point falls between packets. The selected start, end and playable duration appear between Options and Leave Clip, including while dragging the handles. The library counts only playable time. Edit notices replace earlier ones and clear on exit. Save Range copies viewer-added markers within both endpoints into the new clip’s own edits file, leaving the original and unrelated edits alone. The worker uses the viewer’s already indexed packets and header. It does not reopen or decompress the source. Save Range stays busy during the write and skips names with existing edits or thumbnails. Like playback, a large clip may have fewer seek snapshots. Reconstruction starts at the preceding retained snapshot, so a trim can contain earlier packets needed for playback. Temporary Pulsar cues stay out of the new clip.
 - **Cuts:** the HUD and editor shade the full pause and world reconstruction interval. The editor caches marks at the menu scale so handles and the playhead stay aligned when HUD scale differs. Hovering shows the boundaries. Scrubbing and dragging snap to a playable edge. Forward and backward steps cross the gap in the requested direction. Save Range and export reject selections containing only a pause. Existing edits keep their original timestamps.
 - **Jump to time:** Click the playback clock or press Ctrl+G in the controls. Enter seconds or minutes and seconds (`1:23.45`) with up to three decimal places. Jump pauses playback at that time. In a recording pause the dialog previews the nearest recorded boundary. Cancel restores the previous playback state. Seeking outside a zoomed view brings the target into view without resetting the zoom. On clips longer than five seconds the transport offers Zoom in when space allows. Click again to fit the whole clip.
-- **Interactive timeline** (`MemoryTimelineWidget`, pure viewport/snap math in `core` `MemoryTimelineView`): replaces the plain slider in `MemoryViewerScreen` with a compact 30 px (+18 px over the old 12 px slider) multi-lane track — a 3 px overview/ruler strip (interactive viewport window while zoomed), an 8 px scrub/range/marker lane, and three dedicated key lanes (5 px camera, 4 px speed, 4 px time) so items at the same timestamp stay individually pickable.
+- **Interactive timeline** (`MemoryTimelineWidget`, pure viewport/snap math in `core` `MemoryTimelineView`): a docked track view along the bottom of the editor. From the top: a ruler, the scrub/range/marker track, a voice lane when the clip has speech, one row for each key track, and an overview strip.
+  - **Key tracks** (`core` `MemoryTrack`): Camera, FOV, Speed, Time of Day and Shake. Each row has +, − and an eye. + sets a key at the playhead, − removes the nearest one, and the eye mutes the track without losing its keys. The lines between keys show how they ease. The rows fold away, and start folded when the window is under 280 units tall.
+  - **Selecting:** click a key, Ctrl-click for more, or drag a box over empty rows. Selected keys drag together. Ctrl+A, C, X and V and Delete work on the selection, and Paste lands at the playhead.
+  - **Menus** (`MemoryMenu`): right-click a key for Go To, Look From Here, Replace With Current View, Edit Value, easing, Copy and Remove. Markers offer Go To, Rename and Remove. Double-click a key to go to it.
   - **Zoom and pan:** mouse wheel zooms centred on the cursor from the whole clip down to ~5 s visible; right-drag or middle-drag on empty track, Shift+wheel, or dragging the overview strip pans; zoom and pan persist for the clip session.
   - **Export files**. Every job renders to its own working directory under `memories/exports`. A finished video or frame folder is moved into place without replacing another export. A duplicate name gets a numeric suffix. Cancellation removes only the job's working files. If publication fails, Memory keeps the finished render in the working directory and reports where to find it.
-  - **Export controls**. The Export tab includes Game Audio, Interface and a one-shot preview. The existing audio and interface preferences are kept when switching to a silent GIF or a fixed resolution that omits the interface. The action shows the planned frame count at fixed speed, flags speed keys for variable playback and states the output limits for GIF. With no selection, Preview plays the whole clip once. Both folder buttons prepare their directories on the storage worker.
+  - **Export controls** are in the export window (see Video export). Audio and interface preferences are kept when switching to a silent GIF or a fixed resolution that omits the interface. With no selection, Preview on the Clip page plays the whole clip once. Both folder buttons prepare their directories on the storage worker.
   - **Export progress**. The bar, percentage and footage clock follow the selected footage, excluding pauses and keyframe setup. Playback speed affects the output length. The HUD shows the export format, dimensions, frame rate and number of captured frames. GIF shows the capped output width and frame rate. The cancel hint disappears while finishing. Before the first frame and after each pause, Memory waits for terrain to build and the vanilla chunk fade to finish so nearby entities can render. The wait keeps its ten-second limit.
-  - **Recorded marker names**. Right-click a recorded flag to name it. Click it to seek. Clear the name to restore its original label. These names live in the edits file under the original stream time. They appear in Memories search and on the paused playhead, support undo and redo and stay with a saved range. The flag stays fixed and counts once. Pulsar review markers remain read-only.
-  - **Scrub, drag and delete:** left-dragging empty track scrubs and seeks on release; left-dragging a camera key, speed key, time key, viewer-added marker (recorded markers stay fixed), or in/out handle moves it, snapping to whole ticks (50 ms) and magnetically to the playhead when near it; Esc cancels an in-progress drag; right-clicking a key or viewer-added marker removes it. Every move or removal commits once through `editsChanged`, so Ctrl+Z / Ctrl+Y undoes and redoes it cleanly and saves to `<clip>.edits.json`.
+  - **Recorded marker names**. Right-click a recorded flag and choose Rename. Click it to seek. Clear the name to restore its original label. These names live in the edits file under the original stream time. They appear in Memories search and on the paused playhead, support undo and redo and stay with a saved range. The flag stays fixed and counts once. Pulsar review markers remain read-only.
+  - **Scrub, drag and delete:** left-dragging empty track scrubs and seeks on release; left-dragging a key, viewer-added marker (recorded markers stay fixed), or in/out handle moves it, snapping to whole ticks (50 ms) and magnetically to the playhead when near it; Esc cancels an in-progress drag. Every move or removal commits once through `editsChanged`, so Ctrl+Z / Ctrl+Y undoes and redoes it cleanly and saves to `<clip>.edits.json`.
   - **Live readout:** hovering or dragging shows a compact floating pill above the controls with the cursor time or the item's kind and time (`m:ss.cc`).
 
 ### The cinematic camera and visuals
@@ -227,15 +230,16 @@ These follow the shape of Flashback's camera tools (its public feature list only
   - Orbit, circling the target every 12 seconds of playable footage. Pausing holds the view, and seeking or exporting uses the same angle at the same time. A prefix sum excludes recording pauses from the camera clock.
   - Camera Path.
 
-  The Camera tab offers all five modes directly. Camera Path becomes available with two keys. C still cycles through available modes during playback.
+  The Camera page offers all five modes directly. Camera Path becomes available with two keys. C still cycles through available modes during playback.
   The target is the recorded player, or any entity picked under the crosshair (T). Follow, Orbit and Path move an invisible marker entity, which the game renders from. It is placed every tick, so the game's own interpolation keeps motion smooth. The marker type comes from `MemoryNative`: `EntityType` on 26.1, `EntityTypes` from 26.2.
 - **Camera keyframes** (`core` `MemoryCameraPath`, stored in the edits file) hold position, yaw, pitch, field of view and roll. Each one moves on to the next by Smooth (eased), Linear, Spline (Catmull-Rom through its neighbours, never across a cut) or Hold (stays still, then cuts to the next keyframe at its time; the camera snaps there instead of gliding over the frame, and the drawn path breaks). Yaw turns the short way. The camera holds still before the first keyframe and after the last.
-  - The path is drawn in the world while the camera is not flying it.
+  - The path is drawn in the world while the camera is not flying it (`MemoryPathPreview`): a dashed yellow line where the camera moves, a wireframe camera at each key showing its real field of view, roll and the output's shape, orange for selected keys and a red camera at the playhead. A muted track turns grey. The preview never reaches a video, and can be turned off under Visuals.
   - FOV and roll are applied per frame through `MemoryFovMixin` (the camera's FOV) and `MemoryRollMixin` (`GameRenderer.bobHurt`, `rotateAround`, ordered ahead of the hurt-camera hooks).
 - **Look:**
-  - **Time of day** on Look previews the paused scene. Try Recorded, Sunrise, Noon, Sunset or Midnight, drag the slider, or enter a 24-hour time such as 18:07. The focused slider moves by a minute with the arrows or ten minutes with Shift. **Apply to clip** sets a fixed sky or restores Recorded. **Set key** saves a time at the playhead. If keys already control the sky, **Use for next key** chooses the value for Edit without changing the existing keys. Enter in the field or slider activates the highlighted action. Cancel restores the prior sky and playback state without saving a draft.
+  - **Time of day** on Visuals previews the paused scene. Try Recorded, Sunrise, Noon, Sunset or Midnight, drag the slider, or enter a 24-hour time such as 18:07. The focused slider moves by a minute with the arrows or ten minutes with Shift. **Apply to clip** sets a fixed sky or restores Recorded. **Set key** saves a time at the playhead. If keys already control the sky, **Use for next key** chooses the value for Edit without changing the existing keys. Enter in the field or slider activates the highlighted action. Cancel restores the prior sky and playback state without saving a draft.
   - A time override freezes only the current dimension’s clock. Recorded time packets still update game time and the other clocks. Turning the override off restores the recorded sky at the current game time, including paused and fractional rates. Older clips missing a clock sync use the sky visible in the replay as their starting point.
   - **Weather** (Recorded, Clear, Rain, Thunder) works the same way with the rain and thunder game events.
+  - **Layers** (`core` `MemoryLayer`, `MemoryVisuals`) leave a part of the picture out of the clip and its exports: Blocks, Entities, Players, Particles, Sky and Fog, and from the interface Chat, Boss Bar, Titles, Scoreboard and Action Bar. The choice is kept with the clip. Hiding Blocks also works with Sodium. Each hook acts only while a clip is being watched.
   - **Hiding:**
     - nametags, through `MemoryNametagMixin`;
     - every player but the recording one;
@@ -243,34 +247,63 @@ These follow the shape of Flashback's camera tools (its public feature list only
 - **Night vision** (kept with the clip) lights dark scenes through a hidden, endless night-vision effect on the camera player, which the lightmap reads whatever the camera follows.
 - **Camera shake** (Off, Subtle, Strong) on Follow, Orbit and Camera Path: slow sines at unrelated frequencies (`MemoryCameraPath.shake`), sampled from recorded time, so the preview and an export shake the same way.
 - **Clean footage:** Aurora's world overlays (hitboxes, waypoints) are hidden in a clip unless its Overlays option is on, and the block outline never draws there; otherwise they would land in every export. The camera's own spectator body and rig are never drawn.
-- **Players** (P, or the Camera tab): a list of the players in range, the recorder first, to watch through one's eyes, follow one, or hide one (Replay Mod's player overview, Flashback's player list).
-- **Guides:** rule-of-thirds lines for framing, drawn with the interface, so never exported.
+- **Players** (P, or Target on the Camera page): a list of the players in range, the recorder first, to watch through one's eyes, follow one, or hide one (Replay Mod's player overview, Flashback's player list).
+- **Guides:** thirds, centre and the export frame, which shows what a resolution of another shape will cut off. They are drawn with the interface, so never exported.
 - **Start view:** the free camera starts behind and above the recorded player when there is space. Free Camera at startup, Follow and Orbit check the line of sight. Under ceilings they try eye height, then other angles if a wall is too close. Saved paths keep the chosen shot.
 - **Keys:** vanilla keys that open screens with nothing to show in a clip (chat on T, which picks the target; social interactions; advancements; inventory; saved hotbars on C) are swallowed while watching.
 - **Keyframe jumps** (Shift+[ and Shift+]): to the previous or next keyframe of any kind (camera, speed, time). The controls' Previous and Next buttons also stop at markers. They search the sorted tracks directly. Seeking backwards or crossing a recording pause reopens the controls after the world loads if they were open. Paused and scrubbed timestamps show hundredths. Recorded chat and notices clear the controls even when menu and GUI scales differ.
-- **Undo** (Ctrl+Z, Ctrl+Y to redo, or the Undo and Redo buttons beside the tabs): every change to a clip's edits (keyframes, keys, markers, range, looks) is kept as a snapshot of the edits file, 50 deep for the session, after FlashbackNH's keyframe undo.
+- **Undo** (Ctrl+Z, Ctrl+Y to redo, or the Undo and Redo buttons on the timeline): every change to a clip's edits (keyframes, keys, markers, range, looks) is kept as a snapshot of the edits file, 50 deep for the session, after FlashbackNH's keyframe undo.
 - **The lens** (`-`/`=` zoom in 5° steps, `Z`/`X` roll, `R` level): field of view and roll for the cameras the player steers (Free, Follow, Orbit), through the same FOV and roll hooks Camera Path uses. A new camera keyframe keeps the lens, so a path can zoom and tilt from key to key. Their View keeps the recorded player's own view. While paused, `,` and `.` step one tick back or forward (a step back may reload from a keyframe).
-- **Speed and time keys** (Edit tab, after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
+- **Value keys** (after Flashback's speed and time keyframes; `core` `MemoryKeyTrack`, kept in the edits file):
   - a speed key keeps the chosen multiplier at that moment, and playback eases (smoothstep) from one to the next: ramps into slow motion, timelapses. Speeds stay within 0.25×–16×; fractions of a millisecond carry over so a keyed 2.37× keeps exact time. While keys play, Slower and Faster set the speed the next key keeps;
-  - a time key on Edit keeps the time chosen on Look, or the visible sky when set to Recorded. The sky turns forwards between keys, crossing midnight when the next time is earlier. The first frame after a seek or a cut uses the new playhead position.
-  - both drive the same clock exports use, so a video follows them.
-- **Speed:** up to 16×, for timelapses. Pausing freezes the world while the camera still moves (Flashback's freeze).
-- **Controls** (owner, 2026-12-10, "smaller and obscure less of the screen"):
-  - the Esc controls are a compact strip: a top line with the time (plus zoom factor while zoomed and the lens when set), the transport (previous and next marker or keyframe, five seconds back and forward, play/pause) and Slower, the speed and Faster; the 30 px multi-lane editor timeline (+18 px over the old 12 px slider); four tabs (Camera, Look, Edit, Export) with Undo and Redo beside them; and two or three rows of 16 px buttons, each as wide as its label needs (on a narrow window a row wraps between whole buttons and the strip grows, rather than cutting labels); Ctrl+Z / Ctrl+Y also undo and redo while the strip is open;
-  - cleaned up for clarity (owner, 2026-12-11): playback is always in view instead of on a tab, the Keys tab joined Edit, toggles read `Name: State`, buttons that add something start with Add, every button explains itself (with its key) on hover, and single keyframes, keys and markers are dragged and right-click removed on the timeline instead of having buttons of their own (Delete still removes the camera keyframe near the playhead);
-  - they do not dim the rest of the screen;
+  - a time key keeps the time chosen on Visuals, or the visible sky when set to Recorded. The sky turns forwards between keys, crossing midnight when the next time is earlier. The first frame after a seek or a cut uses the new playhead position.
+  - an FOV key zooms without a camera key, in any camera mode, and wins over the field of view in the path. A shake key sets how strongly the camera shakes from that moment;
+  - every key has its own easing: Smooth, Linear or Hold, and Spline for the camera;
+  - all drive the same clock exports use, so a video follows them.
+- **Speed:** up to 16×, for timelapses. Voices play between 0.5× and 2× and are silent outside that. Pausing freezes the world while the camera still moves (Flashback's freeze).
+- **Controls** (owner, 2026-12-23, "improve Memory based off of Flashback", replacing the compact four-tab strip of 2026-12-10):
+  - `MemoryViewerScreen` is a dock along the bottom and a panel on the right, with the clip in full view between them. Nothing dims it. The dock holds the time (click or Ctrl+G to jump), the transport, the speed, buttons to fold the rows and hide the panel, Export (Ctrl+E) and the timeline;
+  - the panel has three pages. **Camera**: view, target, FOV, roll, easing and shake. **Visuals**: sky, weather, night vision, layers and guides. **Clip**: range, voice volumes, highlights, stats and projects. A page is as tall as its rows and scrolls when the window is short (`MemoryRows`);
+  - Options and Leave Clip sit above the dock. Dock, panel and those two draw in one glass pass;
+  - every control explains itself on hover, with its key. Ctrl+Z and Ctrl+Y undo and redo while the editor is open;
   - the playback bar shrinks to one line and the track while playing, and lists the keys only while paused;
   - toasts move above whichever of the two is showing.
 - **Hooks:** every viewer mixin is gateless and harmless alone: each acts only while a clip is being watched.
 
 ### Video export
 
-The Export tab renders the range from the in point to the out point, or the whole clip, to a video (at the
-window's size or a chosen resolution and orientation), with Minecraft's own in-game sounds and music synced
-to the export clock.
+The export window (`MemoryExportScreen`) renders the range from the in point to the out point, or the whole
+clip, to a video, with Minecraft's own sounds and any recorded voices synced to the export clock. Choices are
+machine settings shared with *Export Defaults* in Memory's settings. An export takes a copy of them when it starts or joins
+the queue (`core` `MemoryExportSettings`), so changing the window later never reaches it.
 
-- **Formats and FFmpeg:** MP4 (H.264 + AAC), WebM (VP9 + Opus, falling back to VP8 when `libvpx-vp9` is absent) or
-  GIF through FFmpeg, or a folder of PNG frames (with `audio.wav` beside the frames) with no FFmpeg at all. Exports go
+- **Choices:**
+
+  | | |
+  |---|---|
+  | Format | MP4, MKV, MOV, WebM, GIF, PNG frames |
+  | Video codec | H.264, H.265, AV1, VP9, VP8, ProRes, as the format allows |
+  | Encoder | Automatic, or any that FFmpeg has and this computer can run, on the processor or graphics card |
+  | Rate | Quality, or a bitrate from 0.5 to 200 Mbps |
+  | Size | Window, the presets, or custom from 64 to 8192 pixels |
+  | Frame rate | 24, 30, 50, 60, 120 or custom, 1 to 240 |
+  | Motion blur | Off, or 2 to 16 frames blended into each |
+  | Smooth Edges | Renders at twice the size and averages down |
+  | Audio | Game sounds with a volume, microphone, voice chat; AAC, Opus, FLAC or PCM; a bitrate for the first two |
+  | Separate Tracks | Adds each source as its own named track after the mix |
+
+- **Encoders:** a build of FFmpeg lists encoders the computer may not have the hardware for, so Memory tries each
+  once on a tiny picture before offering it. Automatic takes the first that works.
+- **Motion blur and Smooth Edges** render more or larger frames and blend them inside FFmpeg, so GIF and video have them
+  and PNG frames do not. The game never renders more than 960 frames for a second of video, and a frame size that will not
+  fit in memory is refused before the export starts.
+- **Queue** (`MemoryExportQueue`): up to 20 exports of the open clip, one after another. Each keeps its settings, range,
+  camera, speed and edits as they were when it was added. The clip is put back as it was when the queue ends. What did not
+  finish stays queued, and closing the clip drops it.
+- **Reels** join shots without encoding video again, so they are always MP4 with one mixed audio track. Every shot uses the
+  settings from when the reel started (`MemoryProjectMovie`).
+- **FFmpeg** makes every format but PNG, which is a folder of frames with `audio.wav` beside them and one more WAV for
+  each separate track. Exports go
   to `memories/exports/`.
 - **FFmpeg discovery, encoder probing and one-click download** (`core` `MemoryFfmpegPlan`, `MemoryFfmpeg`,
   `MemoryFfmpegDownload`, `MemoryFfmpegScreen`): Aurora does not bundle FFmpeg in its mod JAR (an 80–200 MB binary with
@@ -308,13 +341,11 @@ to the export clock.
   palette for the whole clip (`stats_mode=diff`) and the GIF through it, redrawing only what changed. A palette per
   frame streamed straight from the frames was tried first: a 6 s 720p clip came out at 46 MB; this way it is 4 MB at
   640 px, and reading a file twice holds no frames in memory. The intermediate and palette are removed afterwards, and
-  on cancel. Resolution, frame rate (30 or 60 fps), quality and game audio are Memory settings (`memoryExportFormat`,
-  `memoryExportResolution`, `memoryExportFrameRate`, `memoryExportQuality`, `memoryExportAudio`); format, resolution,
-  frame rate and quality are also on the tab.
+  on cancel.
 - **Resolution and orientation** (`MemoryExportPlan.Resolution`, `MemoryExportCameraMixin`,
   `MemoryExportPresentMixin`, per-version `MemoryExportPreview`): `memoryExportResolution` offers `Window`
   (default), `720p` (1280×720), `1080p` (1920×1080), `1440p` (2560×1440), `4K` (3840×2160) and
-  `Vertical 1080×1920` (1080×1920). Target dimensions clamp to the GPU's maximum texture size while preserving
+  `Vertical 1080×1920` (1080×1920), and `Custom`. Target dimensions clamp to the GPU's maximum texture size while preserving
   aspect ratio and flooring clamped fixed presets to even sizes ≥ 2 for `yuv420p` (odd `Window` sizes keep
   FFmpeg's even crop). `Window` itself is never mutated so OS swapchain sizing, GUI layout and mouse input
   stay truthful; instead, `MemoryExportCameraMixin` redirects `Window.getWidth()`/`getHeight()` inside
@@ -355,16 +386,36 @@ to the export clock.
   not. The interface, the camera path preview and the viewer's keys stay out of the video.
 - **Game audio** (`MemoryExportAudio`, `core` `MemoryExportAudioPlan` / `MemoryWavWriter`,
   `MemoryExportAudioLibraryMixin`, `MemoryExportAudioEngineMixin`): captures only Minecraft's own OpenAL
-  output (no microphone or system audio). When `memoryExportAudio` is on, the sound engine reloads onto an
+  output. Recorded voices are mixed in from the clip; an export never opens a microphone or records other programs. When `memoryExportAudio` is on, the sound engine reloads onto an
   OpenAL Soft `ALC_SOFT_loopback` device (48 kHz, 16-bit signed stereo; speakers stay silent while exporting).
   Catch-up sounds from seeking to the in point are stopped before frame 0. First-play sound decodes settle
   synchronously during export so `channel.play()` queues before that frame renders, and each captured frame
   calls `alcRenderSamplesSOFT` on `SoundEngine`'s executor for `sampleRate / fps` samples (carrying any
   fractional remainder exactly), writing PCM chunks to a WAV file on the export writer thread. Once video
-  encoding finishes, MP4 and WebM run a quick stream-copy FFmpeg mux pass (AAC for MP4, Opus for WebM) and
+  encoding finishes, every format with sound runs a quick FFmpeg mux pass that copies the video, encodes the audio and
   replace the output file atomically, then remove the temporary WAV; PNG-frame exports keep `audio.wav` beside
   the frames. The real audio device is always restored on finish, cancel, failure, leaving the clip and
   shutdown. If `ALC_SOFT_loopback` or its hooks are unavailable, the export continues video-only with a toast.
+
+### Voices
+
+The owner first declined microphone recording (2026-12-10) and asked for it, with Simple Voice Chat, on 2026-12-23.
+System audio stays declined. Both sources are off by default.
+
+- **Format:** a `VOICE` record holds up to 100 ms of 48 kHz mono speech as IMA ADPCM, with its source, speaker, loudness and
+  side (`core` `MemoryVoice`). That is about 24 KB per second of speech, and silence is not stored. Each record can be decoded
+  alone, so seeking and trimming work as for packets. Older versions of Aurora skip the records.
+- **Microphone** (`memoryMicrophone`, `MemoryMicrophone`): opened through OpenAL only while the setting is on and Memory is
+  recording a session. A gate drops anything quieter than the chosen sensitivity. The HUD shows a microphone while it is
+  open, and a crossed-out one while it should be but is not; it follows Recording Indicator. A missing device is tried again every five seconds.
+- **Simple Voice Chat** (`memoryVoiceChat`, `compat.SimpleVoiceChatPlugin`): the mod's own API hands over what it plays.
+  Aurora listens and never sends, mutes or changes sound. The players' volumes and positions are
+  recorded as heard. It also records what the player sends over voice chat, unless Record Microphone already does. The API is All Rights
+  Reserved: it is a compile-only dependency, nothing of it ships in Aurora, and only the `voicechat` entrypoint loads the class, so
+  Aurora runs without the mod.
+- **Playback and export:** `MemoryVoiceTracks` lays each speaker on the clip's clock. The viewer plays them in step with the
+  picture (`MemoryVoicePlayer`); an export mixes the same samples. The Clip page has a volume from 0 to 200% for each source, kept with the clip.
+- **Privacy:** voices stay in the clip on this computer. The Voice Chat setting reminds the player to tell others they are being recorded.
 
 ### Fair play
 

@@ -553,10 +553,11 @@ Full-screen map of explored terrain.
 In a world, Resource Packs blurs and dims the game behind the two pack lists. From the title screen the background stays opaque.
 
 #### Memory · off `{card:memory}`
-- **Last Pulsar Fight** opens the newest saved fight, skipping manual sessions. Choose **Compare previous fight** to see both results. Select an attack to inspect its timing and accuracy. When a matching Memory clip covers confirmed hits, **Prepare hit highlights** opens the Export tab paused at the first scene. Nearby hits share a scene. Check the preview, names and chat before exporting. Watching a clip asks before leaving a live world.
+- **Last Pulsar Fight** opens the newest saved fight, skipping manual sessions. Choose **Compare previous fight** to see both results. Select an attack to inspect its timing and accuracy. When a matching Memory clip covers confirmed hits, **Prepare hit highlights** opens the export window paused at the first scene. Nearby hits share a scene. Check the preview, names and chat before exporting. Watching a clip asks before leaving a live world.
 - *Clips & Library* opens **Clips and Recordings**, plays the **Latest Clip** and links to the **Memories Folder**. Set the save key, clip length and RAM limit here. Under sustained memory pressure, clips can become shorter. If compression falls too far behind while recording, Memory stops and tries to save the footage already queued.
 - *Recording* groups the record, pause and marker keys with automatic recording and the recording indicator.
-- *Export* controls video quality, format, resolution, frame rate, audio and the interface. Manage the FFmpeg download here.
+- *Voice* opens **Voice Recording**, where you choose the microphone and check its level. **Record Microphone** and **Record Voice Chat** are both off to begin with. Voice chat needs the Simple Voice Chat mod. `{memoryMicrophone}` `{memoryVoiceChat}`
+- *Export Defaults* sets the format, resolution, frame rate, quality, game audio and interface that the export window starts with. The window has the rest. Manage the FFmpeg download here.
 
 #### Pulsar · off `{card:pulsar}`
 Open the [Pulsar dashboard](PULSAR.md) to review fights. Its Settings pages control capture, recording, reports and appearance. The Appearance shortcut opens Aurora's theme and font controls. Escape returns to Pulsar.

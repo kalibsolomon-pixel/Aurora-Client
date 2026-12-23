@@ -42,6 +42,7 @@ public class MemoryFeature implements Feature {
     @Override
     public void onTick(Minecraft client) {
         AuroraConfig cfg = AuroraConfig.get();
+        com.aurora.client.memory.MemoryVoiceCapture.tick(client, cfg);
         if (MemoryRecorder.awaitingProfile()) return;
         if (!cfg.memoryEnabled) {
             if (wasEnabled) {

@@ -307,4 +307,60 @@ class MemoryEditsTest {
         assertEquals(12_000, edits.inMs);
         assertEquals(30_000, edits.outMs);
     }
+
+    private static MemoryEdits tracked() {
+        var edits = new MemoryEdits();
+        for (long t : new long[]{1000, 2000, 3000})
+            edits.putKeyframe(new MemoryEdits.CameraKeyframe(t, t, 0, 0, 0, 0, 70, 0, MemoryCameraPath.Interpolation.LINEAR), 0);
+        MemoryKeyTrack.put(edits.fovKeys, new MemoryKeyTrack.Key(1500, 30, MemoryCameraPath.Interpolation.HOLD), 0);
+        MemoryKeyTrack.put(edits.shakeKeys, new MemoryKeyTrack.Key(2500, 150), 0);
+        return edits;
+    }
+
+    @Test void editorTracksRoundTripAndTolerateNewerNames() {
+        var edits = tracked();
+        edits.toggle(MemoryTrack.FOV);
+        edits.toggle(MemoryLayer.CHAT);
+        edits.voiceVolume = 40;
+        var back = MemoryEdits.fromJson(edits.toJson());
+        assertEquals(edits.toJson(), back.toJson());
+        assertTrue(back.active(MemoryTrack.FOV).isEmpty());
+        assertEquals(1, back.fovKeys.size(), "a row that is off keeps its keys");
+        assertEquals(MemoryLayer.CHAT.bit(), MemoryLayer.mask(back.hiddenLayers));
+        var newer = MemoryEdits.fromJson("{\"hiddenLayers\":[\"HOLOGRAMS\",\"SKY\",\"SKY\"],\"mutedTracks\":null,\"voiceVolume\":9000}");
+        assertEquals(java.util.List.of(MemoryLayer.SKY), newer.hiddenLayers);
+        assertEquals(MemoryEdits.MAX_VOLUME, newer.voiceVolume);
+        assertTrue(new MemoryEdits().isEmpty());
+        assertFalse(back.isEmpty());
+        var old = MemoryEdits.fromJson("{\"speedKeys\":[{\"timeMs\":5,\"value\":2}]}");
+        assertEquals(MemoryCameraPath.Interpolation.SMOOTH, old.speedKeys.getFirst().interpolation());
+        assertEquals(100, old.microphoneVolume);
+    }
+
+    @Test void selectedKeysMoveTogetherAndStopAtTheClipEdge() {
+        var edits = tracked();
+        var picked = java.util.List.of(new MemoryEdits.KeyRef(MemoryTrack.CAMERA, 0), new MemoryEdits.KeyRef(MemoryTrack.FOV, 0));
+        var moved = edits.shiftKeys(picked, 1600, 0, 10_000);
+        assertEquals(java.util.List.of(new MemoryEdits.KeyRef(MemoryTrack.CAMERA, 1), new MemoryEdits.KeyRef(MemoryTrack.FOV, 0)), moved);
+        assertEquals(2600, edits.camera.get(1).timeMs);
+        assertEquals(1000, edits.camera.get(1).x, "the same key, now second");
+        assertEquals(3100, edits.fovKeys.getFirst().timeMs);
+        edits.shiftKeys(moved, 60_000, 0, 10_000);
+        assertEquals(9500, edits.camera.getLast().timeMs, "spacing is kept");
+        assertEquals(10_000, edits.fovKeys.getFirst().timeMs);
+    }
+
+    @Test void keysCopyPasteAndDeleteAcrossRows() {
+        var edits = tracked();
+        var picked = java.util.List.of(new MemoryEdits.KeyRef(MemoryTrack.SHAKE, 0), new MemoryEdits.KeyRef(MemoryTrack.CAMERA, 1));
+        var copied = edits.copyKeys(picked);
+        assertEquals(2, edits.pasteKeys(copied, 5000, 10_000, 100));
+        assertEquals(5000, edits.camera.getLast().timeMs);
+        assertEquals(2000, edits.camera.getLast().x);
+        assertEquals(5500, edits.shakeKeys.getLast().timeMs);
+        assertEquals(1, edits.pasteKeys(copied, 9800, 10_000, 100), "the second would fall past the end");
+        assertEquals(2, edits.removeKeys(java.util.List.of(new MemoryEdits.KeyRef(MemoryTrack.CAMERA, 0),
+                new MemoryEdits.KeyRef(MemoryTrack.CAMERA, 2), new MemoryEdits.KeyRef(MemoryTrack.CAMERA, 99))));
+        assertEquals(java.util.List.of(2000L, 5000L, 9800L), edits.camera.stream().map(k -> k.timeMs).toList());
+    }
 }

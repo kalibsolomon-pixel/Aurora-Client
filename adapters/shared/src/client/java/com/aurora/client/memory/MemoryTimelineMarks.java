@@ -9,7 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /**
  * What a timeline shows besides progress, shared by the HUD bar and the
  * editor timeline: the in-to-out range, markers (recorded and added), cuts,
- * and camera, speed and time keys.
+ * and keys.
  */
 final class MemoryTimelineMarks {
     private MemoryTimelineMarks() {}
@@ -35,9 +35,15 @@ final class MemoryTimelineMarks {
         if (right <= maxX && right - left > 2)
             RenderUtil.drawRoundedRectAA(g, right - 0.5f, y, 1, height, AuroraTheme.RADIUS, edge);
     }
-    static int cameraKeyColor() { return ThemeManager.color(ThemeToken.ON_SURFACE); }
-    static int speedKeyColor() { return ThemeManager.color(ThemeToken.SEMANTIC_SUCCESS); }
-    static int timeKeyColor() { return ThemeManager.color(ThemeToken.ACCENT_MARKER); }
+    static int keyColor(MemoryTrack track) {
+        return switch (track) {
+            case CAMERA -> ThemeManager.color(ThemeToken.ON_SURFACE);
+            case FOV -> 0xFFE58FD0;
+            case SPEED -> ThemeManager.color(ThemeToken.SEMANTIC_SUCCESS);
+            case TIME -> ThemeManager.color(ThemeToken.ACCENT_MARKER);
+            case SHAKE -> 0xFFF0A36B;
+        };
+    }
     static int markerColor() { return ThemeManager.color(ThemeToken.SEMANTIC_WARNING); }
     static int recordedMarkerColor() { return ThemeManager.withAlpha(ThemeManager.color(ThemeToken.SEMANTIC_WARNING), 0x99); }
 
@@ -62,20 +68,19 @@ final class MemoryTimelineMarks {
             gap(g, x + w * s.fraction(gap.beforeMs()), x + w * s.fraction(gap.afterMs()),
                     y - rise, h + 2 * rise, x, x + w);
         }
-        // Camera keyframes: small dots centered on the track.
-        int key = cameraKeyColor();
-        float dot = h + 2;
-        for (MemoryEdits.CameraKeyframe k : s.edits.camera) {
-            RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(k.timeMs) - dot / 2, y + h / 2 - dot / 2, dot, dot, AuroraTheme.RADIUS, key);
-        }
-        // Speed keys tick above the track; time keys tick below it so co-located keys stay distinct.
-        int speedKey = speedKeyColor();
-        for (MemoryKeyTrack.Key k : s.edits.speedKeys) {
-            RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(k.timeMs) - 1, y - rise - 1, 2, 1 + rise, AuroraTheme.RADIUS, speedKey);
-        }
-        int timeKey = timeKeyColor();
-        for (MemoryKeyTrack.Key k : s.edits.timeKeys) {
-            RenderUtil.drawRoundedRectAA(g, x + w * s.fraction(k.timeMs) - 1, y + h, 2, 1 + rise, AuroraTheme.RADIUS, timeKey);
+        // Camera keys sit on the track, speed and lens keys tick above it, the rest below, so keys at one time stay apart.
+        for (MemoryTrack track : MemoryTrack.values()) {
+            if (!s.edits.enabled(track)) continue;
+            int color = keyColor(track);
+            float dot = h + 2;
+            for (int i = 0; i < s.edits.keyCount(track); i++) {
+                float at = x + w * s.fraction(s.edits.keyTime(track, i));
+                switch (track) {
+                    case CAMERA -> RenderUtil.drawRoundedRectAA(g, at - dot / 2, y + h / 2 - dot / 2, dot, dot, AuroraTheme.RADIUS, color);
+                    case SPEED, FOV -> RenderUtil.drawRoundedRectAA(g, at - 1, y - rise - 1, 2, 1 + rise, AuroraTheme.RADIUS, color);
+                    case TIME, SHAKE -> RenderUtil.drawRoundedRectAA(g, at - 1, y + h, 2, 1 + rise, AuroraTheme.RADIUS, color);
+                }
+            }
         }
         int recorded = recordedMarkerColor();
         float lastCue = Float.NEGATIVE_INFINITY;

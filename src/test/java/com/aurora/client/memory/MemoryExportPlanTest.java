@@ -246,7 +246,7 @@ class MemoryExportPlanTest {
                 MemoryExportPlan.outputName("Fight", "2026-12-10_10.00.00", MemoryExportPlan.Format.MP4));
         assertEquals("Fight export s", MemoryExportPlan.outputName("Fight", "s", MemoryExportPlan.Format.PNG));
         assertEquals("frame_000042.png", MemoryExportPlan.frameName(42));
-        assertEquals(MemoryExportPlan.Format.WEBM, MemoryExportPlan.Format.MP4.next());
+        assertEquals(MemoryExportPlan.Format.MKV, MemoryExportPlan.Format.MP4.next());
         assertEquals(MemoryExportPlan.Format.MP4, MemoryExportPlan.Format.PNG.next());
         assertFalse(MemoryExportPlan.Format.PNG.needsFfmpeg());
         assertEquals(MemoryExportPlan.Format.GIF, MemoryExportPlan.Format.WEBM.next());
@@ -268,8 +268,8 @@ class MemoryExportPlanTest {
         assertTrue(gif.endsWith("-loop 0 " + gifOut));
         assertTrue(String.join(" ", new MemoryExportPlan(0, 1_000, 15, 1).gifPaletteCommand("ffmpeg", part, palette))
                 .contains("fps=15,"), "slower clips keep their own rate");
-        assertEquals(MemoryExportPlan.Quality.HIGH, MemoryExportPlan.Quality.SMALL.next());
-        assertEquals(MemoryExportPlan.FrameRate.FPS_30, MemoryExportPlan.FrameRate.FPS_60.next());
+        assertEquals(MemoryExportPlan.Quality.BEST, MemoryExportPlan.Quality.SMALL.next());
+        assertEquals(MemoryExportPlan.FrameRate.FPS_120, MemoryExportPlan.FrameRate.FPS_60.next());
         assertEquals("60 fps", MemoryExportPlan.FrameRate.FPS_60.label);
 
         assertEquals(MemoryExportPlan.Resolution.HD_720, MemoryExportPlan.Resolution.WINDOW.next());
@@ -277,7 +277,7 @@ class MemoryExportPlanTest {
         assertEquals(MemoryExportPlan.Resolution.QHD_1440, MemoryExportPlan.Resolution.FHD_1080.next());
         assertEquals(MemoryExportPlan.Resolution.UHD_4K, MemoryExportPlan.Resolution.QHD_1440.next());
         assertEquals(MemoryExportPlan.Resolution.VERTICAL_1080, MemoryExportPlan.Resolution.UHD_4K.next());
-        assertEquals(MemoryExportPlan.Resolution.WINDOW, MemoryExportPlan.Resolution.VERTICAL_1080.next());
+        assertEquals(MemoryExportPlan.Resolution.WINDOW, MemoryExportPlan.Resolution.CUSTOM.next());
         assertTrue(MemoryExportPlan.Resolution.WINDOW.isWindow());
         assertFalse(MemoryExportPlan.Resolution.VERTICAL_1080.isWindow());
         assertEquals("Vertical 1080×1920", MemoryExportPlan.Resolution.VERTICAL_1080.label);
@@ -384,5 +384,26 @@ class MemoryExportPlanTest {
         assertEquals(bin.resolve("ffmpeg"), MemoryExportPlan.findFfmpeg(path, false));
         assertNull(MemoryExportPlan.findFfmpeg(empty.toString(), true));
         assertNull(MemoryExportPlan.findFfmpeg(null, true));
+    }
+
+    @Test
+    void motionBlurRendersMoreFramesButKeepsTheVideosLengthAndRate() {
+        var plain = new MemoryExportPlan(1_000, 6_000, 30, 1, java.util.List.of(), java.util.List.of(), 1);
+        var blurred = new MemoryExportPlan(1_000, 6_000, 30, 1, java.util.List.of(), java.util.List.of(), 4);
+        assertEquals(120, blurred.fps());
+        assertEquals(30, blurred.outputFps());
+        assertEquals(plain.videoMs(), blurred.videoMs());
+        assertEquals(601, blurred.frameCount());
+        assertEquals(151, blurred.videoFrames(blurred.frameCount()));
+        assertEquals(plain.frameCount(), blurred.videoFrames(blurred.frameCount()));
+    }
+
+    @Test
+    void framesTooBigForTheHeapAreRefused() {
+        var hd = new MemoryExportPlan.Dimensions(1920, 1080);
+        assertTrue(MemoryExportPlan.fitsMemory(hd, 2L << 30));
+        assertFalse(MemoryExportPlan.fitsMemory(new MemoryExportPlan.Dimensions(15360, 8640), 2L << 30));
+        // One Java array can't hold it, however much memory there is.
+        assertFalse(MemoryExportPlan.fitsMemory(new MemoryExportPlan.Dimensions(32768, 32768), Long.MAX_VALUE));
     }
 }
