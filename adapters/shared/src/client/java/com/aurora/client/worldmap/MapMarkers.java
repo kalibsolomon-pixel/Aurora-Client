@@ -2,6 +2,9 @@ package com.aurora.client.worldmap;
 
 import com.aurora.client.config.AuroraConfig.Waypoint;
 import com.aurora.client.config.AuroraConfig.WaypointMarker;
+import com.aurora.client.screen.IconCatalog;
+import com.aurora.client.ui.util.MaterialIconRenderer;
+import com.aurora.client.ui.util.MenuScaleContext;
 import com.aurora.client.ui.component.GlassSurface;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.UiLayerCache;
@@ -106,7 +109,10 @@ public final class MapMarkers {
             }
             t = new Template(canvasW, canvasH); t.cache.ensureSize(canvasW, canvasH); t.cache.clear();
             RenderUtil.RectSink previous = RenderUtil.beginCapture(t.cache.sink());
-            try { paint(g, (canvasW - pw) / (2 * gui), (canvasH - ph) / (2 * gui), pw / gui, ph / gui, pr / gui, stroke / gui, kind, -1, direction); }
+            // RenderUtil captures at the active menu scale, which can differ from the HUD scale.
+            float raster = MenuScaleContext.activeScale();
+            try { paint(g, (canvasW - pw) / (2 * raster), (canvasH - ph) / (2 * raster),
+                    pw / raster, ph / raster, pr / raster, stroke / raster, kind, -1, direction); }
             finally { RenderUtil.endCapture(previous); }
             t.cache.commit(key); templates.putAndMoveToLast(key, t); pixels += canvasW * canvasH;
         }
@@ -129,11 +135,22 @@ public final class MapMarkers {
     }
     public static void waypoint(GuiGraphicsExtractor g, float x, float y, Waypoint waypoint, boolean selected) {
         int color = waypoint.color | 0xFF000000;
-        boolean square = waypoint.marker == WaypointMarker.SQUARE;
+        String glyph = IconCatalog.glyph(waypoint.icon);
+        boolean square = glyph.isEmpty() && waypoint.marker == WaypointMarker.SQUARE;
         if (selected) layer(g, x, y, 12, 12, square ? 2.5f : 6, 1, 0xFFFFFFFF);
         // Give very dark markers a light backing so their shape remains legible.
         int backing = darkMarker(color) ? 0xFFE2E6ED : 0xD0181A1F;
-        layer(g, x, y, 8, 8, square ? 1.5f : 4, 0, backing);
+        if (!glyph.isEmpty()) {
+            layer(g, x, y, 10, 10, 5, 0, backing);
+            float gui = Minecraft.getInstance().getWindow().getGuiScale();
+            float em = 9 * density(g) / gui;
+            float cx = pixelX(g, x, y) / gui, cy = pixelY(g, x, y) / gui;
+            g.pose().pushMatrix();
+            g.pose().identity();
+            boolean drawn = MaterialIconRenderer.drawIconBudgeted(g, Minecraft.getInstance().font, glyph, cx, cy, em, color);
+            g.pose().popMatrix();
+            if (drawn) return;
+        } else layer(g, x, y, 8, 8, square ? 1.5f : 4, 0, backing);
         int kind = waypoint.death || waypoint.marker == WaypointMarker.CROSS ? 2 : square ? 0 : 3;
         layer(g, x, y, 5, 5, square ? .75f : 0, kind, color);
     }
@@ -146,12 +163,21 @@ public final class MapMarkers {
         layer(g, cx, cy, width, height, radius, 0, 0xB0181A1F);
         layer(g, cx, cy, width, height, radius, 1, 0xD0000000 | (color & 0xffffff));
     }
-    /** High contrast over terrain. Only the destination carries the full color outline. */
-    public static void hudPlate(GuiGraphicsExtractor g, int width, int height, int color, boolean selected) {
-        float radius = AuroraTheme.RADIUS_SMALL;
-        layer(g, width * .5f, height * .5f, width, height, radius, 0, selected ? 0xEE101217 : 0xD6101217);
-        if (selected) layer(g, width * .5f, height * .5f, width, height, radius, 1,
-                darkMarker(color) ? 0xFFE2E6ED : color | 0xFF000000);
+    /** Independent square-edged plates for a waypoint's item and caption. */
+    public static void hudPlate(GuiGraphicsExtractor g, int x, int y, int width, int height,
+                                int color, WaypointLabel label, boolean selected) {
+        float cx = x + width * .5f, cy = y + height * .5f;
+        int ink = darkMarker(color) ? 0xFFE2E6ED : color | 0xFF000000;
+        int fill = switch (label.background()) {
+            case TINT -> 0xBC000000 | ((color & 0xFEFEFE) >>> 1);
+            case DARK -> 0xC4101217;
+            case NONE -> 0;
+        };
+        if (fill != 0) layer(g, cx, cy, width, height, 0, 0, fill);
+        if (label.outline()) {
+            layer(g, cx, cy, width, height, 0, 1, ink);
+            if (selected) layer(g, cx, cy, width - 2, height - 2, 0, 1, 0xB0FFFFFF);
+        }
     }
     public static void player(GuiGraphicsExtractor g, float x, float y, double dx, double dz) {
         player(g, x, y, dx, dz, 0);

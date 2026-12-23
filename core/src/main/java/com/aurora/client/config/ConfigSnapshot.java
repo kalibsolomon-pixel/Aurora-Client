@@ -70,7 +70,7 @@ public final class ConfigSnapshot {
         } catch (IllegalAccessException e) { throw new IllegalStateException(field.getName(), e); }
     }
 
-    // The five mutable value types detached above contain only scalars (ConfigSnapshotTest).
+    // The five mutable value types detached above contain only immutable fields (ConfigSnapshotTest).
     // Compare those fields directly to avoid encoding waypoints and layouts on the client.
     private static final ClassValue<Field[]> MEMBERS = new ClassValue<>() {
         @Override protected Field[] computeValue(Class<?> type) {

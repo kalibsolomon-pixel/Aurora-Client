@@ -7,7 +7,16 @@ import com.aurora.client.hud.module.HudModule;
 import com.aurora.client.hud.module.KeystrokesModule;
 import com.aurora.client.hud.module.MinimapModule;
 import com.aurora.client.worldmap.MapMarkers;
+import com.aurora.client.worldmap.WaypointBlocks;
+import com.aurora.client.worldmap.WaypointMesh;
+import com.aurora.client.worldmap.WaypointLabel;
+import com.aurora.client.worldmap.WaypointQuery;
+import com.aurora.client.worldmap.MarkerLabelLayout;
 import com.aurora.client.ui.util.MaterialIconRenderer;
+import com.aurora.client.screen.IconCatalog;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.aurora.client.adapter.NativeWorld;
@@ -45,14 +54,30 @@ import java.util.List;
  * dimension are silently skipped in both passes.
  */
 public final class WaypointRenderer {
-    private final com.aurora.client.worldmap.MarkerLabelLayout labelLayout = new com.aurora.client.worldmap.MarkerLabelLayout();
+    private final MarkerLabelLayout labelLayout = new MarkerLabelLayout();
+    private final java.util.IdentityHashMap<WaypointBlocks, WaypointMesh> meshes = new java.util.IdentityHashMap<>();
+
+    private WaypointMesh mesh(WaypointBlocks blocks) {
+        WaypointMesh mesh = meshes.get(blocks);
+        if (mesh == null) {
+            if (meshes.size() >= 2 * WaypointQuery.MAX_MARKERS) meshes.clear();
+            mesh = new WaypointMesh(blocks);
+            meshes.put(blocks, mesh);
+        }
+        return mesh;
+    }
 
     /** Padding from screen edges when a waypoint is off-screen. */
     private static final int LABEL_EDGE_MARGIN = 24;
+    private static final int EXTRA_BLOCK_BUDGET = 256;
+    private static final String[] PROGRESS = new String[WaypointBlocks.LIMIT + 1];
 
     private static final Vector3f VERTEX = new Vector3f();
     private static final String[] METERS_CACHE = new String[1025];
     static {
+        for (int i = 1; i < PROGRESS.length; i++) {
+            PROGRESS[i] = "Marking " + i + " / " + WaypointBlocks.LIMIT + "  ·  Release to save";
+        }
         for (int i = 0; i < METERS_CACHE.length; i++) METERS_CACHE[i] = i + "m";
     }
 
@@ -136,7 +161,8 @@ public final class WaypointRenderer {
         if (feat == null) return;
 
         List<Waypoint> list = feat.nearbyWaypoints();
-        if (list.isEmpty()) return;
+        Waypoint preview = feat.preview();
+        if (list.isEmpty() && preview == null) return;
 
         Camera cam = com.aurora.client.adapter.NativeUi.mainCamera(mc);
         if (cam == null) return;
@@ -148,13 +174,11 @@ public final class WaypointRenderer {
             String curDim = dimensionString(mc);
             Vec3 camPos = cam.position();
 
-            AuroraConfig.WaypointDisplay mode = cfg.waypointDisplay == null
-                    ? AuroraConfig.WaypointDisplay.BEAM
-                    : cfg.waypointDisplay;
-            boolean drawBeam  = mode == AuroraConfig.WaypointDisplay.BEAM
-                             || mode == AuroraConfig.WaypointDisplay.BOTH;
-            boolean drawBlock = mode == AuroraConfig.WaypointDisplay.BLOCK
-                             || mode == AuroraConfig.WaypointDisplay.BOTH;
+            if (preview != null && curDim.equals(preview.dimension)) {
+                drawBlocks(matrices, consumers, preview, camPos, 0, preview.color & 0xFFFFFF, 255, WaypointBlocks.LIMIT);
+            }
+            // Bound extra geometry independently so every ordinary marker retains its anchor.
+            int extras = EXTRA_BLOCK_BUDGET;
             float beamWidth = (float) com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointBeamWidth, .1, 1);
             int blockRadius = com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointBlockRadius, 0, 16);
 
@@ -170,13 +194,15 @@ public final class WaypointRenderer {
                 int rgb = w.color & 0xFFFFFF;
 
                 boolean selected = java.util.Objects.equals(w.id, destination);
-                if (drawBeam) {
+                var mode = w.display == null ? cfg.waypointDisplay : w.display;
+                boolean drawBlock = mode == AuroraConfig.WaypointDisplay.BLOCK || mode == AuroraConfig.WaypointDisplay.BOTH;
+                if (mode != AuroraConfig.WaypointDisplay.BLOCK) {
                     double distance = Math.hypot(w.x + .5 - camPos.x, w.z + .5 - camPos.z);
                     float opacity = beamOpacity(distance);
                     if (opacity > 0) drawBeam(matrices, consumers, w, camPos, beamWidth,
                             beamHeight(distance), rgb, Math.round(a * opacity), selected);
                 }
-                if (drawBlock) drawBlockHighlight(matrices, consumers, w, camPos, blockRadius, rgb, a);
+                if (drawBlock) extras = drawBlocks(matrices, consumers, w, camPos, blockRadius, rgb, a, extras);
                 // Leave an exact landing mark even when the beam fades at close range.
                 if (!drawBlock || selected) {
                     double inset = drawBlock ? .12 : .02;
@@ -209,12 +235,17 @@ public final class WaypointRenderer {
         if (mc.debugEntries != null && mc.debugEntries.isOverlayVisible()) return;
 
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.waypointsEnabled || !cfg.waypointShowLabel) return;
+        if (!cfg.waypointsEnabled) return;
 
         WaypointFeature feat = WaypointFeature.get();
         if (feat == null) return;
         List<Waypoint> list = feat.nearbyWaypoints();
-        if (list.isEmpty()) return;
+        Waypoint preview = feat.preview();
+        if (preview != null) {
+            String progress = PROGRESS[preview.blockCount()];
+            g.text(mc.font, progress, (g.guiWidth() - mc.font.width(progress)) / 2, g.guiHeight() / 2 + 18, -1, true);
+        }
+        if (list.isEmpty() || !cfg.waypointShowLabel) return;
 
         Camera cam = com.aurora.client.adapter.NativeUi.mainCamera(mc);
         if (cam == null) return;
@@ -227,9 +258,6 @@ public final class WaypointRenderer {
         syncFontMetrics(font);
         int sw = g.guiWidth();
         int sh = g.guiHeight();
-        double scale = com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointLabelScale, .5, 3);
-        int maxPlateWidth = (int) ((sw - 8) / scale);
-        int lineH = font.lineHeight;
         String navId = feat.navigationId();
 
         labelLayout.resetHud(sw, sh);
@@ -244,11 +272,16 @@ public final class WaypointRenderer {
 
             // Behind-camera check first using dot product against camera forward:
             // behind-camera waypoints clamp to a vertical edge without needing NDC projection.
-            double rdx = (w.x + 0.5) - camPos.x;
-            double rdz = (w.z + 0.5) - camPos.z;
+            if (w.label.layout() == WaypointLabel.Layout.HIDDEN) continue;
+            WaypointMesh shape = w.blocks == null ? null : mesh(w.blocks);
+            double anchorX = w.x + (shape == null ? .5 : shape.centerX());
+            double anchorZ = w.z + (shape == null ? .5 : shape.centerZ());
+            double rdx = anchorX - camPos.x;
+            double rdz = anchorZ - camPos.z;
             // Bring the anchor down with the fading column. Looking straight at
             // the marked block up close must not produce an off-screen arrow.
-            double anchorY = w.y + 1.0 + 1.2 * beamOpacity(Math.hypot(rdx, rdz));
+            double anchorY = w.y + (shape == null ? 1 : shape.top()) + .25
+                    + .85 * beamOpacity(Math.hypot(rdx, rdz));
             double rdy = anchorY - camPos.y;
             boolean inFront = fwd.x() * rdx + fwd.y() * rdy + fwd.z() * rdz > 0;
 
@@ -263,7 +296,7 @@ public final class WaypointRenderer {
             } else {
                 Vec3 projected;
                 try {
-                    projected = mc.gameRenderer.projectPointToScreen(new Vec3(w.x + 0.5, anchorY, w.z + 0.5));
+                    projected = mc.gameRenderer.projectPointToScreen(new Vec3(anchorX, anchorY, anchorZ));
                 } catch (Throwable t) {
                     continue;
                 }
@@ -278,28 +311,8 @@ public final class WaypointRenderer {
             // Direction follows the camera, distance follows the player even in third person.
             boolean selected = java.util.Objects.equals(w.id, navId);
             int meters = (int) Math.round(Math.sqrt(mc.player.position().distanceToSqr(w.x + .5, w.y + 1d, w.z + .5)));
-            String dist = selected ? destinationDistance(meters, w.y + 1 - mc.player.blockPosition().getY())
-                    : metersLabel(meters);
-            int arrowW = chevron == null ? 0 : 12;
-            int distW = selected ? font.width(dist) : metersWidth(font, meters, dist);
-            if (selected && distW + arrowW + 12 > maxPlateWidth) {
-                dist = metersLabel(meters);
-                distW = metersWidth(font, meters, dist);
-            }
-            int maxNameW = selected ? Math.min(164, maxPlateWidth - 26)
-                    : Math.min(96, maxPlateWidth - 26 - distW - arrowW);
-            if (maxNameW <= 0) continue;
-            String rawName = (w.name == null || w.name.isEmpty()) ? "Waypoint" : w.name;
-            FittedName fitted = fitName(font, rawName, maxNameW);
-            String name = fitted.text();
-            int nameW = fitted.width();
-            int boxW = selected ? Math.max(nameW + 26, distW + arrowW + 12)
-                    : nameW + 26 + distW + arrowW;
-            int boxH = selected ? lineH * 2 + 10 : lineH + 6;
-            if (!labelLayout.placeHud(screenX, screenY, (float) (boxW * scale), (float) (boxH * scale),
-                    sw, sh, selected)) continue;
-            drawHudLabel(g, font, labelLayout.centerX(), labelLayout.bottomY(), name, dist,
-                    nameW, distW, boxW, boxH, w, selected, (float) scale, chevron);
+            drawLabel(g, font, w, meters, w.y + 1 - mc.player.blockPosition().getY(), selected, chevron,
+                    screenX, screenY, sw, sh, w.label.scale(cfg.waypointLabelScale), true);
         }
     }
 
@@ -323,32 +336,94 @@ public final class WaypointRenderer {
         return dy < 0 ? "\uE5CE" : "\uE5CF";
     }
 
-    /** One line per ordinary marker. The destination gets a second line for elevation. */
-    private static void drawHudLabel(GuiGraphicsExtractor g, Font font, float screenX, float screenY,
-                                     String name, String dist, int nameW, int distW, int boxW, int boxH,
-                                     Waypoint waypoint, boolean selected, float scale, String chevron) {
-        g.pose().pushMatrix();
-        g.pose().translate(screenX, screenY);
-        g.pose().scale(scale, scale);
-        g.pose().translate(-boxW / 2f, -boxH);
+    /** The editor uses the same measurement, icon, text and frame path as the HUD. */
+    public void preview(GuiGraphicsExtractor g, Font font, Waypoint w, int cx, int cy, int width, int height) {
+        syncFontMetrics(font);
+        drawLabel(g, font, w, 42, 0, false, null, cx, cy, width, height,
+                w.label.scale(AuroraConfig.get().waypointLabelScale), false);
+    }
 
-        MapMarkers.hudPlate(g, boxW, boxH, waypoint.color, selected);
-        float nameX = selected ? (boxW + 14 - nameW) * .5f : 15;
-        float nameY = selected ? 5 : 3;
-        MapMarkers.waypoint(g, nameX - 8, nameY + font.lineHeight * .5f, waypoint, selected);
-        MapMarkers.text(g, font, name, nameX, nameY, 0xFFFFFFFF, false);
-        float distanceX = selected ? (boxW - distW + (chevron == null ? 0 : 12)) * .5f : boxW - distW - 5;
-        float distanceY = selected ? boxH - font.lineHeight - 3 : nameY;
-        MapMarkers.text(g, font, dist, distanceX, distanceY, 0xFFD6DCE5, false);
-        if (chevron != null) {
-            float gui = Minecraft.getInstance().getWindow().getGuiScale();
-            float em = 12 * MapMarkers.density(g) / gui;
-            float cx = MapMarkers.pixelX(g, distanceX - 7, distanceY + font.lineHeight * .5f) / gui;
-            float cy = MapMarkers.pixelY(g, distanceX - 7, distanceY + font.lineHeight * .5f) / gui;
-            g.pose().pushMatrix(); g.pose().identity();
-            MaterialIconRenderer.drawIcon(g, font, chevron, cx, cy, em, 0xFFFFFFFF);
-            g.pose().popMatrix();
+    private static final int ICON = 20, GAP = 2;
+    private final java.util.Map<String, ItemStack> items = new java.util.HashMap<>();
+
+    private static ItemStack item(String key) {
+        var id = Identifier.tryParse(key);
+        if (id == null) return ItemStack.EMPTY;
+        var item = BuiltInRegistries.ITEM.getValue(id);
+        if (item == null || !id.equals(BuiltInRegistries.ITEM.getKey(item))) return ItemStack.EMPTY;
+        if (!com.aurora.client.adapter.NativeGame.componentsBound(item.builtInRegistryHolder())) return ItemStack.EMPTY;
+        return item.getDefaultInstance();
+    }
+
+    private void drawLabel(GuiGraphicsExtractor g, Font font, Waypoint w, int meters, int rise,
+                           boolean selected, String chevron, float x, float y, int sw, int sh,
+                           float scale, boolean hud) {
+        var style = w.label;
+        if (style.layout() == WaypointLabel.Layout.HIDDEN) return;
+        boolean inline = style.layout() == WaypointLabel.Layout.INLINE;
+        boolean distance = style.distance() && style.hasName();
+        int icon = style.hasIcon() ? ICON : 0;
+        int arrow = chevron == null ? 0 : 12;
+        int lines = (style.hasName() ? 1 : 0) + (distance && selected ? 1 : 0);
+        int textH = lines == 0 ? 0 : lines * (font.lineHeight + 1) + 5;
+        int height = inline ? Math.max(icon, textH) : icon + textH + (icon > 0 && textH > 0 ? GAP : 0);
+        if (!hud) scale = Math.min(scale, (float) sh / height);
+        int available = (int) ((sw - 8) / scale) - arrow - (inline ? ICON + GAP : 0) - 10;
+        if (available <= 0) return;
+        String dist = distance ? (selected ? destinationDistance(meters, rise) : metersLabel(meters)) : "";
+        int distW = !distance ? 0 : selected ? font.width(dist) : metersWidth(font, meters, dist);
+        if (distW > available - 8) {
+            dist = metersLabel(meters);
+            distW = metersWidth(font, meters, dist);
         }
+        int suffix = distance && !selected ? distW + 5 : 0;
+        FittedName name = fitName(font, style.caption(w.name), Math.max(1, Math.min(selected ? 164 : 112, available - suffix)));
+        int textW = lines == 0 ? 0 : 10 + Math.max(name.width() + suffix, distW);
+        int contentW = inline ? ICON + GAP + textW : Math.max(icon, textW);
+        int width = contentW + arrow;
+        if (hud) {
+            if (!labelLayout.placeHud(x, y, width * scale, height * scale, sw, sh, selected)) return;
+            x = labelLayout.centerX();
+            y = labelLayout.bottomY() - height * scale * .5f;
+        }
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.pose().translate(-width * .5f, -height * .5f);
+        if (icon > 0) {
+            int ix = inline ? 0 : (contentW - icon) / 2;
+            int iy = inline ? (height - icon) / 2 : 0;
+            MapMarkers.hudPlate(g, ix, iy, icon, icon, w.color, style, selected);
+            drawSymbol(g, font, w, ix + icon / 2, iy + icon / 2);
+        }
+        if (textH > 0) {
+            int tx = inline ? ICON + GAP : (contentW - textW) / 2;
+            int ty = inline ? (height - textH) / 2 : height - textH;
+            MapMarkers.hudPlate(g, tx, ty, textW, textH, w.color, style, selected);
+            float center = tx + textW * .5f;
+            MapMarkers.text(g, font, name.text(), center - (name.width() + suffix) * .5f, ty + 3, -1, true);
+            if (distance) MapMarkers.text(g, font, dist, selected ? center - distW * .5f : tx + textW - 5 - distW,
+                    ty + 3 + (selected ? font.lineHeight + 1 : 0), 0xFFE1E6EE, true);
+        }
+        if (chevron != null) MaterialIconRenderer.drawIcon(g, font, chevron, contentW + 6, height * .5f, 12, -1);
+        g.pose().popMatrix();
+    }
+
+    private void drawSymbol(GuiGraphicsExtractor g, Font font, Waypoint w, int cx, int cy) {
+        if (!w.label.item().isEmpty()) {
+            if (items.size() >= 512) items.clear();
+            ItemStack stack = items.computeIfAbsent(w.label.item(), WaypointRenderer::item);
+            if (!stack.isEmpty()) {
+                g.item(stack, cx - 8, cy - 8);
+                return;
+            }
+        }
+        String glyph = IconCatalog.glyph(w.icon);
+        if (!glyph.isEmpty() && MaterialIconRenderer.drawIconBudgeted(g, font, glyph, cx, cy, 16, -1)) return;
+        g.pose().pushMatrix();
+        g.pose().translate(cx, cy);
+        g.pose().scale(1.65f, 1.65f);
+        MapMarkers.waypoint(g, 0, 0, w, false);
         g.pose().popMatrix();
     }
 
@@ -418,6 +493,47 @@ public final class WaypointRenderer {
      */
     private static final float HIGHLIGHT_EPSILON = 0.010f;
 
+    private int drawBlocks(PoseStack matrices, WorldGeometryBuffers consumers, Waypoint w, Vec3 camera,
+                           int radius, int rgb, int alpha, int remaining) {
+        if (w.blocks == null || w.blocks.offsets().size() > remaining) {
+            // A partial mesh would leave open faces. Keep the anchor when the whole shape cannot fit.
+            drawBlockHighlight(matrices, consumers, w.x, w.y, w.z, camera, w.blocks == null ? radius : 0, rgb, alpha);
+            return remaining;
+        }
+        var faces = mesh(w.blocks).faces();
+        Matrix4f pose = matrices.last().pose();
+        double x = w.x - camera.x, y = w.y - camera.y, z = w.z - camera.z;
+        int fill = (Math.round(alpha * .2f) << 24) | rgb;
+        VertexConsumer buf = consumers.getBuffer(RenderTypes.debugQuads());
+        for (int i = 0; i < faces.size(); i++) {
+            var face = faces.get(i);
+            emitCorner(buf, pose, x, y, z, face.a(), fill);
+            emitCorner(buf, pose, x, y, z, face.b(), fill);
+            emitCorner(buf, pose, x, y, z, face.c(), fill);
+            emitCorner(buf, pose, x, y, z, face.d(), fill);
+        }
+        int override = AuroraConfig.get().waypointBlockOutlineColorOverride;
+        int line = (Math.min(255, alpha + 38) << 24) | (override == 0 ? rgb : override & 0xFFFFFF);
+        VertexConsumer lines = WorldLineRenderer.getOccludedLineBuffer(consumers);
+        for (int i = 0; i < faces.size(); i++) {
+            var face = faces.get(i);
+            if (face.firstEdge()) edge(lines, pose, camera, w, face.a(), face.b(), line);
+            if (face.lastEdge()) edge(lines, pose, camera, w, face.c(), face.d(), line);
+        }
+        return remaining - w.blocks.offsets().size();
+    }
+
+    private static void emitCorner(VertexConsumer buf, Matrix4f m, double x, double y, double z,
+                                   WaypointMesh.Vertex v, int fill) {
+        emitQuadVertex(buf, m, (float) (x + v.x()), (float) (y + v.y()), (float) (z + v.z()), fill);
+    }
+
+    private static void edge(VertexConsumer lines, Matrix4f pose, Vec3 camera, Waypoint w,
+                             WaypointMesh.Vertex a, WaypointMesh.Vertex b, int color) {
+        WorldLineRenderer.drawLine(lines, pose, camera, w.x + a.x(), w.y + a.y(), w.z + a.z(),
+                w.x + b.x(), w.y + b.y(), w.z + b.z(), color, 2, false);
+    }
+
     /**
      * Draws a translucent filled box + a brighter outline at the waypoint's
      * stored block position. The radius expands only across the horizontal
@@ -430,19 +546,19 @@ public final class WaypointRenderer {
      * device-pixel width, so distant edges do not shrink into subpixel slabs.
      */
     private static void drawBlockHighlight(PoseStack matrices, WorldGeometryBuffers consumers,
-                                            Waypoint w, Vec3 camPos, int radius,
+                                            int x, int y, int z, Vec3 camPos, int radius,
                                             int rgb, int a) {
         matrices.pushPose();
         Matrix4f m = matrices.last().pose();
 
         // Horizontal radius on X/Z; always a single block of height so the
         // overlay marks the floor tile without rising into a column.
-        float x1 = (float) (w.x - radius - camPos.x) - HIGHLIGHT_EPSILON;
-        float y1 = (float) (w.y - camPos.y) - HIGHLIGHT_EPSILON;
-        float z1 = (float) (w.z - radius - camPos.z) - HIGHLIGHT_EPSILON;
-        float x2 = (float) (w.x + radius + 1 - camPos.x) + HIGHLIGHT_EPSILON;
-        float y2 = (float) (w.y + 1 - camPos.y) + HIGHLIGHT_EPSILON;
-        float z2 = (float) (w.z + radius + 1 - camPos.z) + HIGHLIGHT_EPSILON;
+        float x1 = (float) (x - radius - camPos.x) - HIGHLIGHT_EPSILON;
+        float y1 = (float) (y - camPos.y) - HIGHLIGHT_EPSILON;
+        float z1 = (float) (z - radius - camPos.z) - HIGHLIGHT_EPSILON;
+        float x2 = (float) (x + radius + 1 - camPos.x) + HIGHLIGHT_EPSILON;
+        float y2 = (float) (y + 1 - camPos.y) + HIGHLIGHT_EPSILON;
+        float z2 = (float) (z + radius + 1 - camPos.z) + HIGHLIGHT_EPSILON;
 
         VertexConsumer buf = consumers.getBuffer(RenderTypes.debugQuads());
 
@@ -455,10 +571,10 @@ public final class WaypointRenderer {
         int override = AuroraConfig.get().waypointBlockOutlineColorOverride;
         int lineArgb = (Math.min(255, a + 38) << 24) | (override == 0 ? rgb : override & 0xFFFFFF);
         WorldLineRenderer.drawBoxOutline(WorldLineRenderer.getOccludedLineBuffer(consumers), m, camPos,
-                w.x - radius - (double) HIGHLIGHT_EPSILON, w.y - (double) HIGHLIGHT_EPSILON,
-                w.z - radius - (double) HIGHLIGHT_EPSILON,
-                w.x + radius + 1d + HIGHLIGHT_EPSILON, w.y + 1d + HIGHLIGHT_EPSILON,
-                w.z + radius + 1d + HIGHLIGHT_EPSILON, lineArgb, 2, false);
+                x - radius - (double) HIGHLIGHT_EPSILON, y - (double) HIGHLIGHT_EPSILON,
+                z - radius - (double) HIGHLIGHT_EPSILON,
+                x + radius + 1d + HIGHLIGHT_EPSILON, y + 1d + HIGHLIGHT_EPSILON,
+                z + radius + 1d + HIGHLIGHT_EPSILON, lineArgb, 2, false);
 
         matrices.popPose();
     }

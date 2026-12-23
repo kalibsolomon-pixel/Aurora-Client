@@ -1,6 +1,7 @@
 package com.aurora.client.screen;
 
 import com.aurora.client.adapter.NativeGui;
+import com.aurora.client.adapter.NativeUi;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.AuroraConfig.Waypoint;
@@ -10,7 +11,6 @@ import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.component.Button;
 import com.aurora.client.ui.component.ButtonWidget;
 import com.aurora.client.ui.component.MaterialSurface;
-import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.component.ThemedScreen;
 import com.aurora.client.ui.component.ToggleSwitch;
 import com.aurora.client.ui.util.UiDensity;
@@ -37,7 +37,7 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
     private final Waypoint draft;
     private final boolean creating;
     private final String scope;
-    private static final int X = 1, Y = 2, Z = 3, DIMENSION = 4, DESCRIPTION = 6, COLOR = 7;
+    private static final int X = 1, Y = 2, Z = 3, DIMENSION = 4, GROUP = 5, DESCRIPTION = 6, COLOR = 7;
     private static final String[] AXES = {"X", "Y", "Z"};
     private final EditBox[] fields = new EditBox[8];
     private boolean distributingCoordinates;
@@ -45,12 +45,12 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
 
     public boolean isColorField(EditBox field) { return fields[COLOR] == field; }
     public int previewColor() { return draft.color | 0xff000000; }
-    private final String[] labels = {"Name", "Coordinates", "Dimension ID", "Group", "Description", "Color (ARGB)"};
+    private final String[] labels = {"Name", "Coordinates", "Dimension ID", "Folder", "Description", "Color (ARGB)"};
     private String error = "";
     /** Whether {@link #error} names a field problem (cleared live) rather than a save-time condition. */
     private boolean errorFromFields;
     private int left, top, panelWidth;
-    private ButtonWidget visible, marker;
+    private ButtonWidget visible, marker, style;
     private final ToggleSwitch visibilitySwitch;
     private int footerRule;
 
@@ -106,6 +106,8 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
             int row = axis ? 1 : i > Z ? i - 2 : i;
             int start = axis ? fieldX + (i - X) * (fieldW + 6) / 3 + 12 : fieldX;
             int end = axis ? fieldX + (i - X + 1) * (fieldW + 6) / 3 - 6 : fieldX + fieldW;
+            if (i == GROUP) end -= fieldH + 4;
+            if (i == 0) end -= 104;
             if (fields[i] == null) {
                 String text = values[i] == null ? "" : values[i];
                 String label = axis ? AXES[i - X] : labels[row];
@@ -129,35 +131,54 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
             }
             addRenderableWidget(fields[i]);
         }
+        addRenderableWidget(ButtonWidget.semantic(fieldX + fieldW - fieldH, fieldY(3), fieldH, fieldH,
+                Component.literal("Choose folder"), "Choose an existing folder or type a new name.", () ->
+                        NativeUi.setScreen(minecraft, new WaypointFolderScreen(this, true, fields[GROUP]::setValue)))
+                .iconOnly(IconCatalog.glyph("folder_open")));
+        addRenderableWidget(ButtonWidget.semantic(fieldX + fieldW - 100, fieldY(0), 100, fieldH,
+                Component.literal("Paint blocks (" + draft.blockCount() + ")"),
+                "Draw or erase blocks on a floor or wall.", () ->
+                        NativeUi.setScreen(minecraft, new WaypointPaintScreen(this, draft))));
         int contentW = panelWidth - 2 * edge;
         WaypointFeature feature = WaypointFeature.get();
         boolean tracked = feature != null && original.id.equals(feature.navigationId());
-        // The full-size controls can fit even when a second row would overlap Save.
-        int optionsY = fieldY(5) + pitch + (tightY ? 3 : 8);
-        boolean inline = optionsY + bh + 4 > by;
-        int gap = inline ? 4 : 6;
-        int optionW = inline ? (contentW - 2 * gap) / 3 : (contentW - gap) / 2;
-        int markerW = inline ? optionW : contentW - optionW - gap;
+        int optionsY = Math.min(fieldY(5) + pitch + (tightY ? 3 : 8), by - bh - 4);
+        int gap = 4;
+        int optionW = (contentW - 3 * gap - bh) / 3;
         int bw = Math.min((contentW - 2 * gap) / 3, Math.max(62, (contentW - 2 * gap - 132) / 2));
-        int navOffset = inline ? 2 * (optionW + gap) : bw + gap;
-        int navY = inline ? optionsY : by;
+        int navOffset = bw + gap;
         visible = addRenderableWidget(ButtonWidget.semantic(left + edge, optionsY, optionW, bh,
-                Component.literal("Show on Maps"), "Shows this waypoint on maps and in-world.",
+                Component.literal("Visible"), "Shows this waypoint on maps and in-world.",
                 () -> draft.visible = !draft.visible)
                 .theming(Button.Theming.GHOST).trailingSlot(UiDensity.TOGGLE_W + 6));
         footerRule = by - optionsY - bh >= 12 ? (optionsY + bh + by) / 2 : 0;
-        marker = addRenderableWidget(ButtonWidget.semantic(left + edge + optionW + gap, optionsY, markerW, bh,
-                Component.literal(markerLabel()), "Cycles the waypoint marker style.", () -> {
-                    var all = AuroraConfig.WaypointMarker.values();
-                    draft.marker = all[(draft.marker.ordinal() + 1) % all.length];
-                    marker.setMessage(Component.literal(markerLabel()));
-                }).theming(Button.Theming.GHOST).trailingSlot(14));
+        int markerX = left + edge + optionW + gap;
+        marker = addRenderableWidget(ButtonWidget.semantic(markerX, optionsY, optionW, bh,
+                Component.literal("Edit label"), "Customize the floating label and map symbol.", () ->
+                        NativeUi.setScreen(minecraft, new WaypointLabelScreen(this, draft, fields[0].getValue())))
+                .trailingSlot(14));
+        addRenderableWidget(ButtonWidget.semantic(markerX + optionW + gap, optionsY, bh, bh,
+                Component.literal("Cycle shapes"), "Return to basic shapes and cycle through them.", () -> {
+                    if (draft.icon != null && !draft.icon.isEmpty()) draft.icon = "";
+                    else {
+                        var all = AuroraConfig.WaypointMarker.values();
+                        draft.marker = all[(draft.marker.ordinal() + 1) % all.length];
+                    }
+                }).iconOnly(IconCatalog.glyph("sync")));
+        int styleX = markerX + optionW + bh + 2 * gap;
+        style = addRenderableWidget(ButtonWidget.semantic(styleX, optionsY, left + edge + contentW - styleX, bh,
+                Component.literal(styleLabel()), "Cycle this waypoint's display. Default follows Display Style.", () -> {
+                    var modes = AuroraConfig.WaypointDisplay.values();
+                    int next = draft.display == null ? 0 : draft.display.ordinal() + 1;
+                    draft.display = next == modes.length ? null : modes[next];
+                    style.setMessage(Component.literal(styleLabel()));
+                }));
         addRenderableWidget(ButtonWidget.semantic(left + edge, by, bw, bh,
                 Component.literal("Save"), "Save without changing your destination.", () -> save(false))
                 .glassStyle(Button.GlassStyle.STAINED).primary(true));
         String navLabel = tracked ? "Save & Stop" : "Save & Navigate";
-        addRenderableWidget(ButtonWidget.semantic(left + edge + navOffset, navY,
-                contentW - navOffset - (inline ? 0 : bw + gap), bh, Component.literal(navLabel),
+        addRenderableWidget(ButtonWidget.semantic(left + edge + navOffset, by,
+                contentW - 2 * navOffset, bh, Component.literal(navLabel),
                 tracked ? "Save changes and stop navigation." : "Save changes and set this waypoint as your destination.",
                 () -> save(true)));
         addRenderableWidget(ButtonWidget.semantic(left + panelWidth - edge - bw, by, bw, bh,
@@ -165,9 +186,13 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
         setInitialFocus(fields[lastTextField]);
     }
 
-    private String markerLabel() {
-        String name = draft.marker.name();
-        return "Marker: " + name.charAt(0) + name.substring(1).toLowerCase(java.util.Locale.ROOT);
+    private String styleLabel() {
+        if (draft.display == null) return "Style: Default";
+        return "Style: " + switch (draft.display) {
+            case BEAM -> "Beam";
+            case BLOCK -> "Block";
+            case BOTH -> "Both";
+        };
     }
 
     private void coordinatesChanged(String input) {
@@ -192,7 +217,7 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
         }
         String coords = fields[X].getValue() + " " + fields[Y].getValue() + " " + fields[Z].getValue();
         return new WaypointForm(fields[0].getValue(), coords, fields[DIMENSION].getValue(),
-                fields[5].getValue(), fields[DESCRIPTION].getValue(), fields[COLOR].getValue()).applyTo(draft);
+                fields[GROUP].getValue(), fields[DESCRIPTION].getValue(), fields[COLOR].getValue()).applyTo(draft);
     }
 
     private void refreshFieldError() {
@@ -218,7 +243,7 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
         if (feature == null) return;
         if (toggleNavigation && !original.id.equals(feature.navigationId())
                 && !WaypointQuery.shown(draft, AuroraConfig.get().waypointHiddenGroups)) {
-            error = "Show the waypoint and its group to navigate.";
+            error = "Show the waypoint and its folder to navigate.";
             errorFromFields = false;
             return;
         }
@@ -272,8 +297,8 @@ public final class WaypointEditScreen extends NativeGui.ScreenBase implements Th
         if (footerRule > 0) g.fill(left + edge, footerRule, left + panelWidth - edge, footerRule + 1,
                 MaterialSurface.color(ThemeToken.MATERIAL_BORDER_STRONG));
         super.extractRenderState(g, mx, my, delta);
-        MaterialIconRenderer.drawInBox(g, font, IconCatalog.glyph("sync"), marker.getX() + marker.getWidth() - 20,
-                marker.getY(), 14, marker.getHeight(), 11, MaterialSurface.color(ThemeToken.ON_BACKGROUND_SECONDARY));
+        com.aurora.client.worldmap.MapMarkers.waypoint(g, marker.getX() + marker.getWidth() - 12,
+                marker.getY() + marker.getHeight() * .5f, draft, false);
         int sx = visible.getX() + visible.getWidth() - UiDensity.TOGGLE_W - 6;
         float sy = visible.getY() + (visible.getHeight() - UiDensity.TOGGLE_H) / 2f;
         visibilitySwitch.renderShapes(g, sx, sy, UiDensity.TOGGLE_W, UiDensity.TOGGLE_H);

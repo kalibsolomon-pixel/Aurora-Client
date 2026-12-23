@@ -3,7 +3,9 @@ package com.aurora.client.feature.impl;
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.config.AuroraConfig.Waypoint;
 import com.aurora.client.feature.Feature;
+import com.aurora.client.util.AuroraKey;
 import com.aurora.client.util.AuroraKeybinds;
+import com.aurora.client.worldmap.WaypointBlocks;
 import com.aurora.client.worldmap.MapIdentity;
 import com.aurora.client.worldmap.MapTransform;
 import com.aurora.client.worldmap.WaypointQuery;
@@ -11,6 +13,8 @@ import com.aurora.client.worldmap.WaypointStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -71,6 +75,9 @@ public class WaypointFeature implements Feature {
 
     private net.minecraft.client.KeyMapping dropMapping, managerMapping;
     private boolean mappingsResolved;
+    private WaypointBlocks.Capture capture;
+
+    public Waypoint preview() { return capture == null ? null : capture.preview(); }
 
     @Override public String id() { return ID; }
 
@@ -92,12 +99,7 @@ public class WaypointFeature implements Feature {
             mappingsResolved = dropMapping != null && managerMapping != null;
         }
 
-        // Manual drop keybind — always live, independent of master enable
-        // toggle so users can bind it once and never worry about the tile
-        // being off.
-        if (AuroraKeybinds.consumePress(dropMapping) && com.aurora.client.adapter.NativeUi.screen(client) == null) {
-            dropAtPlayer("Waypoint", 0xFFFFAA00, false);
-        }
+        boolean dropPressed = AuroraKeybinds.consumePress(dropMapping);
 
         // Manager-open keybind. Only fires when no other screen is
         // currently open so it can't steal focus from chat / inventory.
@@ -108,17 +110,37 @@ public class WaypointFeature implements Feature {
         LocalPlayer p = client.player;
         String scope = scopeKey();
         if (!java.util.Objects.equals(scope, lastScope) || lastLevel != client.level) {
+            capture = null;
             wasAlive = true; hasLastLiving = false; lastScope = scope;
             lastLevel = client.level;
             normalizedList = null; revision++;
             lastQueryRevision = -1L;
         }
         if (p == null || client.level == null || scope == null) {
+            capture = null;
             wasAlive = true; hasLastLiving = false; nearby = List.of(); lastQueryRevision = -1L; return;
         }
 
         String dim = dimensionString(client);
         boolean aliveNow = !p.isDeadOrDying();
+
+        if (!aliveNow || com.aurora.client.adapter.NativeUi.screen(client) != null) capture = null;
+        else if (dropPressed || capture != null) {
+            if (!cfg.waypointMultiBlockDrop) {
+                capture = null;
+                if (dropPressed) dropAtPlayer("Waypoint", 0xFFFFAA00, false);
+            } else {
+                boolean held = AuroraKey.isDown(cfg.waypointDropKey);
+                BlockPos block = cfg.waypointPaintCrosshair ? aimedBlock(client) : p.blockPosition().below();
+                if (capture == null) capture = new WaypointBlocks.Capture(dim);
+                if (block != null && (held || dropPressed)) capture.visit(block.getX(), block.getY(), block.getZ());
+                if (!held) {
+                    Waypoint finished = capture.finish(cfg.waypointDisplay);
+                    if (finished != null) addWaypoint(finished);
+                    capture = null;
+                }
+            }
+        }
 
         if (aliveNow) {
             // Cache the last-known living spot so a death-frame drop uses
@@ -175,6 +197,11 @@ public class WaypointFeature implements Feature {
         lastQueryMaxVis = maxVis;
     }
 
+    private static BlockPos aimedBlock(Minecraft client) {
+        return client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                ? hit.getBlockPos() : null;
+    }
+
     // ===== Public API used by the manager screen / keybind =====
 
     /**
@@ -184,12 +211,17 @@ public class WaypointFeature implements Feature {
      * users mean when they say "mark this spot".
      */
     public Waypoint dropAtPlayer(String name, int color, boolean death) {
+        return dropAtPlayer(name, color, death, "");
+    }
+
+    public Waypoint dropAtPlayer(String name, int color, boolean death, String group) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null) return null;
         BlockPos pos = mc.player.blockPosition().below();
         String dim = mc.level.dimension().identifier().toString();
         Waypoint w = new Waypoint(name, pos.getX(), pos.getY(), pos.getZ(), dim, color);
         w.death = death;
+        w.group = group;
         addWaypoint(w);
         return w;
     }

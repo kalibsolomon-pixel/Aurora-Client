@@ -2,6 +2,8 @@ package com.aurora.client.config;
 
 import com.aurora.client.memory.MemoryPreset;
 import com.aurora.client.theme.ThemeDefinition;
+import com.aurora.client.worldmap.WaypointBlocks;
+import com.aurora.client.worldmap.WaypointLabel;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Modifier;
@@ -16,6 +18,7 @@ class ConfigSnapshotTest {
         live.moduleLayouts.put("clock", new AuroraConfig.ModuleLayout());
         live.itemScales.put("bow", new AuroraConfig.ItemScaleData());
         var point = new AuroraConfig.Waypoint();
+        point.blocks = new WaypointBlocks(List.of(new WaypointBlocks.Offset(0, 1, 0)));
         live.waypointsByWorld.put("server", new ArrayList<>(List.of(point)));
         live.waypointsByWorld.put("absent", null);
         live.theme.backgroundOpacity = .123;
@@ -41,6 +44,8 @@ class ConfigSnapshotTest {
         live.pulsarSettings.tracking ^= true;
         live.theme.accent++;
         live.soundVolumes.clear();
+        point.blocks = null;
+        assertFalse(snapshot.matches(live, AuroraConfig.class.getField("waypointsByWorld")));
         point.x++;
         live.waypointsByWorld.get("server").clear();
         for (String key : mutable) assertFalse(snapshot.matches(live, AuroraConfig.class.getField(key)), key);
@@ -49,13 +54,15 @@ class ConfigSnapshotTest {
 
     @Test void scalarCopiesHaveNoNestedMutableReferences() {
         for (var type : List.of(AuroraConfig.ModuleLayout.class, AuroraConfig.ItemScaleData.class,
-                AuroraConfig.Waypoint.class, dev.phenomena.config.Config.class, ThemeDefinition.class, MemoryPreset.class, com.aurora.client.memory.MemoryExportSettings.class))
+                AuroraConfig.Waypoint.class, dev.phenomena.config.Config.class, ThemeDefinition.class, MemoryPreset.class, WaypointLabel.class,
+                com.aurora.client.memory.MemoryExportSettings.class))
             for (var field : type.getDeclaredFields())
                 if (!Modifier.isStatic(field.getModifiers())) assertTrue(immutable(field.getType()), field.toString());
     }
 
     private static boolean immutable(Class<?> type) {
-        return type.isEnum() || type.isPrimitive() || type == String.class || type == Integer.class
-                || type == com.aurora.client.memory.MemoryExportSettings.class; // a record of the same
+        // MemoryExportSettings is a record of immutable values.
+        return type == WaypointBlocks.class || type == WaypointLabel.class || type == com.aurora.client.memory.MemoryExportSettings.class
+                || type.isEnum() || type.isPrimitive() || type == String.class || type == Integer.class;
     }
 }
