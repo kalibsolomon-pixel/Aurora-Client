@@ -292,8 +292,8 @@ final class MemoryTimelineWidget {
             float left = (float) Math.min(dragStartX, boxX), top = (float) Math.min(dragStartY, boxY);
             float bw = (float) Math.abs(boxX - dragStartX), bh = (float) Math.abs(boxY - dragStartY);
             int accent = ThemeManager.color(ThemeToken.ACCENT);
-            RenderUtil.drawRoundedRectAA(g, left, top, bw, bh, 1, ThemeManager.withAlpha(accent, 0x38));
-            RenderUtil.drawRoundedOutlineAA(g, left, top, bw, bh, 1, 0.75f, accent);
+            RenderUtil.drawRoundedRectAA(g, left, top, bw, bh, AuroraTheme.RADIUS, ThemeManager.withAlpha(accent, 0x38));
+            RenderUtil.drawRoundedOutlineAA(g, left, top, bw, bh, AuroraTheme.RADIUS, 0.75f, accent);
         }
     }
 
@@ -395,7 +395,7 @@ final class MemoryTimelineWidget {
     /** Speech in the clip: the player's own above, voice chat below. */
     private void renderVoices(GuiGraphicsExtractor g, MemoryTimelineView view, long startMs) {
         float top = y + voiceY(), half = (VOICE_H - 1) / 2f;
-        RenderUtil.drawRoundedRectAA(g, trackX, top, trackW, VOICE_H, 1, ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT), 0x30));
+        RenderUtil.drawRoundedRectAA(g, trackX, top, trackW, VOICE_H, AuroraTheme.RADIUS, ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT), 0x30));
         spans(g, view, startMs, microphone, top, half, ThemeManager.color(ThemeToken.SEMANTIC_SUCCESS));
         spans(g, view, startMs, voiceChat, top + half + 1, half, ThemeManager.color(ThemeToken.ACCENT_MARKER));
     }
@@ -415,7 +415,7 @@ final class MemoryTimelineWidget {
     private void renderScrubLaneStatic(GuiGraphicsExtractor g, MemoryViewer.Session s, MemoryTimelineView view,
                                        long startMs) {
         float ty = y + TRACK_Y;
-        RenderUtil.drawRoundedRectAA(g, trackX, ty, trackW, TRACK_H, 1, ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT), 0x40));
+        RenderUtil.drawRoundedRectAA(g, trackX, ty, trackW, TRACK_H, AuroraTheme.RADIUS, ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT), 0x40));
 
         // In/Out range band (live preview while dragging a handle), down through the keys it plays.
         long effIn = effectiveInMs(s);
@@ -428,7 +428,7 @@ final class MemoryTimelineWidget {
             if (right > left) {
                 RenderUtil.drawRoundedRectAA(g, left, ty, Math.max(1f, right - left), TRACK_H, AuroraTheme.RADIUS,
                         MemoryTimelineMarks.rangeBandColor());
-                RenderUtil.drawRoundedRectAA(g, left, y + rowsY(), Math.max(1f, right - left), overviewY() - 2 - rowsY(), 0,
+                RenderUtil.drawRoundedRectAA(g, left, y + rowsY(), Math.max(1f, right - left), overviewY() - 2 - rowsY(), AuroraTheme.RADIUS,
                         ThemeManager.withAlpha(ThemeManager.color(ThemeToken.ACCENT), 0x1C));
             }
         }
@@ -516,7 +516,7 @@ final class MemoryTimelineWidget {
         int faint = ThemeManager.color(ThemeToken.ON_BACKGROUND_FAINT);
         for (int i = 0; i < (folded ? 1 : TRACKS.length); i++) {
             float top = y + rowsY() + i * ROW_H;
-            if (i % 2 == 0) RenderUtil.drawRoundedRectAA(g, trackX - SIDE_PAD + 1, top, trackW + 2 * SIDE_PAD - 2, ROW_H, 1, ThemeManager.withAlpha(faint, 0x1C));
+            if (i % 2 == 0) RenderUtil.drawRoundedRectAA(g, trackX - SIDE_PAD + 1, top, trackW + 2 * SIDE_PAD - 2, ROW_H, AuroraTheme.RADIUS, ThemeManager.withAlpha(faint, 0x1C));
         }
         var picked = s.selection();
         for (MemoryTrack track : TRACKS) drawKeys(g, s, view, startMs, track, picked, scale);

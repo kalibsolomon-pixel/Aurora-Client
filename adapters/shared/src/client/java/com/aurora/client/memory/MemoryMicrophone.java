@@ -43,7 +43,7 @@ public final class MemoryMicrophone {
     public static double level() { return open() ? level : -96; }
 
     /** Why the microphone isn't recording although it should, or null. */
-    public static String problem() { return worker == null ? problem : null; }
+    public static String problem() { return problem; }
 
     /** The capture devices by name; empty when the system lists none. */
     public static List<String> devices() {
@@ -67,7 +67,6 @@ public final class MemoryMicrophone {
             problem = null;
             retryAt = 0;
         } else if (worker == null && System.currentTimeMillis() >= retryAt) {
-            problem = null;
             worker = new Worker(device);
             worker.start();
         }
@@ -110,6 +109,7 @@ public final class MemoryMicrophone {
                     return;
                 }
                 ALC11.alcCaptureStart(handle);
+                problem = null;
                 boolean reportsLoss = ALC10.alcIsExtensionPresent(handle, "ALC_EXT_disconnect");
                 short[] frame = new short[MemoryVoice.FRAME];
                 while (live) {

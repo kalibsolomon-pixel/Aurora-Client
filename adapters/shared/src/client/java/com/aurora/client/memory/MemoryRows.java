@@ -11,6 +11,7 @@ import com.aurora.client.ui.component.TooltipPresenter;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.util.AuroraTheme;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -45,18 +46,17 @@ final class MemoryRows {
     private final MemoryMenu menu;
     private final Consumer<AbstractWidget> adder;
     private final List<Row> rows = new ArrayList<>();
-    final int x, y, w, h;
+    final int x, w;
+    private int y, h;
     private int first, shown;
 
-    /** Rows inside {@code x, y, w, h}; {@code adder} puts their widgets on the screen. */
-    MemoryRows(Font font, MemoryMenu menu, int x, int y, int w, int h, Consumer<AbstractWidget> adder) {
+    /** Rows as wide as {@code w}, the scrollbar included; {@code adder} puts their widgets on the screen. */
+    MemoryRows(Font font, MemoryMenu menu, int x, int w, Consumer<AbstractWidget> adder) {
         this.font = font;
         this.menu = menu;
         this.adder = adder;
         this.x = x;
-        this.y = y;
         this.w = w;
-        this.h = h;
     }
 
     private int inner() { return w - SCROLLBAR; }
@@ -116,13 +116,15 @@ final class MemoryRows {
 
     /** Number boxes at the right of the row, joined by {@code joint}. */
     void fields(String label, String joint, EditBox... boxes) {
-        int bw = Math.min(46, (inner() / 2 - 8 * (boxes.length - 1)) / boxes.length), right = x + inner();
+        int bw = Math.min(56, (inner() * 2 / 3 - 8 * (boxes.length - 1)) / boxes.length), right = x + inner();
         AbstractWidget[] all = new AbstractWidget[boxes.length + 1];
         for (int i = boxes.length - 1; i >= 0; i--) {
             right -= bw;
             boxes[i].setX(right);
             boxes[i].setWidth(bw);
             boxes[i].setHeight(ROW);
+            // The box scrolled to its cursor while it was narrower.
+            boxes[i].moveCursorToStart(false);
             all[i + 1] = boxes[i];
             right -= 10;
         }
@@ -130,8 +132,21 @@ final class MemoryRows {
         row(ROW, null, all);
     }
 
-    /** Places the rows, starting from row {@code from}; call once all are added. */
-    void settle(int from) {
+    /** Height that shows every row. */
+    int fullHeight() {
+        int total = -GAP;
+        for (Row row : rows) total += row.height() + GAP;
+        return total;
+    }
+
+    /** Places the rows from {@code top} within {@code height}, starting with row {@code from}; call once all are added. */
+    void place(int top, int height, int from) {
+        y = top;
+        h = height;
+        settle(from);
+    }
+
+    private void settle(int from) {
         int last = rows.size(), used = 0;
         while (last > 0 && used + rows.get(last - 1).height() <= h) used += rows.get(--last).height() + GAP;
         first = Math.clamp(from, 0, last);
@@ -180,7 +195,7 @@ final class MemoryRows {
         if (shown < rows.size()) {
             float thumb = Math.max(10, h * shown / (float) rows.size());
             float at = (h - thumb) * first / Math.max(1, rows.size() - shown);
-            RenderUtil.drawRoundedRectAA(g, x + w - 2, y + Math.min(at, h - thumb), 2, thumb, 1,
+            RenderUtil.drawRoundedRectAA(g, x + w - 2, y + Math.min(at, h - thumb), 2, thumb, AuroraTheme.RADIUS,
                     MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED));
         }
     }
@@ -237,7 +252,7 @@ final class MemoryRows {
         private final EditBox[] boxes;
 
         Label(Font font, int x, int w, String label, String joint, EditBox[] boxes) {
-            super(font, x, w - boxes.length * 56, label, null);
+            super(font, x, w - boxes.length * 66, label, null);
             this.joint = joint;
             this.boxes = boxes;
             active = false;

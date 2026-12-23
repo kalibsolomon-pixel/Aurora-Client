@@ -56,14 +56,9 @@ public final class MemoryVoiceScreen extends NativeGui.ScreenBase implements The
         var cfg = AuroraConfig.get();
         int captionH = AuroraFontRenderer.captionLineHeight(font);
         w = Math.min(300, width - 8);
-        h = Math.min(height - 8, 2 * PAD + font.lineHeight + 6 + 2 * 15 + 4 * MemoryRows.ROW + 7 * MemoryRows.GAP
-                + 2 * captionH + METER_H + 16 + BUTTON_H);
         x = (width - w) / 2;
-        y = (height - h) / 2;
-        int top = y + PAD + font.lineHeight + 4, bottom = y + h - PAD - BUTTON_H;
-        meterY = bottom - 8 - captionH - METER_H - 3;
         int first = rows == null ? 0 : rows.first();
-        rows = new MemoryRows(font, menu, x + PAD, top, w - 2 * PAD + 3, meterY - 6 - top, this::addRenderableWidget);
+        rows = new MemoryRows(font, menu, x + PAD, w - 2 * PAD + 3, this::addRenderableWidget);
         rows.heading("Microphone");
         rows.toggle("Record Microphone", "Records your voice into clips and recordings. Kept on your computer, and never sent anywhere.",
                 () -> cfg.memoryMicrophone, () -> { cfg.memoryMicrophone = !cfg.memoryMicrophone; AuroraConfig.save(); });
@@ -78,13 +73,19 @@ public final class MemoryVoiceScreen extends NativeGui.ScreenBase implements The
         rows.slider("Sensitivity", "Sound quieter than this isn't recorded, which leaves out breathing and keys. Lower picks up more.",
                 MemoryRows.slider(() -> cfg.memoryMicrophoneThreshold, v -> cfg.memoryMicrophoneThreshold = (int) v,
                         threshold.min(), threshold.max(), threshold.step()),
-                () -> cfg.memoryMicrophoneThreshold + " dB", AuroraConfig::save);
+                () -> "−" + -cfg.memoryMicrophoneThreshold + " dB", AuroraConfig::save);
         rows.heading("Simple Voice Chat");
         boolean mod = MemoryVoiceChat.available();
         rows.toggle("Record Voice Chat", mod ? "Records the players you hear in Simple Voice Chat, and you if Record Microphone is off. Tell them you're recording."
                         : "Needs the Simple Voice Chat mod.",
                 () -> cfg.memoryVoiceChat, () -> { cfg.memoryVoiceChat = !cfg.memoryVoiceChat; AuroraConfig.save(); }, () -> mod);
-        rows.settle(first);
+        int head = PAD + font.lineHeight + 4, foot = 10 + METER_H + 4 + captionH + 8 + BUTTON_H + PAD;
+        int body = Math.min(rows.fullHeight(), height - 8 - head - foot);
+        h = head + body + foot;
+        y = (height - h) / 2;
+        int bottom = y + h - PAD - BUTTON_H;
+        meterY = y + head + body + 10;
+        rows.place(y + head, body, first);
         var done = ButtonWidget.semantic(x + w - PAD - 60, bottom, 60, BUTTON_H, Component.literal("Done"), null, this::onClose);
         addRenderableWidget(done.glassStyle(Button.GlassStyle.STAINED).primary(true));
     }

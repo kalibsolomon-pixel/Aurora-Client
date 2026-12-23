@@ -385,4 +385,25 @@ class MemoryExportPlanTest {
         assertNull(MemoryExportPlan.findFfmpeg(empty.toString(), true));
         assertNull(MemoryExportPlan.findFfmpeg(null, true));
     }
+
+    @Test
+    void motionBlurRendersMoreFramesButKeepsTheVideosLengthAndRate() {
+        var plain = new MemoryExportPlan(1_000, 6_000, 30, 1, java.util.List.of(), java.util.List.of(), 1);
+        var blurred = new MemoryExportPlan(1_000, 6_000, 30, 1, java.util.List.of(), java.util.List.of(), 4);
+        assertEquals(120, blurred.fps());
+        assertEquals(30, blurred.outputFps());
+        assertEquals(plain.videoMs(), blurred.videoMs());
+        assertEquals(601, blurred.frameCount());
+        assertEquals(151, blurred.videoFrames(blurred.frameCount()));
+        assertEquals(plain.frameCount(), blurred.videoFrames(blurred.frameCount()));
+    }
+
+    @Test
+    void framesTooBigForTheHeapAreRefused() {
+        var hd = new MemoryExportPlan.Dimensions(1920, 1080);
+        assertTrue(MemoryExportPlan.fitsMemory(hd, 2L << 30));
+        assertFalse(MemoryExportPlan.fitsMemory(new MemoryExportPlan.Dimensions(15360, 8640), 2L << 30));
+        // One Java array can't hold it, however much memory there is.
+        assertFalse(MemoryExportPlan.fitsMemory(new MemoryExportPlan.Dimensions(32768, 32768), Long.MAX_VALUE));
+    }
 }

@@ -102,14 +102,10 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
         columns.clear();
         w = Math.min(430, width - 8);
         boolean two = w >= 340;
-        h = Math.min(two ? 268 : 330, height - 8);
         x = (width - w) / 2;
-        y = (height - h) / 2;
-        int inner = w - 2 * PAD, top = y + PAD + font.lineHeight + 4;
-        int captionH = AuroraFontRenderer.captionLineHeight(font);
-        int bottom = y + h - PAD - BUTTON_H, body = bottom - 2 * captionH - 10 - top;
+        int inner = w - 2 * PAD;
         int column = two ? (inner - COLUMN_GAP) / 2 : inner;
-        var video = new MemoryRows(font, menu, x + PAD, top, column + 3, body, this::addRenderableWidget);
+        var video = new MemoryRows(font, menu, x + PAD, column + 3, this::addRenderableWidget);
         columns.add(video);
         var cfg = AuroraConfig.get();
         var settings = MemorySettings.export(cfg);
@@ -117,21 +113,29 @@ public final class MemoryExportScreen extends NativeGui.ScreenBase implements Th
         video(video, cfg, settings, probe);
         var audio = video;
         if (two) {
-            audio = new MemoryRows(font, menu, x + PAD + column + COLUMN_GAP, top, column + 3, body, this::addRenderableWidget);
+            audio = new MemoryRows(font, menu, x + PAD + column + COLUMN_GAP, column + 3, this::addRenderableWidget);
             columns.add(audio);
         }
         audio(audio, cfg, settings);
         queued(audio);
-        for (int i = 0; i < columns.size(); i++) columns.get(i).settle(scroll[i]);
+        int head = PAD + font.lineHeight + 4, foot = 2 * AuroraFontRenderer.captionLineHeight(font) + 12 + BUTTON_H + PAD;
+        int full = 0;
+        for (MemoryRows rows : columns) full = Math.max(full, rows.fullHeight());
+        int body = Math.min(full, height - 8 - head - foot);
+        h = head + body + foot;
+        y = (height - h) / 2;
+        int bottom = y + h - PAD - BUTTON_H;
+        for (int i = 0; i < columns.size(); i++) columns.get(i).place(y + head, body, scroll[i]);
 
         boolean roomy = inner >= 330;
-        int startW = font.width("Start Export") + 34, queueW = font.width("Add to Queue") + (roomy ? 34 : 14);
+        int icon = 10 + 2 * (Button.ICON_EM + Button.ICON_GAP);
+        int startW = font.width("Start Export") + (roomy ? icon : 20), queueW = font.width("Add to Queue") + (roomy ? icon : 20);
         int right = x + w - PAD - startW;
         start = addRenderableWidget(button("Start Export", "Renders the video now. Recording pauses are skipped. Esc cancels.", right, bottom, startW, () -> {
             applyRange();
             MemoryExport.start(minecraft);
         }).glassStyle(Button.GlassStyle.STAINED).primary(true));
-        start.icon(IconCatalog.glyph("movie"));
+        if (roomy) start.icon(IconCatalog.glyph("movie"));
         right -= 4 + queueW;
         queue = addRenderableWidget(button("Add to Queue", "Keeps this export for later, with the clip's range, camera and edits as they are now.", right, bottom, queueW, () -> {
             applyRange();

@@ -68,7 +68,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     private MemoryRows rows;
     private int x, y, w, h, labelW;
     private int panelX, panelY, panelW, panelH;
-    private int leaveY, labelLeft, labelRight, noticeTop;
+    private int leaveY, leaveX, leaveW, optionsW, labelLeft, labelRight, noticeTop;
     private int timeRoom;
     private boolean folded, voices;
     private ButtonWidget speedButton, playButton, timeButton;
@@ -188,13 +188,15 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         // Above the dock and apart from it: the game's options on the left, Leave Clip on the right.
         int end = panelOpen ? panelX - MARGIN : x + w;
         noticeTop = leaveY = y - LEAVE_GAP - BUTTON_H;
-        int leaveW = iconLabelWidth(LEAVE), optionsW = iconLabelWidth(OPTIONS);
+        leaveW = iconLabelWidth(LEAVE);
+        optionsW = iconLabelWidth(OPTIONS);
         boolean named = end - x >= leaveW + optionsW + GAP;
         if (!named) leaveW = optionsW = ICON_W;
+        leaveX = end - leaveW;
         var options = addRenderableWidget(button(OPTIONS, "Minecraft's options: render distance, controls and the rest.",
                 x, leaveY, optionsW, () -> NativeUi.setScreen(minecraft, NativeUi.optionsScreen(minecraft, this))));
         var leave = addRenderableWidget(button(LEAVE, "Stops watching and returns to " + s.back.name() + ".",
-                end - leaveW, leaveY, leaveW, () -> requestLeave(s)).destructive(true));
+                leaveX, leaveY, leaveW, () -> requestLeave(s)).destructive(true));
         if (named) {
             options.icon(IconCatalog.glyph("settings"));
             leave.icon(IconCatalog.glyph("logout"));
@@ -229,7 +231,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                 : "Puts every key on one row, to see more of the clip.", folded ? "unfold_more" : "unfold_less", right, top,
                 () -> { rowsFolded = !folded; refresh(); }));
 
-        int speedW = font.width(SPEED_SAMPLE) + 12;
+        int speedW = font.width(SPEED_SAMPLE) + 2 * LABEL_PAD;
         right -= 2 * GAP;
         if (steps) {
             right -= ICON_W;
@@ -348,14 +350,17 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
             }
         }
         top += BUTTON_H + 3;
-        rows = new MemoryRows(font, menu, left, top, inner + 3, panelY + panelH - PAD + 2 - top, this::addRenderableWidget);
+        rows = new MemoryRows(font, menu, left, inner + 3, this::addRenderableWidget);
         switch (page) {
             case CAMERA -> cameraRows(s);
             case VISUALS -> visualRows(s);
             case CLIP -> clipRows(s);
             case PROJECT -> projectRows(s);
         }
-        rows.settle(SCROLL[page.ordinal()]);
+        // No taller than its rows, so a short page leaves more of the clip in view.
+        int room = panelY + panelH - PAD + 2 - top, used = Math.min(room, rows.fullHeight());
+        panelH -= room - used;
+        rows.place(top, used, SCROLL[page.ordinal()]);
     }
 
     private ButtonWidget small(String label, String tip, Runnable action) { return button(label, tip, 0, 0, 40, act(action)); }
@@ -540,6 +545,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
     }
 
     private void projectRows(MemoryViewer.Session s) {
+        MemoryProjects.ensureLoaded();
         var selected = MemoryProjects.selected();
         boolean ready = MemoryProjects.ready() && !s.loading && (s.visit != null || s.editStore.status() != MemoryEditStore.Status.SAVING);
         boolean has = ready && selected != null;
@@ -548,7 +554,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                 act(() -> { removingShot = false; MemoryProjects.nextProject(); }), () -> true);
         rows.link("Shot", "Goes to the next shot, in playback order.", MemoryProjects::shotLabel,
                 act(() -> { removingShot = false; MemoryProjects.nextShot(); }), () -> has);
-        rows.buttons(button("New Project", "Starts a named project with these scenes, this range or the full clip.", 0, 0, 40,
+        rows.buttons(small("New Project", "Starts a named project with these scenes, this range or the full clip.", ready,
                 () -> NativeUi.setScreen(minecraft, MemoryInputScreen.project(this, s))), small("Add Shot", "Adds this clip and its edits to the project.", has, () -> MemoryProjects.append(s)));
         rows.buttons(small("Open Shot", "Edits the selected shot. Changes stay in this project.", has, () -> openProject(s, MemoryProjects.Action.EDIT)),
                 small("Save Shot", "Updates the opened shot with your position, scenes, camera and edits.", ready && s.visit != null, () -> MemoryProjects.update(s)));
@@ -743,13 +749,21 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
         // The clip stays visible behind the controls.
     }
 
-    private static void window(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+    /** The dock's, the panel's and the lone buttons' glass in one pass, without a window's full-screen dim: only their own areas close it. */
+    private void windows(GuiGraphicsExtractor g) {
         int radius = MaterialSurface.WINDOW_RADIUS;
-        // The window's glass without its full-screen dim: only the panel's own area closes the pass.
         GlassSurface.beginGlassPass();
         GlassSurface.container(g, x, y, w, h, radius);
+        if (panelOpen) GlassSurface.container(g, panelX, panelY, panelW, panelH, radius);
+        int pill = BUTTON_H / 2;
+        GlassSurface.container(g, x, leaveY, optionsW, BUTTON_H, pill);
+        GlassSurface.container(g, leaveX, leaveY, leaveW, BUTTON_H, pill);
         GlassSurface.overlayDimLayer(g, x, y, w, h, radius, 0);
+        if (panelOpen) GlassSurface.overlayDimLayer(g, panelX, panelY, panelW, panelH, radius, 0);
         MaterialSurface.parent(g, x, y, w, h, radius, MaterialSurface.frameInset(radius));
+        if (panelOpen) MaterialSurface.parent(g, panelX, panelY, panelW, panelH, radius, MaterialSurface.frameInset(radius));
+        MaterialSurface.parent(g, x, leaveY, optionsW, BUTTON_H, pill, MaterialSurface.frameInset(pill));
+        MaterialSurface.parent(g, leaveX, leaveY, leaveW, BUTTON_H, pill, MaterialSurface.frameInset(pill));
     }
 
     @Override
@@ -759,8 +773,7 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
             onClose();
             return;
         }
-        window(g, x, y, w, h);
-        if (panelOpen) window(g, panelX, panelY, panelW, panelH);
+        windows(g);
 
         // Playback can pause by itself: the play button follows without a rebuild.
         boolean paused = s.playback.paused();

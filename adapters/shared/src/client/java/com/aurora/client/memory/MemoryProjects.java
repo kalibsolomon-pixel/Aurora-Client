@@ -41,12 +41,15 @@ final class MemoryProjects {
     }
 
     static String shotLabel() {
-        if (selected() == null) return "Create a project from this clip";
+        if (selected() == null) return "No shots yet";
         var cut = selected().cuts().get(shot);
         String name = com.aurora.client.util.StreamerMode.hideOtherNames() ? "Clip"
                 : cut.file().substring(0, cut.file().length() - MemoryClipFile.EXTENSION.length());
         return "Shot " + (shot + 1) + "/" + selected().cuts().size() + "  " + name;
     }
+
+    /** Reads the projects the first time a page needs them. A failed read waits for the player to retry. */
+    static void ensureLoaded() { if (!loaded && error == null) load(); }
 
     static void load() {
         if (busy || loaded && error == null) return;

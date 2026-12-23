@@ -32,7 +32,7 @@ public final class MemoryPathPreview {
     /** A frame around the eye itself is only lines across the view. */
     private static final double NEAR = 0.7, FAR = 128;
     private static final int MAX_FRAMES = 128;
-    private static final int PATH = 0xFF7AA2FF, KEY = 0xFFFFD24A, PICKED = 0xFFFFFFFF, OFF = 0x80B0B4C0, PLAYHEAD = 0xE0FFFFFF;
+    private static final int PATH = 0xFFFFD24A, KEY = 0xFFFFD24A, PICKED = 0xFFFF8A1F, OFF = 0x80B0B4C0, PLAYHEAD = 0xFFFF5252;
     private static final float WIDTH = 2f;
 
     /** Where a camera stands, then the 15 offsets of {@link MemoryCameraPath#frustum}. */

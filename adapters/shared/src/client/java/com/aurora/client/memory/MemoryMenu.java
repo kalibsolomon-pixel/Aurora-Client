@@ -6,6 +6,7 @@ import com.aurora.client.ui.component.MaterialSurface;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.aurora.client.ui.util.RenderUtil;
+import com.aurora.client.util.AuroraTheme;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -83,7 +84,7 @@ final class MemoryMenu {
         }
         if (shown < items.size()) {
             float track = h - 2f * PAD, thumb = track * shown / items.size();
-            RenderUtil.drawRoundedRectAA(g, x + w - 3, y + PAD + (track - thumb) * scroll / (items.size() - shown), 1.5f, thumb, 1,
+            RenderUtil.drawRoundedRectAA(g, x + w - 3, y + PAD + (track - thumb) * scroll / (items.size() - shown), 1.5f, thumb, AuroraTheme.RADIUS,
                     MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED));
         }
     }
