@@ -170,6 +170,46 @@ public final class MemoryCameraPath {
         return out;
     }
 
+    /**
+     * Cuts a line of {x, y, z, x, y, z} segments into dashes, longer ones on a
+     * long path so there are never many more than {@code max}. A segment that
+     * does not start where the last one ended begins a new dash.
+     */
+    public static double[] dashes(double[] segments, double dash, double gap, int max) {
+        double length = 0;
+        for (int i = 0; i + 5 < segments.length; i += 6) length += span(segments, i);
+        double grow = Math.max(1, length / ((dash + gap) * Math.max(1, max)));
+        double on = dash * grow, period = (dash + gap) * grow, phase = 0;
+        double[] out = new double[segments.length];
+        int count = 0;
+        for (int i = 0; i + 5 < segments.length; i += 6) {
+            if (i > 0 && (segments[i] != segments[i - 3] || segments[i + 1] != segments[i - 2] || segments[i + 2] != segments[i - 1])) phase = 0;
+            double span = span(segments, i);
+            for (double at = 0; at < span; ) {
+                boolean drawn = phase < on;
+                double step = Math.min(span - at, (drawn ? on : period) - phase);
+                if (drawn && step > 1e-9) {
+                    if (count + 6 > out.length) out = java.util.Arrays.copyOf(out, Math.max(12, out.length * 2));
+                    for (int end = 0; end < 2; end++) {
+                        double t = (at + end * step) / span;
+                        for (int axis = 0; axis < 3; axis++) out[count++] = lerp(segments[i + axis], segments[i + 3 + axis], t);
+                    }
+                }
+                at += step;
+                phase += step;
+                if (phase >= period - 1e-9) phase = 0;
+                // A step lost to rounding must not stall the walk.
+                if (step <= 1e-9) at += 1e-6;
+            }
+        }
+        return java.util.Arrays.copyOf(out, count);
+    }
+
+    private static double span(double[] s, int i) {
+        double x = s[i + 3] - s[i], y = s[i + 4] - s[i + 1], z = s[i + 5] - s[i + 2];
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+
     /** {@code degrees} brought into [-180, 180). */
     static float wrap(float degrees) {
         float d = degrees % 360f;

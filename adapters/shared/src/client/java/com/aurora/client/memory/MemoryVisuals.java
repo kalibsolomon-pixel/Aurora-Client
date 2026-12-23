@@ -53,6 +53,12 @@ public final class MemoryVisuals {
         MemoryViewer.editsChanged(s, "Weather: " + weatherLabel(s));
     }
 
+    static void setWeather(MemoryViewer.Session s, int index) {
+        s.edits.weather = WEATHERS[index];
+        apply(s);
+        MemoryViewer.editsChanged(s, "Weather: " + weatherLabel(s));
+    }
+
     static String weatherLabel(MemoryViewer.Session s) {
         int i = indexOf(WEATHERS, s.edits.weather);
         return WEATHER_LABELS[Math.max(0, i)];
@@ -137,8 +143,24 @@ public final class MemoryVisuals {
 
     // ---- Night vision and guides ----
 
-    /** Composition guides over the clip while watching (never in exports or saved with the clip). */
-    private static boolean guides;
+    /** Drawn over the clip while watching, never in exports or saved with the clip. */
+    enum Guide {
+        THIRDS("Rule of Thirds", "Lines a third of the way in, for framing. Never in exports."),
+        CENTER("Center", "A mark at the middle of the picture. Never in exports."),
+        CAMERA_PATH("Camera Path", "The path through the world, with a frame at each camera key. Never in exports."),
+        EXPORT_FRAME("Export Frame", "Shades what falls outside the picture at the export's resolution.");
+
+        final String label, tip;
+        Guide(String label, String tip) { this.label = label; this.tip = tip; }
+    }
+
+    private static final java.util.EnumSet<Guide> GUIDES = java.util.EnumSet.of(Guide.CAMERA_PATH);
+
+    static boolean shows(Guide guide) { return GUIDES.contains(guide); }
+
+    static void toggle(Guide guide) {
+        if (!GUIDES.remove(guide)) GUIDES.add(guide);
+    }
 
     public static void toggleNightVision(Minecraft mc) {
         MemoryViewer.Session s = MemoryViewer.session();
@@ -170,12 +192,8 @@ public final class MemoryVisuals {
     }
 
     public static void toggleGuides() {
-        guides = !guides;
-        MemoryNotices.record(guides ? "Guides on" : "Guides off");
-    }
-
-    public static boolean guides() {
-        return guides && MemoryViewer.watching();
+        toggle(Guide.THIRDS);
+        MemoryNotices.record(shows(Guide.THIRDS) ? "Guides on" : "Guides off");
     }
 
     // ---- Hiding ----

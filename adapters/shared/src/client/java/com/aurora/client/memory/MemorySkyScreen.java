@@ -4,9 +4,12 @@ import com.aurora.client.ui.component.Slider;
 
 /** Sky drafts affect only the paused replay, never its edits file. */
 final class MemorySkyScreen extends MemoryValueScreen {
-    MemorySkyScreen(MemoryViewerScreen parent, MemoryViewer.Session session) {
-        super(parent, session, "Time of day", !session.edits.timeKeys.isEmpty(), MemoryVisuals.TIMES.length,
-                session.edits.timeKeys.isEmpty() ? session.edits.timeOfDay : MemoryVisuals.visibleTicks(session));
+    MemorySkyScreen(MemoryViewerScreen parent, MemoryViewer.Session session) { this(parent, session, null, false); }
+
+    MemorySkyScreen(MemoryViewerScreen parent, MemoryViewer.Session session, MemoryEdits.KeyRef editing, boolean keyOnly) {
+        super(parent, session, keyOnly ? "Time of day key" : "Time of day", !session.edits.timeKeys.isEmpty(), MemoryVisuals.TIMES.length,
+                editing != null ? Math.round(session.edits.timeKeys.get(editing.index()).value)
+                        : session.edits.timeKeys.isEmpty() ? session.edits.timeOfDay : MemoryVisuals.visibleTicks(session), editing, keyOnly);
     }
 
     @Override long preset(int index) { return MemoryVisuals.TIMES[index]; }
@@ -32,7 +35,8 @@ final class MemorySkyScreen extends MemoryValueScreen {
     }
 
     @Override void save(boolean addKey) {
-        if (addKey) MemoryKeys.addTimeKey(session, current < 0 ? MemoryVisuals.visibleTicks(session) : current);
+        if (editing != null) MemoryKeys.setValue(session, editing, current < 0 ? MemoryVisuals.visibleTicks(session) : current);
+        else if (addKey) MemoryKeys.addTimeKey(session, current < 0 ? MemoryVisuals.visibleTicks(session) : current);
         else MemoryVisuals.setTime(session, current);
     }
 

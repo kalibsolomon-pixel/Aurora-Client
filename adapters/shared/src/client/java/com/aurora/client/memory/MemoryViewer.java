@@ -136,7 +136,7 @@ public final class MemoryViewer {
     private static final int KEY_C = 6, KEY_T = 23, KEY_K = 14, KEY_H = 11, KEY_P = 19, KEY_DELETE = 76;
     private static final int KEY_Y = 28, KEY_Z = 29, KEY_X = 27, KEY_R = 21, KEY_MINUS = 45, KEY_EQUALS = 46, KEY_COMMA = 54, KEY_PERIOD = 55;
     /** One game tick of recorded time: the frame-step size. */
-    private static final long STEP_MS = 50;
+    static final long STEP_MS = 50;
 
     private MemoryViewer() {}
 
@@ -464,6 +464,7 @@ public final class MemoryViewer {
         else if (screen instanceof MemoryPlayersScreen players) top = players.overlayTop();
         else if (screen instanceof MemoryValueScreen value) top = value.overlayTop();
         else if (screen instanceof MemoryInputScreen editor) top = editor.overlayTop();
+        else if (screen instanceof MemoryExportScreen) return 0;
         else return 0;
         // Chat and notices draw in GUI units. Round the occupied fraction up, including partial pixels.
         return screenH - Math.clamp((long) top * screenH / Math.max(1, screen.height), 0, screenH);
@@ -1153,6 +1154,8 @@ public final class MemoryViewer {
         float lensFov;
         float lensRoll;
         Long skyPreview;
+        /** The field of view being tried out in its key's screen, or 0. */
+        float fovPreview;
         final MemoryWorldClocks clocks = new MemoryWorldClocks();
         /** The newest recorded weather, for turning an override off again. */
         boolean recordedRaining;
@@ -1164,6 +1167,24 @@ public final class MemoryViewer {
         /** The edits as last saved, and the states before (undo) and after (redo) it, newest first. */
         String editsJson;
         final java.util.ArrayDeque<String> undo = new java.util.ArrayDeque<>();
+        /** The keys picked on the timeline. An edit made anywhere else can renumber keys, so it drops them. */
+        private final java.util.LinkedHashSet<MemoryEdits.KeyRef> selection = new java.util.LinkedHashSet<>();
+        private String selectionEdits;
+        int selectionVersion;
+
+        java.util.Set<MemoryEdits.KeyRef> selection() {
+            if (selectionEdits != editsJson && !selection.isEmpty()) select(List.of());
+            return selection;
+        }
+
+        void select(java.util.Collection<MemoryEdits.KeyRef> keys) {
+            var next = List.copyOf(keys);
+            selection.clear();
+            selection.addAll(next);
+            selectionEdits = editsJson;
+            selectionVersion++;
+        }
+
         final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();
         /** Recorded and added marker times, in order; rebuilt when a marker is added. */
         List<Long> markerTimes;

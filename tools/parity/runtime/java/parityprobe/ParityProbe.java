@@ -437,6 +437,21 @@ public final class ParityProbe implements ClientModInitializer {
                     case "previous-key" -> com.aurora.client.memory.MemoryViewer.jumpKey(client, false);
                     case "redo" -> com.aurora.client.memory.MemoryViewer.undo(false);
                     case "time-key" -> com.aurora.client.memory.MemoryKeys.addTimeKey();
+                    // `key <camera|fov|speed|time|shake> [value]`: a key at the playhead.
+                    case "key" -> {
+                        String[] p = args[2].split(" ");
+                        if (p[0].equals("camera")) com.aurora.client.memory.MemoryCamera.addKeyframe(client);
+                        else com.aurora.client.memory.MemoryKeys.put(p[0], Double.parseDouble(p[1]));
+                    }
+                    case "layer" -> com.aurora.client.memory.MemoryVisuals.toggle(
+                            com.aurora.client.memory.MemoryLayer.valueOf(args[2].toUpperCase(java.util.Locale.ROOT)));
+                    case "queue-add" -> com.aurora.client.memory.MemoryExport.queue(client, false);
+                    case "queue-start" -> com.aurora.client.memory.MemoryExport.queue(client, true);
+                    case "fold" -> ((com.aurora.client.memory.MemoryViewerScreen) NativeUi.screen(client)).fold(Boolean.parseBoolean(args[2]));
+                    case "timeline-menu" -> {
+                        String[] p = args[2].split(" ");
+                        ((com.aurora.client.memory.MemoryViewerScreen) NativeUi.screen(client)).timelineMenu(p[0], Double.parseDouble(p[1]));
+                    }
                     case "clear-keys" -> {
                         com.aurora.client.memory.MemoryKeys.clearSpeedKeys();
                         com.aurora.client.memory.MemoryKeys.clearTimeKeys();
@@ -538,6 +553,35 @@ public final class ParityProbe implements ClientModInitializer {
             }
             case "memory-state" -> System.out.println("[parity-probe] memory-state " + com.aurora.client.memory.MemoryViewer.describe(client)
                     + " export=" + (com.aurora.client.memory.MemoryExport.active() ? "active" : "idle"));
+            // `memory-voice <microphone|chat|both> <seconds>`: made-up speech (a warbling tone) through the
+            // same entry points as the microphone's and Simple Voice Chat's own. No device is opened.
+            case "memory-voice" -> {
+                boolean microphone = !args[1].equals("chat"), chat = !args[1].equals("microphone");
+                int frames = Integer.parseInt(args[2]) * 50;
+                var speaker = java.util.UUID.nameUUIDFromBytes("probe".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                Thread.ofPlatform().daemon().name("parity-probe-voice").start(() -> {
+                    long next = System.nanoTime();
+                    double own = 0, other = 0;
+                    for (int f = 0; f < frames; f++) {
+                        short[] mine = new short[960], theirs = new short[960];
+                        // One second of sound, half a second of silence.
+                        double loud = f % 75 < 50 ? 9000 : 0;
+                        for (int i = 0; i < 960; i++) {
+                            own += 2 * Math.PI * (330 + 40 * Math.sin(f / 8.0)) / 48_000;
+                            other += 2 * Math.PI * (660 + 80 * Math.sin(f / 5.0)) / 48_000;
+                            mine[i] = (short) (loud * Math.sin(own));
+                            theirs[i] = (short) (loud * Math.sin(other));
+                        }
+                        if (microphone) com.aurora.client.memory.MemoryMicrophone.accept(mine, 960);
+                        if (chat && loud > 0) com.aurora.client.memory.MemoryVoiceChat.hear(speaker, theirs, 48, 1);
+                        next += 20_000_000L;
+                        try { Thread.sleep(Math.max(0, (next - System.nanoTime()) / 1_000_000L)); }
+                        catch (InterruptedException stop) { return; }
+                    }
+                    System.out.println("[parity-probe] memory-voice finished");
+                });
+            }
+            case "memory-voice-screen" -> NativeUi.setScreen(client, new com.aurora.client.memory.MemoryVoiceScreen(NativeUi.screen(client)));
             // Recording and library, as their keys and buttons do.
             case "memory-record" -> com.aurora.client.memory.MemoryRecording.toggle(client);
             case "memory-pause" -> com.aurora.client.memory.MemoryRecording.togglePause();

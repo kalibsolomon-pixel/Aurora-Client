@@ -1750,24 +1750,38 @@ public final class FeatureRegistry {
                                 .description("When a server network moves you to another server, the recording carries on as a new part instead of stopping."),
                         new BooleanSetting("Recording Indicator",
                                 () -> cfg.memoryRecordingIndicator, v -> cfg.memoryRecordingIndicator = v).resetDefault(() -> defaults.memoryRecordingIndicator)
-                                .description("Shows a red dot and the recorded time in the top-right corner while recording."),
-                        new SectionHeaderSetting("Export"),
+                                .description("Shows a red dot and the recorded time in the top-right corner while recording, and a microphone whenever yours is open."),
+                        new SectionHeaderSetting("Voice"),
+                        ButtonSetting.semantic("Voice Recording", "Set Up", () -> {
+                                    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+                                    com.aurora.client.adapter.NativeUi.setScreen(mc,
+                                            new com.aurora.client.memory.MemoryVoiceScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
+                                })
+                                .description("Choose the microphone and check its level."),
+                        new BooleanSetting("Record Microphone",
+                                () -> cfg.memoryMicrophone, v -> cfg.memoryMicrophone = v).resetDefault(() -> defaults.memoryMicrophone)
+                                .description("Records your voice into clips and recordings, on its own track. The microphone is open while you play with Memory on. Nothing is sent anywhere."),
+                        new BooleanSetting("Record Voice Chat",
+                                () -> cfg.memoryVoiceChat, v -> cfg.memoryVoiceChat = v).resetDefault(() -> defaults.memoryVoiceChat)
+                                .description("With the Simple Voice Chat mod, records the players you hear, each on their own track. Tell them you are recording."),
+                        new SectionHeaderSetting("Export Defaults"),
                         new EnumSetting<>("Video Format", com.aurora.client.memory.MemoryExportPlan.Format.class,
                                 () -> cfg.memoryExportFormat, v -> cfg.memoryExportFormat = v).resetDefault(() -> defaults.memoryExportFormat)
                                 .labels(f -> f.label)
-                                .description("MP4, WebM and GIF use FFmpeg, which Aurora can download for you or find on your computer. GIF makes a small looping clip for sharing (no sound, at most 20 fps and 640 px wide). PNG Frames saves every frame as a picture instead."),
+                                .description("The export window has these and the rest: codec, encoder, bitrate, motion blur and sound. Videos and GIF use FFmpeg, which Aurora can download for you or find on your computer. GIF makes a small looping clip for sharing (no sound, at most 20 fps and 640 px wide). PNG Frames saves every frame as a picture instead."),
                         new EnumSetting<>("Resolution", com.aurora.client.memory.MemoryExportPlan.Resolution.class,
                                 () -> cfg.memoryExportResolution, v -> cfg.memoryExportResolution = v).resetDefault(() -> defaults.memoryExportResolution)
                                 .labels(r -> r.label)
                                 .description("Size and orientation of exported videos. Window uses the game window's size; presets render at their own size and aspect ratio."),
                         new EnumSetting<>("Frame Rate", com.aurora.client.memory.MemoryExportPlan.FrameRate.class,
-                                () -> cfg.memoryExportFrameRate, v -> cfg.memoryExportFrameRate = v).resetDefault(() -> defaults.memoryExportFrameRate)
+                                () -> cfg.memoryExportFrameRate, v -> MemorySettings.frameRate(cfg, v.fps)).resetDefault(() -> defaults.memoryExportFrameRate)
                                 .labels(f -> f.label)
-                                .description("Frames per second of exported videos. Exports are smooth at either, however fast your computer draws the game."),
+                                .visibleWhen(() -> cfg.memoryExportCustomFps == 0)
+                                .description("Frames per second of exported videos. Exports are smooth at any of them, however fast your computer draws the game."),
                         new EnumSetting<>("Video Quality", com.aurora.client.memory.MemoryExportPlan.Quality.class,
-                                () -> cfg.memoryExportQuality, v -> cfg.memoryExportQuality = v).resetDefault(() -> defaults.memoryExportQuality)
+                                () -> cfg.memoryExportQuality, v -> { cfg.memoryExportQuality = v; cfg.memoryExportBitrate = 0; }).resetDefault(() -> defaults.memoryExportQuality)
                                 .labels(q -> q.label)
-                                .visibleWhen(() -> cfg.memoryExportFormat.hasQuality())
+                                .visibleWhen(() -> cfg.memoryExportFormat.hasQuality() && cfg.memoryExportBitrate == 0)
                                 .description("Higher quality makes larger files."),
                         new BooleanSetting("Game Audio",
                                 () -> cfg.memoryExportAudio, v -> cfg.memoryExportAudio = v).resetDefault(() -> defaults.memoryExportAudio)
@@ -1780,7 +1794,7 @@ public final class FeatureRegistry {
                                     com.aurora.client.memory.MemoryFfmpeg.openConsent(mc, com.aurora.client.adapter.NativeUi.screen(mc), null);
                                 })
                                 .visibleWhen(() -> !com.aurora.client.memory.MemoryFfmpeg.hasManagedInstall())
-                                .description("Download an LGPL build of FFmpeg into your game folder for MP4, WebM and GIF exports. Shows the source, size and license before downloading."),
+                                .description("Download an LGPL build of FFmpeg into your game folder for video and GIF exports. Shows the source, size and license before downloading."),
                         ButtonSetting.semantic("Remove Downloaded FFmpeg", "Remove",
                                 com.aurora.client.memory.MemoryFfmpeg::removeManaged)
                                 .visibleWhen(com.aurora.client.memory.MemoryFfmpeg::hasManagedInstall)

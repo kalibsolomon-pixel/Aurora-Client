@@ -89,7 +89,7 @@ public final class MemoryViewerHud {
         MemoryViewer.Session s = MemoryViewer.session();
         if (s == null || s.listener == null) return;
         Minecraft mc = Minecraft.getInstance();
-        if (MemoryVisuals.guides()) guides(graphics, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+        guides(graphics, mc);
         if (NativeUi.screen(mc) != null) return;
         boolean wasDrawingHud = AuroraFontRenderer.isDrawingHud();
         AuroraFontRenderer.setDrawingHud(true);
@@ -101,19 +101,48 @@ public final class MemoryViewerHud {
     }
 
     /**
-     * Rule-of-thirds lines and a centre mark for framing shots. Part of the
-     * interface, so drawn after an export reads its frame and never in a video.
+     * Framing guides, laid out inside the picture an export would make. Part
+     * of the interface, so drawn after an export reads its frame and never in
+     * a video.
      */
-    private static void guides(GuiGraphicsExtractor g, int w, int h) {
-        int line = 0x55FFFFFF;
-        for (int i = 1; i <= 2; i++) {
-            int x = w * i / 3, y = h * i / 3;
-            RenderUtil.fillLogical(g, x, 0, x + 1, h, line);
-            RenderUtil.fillLogical(g, 0, y, w, y + 1, line);
+    private static void guides(GuiGraphicsExtractor g, Minecraft mc) {
+        boolean thirds = MemoryVisuals.shows(MemoryVisuals.Guide.THIRDS), center = MemoryVisuals.shows(MemoryVisuals.Guide.CENTER);
+        boolean frame = MemoryVisuals.shows(MemoryVisuals.Guide.EXPORT_FRAME);
+        if (!thirds && !center && !frame) return;
+        int screenW = mc.getWindow().getGuiScaledWidth(), screenH = mc.getWindow().getGuiScaledHeight();
+        int x = 0, y = 0, w = screenW, h = screenH;
+        if (frame) {
+            double aspect = MemoryPathPreview.exportAspect(mc);
+            // The picture keeps its height in the world, so a narrower video loses its sides and a wider one gains them.
+            w = Math.min(screenW, (int) Math.round(screenH * aspect));
+            h = Math.min(screenH, (int) Math.round(screenW / aspect));
+            x = (screenW - w) / 2;
+            y = (screenH - h) / 2;
+            int shade = 0x90000000, edge = 0xB0FFFFFF;
+            if (x > 0) {
+                RenderUtil.fillLogical(g, 0, 0, x, screenH, shade);
+                RenderUtil.fillLogical(g, x + w, 0, screenW, screenH, shade);
+                RenderUtil.fillLogical(g, x - 1, 0, x, screenH, edge);
+                RenderUtil.fillLogical(g, x + w, 0, x + w + 1, screenH, edge);
+            }
+            if (y > 0) {
+                RenderUtil.fillLogical(g, 0, 0, screenW, y, shade);
+                RenderUtil.fillLogical(g, 0, y + h, screenW, screenH, shade);
+                RenderUtil.fillLogical(g, 0, y - 1, screenW, y, edge);
+                RenderUtil.fillLogical(g, 0, y + h, screenW, y + h + 1, edge);
+            }
         }
-        int cx = w / 2, cy = h / 2;
-        RenderUtil.fillLogical(g, cx - 4, cy, cx + 5, cy + 1, line);
-        RenderUtil.fillLogical(g, cx, cy - 4, cx + 1, cy + 5, line);
+        int line = 0x55FFFFFF;
+        if (thirds) for (int i = 1; i <= 2; i++) {
+            int lx = x + w * i / 3, ly = y + h * i / 3;
+            RenderUtil.fillLogical(g, lx, y, lx + 1, y + h, line);
+            RenderUtil.fillLogical(g, x, ly, x + w, ly + 1, line);
+        }
+        if (center) {
+            int cx = screenW / 2, cy = screenH / 2;
+            RenderUtil.fillLogical(g, cx - 6, cy, cx + 7, cy + 1, 0x99FFFFFF);
+            RenderUtil.fillLogical(g, cx, cy - 6, cx + 1, cy + 7, 0x99FFFFFF);
+        }
     }
 
     private static void render(GuiGraphicsExtractor g, Minecraft mc, Font font, MemoryViewer.Session s, int screenW, int screenH) {
@@ -261,9 +290,7 @@ public final class MemoryViewerHud {
                 || !s.timeline.gaps().isEmpty()
                 || !s.timeline.markers().isEmpty()
                 || !s.edits.markers.isEmpty()
-                || !s.edits.camera.isEmpty()
-                || !s.edits.speedKeys.isEmpty()
-                || !s.edits.timeKeys.isEmpty();
+                || java.util.Arrays.stream(MemoryTrack.values()).anyMatch(track -> s.edits.keyCount(track) > 0);
     }
 
     private static long marksVersion(MemoryViewer.Session s, int inner, long themeGen, float scale) {

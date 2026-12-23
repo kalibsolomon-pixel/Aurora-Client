@@ -175,4 +175,23 @@ class MemoryCameraPathTest {
         assertEquals(33, MemoryCameraPath.shakePercent(1));
         assertArrayEquals(new float[2], MemoryCameraPath.shakePercent(1234, 0));
     }
+
+    @Test
+    void dashesCoverThePathAndRestartAtCuts() {
+        double[] line = {0, 0, 0, 1, 0, 0, 1, 0, 0, 3, 0, 0};
+        double[] dashes = MemoryCameraPath.dashes(line, 0.5, 0.5, 100);
+        double drawn = 0;
+        for (int i = 0; i < dashes.length; i += 6) drawn += dashes[i + 3] - dashes[i];
+        assertEquals(1.5, drawn, 1e-6);
+        // Half a dash fits before the cut; the far shot starts with a whole one.
+        double[] cut = MemoryCameraPath.dashes(new double[]{0, 0, 0, 0.75, 0, 0, 100, 0, 0, 101, 0, 0}, 0.5, 0.5, 100);
+        assertArrayEquals(new double[]{0, 0, 0, 0.5, 0, 0, 100, 0, 0, 100.5, 0, 0}, cut, 1e-6);
+    }
+
+    @Test
+    void dashesStayFewOnALongPath() {
+        double[] dashes = MemoryCameraPath.dashes(new double[]{0, 0, 0, 1e6, 0, 0}, 0.5, 0.5, 300);
+        assertTrue(dashes.length / 6 <= 301, dashes.length / 6 + " dashes");
+        assertEquals(0, MemoryCameraPath.dashes(new double[]{1, 1, 1, 1, 1, 1}, 0.5, 0.5, 300).length);
+    }
 }

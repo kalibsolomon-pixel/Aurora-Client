@@ -190,6 +190,14 @@ public final class MemoryExport {
         start(mc, false, new Request(MemorySettings.export(AuroraConfig.get()), null, null));
     }
 
+    /** Queues the clip as it stands, or starts the queue, as the export window's buttons do (the acceptance probe). */
+    public static void queue(Minecraft mc, boolean start) {
+        var s = MemoryViewer.session();
+        if (s == null) return;
+        if (start) s.queue.start(mc);
+        else s.queue.add(MemorySettings.export(AuroraConfig.get()));
+    }
+
     static void startProject(Minecraft mc, MemoryProjects.Visit visit) {
         start(mc, false, new Request(visit.movie().settings, visit, null));
     }
