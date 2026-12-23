@@ -1255,7 +1255,7 @@ public final class FeatureRegistry {
                                         com.aurora.client.adapter.NativeUi.setScreen(mc, new WaypointManagerScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
                                     }
                                 })
-                                .description("Opens the Waypoint Manager to view, edit, group, or delete saved waypoints."),
+                                .description("Manage waypoints, choose icons and organize folders."),
                         ButtonSetting.semantic("Drop at Current Position", "Drop",
                                 () -> {
                                     com.aurora.client.feature.impl.WaypointFeature feat =
@@ -1268,6 +1268,10 @@ public final class FeatureRegistry {
                         new KeybindSetting("Drop Key",
                                 () -> cfg.waypointDropKey, v -> cfg.waypointDropKey = v).resetDefault(() -> defaults.waypointDropKey).keyId("key.aurora.waypoint_drop")
                                 .description("Press to drop a waypoint at your current position. Defaults to unbound."),
+                        new BooleanSetting("Multi-Block Drop",
+                                () -> cfg.waypointMultiBlockDrop, v -> cfg.waypointMultiBlockDrop = v)
+                                .resetDefault("waypointMultiBlockDrop", () -> defaults.waypointMultiBlockDrop)
+                                .description("Hold the Drop Key while moving to mark up to 64 floor blocks. Release to save one waypoint. Tap for a single block."),
                         new KeybindSetting("Open Manager Key",
                                 () -> cfg.waypointManagerKey, v -> cfg.waypointManagerKey = v).resetDefault(() -> defaults.waypointManagerKey).keyId("key.aurora.waypoint_manager")
                                 .description("Press to open the Waypoint Manager screen. Defaults to unbound."),
@@ -1283,7 +1287,7 @@ public final class FeatureRegistry {
                         SliderSetting.ofInt("Block Highlight Radius",
                                 () -> cfg.waypointBlockRadius, v -> cfg.waypointBlockRadius = v, 0, 4).resetDefault(() -> defaults.waypointBlockRadius)
                                 .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BEAM)
-                                .description("Size of the floor highlight around the block (0 = single block, 1 = 3×3)."),
+                                .description("Size of a single waypoint highlight (0 = one block, 1 = 3×3). Multi-block marks keep their exact shape."),
                         new ColorSetting("Block Outline", () -> cfg.waypointBlockOutlineColorOverride,
                                 v -> cfg.waypointBlockOutlineColorOverride = v)
                                 .resetDefault(() -> defaults.waypointBlockOutlineColorOverride).opaqueOnly()

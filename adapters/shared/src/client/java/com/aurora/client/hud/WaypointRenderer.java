@@ -7,6 +7,7 @@ import com.aurora.client.hud.module.HudModule;
 import com.aurora.client.hud.module.KeystrokesModule;
 import com.aurora.client.hud.module.MinimapModule;
 import com.aurora.client.worldmap.MapMarkers;
+import com.aurora.client.worldmap.WaypointBlocks;
 import com.aurora.client.ui.util.MaterialIconRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -49,10 +50,15 @@ public final class WaypointRenderer {
 
     /** Padding from screen edges when a waypoint is off-screen. */
     private static final int LABEL_EDGE_MARGIN = 24;
+    private static final int EXTRA_BLOCK_BUDGET = 256;
+    private static final String[] PROGRESS = new String[WaypointBlocks.LIMIT + 1];
 
     private static final Vector3f VERTEX = new Vector3f();
     private static final String[] METERS_CACHE = new String[1025];
     static {
+        for (int i = 1; i < PROGRESS.length; i++) {
+            PROGRESS[i] = "Marking " + i + " / " + WaypointBlocks.LIMIT + "  ·  Release to save";
+        }
         for (int i = 0; i < METERS_CACHE.length; i++) METERS_CACHE[i] = i + "m";
     }
 
@@ -136,7 +142,8 @@ public final class WaypointRenderer {
         if (feat == null) return;
 
         List<Waypoint> list = feat.nearbyWaypoints();
-        if (list.isEmpty()) return;
+        Waypoint preview = feat.preview();
+        if (list.isEmpty() && preview == null) return;
 
         Camera cam = com.aurora.client.adapter.NativeUi.mainCamera(mc);
         if (cam == null) return;
@@ -148,13 +155,11 @@ public final class WaypointRenderer {
             String curDim = dimensionString(mc);
             Vec3 camPos = cam.position();
 
-            AuroraConfig.WaypointDisplay mode = cfg.waypointDisplay == null
-                    ? AuroraConfig.WaypointDisplay.BEAM
-                    : cfg.waypointDisplay;
-            boolean drawBeam  = mode == AuroraConfig.WaypointDisplay.BEAM
-                             || mode == AuroraConfig.WaypointDisplay.BOTH;
-            boolean drawBlock = mode == AuroraConfig.WaypointDisplay.BLOCK
-                             || mode == AuroraConfig.WaypointDisplay.BOTH;
+            if (preview != null && curDim.equals(preview.dimension)) {
+                drawBlocks(matrices, consumers, preview, camPos, 0, preview.color & 0xFFFFFF, 255, WaypointBlocks.LIMIT);
+            }
+            // Bound extra geometry independently so every ordinary marker retains its anchor.
+            int extras = EXTRA_BLOCK_BUDGET;
             float beamWidth = (float) com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointBeamWidth, .1, 1);
             int blockRadius = com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointBlockRadius, 0, 16);
 
@@ -170,13 +175,15 @@ public final class WaypointRenderer {
                 int rgb = w.color & 0xFFFFFF;
 
                 boolean selected = java.util.Objects.equals(w.id, destination);
-                if (drawBeam) {
+                var mode = w.display == null ? cfg.waypointDisplay : w.display;
+                boolean drawBlock = mode == AuroraConfig.WaypointDisplay.BLOCK || mode == AuroraConfig.WaypointDisplay.BOTH;
+                if (mode != AuroraConfig.WaypointDisplay.BLOCK) {
                     double distance = Math.hypot(w.x + .5 - camPos.x, w.z + .5 - camPos.z);
                     float opacity = beamOpacity(distance);
                     if (opacity > 0) drawBeam(matrices, consumers, w, camPos, beamWidth,
                             beamHeight(distance), rgb, Math.round(a * opacity), selected);
                 }
-                if (drawBlock) drawBlockHighlight(matrices, consumers, w, camPos, blockRadius, rgb, a);
+                if (drawBlock) extras = drawBlocks(matrices, consumers, w, camPos, blockRadius, rgb, a, extras);
                 // Leave an exact landing mark even when the beam fades at close range.
                 if (!drawBlock || selected) {
                     double inset = drawBlock ? .12 : .02;
@@ -209,12 +216,17 @@ public final class WaypointRenderer {
         if (mc.debugEntries != null && mc.debugEntries.isOverlayVisible()) return;
 
         AuroraConfig cfg = AuroraConfig.get();
-        if (!cfg.waypointsEnabled || !cfg.waypointShowLabel) return;
+        if (!cfg.waypointsEnabled) return;
 
         WaypointFeature feat = WaypointFeature.get();
         if (feat == null) return;
         List<Waypoint> list = feat.nearbyWaypoints();
-        if (list.isEmpty()) return;
+        Waypoint preview = feat.preview();
+        if (preview != null) {
+            String progress = PROGRESS[preview.blockCount()];
+            g.text(mc.font, progress, (g.guiWidth() - mc.font.width(progress)) / 2, g.guiHeight() / 2 + 18, -1, true);
+        }
+        if (list.isEmpty() || !cfg.waypointShowLabel) return;
 
         Camera cam = com.aurora.client.adapter.NativeUi.mainCamera(mc);
         if (cam == null) return;
@@ -418,6 +430,19 @@ public final class WaypointRenderer {
      */
     private static final float HIGHLIGHT_EPSILON = 0.010f;
 
+    private static int drawBlocks(PoseStack matrices, WorldGeometryBuffers consumers, Waypoint w, Vec3 camera,
+                                  int radius, int rgb, int alpha, int remaining) {
+        drawBlockHighlight(matrices, consumers, w.x, w.y, w.z, camera, w.blocks == null ? radius : 0, rgb, alpha);
+        if (w.blocks != null) {
+            var offsets = w.blocks.offsets();
+            for (int i = 0; i < offsets.size() && remaining > 0; i++, remaining--) {
+                var o = offsets.get(i);
+                drawBlockHighlight(matrices, consumers, w.x + o.x(), w.y + o.y(), w.z + o.z(), camera, 0, rgb, alpha);
+            }
+        }
+        return remaining;
+    }
+
     /**
      * Draws a translucent filled box + a brighter outline at the waypoint's
      * stored block position. The radius expands only across the horizontal
@@ -430,19 +455,19 @@ public final class WaypointRenderer {
      * device-pixel width, so distant edges do not shrink into subpixel slabs.
      */
     private static void drawBlockHighlight(PoseStack matrices, WorldGeometryBuffers consumers,
-                                            Waypoint w, Vec3 camPos, int radius,
+                                            int x, int y, int z, Vec3 camPos, int radius,
                                             int rgb, int a) {
         matrices.pushPose();
         Matrix4f m = matrices.last().pose();
 
         // Horizontal radius on X/Z; always a single block of height so the
         // overlay marks the floor tile without rising into a column.
-        float x1 = (float) (w.x - radius - camPos.x) - HIGHLIGHT_EPSILON;
-        float y1 = (float) (w.y - camPos.y) - HIGHLIGHT_EPSILON;
-        float z1 = (float) (w.z - radius - camPos.z) - HIGHLIGHT_EPSILON;
-        float x2 = (float) (w.x + radius + 1 - camPos.x) + HIGHLIGHT_EPSILON;
-        float y2 = (float) (w.y + 1 - camPos.y) + HIGHLIGHT_EPSILON;
-        float z2 = (float) (w.z + radius + 1 - camPos.z) + HIGHLIGHT_EPSILON;
+        float x1 = (float) (x - radius - camPos.x) - HIGHLIGHT_EPSILON;
+        float y1 = (float) (y - camPos.y) - HIGHLIGHT_EPSILON;
+        float z1 = (float) (z - radius - camPos.z) - HIGHLIGHT_EPSILON;
+        float x2 = (float) (x + radius + 1 - camPos.x) + HIGHLIGHT_EPSILON;
+        float y2 = (float) (y + 1 - camPos.y) + HIGHLIGHT_EPSILON;
+        float z2 = (float) (z + radius + 1 - camPos.z) + HIGHLIGHT_EPSILON;
 
         VertexConsumer buf = consumers.getBuffer(RenderTypes.debugQuads());
 
@@ -455,10 +480,10 @@ public final class WaypointRenderer {
         int override = AuroraConfig.get().waypointBlockOutlineColorOverride;
         int lineArgb = (Math.min(255, a + 38) << 24) | (override == 0 ? rgb : override & 0xFFFFFF);
         WorldLineRenderer.drawBoxOutline(WorldLineRenderer.getOccludedLineBuffer(consumers), m, camPos,
-                w.x - radius - (double) HIGHLIGHT_EPSILON, w.y - (double) HIGHLIGHT_EPSILON,
-                w.z - radius - (double) HIGHLIGHT_EPSILON,
-                w.x + radius + 1d + HIGHLIGHT_EPSILON, w.y + 1d + HIGHLIGHT_EPSILON,
-                w.z + radius + 1d + HIGHLIGHT_EPSILON, lineArgb, 2, false);
+                x - radius - (double) HIGHLIGHT_EPSILON, y - (double) HIGHLIGHT_EPSILON,
+                z - radius - (double) HIGHLIGHT_EPSILON,
+                x + radius + 1d + HIGHLIGHT_EPSILON, y + 1d + HIGHLIGHT_EPSILON,
+                z + radius + 1d + HIGHLIGHT_EPSILON, lineArgb, 2, false);
 
         matrices.popPose();
     }

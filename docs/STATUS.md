@@ -93,6 +93,13 @@ Aurora leaves font references, shader reloads, ZIP access and final mipmap pixel
 - A full cache now counts clean regions and pending saves toward a reserve of four eviction candidates, one tick of incoming loads. It still submits at most two extra saves per tick. Dirty regions stay pinned until their current revision is on disk. The 30-second autosave and disconnect paths still flush changes.
 - In a Java 25 microbenchmark on the 26.3 classpath, 64 missing regions held 0 MiB of native pixels, down from 64 MiB. Repainting a resident overview allocated 0 bytes on the measured thread, down from 1,048,648 bytes. Median time to install an already decoded region fell from 198 to 67 microseconds. Overview generation from saved terrain pixels fell from 296 to 217 microseconds. These are isolated cache operations, excluding disk access, GPU submission and frame timing. Each result uses three JVMs per revision and seven timed batches after warm-up, with the same pixel checksums on both revisions.
 
+**Waypoint icons, folders and multi-block highlights** (2026-12-23)
+
+- In **Waypoints**, bind **Drop Key** and turn on **Multi-Block Drop**. Tap to mark one spot or hold while moving to preview up to 64 distinct floor blocks. Release to save one waypoint. Opening a screen, dying or changing worlds cancels the preview. The option starts off.
+- The first block is the map pin and navigation target. Editing its coordinates moves the entire shape. **Clear extras** keeps just the first block when you save. A multi-block mark ignores the single-block radius and starts with **Both** if your global setting is **Beam**. The world renderer draws up to 256 extra blocks per frame, giving the destination priority.
+- In **Edit Waypoint**, choose a searchable icon for the manager, HUD and both maps. The cycle button restores basic shapes. **Style** lets an individual waypoint follow the global display or use Beam, Block or Both.
+- Existing groups appear as folders. Type a folder name in the editor or browse saved folders. **All folders** opens the searchable list with counts. Dropping from the manager while filtering by folder adds the waypoint to it. Hiding a folder still affects matching names across worlds. In the manager, press Ctrl+F to search and Enter to edit the first match.
+
 **Waypoint navigation** (2026-12-12)
 
 - **Waypoints** marks hidden entries and your destination. Distance sorting puts the current dimension first. **Save** and Enter keep the current destination, including when you add a marker. **Save & navigate** and **Save & stop** validate and save your edits before changing navigation.

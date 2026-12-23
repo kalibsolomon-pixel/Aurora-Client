@@ -262,6 +262,7 @@
   "hitboxToggleKey": 5,
   "totemResetKey": 14,
   "waypointDropKey": -1,
+  "waypointMultiBlockDrop": false,
   "waypointManagerKey": -1,
   "waypointMaxVisible": 64,
   "waypointWorldMarkerLimit": 16,
