@@ -1014,5 +1014,18 @@
   "memoryExportFrameRate": "FPS_60",
   "memoryExportQuality": "HIGH",
   "memoryExportHud": false,
-  "memoryExportAudio": true
+  "memoryExportAudio": true,
+  "memoryExportCodec": "H264",
+  "memoryExportBitrate": 0,
+  "memoryExportWidth": 1920,
+  "memoryExportHeight": 1080,
+  "memoryExportCustomFps": 0,
+  "memoryExportBlur": 1,
+  "memoryExportSmooth": false,
+  "memoryExportMicrophone": true,
+  "memoryExportVoiceChat": true,
+  "memoryExportGameVolume": 100,
+  "memoryExportAudioCodec": "AAC",
+  "memoryExportAudioBitrate": 192,
+  "memoryExportSeparateTracks": false
 }

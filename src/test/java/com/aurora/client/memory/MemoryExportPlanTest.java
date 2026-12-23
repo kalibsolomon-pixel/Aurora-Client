@@ -246,7 +246,7 @@ class MemoryExportPlanTest {
                 MemoryExportPlan.outputName("Fight", "2026-12-10_10.00.00", MemoryExportPlan.Format.MP4));
         assertEquals("Fight export s", MemoryExportPlan.outputName("Fight", "s", MemoryExportPlan.Format.PNG));
         assertEquals("frame_000042.png", MemoryExportPlan.frameName(42));
-        assertEquals(MemoryExportPlan.Format.WEBM, MemoryExportPlan.Format.MP4.next());
+        assertEquals(MemoryExportPlan.Format.MKV, MemoryExportPlan.Format.MP4.next());
         assertEquals(MemoryExportPlan.Format.MP4, MemoryExportPlan.Format.PNG.next());
         assertFalse(MemoryExportPlan.Format.PNG.needsFfmpeg());
         assertEquals(MemoryExportPlan.Format.GIF, MemoryExportPlan.Format.WEBM.next());
@@ -268,8 +268,8 @@ class MemoryExportPlanTest {
         assertTrue(gif.endsWith("-loop 0 " + gifOut));
         assertTrue(String.join(" ", new MemoryExportPlan(0, 1_000, 15, 1).gifPaletteCommand("ffmpeg", part, palette))
                 .contains("fps=15,"), "slower clips keep their own rate");
-        assertEquals(MemoryExportPlan.Quality.HIGH, MemoryExportPlan.Quality.SMALL.next());
-        assertEquals(MemoryExportPlan.FrameRate.FPS_30, MemoryExportPlan.FrameRate.FPS_60.next());
+        assertEquals(MemoryExportPlan.Quality.BEST, MemoryExportPlan.Quality.SMALL.next());
+        assertEquals(MemoryExportPlan.FrameRate.FPS_120, MemoryExportPlan.FrameRate.FPS_60.next());
         assertEquals("60 fps", MemoryExportPlan.FrameRate.FPS_60.label);
 
         assertEquals(MemoryExportPlan.Resolution.HD_720, MemoryExportPlan.Resolution.WINDOW.next());
@@ -277,7 +277,7 @@ class MemoryExportPlanTest {
         assertEquals(MemoryExportPlan.Resolution.QHD_1440, MemoryExportPlan.Resolution.FHD_1080.next());
         assertEquals(MemoryExportPlan.Resolution.UHD_4K, MemoryExportPlan.Resolution.QHD_1440.next());
         assertEquals(MemoryExportPlan.Resolution.VERTICAL_1080, MemoryExportPlan.Resolution.UHD_4K.next());
-        assertEquals(MemoryExportPlan.Resolution.WINDOW, MemoryExportPlan.Resolution.VERTICAL_1080.next());
+        assertEquals(MemoryExportPlan.Resolution.WINDOW, MemoryExportPlan.Resolution.CUSTOM.next());
         assertTrue(MemoryExportPlan.Resolution.WINDOW.isWindow());
         assertFalse(MemoryExportPlan.Resolution.VERTICAL_1080.isWindow());
         assertEquals("Vertical 1080×1920", MemoryExportPlan.Resolution.VERTICAL_1080.label);

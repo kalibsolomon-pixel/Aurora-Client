@@ -119,11 +119,55 @@ public final class MemoryCameraPath {
      */
     public static float[] shake(long timeMs, int level) {
         if (level <= 0) return ZERO_SHAKE;
-        float amp = SHAKE_DEGREES[Math.min(level, SHAKE_DEGREES.length - 1)];
+        return shakeBy(timeMs, SHAKE_DEGREES[Math.min(level, SHAKE_DEGREES.length - 1)]);
+    }
+
+    /** Keyed shake is a percentage of the Strong preset. */
+    public static final double MAX_SHAKE_PERCENT = 400;
+
+    /** The keyed strength that matches a {@link MemoryEdits#cameraShake} level. */
+    public static double shakePercent(int level) {
+        return Math.round(100 * SHAKE_DEGREES[Math.clamp(level, 0, SHAKE_DEGREES.length - 1)] / SHAKE_DEGREES[2]);
+    }
+
+    public static float[] shakePercent(long timeMs, double percent) {
+        return percent > 0 ? shakeBy(timeMs, (float) (Math.min(percent, MAX_SHAKE_PERCENT) / 100 * SHAKE_DEGREES[2])) : ZERO_SHAKE;
+    }
+
+    private static float[] shakeBy(long timeMs, float amp) {
         double t = timeMs / 1000.0;
         double yaw = 0.55 * Math.sin(t * 1.31 + 0.4) + 0.30 * Math.sin(t * 2.17 + 1.9) + 0.15 * Math.sin(t * 3.73 + 4.2);
         double pitch = 0.55 * Math.sin(t * 1.07 + 2.6) + 0.30 * Math.sin(t * 2.59 + 0.7) + 0.15 * Math.sin(t * 4.11 + 3.3);
         return new float[]{(float) (yaw * amp), (float) (pitch * amp)};
+    }
+
+    /**
+     * The corners of a camera's view {@code depth} blocks ahead of it, as
+     * {x, y, z} offsets from the camera: top left, top right, bottom right and
+     * bottom left as seen through it, then the tip of the "up" mark. Yaw,
+     * pitch and roll follow the game's conventions; {@code fov} is vertical.
+     */
+    public static double[] frustum(float yaw, float pitch, float roll, float fov, double aspect, double depth) {
+        double y = Math.toRadians(yaw), p = Math.toRadians(pitch), r = Math.toRadians(roll);
+        double fx = -Math.sin(y) * Math.cos(p), fy = -Math.sin(p), fz = Math.cos(y) * Math.cos(p);
+        // The camera's right and up before roll: right is level, up is perpendicular to both.
+        double rx = -Math.cos(y), rz = -Math.sin(y);
+        double ux = -Math.sin(y) * Math.sin(p), uy = Math.cos(p), uz = Math.cos(y) * Math.sin(p);
+        double c = Math.cos(r), n = Math.sin(r);
+        double rrx = rx * c - ux * n, rry = -uy * n, rrz = rz * c - uz * n;
+        double urx = ux * c + rx * n, ury = uy * c, urz = uz * c + rz * n;
+        double h = Math.tan(Math.toRadians(Math.clamp(fov, 5, 150)) / 2) * depth, w = h * aspect;
+        double[] out = new double[15];
+        int[] sx = {-1, 1, 1, -1}, sy = {1, 1, -1, -1};
+        for (int i = 0; i < 4; i++) {
+            out[i * 3] = fx * depth + rrx * w * sx[i] + urx * h * sy[i];
+            out[i * 3 + 1] = fy * depth + rry * w * sx[i] + ury * h * sy[i];
+            out[i * 3 + 2] = fz * depth + rrz * w * sx[i] + urz * h * sy[i];
+        }
+        out[12] = fx * depth + urx * h * 1.45;
+        out[13] = fy * depth + ury * h * 1.45;
+        out[14] = fz * depth + urz * h * 1.45;
+        return out;
     }
 
     /** {@code degrees} brought into [-180, 180). */

@@ -76,25 +76,50 @@ public final class MemoryExportAudioPlan {
         return output.resolveSibling(base + ".mux" + format.extension);
     }
 
+    /** One finished WAV and the name its track gets in the video. */
+    public record Track(Path wav, String title) {}
+
     /**
      * Second-pass FFmpeg command that stream-copies the encoded video and
      * muxes the captured WAV audio (AAC for MP4, Opus for WebM).
      */
     public static List<String> muxCommand(String ffmpeg, Path videoInput, Path wavInput,
                                           MemoryExportPlan.Format format, Path output) {
-        List<String> cmd = new ArrayList<>(List.of(
-                ffmpeg, "-y", "-loglevel", "error",
-                "-i", videoInput.toString(),
-                "-i", wavInput.toString(),
-                "-map", "0:v:0", "-map", "1:a:0",
-                "-c:v", "copy"));
-        switch (format) {
-            case MP4 -> cmd.addAll(List.of("-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"));
-            case WEBM -> cmd.addAll(List.of("-c:a", "libopus", "-b:a", "160k"));
-            case PNG -> throw new IllegalArgumentException("PNG frames do not mux with FFmpeg");
-            case GIF -> throw new IllegalArgumentException("GIFs carry no audio");
+        return muxCommand(ffmpeg, videoInput, List.of(new Track(wavInput, "")), format,
+                format == MemoryExportPlan.Format.WEBM ? MemoryAudioCodec.OPUS : MemoryAudioCodec.AAC, 0, output);
+    }
+
+    /** As above with every track in {@code tracks}, the first of which players use unless told otherwise. */
+    public static List<String> muxCommand(String ffmpeg, Path videoInput, List<Track> tracks, MemoryExportPlan.Format format,
+                                          MemoryAudioCodec codec, int kbps, Path output) {
+        if (format == MemoryExportPlan.Format.PNG) throw new IllegalArgumentException("PNG frames do not mux with FFmpeg");
+        if (!format.carriesAudio()) throw new IllegalArgumentException(format + " carries no audio");
+        if (tracks.isEmpty()) throw new IllegalArgumentException("nothing to mux");
+        MemoryAudioCodec used = format.audioCodec(codec);
+        List<String> cmd = new ArrayList<>(List.of(ffmpeg, "-y", "-loglevel", "error", "-i", videoInput.toString()));
+        for (Track track : tracks) cmd.addAll(List.of("-i", track.wav().toString()));
+        cmd.addAll(List.of("-map", "0:v:0"));
+        for (int i = 0; i < tracks.size(); i++) cmd.addAll(List.of("-map", (i + 1) + ":a:0"));
+        cmd.addAll(List.of("-c:v", "copy", "-c:a", used.ffmpegName));
+        if (used.hasBitrate()) {
+            int rate = kbps > 0 ? kbps : used == MemoryAudioCodec.AAC ? 192 : 160;
+            cmd.addAll(List.of("-b:a", rate + "k"));
         }
+        if (tracks.size() > 1) {
+            for (int i = 0; i < tracks.size(); i++) {
+                cmd.addAll(List.of("-metadata:s:a:" + i, "title=" + tracks.get(i).title()));
+                cmd.addAll(List.of("-disposition:a:" + i, i == 0 ? "default" : "0"));
+            }
+        }
+        if (format == MemoryExportPlan.Format.MP4 || format == MemoryExportPlan.Format.MOV)
+            cmd.addAll(List.of("-movflags", "+faststart"));
         cmd.add(output.toString());
         return cmd;
+    }
+
+    /** A separate track's WAV, beside the mix. {@code name} is a fixed file-safe word. */
+    public static Path trackPath(Path output, MemoryExportPlan.Format format, String name) {
+        return format == MemoryExportPlan.Format.PNG ? output.resolve(name + ".wav")
+                : output.resolveSibling(output.getFileName() + "." + name + ".wav");
     }
 }

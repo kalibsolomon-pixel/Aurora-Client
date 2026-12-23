@@ -397,7 +397,8 @@ public final class MemoryViewerScreen extends NativeGui.ScreenBase implements Th
                         act(() -> {
                             cfg.memoryPresets.put(slot, new MemoryPreset(s.mode.name(), s.lensFov, s.lensRoll,
                                     s.edits.cameraShake, s.interpolation, cfg.memoryExportFormat, cfg.memoryExportResolution,
-                                    cfg.memoryExportFrameRate, cfg.memoryExportQuality, cfg.memoryExportAudio, cfg.memoryExportHud));
+                                    cfg.memoryExportFrameRate, cfg.memoryExportQuality, cfg.memoryExportAudio, cfg.memoryExportHud,
+                                    com.aurora.client.config.MemorySettings.export(cfg)));
                             AuroraConfig.save();
                         })),
                 new Control("Use preset", "Apply the selected camera and export settings. Path requires two camera keys.",

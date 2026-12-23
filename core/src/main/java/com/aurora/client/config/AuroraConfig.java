@@ -1661,7 +1661,18 @@ public class AuroraConfig implements Cloneable {
     public boolean memoryContinueAcrossServers = true;
     /** The red dot and time in the top-right corner while recording. */
     public boolean memoryRecordingIndicator = true;
-    /** Video export: MP4 or WebM through FFmpeg, or a folder of PNG frames. */
+    /**
+     * Records the player's own microphone into clips, stored on this computer only. Off until
+     * the player turns it on; the recording indicator shows while it listens.
+     */
+    public boolean memoryMicrophone = false;
+    /** The capture device's name, or empty for the system's default. */
+    public String memoryMicrophoneDevice = "";
+    /** Quieter than this, in decibels, counts as silence and isn't recorded. */
+    public int memoryMicrophoneThreshold = -50;
+    /** Records what other people say over Simple Voice Chat, as the player heard it. */
+    public boolean memoryVoiceChat = false;
+    /** Video export: a video through FFmpeg, or a folder of PNG frames. */
     public com.aurora.client.memory.MemoryExportPlan.Format memoryExportFormat = com.aurora.client.memory.MemoryExportPlan.Format.MP4;
     public com.aurora.client.memory.MemoryExportPlan.Resolution memoryExportResolution = com.aurora.client.memory.MemoryExportPlan.Resolution.WINDOW;
     public com.aurora.client.memory.MemoryExportPlan.FrameRate memoryExportFrameRate = com.aurora.client.memory.MemoryExportPlan.FrameRate.FPS_60;
@@ -1671,6 +1682,28 @@ public class AuroraConfig implements Cloneable {
     public boolean memoryExportHud = false;
     /** Captures Minecraft's own sounds and music into exports via OpenAL loopback; speakers stay silent during export. */
     public boolean memoryExportAudio = true;
+    public com.aurora.client.memory.MemoryVideoCodec memoryExportCodec = com.aurora.client.memory.MemoryVideoCodec.H264;
+    /** FFmpeg's name for the encoder, or empty to let Memory pick one. */
+    public String memoryExportEncoder = "";
+    /** Video bitrate in kbps, or 0 to encode to the quality instead. */
+    public int memoryExportBitrate = 0;
+    /** The Custom resolution's size. */
+    public int memoryExportWidth = 1920;
+    public int memoryExportHeight = 1080;
+    /** A frame rate that isn't one of the presets, or 0 to use {@link #memoryExportFrameRate}. */
+    public int memoryExportCustomFps = 0;
+    /** Rendered frames blended into each video frame as motion blur; 1 is off. */
+    public int memoryExportBlur = 1;
+    /** Renders at twice the size and averages down, for smooth edges. */
+    public boolean memoryExportSmooth = false;
+    public boolean memoryExportMicrophone = true;
+    public boolean memoryExportVoiceChat = true;
+    /** Game sound in exports, in percent. */
+    public int memoryExportGameVolume = 100;
+    public com.aurora.client.memory.MemoryAudioCodec memoryExportAudioCodec = com.aurora.client.memory.MemoryAudioCodec.AAC;
+    public int memoryExportAudioBitrate = 192;
+    /** Adds the game, microphone and voice chat as their own tracks after the mix. */
+    public boolean memoryExportSeparateTracks = false;
 
 
     public static AuroraConfig get() { return INSTANCE; }

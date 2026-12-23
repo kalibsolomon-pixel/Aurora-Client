@@ -108,21 +108,40 @@ public final class MemoryFfmpegPlan {
 
     /** Supported video encoders that Memory can drive with quality settings. */
     public enum VideoEncoder {
-        LIBX264("libx264", true),
-        H264_MF("h264_mf", true),
-        LIBOPENH264("libopenh264", true),
-        H264_NVENC("h264_nvenc", true),
-        H264_QSV("h264_qsv", true),
-        H264_AMF("h264_amf", true),
-        LIBVPX_VP9("libvpx-vp9", false),
-        LIBVPX("libvpx", false);
+        LIBX264("libx264", MemoryVideoCodec.H264, "x264 (CPU)", false),
+        H264_MF("h264_mf", MemoryVideoCodec.H264, "Windows", true),
+        LIBOPENH264("libopenh264", MemoryVideoCodec.H264, "OpenH264 (CPU)", false),
+        H264_NVENC("h264_nvenc", MemoryVideoCodec.H264, "NVIDIA", true),
+        H264_QSV("h264_qsv", MemoryVideoCodec.H264, "Intel", true),
+        H264_AMF("h264_amf", MemoryVideoCodec.H264, "AMD", true),
+        H264_VIDEOTOOLBOX("h264_videotoolbox", MemoryVideoCodec.H264, "Apple", true),
+        LIBX265("libx265", MemoryVideoCodec.HEVC, "x265 (CPU)", false),
+        HEVC_NVENC("hevc_nvenc", MemoryVideoCodec.HEVC, "NVIDIA", true),
+        HEVC_QSV("hevc_qsv", MemoryVideoCodec.HEVC, "Intel", true),
+        HEVC_AMF("hevc_amf", MemoryVideoCodec.HEVC, "AMD", true),
+        HEVC_VIDEOTOOLBOX("hevc_videotoolbox", MemoryVideoCodec.HEVC, "Apple", true),
+        HEVC_MF("hevc_mf", MemoryVideoCodec.HEVC, "Windows", true),
+        LIBSVTAV1("libsvtav1", MemoryVideoCodec.AV1, "SVT-AV1 (CPU)", false),
+        AV1_NVENC("av1_nvenc", MemoryVideoCodec.AV1, "NVIDIA", true),
+        AV1_QSV("av1_qsv", MemoryVideoCodec.AV1, "Intel", true),
+        AV1_AMF("av1_amf", MemoryVideoCodec.AV1, "AMD", true),
+        LIBVPX_VP9("libvpx-vp9", MemoryVideoCodec.VP9, "libvpx (CPU)", false),
+        LIBVPX("libvpx", MemoryVideoCodec.VP8, "libvpx (CPU)", false),
+        PRORES_KS("prores_ks", MemoryVideoCodec.PRORES, "FFmpeg (CPU)", false);
 
         public final String ffmpegName;
+        public final MemoryVideoCodec codec;
+        public final String label;
+        /** Listed by every FFmpeg build that knows it, whether or not this computer has the hardware. */
+        public final boolean hardware;
         public final boolean h264;
 
-        VideoEncoder(String ffmpegName, boolean h264) {
+        VideoEncoder(String ffmpegName, MemoryVideoCodec codec, String label, boolean hardware) {
             this.ffmpegName = ffmpegName;
-            this.h264 = h264;
+            this.codec = codec;
+            this.label = label;
+            this.hardware = hardware;
+            this.h264 = codec == MemoryVideoCodec.H264;
         }
     }
 
@@ -133,12 +152,20 @@ public final class MemoryFfmpegPlan {
             VideoEncoder.LIBOPENH264,
             VideoEncoder.H264_NVENC,
             VideoEncoder.H264_QSV,
-            VideoEncoder.H264_AMF);
+            VideoEncoder.H264_AMF,
+            VideoEncoder.H264_VIDEOTOOLBOX);
 
     /** Preference order for WebM encoders (VP9 first, VP8 fallback). */
     public static final List<VideoEncoder> WEBM_ORDER = List.of(
             VideoEncoder.LIBVPX_VP9,
             VideoEncoder.LIBVPX);
+
+    /** Encodes a tenth of a second of black to nowhere: only an encoder this computer can run exits cleanly. */
+    public static List<String> encoderCheckCommand(String ffmpeg, VideoEncoder encoder) {
+        return List.of(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=0.1",
+                "-pix_fmt", encoder.codec == MemoryVideoCodec.PRORES ? "yuv422p10le" : "yuv420p",
+                "-c:v", encoder.ffmpegName, "-f", "null", "-");
+    }
 
     /** Cached result of probing {@code ffmpeg -hide_banner -encoders}. */
     public record ProbeResult(VideoEncoder h264, VideoEncoder webm, Set<String> videoEncoders) {
@@ -150,10 +177,45 @@ public final class MemoryFfmpegPlan {
         public VideoEncoder encoderFor(MemoryExportPlan.Format format) {
             if (format == null) return null;
             return switch (format) {
-                case MP4, GIF -> h264;
+                case MP4, MKV, MOV, GIF -> h264;
                 case WEBM -> webm;
                 case PNG -> null;
             };
+        }
+
+        /** Every encoder this build lists for {@code codec}, the automatic choice first. */
+        public List<VideoEncoder> encodersFor(MemoryVideoCodec codec) {
+            List<VideoEncoder> found = new ArrayList<>();
+            List<VideoEncoder> order = codec == MemoryVideoCodec.H264 ? H264_ORDER : List.of(VideoEncoder.values());
+            for (VideoEncoder encoder : order)
+                if (encoder.codec == codec && videoEncoders.contains(encoder.ffmpegName)) found.add(encoder);
+            return found;
+        }
+
+        /** The same probe without encoders that are listed but cannot run here. */
+        public ProbeResult without(Set<VideoEncoder> unusable) {
+            if (unusable.isEmpty()) return this;
+            Set<String> left = new LinkedHashSet<>(videoEncoders);
+            for (VideoEncoder encoder : unusable) left.remove(encoder.ffmpegName);
+            return new ProbeResult(selectH264Encoder(left), selectWebmEncoder(left), left);
+        }
+
+        /** The codecs {@code format} can hold that this build can write, in the format's own order. */
+        public List<MemoryVideoCodec> codecsFor(MemoryExportPlan.Format format) {
+            return format.codecs.stream().filter(codec -> !encodersFor(codec).isEmpty()).toList();
+        }
+
+        /**
+         * The encoder for an export: the chosen codec and encoder where the
+         * container and build allow them, else the nearest that works, or null.
+         */
+        public VideoEncoder choose(MemoryExportPlan.Format format, MemoryVideoCodec codec, String encoder) {
+            if (!format.needsFfmpeg()) return null;
+            var codecs = codecsFor(format);
+            if (codecs.isEmpty()) return null;
+            var options = encodersFor(codecs.contains(codec) ? codec : codecs.getFirst());
+            for (VideoEncoder option : options) if (option.ffmpegName.equals(encoder)) return option;
+            return options.getFirst();
         }
 
         public String summary() {

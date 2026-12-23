@@ -100,6 +100,13 @@ public final class PortableProfile {
             case "chatCompactWindow" -> value >= 1 && value <= 50;
             case "chatHistoryLimit" -> value >= 100 && value <= 5000;
             case "nametagStyleScale" -> value >= 0.5 && value <= 2.0;
+            case "memoryExportBitrate" -> value >= 0 && value <= com.aurora.client.memory.MemoryExportSettings.MAX_KBPS;
+            case "memoryExportWidth", "memoryExportHeight" -> value >= com.aurora.client.memory.MemoryExportSettings.MIN_SIZE
+                    && value <= com.aurora.client.memory.MemoryExportSettings.MAX_SIZE;
+            case "memoryExportCustomFps" -> value >= 0 && value <= com.aurora.client.memory.MemoryExportSettings.MAX_FPS;
+            case "memoryExportBlur" -> value >= 1 && value <= 16;
+            case "memoryExportGameVolume" -> value >= 0 && value <= 200;
+            case "memoryExportAudioBitrate" -> value >= 96 && value <= 320;
             case "heldItemInflation" -> value >= 1 && value <= 1.05;
             default -> true;
         };
@@ -112,6 +119,8 @@ public final class PortableProfile {
                 && !key.startsWith("streamer") && !key.equals("shareAuroraLogo")
                 && !key.equals("memoryContinueAcrossServers") && !key.equals("memoryRecordingIndicator")
                 && !key.equals("memoryExportAudio") && !key.equals("memoryExportHud")
+                && !key.equals("memoryExportMicrophone") && !key.equals("memoryExportVoiceChat")
+                && !key.equals("memoryExportSeparateTracks")
                 && !key.equals("mediaControlsEnabled") && !key.equals("mediaNowPlayingHudEnabled")
                 && !key.equals("mediaLocalMusic") && !key.equals("chatEnabled") && !key.startsWith("chatPerServer")
                 && !key.equals("memoryEnabled") && !key.equals("memoryAutoRecord") && !key.equals("pulsarEnabled")

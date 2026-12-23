@@ -34,6 +34,9 @@ public final class MemoryRecordKind {
     /** A trim ends between packets. Keep the final frame until this time without sending a packet. */
     public static final byte END = 9;
 
+    /** Recorded speech, microphone or voice chat ({@link MemoryVoice}). Players without it skip the kind. */
+    public static final byte VOICE = 10;
+
     private MemoryRecordKind() {}
 
     public static String name(byte kind) {
@@ -48,6 +51,7 @@ public final class MemoryRecordKind {
             case MARKER -> "marker";
             case CUT -> "cut";
             case END -> "end";
+            case VOICE -> "voice";
             default -> "unknown_" + kind;
         };
     }
