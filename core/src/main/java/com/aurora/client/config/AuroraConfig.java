@@ -1,6 +1,7 @@
 package com.aurora.client.config;
 
 import com.aurora.client.hud.HudAnchor;
+import com.aurora.client.worldmap.WaypointLabel;
 import com.aurora.client.theme.ThemeDefinition;
 import com.aurora.client.theme.ThemeMigrator;
 import com.google.gson.Gson;
@@ -1135,6 +1136,8 @@ public class AuroraConfig implements Cloneable {
     public int totemResetKey   = -1;
     /** Press to drop a waypoint at the player's current block position. -1 = unbound. */
     public int waypointDropKey = -1;
+    public boolean waypointMultiBlockDrop = false;
+    public boolean waypointPaintCrosshair = false;
     /** Press to open the Waypoint Manager screen. -1 = unbound. */
     public int waypointManagerKey = -1;
 
@@ -1154,6 +1157,15 @@ public class AuroraConfig implements Cloneable {
         public String group = "";
         public String description = "";
         public WaypointMarker marker = WaypointMarker.DIAMOND;
+        /** Optional Material Symbol. Empty uses the original marker shape. */
+        public String icon = "";
+        public WaypointLabel label = WaypointLabel.DEFAULT;
+        /** Null inherits Display Style. */
+        public WaypointDisplay display;
+        /** Null for an ordinary single-block waypoint. */
+        public com.aurora.client.worldmap.WaypointBlocks blocks;
+
+        public int blockCount() { return blocks == null ? 1 : 1 + blocks.offsets().size(); }
         /** Display name. Editable in the manager screen. */
         public String name = "Waypoint";
         public int x = 0, y = 64, z = 0;

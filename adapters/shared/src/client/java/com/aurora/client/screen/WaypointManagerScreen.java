@@ -160,7 +160,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         int searchH = com.aurora.client.ui.util.UiDensity.HEADER_BUTTON_H;
         search = new EditBox(font, left, windowTop() + HEADER_H, listWidth(), searchH, Component.literal("Search waypoints"));
         search.setMaxLength(256);
-        search.setHint(Component.literal("Search name, group, dimension or description"));
+        search.setHint(Component.literal("Search name, folder, dimension or description"));
         search.setValue(query);
         search.setResponder(value -> { commitEditors(); query = value; invalidateRows(); });
         addRenderableWidget(search);
@@ -170,29 +170,24 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         int cell = (listWidth() - 6 * (cells - 1)) / cells;
         int filterY = windowTop() + HEADER_H + searchH + 6;
         ButtonWidget sortChip = addRenderableWidget(ButtonWidget.semantic(left, filterY, cell, searchH,
-                Component.literal(sortLabel()), "Cycles name, distance, creation and group sorting.",
+                Component.literal(sortLabel()), "Cycles name, distance, creation and folder sorting.",
                 () -> { commitEditors(); sort = (sort + 1) % 4; invalidateRows(); rebuildWidgets(); })
                 .icon(IconCatalog.glyph("sort"))); // filter chips lead with their kind (2026-11-14)
         ButtonWidget dimensionChip = addRenderableWidget(ButtonWidget.semantic(left + cell + 6, filterY, cell, searchH,
                 Component.literal(currentDimensionOnly ? "This dimension" : "All dimensions"), "Filters the current dimension.",
                 () -> { commitEditors(); currentDimensionOnly = !currentDimensionOnly; invalidateRows(); rebuildWidgets(); })
                 .icon(IconCatalog.glyph("public")));
-        ButtonWidget groupChip = addRenderableWidget(ButtonWidget.semantic(left + 2 * (cell + 6), filterY, cell, searchH,
-                Component.literal(group.isEmpty() ? "All groups" : group),
-                "Cycles waypoint groups. Edit a waypoint to assign its group.", () -> {
+        addRenderableWidget(ButtonWidget.semantic(left + 2 * (cell + 6), filterY, cell, searchH,
+                Component.literal(group.isEmpty() ? "All folders" : group),
+                "Browse folders. Edit a waypoint to assign its folder.", () -> {
                     commitEditors();
-                    java.util.TreeSet<String> groups = new java.util.TreeSet<>(); groups.add("");
-                    var feature = WaypointFeature.get();
-                    if (feature != null) for (Waypoint w : feature.currentWorldWaypoints())
-                        if (w != null && w.group != null && !w.group.isEmpty()) groups.add(w.group);
-                    var options = new java.util.ArrayList<>(groups);
-                    group = options.get((options.indexOf(group) + 1) % options.size());
-                    invalidateRows(); rebuildWidgets();
+                    com.aurora.client.adapter.NativeUi.setScreen(minecraft, new WaypointFolderScreen(this, false,
+                            selected -> { group = selected; invalidateRows(); }));
                 }).icon(IconCatalog.glyph("folder")));
         if (group.isEmpty()) return;
         boolean hidden = AuroraConfig.get().waypointHiddenGroups != null && AuroraConfig.get().waypointHiddenGroups.contains(group);
         addRenderableWidget(ButtonWidget.semantic(left + 3 * (cell + 6), filterY, cell, searchH,
-                Component.literal(hidden ? "Show group" : "Hide group"), "Shows or hides the selected group on every map.", () -> {
+                Component.literal(hidden ? "Show folder" : "Hide folder"), "Shows or hides the selected folder on every map, including other worlds.", () -> {
                     var cfg = AuroraConfig.get();
                     if (cfg.waypointHiddenGroups == null) cfg.waypointHiddenGroups = new java.util.HashSet<>();
                     if (!cfg.waypointHiddenGroups.remove(group)) cfg.waypointHiddenGroups.add(group);
@@ -200,7 +195,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
                 }));
     }
 
-    private String sortLabel() { return "Sort: " + new String[]{"Name", "Distance", "Newest", "Group"}[sort]; }
+    private String sortLabel() { return "Sort: " + new String[]{"Name", "Distance", "Newest", "Folder"}[sort]; }
     private void invalidateRows() { rowsRevision = -1; scroll.set(0); nameFitCache.clear(); }
 
     // ------------------------------------------------------------------
@@ -264,7 +259,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         if (filtering()) {
             String hint = (!query.isEmpty() && group.isEmpty() && !currentDimensionOnly)
                     ? com.aurora.client.ui.util.ListStateText.noResultsHint()
-                    : (query.isEmpty() ? "Try clearing the active group or dimension filter"
+                    : (query.isEmpty() ? "Try clearing the active folder or dimension filter"
                             : "Try a different search or clear filters");
             return com.aurora.client.ui.component.ListStateView.noResults("waypoints", query, hint);
         }
@@ -282,6 +277,13 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
             search.setFocused(true);
             search.moveCursorToEnd(false);
             search.setHighlightPos(0);
+            return true;
+        }
+        if (search != null && getFocused() == search && nameField == null
+                && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
+            var matches = currentRows();
+            if (!matches.isEmpty()) com.aurora.client.adapter.NativeUi.setScreen(minecraft,
+                    new WaypointEditScreen(this, matches.get(0), false));
             return true;
         }
         if (search != null && nameField == null && event.key() == InputConstants.KEY_ESCAPE) {
@@ -325,7 +327,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
                 () -> {
                     WaypointFeature feat = WaypointFeature.get();
                     if (feat == null) return;
-                    feat.dropAtPlayer("Waypoint", 0xFFFFAA00, false);
+                    feat.dropAtPlayer("Waypoint", 0xFFFFAA00, false, group);
                 }).glassBackground(true).theming(Button.Theming.OUTLINED).icon(IconCatalog.glyph("add_location_alt"));
     }
 
@@ -462,6 +464,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
         // Coords (clickable: click to copy), a caption (§4.1) beneath the waypoint name.
         boolean hidden = !WaypointQuery.shown(wp, AuroraConfig.get().waypointHiddenGroups);
         String prefix = tracked ? (hidden ? "Destination hidden · " : "Destination · ") : (hidden ? "Hidden · " : "");
+        if (wp.blocks != null) prefix += wp.blockCount() + " blocks · ";
         String coords = prefix + wp.x + ", " + wp.y + ", " + wp.z;
         var player = Minecraft.getInstance().player;
         if (player != null && Minecraft.getInstance().level != null
@@ -469,6 +472,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
             coords += " · " + Math.round(Math.sqrt(WaypointQuery.distanceSquared(
                     wp, player.getX(), player.getZ()))) + "m";
         else coords += " · " + wp.dimension;
+        if (!wp.group.isEmpty()) coords += " · " + wp.group;
         coords = AuroraFontRenderer.ellipsizeCaption(this.font, coords, nameWidth());
         ctx.text(this.font, AuroraFontRenderer.caption(coords),
                 x + ROW_INSET + SWATCH_W + CONTROL_GAP, AuroraFontRenderer.captionY(this.font, y + 19, -1),
@@ -574,7 +578,7 @@ public class WaypointManagerScreen extends ManagerListScreen<Waypoint> {
             String where = where(k);
             SemanticActionControl control = new SemanticActionControl(SemanticAction.button(
                     Component.literal("Edit " + where),
-                    () -> Component.literal("Edits this waypoint, including visibility, coordinates and group."),
+                    () -> Component.literal("Edits this waypoint, including visibility, coordinates and folder."),
                     () -> Component.empty(),
                     () -> true,
                     () -> {

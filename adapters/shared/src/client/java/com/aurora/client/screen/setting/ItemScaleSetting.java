@@ -337,7 +337,7 @@ public class ItemScaleSetting extends FeatureSetting {
         });
     }
 
-    private Item findMatchingItem(String query) {
+    public static Item findMatchingItem(String query) {
         if (query == null) return null;
         String clean = query.trim().toLowerCase();
         if (clean.isEmpty()) return null;
@@ -407,7 +407,7 @@ public class ItemScaleSetting extends FeatureSetting {
      * item components, falling back to its translation key when no default
      * stack can be constructed yet.
      */
-    static String displayName(Item item) {
+    public static String displayName(Item item) {
         if (item == null) return "";
         ItemStack stack = defaultStackOrEmpty(item);
         if (!stack.isEmpty()) {

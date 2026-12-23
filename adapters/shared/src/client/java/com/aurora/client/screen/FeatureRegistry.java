@@ -1255,7 +1255,7 @@ public final class FeatureRegistry {
                                         com.aurora.client.adapter.NativeUi.setScreen(mc, new WaypointManagerScreen(com.aurora.client.adapter.NativeUi.screen(mc)));
                                     }
                                 })
-                                .description("Opens the Waypoint Manager to view, edit, group, or delete saved waypoints."),
+                                .description("Manage waypoints, choose icons and organize folders."),
                         ButtonSetting.semantic("Drop at Current Position", "Drop",
                                 () -> {
                                     com.aurora.client.feature.impl.WaypointFeature feat =
@@ -1268,6 +1268,15 @@ public final class FeatureRegistry {
                         new KeybindSetting("Drop Key",
                                 () -> cfg.waypointDropKey, v -> cfg.waypointDropKey = v).resetDefault(() -> defaults.waypointDropKey).keyId("key.aurora.waypoint_drop")
                                 .description("Press to drop a waypoint at your current position. Defaults to unbound."),
+                        new BooleanSetting("Multi-Block Drop",
+                                () -> cfg.waypointMultiBlockDrop, v -> cfg.waypointMultiBlockDrop = v)
+                                .resetDefault("waypointMultiBlockDrop", () -> defaults.waypointMultiBlockDrop)
+                                .description("Hold the Drop Key while moving to mark up to 64 floor blocks. Release to save one waypoint. Tap for a single block."),
+                        new BooleanSetting("Paint with Crosshair",
+                                () -> cfg.waypointPaintCrosshair, v -> cfg.waypointPaintCrosshair = v)
+                                .resetDefault("waypointPaintCrosshair", () -> defaults.waypointPaintCrosshair)
+                                .description("Hold the Drop Key and aim at blocks to paint a wall or structure. Only blocks under the crosshair are marked.")
+                                .visibleWhen(() -> cfg.waypointMultiBlockDrop),
                         new KeybindSetting("Open Manager Key",
                                 () -> cfg.waypointManagerKey, v -> cfg.waypointManagerKey = v).resetDefault(() -> defaults.waypointManagerKey).keyId("key.aurora.waypoint_manager")
                                 .description("Press to open the Waypoint Manager screen. Defaults to unbound."),
@@ -1283,7 +1292,7 @@ public final class FeatureRegistry {
                         SliderSetting.ofInt("Block Highlight Radius",
                                 () -> cfg.waypointBlockRadius, v -> cfg.waypointBlockRadius = v, 0, 4).resetDefault(() -> defaults.waypointBlockRadius)
                                 .disabled(() -> cfg.waypointDisplay == AuroraConfig.WaypointDisplay.BEAM)
-                                .description("Size of the floor highlight around the block (0 = single block, 1 = 3×3)."),
+                                .description("Size of a single waypoint highlight (0 = one block, 1 = 3×3). Multi-block marks keep their exact shape."),
                         new ColorSetting("Block Outline", () -> cfg.waypointBlockOutlineColorOverride,
                                 v -> cfg.waypointBlockOutlineColorOverride = v)
                                 .resetDefault(() -> defaults.waypointBlockOutlineColorOverride).opaqueOnly()
@@ -1291,7 +1300,7 @@ public final class FeatureRegistry {
                                 .description("Set one outline color. Reset to follow each waypoint's color."),
                         new BooleanSetting("Show Label",
                                 () -> cfg.waypointShowLabel, v -> cfg.waypointShowLabel = v).resetDefault("waypointShowLabel", () -> defaults.waypointShowLabel)
-                                .description("Shows waypoint names, distances and off-screen directions. Your destination also shows height difference."),
+                                .description("Shows floating waypoint labels. Open Edit label on a waypoint to choose its item, text, layout and distance."),
                         SliderSetting.of("Label Scale",
                                 () -> cfg.waypointLabelScale, v -> cfg.waypointLabelScale = v, 0.5, 2.5, 0.1).resetDefault(() -> defaults.waypointLabelScale)
                                 .description("Text scale of floating in-world waypoint labels."),
