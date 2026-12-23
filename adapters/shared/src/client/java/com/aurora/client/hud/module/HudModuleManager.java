@@ -22,6 +22,10 @@ public class HudModuleManager {
     private final Map<String, HudModule> modules = new LinkedHashMap<>();
     private final Collection<HudModule> view = Collections.unmodifiableCollection(modules.values());
     private HudModule[] ordered = new HudModule[0];
+    private HudModule[] gameplayOrdered = new HudModule[0];
+    private HudModule[] activeGameplay = new HudModule[0];
+    private long activeGameplayMask = -1L;
+    private boolean activeDirty = true;
 
     public void register(HudModule m) {
         m.captureDefaultLayout(); // before AuroraClient applies saved layouts
@@ -29,7 +33,53 @@ public class HudModuleManager {
             AuroraClient.LOGGER.warn("HUD module {} registered twice", m.id());
         }
         ordered = modules.values().toArray(new HudModule[0]);
+        int count = 0;
+        for (HudModule mod : ordered) {
+            if (!(mod instanceof VanillaHudModule)) count++;
+        }
+        HudModule[] gameplay = new HudModule[count];
+        int idx = 0;
+        for (HudModule mod : ordered) {
+            if (!(mod instanceof VanillaHudModule)) gameplay[idx++] = mod;
+        }
+        gameplayOrdered = gameplay;
+        activeGameplayMask = -1L;
+        activeDirty = true;
     }
+
+    /**
+     * Rebuilds the compact active-gameplay module list when any module's layout or
+     * config enabled state changes. Zero-allocation when the active set is unchanged.
+     */
+    public void refreshActive() {
+        HudModule[] all = gameplayOrdered;
+        int n = all.length;
+        long mask = 0L;
+        int count = 0;
+        for (int i = 0; i < n; i++) {
+            HudModule m = all[i];
+            if (m.enabled && m.isConfigEnabled()) {
+                if (i < 63) mask |= (1L << i);
+                count++;
+            }
+        }
+        if (!activeDirty && n < 63 && mask == activeGameplayMask) return;
+        activeDirty = false;
+        activeGameplayMask = mask;
+        if (count == 0) {
+            activeGameplay = EMPTY_MODULES;
+            return;
+        }
+        HudModule[] next = new HudModule[count];
+        int idx = 0;
+        for (int i = 0; i < n; i++) {
+            HudModule m = all[i];
+            if (m.enabled && m.isConfigEnabled()) next[idx++] = m;
+        }
+        activeGameplay = next;
+    }
+
+    private static final HudModule[] EMPTY_MODULES = new HudModule[0];
 
     public HudModule get(String id) { return modules.get(id); }
 
@@ -83,6 +133,7 @@ public class HudModuleManager {
             module.scale = layout.scale;
             module.locked = layout.locked;
         }
+        activeDirty = true;
     }
 
     /**
@@ -119,9 +170,16 @@ public class HudModuleManager {
         boolean wasDrawingHud = com.aurora.client.ui.util.AuroraFontRenderer.isDrawingHud();
         com.aurora.client.ui.util.AuroraFontRenderer.setDrawingHud(true);
         try {
-            HudModule[] list = ordered;
+            // VanillaHudModule only draws sample placeholders in HudEditorScreen; skip all 6 in gameplay.
+            // During gameplay (no screen open), iterate only the active-module slice refreshed per tick
+            // so disabled modules incur zero megamorphic virtual dispatches per frame.
+            var screen = com.aurora.client.adapter.NativeUi.screen(client);
+            boolean editorOpen = screen instanceof com.aurora.client.screen.HudEditorScreen;
+            if (!editorOpen && (activeDirty || screen != null)) refreshActive();
+            HudModule[] list = editorOpen ? ordered : activeGameplay;
             for (int i = 0; i < list.length; i++) {
                 HudModule m = list[i];
+                if (!m.enabled) continue;
                 try {
                     m.render(ctx, client, sw, sh);
                 } catch (Exception e) {

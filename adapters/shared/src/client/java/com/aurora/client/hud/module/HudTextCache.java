@@ -27,11 +27,11 @@ final class HudTextCache {
             components = Arrays.copyOf(components, capacity);
             values = Arrays.copyOf(values, capacity);
         }
-        if (!Objects.equals(style, activeStyle)) {
+        if (style != activeStyle && !Objects.equals(style, activeStyle)) {
             Arrays.fill(components, null);
             style = activeStyle;
         }
-        if (components[slot] == null || !value.equals(values[slot])) {
+        if (components[slot] == null || (values[slot] != value && !value.equals(values[slot]))) {
             values[slot] = value;
             var component = Component.literal(value);
             components[slot] = activeStyle == null ? component : component.withStyle(activeStyle);

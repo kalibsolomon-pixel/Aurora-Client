@@ -126,58 +126,111 @@ public final class WindowBevel {
 
     /** Composites the frame over one base tint; the plateau returns that tint unchanged. */
     public static final class Raster {
-        private final double width, height, radius, band, aa, inset, offsetX, offsetY, softness, shadowAlpha;
+        private final double width, height, halfW, halfH, innerX, innerY, radius, band, aa, invAa, edgeDist, inset;
+        private final double offsetX, offsetY, invSoftness, shadowAlpha, invHeight, invFeather, facetK, shade;
         private final Finish finish;
+        private final double finR, finG, finB, finLight, finChroma, finInvDenom, finAlphaNorm, finClear;
+        private final int finAlphaByte;
 
         public Raster(double width, double height, double radius, double band, double pixelSize, Finish finish) {
             this.width = width;
             this.height = height;
+            this.halfW = width * .5;
+            this.halfH = height * .5;
             this.radius = Math.clamp(radius, 0, Math.min(width, height) * .5);
+            this.innerX = halfW - this.radius;
+            this.innerY = halfH - this.radius;
             this.band = band;
             this.aa = pixelSize;
+            this.invAa = 1.0 / pixelSize;
             this.finish = finish;
-            inset = Math.max(this.radius, Math.max(band, aa * .5));
-            offsetX = ELEVATION * MaterialLighting.SHADOW_X;
-            offsetY = ELEVATION * MaterialLighting.SHADOW_Y;
-            softness = ELEVATION * 2;
-            shadowAlpha = .21 + .035 * ELEVATION;
+            this.edgeDist = Math.max(band, aa * .5);
+            this.inset = Math.max(this.radius, this.edgeDist);
+            this.offsetX = ELEVATION * MaterialLighting.SHADOW_X;
+            this.offsetY = ELEVATION * MaterialLighting.SHADOW_Y;
+            this.invSoftness = 1.0 / (ELEVATION * 2);
+            this.shadowAlpha = .21 + .035 * ELEVATION;
+            this.invHeight = height > 0 ? 1.0 / height : 0.0;
+            this.invFeather = band > 0 ? 1.0 / Math.min(band, Math.max(1.3, aa * 1.5)) : 0.0;
+            this.facetK = MaterialLighting.facetBlend(this.radius, 1);
+            this.shade = 1.0 + (MaterialLighting.SHADE_GAIN - 1.0) * this.facetK;
+
+            int fc = finish.color;
+            this.finAlphaByte = fc >>> 24;
+            this.finAlphaNorm = this.finAlphaByte / 255d;
+            this.finClear = 1.0 - this.finAlphaNorm;
+            this.finR = ((fc >>> 16) & 255) / 255d;
+            this.finG = ((fc >>> 8) & 255) / 255d;
+            this.finB = (fc & 255) / 255d;
+            double max = Math.max(finR, Math.max(finG, finB));
+            double min = Math.min(finR, Math.min(finG, finB));
+            this.finLight = (max + min) * .5;
+            this.finChroma = max - min;
+            double denom = 1.0 - Math.abs(2.0 * finLight - 1.0);
+            this.finInvDenom = finChroma == 0 || denom == 0 ? 0.0 : 1.0 / denom;
         }
 
         /** Both straight-edge spans share one sample; keep corners and shifted shadow ends scalar. */
         public double flatRowInset(double y) {
-            double edge = Math.max(band, aa * .5);
-            if (y < edge || y > height - edge) {
-                double depth = Math.max(y < edge ? y : height - y, 0);
+            if (y < edgeDist || y > height - edgeDist) {
+                double depth = Math.max(y < edgeDist ? y : height - y, 0);
                 double shadowY = y - offsetY;
                 double shadowDepth = Math.min(shadowY, height - shadowY);
                 return Math.max(Math.max(radius, depth), Math.max(radius, shadowDepth) + offsetX);
             }
-            return y >= inset && y <= height - inset ? edge : inset;
+            return y >= inset && y <= height - inset ? edgeDist : inset;
+        }
+
+        private int finishLightness(float points) {
+            if (finAlphaByte == 0 || points == 0f) return finish.color;
+            double next = Math.max(0.0, Math.min(1.0, finLight + points / 100d));
+            double ratio = finChroma == 0 ? 0.0 : (1.0 - Math.abs(2.0 * next - 1.0)) * finInvDenom;
+            int r = (int) Math.round(Math.max(0.0, Math.min(1.0, next + (finR - finLight) * ratio)) * 255);
+            int g = (int) Math.round(Math.max(0.0, Math.min(1.0, next + (finG - finLight) * ratio)) * 255);
+            int b = (int) Math.round(Math.max(0.0, Math.min(1.0, next + (finB - finLight) * ratio)) * 255);
+            return (finAlphaByte << 24) | (r << 16) | (g << 8) | b;
         }
 
         public int pixel(double x, double y, int fill) {
-            double distance = MaterialLighting.distance(x, y, width, height, radius);
-            if (distance <= -Math.max(band, aa * .5)) return fill;
-            double inside = Math.clamp(.5 - distance / aa, 0, 1);
+            double dx = x - halfW, dy = y - halfH;
+            double qx = Math.abs(dx) - innerX, qy = Math.abs(dy) - innerY;
+            double ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
+            double len = ox == 0 ? oy : oy == 0 ? ox : Math.sqrt(ox * ox + oy * oy);
+            double distance = len + Math.min(Math.max(qx, qy), 0) - radius;
+            if (distance <= -edgeDist) return fill;
+            double inside = Math.clamp(.5 - distance * invAa, 0, 1);
             int face = 0;
             if (inside > 0) {
                 face = fill;
                 if (band > 0) {
-                    double ramp = finish.ramp * (1 - 2 * Math.clamp(y / height, 0, 1));
-                    // Feather a fine rim into the face. Preserve the whole refraction band for glass.
-                    double t = Math.clamp(1 + distance / Math.min(band, Math.max(1.3, aa * 1.5)), 0, 1);
-                    double ink = t * t * (3 - 2 * t);
-                    double rim = MaterialLighting.curvatureDelta(x, y, width, height, radius, 1, MaterialLighting.Profile.RAISED,
-                            band, finish.rimGain, finish.specGain, finish.specPower);
-                    int color = MaterialLighting.lightness(finish.color, (float) (ramp + rim));
-                    double alpha = (color >>> 24) / 255d * ink;
-                    face = rimOverFill(color, alpha, fill);
-                    // A translucent rim cannot show its lighting through colour alone: the glint and
-                    // the far-side shade ride over it as light, in proportion to its transparency.
-                    double clear = 1 - (color >>> 24) / 255d;
+                    double ramp = finish.ramp * (1.0 - 2.0 * Math.clamp(y * invHeight, 0, 1));
+                    double ft = Math.clamp(1.0 + distance * invFeather, 0, 1);
+                    double ink = ft * ft * (3.0 - 2.0 * ft);
+                    double t = Math.clamp(-distance / band, 0, 1);
+                    double rim = 0;
+                    if (t < 1.0) {
+                        double gx, gy;
+                        if (len > 0) { gx = Math.copySign(ox / len, dx); gy = Math.copySign(oy / len, dy); }
+                        else if (qx > qy) { gx = Math.signum(dx); gy = 0; }
+                        else { gx = 0; gy = Math.signum(dy); }
+                        double ph = Math.sqrt(1.0 - (1.0 - t) * (1.0 - t));
+                        double pillow = Math.min(MaterialLighting.MAX_SLOPE, (1.0 - t) / Math.max(1e-6, ph));
+                        double slope = (MaterialLighting.FACET_SLOPE + (pillow - MaterialLighting.FACET_SLOPE) * facetK) * MaterialLighting.SLOPE_GAIN;
+                        double invLength = 1.0 / Math.sqrt(slope * slope + 1.0);
+                        double nx = gx * slope * invLength, ny = gy * slope * invLength, nz = invLength;
+                        double dot = nx * MaterialLighting.LIGHT_X + ny * MaterialLighting.LIGHT_Y + nz * MaterialLighting.LIGHT_Z;
+                        double diffuse = dot - MaterialLighting.LIGHT_Z;
+                        double reflectedZ = 2.0 * dot * nz - MaterialLighting.LIGHT_Z;
+                        double specular = reflectedZ > 0 ? Math.pow(reflectedZ, finish.specPower) : 0;
+                        rim = MaterialLighting.RIM_GAIN * finish.rimGain * (diffuse < 0 ? diffuse * shade : diffuse)
+                                + MaterialLighting.SPEC_GAIN * finish.specGain * specular;
+                    }
                     double lift = ramp + rim;
-                    if (clear > 0 && lift != 0) {
-                        double a = ink * clear * (lift > 0 ? Math.min(.55, lift / 45) : Math.min(.4, -lift / 55));
+                    int color = finishLightness((float) lift);
+                    double alpha = finAlphaNorm * ink;
+                    face = rimOverFill(color, alpha, fill);
+                    if (finClear > 0 && lift != 0) {
+                        double a = ink * finClear * (lift > 0 ? Math.min(.55, lift / 45) : Math.min(.4, -lift / 55));
                         face = lightOver(face, lift > 0 ? 0xffffff : 0, a);
                     }
                 }
@@ -185,10 +238,102 @@ public final class WindowBevel {
                 face = alpha == 0 ? 0 : alpha << 24 | (face & 0xffffff);
             }
             if (inside == 1 || band <= 0) return face;
-            double shadowDistance = MaterialLighting.distance(x - offsetX, y - offsetY, width, height, radius);
-            float shadow = (float) (shadowAlpha * Math.clamp(distance / aa, 0, 1)
-                    * Math.clamp(.5 - shadowDistance / softness, 0, 1));
+            double sqx = Math.abs(dx - offsetX) - innerX, sqy = Math.abs(dy - offsetY) - innerY;
+            double sox = sqx > 0 ? sqx : 0, soy = sqy > 0 ? sqy : 0;
+            double slen = sox == 0 ? soy : soy == 0 ? sox : Math.sqrt(sox * sox + soy * soy);
+            double shadowDistance = slen + Math.min(Math.max(sqx, sqy), 0) - radius;
+            float shadow = (float) (shadowAlpha * Math.clamp(distance * invAa, 0, 1)
+                    * Math.clamp(.5 - shadowDistance * invSoftness, 0, 1));
             return MaterialLighting.shadowBehind(face, shadow);
+        }
+
+        /** Vertical band [straightTop(), straightBottom()] where side-edge geometry, rim lighting & shadow are invariant in y. */
+        public double straightTop() { return inset + offsetX + offsetY; }
+        public double straightBottom() { return height - inset - offsetX; }
+        public boolean hasRamp() { return band > 0 && finish.ramp != 0; }
+        public double rampAt(double y) { return finish.ramp * (1.0 - 2.0 * Math.clamp(y * invHeight, 0, 1)); }
+
+        /**
+         * Precomputes one straight-side column's y-invariant terms (SDF, rim lighting, shadow).
+         * Returns {@code true} if the column depends on vertical ramp (needs {@link #sidePixel} per row);
+         * returns {@code false} if the column is constant across all straight rows (written into {@code outConst[idx]}).
+         */
+        public boolean sampleSideColumn(double x, double sampleY, int fill, int idx,
+                                        int[] outConst, double[] outInside, double[] outInk,
+                                        double[] outRim, float[] outShadow) {
+            double dx = x - halfW, dy = sampleY - halfH;
+            double qx = Math.abs(dx) - innerX, qy = Math.abs(dy) - innerY;
+            double ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
+            double len = ox == 0 ? oy : oy == 0 ? ox : Math.sqrt(ox * ox + oy * oy);
+            double distance = len + Math.min(Math.max(qx, qy), 0) - radius;
+            if (distance <= -edgeDist) {
+                outConst[idx] = fill;
+                return false;
+            }
+            double inside = Math.clamp(.5 - distance * invAa, 0, 1);
+            float shadow = 0f;
+            if (inside < 1 && band > 0) {
+                double sqx = Math.abs(dx - offsetX) - innerX, sqy = Math.abs(dy - offsetY) - innerY;
+                double sox = sqx > 0 ? sqx : 0, soy = sqy > 0 ? sqy : 0;
+                double slen = sox == 0 ? soy : soy == 0 ? sox : Math.sqrt(sox * sox + soy * soy);
+                double shadowDistance = slen + Math.min(Math.max(sqx, sqy), 0) - radius;
+                shadow = (float) (shadowAlpha * Math.clamp(distance * invAa, 0, 1)
+                        * Math.clamp(.5 - shadowDistance * invSoftness, 0, 1));
+            }
+            if (inside <= 0 || band <= 0) {
+                int face = 0;
+                if (inside > 0) {
+                    int alpha = (int) Math.round((fill >>> 24) * inside);
+                    face = alpha == 0 ? 0 : alpha << 24 | (fill & 0xffffff);
+                }
+                outConst[idx] = (inside == 1 || band <= 0) ? face : MaterialLighting.shadowBehind(face, shadow);
+                return false;
+            }
+            double ft = Math.clamp(1.0 + distance * invFeather, 0, 1);
+            double ink = ft * ft * (3.0 - 2.0 * ft);
+            double t = Math.clamp(-distance / band, 0, 1);
+            double rim = 0;
+            if (t < 1.0) {
+                double gx, gy;
+                if (len > 0) { gx = Math.copySign(ox / len, dx); gy = Math.copySign(oy / len, dy); }
+                else if (qx > qy) { gx = Math.signum(dx); gy = 0; }
+                else { gx = 0; gy = Math.signum(dy); }
+                double ph = Math.sqrt(1.0 - (1.0 - t) * (1.0 - t));
+                double pillow = Math.min(MaterialLighting.MAX_SLOPE, (1.0 - t) / Math.max(1e-6, ph));
+                double slope = (MaterialLighting.FACET_SLOPE + (pillow - MaterialLighting.FACET_SLOPE) * facetK) * MaterialLighting.SLOPE_GAIN;
+                double invLength = 1.0 / Math.sqrt(slope * slope + 1.0);
+                double nx = gx * slope * invLength, ny = gy * slope * invLength, nz = invLength;
+                double dot = nx * MaterialLighting.LIGHT_X + ny * MaterialLighting.LIGHT_Y + nz * MaterialLighting.LIGHT_Z;
+                double diffuse = dot - MaterialLighting.LIGHT_Z;
+                double reflectedZ = 2.0 * dot * nz - MaterialLighting.LIGHT_Z;
+                double specular = reflectedZ > 0 ? Math.pow(reflectedZ, finish.specPower) : 0;
+                rim = MaterialLighting.RIM_GAIN * finish.rimGain * (diffuse < 0 ? diffuse * shade : diffuse)
+                        + MaterialLighting.SPEC_GAIN * finish.specGain * specular;
+            }
+            if (finish.ramp == 0) {
+                outConst[idx] = sidePixel(0.0, fill, inside, ink, rim, shadow);
+                return false;
+            }
+            outInside[idx] = inside;
+            outInk[idx] = ink;
+            outRim[idx] = rim;
+            outShadow[idx] = shadow;
+            return true;
+        }
+
+        /** Evaluates one pre-sampled straight-side column at a row's vertical {@code ramp} without sqrt/pow. */
+        public int sidePixel(double ramp, int fill, double inside, double ink, double rim, float shadow) {
+            double lift = ramp + rim;
+            int color = finishLightness((float) lift);
+            double alpha = finAlphaNorm * ink;
+            int face = rimOverFill(color, alpha, fill);
+            if (finClear > 0 && lift != 0) {
+                double a = ink * finClear * (lift > 0 ? Math.min(.55, lift / 45) : Math.min(.4, -lift / 55));
+                face = lightOver(face, lift > 0 ? 0xffffff : 0, a);
+            }
+            int alphaByte = (int) Math.round((face >>> 24) * inside);
+            face = alphaByte == 0 ? 0 : alphaByte << 24 | (face & 0xffffff);
+            return inside == 1 ? face : MaterialLighting.shadowBehind(face, shadow);
         }
 
         private static int lightOver(int dst, int rgb, double a) {

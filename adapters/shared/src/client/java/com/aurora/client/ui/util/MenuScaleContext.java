@@ -35,10 +35,24 @@ public final class MenuScaleContext {
     private static final MenuScale.Space[] STACK = new MenuScale.Space[MAX_DEPTH];
     private static int depth = 0;
 
+    private static final MenuScale.Space FALLBACK_SPACE = MenuScale.identity(1920, 1080, 2);
+    /** Generation-cached health of menu-scale mixins (one volatile word). */
+    private static volatile long healthWord = -1L;
+
+    // Immutable snapshots published via volatile so render thread and font-reload workers never observe torn keys.
+    private record CurrentMemo(int fbW, int fbH, int guiScale, int cfgBits, boolean bitmap, boolean healthy, MenuScale.Space space) {}
+    private record SpaceForMemo(int fbW, int fbH, int guiScale, int cfgBits, int kind, boolean bitmap, boolean healthy, MenuScale.Space space) {}
+    private static volatile CurrentMemo currentMemo;
+    private static volatile SpaceForMemo spaceForMemo;
+
     /** True when all menu-scale hooks for this version applied cleanly. */
     public static boolean mixinsHealthy() {
-        return !MixinHealth.failed(SCREEN_MIXIN) && !MixinHealth.failed(MOUSE_MIXIN)
+        long gen = MixinHealth.generation(), word = healthWord;
+        if (word >= 0L && (word >>> 1) == gen) return (word & 1L) != 0L;
+        boolean ok = !MixinHealth.failed(SCREEN_MIXIN) && !MixinHealth.failed(MOUSE_MIXIN)
                 && !MixinHealth.failed("MenuMouseMixin");
+        healthWord = (gen << 1) | (ok ? 1L : 0L);
+        return ok;
     }
 
     /** True when {@code screen} is a windowed Aurora host that should use Menu size. */
@@ -57,34 +71,70 @@ public final class MenuScaleContext {
     /** Resolves the current Menu size space for the live window (or an identity fallback). */
     public static MenuScale.Space resolveCurrent() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getWindow() == null) return MenuScale.identity(1920, 1080, 2);
+        if (mc == null || mc.getWindow() == null) return FALLBACK_SPACE;
         Window window = mc.getWindow();
         int fbW = Math.max(1, window.getWidth());
         int fbH = Math.max(1, window.getHeight());
         int guiScale = Math.max(1, window.getGuiScale());
-        if (!mixinsHealthy()) return MenuScale.identity(fbW, fbH, guiScale);
-        return MenuScale.resolve(fbW, fbH, guiScale, AuroraConfig.get().menuScale, isBitmapText());
+        boolean healthy = mixinsHealthy();
+        float configured = AuroraConfig.get().menuScale;
+        int cfgBits = Float.floatToRawIntBits(configured);
+        boolean bitmap = healthy && isBitmapText();
+        CurrentMemo memo = currentMemo;
+        if (memo != null && memo.fbW == fbW && memo.fbH == fbH && memo.guiScale == guiScale
+                && memo.healthy == healthy && (!healthy || (memo.cfgBits == cfgBits && memo.bitmap == bitmap))) {
+            return memo.space;
+        }
+        MenuScale.Space resolved = healthy
+                ? MenuScale.resolve(fbW, fbH, guiScale, configured, bitmap)
+                : MenuScale.identity(fbW, fbH, guiScale);
+        currentMemo = new CurrentMemo(fbW, fbH, guiScale, cfgBits, bitmap, healthy, resolved);
+        return resolved;
     }
 
     /** Resolves the space for {@code screen}: Menu size if it opts in, otherwise identity GUI space. */
     public static MenuScale.Space spaceFor(Screen screen) {
-        if (!appliesTo(screen)) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc == null || mc.getWindow() == null) return MenuScale.identity(1920, 1080, 2);
-            Window w = mc.getWindow();
-            return MenuScale.identity(w.getWidth(), w.getHeight(), w.getGuiScale());
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getWindow() == null) return FALLBACK_SPACE;
+        Window w = mc.getWindow();
+        int fbW = w.getWidth(), fbH = w.getHeight(), guiScale = w.getGuiScale();
+        boolean applies = appliesTo(screen);
+        int kind;
+        if (!applies) {
+            kind = 0;
+        } else if (screen instanceof com.aurora.client.screen.WaypointEditScreen) {
+            kind = 2;
+        } else if (screen instanceof ThemedScreen themed && themed.splitInspector()) {
+            kind = 3;
+        } else {
+            kind = 1;
         }
-        var space = resolveCurrent();
-        // Give the standalone form room for larger type on Auto. Keep explicit Menu Size
-        // settings, bitmap snapping and the shared fit-before-reflow limits intact.
-        if (screen instanceof com.aurora.client.screen.WaypointEditScreen
-                && AuroraConfig.get().menuScale == MenuScale.AUTO && space.menuScale() < 2f) {
-            Window w = Minecraft.getInstance().getWindow();
-            return MenuScale.resolve(w.getWidth(), w.getHeight(), w.getGuiScale(), 2f, isBitmapText());
+        float configured = AuroraConfig.get().menuScale;
+        int cfgBits = Float.floatToRawIntBits(configured);
+        boolean bitmap = kind != 0 && isBitmapText();
+        boolean healthy = kind != 0;
+        SpaceForMemo memo = spaceForMemo;
+        if (memo != null && memo.kind == kind && memo.fbW == fbW && memo.fbH == fbH && memo.guiScale == guiScale
+                && (kind == 0 || (memo.cfgBits == cfgBits && memo.bitmap == bitmap && memo.healthy == healthy))) {
+            return memo.space;
         }
-        if (!(screen instanceof ThemedScreen themed) || !themed.splitInspector()) return space;
-        Window window = Minecraft.getInstance().getWindow();
-        return SplitLayout.fit(space, window.getWidth(), window.getHeight(), isBitmapText());
+        MenuScale.Space result;
+        if (kind == 0) {
+            result = MenuScale.identity(fbW, fbH, guiScale);
+        } else {
+            MenuScale.Space space = resolveCurrent();
+            // Give the standalone form room for larger type on Auto. Keep explicit Menu Size
+            // settings, bitmap snapping and the shared fit-before-reflow limits intact.
+            if (kind == 2 && configured == MenuScale.AUTO && space.menuScale() < 2f) {
+                result = MenuScale.resolve(fbW, fbH, guiScale, 2f, bitmap);
+            } else if (kind == 3) {
+                result = SplitLayout.fit(space, fbW, fbH, bitmap);
+            } else {
+                result = space;
+            }
+        }
+        spaceForMemo = new SpaceForMemo(fbW, fbH, guiScale, cfgBits, kind, bitmap, healthy, result);
+        return result;
     }
 
     /** Enters a menu-scaled pass on the render thread. Pair with {@link #exit()}. */

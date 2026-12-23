@@ -88,13 +88,20 @@ public final class ListMotion {
         if (!staggerActive || reducedMotion || index < 0 || index >= Motion.STAGGER_MAX_ITEMS) {
             return 1f;
         }
-        double elapsedMs = (nowNs - staggerStartNs) / 1_000_000.0 - index * (double) Motion.STAGGER_STEP_MS;
+        double scale = Motion.durationScale();
+        if (scale <= 0.0) {
+            staggerActive = false;
+            return 1f;
+        }
+        double stepMs = Motion.STAGGER_STEP_MS * scale;
+        double itemMs = Motion.STAGGER_ITEM_MS * scale;
+        double elapsedMs = (nowNs - staggerStartNs) / 1_000_000.0 - index * stepMs;
         if (elapsedMs <= 0.0) return 0f;
-        if (elapsedMs >= Motion.STAGGER_ITEM_MS) {
+        if (elapsedMs >= itemMs) {
             if (index == Motion.STAGGER_MAX_ITEMS - 1) staggerActive = false;
             return 1f;
         }
-        return (float) CubicBezier.EASE_OUT.at(elapsedMs / (double) Motion.STAGGER_ITEM_MS);
+        return (float) CubicBezier.EASE_OUT.at(elapsedMs / itemMs);
     }
 
     /** Vertical slide offset (GUI px) for item {@code index} during entrance stagger. */

@@ -24,32 +24,32 @@ class MotionAndSpringsTest {
 
     @Test
     void motionTokensMatchDesignLanguageContract() {
-        assertEquals(140L, Motion.MICRO_MS);
-        assertEquals(90L, Motion.PRESS_MS);
-        assertEquals(180L, Motion.RECOVERY_MS);
-        assertEquals(150L, Motion.WINDOW_OPEN_MS);
-        assertEquals(100L, Motion.WINDOW_CLOSE_MS);
+        assertEquals(47L, Motion.MICRO_MS);
+        assertEquals(30L, Motion.PRESS_MS);
+        assertEquals(60L, Motion.RECOVERY_MS);
+        assertEquals(50L, Motion.WINDOW_OPEN_MS);
+        assertEquals(33L, Motion.WINDOW_CLOSE_MS);
         assertEquals(0.96f, Motion.WINDOW_SCALE_FROM, 1e-6f);
-        assertEquals(120L, Motion.OVERLAY_OPEN_MS);
-        assertEquals(90L, Motion.OVERLAY_CLOSE_MS);
-        assertEquals(160L, Motion.PAGE_MS);
+        assertEquals(40L, Motion.OVERLAY_OPEN_MS);
+        assertEquals(30L, Motion.OVERLAY_CLOSE_MS);
+        assertEquals(53L, Motion.PAGE_MS);
         assertEquals(8f, Motion.PAGE_SLIDE_PX, 1e-6f);
-        assertEquals(160L, Motion.EXPAND_MS);
-        assertEquals(20L, Motion.STAGGER_STEP_MS);
+        assertEquals(53L, Motion.EXPAND_MS);
+        assertEquals(7L, Motion.STAGGER_STEP_MS);
         assertEquals(8, Motion.STAGGER_MAX_ITEMS);
-        assertEquals(180L, Motion.STAGGER_ITEM_MS);
+        assertEquals(60L, Motion.STAGGER_ITEM_MS);
         assertEquals(18f, Motion.OVERSCROLL_MAX_PX, 1e-6f);
     }
 
     @Test
     void dampedSpringIsFrameRateIndependentAcross60_120_240_360Hz() {
-        // 0.15 s is an exact integer frame count at 60 (9), 120 (18), 240 (36), and 360 (54) Hz.
-        float at60 = simulateSpring(Motion.SPRING_TOGGLE, 60, 0.15);
-        float at120 = simulateSpring(Motion.SPRING_TOGGLE, 120, 0.15);
-        float at240 = simulateSpring(Motion.SPRING_TOGGLE, 240, 0.15);
-        float at360 = simulateSpring(Motion.SPRING_TOGGLE, 360, 0.15);
+        // 0.05 s is an exact integer frame count at 60 (3), 120 (6), 240 (12), and 360 (18) Hz.
+        float at60 = simulateSpring(Motion.SPRING_TOGGLE, 60, 0.05);
+        float at120 = simulateSpring(Motion.SPRING_TOGGLE, 120, 0.05);
+        float at240 = simulateSpring(Motion.SPRING_TOGGLE, 240, 0.05);
+        float at360 = simulateSpring(Motion.SPRING_TOGGLE, 360, 0.05);
 
-        assertTrue(at60 > 0.7f && at60 < 1.1f, "toggle spring should make clear progress by 150 ms: " + at60);
+        assertTrue(at60 > 0.7f && at60 < 1.1f, "toggle spring should make clear progress by 50 ms: " + at60);
         assertEquals(at60, at120, 1e-4f, "60 Hz vs 120 Hz trajectory must match");
         assertEquals(at60, at240, 1e-4f, "60 Hz vs 240 Hz trajectory must match");
         assertEquals(at60, at360, 1e-4f, "60 Hz vs 360 Hz trajectory must match");
@@ -103,13 +103,13 @@ class MotionAndSpringsTest {
     }
 
     @Test
-    void windowMotionOpensIn150msClosesIn100msAndFiresCallbackOnce() {
+    void windowMotionOpensIn50msClosesIn33msAndFiresCallbackOnce() {
         WindowMotion wm = new WindowMotion();
         wm.beginOpen(0L);
         assertEquals(0f, wm.progress(0L, false), 1e-5f);
-        float mid = frames(wm, 10L, 90L);
-        assertTrue(mid > 0.5f && mid < 1f, "ease-out open should pass midpoint by 90 ms: " + mid);
-        assertEquals(1f, frames(wm, 100L, 150L), 0f);
+        float mid = frames(wm, 10L, 20L);
+        assertTrue(mid > 0.5f && mid < 1f, "ease-out open should pass midpoint by 20 ms: " + mid);
+        assertEquals(1f, frames(wm, 30L, 50L), 0f);
         assertEquals(1f, WindowMotion.scale(1f), 0f);
         assertEquals(0.96f, WindowMotion.scale(0f), 1e-6f);
 
@@ -119,10 +119,10 @@ class MotionAndSpringsTest {
         wm.beginClose(210L * MS, false, closed::incrementAndGet);
         assertTrue(wm.isClosing());
         assertEquals(0, closed.get());
-        float midClose = frames(wm, 200L, 260L);
+        float midClose = frames(wm, 200L, 210L);
         assertTrue(midClose > 0f && midClose < 1f);
         assertEquals(0, closed.get());
-        assertEquals(0f, frames(wm, 270L, 300L), 0f);
+        assertEquals(0f, frames(wm, 220L, 240L), 0f);
         assertEquals(1, closed.get(), "close callback must fire exactly once at completion");
         wm.progress(400L * MS, false);
         assertEquals(1, closed.get());
@@ -160,8 +160,8 @@ class MotionAndSpringsTest {
 
         pt.trigger(+1, 0L);
         float startDx = pt.offsetX(0L, false);
-        float midDx = pt.offsetX(80L * MS, false);
-        float endDx = pt.offsetX(160L * MS, false);
+        float midDx = pt.offsetX(25L * MS, false);
+        float endDx = pt.offsetX(Motion.PAGE_MS * MS, false);
         assertEquals(8f, startDx, 1e-5f);
         assertTrue(midDx > 0f && midDx < 8f);
         assertEquals(0f, endDx, 0f);
@@ -176,15 +176,15 @@ class MotionAndSpringsTest {
         ListMotion lm = new ListMotion();
         lm.beginStagger(0L);
 
-        // At 10 ms: item 0 has started; item 1 (starts at 20 ms) is still at 0; item 8+ is immediately settled (1f).
-        float p0 = lm.staggerProgress(0, 10L * MS, false);
-        float p1 = lm.staggerProgress(1, 10L * MS, false);
-        float p8 = lm.staggerProgress(8, 10L * MS, false);
+        // At 4 ms: item 0 has started; item 1 (starts at 7 ms) is still at 0; item 8+ is immediately settled (1f).
+        float p0 = lm.staggerProgress(0, 4L * MS, false);
+        float p1 = lm.staggerProgress(1, 4L * MS, false);
+        float p8 = lm.staggerProgress(8, 4L * MS, false);
         assertTrue(p0 > 0f && p0 < 1f);
         assertEquals(0f, p1, 0f);
         assertEquals(1f, p8, 0f);
-        assertEquals(0f, lm.staggerOffsetY(8, 10L * MS, false), 0f);
-        assertEquals(0f, lm.staggerOffsetY(0, 10L * MS, true), 0f);
+        assertEquals(0f, lm.staggerOffsetY(8, 4L * MS, false), 0f);
+        assertEquals(0f, lm.staggerOffsetY(0, 4L * MS, true), 0f);
 
         // Reflow: first sight snaps; subsequent target move glides smoothly.
         float[] delta = new float[2];
@@ -292,10 +292,12 @@ class MotionAndSpringsTest {
         WindowMotion genieMotion = new WindowMotion(Motion.GENIE_OPEN_MS, Motion.GENIE_CLOSE_MS);
         genieMotion.beginOpen(0L);
         long half = Motion.GENIE_OPEN_MS / 2;
-        assertEquals(0.5f, linearFrames(genieMotion, 0L, half), 1e-4f);
+        genieMotion.linearProgress(0L, false);
+        float expectedMid = half / (float) Motion.GENIE_OPEN_MS;
+        assertEquals(expectedMid, genieMotion.linearProgress(half * MS, false), 1e-4f);
         AtomicInteger closed = new AtomicInteger();
         genieMotion.beginClose(half * MS, false, closed::incrementAndGet);
-        assertEquals(0.5f, genieMotion.linearProgress(half * MS, false), 1e-4f, "interrupting mid-open reverses without jump");
+        assertEquals(expectedMid, genieMotion.linearProgress(half * MS, false), 1e-4f, "interrupting mid-open reverses without jump");
         assertEquals(0f, linearFrames(genieMotion, half + 10L, 400L), 1e-4f);
         assertEquals(1, closed.get());
     }
@@ -305,7 +307,7 @@ class MotionAndSpringsTest {
         GenieTransition.Rect target = new GenieTransition.Rect(160f, 40f, 520f, 380f);
         GenieTransition.Rect gridCard = new GenieTransition.Rect(220f, 180f, 110f, 70f);
         GenieTransition.Pose pose = new GenieTransition.Pose();
-        float frame = (1000f / 60f) / Motion.GENIE_OPEN_MS;
+        float frame = (1000f / 180f) / Motion.GENIE_OPEN_MS;
 
         // First 60 fps frame of a maximize: the window has only begun to leave the card.
         GenieTransition.evaluate(true, frame, gridCard, target, pose);

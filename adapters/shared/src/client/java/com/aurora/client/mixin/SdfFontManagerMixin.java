@@ -39,6 +39,7 @@ public abstract class SdfFontManagerMixin implements SdfFontSets.Lifecycle {
         if (sdfEnabled != aurora$lastSdfEnabled) {
             aurora$resolvedSdf.clear();
             aurora$lastSdfEnabled = sdfEnabled;
+            com.aurora.client.ui.util.FontHook.invalidateLayouts();
         }
         FontSet cached = aurora$resolvedSdf.get(id);
         if (cached != null) {
@@ -77,6 +78,7 @@ public abstract class SdfFontManagerMixin implements SdfFontSets.Lifecycle {
     }
 
     @Override public void aurora$refreshSdf(Set<FontOption> options) {
+        com.aurora.client.ui.util.FontHook.invalidateLayouts();
         aurora$resolvedSdf.clear();
         if (aurora$sdfSets != null) aurora$sdfSets.refresh(options);
     }

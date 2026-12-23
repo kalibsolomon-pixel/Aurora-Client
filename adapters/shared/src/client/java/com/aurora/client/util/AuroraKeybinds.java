@@ -9,7 +9,9 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 import java.util.function.ObjIntConsumer;
@@ -66,34 +68,51 @@ public final class AuroraKeybinds {
 
     private static final class Entry {
         final KeyMapping mapping;
-        final IntSupplier getter;
-        final IntConsumer setter;
+        final java.util.function.ToIntFunction<AuroraConfig> read;
+        final ObjIntConsumer<AuroraConfig> write;
+        final java.util.function.Predicate<AuroraConfig> active;
         int lastConfigBinding;
         int lastMappingBinding;
 
-        Entry(KeyMapping mapping, IntSupplier getter, IntConsumer setter, int configBinding) {
+        Entry(KeyMapping mapping, java.util.function.ToIntFunction<AuroraConfig> read,
+              ObjIntConsumer<AuroraConfig> write,
+              java.util.function.Predicate<AuroraConfig> active, int configBinding) {
             this.mapping = mapping;
-            this.getter = getter;
-            this.setter = setter;
+            this.read = read;
+            this.write = write;
+            this.active = active;
             this.lastConfigBinding = configBinding;
             this.lastMappingBinding = currentScancode(mapping);
         }
     }
 
     private static final List<Entry> ENTRIES = new ArrayList<>();
+    private static Entry[] entryArray = new Entry[0];
+    private static final Map<String, Entry> BY_NAME = new HashMap<>();
     /** Minecraft's own mappings get their saved modifiers once, after options.txt has loaded. */
     private static boolean vanillaModifiersLoaded;
+
+    /** Direct handle for hot-path features so per-tick polling skips the name HashMap. */
+    public static KeyMapping mapping(String translationKey) {
+        Entry entry = BY_NAME.get(translationKey);
+        return entry == null ? null : entry.mapping;
+    }
+
+    public static boolean consumePress(KeyMapping mapping) {
+        if (mapping == null) return false;
+        boolean pressed = false;
+        while (mapping.consumeClick()) pressed = true;
+        return pressed;
+    }
 
     /** Toggle-style mapping actions consume queued presses so taps between client
      * ticks are retained. Call even while a screen is open to discard stale input. */
     public static boolean consumePress(String translationKey) {
-        for (Entry entry : ENTRIES) {
-            if (!entry.mapping.getName().equals(translationKey)) continue;
-            boolean pressed = false;
-            while (entry.mapping.consumeClick()) pressed = true;
-            return pressed;
-        }
-        return false;
+        Entry entry = BY_NAME.get(translationKey);
+        if (entry == null) return false;
+        boolean pressed = false;
+        while (entry.mapping.consumeClick()) pressed = true;
+        return pressed;
     }
 
     /** Vanilla Reset uses the release defaults, while initial bindings come from the active profile. */
@@ -108,10 +127,19 @@ public final class AuroraKeybinds {
 
             int current = binding.read().applyAsInt(live);
             applyToMapping(mapping, current);
-            ENTRIES.add(new Entry(mapping, () -> binding.read().applyAsInt(live),
-                    value -> binding.write().accept(live, value), current));
+            Entry entry = new Entry(mapping, binding.read(), binding.write(),
+                    KeybindCatalog.activePredicate(binding.translationKey()), current);
+            ENTRIES.add(entry);
+            BY_NAME.put(binding.translationKey(), entry);
         }
+        entryArray = ENTRIES.toArray(new Entry[0]);
     }
+
+    /** Full-scan cadence (ticks) when no setKey/setModifiers/screen event fired — catches reflective mutations. */
+    private static final int VERIFY_SWEEP_TICKS = 40;
+    private static int lastMappingVersion = Integer.MIN_VALUE;
+    private static boolean lastScreenOpen = true;
+    private static int verifySweepCountdown;
 
     /**
      * Per-tick reconciler. Call from {@code ClientTickEvents.END_CLIENT_TICK}.
@@ -123,17 +151,32 @@ public final class AuroraKeybinds {
             vanillaModifiersLoaded = true;
             VanillaKeyCombos.load();
         }
+        AuroraConfig cfg = AuroraConfig.get();
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        boolean screenOpen = mc != null && com.aurora.client.adapter.NativeUi.screen(mc) != null;
+        int mapVer = VanillaKeyCombos.mappingVersion();
+        boolean fullScan = screenOpen || lastScreenOpen || mapVer != lastMappingVersion
+                || --verifySweepCountdown <= 0;
+        lastScreenOpen = screenOpen;
+        if (fullScan) {
+            lastMappingVersion = mapVer;
+            verifySweepCountdown = VERIFY_SWEEP_TICKS;
+        }
+
         boolean anyMappingChange = false;
         boolean pushedFromConfig = false;
-        for (Entry e : ENTRIES) {
-            int mappingScancode = currentScancode(e.mapping);
-            int cfgScancode = e.getter.getAsInt();
+        long auroraFp = 0x9E3779B97F4A7C15L;
+        Entry[] entries = entryArray;
+        for (int i = 0, n = entries.length; i < n; i++) {
+            Entry e = entries[i];
+            int mappingScancode = fullScan ? currentScancode(e.mapping) : e.lastMappingBinding;
+            int cfgScancode = e.read.applyAsInt(cfg);
 
             if (mappingScancode != e.lastMappingBinding) {
                 // Vanilla controls screen edited the binding → push it
                 // into Aurora config. Note this also brings cfgScancode
                 // back in line on the next read.
-                e.setter.accept(mappingScancode);
+                e.write.accept(cfg, mappingScancode);
                 e.lastConfigBinding = mappingScancode;
                 e.lastMappingBinding = mappingScancode;
             } else if (cfgScancode != e.lastConfigBinding) {
@@ -143,10 +186,12 @@ public final class AuroraKeybinds {
                 applyToMapping(e.mapping, cfgScancode);
                 e.lastConfigBinding = cfgScancode;
                 // The host may represent a valid saved key as unbound. Keep the saved value.
-                e.lastMappingBinding = currentScancode(e.mapping);
+                mappingScancode = currentScancode(e.mapping);
+                e.lastMappingBinding = mappingScancode;
                 anyMappingChange = true;
                 pushedFromConfig = true;
             }
+            auroraFp = auroraFp * 31L + (e.active.test(cfg) ? mappingScancode : KeyCombo.UNBOUND);
         }
         if (anyMappingChange) {
             // Rebuild vanilla's key-by-keycode lookup table after any
@@ -154,6 +199,7 @@ public final class AuroraKeybinds {
             // own controls screen closes.
             KeyMapping.resetMapping();
             KeybindConflictLookup.invalidate();
+            lastMappingVersion = VanillaKeyCombos.mappingVersion();
         }
         if (pushedFromConfig) {
             // Persist the vanilla side too. options.txt is loaded before this
@@ -162,31 +208,62 @@ public final class AuroraKeybinds {
             // binding on the next launch (found by the 2026-10-19 relaunch
             // acceptance; CONFIG_PERSISTENCE_RELIABILITY_REPORT.md). Vanilla's
             // own Controls screen saves options the same way.
-            var mc = net.minecraft.client.Minecraft.getInstance();
             if (mc != null && mc.options != null) mc.options.save();
         }
         // Rebuild the combo registry only when a binding, profile hotkey, or mixin state changed.
-        rebuildComboRegistryIfChanged(anyMappingChange);
+        rebuildComboRegistryIfChanged(anyMappingChange, auroraFp, fullScan, mc);
         // After every feature's tick has seen this tick's modifier taps.
         VanillaKeyCombos.endTick();
     }
 
     private static long lastRegistryFingerprint = Long.MIN_VALUE;
+    private static long cachedOthersFp;
+    private static boolean othersFpValid;
+    private static KeyMapping[] cachedAllMappings;
+    private static int cachedAllMappingsLen = -1;
+    private static KeyMapping[] nonAuroraMappings = new KeyMapping[0];
 
-    private static void rebuildComboRegistryIfChanged(boolean force) {
-        var mc = net.minecraft.client.Minecraft.getInstance();
-        if (mc == null || mc.options == null || mc.options.keyMappings == null) return;
-        AuroraConfig cfg = AuroraConfig.get();
-        var hotkeys = com.aurora.client.config.profile.ProfileManager.getInstance().hotkeys();
-        long fp = 0x9E3779B97F4A7C15L;
-        for (KeyMapping mapping : mc.options.keyMappings) {
-            boolean active = mapping.getCategory() != CATEGORY
-                    || KeybindCatalog.isActive(mapping.getName(), cfg);
-            fp = fp * 31L + (active ? VanillaKeyCombos.binding(mapping) : KeyCombo.UNBOUND);
+    private static KeyMapping[] nonAuroraMappings(KeyMapping[] all) {
+        if (all == cachedAllMappings && all.length == cachedAllMappingsLen) return nonAuroraMappings;
+        int count = 0;
+        for (KeyMapping m : all) {
+            if (m.getCategory() != CATEGORY) count++;
         }
+        KeyMapping[] filtered = new KeyMapping[count];
+        int idx = 0;
+        for (KeyMapping m : all) {
+            if (m.getCategory() != CATEGORY) filtered[idx++] = m;
+        }
+        cachedAllMappings = all;
+        cachedAllMappingsLen = all.length;
+        nonAuroraMappings = filtered;
+        othersFpValid = false;
+        return filtered;
+    }
+
+    private static void rebuildComboRegistryIfChanged(boolean force, long auroraFp, boolean fullScan,
+                                                      net.minecraft.client.Minecraft mc) {
+        if (mc == null || mc.options == null || mc.options.keyMappings == null) return;
+        var hotkeys = com.aurora.client.config.profile.ProfileManager.getInstance().hotkeys();
+        KeyMapping[] others = nonAuroraMappings(mc.options.keyMappings);
+        long othersFp;
+        if (fullScan || !othersFpValid) {
+            long h = 0x9E3779B97F4A7C15L;
+            for (int i = 0; i < others.length; i++) {
+                h = h * 31L + VanillaKeyCombos.binding(others[i]);
+            }
+            cachedOthersFp = h;
+            othersFpValid = true;
+            othersFp = h;
+        } else {
+            othersFp = cachedOthersFp;
+        }
+        long fp = auroraFp * 31L + othersFp;
         fp = fp * 31L + hotkeys.size();
-        for (int hotkey : hotkeys.values()) {
-            fp = fp * 31L + hotkey;
+        if (!hotkeys.isEmpty()) {
+            for (int hotkey : hotkeys.values()) {
+                fp = fp * 31L + hotkey;
+            }
         }
         if (!force && fp == lastRegistryFingerprint) return;
         lastRegistryFingerprint = fp;
@@ -195,17 +272,21 @@ public final class AuroraKeybinds {
 
     /** Visits every registered Aurora mapping alongside its live config binding. */
     public static void forEach(ObjIntConsumer<KeyMapping> visitor) {
-        for (int i = 0; i < ENTRIES.size(); i++) {
-            Entry e = ENTRIES.get(i);
-            visitor.accept(e.mapping, e.getter.getAsInt());
+        AuroraConfig cfg = AuroraConfig.get();
+        Entry[] entries = entryArray;
+        for (int i = 0; i < entries.length; i++) {
+            Entry e = entries[i];
+            visitor.accept(e.mapping, e.read.applyAsInt(cfg));
         }
     }
 
     /** Allocation-free hash of every Aurora binding's live config value. */
     public static long fingerprint(long seed) {
-        long h = seed * 31L + ENTRIES.size();
-        for (int i = 0; i < ENTRIES.size(); i++) {
-            h = h * 31L + ENTRIES.get(i).getter.getAsInt();
+        AuroraConfig cfg = AuroraConfig.get();
+        Entry[] entries = entryArray;
+        long h = seed * 31L + entries.length;
+        for (int i = 0; i < entries.length; i++) {
+            h = h * 31L + entries[i].read.applyAsInt(cfg);
         }
         return h;
     }

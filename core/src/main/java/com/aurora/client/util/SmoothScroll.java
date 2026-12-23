@@ -109,7 +109,8 @@ public final class SmoothScroll {
     private final com.aurora.client.ui.util.DampedSpring overscroll =
             new com.aurora.client.ui.util.DampedSpring(com.aurora.client.ui.util.Motion.SPRING_OVERSCROLL, 0f);
 
-    /** Finite 90 ms wheel glide: all layers share one position and settle exactly. */
+    /** Finite 30 ms wheel glide: all layers share one position and settle exactly. */
+    public static final double BOUNDED_MS = 30.0;
     public SmoothScroll boundedMotion() { boundedMotion = true; return this; }
 
     /** Enables subtle rubber-band stretch when scrolling past 0 or {@code maxScroll}. */
@@ -223,11 +224,12 @@ public final class SmoothScroll {
         }
 
         if (boundedMotion) {
-            if (dragging) { motionFrom = current = target; motionStartMs = nowMs-90; return current; }
+            if (dragging) { motionFrom = current = target; motionStartMs = nowMs - BOUNDED_MS; return current; }
             if (motionStartMs == 0) motionStartMs = nowMs;
-            double t = reducedMotion ? 1.0 : Math.max(0, Math.min(1, (nowMs - motionStartMs) / 90.0));
-            double eased = 1 - Math.pow(1-t, 3);
-            current = Math.max(0, Math.min(maxScroll, motionFrom + (target-motionFrom)*eased));
+            double t = reducedMotion ? 1.0 : Math.max(0, Math.min(1, (nowMs - motionStartMs) / BOUNDED_MS));
+            double inv = 1.0 - t;
+            double eased = 1.0 - inv * inv * inv;
+            current = Math.max(0, Math.min(maxScroll, motionFrom + (target - motionFrom) * eased));
             return current;
         }
 

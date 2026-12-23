@@ -3,18 +3,14 @@ package com.aurora.client.resourcepack;
 import com.aurora.client.adapter.NativeGui;
 import com.aurora.client.adapter.NativeUi;
 import com.aurora.client.config.AuroraConfig;
-import com.aurora.client.diagnostics.Timed;
 import com.aurora.client.health.MixinHealth;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.client.gui.screens.Overlay;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ReloadInstance;
 
 /** Client-thread ownership of one in-progress reload, even across a setting or screen change. */
@@ -22,17 +18,21 @@ public final class BackgroundReload {
     private static LoadingOverlay active;
     private static ReloadInstance task;
 
+    private static boolean registered;
+
     private BackgroundReload() {}
 
     public static void register() {
         if (MixinHealth.stoodDown("BackgroundReloadMixin") || MixinHealth.failed("BackgroundReloadMixin")) return;
-        ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(client -> finishIfReady()));
+        registered = true;
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
                 NativeGui.afterExtract(screen, (s, g, mx, my, partial) -> progress(g)));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("aurora", "pack_reload"),
-                Timed.hud((g, delta) -> {
-                    if (task != null && NativeUi.screen(Minecraft.getInstance()) == null) progress(g);
-                }));
+    }
+
+    /** Called from AuroraClient's coalesced HUD layer; zero overhead when no reload is active. */
+    public static void renderHud(GuiGraphicsExtractor g) {
+        if (!registered || task == null) return;
+        if (NativeUi.screen(Minecraft.getInstance()) == null) progress(g);
     }
 
     public static boolean canStart(Minecraft client) {
@@ -53,8 +53,8 @@ public final class BackgroundReload {
         return active != null;
     }
 
-    private static void finishIfReady() {
-        if (task == null || !task.isDone()) return;
+    public static void finishIfReady() {
+        if (!registered || task == null || !task.isDone()) return;
         try {
             // Vanilla checks exceptions, runs the exact original completion or rollback
             // callback and reinitializes whichever screen is now open.

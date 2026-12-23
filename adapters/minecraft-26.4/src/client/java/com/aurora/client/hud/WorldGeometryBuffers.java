@@ -1,45 +1,50 @@
 package com.aurora.client.hud;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.CompactVectorArray;
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.StagedVertexBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.pipeline.IndexType;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderType;
+
 import java.util.Arrays;
 
-/** Immediate world overlays through the native staged vertex and render-pass APIs. */
+/**
+ * Immediate world overlays through 26.4's transient GPU memory and render-pass APIs.
+ *
+ * <p>Uses per-slot reused {@link ByteBufferBuilder}s and RenderPearl's built-in
+ * {@code transientMemory().allocateStaging(...)} ring (persistently mapped on both OpenGL
+ * and Vulkan, avoiding Vulkan transfer command buffers and mid-frame barriers) instead of
+ * maintaining three {@code StagedVertexBuffer} pools with per-frame GPU fences and
+ * buffer-pool recycling.
+ */
 public final class WorldGeometryBuffers implements AutoCloseable {
     private static WorldGeometryBuffers instance;
-    /**
-     * Frames whose overlays are staged in rotation (2026-12-09). A {@link StagedVertexBuffer} pool hands
-     * back a buffer only once the GPU has passed the frame that used it, and destroys its spare buffers
-     * every frame, so with one instance a GPU running a frame behind finds nothing recycled and the
-     * next draw creates a fresh buffer; creating and mapping it waits for the GPU (20-40 ms bursts with
-     * Block Overlay on 26.4 OpenGL). Each instance here is recycled only at the head of the frame after
-     * its own use, so its buffers have {@value #FRAMES} frames to come back before it draws again.
-     */
-    private static final int FRAMES = 3;
-    private final StagedVertexBuffer[] ring = new StagedVertexBuffer[FRAMES];
-    private int slot;
-    /** Whether {@link #ring}[{@link #slot}] staged anything this frame. */
-    private boolean drew;
-    private StagedVertexBuffer vertices;
-    /**
-     * This frame's batches in first-use order, in reused slots: a frame uses one to three
-     * render types, so a scan beats a map that re-allocates its entries every frame.
-     * {@code prepare()} still runs once per type per frame; it captures the current
-     * model-view, scissor and textures.
-     */
+
     private RenderType[] types = new RenderType[4];
     private PreparedRenderType[] prepared = new PreparedRenderType[4];
-    private StagedVertexBuffer.Draw[] draws = new StagedVertexBuffer.Draw[4];
+    private ByteBufferBuilder[] slotBuffers = new ByteBufferBuilder[4];
+    private BufferBuilder[] builders = new BufferBuilder[4];
+    private MeshData[] meshes = new MeshData[4];
+    private GpuBufferSlice[] vertexSlices = new GpuBufferSlice[4];
+    private PrimitiveTopology[] seqTopologies = new PrimitiveTopology[4];
+    private GpuBuffer[] indexBuffers = new GpuBuffer[4];
+    private IndexType[] indexTypes = new IndexType[4];
+    private int[] indexCounts = new int[4];
+    private int[] firstIndices = new int[4];
+    private ByteBufferBuilder sortScratch;
     private int used;
     private int depth;
 
-    private WorldGeometryBuffers() {
-        for (int i = 0; i < FRAMES; i++) ring[i] = new StagedVertexBuffer(() -> "Aurora world overlays", 65536);
-        vertices = ring[0];
-    }
+    private WorldGeometryBuffers() {}
 
     public static WorldGeometryBuffers begin(com.aurora.client.adapter.NativeWorld ctx) {
         if (instance == null) instance = new WorldGeometryBuffers();
@@ -49,64 +54,191 @@ public final class WorldGeometryBuffers implements AutoCloseable {
 
     VertexConsumer getBuffer(RenderType type) {
         for (int i = 0; i < used; i++) {
-            if (types[i] == type) return vertices.getVertexBuilder(draws[i]);
+            if (types[i] == type) return builders[i];
         }
         if (used == types.length) {
-            types = Arrays.copyOf(types, used * 2);
-            prepared = Arrays.copyOf(prepared, used * 2);
-            draws = Arrays.copyOf(draws, used * 2);
+            int next = used * 2;
+            types = Arrays.copyOf(types, next);
+            prepared = Arrays.copyOf(prepared, next);
+            slotBuffers = Arrays.copyOf(slotBuffers, next);
+            builders = Arrays.copyOf(builders, next);
+            meshes = Arrays.copyOf(meshes, next);
+            vertexSlices = Arrays.copyOf(vertexSlices, next);
+            seqTopologies = Arrays.copyOf(seqTopologies, next);
+            indexBuffers = Arrays.copyOf(indexBuffers, next);
+            indexTypes = Arrays.copyOf(indexTypes, next);
+            indexCounts = Arrays.copyOf(indexCounts, next);
+            firstIndices = Arrays.copyOf(firstIndices, next);
+        }
+        ByteBufferBuilder buf = slotBuffers[used];
+        if (buf == null) {
+            buf = new ByteBufferBuilder(used == 0 ? 16384 : 4096);
+            slotBuffers[used] = buf;
         }
         PreparedRenderType ready = type.prepare();
-        StagedVertexBuffer.Draw draw = vertices.appendDraw(type.format(), type.primitiveTopology(),
-                type.sortOnUpload() ? RenderSystem.getProjectionType().vertexSorting() : null);
+        BufferBuilder builder = new BufferBuilder(buf, type.primitiveTopology(), type.format());
         types[used] = type;
         prepared[used] = ready;
-        draws[used++] = draw;
-        return vertices.getVertexBuilder(draw);
+        builders[used] = builder;
+        used++;
+        return builder;
     }
+
+    private static final SequentialIndexBuffers.Source<PrimitiveTopology, GpuBuffer, IndexType> SEQUENTIAL_SOURCE =
+            new SequentialIndexBuffers.Source<>() {
+                @Override public void ensureCapacity(PrimitiveTopology topology, int indexCount) {
+                    RenderSystem.getSequentialBuffer(topology).getBuffer(indexCount);
+                }
+                @Override public GpuBuffer currentBuffer(PrimitiveTopology topology, int indexCount) {
+                    return RenderSystem.getSequentialBuffer(topology).getBuffer(indexCount);
+                }
+                @Override public IndexType currentType(PrimitiveTopology topology) {
+                    return RenderSystem.getSequentialBuffer(topology).type();
+                }
+            };
 
     @Override public void close() {
         if (depth > 0 && --depth > 0) return;
         if (used == 0) return;
-        drew = true;
+        boolean usedSort = false;
+        boolean sortCompleted = false;
         try {
-            vertices.upload();
+            var encoder = RenderSystem.getDevice().createCommandEncoder();
+            var transientMem = encoder.transientMemory();
+            int drawable = 0;
+            boolean hasSequential = false;
+            for (int i = 0; i < used; i++) {
+                MeshData mesh = builders[i].build();
+                builders[i] = null; // marks slotBuffer[i] as built so finally can safely clear() vs close()
+                meshes[i] = mesh;
+                if (mesh == null) continue;
+                MeshData.DrawState state = mesh.drawState();
+                int idxCount = state.indexCount();
+                if (idxCount <= 0) continue;
+
+                vertexSlices[i] = uploadStaging(transientMem, mesh.vertexBuffer(), 16L, GpuBuffer.USAGE_VERTEX);
+                if (types[i].sortOnUpload() && state.primitiveTopology() == PrimitiveTopology.QUADS) {
+                    if (sortScratch == null) sortScratch = new ByteBufferBuilder(4096);
+                    usedSort = true;
+                    sortCompleted = false;
+                    CompactVectorArray centroids = new CompactVectorArray(state.vertexCount() / 4);
+                    MeshData.decodeQuadCentroids(mesh.vertexBuffer(), state.vertexCount(), types[i].format(), centroids, 0);
+                    MeshData.SortState sortState = new MeshData.SortState(centroids, state.indexType());
+                    try (ByteBufferBuilder.Result sorted = sortState.buildSortedIndexBuffer(
+                            sortScratch, RenderSystem.getProjectionType().vertexSorting())) {
+                        GpuBufferSlice idxSlice = uploadStaging(transientMem, sorted.byteBuffer(), 4L, GpuBuffer.USAGE_INDEX);
+                        indexBuffers[i] = idxSlice.buffer();
+                        indexTypes[i] = state.indexType();
+                        firstIndices[i] = (int) (idxSlice.offset() / state.indexType().bytes);
+                    }
+                    sortCompleted = true;
+                    seqTopologies[i] = null;
+                } else {
+                    seqTopologies[i] = state.primitiveTopology();
+                    firstIndices[i] = 0;
+                    hasSequential = true;
+                }
+                indexCounts[i] = idxCount;
+                drawable++;
+            }
+            if (drawable == 0) return;
+
+            // Two-phase sequential resolution: grow shared AutoStorageIndexBuffers for all slots
+            // first, then capture final buffer handles and index types so a larger later slot
+            // never invalidates an earlier slot's handle.
+            if (hasSequential) {
+                SequentialIndexBuffers.resolve(seqTopologies, indexCounts, used,
+                        SEQUENTIAL_SOURCE, indexBuffers, indexTypes);
+            }
+
             var target = com.aurora.client.adapter.NativeUi.mainTarget(net.minecraft.client.Minecraft.getInstance());
-            try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    () -> "Aurora world overlays", net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+            try (var pass = encoder.createRenderPass(
+                    () -> "Aurora world overlays", RenderPassLayouts.COLOR_DEPTH,
                     target.getColorTextureView(), java.util.Optional.empty(),
                     target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
+                RenderSystem.bindDefaultUniforms(pass);
+                var subpass = pass.activeSubpass();
                 for (int i = 0; i < used; i++) {
-                    var info = vertices.getExecuteInfo(draws[i]);
-                    if (info != null) prepared[i].drawFromBuffer(info, pass);
+                    GpuBufferSlice vSlice = vertexSlices[i];
+                    if (vSlice == null) continue;
+                    PreparedRenderType ready = prepared[i];
+                    RenderPipeline pipeline = ready.pipelineProvider().apply(null);
+                    pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, subpass));
+                    pass.setUniform("DynamicTransforms", ready.dynamicTransforms());
+                    pass.setVertexBuffer(0, vSlice);
+                    var textures = ready.textures();
+                    for (int t = 0, tn = textures.size(); t < tn; t++) {
+                        PreparedRenderType.Texture tex = textures.get(t);
+                        pass.setUniform(tex.name(), tex.textureView(), tex.sampler());
+                    }
+                    pass.setIndexBuffer(indexBuffers[i], indexTypes[i]);
+                    pass.drawIndexed(indexCounts[i], 1, firstIndices[i], 0, 0);
                 }
             }
         } finally {
-            vertices.endDraw();
-            // Drop this frame's references; the slots themselves are kept.
-            Arrays.fill(types, 0, used, null);
-            Arrays.fill(prepared, 0, used, null);
-            Arrays.fill(draws, 0, used, null);
+            for (int i = 0; i < used; i++) {
+                if (meshes[i] != null) {
+                    meshes[i].close();
+                    meshes[i] = null;
+                }
+                if (slotBuffers[i] != null) {
+                    if (builders[i] == null) {
+                        slotBuffers[i].clear();
+                    } else {
+                        // Unbuilt slot after an earlier exception: discard instead of leaking stale vertices.
+                        slotBuffers[i].close();
+                        slotBuffers[i] = null;
+                    }
+                }
+                types[i] = null;
+                prepared[i] = null;
+                builders[i] = null;
+                vertexSlices[i] = null;
+                seqTopologies[i] = null;
+                indexBuffers[i] = null;
+                indexTypes[i] = null;
+                indexCounts[i] = 0;
+                firstIndices[i] = 0;
+            }
+            if (usedSort && sortScratch != null) {
+                if (sortCompleted) {
+                    sortScratch.clear();
+                } else {
+                    sortScratch.close();
+                    sortScratch = null;
+                }
+            }
             used = 0;
         }
     }
 
     /**
-     * From the frame-head hook inside Aurora's timing bracket: recycles the instance the last frame
-     * drew with and moves on to the next. An instance with nothing staged is left alone, so its
-     * recycled buffers are not destroyed as spares.
+     * Copies directly into RenderPearl's persistently-mapped transient staging ring
+     * (which carries {@code VERTEX_BUFFER | INDEX_BUFFER} usage on both Vulkan and OpenGL),
+     * avoiding {@code uploadGpu}'s Vulkan transfer command buffer + mid-frame memory barrier
+     * and {@code List.of(...)} wrapper allocation.
      */
-    public static void frameEnd() {
-        WorldGeometryBuffers self = instance;
-        if (self == null || !self.drew) return;
-        self.vertices.endFrame();
-        self.drew = false;
-        self.slot = (self.slot + 1) % FRAMES;
-        self.vertices = self.ring[self.slot];
+    private static GpuBufferSlice uploadStaging(com.mojang.renderpearl.api.buffers.TransientMemory mem,
+                                                java.nio.ByteBuffer src, long alignment, int usage) {
+        try (GpuBufferSlice.MappedView view = mem.allocateStaging(src.remaining(), alignment, usage)) {
+            org.lwjgl.system.MemoryUtil.memCopy(src, view.data());
+            return view.slice();
+        }
     }
 
+    /** TransientMemory recycles automatically at submission boundaries; no per-frame pool drain needed. */
+    public static boolean hasFrameEndWork() { return false; }
+
+    public static void frameEnd() {}
+
     public static void shutdown() {
-        if (instance != null) for (StagedVertexBuffer buffer : instance.ring) buffer.close();
+        WorldGeometryBuffers self = instance;
+        if (self != null) {
+            for (ByteBufferBuilder buf : self.slotBuffers) {
+                if (buf != null) buf.close();
+            }
+            if (self.sortScratch != null) self.sortScratch.close();
+        }
         instance = null;
     }
 }

@@ -51,6 +51,10 @@ public final class BlockOverlayRenderer {
     /** The last targeted shape and its geometry in block-local coordinates; vanilla shares shapes per block state. */
     private VoxelShape cachedShape;
     private double[] cachedEdges;
+    private double[] cachedUniqueVerts;
+    private int cachedUniqueCount;
+    private int[] cachedEdgeData;
+    private int cachedEdgeCount;
     private boolean batchEdges;
     private double[] cachedFaces;
     /** Retain the original bounds only for a single cuboid, including slabs. */
@@ -76,12 +80,13 @@ public final class BlockOverlayRenderer {
     }
 
     private void renderOutline(NativeWorld ctx, BlockOutlineRenderState bors) {
+        if (bors == null) return;
         AuroraConfig cfg = AuroraConfig.get();
-        boolean drawFill    = BlockOverlayFeature.isFillVisible();
-        boolean drawOutline = BlockOverlayFeature.isOutlineVisible();
+        if (!cfg.blockOverlayEnabled) return;
+        boolean drawFill    = cfg.blockOverlayFillEnabled;
+        boolean drawOutline = cfg.blockOverlayOutlineEnabled;
         if (!drawFill && !drawOutline) return;
 
-        if (bors == null) return;
         VoxelShape shape = bors.shape();
         if (shape == null || shape.isEmpty()) return;
         BlockPos pos = bors.pos();
@@ -90,9 +95,10 @@ public final class BlockOverlayRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) return;
 
-        int outColor = drawOutline ? BlockOverlayFeature.currentOutlineColor() : 0;
+        boolean rainbow = cfg.blockOverlayMode == AuroraConfig.BlockOverlayMode.RAINBOW;
+        int outColor = drawOutline ? (rainbow ? BlockOverlayFeature.currentOutlineColor() : cfg.blockOverlayOutlineColor) : 0;
         boolean hasOutline = drawOutline && (outColor >>> 24) != 0;
-        int fillColor = drawFill ? BlockOverlayFeature.currentFillColor() : 0;
+        int fillColor = drawFill ? (rainbow ? BlockOverlayFeature.currentFillColor() : cfg.blockOverlayFillColor) : 0;
         boolean hasFill = drawFill && (fillColor >>> 24) != 0;
         if (!hasOutline && !hasFill) return;
 
@@ -129,7 +135,9 @@ public final class BlockOverlayRenderer {
         double blockX = pos.getX(), blockY = pos.getY(), blockZ = pos.getZ();
         double[] edges = cachedEdges;
         if (batchEdges && !EphemeraBridge.isLoaded()) {
-            WorldLineRenderer.drawBlockEdges(lineBuf, model, camPos, blockX, blockY, blockZ, edges, outColor, widthPx, sdf);
+            WorldLineRenderer.drawBlockEdgesIndexed(lineBuf, model, camPos, blockX, blockY, blockZ,
+                    cachedUniqueVerts, cachedUniqueCount, cachedEdgeData, cachedEdgeCount,
+                    edges, outColor, widthPx, sdf);
             return;
         }
         for (int e = 0; e < edges.length; e += 6) {
@@ -143,7 +151,9 @@ public final class BlockOverlayRenderer {
     void cacheGeometry(VoxelShape shape, boolean outline, boolean fill) {
         if (shape != cachedShape) {
             cachedShape = shape;
-            cachedEdges = cachedFaces = cachedBox = null;
+            cachedEdges = cachedFaces = cachedBox = cachedUniqueVerts = null;
+            cachedEdgeData = null;
+            cachedUniqueCount = cachedEdgeCount = 0;
         }
         // The player can turn either part on without moving the crosshair.
         if (outline && cachedEdges == null) {
@@ -156,6 +166,7 @@ public final class BlockOverlayRenderer {
                 edges.add(x1, y1, z1, x2, y2, z2);
             });
             cachedEdges = edges.size == edges.values.length ? edges.values : Arrays.copyOf(edges.values, edges.size);
+            buildIndexedEdges(cachedEdges);
         }
         if (fill && cachedFaces == null) {
             Coords boxes = new Coords(2);
@@ -163,6 +174,58 @@ public final class BlockOverlayRenderer {
             if (boxes.size == ShapeSurface.BOX_STRIDE) cachedBox = boxes.values;
             cachedFaces = ShapeSurface.exteriorFaces(boxes.values, boxes.size / ShapeSurface.BOX_STRIDE, FILL_INFLATE);
         }
+    }
+
+    /** Deduplicates endpoint coordinates and precomputes packed axis normals once per shape change. */
+    private void buildIndexedEdges(double[] edges) {
+        int edgeCount = edges.length / 6;
+        cachedEdgeCount = edgeCount;
+        if (edgeCount == 0) {
+            cachedUniqueVerts = new double[0];
+            cachedUniqueCount = 0;
+            cachedEdgeData = new int[0];
+            return;
+        }
+        double[] verts = new double[Math.max(24, edgeCount * 3)];
+        int unique = 0;
+        int[] data = new int[edgeCount * 3];
+        for (int e = 0, ei = 0; e < edgeCount; e++, ei += 6) {
+            double x1 = edges[ei], y1 = edges[ei + 1], z1 = edges[ei + 2];
+            double x2 = edges[ei + 3], y2 = edges[ei + 4], z2 = edges[ei + 5];
+            int i1 = internVert(verts, unique, x1, y1, z1);
+            if (i1 == unique * 3) {
+                if (i1 + 3 > verts.length) verts = Arrays.copyOf(verts, verts.length * 2);
+                verts[i1] = x1; verts[i1 + 1] = y1; verts[i1 + 2] = z1;
+                unique++;
+            }
+            int i2 = internVert(verts, unique, x2, y2, z2);
+            if (i2 == unique * 3) {
+                if (i2 + 3 > verts.length) verts = Arrays.copyOf(verts, verts.length * 2);
+                verts[i2] = x2; verts[i2 + 1] = y2; verts[i2 + 2] = z2;
+                unique++;
+            }
+            data[e * 3] = (i1 / 3) * 2;
+            data[e * 3 + 1] = (i2 / 3) * 2;
+            data[e * 3 + 2] = OverlayVertices.packNormal(
+                    (float) Math.signum(x2 - x1), (float) Math.signum(y2 - y1), (float) Math.signum(z2 - z1));
+        }
+        cachedUniqueVerts = unique * 3 == verts.length ? verts : Arrays.copyOf(verts, unique * 3);
+        cachedUniqueCount = unique;
+        cachedEdgeData = data;
+    }
+
+    private static int internVert(double[] verts, int count, double x, double y, double z) {
+        long bx = Double.doubleToRawLongBits(x);
+        long by = Double.doubleToRawLongBits(y);
+        long bz = Double.doubleToRawLongBits(z);
+        for (int i = 0, limit = count * 3; i < limit; i += 3) {
+            if (Double.doubleToRawLongBits(verts[i]) == bx
+                    && Double.doubleToRawLongBits(verts[i + 1]) == by
+                    && Double.doubleToRawLongBits(verts[i + 2]) == bz) {
+                return i;
+            }
+        }
+        return count * 3;
     }
 
     /** Six coordinates per edge or box, as the shape reports them. */

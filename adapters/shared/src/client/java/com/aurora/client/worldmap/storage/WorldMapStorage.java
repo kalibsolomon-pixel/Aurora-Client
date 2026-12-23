@@ -73,6 +73,9 @@ public final class WorldMapStorage {
     public static final int PIXELS = BLOCKS * BLOCKS;          // 262144
     public static final int STAMP_COUNT = CHUNKS * CHUNKS;     // 1024
     private static final int IO_BUFFER_BYTES = 64 * 1024;
+    /** Reusable scratch buffer per IO worker thread; avoids 64 KiB allocations per region read/write. */
+    private static final ThreadLocal<ByteBuffer> IO_SCRATCH =
+            ThreadLocal.withInitial(() -> ByteBuffer.allocate(IO_BUFFER_BYTES));
     // Immutable borrowed zero payload for missing files; avoids 1 MiB allocation per
     // unexplored region while panning. Consumers only read/copy these arrays.
     private static final long[] EMPTY_STAMPS = new long[STAMP_COUNT];
@@ -264,7 +267,8 @@ public final class WorldMapStorage {
             out.writeInt(MAGIC);
             out.writeByte(VERSION);
             // ByteBuffer's default big-endian order matches the original DataOutput format.
-            var block = ByteBuffer.allocate(IO_BUFFER_BYTES);
+            var block = IO_SCRATCH.get();
+            block.clear();
             block.asLongBuffer().put(stamps);
             out.write(block.array(), 0, stamps.length * Long.BYTES);
             var ints = block.asIntBuffer();
@@ -286,7 +290,8 @@ public final class WorldMapStorage {
     private static LoadedRegion readRegion(long key, Path target) throws IOException {
         return readSurface(target, in -> {
             long[] stamps = new long[STAMP_COUNT];
-            var block = ByteBuffer.allocate(IO_BUFFER_BYTES);
+            var block = IO_SCRATCH.get();
+            block.clear();
             in.readFully(block.array(), 0, stamps.length * Long.BYTES);
             block.asLongBuffer().get(stamps);
             int[] pixels = new int[PIXELS];
@@ -304,12 +309,14 @@ public final class WorldMapStorage {
         int size = OverviewPixels.SIZE;
         int[] overview = new int[size * size];
         int[] strip = new int[BLOCKS * OverviewPixels.DOWN];
-        var block = ByteBuffer.allocate(strip.length * Integer.BYTES);
+        int stripBytes = strip.length * Integer.BYTES;
+        ByteBuffer block = stripBytes <= IO_BUFFER_BYTES ? IO_SCRATCH.get() : ByteBuffer.allocate(stripBytes);
+        block.clear();
         var ints = block.asIntBuffer();
         in.skipNBytes(STAMP_COUNT * Long.BYTES);
         for (int row = 0; row < size; row++) {
-            in.readFully(block.array());
-            ints.get(0, strip);
+            in.readFully(block.array(), 0, stripBytes);
+            ints.get(0, strip, 0, strip.length);
             OverviewPixels.sampleRow(strip, overview, row * size);
         }
         return overview;

@@ -193,12 +193,19 @@ public final class KeyCombo {
         public static final long HOLD_MS = 200L;
 
         private static boolean enabled;
+        private static int activeMask;
+        private static int tappedMask;
         private static final long[] since = new long[MODIFIER_KEYS.length]; // 0 = not held
         private static final boolean[] used = new boolean[MODIFIER_KEYS.length];
         private static final boolean[] holding = new boolean[MODIFIER_KEYS.length];
         private static final boolean[] tapped = new boolean[MODIFIER_KEYS.length];
 
         private Deferral() {}
+
+        /** True when at least one deferred modifier is currently held or has an unconsumed tap. */
+        public static boolean anyActive() {
+            return (activeMask | tappedMask) != 0;
+        }
 
         /** Off unless the adapter can feed key events (its mixin applied); off clears everything. */
         public static void setEnabled(boolean on) {
@@ -207,6 +214,9 @@ public final class KeyCombo {
         }
 
         public static void reset() {
+            if ((activeMask | tappedMask) == 0) return;
+            activeMask = 0;
+            tappedMask = 0;
             java.util.Arrays.fill(since, 0L);
             java.util.Arrays.fill(used, false);
             java.util.Arrays.fill(holding, false);
@@ -235,19 +245,21 @@ public final class KeyCombo {
                 since[s] = Math.max(1L, nowMs);
                 used[s] = false;
                 holding[s] = false;
+                activeMask |= 1 << s;
             }
             return !holding[s];
         }
 
         /** Whether the key is down and still waiting (neither tapped nor held yet). */
         public static boolean waiting(int scancode) {
+            if (activeMask == 0) return false;
             int s = slot(scancode);
             return s >= 0 && since[s] != 0L && !holding[s];
         }
 
         /** A combo using {@code bits} completed: those modifiers started no binding of their own. */
         public static void consume(int bits) {
-            if (bits == 0) return;
+            if (bits == 0 || activeMask == 0) return;
             for (int s = 0; s < MODIFIER_KEYS.length; s++) {
                 if (since[s] != 0L && (modifierOf(MODIFIER_KEYS[s]) & bits) != 0) used[s] = true;
             }
@@ -258,13 +270,18 @@ public final class KeyCombo {
          * with no combo and before it counted as held.
          */
         public static boolean release(int scancode, boolean inGame) {
+            if (activeMask == 0) return false;
             int s = slot(scancode);
             if (s < 0 || since[s] == 0L) return false;
             boolean tap = inGame && !used[s] && !holding[s];
             since[s] = 0L;
             used[s] = false;
             holding[s] = false;
-            if (tap) tapped[s] = true;
+            activeMask &= ~(1 << s);
+            if (tap) {
+                tapped[s] = true;
+                tappedMask |= 1 << s;
+            }
             return tap;
         }
 
@@ -273,6 +290,7 @@ public final class KeyCombo {
          * newly held ones as bits over {@link KeyCombo#MODIFIER_KEYS} indices.
          */
         public static int promoteDue(long nowMs) {
+            if (activeMask == 0) return 0;
             int promoted = 0;
             for (int s = 0; s < MODIFIER_KEYS.length; s++) {
                 if (since[s] != 0L && !used[s] && !holding[s] && nowMs - since[s] >= HOLD_MS) {
@@ -285,23 +303,28 @@ public final class KeyCombo {
 
         /** Whether a deferred modifier now counts as held (for hold bindings). */
         public static boolean held(int scancode) {
+            if (activeMask == 0) return false;
             int s = slot(scancode);
             return s >= 0 && holding[s];
         }
 
         /** Whether the key tapped since the last {@link #endTick}. */
         public static boolean tapped(int scancode) {
+            if (tappedMask == 0) return false;
             int s = slot(scancode);
             return s >= 0 && tapped[s];
         }
 
         /** Ends the tick a tap was visible in. */
         public static void endTick() {
+            if (tappedMask == 0) return;
+            tappedMask = 0;
             java.util.Arrays.fill(tapped, false);
         }
 
         /** A screen took the keyboard: modifiers held now tap nothing when let go. */
         public static void cancelHeld() {
+            if (activeMask == 0) return;
             for (int s = 0; s < MODIFIER_KEYS.length; s++) if (since[s] != 0L) used[s] = true;
         }
     }

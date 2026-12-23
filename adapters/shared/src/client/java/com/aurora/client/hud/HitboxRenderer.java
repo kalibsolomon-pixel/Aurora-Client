@@ -213,27 +213,9 @@ public final class HitboxRenderer {
             maxX = raw.maxX + dx; maxY = raw.maxY + dy; maxZ = raw.maxZ + dz;
         }
 
-        WorldLineRenderer.drawBoxOutline(buf, model, camPos, minX, minY, minZ, maxX, maxY, maxZ, color, widthPx, sdf);
-        if (e instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
-            for (var part : dragon.getSubEntities()) {
-                if (part == null) continue;
-                AABB pr = part.getBoundingBox();
-                double px = part.getX(), py = part.getY(), pz = part.getZ();
-                double pdx = Mth.lerp((double) tickDelta, part.xOld, px) - px;
-                double pdy = Mth.lerp((double) tickDelta, part.yOld, py) - py;
-                double pdz = Mth.lerp((double) tickDelta, part.zOld, pz) - pz;
-                WorldLineRenderer.drawBoxOutline(buf, model, camPos,
-                        pr.minX + pdx, pr.minY + pdy, pr.minZ + pdz,
-                        pr.maxX + pdx, pr.maxY + pdy, pr.maxZ + pdz,
-                        0xFF00FF00, widthPx, sdf);
-            }
-        }
-
+        double eyeY = 0, lx2 = 0, ly2 = 0, lz2 = 0;
         if (eyeLine || lookLine) {
-            double eyeY = iy + e.getEyeHeight();
-            if (eyeLine) {
-                WorldLineRenderer.drawHorizontalRect(buf, model, camPos, minX, maxX, eyeY, minZ, maxZ, color, widthPx, sdf);
-            }
+            eyeY = iy + e.getEyeHeight();
             if (lookLine) {
                 // getViewYRot/getViewXRot use interpolated head yaw on LivingEntity (remote PvP
                 // players and mobs), matching vanilla F3+B instead of lagging body rotation.
@@ -247,12 +229,35 @@ public final class HitboxRenderer {
                 double lookX = (double) (sinYaw * negCosPitch);
                 double lookY = (double) Mth.sin(pitchRad);
                 double lookZ = (double) (cosYaw * negCosPitch);
-
-                WorldLineRenderer.drawLine(buf, model, camPos,
-                        ix, eyeY, iz,
-                        ix + lookX * lookLen, eyeY + lookY * lookLen, iz + lookZ * lookLen,
-                        color, widthPx, sdf);
+                lx2 = ix + lookX * lookLen;
+                ly2 = eyeY + lookY * lookLen;
+                lz2 = iz + lookZ * lookLen;
             }
+        }
+
+        if (e instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
+            WorldLineRenderer.drawBoxOutline(buf, model, camPos, minX, minY, minZ, maxX, maxY, maxZ, color, widthPx, sdf);
+            for (var part : dragon.getSubEntities()) {
+                if (part == null) continue;
+                AABB pr = part.getBoundingBox();
+                double px = part.getX(), py = part.getY(), pz = part.getZ();
+                double pdx = Mth.lerp((double) tickDelta, part.xOld, px) - px;
+                double pdy = Mth.lerp((double) tickDelta, part.yOld, py) - py;
+                double pdz = Mth.lerp((double) tickDelta, part.zOld, pz) - pz;
+                WorldLineRenderer.drawBoxOutline(buf, model, camPos,
+                        pr.minX + pdx, pr.minY + pdy, pr.minZ + pdz,
+                        pr.maxX + pdx, pr.maxY + pdy, pr.maxZ + pdz,
+                        0xFF00FF00, widthPx, sdf);
+            }
+            if (eyeLine) {
+                WorldLineRenderer.drawHorizontalRect(buf, model, camPos, minX, maxX, eyeY, minZ, maxZ, color, widthPx, sdf);
+            }
+            if (lookLine) {
+                WorldLineRenderer.drawLine(buf, model, camPos, ix, eyeY, iz, lx2, ly2, lz2, color, widthPx, sdf);
+            }
+        } else {
+            WorldLineRenderer.drawEntityHitbox(buf, model, camPos, minX, minY, minZ, maxX, maxY, maxZ,
+                    eyeLine, eyeY, lookLine, ix, eyeY, iz, lx2, ly2, lz2, color, widthPx, sdf);
         }
     }
 }

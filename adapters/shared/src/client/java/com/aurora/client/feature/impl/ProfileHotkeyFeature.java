@@ -6,9 +6,9 @@ import com.aurora.client.hud.AlertManager;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.util.AuroraKey;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 
-import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -25,7 +25,7 @@ public class ProfileHotkeyFeature implements Feature {
     public static final String ID = "profile_hotkeys";
 
     /** One edge detector per binding (P and Ctrl + P are different bindings), kept across ticks; bindings are few. */
-    private final Map<Integer, AuroraKey.EdgeDetector> edges = new HashMap<>();
+    private final Int2ObjectOpenHashMap<AuroraKey.EdgeDetector> edges = new Int2ObjectOpenHashMap<>(4);
 
     @Override public String id() { return ID; }
 
@@ -38,7 +38,12 @@ public class ProfileHotkeyFeature implements Feature {
         for (Map.Entry<String, Integer> e : hotkeys.entrySet()) {
             int binding = e.getValue();
             // Always sampled, so a key held through a menu does not fire on close.
-            boolean pressed = edges.computeIfAbsent(binding, k -> new AuroraKey.EdgeDetector()).justPressed(binding);
+            AuroraKey.EdgeDetector edge = edges.get(binding);
+            if (edge == null) {
+                edge = new AuroraKey.EdgeDetector();
+                edges.put(binding, edge);
+            }
+            boolean pressed = edge.justPressed(binding);
             if (!pressed || !ready) continue;
             String name = e.getKey();
             ProfileManager.getInstance().switchAsync(name, client::execute).thenAccept(applied -> {

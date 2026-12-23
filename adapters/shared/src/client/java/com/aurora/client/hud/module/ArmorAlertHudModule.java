@@ -34,7 +34,7 @@ public class ArmorAlertHudModule extends HudModule {
     private final HudTextCache textCache = new HudTextCache(8);
     private List<AlertHudState.ArmorRow> cachedRows;
     private Font cachedFont;
-    private int cachedStyleKey = Integer.MIN_VALUE;
+    private long cachedStyleKey = Long.MIN_VALUE;
     private String[] cachedLabels = new String[0];
     private int cachedDimsW = 120;
     private int cachedDimsH = ROW_H;
@@ -72,7 +72,7 @@ public class ArmorAlertHudModule extends HudModule {
     }
 
     private void ensureRowCache(Font tr, List<AlertHudState.ArmorRow> rows) {
-        int sk = AuroraFontRenderer.styleKey();
+        long sk = AuroraFontRenderer.metricsKey();
         if (rows == cachedRows && tr == cachedFont && sk == cachedStyleKey) return;
         cachedRows = rows;
         cachedFont = tr;

@@ -562,26 +562,33 @@ public final class MemoryBuffer {
 
         // Pass 1: hash all STATE dedup candidates outside `this` lock, then probe statePool in ONE lock.
         List<StateKey> candidateKeys = new ArrayList<>();
-        List<Integer> candidateOffsets = new ArrayList<>();
-        List<Integer> candidateLengths = new ArrayList<>();
+        int[] candidateOffsets = new int[16];
+        int[] candidateLengths = new int[16];
+        int candidateCount = 0;
         MemoryRecords.Cursor scan = new MemoryRecords.Cursor(raw, 0, rawLength);
         while (scan.next()) {
             if (scan.kind() == MemoryRecordKind.STATE && scan.length() >= DEDUP_MIN_BYTES) {
                 candidateKeys.add(hashState(raw, scan.offset(), scan.length()));
-                candidateOffsets.add(scan.offset());
-                candidateLengths.add(scan.length());
+                if (candidateCount == candidateOffsets.length) {
+                    int nextCap = candidateOffsets.length * 2;
+                    candidateOffsets = Arrays.copyOf(candidateOffsets, nextCap);
+                    candidateLengths = Arrays.copyOf(candidateLengths, nextCap);
+                }
+                candidateOffsets[candidateCount] = scan.offset();
+                candidateLengths[candidateCount] = scan.length();
+                candidateCount++;
             }
         }
-        DedupEntry[] existingHits = new DedupEntry[candidateKeys.size()];
+        DedupEntry[] existingHits = new DedupEntry[candidateCount];
         synchronized (this) {
             if (generation == taskGen && !segment.dropped) {
-                for (int i = 0; i < candidateKeys.size(); i++) {
+                for (int i = 0; i < candidateCount; i++) {
                     existingHits[i] = statePool.get(candidateKeys.get(i));
                 }
             }
         }
 
-        List<DedupEntry> refs = new ArrayList<>(candidateKeys.size());
+        List<DedupEntry> refs = new ArrayList<>(candidateCount);
         Map<StateKey, DedupEntry> localSeen = null;
         MemoryRecords.Bytes stub = new MemoryRecords.Bytes(Math.max(256, rawLength / 4));
         MemoryRecords.Cursor cursor = new MemoryRecords.Cursor(raw, 0, rawLength);
@@ -590,8 +597,8 @@ public final class MemoryBuffer {
             if (cursor.kind() == MemoryRecordKind.STATE && cursor.length() >= DEDUP_MIN_BYTES) {
                 StateKey key = candidateKeys.get(candIdx);
                 DedupEntry entry = existingHits[candIdx];
-                int off = candidateOffsets.get(candIdx);
-                int len = candidateLengths.get(candIdx);
+                int off = candidateOffsets[candIdx];
+                int len = candidateLengths[candIdx];
                 candIdx++;
                 if (entry == null && localSeen != null) {
                     entry = localSeen.get(key);

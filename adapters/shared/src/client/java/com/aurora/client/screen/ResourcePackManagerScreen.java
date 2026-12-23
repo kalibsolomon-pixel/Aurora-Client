@@ -105,8 +105,8 @@ public class ResourcePackManagerScreen extends NativeGui.ScreenBase implements T
     private final Screen returnParent;
     private final Toast toast = new Toast();
 
-    private final SmoothScroll leftScroll = new SmoothScroll(55.0).boundedMotion();
-    private final SmoothScroll rightScroll = new SmoothScroll(55.0).boundedMotion();
+    private final SmoothScroll leftScroll = new SmoothScroll(18.0).boundedMotion();
+    private final SmoothScroll rightScroll = new SmoothScroll(18.0).boundedMotion();
 
     // ---- Drag to reorder the Selected column (owner, 2026-12-07; motion in DragReorder) ----
     private final com.aurora.client.ui.util.DragReorder packDrag = new com.aurora.client.ui.util.DragReorder();

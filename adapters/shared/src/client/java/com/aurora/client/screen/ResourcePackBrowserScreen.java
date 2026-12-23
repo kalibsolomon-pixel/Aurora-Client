@@ -296,9 +296,9 @@ public class ResourcePackBrowserScreen extends NativeGui.ScreenBase implements T
      * screen's old 64 ms (decided: only observable below ~15 fps) and its
      * nanoTime clock replaces currentTimeMillis (established unobservable).
      */
-    private final SmoothScroll gridScroll = new SmoothScroll(80.0).boundedMotion().rubberBand();
+    private final SmoothScroll gridScroll = new SmoothScroll(27.0).boundedMotion().rubberBand();
     /** Sidebar scroll — same glide; wheel step 28, thumb min 24. */
-    private final SmoothScroll sidebarScroll = new SmoothScroll(80.0).boundedMotion().rubberBand();
+    private final SmoothScroll sidebarScroll = new SmoothScroll(27.0).boundedMotion().rubberBand();
     private final com.aurora.client.ui.util.WindowMotion windowMotion = new com.aurora.client.ui.util.WindowMotion();
     private boolean firstInit = true;
 

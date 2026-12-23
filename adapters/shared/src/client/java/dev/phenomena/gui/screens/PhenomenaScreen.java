@@ -109,7 +109,7 @@ public final class PhenomenaScreen extends NativeGui.ScreenBase implements com.a
   private static final String PULSE = IconCatalog.glyph("monitor_heart");
   private static final String[] ICONS = {"dashboard", "straighten", "my_location", "vertical_align_top", "history", "settings"};
   private int contentHeight, scroll, tabsY, titleY, footerRule;
-  private final SmoothScroll focusScroll = new SmoothScroll(60).boundedMotion();
+  private final SmoothScroll focusScroll = new SmoothScroll(20).boundedMotion();
   private Popup popup;
   private Popup.Dropdown closingDropdown;
   private boolean draggingBar;

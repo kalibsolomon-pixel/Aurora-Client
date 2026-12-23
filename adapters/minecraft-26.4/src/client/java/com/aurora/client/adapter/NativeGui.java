@@ -172,4 +172,8 @@ public final class NativeGui {
     public static net.minecraft.client.resources.sounds.SimpleSoundInstance alert(net.minecraft.sounds.SoundEvent event) {
         return net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(event), 1.0f, 0.25f);
     }
+
+    public static void addText(GuiGraphicsExtractor g, net.minecraft.client.renderer.state.gui.GuiTextRenderState state) {
+        g.guiRenderState.addText(state);
+    }
 }

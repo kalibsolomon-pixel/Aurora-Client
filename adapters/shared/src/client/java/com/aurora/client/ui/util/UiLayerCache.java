@@ -82,7 +82,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         h = -1;
         captureX = captureY = 0;
         version = Long.MIN_VALUE;
-        scaledRow = null; gridColumns = null; maskRuns = null;
+        scaledRow = null; edgeRow = null; shadowQx = null; gridColumns = null; maskRuns = null;
     }
 
     /** Defers release of a standalone {@link DynamicTexture}/{@link NativeImage} until next frame start. */
@@ -120,6 +120,14 @@ public final class UiLayerCache implements RenderUtil.RectSink {
     private int captureX, captureY;
     private long version = Long.MIN_VALUE;
     private int[] scaledRow;
+    private int[] edgeRow;
+    private boolean[] sideDynamic;
+    private int[] sideConst;
+    private double[] sideInside;
+    private double[] sideInk;
+    private double[] sideRim;
+    private float[] sideShadow;
+    private double[] shadowQx;
     private int[] gridColumns;
     private int[] maskRuns;
     private int maskW, maskH;
@@ -329,8 +337,10 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         int right = Math.min(w, (int) Math.ceil(x + offsetX + width + soft * .5));
         int top = Math.max(0, (int) Math.floor(y + offsetY - soft * .5));
         int bottom = Math.min(h, (int) Math.ceil(y + offsetY + height + soft * .5));
-        // X terms are separable; compute once, preserving the old expression order.
-        double[] qx = new double[Math.max(0, right - left)];
+        // X terms are separable; reuse scratch buffer across bakes to avoid heap churn.
+        int qxLen = Math.max(0, right - left);
+        if (shadowQx == null || shadowQx.length < qxLen) shadowQx = new double[qxLen];
+        double[] qx = shadowQx;
         for (int px = left; px < right; px++) qx[px - left] = Math.abs(px + .5 - x - offsetX - width * .5) - (width * .5 - r);
         if (scaledRow == null || scaledRow.length < w) scaledRow = new int[w];
         int[] row = scaledRow;
@@ -355,7 +365,9 @@ public final class UiLayerCache implements RenderUtil.RectSink {
                     int raw = row[px];
                     if ((raw >>> 24) == 255) continue; // Black behind an opaque pixel cannot affect it.
                     double q = qx[px - left];
-                    double distance = Math.hypot(Math.max(q, 0), qyPos) + Math.min(Math.max(q, qy), 0) - r;
+                    double qPos = q > 0 ? q : 0;
+                    double len = qPos == 0 ? qyPos : qyPos == 0 ? qPos : Math.sqrt(qPos * qPos + qyPos * qyPos);
+                    double distance = len + Math.min(Math.max(q, qy), 0) - r;
                     float coverage = (float) Math.max(0, Math.min(1, .5 - distance / soft));
                     if (coverage == 0f) {
                         if ((raw >>> 24) == 0 && raw != 0) { row[px] = 0; changed = true; }
@@ -373,30 +385,101 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         }
     }
 
+    private void ensureSideScratch(int count) {
+        if (sideDynamic != null && sideDynamic.length >= count) return;
+        sideDynamic = new boolean[count];
+        sideConst = new int[count];
+        sideInside = new double[count];
+        sideInk = new double[count];
+        sideRim = new double[count];
+        sideShadow = new float[count];
+    }
+
     public void windowFace(com.aurora.client.theme.WindowBevel.Raster raster, int fill, int pad, int logicalW, int logicalH) {
         IntBuffer pixels = MemoryUtil.memIntBuffer(image.getPointer(), w * h);
         double stepX = (double) logicalW / w, stepY = (double) logicalH / h;
         if (scaledRow == null || scaledRow.length < w) scaledRow = new int[w];
+        if (edgeRow == null || edgeRow.length < w) edgeRow = new int[w];
+        int[] midBuf = scaledRow, edgeBuf = edgeRow;
         int middleColor = 0;
         boolean rowInitialized = false;
+        double midSampleX = logicalW * .5 - pad;
+
+        // Straight side band: left/right edge SDF, rim lighting (sqrt/pow), and shadow are y-invariant.
+        double straightTop = raster.straightTop();
+        double straightBottom = raster.straightBottom();
+        boolean sideReady = false;
+        int sideLeftEnd = 0, sideRightStart = 0, sideRightLen = 0;
+
         for (int row = 0; row < h; row++) {
             double sampleY = (row + .5) * stepY - pad;
             int leftEnd = Math.min((w + 1) / 2, (int) Math.ceil((raster.flatRowInset(sampleY) + pad) / stepX));
             int rightStart = Math.max(leftEnd, w - leftEnd);
             int start = row * w;
             if (leftEnd < rightStart) {
-                int color = argbToAbgr(raster.pixel(logicalW * .5 - pad, sampleY, fill));
+                int color = argbToAbgr(raster.pixel(midSampleX, sampleY, fill));
                 if (!rowInitialized || middleColor != color) {
-                    java.util.Arrays.fill(scaledRow, 0, w, color);
+                    java.util.Arrays.fill(midBuf, 0, w, color);
                     middleColor = color;
                     rowInitialized = true;
                 }
+                int rightLen = w - rightStart;
+                if (sampleY >= straightTop && sampleY <= straightBottom) {
+                    if (!sideReady || sideLeftEnd != leftEnd || sideRightStart != rightStart) {
+                        sideLeftEnd = leftEnd;
+                        sideRightStart = rightStart;
+                        sideRightLen = rightLen;
+                        ensureSideScratch(leftEnd + rightLen);
+                        for (int c = 0; c < leftEnd; c++) {
+                            boolean dyn = raster.sampleSideColumn((c + .5) * stepX - pad, sampleY, fill, c,
+                                    sideConst, sideInside, sideInk, sideRim, sideShadow);
+                            sideDynamic[c] = dyn;
+                            if (!dyn) sideConst[c] = argbToAbgr(sideConst[c]);
+                        }
+                        for (int c = 0; c < rightLen; c++) {
+                            int idx = leftEnd + c;
+                            boolean dyn = raster.sampleSideColumn((rightStart + c + .5) * stepX - pad, sampleY, fill, idx,
+                                    sideConst, sideInside, sideInk, sideRim, sideShadow);
+                            sideDynamic[idx] = dyn;
+                            if (!dyn) sideConst[idx] = argbToAbgr(sideConst[idx]);
+                        }
+                        sideReady = true;
+                    }
+                    double ramp = raster.hasRamp() ? raster.rampAt(sampleY) : 0.0;
+                    if (leftEnd > 0) {
+                        for (int c = 0; c < leftEnd; c++) {
+                            edgeBuf[c] = sideDynamic[c]
+                                    ? argbToAbgr(raster.sidePixel(ramp, fill, sideInside[c], sideInk[c], sideRim[c], sideShadow[c]))
+                                    : sideConst[c];
+                        }
+                        pixels.put(start, edgeBuf, 0, leftEnd);
+                    }
+                    pixels.put(start + leftEnd, midBuf, leftEnd, rightStart - leftEnd);
+                    if (rightLen > 0) {
+                        for (int c = 0; c < rightLen; c++) {
+                            int idx = leftEnd + c;
+                            edgeBuf[c] = sideDynamic[idx]
+                                    ? argbToAbgr(raster.sidePixel(ramp, fill, sideInside[idx], sideInk[idx], sideRim[idx], sideShadow[idx]))
+                                    : sideConst[idx];
+                        }
+                        pixels.put(start + rightStart, edgeBuf, 0, rightLen);
+                    }
+                } else {
+                    for (int column = 0; column < leftEnd; column++)
+                        edgeBuf[column] = argbToAbgr(raster.pixel((column + .5) * stepX - pad, sampleY, fill));
+                    if (leftEnd > 0) pixels.put(start, edgeBuf, 0, leftEnd);
+                    pixels.put(start + leftEnd, midBuf, leftEnd, rightStart - leftEnd);
+                    if (rightLen > 0) {
+                        for (int column = rightStart; column < w; column++)
+                            edgeBuf[column - rightStart] = argbToAbgr(raster.pixel((column + .5) * stepX - pad, sampleY, fill));
+                        pixels.put(start + rightStart, edgeBuf, 0, rightLen);
+                    }
+                }
+            } else {
+                for (int column = 0; column < w; column++)
+                    edgeBuf[column] = argbToAbgr(raster.pixel((column + .5) * stepX - pad, sampleY, fill));
+                pixels.put(start, edgeBuf, 0, w);
             }
-            pixels.put(start + leftEnd, scaledRow, leftEnd, rightStart - leftEnd);
-            for (int column = 0; column < leftEnd; column++)
-                pixels.put(start + column, argbToAbgr(raster.pixel((column + .5) * stepX - pad, sampleY, fill)));
-            for (int column = rightStart; column < w; column++)
-                pixels.put(start + column, argbToAbgr(raster.pixel((column + .5) * stepX - pad, sampleY, fill)));
         }
     }
 
@@ -658,6 +741,12 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         blitAt(g,x,y,logicalW,logicalH,-1);
     }
 
+    /** Direct 1:1 blit when the caller already set a 1/gui device-pixel pose. */
+    public void blitDevice(GuiGraphicsExtractor g, int x, int y, int width, int height, int tint) {
+        if (tex == null || w <= 0 || h <= 0) return;
+        g.blit(NativePipelines.GUI_TEXTURED, texId, x, y, 0f, 0f, width, height, w, h, w, h, tint);
+    }
+
     /** Alpha-modulated reuse of a stable template (floating material fades). */
     public void blitAt(GuiGraphicsExtractor g, int x, int y, int logicalW, int logicalH, int tint) {
         blitAt(g, (float) x, (float) y, logicalW, logicalH, tint);
@@ -808,7 +897,7 @@ public final class UiLayerCache implements RenderUtil.RectSink {
         h = -1;
         captureX = captureY = 0;
         version = Long.MIN_VALUE;
-        scaledRow = null; gridColumns = null; maskRuns = null;
+        scaledRow = null; edgeRow = null; shadowQx = null; gridColumns = null; maskRuns = null;
     }
 
     private void releaseTexture() {

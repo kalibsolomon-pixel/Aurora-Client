@@ -36,9 +36,12 @@ public final class MapMarkers {
         return Math.round((g.pose().m01() * x + g.pose().m11() * y + g.pose().m21()) * Minecraft.getInstance().getWindow().getGuiScale());
     }
     public static void blitPixels(GuiGraphicsExtractor g, UiLayerCache cache, int x, int y, int width, int height, int tint) {
-        float gui = Minecraft.getInstance().getWindow().getGuiScale();
-        g.pose().pushMatrix(); g.pose().identity(); g.pose().scale(1 / gui, 1 / gui);
-        cache.blitAt(g, x, y, width, height, tint);
+        blitPixels(g, cache, x, y, width, height, tint, Minecraft.getInstance().getWindow().getGuiScale());
+    }
+    public static void blitPixels(GuiGraphicsExtractor g, UiLayerCache cache, int x, int y, int width, int height, int tint, float gui) {
+        float inv = 1f / gui;
+        g.pose().pushMatrix(); g.pose().identity(); g.pose().scale(inv, inv);
+        cache.blitDevice(g, x, y, width, height, tint);
         g.pose().popMatrix();
     }
     /** Snaps a label's baseline to the device grid, preserving the configured font/scale. */

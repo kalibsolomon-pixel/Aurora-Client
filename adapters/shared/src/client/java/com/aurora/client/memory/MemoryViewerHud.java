@@ -1,19 +1,15 @@
 package com.aurora.client.memory;
 
-import com.aurora.client.AuroraClient;
 import com.aurora.client.adapter.NativeUi;
-import com.aurora.client.diagnostics.Timed;
 import com.aurora.client.theme.ThemeManager;
 import com.aurora.client.theme.ThemeToken;
 import com.aurora.client.ui.util.AuroraFontRenderer;
 import com.aurora.client.ui.util.RenderUtil;
 import com.aurora.client.ui.util.UiLayerCache;
 import com.aurora.client.util.AuroraTheme;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.resources.Identifier;
 
 /**
  * The timeline along the bottom of the screen while a clip plays: state,
@@ -50,17 +46,18 @@ public final class MemoryViewerHud {
     private static float lastLensFov = Float.NaN;
     private static float lastLensRoll = Float.NaN;
     private static int lastInner = -1;
-    private static int lastHeaderStyle = Integer.MIN_VALUE;
+    private static long lastHeaderStyle = Long.MIN_VALUE;
     private static String cachedLeftFitted = "";
     private static String cachedRight = "";
     private static int cachedRightW;
     private static MemoryExport.Display lastExport;
     private static String exportStatus, exportOutput, exportDetail;
-    private static int exportInner, exportStyle, outputWidth, cancelWidth;
+    private static int exportInner, outputWidth, cancelWidth;
+    private static long exportStyle = Long.MIN_VALUE;
     private static String cachedPausedKeys = "";
     private static int cachedHintInner = -1;
     private static String cachedMarker = "";
-    private static int cachedHintStyle;
+    private static long cachedHintStyle = Long.MIN_VALUE;
 
     /** The bar's height now; it only spells out the keys while paused or exporting, to cover less of the clip. */
     static int height(MemoryViewer.Session s) {
@@ -80,7 +77,7 @@ public final class MemoryViewerHud {
         lastPosition = Long.MIN_VALUE;
         lastDurSec = Long.MIN_VALUE;
         lastInner = -1;
-        lastHeaderStyle = Integer.MIN_VALUE;
+        lastHeaderStyle = Long.MIN_VALUE;
         cachedHintInner = -1;
         cachedMarker = "";
         lastExport = null;
@@ -88,21 +85,19 @@ public final class MemoryViewerHud {
 
     private MemoryViewerHud() {}
 
-    static void register() {
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(AuroraClient.MOD_ID, "memory_timeline"),
-                Timed.hud((graphics, tickCounter) -> {
-                    MemoryViewer.Session s = MemoryViewer.session();
-                    Minecraft mc = Minecraft.getInstance();
-                    if (s == null || s.listener == null) return;
-                    if (MemoryVisuals.guides()) guides(graphics, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
-                    if (NativeUi.screen(mc) != null) return;
-                    AuroraFontRenderer.setDrawingHud(true);
-                    try {
-                        render(graphics, mc, mc.font, s, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
-                    } finally {
-                        AuroraFontRenderer.setDrawingHud(false);
-                    }
-                }));
+    public static void renderHud(GuiGraphicsExtractor graphics) {
+        MemoryViewer.Session s = MemoryViewer.session();
+        if (s == null || s.listener == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (MemoryVisuals.guides()) guides(graphics, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+        if (NativeUi.screen(mc) != null) return;
+        boolean wasDrawingHud = AuroraFontRenderer.isDrawingHud();
+        AuroraFontRenderer.setDrawingHud(true);
+        try {
+            render(graphics, mc, mc.font, s, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+        } finally {
+            AuroraFontRenderer.setDrawingHud(wasDrawingHud);
+        }
     }
 
     /**
@@ -169,7 +164,7 @@ public final class MemoryViewerHud {
         float lensFov = s.lensFov;
         float lensRoll = s.lensRoll;
 
-        int headerStyle = AuroraFontRenderer.styleKey();
+        long headerStyle = AuroraFontRenderer.metricsKey();
         if (positionKey != lastPosition || durSec != lastDurSec || inner != lastInner
                 || headerStyle != lastHeaderStyle
                 || !state.equals(lastState) || !speed.equals(lastSpeed) || !camera.equals(lastCamera)
@@ -224,7 +219,7 @@ public final class MemoryViewerHud {
 
         if (s.playback.paused()) {
             String marker = s.pausedMarker();
-            int style = AuroraFontRenderer.styleKey();
+            long style = AuroraFontRenderer.metricsKey();
             if (cachedHintInner != inner || !marker.equals(cachedMarker) || cachedHintStyle != style) {
                 cachedMarker = marker;
                 cachedHintInner = inner;
@@ -239,7 +234,7 @@ public final class MemoryViewerHud {
 
     private static void renderExport(GuiGraphicsExtractor g, Font font, MemoryExport.Display display,
                                      int x, int y, int inner, int text, int secondary) {
-        int style = AuroraFontRenderer.styleKey();
+        long style = AuroraFontRenderer.metricsKey();
         if (lastExport != display || exportInner != inner || exportStyle != style) {
             lastExport = display;
             exportInner = inner;

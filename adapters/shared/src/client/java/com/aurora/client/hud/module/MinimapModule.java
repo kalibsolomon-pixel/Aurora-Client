@@ -67,17 +67,22 @@ public final class MinimapModule extends HudModule {
     private Object lastBiomeKey;
     private String lastBiomeText;
 
+    private static MinimapModule instance;
+
     public MinimapModule() {
         super(ID);
+        instance = this;
         resetLayoutToDefaults();
         // Fabric disconnect may arrive on Netty. GPU resources and cache state
         // belong to the render/client thread, including during reconnect.
         ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(() -> { release(); MapMarkers.dispose(); }));
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> { release(); MapMarkers.dispose(); });
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
-                com.aurora.client.diagnostics.Timed.endTick(mc -> {
-            if (!AuroraConfig.get().minimapEnabled || mc.level == null) release();
-        }));
+    }
+
+    /** Called from AuroraClient's coalesced END_CLIENT_TICK handler. */
+    public static void tickActive(Minecraft mc) {
+        MinimapModule self = instance;
+        if (self != null && (!AuroraConfig.get().minimapEnabled || mc.level == null)) self.release();
     }
 
     private static int size() { return MapTransform.bounded(AuroraConfig.get().minimapSize, 64, 256); }
@@ -219,7 +224,7 @@ public final class MinimapModule extends HudModule {
                     MapTransform.screenZ(dx, dz, cos, sin) * scale, blocksPerTexel, w.id.equals(navId));
         }
         if (cfg.minimapShowCompass) {
-            long sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+            long sk = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
             if (sk != cardinalStyleKey) {
                 for (int i = 0; i < 4; i++) cardinalWidth[i] = mc.font.width(CARDINALS[i]);
                 cardinalStyleKey = sk;

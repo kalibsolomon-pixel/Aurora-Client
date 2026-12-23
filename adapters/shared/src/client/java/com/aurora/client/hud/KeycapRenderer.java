@@ -28,38 +28,65 @@ public final class KeycapRenderer {
 
     private final Long2ObjectLinkedOpenHashMap<Entry> entries = new Long2ObjectLinkedOpenHashMap<>();
     private long bytes;
+    private long lastKey;
+    private Entry lastEntry;
 
     public void draw(GuiGraphicsExtractor ctx, float x, float y, int width, int height,
                      float radius, float press, int idle, int accent) {
-        float density = MapMarkers.density(ctx);
-        long generation = ThemeManager.generation();
+        float gui = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
+        var m = ctx.pose();
+        float density = gui * (float) Math.hypot(m.m00(), m.m01());
+        draw(ctx, x, y, width, height, radius, press, idle, accent, density, gui, ThemeManager.generation());
+    }
+
+    public void draw(GuiGraphicsExtractor ctx, float x, float y, int width, int height,
+                     float radius, float press, int idle, int accent, float density, long generation) {
+        draw(ctx, x, y, width, height, radius, press, idle, accent, density,
+                net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale(), generation);
+    }
+
+    public void draw(GuiGraphicsExtractor ctx, float x, float y, int width, int height,
+                     float radius, float press, int idle, int accent, float density, float guiScale, long generation) {
         int face = idle | 0xff000000;
-        if (press < 1) state(ctx, x, y, width, height, radius, density, generation, face, false, 1);
-        if (press > 0) state(ctx, x, y, width, height, radius, density, generation,
+        if (press < 1) state(ctx, x, y, width, height, radius, density, guiScale, generation, face, false, 1);
+        if (press > 0) state(ctx, x, y, width, height, radius, density, guiScale, generation,
                 blend(face, accent | 0xff000000, .30f), true, Math.min(1, press));
     }
 
     private void state(GuiGraphicsExtractor ctx, float x, float y, int width, int height,
-                       float radius, float density, long generation, int fill, boolean pressed, float alpha) {
+                       float radius, float density, float guiScale, long generation, int fill, boolean pressed, float alpha) {
         if (alpha <= .004f) return;
         int canvasW = Math.max(1, Math.round((width + PAD * 2) * density));
         int canvasH = Math.max(1, Math.round((height + PAD * 2) * density));
         long key = identityHash(width, height, canvasW, canvasH, radius, density, generation, fill, pressed);
-        Entry entry = entries.getAndMoveToLast(key);
-        if (entry != null && !entry.matches(width, height, canvasW, canvasH, radius, density,
+        Entry entry = lastEntry;
+        if (entry != null && lastKey == key && entry.matches(width, height, canvasW, canvasH, radius, density,
                 generation, fill, pressed)) {
-            entries.remove(key);
-            bytes -= entry.bytes();
-            entry.cache().retire();
-            entry = null;
+            // Fast path: identical square/mouse keycap reused across multiple keys in the same frame.
+        } else {
+            entry = entries.getAndMoveToLast(key);
+            if (entry != null && !entry.matches(width, height, canvasW, canvasH, radius, density,
+                    generation, fill, pressed)) {
+                entries.remove(key);
+                bytes -= entry.bytes();
+                entry.cache().retire();
+                entry = null;
+            }
+            if (entry == null) {
+                entry = bake(key, width, height, canvasW, canvasH, radius, density, generation, fill, pressed);
+            }
+            // Oversized transient rasters are retired immediately by bake(); never cache them in lastEntry.
+            if (entry.bytes() <= MAX_BYTES) {
+                lastKey = key;
+                lastEntry = entry;
+            }
         }
-        if (entry == null) {
-            entry = bake(key, width, height, canvasW, canvasH, radius, density, generation, fill, pressed);
-        }
-        int px = MapMarkers.pixelX(ctx, x - PAD, y - PAD);
-        int py = MapMarkers.pixelY(ctx, x - PAD, y - PAD);
+        var m = ctx.pose();
+        float sx = x - PAD, sy = y - PAD;
+        int px = Math.round((m.m00() * sx + m.m10() * sy + m.m20()) * guiScale);
+        int py = Math.round((m.m01() * sx + m.m11() * sy + m.m21()) * guiScale);
         int tint = (Math.round(alpha * 255) << 24) | 0x00ffffff;
-        MapMarkers.blitPixels(ctx, entry.cache(), px, py, entry.canvasWidth(), entry.canvasHeight(), tint);
+        MapMarkers.blitPixels(ctx, entry.cache(), px, py, entry.canvasWidth(), entry.canvasHeight(), tint, guiScale);
     }
 
     private Entry bake(long key, int width, int height, int canvasW, int canvasH, float radius,
@@ -83,6 +110,7 @@ public final class KeycapRenderer {
         }
         while (!entries.isEmpty() && (entries.size() >= MAX_ENTRIES || bytes + entry.bytes() > MAX_BYTES)) {
             Entry oldest = entries.removeFirst();
+            if (oldest == lastEntry) lastEntry = null;
             bytes -= oldest.bytes();
             oldest.cache().retire();
         }

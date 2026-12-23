@@ -27,4 +27,21 @@ class CrosshairBatchTest {
         assertTrue(vertices(batch, 0x00ffffff, true).isEmpty());
         assertTrue(vertices(new CrosshairBatch(List.of()), -1, false).isEmpty());
     }
+
+    @Test void inlineOffsetAndZoomPoseMatchesPushedTranslateScale() {
+        var batch = new CrosshairBatch(List.of(new CrosshairRaster.Run(-3, -3, 6, 6, 255)));
+        var src = new Matrix3x2f().translate(5.5f, 3.25f).scale(1.5f);
+        float offsetX = 128.5f, offsetY = 72.0f, zoom = 1.25f;
+        double scale = 2.0;
+
+        var pushed = new Matrix3x2f(src).translate(offsetX, offsetY).scale(zoom, zoom).scale((float) (1.0 / scale), (float) (1.0 / scale));
+        var inline = new Matrix3x2f(src);
+        if (offsetX != 0f || offsetY != 0f) inline.translate(offsetX, offsetY);
+        float s = (float) (zoom / scale);
+        if (s != 1f) inline.scale(s, s);
+
+        var expected = GuiVertexRecorder.record(pushed, out -> batch.emit(out, pushed, 0xFFCCDDEE, false));
+        var actual = GuiVertexRecorder.record(inline, out -> batch.emit(out, inline, 0xFFCCDDEE, false));
+        assertEquals(expected, actual);
+    }
 }

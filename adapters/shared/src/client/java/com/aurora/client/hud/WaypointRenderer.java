@@ -58,11 +58,25 @@ public final class WaypointRenderer {
 
     private Object lastDimKey;
     private String lastDimStr = "";
-    private record NameKey(String raw, int maxW) {}
+    private static final class NameKey {
+        String raw;
+        int maxW;
+        NameKey(String raw, int maxW) { this.raw = raw; this.maxW = maxW; }
+        @Override public boolean equals(Object o) {
+            return o instanceof NameKey k && maxW == k.maxW && raw.equals(k.raw);
+        }
+        @Override public int hashCode() { return raw.hashCode() * 31 + maxW; }
+    }
     private record FittedName(String text, int width) {}
     private final java.util.HashMap<NameKey, FittedName> fittedNames = new java.util.HashMap<>();
+    private final NameKey nameProbe = new NameKey("", 0);
+    private final int[] metersWidths = new int[METERS_CACHE.length];
     private Font fittedFont;
-    private int fittedStyleKey = Integer.MIN_VALUE;
+    private long fittedStyleKey = Long.MIN_VALUE;
+
+    {
+        java.util.Arrays.fill(metersWidths, -1);
+    }
 
     private String dimensionString(Minecraft mc) {
         Object dim = mc.level.dimension();
@@ -72,20 +86,36 @@ public final class WaypointRenderer {
         return lastDimStr;
     }
 
-    private FittedName fitName(Font font, String raw, int maxNameW) {
-        int sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+    private void syncFontMetrics(Font font) {
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
         if (font != fittedFont || sk != fittedStyleKey) {
             fittedNames.clear();
+            java.util.Arrays.fill(metersWidths, -1);
             fittedFont = font;
             fittedStyleKey = sk;
         }
-        NameKey key = new NameKey(raw, maxNameW);
-        FittedName hit = fittedNames.get(key);
+    }
+
+    private int metersWidth(Font font, int meters, String dist) {
+        if (meters >= 0 && meters < metersWidths.length) {
+            int w = metersWidths[meters];
+            if (w >= 0) return w;
+            w = font.width(dist);
+            metersWidths[meters] = w;
+            return w;
+        }
+        return font.width(dist);
+    }
+
+    private FittedName fitName(Font font, String raw, int maxNameW) {
+        nameProbe.raw = raw;
+        nameProbe.maxW = maxNameW;
+        FittedName hit = fittedNames.get(nameProbe);
         if (hit != null) return hit;
         if (fittedNames.size() >= 128) fittedNames.clear();
         String fitted = com.aurora.client.ui.util.AuroraFontRenderer.ellipsize(font, raw, maxNameW, 1);
         FittedName created = new FittedName(fitted, font.width(fitted));
-        fittedNames.put(key, created);
+        fittedNames.put(new NameKey(raw, maxNameW), created);
         return created;
     }
 
@@ -194,6 +224,7 @@ public final class WaypointRenderer {
         Vector3fc fwd = cam.forwardVector();
         Vector3fc left = cam.leftVector();
         Font font = mc.font;
+        syncFontMetrics(font);
         int sw = g.guiWidth();
         int sh = g.guiHeight();
         double scale = com.aurora.client.worldmap.MapTransform.bounded(cfg.waypointLabelScale, .5, 3);
@@ -250,10 +281,10 @@ public final class WaypointRenderer {
             String dist = selected ? destinationDistance(meters, w.y + 1 - mc.player.blockPosition().getY())
                     : metersLabel(meters);
             int arrowW = chevron == null ? 0 : 12;
-            int distW = font.width(dist);
+            int distW = selected ? font.width(dist) : metersWidth(font, meters, dist);
             if (selected && distW + arrowW + 12 > maxPlateWidth) {
                 dist = metersLabel(meters);
-                distW = font.width(dist);
+                distW = metersWidth(font, meters, dist);
             }
             int maxNameW = selected ? Math.min(164, maxPlateWidth - 26)
                     : Math.min(96, maxPlateWidth - 26 - distW - arrowW);

@@ -122,15 +122,21 @@ public abstract class HudModule {
      */
     public String featureRegistryId() { return id; }
 
+    private String cachedDisplayName;
+
     public String displayName() {
-        StringBuilder sb = new StringBuilder(id.length());
+        String name = cachedDisplayName;
+        if (name != null) return name;
+        int len = id.length();
+        StringBuilder sb = new StringBuilder(len);
         boolean up = true;
-        for (char c : id.toCharArray()) {
+        for (int i = 0; i < len; i++) {
+            char c = id.charAt(i);
             if (c == '_') { sb.append(' '); up = true; }
             else if (up) { sb.append(Character.toUpperCase(c)); up = false; }
             else sb.append(c);
         }
-        return sb.toString();
+        return cachedDisplayName = sb.toString();
     }
 
     /** Intrinsic width at scale=1. */

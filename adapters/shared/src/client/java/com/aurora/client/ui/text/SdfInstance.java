@@ -44,9 +44,10 @@ abstract class SdfInstance implements TextRenderable.Styled {
     // The bounds are unique to the baked pair, which owns a fixed atlas cell and advance.
     final boolean matches(SdfGlyphProvider.Bounds source, float x, float y, int ink, int shadow,
                           Style requested, float boldShift, float shadowShift) {
-        return bounds == source && tabRow == PlayerNameText.tabRow()
-                && penX == x && penY == y && color == ink && shadowColor == shadow
-                && boldOffset == boldShift && shadowOffset == shadowShift && style.equals(requested);
+        return penX == x && penY == y && bounds == source && color == ink && shadowColor == shadow
+                && boldOffset == boldShift && shadowOffset == shadowShift
+                && tabRow == PlayerNameText.tabRow()
+                && (style == requested || style.equals(requested));
     }
 
     @Override public Style style() { return style; }

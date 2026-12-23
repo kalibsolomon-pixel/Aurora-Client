@@ -2,7 +2,6 @@ package com.aurora.client.hud.module;
 
 import com.aurora.client.config.AuroraConfig;
 import com.aurora.client.feature.impl.ClickTrackerFeature;
-import com.aurora.client.util.CachedValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -10,15 +9,22 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /**
  * "L: 5 CPS   R: 2 CPS" single-line display.
  *
- * <p>Component is rebuilt at most every 100 ms â€” CPS values are integers and
- * change at most ~10 Hz for a fast clicker, so the cap is imperceptible
- * and saves 4 string concatenations on every render frame that would
- * otherwise occur in both getWidth() and renderContent().
+ * <p>Polled at most every 100 ms and only rebuilt when left or right CPS
+ * actually changes, so steady-state ticks and frames allocate nothing.
  */
 public class CpsModule extends HudModule {
     public static final String ID = "cps";
 
-    private final CachedValue<String> textCache = new CachedValue<>(100L, this::buildText);
+    private static final long REFRESH_MS = 100L;
+    private long nextRefreshMs = Long.MIN_VALUE;
+    private int lastLeft = Integer.MIN_VALUE;
+    private int lastRight = Integer.MIN_VALUE;
+    private String cachedText = "L: 0 CPS   R: 0 CPS";
+    private final StringBuilder sb = new StringBuilder(24);
+    private String widthText;
+    private Font widthFont;
+    private long widthStyleKey = Long.MIN_VALUE;
+    private int cachedWidth = 120;
 
     public CpsModule() {
         super(ID);
@@ -27,9 +33,21 @@ public class CpsModule extends HudModule {
         this.offsetY = 60;
     }
 
-    private String buildText() {
-        return "L: " + ClickTrackerFeature.LEFT.get() + " CPS   "
-                + "R: " + ClickTrackerFeature.RIGHT.get() + " CPS";
+    private String currentText() {
+        long now = System.currentTimeMillis();
+        if (now >= nextRefreshMs) {
+            nextRefreshMs = now + REFRESH_MS;
+            int left = ClickTrackerFeature.LEFT.get();
+            int right = ClickTrackerFeature.RIGHT.get();
+            if (left != lastLeft || right != lastRight) {
+                lastLeft = left;
+                lastRight = right;
+                sb.setLength(0);
+                sb.append("L: ").append(left).append(" CPS   R: ").append(right).append(" CPS");
+                cachedText = sb.toString();
+            }
+        }
+        return cachedText;
     }
 
     @Override protected AuroraConfig.HudBackground backgroundMode() { return AuroraConfig.get().cpsBgMode; }
@@ -39,7 +57,14 @@ public class CpsModule extends HudModule {
     public int getWidth() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 120;
-        return client.font.width(textCache.get());
+        Font tr = client.font;
+        String text = currentText();
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
+        if (text == widthText && tr == widthFont && sk == widthStyleKey) return cachedWidth;
+        widthText = text;
+        widthFont = tr;
+        widthStyleKey = sk;
+        return cachedWidth = tr.width(text);
     }
     @Override
     public boolean isConfigEnabled() {
@@ -57,7 +82,7 @@ public class CpsModule extends HudModule {
         if (!AuroraConfig.get().cpsEnabled) return;
         Font tr = client.font;
         if (tr == null) return;
-        com.aurora.client.hud.HudTextPainter.draw(ctx,tr, textCache.get(), x, y,
+        com.aurora.client.hud.HudTextPainter.draw(ctx,tr, currentText(), x, y,
                 com.aurora.client.theme.HudText.color(AuroraConfig.get().cpsTextColor, AuroraConfig.get().hudColor));
     }
 }

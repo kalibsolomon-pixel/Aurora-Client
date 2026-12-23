@@ -63,15 +63,41 @@ public class ArmorModule extends HudModule {
 
     private final CachedValue<Integer> cachedMaxText = new CachedValue<>(150L, this::computeMaxText);
     private final HudTextCache textCache = new HudTextCache(6);
+    private final com.aurora.client.hud.HudTextPainter.Slot[] readoutSlots = createReadoutSlots();
+
+    private static com.aurora.client.hud.HudTextPainter.Slot[] createReadoutSlots() {
+        var slots = new com.aurora.client.hud.HudTextPainter.Slot[6];
+        for (int i = 0; i < slots.length; i++) slots[i] = new com.aurora.client.hud.HudTextPainter.Slot();
+        return slots;
+    }
     /** Reused per-frame scratch (render thread only) to avoid ArrayList allocations in HUD ticks. */
     private final ItemStack[] scratchSlots = new ItemStack[6];
+    /** True while inside {@link #render} so width/height/showsNothing/renderContent share one equipment scan. */
+    private boolean frameScratchValid;
+    private AuroraConfig frameCfg;
+    private Minecraft frameClient;
+    private int frameSlotCount;
+    private boolean frameAnyDamage;
     private final int[] cachedMaxDamage = new int[6];
     private final int[] cachedDamage = new int[6];
     private final AuroraConfig.ArmorDurabilityFormat[] cachedFmt = new AuroraConfig.ArmorDurabilityFormat[6];
     private final String[] cachedText = new String[6];
     private final int[] cachedWidth = new int[6];
     private Font cachedWidthFont;
-    private int cachedWidthStyleKey = Integer.MIN_VALUE;
+    private long cachedWidthStyleKey = Long.MIN_VALUE;
+
+    // Per-slot durability bar cache (avoids Mth.hsvToRgb every frame) + batched single-element submission.
+    private final int[] cachedBarMax = new int[6];
+    private final int[] cachedBarDmg = new int[6];
+    private final int[] cachedBarFilled = new int[6];
+    private final int[] cachedBarColor = new int[6];
+    private final int[] barX = new int[6], barY = new int[6], barFilled = new int[6], barColor = new int[6];
+    private int barCount;
+    private float lastBarM00, lastBarM01, lastBarM10, lastBarM11, lastBarM20, lastBarM21;
+    private int lastBarCount;
+    private final int[] lastBarX = new int[6], lastBarY = new int[6], lastBarFilled = new int[6], lastBarColor = new int[6];
+    private net.minecraft.client.gui.navigation.ScreenRectangle lastBarScissor;
+    private DurabilityBarElement lastBarElement;
 
     public ArmorModule() {
         super(ID);
@@ -138,7 +164,7 @@ public class ArmorModule extends HudModule {
     }
 
     private int widthForSlot(Font tr, int slot, String text) {
-        int sk = com.aurora.client.ui.util.AuroraFontRenderer.styleKey();
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
         if (tr != cachedWidthFont || sk != cachedWidthStyleKey) {
             cachedWidthFont = tr;
             cachedWidthStyleKey = sk;
@@ -163,18 +189,22 @@ public class ArmorModule extends HudModule {
         };
     }
 
+    private AuroraConfig activeCfg() {
+        return frameScratchValid ? frameCfg : AuroraConfig.get();
+    }
+
     /** Whether the VANILLA (hotbar-strip) background is currently active. */
-    private static boolean isVanillaBg() {
-        return AuroraConfig.get().armorHudBgMode == AuroraConfig.HudBackground.VANILLA;
+    private boolean isVanillaBg() {
+        return activeCfg().armorHudBgMode == AuroraConfig.HudBackground.VANILLA;
     }
 
     /** Widest durability readout among the shown pieces (0 without any). */
     private int computeMaxText() {
-        Minecraft client = Minecraft.getInstance();
+        Minecraft client = frameScratchValid ? frameClient : Minecraft.getInstance();
         if (client == null || client.font == null) return 0;
-        AuroraConfig.ArmorDurabilityFormat fmt = AuroraConfig.get().armorDurabilityFormat;
+        AuroraConfig.ArmorDurabilityFormat fmt = activeCfg().armorDurabilityFormat;
         if (fmt == null) fmt = AuroraConfig.ArmorDurabilityFormat.REMAINING;
-        int n = fillVisibleSlots(client, scratchSlots);
+        int n = frameScratchValid ? frameSlotCount : fillVisibleSlots(client, scratchSlots);
         int maxText = 0;
         for (int i = 0; i < n; i++) {
             String text = formatDurabilitySlot(i, scratchSlots[i], fmt);
@@ -186,12 +216,12 @@ public class ArmorModule extends HudModule {
     /** Intrinsic width for {@code n} shown slots. Horizontal layouts never depend on the text. */
     private int widthFor(int n) {
         if (n == 0) return STRIP_CELL_W;
-        AuroraConfig cfg = AuroraConfig.get();
+        AuroraConfig cfg = activeCfg();
         if (cfg.armorHorizontal) {
-            return isVanillaBg() ? n * STRIP_CELL_W + 2 : n * ICON + (n - 1) * COL_GAP;
+            return cfg.armorHudBgMode == AuroraConfig.HudBackground.VANILLA ? n * STRIP_CELL_W + 2 : n * ICON + (n - 1) * COL_GAP;
         }
         int maxText = cfg.armorDurabilityFormat == AuroraConfig.ArmorDurabilityFormat.NONE ? 0 : cachedMaxText.get();
-        if (isVanillaBg()) {
+        if (cfg.armorHudBgMode == AuroraConfig.HudBackground.VANILLA) {
             // Vertical strip: 20 px cells, text in a column to the right.
             return STRIP_CELL_W + 2 + (maxText > 0 ? TEXT_GAP + maxText : 0);
         }
@@ -201,13 +231,14 @@ public class ArmorModule extends HudModule {
     /** Intrinsic height for {@code n} shown slots. */
     private int heightFor(int n, Minecraft client) {
         if (n == 0) return ROW_H;
-        AuroraConfig cfg = AuroraConfig.get();
+        AuroraConfig cfg = activeCfg();
         int lineH = (client != null && client.font != null) ? client.font.lineHeight : 9;
         AuroraConfig.ArmorDurabilityFormat fmt = cfg.armorDurabilityFormat;
         boolean hasText = fmt != null && fmt != AuroraConfig.ArmorDurabilityFormat.NONE;
-        if (isVanillaBg()) {
+        if (cfg.armorHudBgMode == AuroraConfig.HudBackground.VANILLA) {
             if (cfg.armorHorizontal) {
-                boolean anyText = hasText && client != null && anyDurabilityText(client, fmt);
+                boolean anyText = hasText && (frameScratchValid ? frameAnyDamage
+                        : (client != null && anyDurabilityText(client, fmt)));
                 return (anyText ? lineH + TEXT_GAP : 0) + HudBackgrounds.CELL_PITCH + 2; // strip: 22 px tall
             }
             return n * HudBackgrounds.CELL_PITCH + 2;
@@ -222,28 +253,60 @@ public class ArmorModule extends HudModule {
     }
 
     @Override protected HudGrowth growthX() {
-        return AuroraConfig.get().armorHorizontal ? HudGrowth.AWAY_FROM_CENTER : HudGrowth.ANCHORED;
+        return activeCfg().armorHorizontal ? HudGrowth.AWAY_FROM_CENTER : HudGrowth.ANCHORED;
     }
 
     @Override protected HudGrowth growthY() {
-        return AuroraConfig.get().armorHorizontal ? HudGrowth.ANCHORED : HudGrowth.AWAY_FROM_CENTER;
+        return activeCfg().armorHorizontal ? HudGrowth.ANCHORED : HudGrowth.AWAY_FROM_CENTER;
     }
 
     @Override protected int referenceWidth() { return widthFor(NOMINAL_SLOTS); }
 
-    @Override protected int referenceHeight() { return heightFor(NOMINAL_SLOTS, Minecraft.getInstance()); }
+    @Override protected int referenceHeight() {
+        return heightFor(NOMINAL_SLOTS, frameScratchValid ? frameClient : Minecraft.getInstance());
+    }
 
     @Override
     public boolean isConfigEnabled() {
-        return AuroraConfig.get().armorHudEnabled;
+        return activeCfg().armorHudEnabled;
+    }
+
+    @Override
+    public void render(GuiGraphicsExtractor ctx, Minecraft client, int screenW, int screenH) {
+        if (!enabled) return;
+        AuroraConfig cfg = AuroraConfig.get();
+        if (!cfg.armorHudEnabled || client == null || client.player == null || client.font == null) return;
+        int n = fillVisibleSlots(client, scratchSlots);
+        if (n == 0) return;
+        boolean anyDmg = false;
+        for (int i = 0; i < n; i++) {
+            if (scratchSlots[i].getMaxDamage() > 0) {
+                anyDmg = true;
+                break;
+            }
+        }
+        frameCfg = cfg;
+        frameClient = client;
+        frameSlotCount = n;
+        frameAnyDamage = anyDmg;
+        frameScratchValid = true;
+        try {
+            super.render(ctx, client, screenW, screenH);
+        } finally {
+            frameScratchValid = false;
+            frameCfg = null;
+            frameClient = null;
+        }
     }
 
     @Override public int getWidth() {
+        if (frameScratchValid) return widthFor(frameSlotCount);
         Minecraft client = Minecraft.getInstance();
         return widthFor(client != null ? visibleSlotCount(client) : 0);
     }
 
     @Override public int getHeight() {
+        if (frameScratchValid) return heightFor(frameSlotCount, frameClient);
         Minecraft client = Minecraft.getInstance();
         return heightFor(client != null ? visibleSlotCount(client) : 0, client);
     }
@@ -268,12 +331,13 @@ public class ArmorModule extends HudModule {
     @Override protected AuroraConfig.HudBackground backgroundMode() {
         // VANILLA is rendered as the strip in renderContent; signal NONE to
         // the shared HudBackgrounds dispatcher so it doesn't also paint a panel.
-        if (isVanillaBg()) return AuroraConfig.HudBackground.NONE;
-        return AuroraConfig.get().armorHudBgMode;
+        AuroraConfig.HudBackground mode = activeCfg().armorHudBgMode;
+        return mode == AuroraConfig.HudBackground.VANILLA ? AuroraConfig.HudBackground.NONE : mode;
     }
-    @Override protected int backgroundColor() { return AuroraConfig.get().armorHudBgColor; }
+    @Override protected int backgroundColor() { return activeCfg().armorHudBgColor; }
 
     @Override public boolean showsNothing() {
+        if (frameScratchValid) return frameSlotCount == 0;
         Minecraft client = Minecraft.getInstance();
         return client == null || client.player == null || visibleSlotCount(client) == 0;
     }
@@ -285,13 +349,13 @@ public class ArmorModule extends HudModule {
 
     @Override
     protected void renderContent(GuiGraphicsExtractor ctx, Minecraft client, int x, int y) {
-        AuroraConfig cfg = AuroraConfig.get();
+        AuroraConfig cfg = activeCfg();
         if (!cfg.armorHudEnabled) return;
         if (client.player == null) return;
         if (client.font == null) return;
 
-        if (isVanillaBg()) {
-            renderContentVanilla(ctx, client, x, y);
+        if (cfg.armorHudBgMode == AuroraConfig.HudBackground.VANILLA) {
+            renderContentVanilla(ctx, client, cfg, x, y);
             return;
         }
 
@@ -299,11 +363,12 @@ public class ArmorModule extends HudModule {
 
         AuroraConfig.ArmorDurabilityFormat fmt = cfg.armorDurabilityFormat;
         if (fmt == null) fmt = AuroraConfig.ArmorDurabilityFormat.REMAINING;
-        int n = fillVisibleSlots(client, scratchSlots);
+        int n = frameScratchValid ? frameSlotCount : fillVisibleSlots(client, scratchSlots);
         int color = com.aurora.client.theme.HudText.color(cfg.armorHudTextColor, cfg.hudColor);
         boolean drawBars = cfg.armorShowDurabilityBars;
         if (n == 0) return;
 
+        barCount = 0;
         if (cfg.armorHorizontal) {
             // Horizontal layout: helmet → chest → legs → boots (→ hands),
             // left to right, one 16 px icon per slot at a fixed pitch.
@@ -320,9 +385,10 @@ public class ArmorModule extends HudModule {
                 }
 
                 if (drawBars && s.getMaxDamage() > 0) {
-                    drawDurabilityBar(ctx, s, iconX + 2, iconY + 13);
+                    queueDurabilityBar(i, s, iconX + 2, iconY + 13);
                 }
             }
+            if (barCount > 0) flushDurabilityBars(ctx);
             return;
         }
 
@@ -335,15 +401,16 @@ public class ArmorModule extends HudModule {
             String Component = formatDurabilitySlot(i, s, fmt);
             if (!Component.isEmpty()) {
                 int ty = rowY + (ROW_H - tr.lineHeight) / 2;
-                com.aurora.client.hud.HudTextPainter.draw(ctx,tr, textCache.text(i, Component), x + ICON + TEXT_GAP, ty, color);
+                com.aurora.client.hud.HudTextPainter.draw(readoutSlots[i], ctx, tr, textCache.text(i, Component), x + ICON + TEXT_GAP, ty, color);
             }
 
             if (drawBars && s.getMaxDamage() > 0) {
                 // Vanilla position: 13x2 bar at (icon.x + 2, icon.y + 13)
                 // — inside the icon's 16-px footprint, not below it.
-                drawDurabilityBar(ctx, s, x + 2, iconY + 13);
+                queueDurabilityBar(i, s, x + 2, iconY + 13);
             }
         }
+        if (barCount > 0) flushDurabilityBars(ctx);
     }
 
     /**
@@ -356,23 +423,23 @@ public class ArmorModule extends HudModule {
      * durability text is drawn outside the strip (above it when
      * horizontal, beside the cell when vertical).
      */
-    private void renderContentVanilla(GuiGraphicsExtractor ctx, Minecraft client, int x, int y) {
+    private void renderContentVanilla(GuiGraphicsExtractor ctx, Minecraft client, AuroraConfig cfg, int x, int y) {
         Font tr = client.font;
-        AuroraConfig cfg = AuroraConfig.get();
         AuroraConfig.ArmorDurabilityFormat fmt = cfg.armorDurabilityFormat;
         if (fmt == null) fmt = AuroraConfig.ArmorDurabilityFormat.REMAINING;
         int textColor = com.aurora.client.theme.HudText.color(cfg.armorHudTextColor, cfg.hudColor);
         boolean drawBars = cfg.armorShowDurabilityBars;
         boolean horizontal = cfg.armorHorizontal;
 
-        int n = fillVisibleSlots(client, scratchSlots);
+        int n = frameScratchValid ? frameSlotCount : fillVisibleSlots(client, scratchSlots);
         if (n == 0) return;
 
         boolean hasText = fmt != AuroraConfig.ArmorDurabilityFormat.NONE;
+        barCount = 0;
 
         if (horizontal) {
             // Native 20 px square cells, always: the strip is never stretched to fit text.
-            boolean anyText = hasText && anyDurabilityText(client, fmt);
+            boolean anyText = hasText && (frameScratchValid ? frameAnyDamage : anyDurabilityText(client, fmt));
             int textSpace = anyText ? tr.lineHeight + TEXT_GAP : 0;
             int stripY = y + textSpace;
 
@@ -385,7 +452,7 @@ public class ArmorModule extends HudModule {
                 ctx.item(stack, iconX, stripY + 3);
 
                 if (drawBars && stack.getMaxDamage() > 0) {
-                    drawDurabilityBar(ctx, stack, iconX + 2, stripY + 3 + 13);
+                    queueDurabilityBar(i, stack, iconX + 2, stripY + 3 + 13);
                 }
 
                 String text = formatDurabilitySlot(i, stack, fmt);
@@ -393,6 +460,7 @@ public class ArmorModule extends HudModule {
                     drawFitted(ctx, tr, i, text, iconX + ICON / 2f, y, HudBackgrounds.CELL_PITCH - 3, textColor);
                 }
             }
+            if (barCount > 0) flushDurabilityBars(ctx);
             return;
         }
 
@@ -406,16 +474,17 @@ public class ArmorModule extends HudModule {
             ctx.item(stack, iconX, rowY + 3);
 
             if (drawBars && stack.getMaxDamage() > 0) {
-                drawDurabilityBar(ctx, stack, iconX + 2, rowY + 3 + 13);
+                queueDurabilityBar(i, stack, iconX + 2, rowY + 3 + 13);
             }
 
             String text = formatDurabilitySlot(i, stack, fmt);
             if (hasText && !text.isEmpty()) {
                 int tx = x + HudBackgrounds.CELL_PITCH + 2 + TEXT_GAP;
                 int ty = rowY + (HudBackgrounds.CELL_PITCH + 2 - tr.lineHeight) / 2;
-                com.aurora.client.hud.HudTextPainter.draw(ctx,tr, textCache.text(i, text), tx, ty, textColor);
+                com.aurora.client.hud.HudTextPainter.draw(readoutSlots[i], ctx, tr, textCache.text(i, text), tx, ty, textColor);
             }
         }
+        if (barCount > 0) flushDurabilityBars(ctx);
     }
 
     /**
@@ -426,46 +495,124 @@ public class ArmorModule extends HudModule {
                             int maxW, int color) {
         int tw = widthForSlot(tr, slot, text);
         float s = tw > maxW ? Math.max(MIN_TEXT_SCALE, maxW / (float) tw) : 1f;
-        boolean unit = s >= 0.999f;
-        if (!unit) ctx.pose().pushMatrix();
-        try {
-            if (!unit) {
-                // Keep the smaller line vertically centred in the full-size text row.
-                ctx.pose().translate(centerX, y + tr.lineHeight * (1f - s) / 2f);
-                ctx.pose().scale(s, s);
-            }
-            int tx = unit ? Math.round(centerX - tw / 2f) : Math.round(-tw / 2f);
-            int ty = unit ? y : 0;
-            com.aurora.client.hud.HudTextPainter.draw(ctx, tr, textCache.text(slot, text), tx, ty, color);
-        } finally {
-            if (!unit) ctx.pose().popMatrix();
+        if (s >= 0.999f) {
+            com.aurora.client.hud.HudTextPainter.draw(readoutSlots[slot], ctx, tr,
+                    textCache.text(slot, text), Math.round(centerX - tw / 2f), y, color);
+        } else {
+            // Keep the smaller line vertically centred in the full-size text row.
+            float tx = centerX + Math.round(-tw / 2f) * s;
+            float ty = y + tr.lineHeight * (1f - s) / 2f;
+            com.aurora.client.hud.HudTextPainter.draw(readoutSlots[slot], ctx, tr,
+                    textCache.text(slot, text), tx, ty, s, color);
         }
     }
 
     /**
-     * Draws a vanilla-style durability bar at (x, y). Mirrors the algorithm
-     * vanilla uses for hotbar item bars: green→yellow→red gradient based
-     * on remaining damage fraction.
+     * Queues a vanilla-style durability bar at (x, y) into the per-frame batch.
+     * Caches (filled, barColor) per slot so unchanged armor pieces skip Mth.hsvToRgb.
      */
-    private static void drawDurabilityBar(GuiGraphicsExtractor ctx, ItemStack s, int x, int y) {
+    private void queueDurabilityBar(int slot, ItemStack s, int x, int y) {
         int max = s.getMaxDamage();
-        int dmg = s.getDamageValue();
         if (max <= 0) return;
-        float frac = Math.max(0f, (max - dmg) / (float) max);
-        // Vanilla's ItemStack.getBarWidth: round(13 - damage * 13 / max), so an item at a few
-        // percent still shows a 1 px sliver (12 * frac rounded to 0 at 4%; 2026-11-15).
-        int filled = Math.max(0, Math.min(BAR_W, Math.round(BAR_W - dmg * (float) BAR_W / max)));
+        int dmg = s.getDamageValue();
+        int filled, color;
+        if (cachedBarMax[slot] == max && cachedBarDmg[slot] == dmg) {
+            filled = cachedBarFilled[slot];
+            color = cachedBarColor[slot];
+        } else {
+            float frac = Math.max(0f, (max - dmg) / (float) max);
+            // Vanilla's ItemStack.getBarWidth: round(13 - damage * 13 / max), so an item at a few
+            // percent still shows a 1 px sliver (12 * frac rounded to 0 at 4%; 2026-11-15).
+            filled = Math.max(0, Math.min(BAR_W, Math.round(BAR_W - dmg * (float) BAR_W / max)));
+            // Vanilla algorithm: hue lerps from 0 (red) to 1/3 (green) via Mth.hsvToRgb (avoids AWT).
+            float hue = frac / 3.0f;
+            int rgb = net.minecraft.util.Mth.hsvToRgb(hue, 1.0f, 1.0f);
+            color = 0xFF000000 | (rgb & 0x00FFFFFF);
+            cachedBarMax[slot] = max;
+            cachedBarDmg[slot] = dmg;
+            cachedBarFilled[slot] = filled;
+            cachedBarColor[slot] = color;
+        }
+        int idx = barCount++;
+        barX[idx] = x;
+        barY[idx] = y;
+        barFilled[idx] = filled;
+        barColor[idx] = color;
+    }
 
-        // Vanilla algorithm: hue lerps from 0 (red) to 1/3 (green) via Mth.hsvToRgb (avoids AWT).
-        float hue = frac / 3.0f;
-        int rgb = net.minecraft.util.Mth.hsvToRgb(hue, 1.0f, 1.0f);
-        int barColor = 0xFF000000 | (rgb & 0x00FFFFFF);
+    /** Submits all queued durability bars as one cached ColoredQuads element (0 B/frame when unchanged). */
+    private void flushDurabilityBars(GuiGraphicsExtractor ctx) {
+        int n = barCount;
+        var pose = ctx.pose();
+        float m00 = pose.m00(), m01 = pose.m01(), m10 = pose.m10(), m11 = pose.m11(), m20 = pose.m20(), m21 = pose.m21();
+        var scissor = ctx.scissorStack.peek();
+        if (lastBarElement != null && lastBarCount == n
+                && lastBarM00 == m00 && lastBarM01 == m01 && lastBarM10 == m10 && lastBarM11 == m11
+                && lastBarM20 == m20 && lastBarM21 == m21 && java.util.Objects.equals(lastBarScissor, scissor)) {
+            boolean match = true;
+            for (int i = 0; i < n; i++) {
+                if (lastBarX[i] != barX[i] || lastBarY[i] != barY[i]
+                        || lastBarFilled[i] != barFilled[i] || lastBarColor[i] != barColor[i]) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) {
+                ctx.guiRenderState.addGuiElement(lastBarElement);
+                return;
+            }
+        }
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        int quadCount = 0;
+        for (int i = 0; i < n; i++) {
+            int bx = barX[i], by = barY[i];
+            if (bx < minX) minX = bx;
+            if (by < minY) minY = by;
+            if (bx + BAR_W > maxX) maxX = bx + BAR_W;
+            if (by + BAR_H > maxY) maxY = by + BAR_H;
+            quadCount += barFilled[i] > 0 ? 2 : 1;
+        }
+        var bounds = com.aurora.client.ui.util.NativeShapeRenderer.transformedBounds(
+                m00, m01, m10, m11, m20, m21, minX, minY, maxX, maxY, scissor);
+        if (bounds == null) return;
+        int[] quads = new int[quadCount * 5];
+        int q = 0;
+        for (int i = 0; i < n; i++) {
+            int bx = barX[i], by = barY[i];
+            quads[q] = bx; quads[q + 1] = by; quads[q + 2] = bx + BAR_W; quads[q + 3] = by + BAR_H; quads[q + 4] = BAR_FRAME;
+            q += 5;
+            if (barFilled[i] > 0) {
+                quads[q] = bx; quads[q + 1] = by; quads[q + 2] = bx + barFilled[i]; quads[q + 3] = by + 1; quads[q + 4] = barColor[i];
+                q += 5;
+            }
+        }
+        DurabilityBarElement element = new DurabilityBarElement(m00, m01, m10, m11, m20, m21, quads, scissor, bounds);
+        lastBarM00 = m00; lastBarM01 = m01; lastBarM10 = m10; lastBarM11 = m11; lastBarM20 = m20; lastBarM21 = m21;
+        lastBarCount = n;
+        for (int i = 0; i < n; i++) {
+            lastBarX[i] = barX[i]; lastBarY[i] = barY[i];
+            lastBarFilled[i] = barFilled[i]; lastBarColor[i] = barColor[i];
+        }
+        lastBarScissor = scissor;
+        lastBarElement = element;
+        ctx.guiRenderState.addGuiElement(element);
+    }
 
-        // 13x2 dark frame, then the colored fill is one row tall on top —
-        // matches the vanilla hotbar item bar exactly.
-        ctx.fill(x, y, x + BAR_W, y + BAR_H, BAR_FRAME);
-        if (filled > 0) {
-            ctx.fill(x, y, x + filled, y + 1, barColor);
+    private record DurabilityBarElement(float m00, float m01, float m10, float m11, float m20, float m21, int[] quads,
+                                        net.minecraft.client.gui.navigation.ScreenRectangle scissorArea,
+                                        net.minecraft.client.gui.navigation.ScreenRectangle bounds)
+            implements com.aurora.client.ui.util.NativeShapeRenderer.ColoredQuads {
+        @Override public boolean invert() { return false; }
+        @Override public void buildVertices(com.mojang.blaze3d.vertex.VertexConsumer out) {
+            for (int i = 0; i < quads.length; i += 5) {
+                float x0 = quads[i], y0 = quads[i + 1], x1 = quads[i + 2], y1 = quads[i + 3];
+                int c = quads[i + 4];
+                out.addVertex(m00 * x1 + m10 * y1 + m20, m01 * x1 + m11 * y1 + m21, 0f).setColor(c);
+                out.addVertex(m00 * x1 + m10 * y0 + m20, m01 * x1 + m11 * y0 + m21, 0f).setColor(c);
+                out.addVertex(m00 * x0 + m10 * y0 + m20, m01 * x0 + m11 * y0 + m21, 0f).setColor(c);
+                out.addVertex(m00 * x0 + m10 * y1 + m20, m01 * x0 + m11 * y1 + m21, 0f).setColor(c);
+            }
         }
     }
     @Override public String featureRegistryId() { return "armor_hud"; }

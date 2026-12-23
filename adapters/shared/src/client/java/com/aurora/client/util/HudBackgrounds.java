@@ -24,12 +24,19 @@ public final class HudBackgrounds {
     public static void hotbarStrip(GuiGraphicsExtractor ctx, int x, int y, int cells, float scaleX, float alpha) {
         if (cells <= 0 || alpha <= 0.001f) return;
         int srcW = cells * CELL_PITCH + 2;
+        int color = scaleAlpha(0xFFFFFFFF, alpha);
+        // Uku's Armor HUD HOTBAR style retains the original right edge instead
+        // of ending the crop inside a slot. See THIRD_PARTY_NOTICES.md.
+        if (scaleX == 1.0f) {
+            ctx.blitSprite(NativePipelines.GUI_TEXTURED, HOTBAR, HOTBAR_SPRITE_W, HOTBAR_SPRITE_H,
+                    0, 0, x, y, srcW - 3, HOTBAR_SPRITE_H, color);
+            ctx.blitSprite(NativePipelines.GUI_TEXTURED, HOTBAR, HOTBAR_SPRITE_W, HOTBAR_SPRITE_H,
+                    HOTBAR_SPRITE_W - 3, 0, x + srcW - 3, y, 3, HOTBAR_SPRITE_H, color);
+            return;
+        }
         ctx.pose().pushMatrix();
         ctx.pose().translate(x, y);
         ctx.pose().scale(scaleX, 1.0f);
-        // Uku's Armor HUD HOTBAR style retains the original right edge instead
-        // of ending the crop inside a slot. See THIRD_PARTY_NOTICES.md.
-        int color = scaleAlpha(0xFFFFFFFF, alpha);
         ctx.blitSprite(NativePipelines.GUI_TEXTURED, HOTBAR, HOTBAR_SPRITE_W, HOTBAR_SPRITE_H,
                 0, 0, 0, 0, srcW - 3, HOTBAR_SPRITE_H, color);
         ctx.blitSprite(NativePipelines.GUI_TEXTURED, HOTBAR, HOTBAR_SPRITE_W, HOTBAR_SPRITE_H,

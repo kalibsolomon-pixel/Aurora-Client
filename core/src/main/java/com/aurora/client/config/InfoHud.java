@@ -1,6 +1,6 @@
 package com.aurora.client.config;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** Shared by the in-game panels and their settings preview. */
@@ -74,11 +74,15 @@ public final class InfoHud {
         }
     }
 
+    private static final Row[] PERFORMANCE_CHOICES = {Row.FPS, Row.FRAME, Row.GRAPH, Row.CPU, Row.GPU, Row.MEMORY};
+    private static final Row[] POSITION_CHOICES = {Row.XYZ, Row.FACING, Row.LOCAL, Row.CHUNK, Row.HEIGHT};
+    private static final Row[] WORLD_CHOICES = {Row.BIOME, Row.DIMENSION, Row.LIGHT, Row.PLAYED};
+
     public static Row[] choices(Group group) {
         return switch (group) {
-            case PERFORMANCE -> new Row[]{Row.FPS, Row.FRAME, Row.GRAPH, Row.CPU, Row.GPU, Row.MEMORY};
-            case POSITION -> new Row[]{Row.XYZ, Row.FACING, Row.LOCAL, Row.CHUNK, Row.HEIGHT};
-            case WORLD -> new Row[]{Row.BIOME, Row.DIMENSION, Row.LIGHT, Row.PLAYED};
+            case PERFORMANCE -> PERFORMANCE_CHOICES;
+            case POSITION -> POSITION_CHOICES;
+            case WORLD -> WORLD_CHOICES;
         };
     }
 
@@ -116,30 +120,78 @@ public final class InfoHud {
 
     /** Built at sampling time, never during individual draw calls. */
     public static final class Lines {
-        private record Line(int rank, String text, boolean graph) {}
-        private final ArrayList<Line> rows = new ArrayList<>(6);
-        private final AuroraConfig cfg;
+        private int[] ranks = new int[8];
+        private String[] texts = new String[8];
+        private boolean[] graphs = new boolean[8];
+        private int count;
+        private AuroraConfig cfg;
+        private StringBuilder compactBuf;
         public int graphIndex = -1;
 
         public Lines(AuroraConfig cfg) { this.cfg = cfg; }
 
+        /** Resets this reusable buffer for a new sampling pass with zero allocations. */
+        public void reset(AuroraConfig cfg) {
+            this.cfg = cfg;
+            this.count = 0;
+            this.graphIndex = -1;
+        }
+
         public void add(Row row, String text) {
-            Group group = row.ordinal() < Row.XYZ.ordinal() ? Group.PERFORMANCE
-                    : row.ordinal() < Row.BIOME.ordinal() ? Group.POSITION : Group.WORLD;
             if (cfg.infoCompact) {
                 int end = text.indexOf(": ");
-                text = row.compact + (end < 0 ? "" : " " + text.substring(end + 2));
+                if (end < 0) {
+                    text = row.compact;
+                } else {
+                    if (compactBuf == null) compactBuf = new StringBuilder(32);
+                    compactBuf.setLength(0);
+                    compactBuf.append(row.compact).append(' ').append(text, end + 2, text.length());
+                    text = compactBuf.toString();
+                }
             }
-            rows.add(new Line(rank(group.order(cfg), row.id), text, row == Row.GRAPH));
+            addRaw(row, text);
+        }
+
+        /** Appends a row whose text already reflects {@code cfg.infoCompact}, avoiding substring rebuilds. */
+        public void addRaw(Row row, String text) {
+            Group group = row.ordinal() < Row.XYZ.ordinal() ? Group.PERFORMANCE
+                    : row.ordinal() < Row.BIOME.ordinal() ? Group.POSITION : Group.WORLD;
+            int idx = count;
+            if (idx == ranks.length) {
+                int next = idx * 2;
+                ranks = Arrays.copyOf(ranks, next);
+                texts = Arrays.copyOf(texts, next);
+                graphs = Arrays.copyOf(graphs, next);
+            }
+            ranks[idx] = rank(group.order(cfg), row.id);
+            texts[idx] = text;
+            graphs[idx] = (row == Row.GRAPH);
+            count = idx + 1;
         }
 
         public void flush(List<String> out) {
-            rows.sort((a, b) -> Integer.compare(b.rank, a.rank));
-            for (Line line : rows) {
-                if (line.graph) graphIndex = out.size();
-                out.add(line.text);
+            // Stable insertion sort descending by rank (<= 6 rows per group, zero allocations).
+            for (int i = 1; i < count; i++) {
+                int r = ranks[i];
+                String t = texts[i];
+                boolean g = graphs[i];
+                int j = i - 1;
+                while (j >= 0 && ranks[j] < r) {
+                    ranks[j + 1] = ranks[j];
+                    texts[j + 1] = texts[j];
+                    graphs[j + 1] = graphs[j];
+                    j--;
+                }
+                ranks[j + 1] = r;
+                texts[j + 1] = t;
+                graphs[j + 1] = g;
             }
-            rows.clear();
+            for (int i = 0; i < count; i++) {
+                if (graphs[i]) graphIndex = out.size();
+                out.add(texts[i]);
+                texts[i] = null;
+            }
+            count = 0;
         }
     }
 

@@ -43,6 +43,27 @@ public final class KeybindCatalog {
      * live combo resolution so their modifiers (e.g. Media Controls' Ctrl combos)
      * do not defer Sprint or Sneak while the feature is off.
      */
+    public static java.util.function.Predicate<AuroraConfig> activePredicate(String translationKey) {
+        if (translationKey == null) return cfg -> true;
+        return switch (translationKey) {
+            case "key.aurora.pulsar" -> cfg -> cfg.pulsarEnabled;
+            case "key.aurora.zoom" -> cfg -> cfg.zoomEnabled;
+            case "key.aurora.free_look" -> cfg -> cfg.freeLookEnabled;
+            case "key.aurora.toggle_sprint", "key.aurora.toggle_sneak" -> cfg -> cfg.toggleSprintSneakEnabled;
+            case "key.aurora.hitbox_toggle" -> cfg -> true;
+            case "key.aurora.totem_reset" -> cfg -> cfg.totemPopEnabled || cfg.nametagTotemPopsEnabled;
+            case "key.aurora.waypoint_drop", "key.aurora.waypoint_manager" -> cfg -> cfg.waypointsEnabled;
+            case "key.aurora.world_map" -> cfg -> cfg.worldMapEnabled;
+            case "key.aurora.minimap_toggle" -> cfg -> true;
+            case "key.aurora.chat_peek" -> cfg -> cfg.chatEnabled && cfg.chatPeekEnabled;
+            case "key.aurora.media_play_pause", "key.aurora.media_next", "key.aurora.media_prev",
+                 "key.aurora.media_vol_up", "key.aurora.media_vol_down" -> cfg -> cfg.mediaControlsEnabled;
+            case "key.aurora.memory_clip", "key.aurora.memory_record",
+                 "key.aurora.memory_pause", "key.aurora.memory_marker" -> cfg -> cfg.memoryEnabled;
+            default -> cfg -> true;
+        };
+    }
+
     public static boolean isActive(String translationKey, AuroraConfig cfg) {
         if (translationKey == null || cfg == null) return true;
         return switch (translationKey) {

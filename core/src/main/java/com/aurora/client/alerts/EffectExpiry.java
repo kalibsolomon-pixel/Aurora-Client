@@ -36,8 +36,8 @@ public final class EffectExpiry {
 
     /** Expired, refreshed and excluded effects all leave the window and can alert again. */
     public List<Row> finishTick() {
-        if (active.keySet().retainAll(observed)) changed = true;
-        observed.clear();
+        if (!active.isEmpty() && active.keySet().retainAll(observed)) changed = true;
+        if (!observed.isEmpty()) observed.clear();
         if (changed) {
             rows = active.isEmpty() ? List.of() : active.values().stream()
                     .sorted(Comparator.comparingInt(Row::secondsLeft).thenComparing(Row::id)).toList();
@@ -47,6 +47,7 @@ public final class EffectExpiry {
     }
 
     public void clear() {
+        if (active.isEmpty() && observed.isEmpty() && rows.isEmpty() && !changed) return;
         active.clear();
         observed.clear();
         rows = List.of();

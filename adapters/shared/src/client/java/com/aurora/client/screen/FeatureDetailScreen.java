@@ -84,7 +84,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private int headerH = com.aurora.client.ui.util.UiDensity.HEADER;
     private List<String> descriptionLines = List.of();
     private String fullHeaderDescription;
-    private Component titleText, summaryText;
+    private Component titleText, summaryText, headerLineText;
     private int fittedTitleRoom = -1, fittedTitleStyle, titleWidth, summaryWidth;
     private String headerLine;
     private boolean quarantinedHeader;
@@ -123,6 +123,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         int headerLineW = quarantinedHeader ? Math.max(1, width - quarantineBtnW - 8) : width;
         headerLine = meta.headerLine() == null || meta.headerLine().isEmpty() || this.font == null ? null
                 : AuroraFontRenderer.ellipsizeCaption(this.font, meta.headerLine(), headerLineW);
+        headerLineText = headerLine == null ? null : AuroraFontRenderer.caption(headerLine);
         int extraRowH = quarantinedHeader
                 ? Math.max(descriptionPitch(), QUARANTINE_BTN_H + 2)
                 : (headerLine == null ? 0 : descriptionPitch());
@@ -133,6 +134,7 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     private int descriptionPitch() { return AuroraFontRenderer.captionPitch(this.font); }
 
     private final SplitMenu.Sidebar sidebar;
+    private boolean navigatedInPlace;
     void openFilter(String filter) { sidebar.openFilter(filter); }
     private com.aurora.client.ui.util.SplitLayout split;
     @Override public boolean splitInspector() { return true; }
@@ -174,9 +176,9 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
     }
 
     private final Screen parent;
-    private final FeatureMetadata meta;
-    /** τ = 60 ms, snap 0.25, wheel step 30, subtle rubber-band overscroll. */
-    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
+    private FeatureMetadata meta;
+    /** τ = 20 ms, snap 0.25, wheel step 30, subtle rubber-band overscroll. */
+    private final SmoothScroll scroll = new SmoothScroll(20.0).boundedMotion().rubberBand();
     private final WindowMotion windowMotion;
     private final ScreenLayout rowsLayout = new ScreenLayout();
     private final ScreenLayout fixedLayout = new ScreenLayout();
@@ -431,6 +433,99 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         com.aurora.client.ui.util.RenderUtil.drawRoundedOutlineAA(ctx, x, y, w, h,
                 AuroraTheme.RADIUS_SMALL, 1f,
                 ThemeManager.withAlpha(accent, Math.round((accent >>> 24) * fade)));
+    }
+
+    /** The sidebar opened a destination on this screen: hand typing back to Instant Search, as a fresh screen would. */
+    void navigatedInPlace() {
+        navigatedInPlace = true;
+        sidebar.focusInstantSearch(this);
+    }
+
+    /**
+     * In-place destination switch: keeps this screen, sidebar, EditBox, Done/Reset buttons,
+     * and all ~50 sidebar widgets alive while swapping only the active inspector page.
+     */
+    void switchPage(InspectorPage next) {
+        if (next == null || next == sidebar.content) return;
+        recordEdits();
+        sidebar.rememberScroll(scroll.current());
+        FeatureSetting.clearHostBand();
+        FeatureSetting.clearFocus();
+        for (FeatureSetting s : meta.settings) {
+            s.pinHeader(false);
+            s.onDetailScreenClose();
+        }
+        for (var controls : registeredSettingControls.values()) {
+            for (SemanticActionControl c : controls) {
+                if (this.getFocused() == c) this.setFocused(null);
+                this.removeWidget(c);
+            }
+        }
+        registeredSettingControls.clear();
+        if (this.quarantineBtn != null) {
+            if (this.getFocused() == this.quarantineBtn) this.setFocused(null);
+            this.removeWidget(this.quarantineBtn);
+            this.quarantineBtn = null;
+        }
+
+        this.meta = next.meta;
+        sidebar.swapContent(next, this::addWidget, this::removeWidget);
+        if (!next.settings) {
+            openedProfile = AuroraConfig.get().activeProfile;
+            initialValues = meta.preferences().snapshot(AuroraConfig.get());
+        } else {
+            openedProfile = null;
+            initialValues = null;
+        }
+        resetConfirm.disarm();
+        syncResetButton();
+        activeDragSetting = null;
+        fixedHeaderSetting = null;
+        pendingReveal = null;
+        revealed = null;
+        fittedTitleRoom = -1;
+        titleText = null;
+        layoutFontKey = Long.MIN_VALUE;
+        rowHeights = null;
+
+        com.aurora.client.screen.setting.SectionHeaderSetting.bind(meta.settings, meta.id);
+        if (compact() && split != null && compactFrame != null) {
+            sidebar.content.expandColumns();
+            sidebar.content.resize(compactFrame.width() - ROW_LEFT - rowRight(), split.previewHeight());
+            refreshLayout();
+            if (quarantinedHeader) {
+                int qRowY = compactFrame.y() + com.aurora.client.ui.util.UiDensity.HEADER + 4
+                        + descriptionLines.size() * descriptionPitch();
+                int qBtnX = compactFrame.x() + LIST_W - com.aurora.client.ui.util.UiDensity.FRAME_EDGE - quarantineBtnW;
+                this.quarantineBtn = ButtonWidget.semantic(
+                        qBtnX, qRowY, quarantineBtnW, QUARANTINE_BTN_H,
+                        Component.literal("Turn back on"),
+                        "Remove crash quarantine and turn this feature back on.",
+                        () -> {
+                            com.aurora.client.health.CrashQuarantine.unquarantine(meta.id, AuroraConfig.get());
+                            if (!meta.isEnabled()) {
+                                meta.setEnabled(true);
+                                AuroraConfig.save();
+                            }
+                            resetToast.flash("Turned " + meta.displayName + " back on", 1800L);
+                            this.rebuildWidgets();
+                        }).glassStyle(com.aurora.client.ui.component.Button.GlassStyle.STAINED).primary(true);
+                this.addRenderableWidget(this.quarantineBtn);
+            }
+        }
+        for (FeatureSetting setting : meta.settings) {
+            var controls = setting.controlsWithReset();
+            registeredSettingControls.put(setting, controls);
+            for (SemanticActionControl control : controls) {
+                control.setFocused(false);
+                control.setAvailable(false);
+                this.addWidget(control);
+            }
+        }
+        scroll.set(Math.clamp(sidebar.savedScroll(), 0, rowsLayout.maxScroll()));
+        for (FeatureSetting s : meta.settings) {
+            s.onDetailScreenOpen();
+        }
     }
 
     /** Pulsar owns its dashboard. All Aurora feature links use the same inspector. */
@@ -919,11 +1014,11 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                 }
                 lineY += descriptionPitch();
             }
-            if (headerLine != null) {
+            if (headerLineText != null) {
                 int headerLineY = (quarantinedHeader && quarantineBtn != null)
                         ? AuroraFontRenderer.captionTextY(this.font, quarantineBtn.getY(), QUARANTINE_BTN_H)
                         : lineY;
-                ctx.text(this.font, AuroraFontRenderer.caption(headerLine), titleX, headerLineY,
+                ctx.text(this.font, headerLineText, titleX, headerLineY,
                         com.aurora.client.health.FeatureHealth.headlineFor(meta.id) != null
                                 ? ThemeManager.color(ThemeToken.STATUS_WARNING) : MaterialSurface.color(ThemeToken.ON_BACKGROUND_MUTED), false);
             }
@@ -1042,7 +1137,12 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
                 return true;
             }
         }
-        if (super.mouseClicked(_ev, _doubleClicked)) return true;
+        navigatedInPlace = false;
+        if (super.mouseClicked(_ev, _doubleClicked)) {
+            // Vanilla focuses the clicked row after its action ran, which would swallow the next typed letters.
+            if (navigatedInPlace) sidebar.focusInstantSearch(this);
+            return true;
+        }
         
         if (compact() && mouseX >= listX + LIST_W - rowRight() && mouseX < listX + LIST_W + 2 && mouseY >= bodyTop() && mouseY < bodyBottom()) {
             double max = rowsLayout.maxScroll();
@@ -1225,12 +1325,11 @@ public class FeatureDetailScreen extends NativeGui.ScreenBase implements ThemedS
         // popup placement.
         FeatureSetting.clearHostBand();
         // Give settings a chance to clear transient state (e.g. a search
-        // query) before the screen tears down. Without this, state leaks
-        // into the next open because settings instances are reused.
+        // query) before the screen tears down. Retain compact measurements
+        // because measureCompact() already keys on width, font style, and layout.
         for (FeatureSetting s : meta.settings) {
             s.pinHeader(false);
             s.onDetailScreenClose();
-            s.clearCompactMeasurement();
         }
         rowCache.retire();
     }

@@ -21,7 +21,21 @@ import static org.joml.Math.fma;
 /** Bulk submission for Aurora's own overlays. No global change to vanilla vertex building. */
 final class OverlayVertices {
     private static final int LINE = NativeGame.LINE_STRIDE, FILL = 16;
+    private static final int LINE2 = LINE * 2;
+    private static final int WIDTH_OFF = LINE - Float.BYTES;
+    private static final boolean LINE_24 = LINE == 24;
     private static final int MAX_VERTICES = 0xffffff;
+
+    static final int NORM_POS_X = 127;
+    static final int NORM_NEG_X = (-127) & 255;
+    static final int NORM_POS_Y = 127 << 8;
+    static final int NORM_NEG_Y = ((-127) & 255) << 8;
+    static final int NORM_POS_Z = 127 << 16;
+    static final int NORM_NEG_Z = ((-127) & 255) << 16;
+
+    static int packNormal(float nx, float ny, float nz) {
+        return ((int) (nx * 127) & 255) | (((int) (ny * 127) & 255) << 8) | (((int) (nz * 127) & 255) << 16);
+    }
 
     // 26.1 calls the topology "mode". The topology and format types change packages
     // across lines, so resolve them once against the running builder. Fail closed.
@@ -64,6 +78,21 @@ final class OverlayVertices {
         }
     }
 
+    private static long reserveQuads(VertexConsumer consumer, int count) {
+        if (!AVAILABLE || consumer.getClass() != BufferBuilder.class || count <= 0 || count > MAX_VERTICES / 2) return 0;
+        BufferBuilder builder = (BufferBuilder) consumer;
+        if (FORMAT.get(builder) != DefaultVertexFormat.POSITION_COLOR
+                || (int) STRIDE.get(builder) != FILL
+                || TOPOLOGY.get(builder) != QUAD_MODE
+                || !(boolean) BUILDING.get(builder) || (int) REMAINING.get(builder) != 0) return 0;
+        int old = (int) COUNT.get(builder);
+        if (old > MAX_VERTICES - count) return 0;
+        long start = ((ByteBufferBuilder) STORAGE.get(builder)).reserve(count * FILL);
+        POINTER.set(builder, start + (long) (count - 1) * FILL);
+        COUNT.set(builder, old + count);
+        return start;
+    }
+
     private static long reserve(VertexConsumer consumer, int count, boolean lines) {
         if (!AVAILABLE || consumer.getClass() != BufferBuilder.class || count <= 0 || count > MAX_VERTICES / 2) return 0;
         BufferBuilder builder = (BufferBuilder) consumer;
@@ -93,7 +122,7 @@ final class OverlayVertices {
     static void fill(VertexConsumer buf, Matrix4f model, double ox, double oy, double oz,
                      double[] faces, double[] box, int argb) {
         if (faces.length % ShapeSurface.FACE_STRIDE != 0) throw new IllegalArgumentException("Incomplete overlay quad");
-        long start = reserve(buf, faces.length / 3, false);
+        long start = reserveQuads(buf, faces.length / 3);
         if (start == 0) {
             Vector3f v = new Vector3f();
             for (int i = 0; i < faces.length; i += 3) {
@@ -193,6 +222,131 @@ final class OverlayVertices {
         return batch;
     }
 
+    /** Reserve native line storage directly; returns 0 when the consumer requires the standard fallback path. */
+    static long reserveLines(VertexConsumer consumer, int count) {
+        return reserve(consumer, count, true);
+    }
+
+    static int toAbgr(int argb) {
+        return ARGB.toABGR(argb);
+    }
+
+    static long packXY(float x, float y) {
+        return (Float.floatToRawIntBits(x) & 0xFFFFFFFFL) | ((long) Float.floatToRawIntBits(y) << 32);
+    }
+
+    static long packZA(float z, int abgr) {
+        return (Float.floatToRawIntBits(z) & 0xFFFFFFFFL) | ((long) abgr << 32);
+    }
+
+    static long packNW(int normal, float width) {
+        return (normal & 0xFFFFFFFFL) | ((long) Float.floatToRawIntBits(width) << 32);
+    }
+
+    /** Writes a non-final pre-packed line vertex (duplicated) and returns the next address. */
+    static long putPacked2(long ptr, long xy, long za, int normal, float width, long nw) {
+        if (LINE_24) {
+            MemoryUtil.memPutLong(ptr, xy);
+            MemoryUtil.memPutLong(ptr + 8, za);
+            MemoryUtil.memPutLong(ptr + 16, nw);
+            MemoryUtil.memPutLong(ptr + 24, xy);
+            MemoryUtil.memPutLong(ptr + 32, za);
+            MemoryUtil.memPutLong(ptr + 40, nw);
+            return ptr + 48;
+        }
+        MemoryUtil.memPutLong(ptr, xy);
+        MemoryUtil.memPutLong(ptr + 8, za);
+        MemoryUtil.memPutInt(ptr + 16, normal);
+        MemoryUtil.memPutFloat(ptr + WIDTH_OFF, width);
+        long p2 = ptr + LINE;
+        MemoryUtil.memPutLong(p2, xy);
+        MemoryUtil.memPutLong(p2 + 8, za);
+        MemoryUtil.memPutInt(p2 + 16, normal);
+        MemoryUtil.memPutFloat(p2 + WIDTH_OFF, width);
+        return ptr + LINE2;
+    }
+
+    /** Writes the final pre-packed line vertex of a reservation (pending for endLastVertex). */
+    static void putPacked1(long ptr, long xy, long za, int normal, float width, long nw) {
+        MemoryUtil.memPutLong(ptr, xy);
+        MemoryUtil.memPutLong(ptr + 8, za);
+        if (LINE_24) {
+            MemoryUtil.memPutLong(ptr + 16, nw);
+        } else {
+            MemoryUtil.memPutInt(ptr + 16, normal);
+            MemoryUtil.memPutFloat(ptr + WIDTH_OFF, width);
+        }
+    }
+
+    /** Writes a non-final 2-vertex segment from pre-packed longs. */
+    static long putSegPacked2(long ptr, long xy1, long za1, long xy2, long za2, int normal, float width, long nw) {
+        ptr = putPacked2(ptr, xy1, za1, normal, width, nw);
+        return putPacked2(ptr, xy2, za2, normal, width, nw);
+    }
+
+    /** Writes the final 2-vertex segment of a reservation from pre-packed longs. */
+    static void putSegPackedLast(long ptr, long xy1, long za1, long xy2, long za2, int normal, float width, long nw) {
+        ptr = putPacked2(ptr, xy1, za1, normal, width, nw);
+        putPacked1(ptr, xy2, za2, normal, width, nw);
+    }
+
+    /** Writes a 6-vertex SDF segment from pre-packed longs. */
+    static long putSdfSegPacked(long ptr, long xy1, long za1, long xy2, long za2, int normal,
+                                float w, float r1, float r2, long nw, long nw1, long nw2, boolean last) {
+        ptr = putPacked2(ptr, xy1, za1, normal, w, nw);
+        ptr = putPacked2(ptr, xy2, za2, normal, w, nw);
+        ptr = putPacked2(ptr, xy1, za1, normal, w, nw);
+        ptr = putPacked2(ptr, xy1, za1, normal, r1, nw1);
+        ptr = putPacked2(ptr, xy2, za2, normal, w, nw);
+        if (last) {
+            putPacked1(ptr, xy2, za2, normal, r2, nw2);
+            return 0L;
+        }
+        return putPacked2(ptr, xy2, za2, normal, r2, nw2);
+    }
+
+    /** Writes a 4-vertex SDF round corner cap from pre-packed longs. */
+    static long putCapPacked(long ptr, long xy, long za, int normal,
+                             float w, float r1, float r2, long nw, long nw1, long nw2, boolean last) {
+        ptr = putPacked2(ptr, xy, za, normal, w, nw);
+        ptr = putPacked2(ptr, xy, za, normal, r1, nw1);
+        ptr = putPacked2(ptr, xy, za, normal, w, nw);
+        if (last) {
+            putPacked1(ptr, xy, za, normal, r2, nw2);
+            return 0L;
+        }
+        return putPacked2(ptr, xy, za, normal, r2, nw2);
+    }
+
+    /** Writes a non-final 2-vertex segment (4 physical copies). */
+    static long putSeg2(long ptr, float x1, float y1, float z1, float x2, float y2, float z2,
+                        int abgr, int normal, float width) {
+        long nw = packNW(normal, width);
+        return putSegPacked2(ptr, packXY(x1, y1), packZA(z1, abgr), packXY(x2, y2), packZA(z2, abgr), normal, width, nw);
+    }
+
+    /** Writes the final 2-vertex segment of a reservation (3 physical copies). */
+    static void putSegLast(long ptr, float x1, float y1, float z1, float x2, float y2, float z2,
+                           int abgr, int normal, float width) {
+        long nw = packNW(normal, width);
+        putSegPackedLast(ptr, packXY(x1, y1), packZA(z1, abgr), packXY(x2, y2), packZA(z2, abgr), normal, width, nw);
+    }
+
+    /** Writes a 6-vertex SDF segment (segment + back half-disc + forward half-disc); {@code last} marks the end of the reservation. */
+    static long putSdfSeg(long ptr, float x1, float y1, float z1, float x2, float y2, float z2,
+                          int abgr, int normal, float width, float role1, float role2, boolean last) {
+        return putSdfSegPacked(ptr, packXY(x1, y1), packZA(z1, abgr), packXY(x2, y2), packZA(z2, abgr),
+                normal, width, role1, role2,
+                packNW(normal, width), packNW(normal, role1), packNW(normal, role2), last);
+    }
+
+    /** Writes a 4-vertex SDF round corner cap; {@code last} marks the end of the reservation. */
+    static long putCap(long ptr, float x, float y, float z, int abgr, int normal,
+                       float width, float role1, float role2, boolean last) {
+        return putCapPacked(ptr, packXY(x, y), packZA(z, abgr), normal, width, role1, role2,
+                packNW(normal, width), packNW(normal, role1), packNW(normal, role2), last);
+    }
+
     void line(Vector3f p, float nx, float ny, float nz, float width) {
         if (--left < 0) throw new IllegalStateException("Overlay line exceeded its reservation");
         if (fallback != null) {
@@ -200,16 +354,16 @@ final class OverlayVertices {
             if (left == 0) fallback = null;
             return;
         }
-        int normal = ((int) (nx * 127) & 255) | (((int) (ny * 127) & 255) << 8) | (((int) (nz * 127) & 255) << 16);
+        int normal = packNormal(nx, ny, nz);
         endpoint(next, p, normal, width);
         if (left != 0) endpoint(next + LINE, p, normal, width);
-        next = left == 0 ? 0 : next + 2 * LINE;
+        next = left == 0 ? 0 : next + LINE2;
     }
 
     private void endpoint(long ptr, Vector3f p, int normal, float width) {
         vertex(ptr, p.x, p.y, p.z, color);
         MemoryUtil.memPutInt(ptr + 16, normal);
-        MemoryUtil.memPutFloat(ptr + LINE - Float.BYTES, width);
+        MemoryUtil.memPutFloat(ptr + WIDTH_OFF, width);
     }
 
     private static void vertex(long ptr, float x, float y, float z, int color) {

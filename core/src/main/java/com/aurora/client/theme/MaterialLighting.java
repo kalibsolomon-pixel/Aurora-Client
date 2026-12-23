@@ -51,7 +51,9 @@ public final class MaterialLighting {
         double r = Math.clamp(radius, 0, Math.min(width, height) * .5);
         double qx = Math.abs(x - width * .5) - (width * .5 - r);
         double qy = Math.abs(y - height * .5) - (height * .5 - r);
-        return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+        double ox = Math.max(qx, 0), oy = Math.max(qy, 0);
+        double len = ox == 0 ? oy : oy == 0 ? ox : Math.sqrt(ox * ox + oy * oy);
+        return len + Math.min(Math.max(qx, qy), 0) - r;
     }
 
     public static double bevelWidth(double radius, int scale, Profile profile) {
@@ -100,7 +102,8 @@ public final class MaterialLighting {
                                  Profile profile, double band, double rim, double spec, double power) {
         double dx = x - width * .5, dy = y - height * .5;
         double qx = Math.abs(dx) - (width * .5 - r), qy = Math.abs(dy) - (height * .5 - r);
-        double ox = Math.max(qx, 0), oy = Math.max(qy, 0), len = Math.hypot(ox, oy);
+        double ox = Math.max(qx, 0), oy = Math.max(qy, 0);
+        double len = ox == 0 ? oy : oy == 0 ? ox : Math.sqrt(ox * ox + oy * oy);
         double d = len + Math.min(Math.max(qx, qy), 0) - r;
         double t = Math.clamp(-d / band, 0, 1);
         if (t >= 1) return 0; // plateau: exactly the original ramp, with no specular term
@@ -119,7 +122,7 @@ public final class MaterialLighting {
         double dot = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
         double diffuse = dot - LIGHT_Z;
         double reflectedZ = 2 * dot * nz - LIGHT_Z;
-        double specular = profile.specular ? Math.pow(Math.max(0, reflectedZ), power) : 0;
+        double specular = profile.specular && reflectedZ > 0 ? Math.pow(reflectedZ, power) : 0;
         // Rounded faces soften their shadow side; square gem facets (k = 0) keep full contrast.
         double shade = 1 + (SHADE_GAIN - 1) * k;
         return RIM_GAIN * rim * (diffuse < 0 ? diffuse * shade : diffuse) + SPEC_GAIN * spec * specular;
@@ -137,7 +140,8 @@ public final class MaterialLighting {
         double r = Math.clamp(radius, 0, Math.min(width, height) * .5);
         double dx = x - width * .5, dy = y - height * .5;
         double qx = Math.abs(dx) - (width * .5 - r), qy = Math.abs(dy) - (height * .5 - r);
-        double ox = Math.max(qx, 0), oy = Math.max(qy, 0), len = Math.hypot(ox, oy);
+        double ox = Math.max(qx, 0), oy = Math.max(qy, 0);
+        double len = ox == 0 ? oy : oy == 0 ? ox : Math.sqrt(ox * ox + oy * oy);
         double inside = -(len + Math.min(Math.max(qx, qy), 0) - r);
         double delta = 0, line = Math.max(1, Math.round(scale * .5));
         if (inside < 2 * line) {
@@ -207,10 +211,15 @@ public final class MaterialLighting {
             r=Math.clamp(radius, 0, Math.min(width, height)*.5);
             band=bevelWidth(r,scale,profile,Math.min(width,height));
             straightInset=Math.max(r,band);
-            // At most one scratch array per bake, allocated before entering the pixel loop.
+            // At most one scratch array per bake, allocated before entering the pixel loop; only edge columns are read.
             if(profile!=Profile.FLAT && height>=2*straightInset) {
-                sideRims=new float[(int)Math.ceil(width)];
-                for(int x=0;x<sideRims.length;x++) sideRims[x]=(float)curvatureDelta(x+.5,height*.5,
+                int cols=(int)Math.ceil(width);
+                sideRims=new float[cols];
+                int leftEnd=Math.min(cols,(int)Math.ceil(straightInset)+1);
+                int rightStart=Math.max(leftEnd,cols-leftEnd);
+                for(int x=0;x<leftEnd;x++) sideRims[x]=(float)curvatureDelta(x+.5,height*.5,
+                        width,height,radius,scale,profile);
+                for(int x=rightStart;x<cols;x++) sideRims[x]=(float)curvatureDelta(x+.5,height*.5,
                         width,height,radius,scale,profile);
             } else sideRims=null;
         }

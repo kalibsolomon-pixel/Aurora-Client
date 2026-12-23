@@ -1,7 +1,6 @@
 package com.aurora.client.hud.module;
 
 import com.aurora.client.config.AuroraConfig;
-import com.aurora.client.util.CachedValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -13,13 +12,14 @@ import net.minecraft.client.multiplayer.PlayerInfo;
  * entry; in singleplayer or when the value isn't available it shows "—".
  *
  * <p>Latency only updates every server tick; querying every frame is
- * wasteful, so we cache for 200ms.
+ * wasteful, so we cache in primitive fields for 200ms with zero boxing.
  */
 public class PingModule extends HudModule {
     public static final String ID = "ping";
 
-    private final CachedValue<Integer> cachedLatency =
-            new CachedValue<>(200L, this::queryLatency);
+    private static final long REFRESH_MS = 200L;
+    private long nextRefreshMs = Long.MIN_VALUE;
+    private int cachedMs = -1;
 
     public PingModule() {
         super(ID);
@@ -28,23 +28,41 @@ public class PingModule extends HudModule {
         this.offsetY = 80;
     }
 
-    private int queryLatency() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null) return -1;
-        if (mc.getConnection() == null) return -1;
-        PlayerInfo entry = mc.getConnection().getPlayerInfo(mc.player.getUUID());
-        return entry == null ? -1 : entry.getLatency();
+    private int latencyMs() {
+        long now = System.currentTimeMillis();
+        if (now >= nextRefreshMs) {
+            nextRefreshMs = now + REFRESH_MS;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.player == null || mc.getConnection() == null) {
+                cachedMs = -1;
+            } else {
+                PlayerInfo entry = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+                cachedMs = entry == null ? -1 : entry.getLatency();
+            }
+        }
+        return cachedMs;
     }
 
     /** The last label and the latency it shows: width and draw both ask every frame. */
     private int textMs = Integer.MIN_VALUE;
     private String text;
+    private final StringBuilder sb = new StringBuilder(16);
+    private String widthText;
+    private Font widthFont;
+    private long widthStyleKey = Long.MIN_VALUE;
+    private int cachedWidth = 60;
 
     private String buildText() {
-        int ms = cachedLatency.get();
+        int ms = latencyMs();
         if (ms != textMs || text == null) {
             textMs = ms;
-            text = ms < 0 ? "Ping: —" : "Ping: " + ms + " ms";
+            if (ms < 0) {
+                text = "Ping: —";
+            } else {
+                sb.setLength(0);
+                sb.append("Ping: ").append(ms).append(" ms");
+                text = sb.toString();
+            }
         }
         return text;
     }
@@ -55,7 +73,14 @@ public class PingModule extends HudModule {
     public int getWidth() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return 60;
-        return client.font.width(buildText());
+        Font tr = client.font;
+        String t = buildText();
+        long sk = com.aurora.client.ui.util.AuroraFontRenderer.metricsKey();
+        if (t == widthText && tr == widthFont && sk == widthStyleKey) return cachedWidth;
+        widthText = t;
+        widthFont = tr;
+        widthStyleKey = sk;
+        return cachedWidth = tr.width(t);
     }
 
     @Override
@@ -73,7 +98,7 @@ public class PingModule extends HudModule {
         if (!AuroraConfig.get().pingHudEnabled) return;
         Font tr = client.font;
         if (tr == null) return;
-        int ms = cachedLatency.get();
+        int ms = latencyMs();
         int color = ms < 0
                 ? com.aurora.client.theme.HudText.color(AuroraConfig.get().hudColor)
                 : pingColor(ms);

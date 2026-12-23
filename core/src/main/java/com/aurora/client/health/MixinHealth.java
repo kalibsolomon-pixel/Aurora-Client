@@ -50,6 +50,7 @@ public final class MixinHealth {
     private static volatile boolean hasFailures;
     private static final Set<String> APPLIED = ConcurrentHashMap.newKeySet();
     private static final Map<String, String> STOOD_DOWN = new ConcurrentHashMap<>();
+    private static volatile boolean hasStoodDown;
     private static final Set<String> TARGETS = ConcurrentHashMap.newKeySet();
     /** Target class + injected handler method name → Aurora mixin short name (for crash attribution). */
     private static final Map<String, String> HANDLER_MIXINS = new ConcurrentHashMap<>();
@@ -73,7 +74,9 @@ public final class MixinHealth {
      * owns its area, or the mod it patches is absent (ADR 0009). Not a failure:
      * its feature has nothing to do in this session.
      */
-    public static boolean stoodDown(String mixin) { return STOOD_DOWN.containsKey(mixin); }
+    public static boolean stoodDown(String mixin) {
+        return hasStoodDown && STOOD_DOWN.containsKey(mixin);
+    }
 
     /** Mixin name to why it stood down, sorted by mixin name. */
     public static Map<String, String> standDowns() { return new java.util.TreeMap<>(STOOD_DOWN); }
@@ -127,7 +130,9 @@ public final class MixinHealth {
     }
 
     static void noteStoodDown(String mixin, String reason) {
-        if (STOOD_DOWN.put(mixin, reason) == null) GENERATION.incrementAndGet();
+        boolean added = STOOD_DOWN.put(mixin, reason) == null;
+        hasStoodDown = true;
+        if (added) GENERATION.incrementAndGet();
     }
 
     static void noteFailure(String mixin, String target, Cause cause, String detail) {
@@ -145,6 +150,7 @@ public final class MixinHealth {
         hasFailures = false;
         APPLIED.clear();
         STOOD_DOWN.clear();
+        hasStoodDown = false;
         TARGETS.clear();
         HANDLER_MIXINS.clear();
         audited = false;

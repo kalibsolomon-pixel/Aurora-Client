@@ -59,7 +59,7 @@ public class IconPickerScreen extends NativeGui.ScreenBase implements ThemedScre
     private int gridX, gridY, gridW, gridH, cols;
     private int footerY;
     private EditBox searchField;
-    private final SmoothScroll scroll = new SmoothScroll(60.0).boundedMotion().rubberBand();
+    private final SmoothScroll scroll = new SmoothScroll(20.0).boundedMotion().rubberBand();
     private final WindowMotion windowMotion = new WindowMotion();
     private boolean firstInit = true;
     private String lastQuery = "";

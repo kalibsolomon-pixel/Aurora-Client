@@ -389,6 +389,7 @@ public final class BlurPanelRenderer {
     private static final int[] demandThisFrame = new int[Priority.COUNT];
     /** Slots actually claimed so far this frame, per tier. */
     private static final int[] claimedThisFrame = new int[Priority.COUNT];
+    private static int demandActiveFrames;
 
     /** Current frame epoch — bumped by {@link #beginFrame()} once per frame. */
     private static volatile long poolEpoch = 0;
@@ -481,6 +482,7 @@ public final class BlurPanelRenderer {
 
         /** Called from {@link #beginFrame()} — closes out the frame that just finished. */
         static void flushFrame() {
+            if (!ENABLED && panels == 0 && declines == 0 && poolExhausted == 0) return;
             if (panels > 0) {
                 framesWithPanels++;
                 sumPanels += panels;
@@ -1812,6 +1814,7 @@ public final class BlurPanelRenderer {
         lastOutputCallMs = nowMs;
         final int tier = priority.ordinal();
         demandThisFrame[tier]++;
+        demandActiveFrames = 2;
         // Slots the higher tiers are still expected to take this frame
         // (last frame's demand, less what they have already claimed).
         int reserved = 0;
@@ -1890,14 +1893,14 @@ public final class BlurPanelRenderer {
         // Captures queued by a frame whose GUI was extracted but never rendered
         // (26.1 can skip rendering while the window is inactive) are dropped:
         // their output slots are about to be reused.
-        PENDING.clear();
+        if (!PENDING.isEmpty()) PENDING.clear();
         // Drain queued rim-mask evictions FIRST. Everything in the queue was
         // last blitted in an epoch older than the frame that just finished,
         // so no GuiRenderState can still reference it (see
         // evictColdRimMasks). Destroying them anywhere inside a frame is the
         // bug this ordering exists to prevent.
         if (!pendingRimRelease.isEmpty()) {
-            for (RimMask mask : pendingRimRelease) destroyRimMask(mask);
+            for (int i = 0, n = pendingRimRelease.size(); i < n; i++) destroyRimMask(pendingRimRelease.get(i));
             pendingRimRelease.clear();
         }
         rollDemand();
@@ -1911,6 +1914,8 @@ public final class BlurPanelRenderer {
      * first-come (there is nothing better to forecast from).
      */
     private static void rollDemand() {
+        if (demandActiveFrames <= 0) return;
+        demandActiveFrames--;
         System.arraycopy(demandThisFrame, 0, demandLastFrame, 0, Priority.COUNT);
         java.util.Arrays.fill(demandThisFrame, 0);
     }

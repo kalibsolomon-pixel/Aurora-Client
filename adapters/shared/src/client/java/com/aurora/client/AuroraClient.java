@@ -76,8 +76,6 @@ public class AuroraClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register(
                 (level, chunk) -> com.aurora.client.diagnostics.HardwareMonitor.chunkLoaded());
         com.aurora.client.screen.AuroraScreen.registerSearch();
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
-                Timed.endTick(com.aurora.client.modrinth.PackUpdater::tick));
         com.aurora.client.ui.component.RecoveryToastOverlay.register();
         com.aurora.client.ui.component.CrashNoticeOverlay.register();
 
@@ -118,11 +116,8 @@ public class AuroraClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.START_CLIENT_TICK.register(Timed.startTick(
                 client -> com.aurora.client.health.FeatureHealth.enforce(AuroraConfig.get())));
 
-        // Diagnostics report (ADR 0004): remember recent Aurora warnings, and
-        // let a benchmark that saw no frames still finish.
+        // Diagnostics report (ADR 0004): remember recent Aurora warnings.
         com.aurora.client.diagnostics.RecentErrors.install();
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(
-                com.aurora.client.diagnostics.DiagnosticsReport::tick));
 
         moduleManager = new HudModuleManager();
         moduleManager.register(new InfoModule());
@@ -183,66 +178,47 @@ public class AuroraClient implements ClientModInitializer {
             return null;
         });
 
-        // HUD layers draw after vanilla's, in this registration order (as HudRenderCallback did).
-        HudElementRegistry.addLast(id("waypoint_labels"), Timed.hud((ctx, tickCounter) -> {
-            if (com.aurora.client.memory.MemoryVisuals.hidesOverlays()) return;
-            com.aurora.client.ui.util.AuroraFontRenderer.setDrawingHud(true);
-            try {
-                waypointRenderer.renderHud(ctx, tickCounter);
-            } finally {
-                com.aurora.client.ui.util.AuroraFontRenderer.setDrawingHud(false);
-            }
-        }));
-
         NativeFabric.endLevelTick(Timed.endLevelTick(
                 client -> com.aurora.client.util.OverlayReloadListener.callEvent()));
 
-        // Enchant Glint Recolor: END_CLIENT_TICK (not WORLD) so glint config
-        // edits apply even from no-world screens; ticks run between frames,
-        // which is what makes the texture reload safe (GlintColor.tick).
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(
-                client -> {
-                    com.aurora.client.util.GlintColor.tick();
-                    AuroraConfig cfg = AuroraConfig.get();
-                    if ((cfg.overlaysEnabled && cfg.localTimeEnabled) != lastLocalTimeEnabled || cfg.localTimeTicks != lastLocalTimeTicks) {
-                        lastLocalTimeEnabled = cfg.overlaysEnabled && cfg.localTimeEnabled;
-                        lastLocalTimeTicks = cfg.localTimeTicks;
-                        if (client != null && client.level != null && !com.aurora.client.memory.MemoryViewer.watching()) {
-                            client.level.environmentAttributes().invalidateTickCache();
-                        }
-                    }
-                }));
-
-        // Two-way sync between Aurora config and the vanilla KeyMapping
-        // entries we registered above. END_CLIENT_TICK runs every tick
-        // regardless of world state, so rebinds made from the vanilla
-        // controls screen (no world tick happens while it's open) are
-        // still picked up the moment the screen closes.
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(
-                client -> {
-                    com.aurora.client.util.AuroraKeybinds.tick();
-                    InfoModule.tick(client);
-                }));
-
-        // Isolated blur-panel test screen â€” verification harness for the
-        // blur+tint panel foundation. Opens only in-world with no other
-        // screen open; never reachable from another Aurora screen.
+        // Coalesce Aurora's per-tick maintenance callbacks under a single Timed.endTick
+        // registration so their exact execution order and AuroraCost accounting stay intact
+        // without redundant per-callback System.nanoTime() pairs and Fabric dispatches every tick.
         final com.aurora.client.util.AuroraKey.EdgeDetector blurTestEdge =
                 new com.aurora.client.util.AuroraKey.EdgeDetector();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(client -> {
-            if (blurTestEdge.justPressed(AuroraConfig.get().blurTestKey)
+            com.aurora.client.resourcepack.BackgroundReload.finishIfReady();
+            com.aurora.client.resourcepack.ProfilePacks.tickActive(client);
+            com.aurora.client.modrinth.PackUpdater.tick(client);
+            com.aurora.client.memory.MemoryViewer.tick(client);
+            com.aurora.client.diagnostics.DiagnosticsReport.tick(client);
+            com.aurora.client.hud.module.MinimapModule.tickActive(client);
+
+            // Enchant Glint Recolor + local time cache invalidation.
+            com.aurora.client.util.GlintColor.tick();
+            AuroraConfig cfg = AuroraConfig.get();
+            if ((cfg.overlaysEnabled && cfg.localTimeEnabled) != lastLocalTimeEnabled || cfg.localTimeTicks != lastLocalTimeTicks) {
+                lastLocalTimeEnabled = cfg.overlaysEnabled && cfg.localTimeEnabled;
+                lastLocalTimeTicks = cfg.localTimeTicks;
+                if (client != null && client.level != null && !com.aurora.client.memory.MemoryViewer.watching()) {
+                    client.level.environmentAttributes().invalidateTickCache();
+                }
+            }
+
+            // Two-way sync between Aurora config and vanilla KeyMapping + InfoModule metrics.
+            com.aurora.client.util.AuroraKeybinds.tick();
+            InfoModule.tick(client);
+            moduleManager.refreshActive();
+
+            // Isolated blur-panel verification harness.
+            if (blurTestEdge.justPressed(cfg.blurTestKey)
                     && com.aurora.client.adapter.NativeUi.screen(client) == null && client.player != null) {
                 com.aurora.client.adapter.NativeUi.setScreen(client, new com.aurora.client.ui.render.blur.BlurTestScreen());
             }
-        }));
 
-        // Snapshot the local ender chest while its screen is open so we can
-        // preview its contents from the item tooltip later. Checks the translation key
-        // directly (with live localized fallback) so runtime language switches still work.
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(Timed.endTick(client -> {
-            if (!AuroraConfig.get().containerPreviewEnabled) return;
-            if (!AuroraConfig.get().containerPreviewEnderChest) return;
-            if (com.aurora.client.adapter.NativeUi.screen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs
+            // Snapshot the local ender chest while its screen is open for tooltip previews.
+            if (cfg.containerPreviewEnabled && cfg.containerPreviewEnderChest
+                    && com.aurora.client.adapter.NativeUi.screen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs
                     && acs.getMenu() instanceof net.minecraft.world.inventory.ChestMenu cm
                     && cm.getRowCount() == 3) {
                 var title = acs.getTitle();
@@ -265,15 +241,22 @@ public class AuroraClient implements ClientModInitializer {
         ProfileManager.getInstance().onProfileApplied(n -> moduleManager.applyLayouts(AuroraConfig.get().moduleLayouts));
 
         hudRenderer = new HudRenderer();
-        HudElementRegistry.addLast(id("hud_modules"), Timed.hud(hudRenderer::render));
-
-        // Unified alert popup renderer â€” serves all alert sources
-        // (durability, hunger, effect expiry).
         com.aurora.client.hud.AlertRenderer alertRenderer = new com.aurora.client.hud.AlertRenderer();
-        HudElementRegistry.addLast(id("alerts"), Timed.hud((ctx, tickCounter) -> {
+        // Coalesce Aurora's HUD layers under one Timed.hud bracket and one HUD text-scope flag
+        // so idle overlays cost a single branch instead of 6 extra Fabric layer dispatches + 12 nanoTime() calls/frame.
+        HudElementRegistry.addLast(id("hud_modules"), Timed.hud((ctx, tickCounter) -> {
             com.aurora.client.ui.util.AuroraFontRenderer.setDrawingHud(true);
             try {
+                AuroraConfig cfg = AuroraConfig.get();
+                if (cfg.waypointsEnabled && cfg.waypointShowLabel && !com.aurora.client.memory.MemoryVisuals.hidesOverlays()) {
+                    waypointRenderer.renderHud(ctx, tickCounter);
+                }
+                hudRenderer.render(ctx, tickCounter);
                 alertRenderer.render(ctx);
+                com.aurora.client.memory.MemoryRecordingHud.renderHud(ctx);
+                com.aurora.client.memory.MemoryViewerHud.renderHud(ctx);
+                com.aurora.client.ui.component.RecoveryToastOverlay.renderHud(ctx);
+                com.aurora.client.resourcepack.BackgroundReload.renderHud(ctx);
             } finally {
                 com.aurora.client.ui.util.AuroraFontRenderer.setDrawingHud(false);
             }
@@ -284,6 +267,7 @@ public class AuroraClient implements ClientModInitializer {
         // write to a daemon thread that the JVM will not wait for on exit, so
         // a final flush during shutdown must run inline to guarantee it lands.
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            com.aurora.client.feature.impl.PlaytimeFeature.flushPending();
             captureLayouts(moduleManager);
             // Persist the active profile BEFORE the blocking config save so
             // the outgoing state lands on disk. Uses the blocking variant

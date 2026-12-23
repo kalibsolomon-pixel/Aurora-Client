@@ -15,15 +15,20 @@ import net.minecraft.client.Minecraft;
  */
 public class MinimapFeature implements Feature {
     public static final String ID = "minimap";
-
+    private net.minecraft.client.KeyMapping toggleMapping;
+    private boolean toggleMappingResolved;
 
     @Override public String id() { return ID; }
 
     @Override
     public void onTick(Minecraft client) {
-        AuroraConfig cfg = AuroraConfig.get();
-        boolean pressed = AuroraKeybinds.consumePress("key.aurora.minimap_toggle");
+        if (!toggleMappingResolved) {
+            toggleMapping = AuroraKeybinds.mapping("key.aurora.minimap_toggle");
+            toggleMappingResolved = toggleMapping != null;
+        }
+        boolean pressed = AuroraKeybinds.consumePress(toggleMapping);
         if (pressed && com.aurora.client.adapter.NativeUi.screen(client) == null && client.player != null) {
+            AuroraConfig cfg = AuroraConfig.get();
             cfg.minimapEnabled = !cfg.minimapEnabled;
             AuroraConfig.save();
         }

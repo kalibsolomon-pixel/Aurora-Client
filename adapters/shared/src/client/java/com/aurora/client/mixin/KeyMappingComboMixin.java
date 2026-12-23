@@ -45,6 +45,7 @@ public abstract class KeyMappingComboMixin implements KeyComboHolder {
     @Inject(method = "setKey", at = @At("HEAD"))
     private void aurora$plainOnRebind(InputConstants.Key key, CallbackInfo ci) {
         aurora$modifiers = 0;
+        VanillaKeyCombos.noteMappingChanged();
     }
 
     /** P and Ctrl + P are different bindings, not a conflict. */
@@ -71,6 +72,7 @@ public abstract class KeyMappingComboMixin implements KeyComboHolder {
 
     @Inject(method = "click", at = @At("HEAD"), cancellable = true)
     private static void aurora$clickWinners(InputConstants.Key key, CallbackInfo ci) {
+        if (!KeyCombo.Registry.hasCombos() && !KeyCombo.Deferral.anyActive()) return;
         // A modifier that may be starting a combo clicks nothing until it is let go.
         if (KeyCombo.Deferral.waiting(VanillaKeyCombos.storedKey(key))) {
             ci.cancel();
@@ -81,6 +83,7 @@ public abstract class KeyMappingComboMixin implements KeyComboHolder {
 
     @Inject(method = "set", at = @At("HEAD"), cancellable = true)
     private static void aurora$pressWinners(InputConstants.Key key, boolean state, CallbackInfo ci) {
+        if (!KeyCombo.Registry.hasCombos() && !KeyCombo.Deferral.anyActive()) return;
         if (!state) {
             // A release reaches every mapping on the key (vanilla), so a combo
             // still lets go when its modifier came up first. A waiting modifier
