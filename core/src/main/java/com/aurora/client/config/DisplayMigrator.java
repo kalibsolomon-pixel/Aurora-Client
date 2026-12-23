@@ -28,6 +28,10 @@ public final class DisplayMigrator {
             active |= flag(fields, key, false);
         }
         var sky = fields.get("customSkyMode");
+        // The original Aurora Night preset forced a night sky around the clock.
+        if (sky != null && sky.isJsonPrimitive() && "AURORA_NIGHT".equals(sky.getAsString())) {
+            fields.putIfAbsent("customSkyNightOnly", new JsonPrimitive(false));
+        }
         active |= sky != null && sky.isJsonPrimitive() && !"VANILLA".equals(sky.getAsString());
         active |= !flag(fields, "customSkyShowSun", true) || !flag(fields, "customSkyShowMoon", true)
                 || !flag(fields, "customSkyShowStars", true) || number(fields, "customSkyStarBrightness", 1) != 1

@@ -64,7 +64,7 @@ public final class PortableProfile {
             case "worldMapCaptureBudget" -> value >= 1 && value <= 8;
             case "worldMapCacheRegions" -> value >= 8 && value <= 192;
             case "zoomLevel" -> value >= 1.5 && value <= 25.0;
-            case "zoomSmoothness", "colorSaturation", "itemPhysicsTumbleStrength", "viewBobAmplitude" -> value >= 0.0 && value <= 2.0;
+            case "customSkyBrightness", "customSkySpeed", "zoomSmoothness", "colorSaturation", "itemPhysicsTumbleStrength", "viewBobAmplitude" -> value >= 0.0 && value <= 2.0;
             case "fullBrightGamma" -> value >= 100 && value <= 1500;
             case "fogDistanceMultiplier", "underwaterFogMultiplier" -> value >= 1.0 && value <= 20.0;
             case "fireOverlayHeight" -> value >= -0.50 && value <= 0.20;
@@ -206,6 +206,7 @@ public final class PortableProfile {
         fields.remove("totemTweaksEnabled");
         com.aurora.client.config.DisplayMigrator.migrate(fields.asMap());
         if (hasOverlays) data.add("overlaysEnabled", fields.get("overlaysEnabled"));
+        if (fields.has("customSkyNightOnly")) data.add("customSkyNightOnly", fields.get("customSkyNightOnly"));
         if (hasEffects) data.add("visualEffectsEnabled", fields.get("visualEffectsEnabled"));
     }
 

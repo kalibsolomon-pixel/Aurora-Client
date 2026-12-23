@@ -95,13 +95,11 @@ public final class PackTweaksMath {
     }
 
     /** Effective star brightness in {@code [0.0, 1.0]}. */
-    public static float starBrightness(float vanillaStars, AuroraConfig.CustomSkyMode mode,
+    public static float starBrightness(float vanillaStars, float auroraFade,
                                        double boost, boolean showStars) {
         if (!showStars) return 0.0f;
         double clampedBoost = Double.isNaN(boost) ? 1.0 : Math.max(0.0, Math.min(MAX_STAR_BRIGHTNESS, boost));
-        float base = mode == AuroraConfig.CustomSkyMode.AURORA_NIGHT
-                ? Math.max(vanillaStars, 0.70f)
-                : Math.max(0.0f, vanillaStars);
+        float base = Math.max(vanillaStars, 0.70f * auroraFade);
         return (float) Math.max(0.0, Math.min(1.0, base * clampedBoost));
     }
 

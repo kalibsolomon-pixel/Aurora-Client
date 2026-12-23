@@ -157,8 +157,12 @@ Pause all overrides without resetting them. `{overlaysEnabled}`
 - *Time & Weather*
   - **Custom Time** and **Time of Day** change the time you see locally. `{localTimeEnabled}` `{localTimeTicks}`
   - **Custom Weather** and **Weather** change the weather you see locally. `{localWeatherEnabled}` `{localWeatherMode}`
-- *Sky*
-  - **Sky Style** can use a **Custom Sky Color**. `{customSkyMode}` `{customSkyColor}`
+- *Custom Skybox*
+  - **Sky Style** offers Vanilla, Clear Day, Sunset, Aurora Sky and Custom Color. **Custom Sky Color** appears for Custom Color. Search for ?Skybox? or ?Northern Lights? to jump here. `{customSkyMode}` `{customSkyColor}`
+  - **Aurora Sky** previews the lights at night. **Night Only** follows dusk and dawn, including Custom Time. Turn it off for a permanent night sky without changing world lighting. Existing Aurora Night presets keep the all-day schedule. `{customSkyNightOnly}`
+  - **Palette** offers Boreal, Glacier and Violet. **Sky Quality** draws one curtain on Low, two with fine rays on High (default), or three with extra detail on Ultra. All three render at the game's resolution. Active Iris shader packs keep control of the sky. `{customSkyPalette}` `{customSkyQuality}`
+  - **Aurora Glow** and **Drift Speed** run from 0 to 200%. Zero speed or Reduced Motion freezes the lights. `{customSkyBrightness}` `{customSkySpeed}`
+- *Sun, Moon & Stars*
   - **Show Sun**, **Show Moon** and **Show Stars** work independently. `{customSkyShowSun}` `{customSkyShowMoon}` `{customSkyShowStars}`
   - **Star Brightness** adjusts the intensity of stars. `{customSkyStarBrightness}`
   - **Hide Dark Void** hides the dark lower sky. `{customSkyHideVoid}`

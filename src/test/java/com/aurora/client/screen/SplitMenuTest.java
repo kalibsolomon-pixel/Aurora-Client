@@ -27,6 +27,9 @@ class SplitMenuTest {
         }
         var index = builder.build();
         assertEquals("overlays", index.search("No Fog", 0).getFirst().value().id);
+        for (String term : List.of("Skybox", "Aurora Sky", "Northern Lights", "Aurora Borealis")) {
+            assertEquals("overlays", index.search(term, 0).getFirst().value().id);
+        }
         assertEquals("animations", index.search("Hurt Cam", 0).getFirst().value().id);
         assertEquals("info_module", index.search("F3", 0).getFirst().value().id);
         assertTrue(index.search("CPS", 0).stream().anyMatch(hit -> hit.value().id.equals("keystrokes")));
