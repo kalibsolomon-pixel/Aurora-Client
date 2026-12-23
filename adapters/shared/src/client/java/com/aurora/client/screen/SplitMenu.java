@@ -249,7 +249,9 @@ final class SplitMenu {
         switch (module.id) {
             case "overlays" -> entry.field("No Fog", 6, "Distance Fog").field("Pack Tweaks", 5, null)
                     .field("Low Fire", 4, "Fire Height").field("Clear Water", 4, "Underwater Clarity")
-                    .field("Clear Lava", 4, "Lava Clarity").field("Time Changer", 4, "Time of Day");
+                    .field("Clear Lava", 4, "Lava Clarity").field("Time Changer", 4, "Time of Day")
+                    .field("Custom Skybox", 6, "Sky Style").field("Aurora Sky", 6, "Sky Style")
+                    .field("Northern Lights", 6, "Sky Style").field("Aurora Borealis", 6, "Sky Style");
             case "visual_effects" -> entry.field("Pack Tweaks", 4, null).field("Saturation", 4, "Color Saturation");
             case "animations" -> entry.field("Hurt Cam", 6, "Classic Damage Tilt")
                     .field("Hurtcam", 6, "Classic Damage Tilt").field("Damage Tilt", 5, "Classic Damage Tilt")

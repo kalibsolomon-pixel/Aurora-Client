@@ -1049,6 +1049,14 @@ public class AuroraConfig implements Cloneable {
     public enum CustomSkyMode { VANILLA, CLEAR_DAY, SUNSET, AURORA_NIGHT, CUSTOM_COLOR }
     /** Sky dome preset or custom color override (cosmetic). */
     public CustomSkyMode customSkyMode = CustomSkyMode.VANILLA;
+    public enum AuroraQuality { LOW, HIGH, ULTRA }
+    public enum AuroraPalette { BOREAL, GLACIER, VIOLET }
+    /** Follow the actual sky, including local time overrides. */
+    public boolean customSkyNightOnly = true;
+    public AuroraQuality customSkyQuality = AuroraQuality.HIGH;
+    public AuroraPalette customSkyPalette = AuroraPalette.BOREAL;
+    public double customSkyBrightness = 1.0;
+    public double customSkySpeed = 1.0;
     /** Sky dome color used when {@link #customSkyMode} is {@link CustomSkyMode#CUSTOM_COLOR}. */
     public int customSkyColor = 0xFF1A2850;
     /** Render the sun in the sky. */

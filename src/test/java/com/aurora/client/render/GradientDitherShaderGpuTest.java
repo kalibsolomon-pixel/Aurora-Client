@@ -175,6 +175,25 @@ class GradientDitherShaderGpuTest {
         assertTrue(worstBlockError(rgba, width, exact) < 0.1, what + ": the blocks still step");
     }
 
+    private static String auroraSource(String path) throws java.io.IOException {
+        try (var stream = GradientDitherShaderGpuTest.class.getResourceAsStream("/assets/aurora/shaders/" + path)) {
+            org.junit.jupiter.api.Assertions.assertNotNull(stream, path);
+            return new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test void auroraSkyLinksWithThisVersionsFogAndTransformBlocks() throws java.io.IOException {
+        try (var ignored = HiddenGlContext.open("Aurora sky test")) {
+            String vertex = expand(auroraSource("core/borealis.vsh"), new HashSet<>());
+            String fragment = expand(auroraSource("core/borealis.fsh"), new HashSet<>())
+                    .replaceAll("(?m)^#(?:include|moj_import) <aurora:borealis[.]glsl>\r?$",
+                            Matcher.quoteReplacement(auroraSource("include/borealis.glsl")));
+            int sky = program(vertex, fragment);
+            assertTrue(glGetUniformIndices(sky, "TextureMat") != GL_INVALID_INDEX);
+            glDeleteProgram(sky);
+        }
+    }
+
     @Test void theRealSkyAndSunriseShadersLoseTheirBandsAndKeepTheirAverage() {
         try (var ignored = HiddenGlContext.open("Gradient dither test")) {
             int target = glGenTextures();

@@ -316,23 +316,57 @@ public final class FeatureRegistry {
                                 })
                                 .visibleWhen(() -> cfg.localWeatherEnabled),
 
-                        new SectionHeaderSetting("Sky"),
+                        new SectionHeaderSetting("Custom Skybox"),
                         new EnumSetting<>("Sky Style",
                                 AuroraConfig.CustomSkyMode.class,
                                 () -> cfg.customSkyMode,
                                 v -> cfg.customSkyMode = v).resetDefault(() -> defaults.customSkyMode)
+                                .labels(m -> switch (m) {
+                                    case VANILLA -> "Vanilla";
+                                    case CLEAR_DAY -> "Clear Day";
+                                    case SUNSET -> "Sunset";
+                                    case AURORA_NIGHT -> "Aurora Sky";
+                                    case CUSTOM_COLOR -> "Custom Color";
+                                })
                                 .valueDescriptions(m -> switch (m) {
                                     case VANILLA -> "Vanilla sky and horizon colors.";
                                     case CLEAR_DAY -> "Clean azure daytime sky.";
                                     case SUNSET -> "Warm amber-coral sunset sky with horizon glow.";
-                                    case AURORA_NIGHT -> "Deep indigo night sky with cyan horizon glow and brighter stars.";
+                                    case AURORA_NIGHT -> "Northern lights over a starry sky. Choose a palette and adjust the glow below.";
                                     case CUSTOM_COLOR -> "Uses the Custom Sky Color selected below.";
                                 }),
+                        new AuroraPreviewSetting(cfg)
+                                .visibleWhen(() -> cfg.customSkyMode == AuroraConfig.CustomSkyMode.AURORA_NIGHT),
+                        new BooleanSetting("Night Only", () -> cfg.customSkyNightOnly, v -> cfg.customSkyNightOnly = v)
+                                .resetDefault("customSkyNightOnly", () -> defaults.customSkyNightOnly)
+                                .visibleWhen(() -> cfg.customSkyMode == AuroraConfig.CustomSkyMode.AURORA_NIGHT)
+                                .description("Fade in at dusk and out at dawn. Turn off to keep the night sky all day."),
+                        new SegmentedSetting<>("Palette", AuroraConfig.AuroraPalette.class,
+                                () -> cfg.customSkyPalette, v -> { cfg.customSkyPalette = v; AuroraConfig.save(); })
+                                .resetDefault(() -> defaults.customSkyPalette)
+                                .description("Choose emerald and violet, icy blue, or pink and purple lights.")
+                                .visibleWhen(() -> cfg.customSkyMode == AuroraConfig.CustomSkyMode.AURORA_NIGHT),
+                        new SegmentedSetting<>("Sky Quality", AuroraConfig.AuroraQuality.class,
+                                () -> cfg.customSkyQuality, v -> { cfg.customSkyQuality = v; AuroraConfig.save(); })
+                                .resetDefault(() -> defaults.customSkyQuality)
+                                .description("Low draws one curtain. High adds depth and fine rays. Ultra adds a third layer.")
+                                .visibleWhen(() -> cfg.customSkyMode == AuroraConfig.CustomSkyMode.AURORA_NIGHT),
+                        SliderSetting.of("Aurora Glow", () -> cfg.customSkyBrightness,
+                                v -> cfg.customSkyBrightness = v, 0, 2, 0.05).resetDefault(() -> defaults.customSkyBrightness)
+                                .valueFormatter(v -> Math.round(v * 100) + "%")
+                                .visibleWhen(() -> cfg.customSkyMode == AuroraConfig.CustomSkyMode.AURORA_NIGHT)
+                                .description("Brighten or dim the northern lights independently of the stars."),
+                        SliderSetting.of("Drift Speed", () -> cfg.customSkySpeed,
+                                v -> cfg.customSkySpeed = v, 0, 2, 0.1).resetDefault(() -> defaults.customSkySpeed)
+                                .valueFormatter(v -> v == 0 ? "Still" : Math.round(v * 100) + "%")
+                                .visibleWhen(() -> cfg.customSkyMode == AuroraConfig.CustomSkyMode.AURORA_NIGHT && !cfg.reducedMotion)
+                                .description("Set to zero to freeze the lights. Reduced Motion also keeps them still."),
                         new ColorSetting("Custom Sky Color",
                                 () -> cfg.customSkyColor,
                                 v -> cfg.customSkyColor = v).resetDefault(() -> defaults.customSkyColor)
                                 .visibleWhen(() -> cfg.customSkyMode == AuroraConfig.CustomSkyMode.CUSTOM_COLOR)
                                 .description("Solid sky color used when Sky Style is set to Custom Color."),
+                        new SectionHeaderSetting("Sun, Moon & Stars"),
                         new BooleanSetting("Show Sun",
                                 () -> cfg.customSkyShowSun,
                                 v -> cfg.customSkyShowSun = v).resetDefault("customSkyShowSun", () -> defaults.customSkyShowSun)

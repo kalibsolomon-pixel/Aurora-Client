@@ -42,8 +42,8 @@ class PackTweaksMathTest {
         assertEquals(0x123456, PackTweaksMath.skyRgb(AuroraConfig.CustomSkyMode.VANILLA, 0xFF0000, 0x123456));
         assertEquals(0xABCDEF, PackTweaksMath.skyRgb(AuroraConfig.CustomSkyMode.CUSTOM_COLOR, 0xFFABCDEF, 0x123456));
         assertEquals(0, PackTweaksMath.sunriseSunsetArgb(AuroraConfig.CustomSkyMode.CLEAR_DAY, 0x55FF0000));
-        assertEquals(0.0f, PackTweaksMath.starBrightness(0.8f, AuroraConfig.CustomSkyMode.AURORA_NIGHT, 2.0, false));
-        assertTrue(PackTweaksMath.starBrightness(0.0f, AuroraConfig.CustomSkyMode.AURORA_NIGHT, 1.0, true) >= 0.69f);
+        assertEquals(0.0f, PackTweaksMath.starBrightness(0.8f, 1.0f, 2.0, false));
+        assertTrue(PackTweaksMath.starBrightness(0.0f, 1.0f, 1.0, true) >= 0.69f);
     }
 
     @Test void fireSettingsClampCleanly() {
